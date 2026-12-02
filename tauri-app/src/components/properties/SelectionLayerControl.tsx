@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
-import type { Layer, ProjectObject } from '../../types/project';
+import type { Layer, Project, ProjectObject } from '../../types/project';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { displayLayerName, layerOperation } from '../layers/layerNaming';
+import { collectGroupDescendantIds } from '../../utils/arrangementSelection';
 
 const MIXED_LAYER_VALUE = '__mixed_layer__';
 
@@ -18,6 +19,25 @@ function layerAcceptsSelection(layer: Layer, objects: ProjectObject[]): boolean 
   return selectionKinds.has(true) ? imageLayer : !imageLayer;
 }
 
+/**
+ * What the selection puts on a layer. A group is only a frame, so it stands
+ * for the artwork inside it; an empty group stands for itself.
+ */
+function selectionArtwork(project: Project, objects: ProjectObject[]): ProjectObject[] {
+  const artwork = new Map<string, ProjectObject>();
+  for (const object of objects) {
+    if (object.data.type !== 'group') {
+      artwork.set(object.id, object);
+      continue;
+    }
+    for (const memberId of collectGroupDescendantIds(project, object.id)) {
+      const member = project.objects.find((candidate) => candidate.id === memberId);
+      if (member && member.data.type !== 'group') artwork.set(member.id, member);
+    }
+  }
+  return artwork.size > 0 ? [...artwork.values()] : objects;
+}
+
 interface SelectionLayerControlProps {
   objects: ProjectObject[];
 }
@@ -29,10 +49,12 @@ export function SelectionLayerControl({ objects }: SelectionLayerControlProps) {
 
   if (!project || objects.length === 0) return null;
 
+  // Moving a group moves its artwork, so the artwork decides what is shown.
   const objectIds = objects.map((object) => object.id);
-  const layerIds = [...new Set(objects.map((object) => object.layer_id))];
+  const artwork = selectionArtwork(project, objects);
+  const layerIds = [...new Set(artwork.map((object) => object.layer_id))];
   const selectedLayerId = layerIds.length === 1 ? layerIds[0] : MIXED_LAYER_VALUE;
-  const compatibleLayers = project.layers.filter((layer) => layerAcceptsSelection(layer, objects));
+  const compatibleLayers = project.layers.filter((layer) => layerAcceptsSelection(layer, artwork));
   const selectedLayer = project.layers.find((layer) => layer.id === selectedLayerId) ?? null;
 
   const operationLabel = (layer: Layer) => t(

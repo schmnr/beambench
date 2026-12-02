@@ -1218,13 +1218,29 @@ pub fn reassign_layer(
             .find(|l| l.id == tlid)
             .ok_or("Target layer not found")?;
         for &oid in &parsed_ids {
-            let obj = project.find_object(oid).ok_or("Object not found")?;
-            crate::check_layer_content_invariant(&obj.data, dest_layer, project)
-                .map_err(|e| e.to_string())?;
+            project.find_object(oid).ok_or("Object not found")?;
+        }
+        // A group's artwork moves with it, so every member has to be allowed
+        // on the target layer. A group record is only a frame: it follows
+        // where it may (an image layer holds a group's images, not its frame).
+        let mut target_ids = Vec::new();
+        for oid in beambench_core::operations::with_group_members(project, &parsed_ids) {
+            let Some(obj) = project.find_object(oid) else {
+                continue;
+            };
+            let allowed = crate::check_layer_content_invariant(&obj.data, dest_layer, project);
+            if matches!(obj.data, ObjectData::Group { .. }) {
+                if allowed.is_ok() {
+                    target_ids.push(oid);
+                }
+            } else {
+                allowed.map_err(|e| e.to_string())?;
+                target_ids.push(oid);
+            }
         }
 
         svc.push_project_undo_snapshot(project)?;
-        beambench_core::operations::reassign_layer(project, &parsed_ids, tlid);
+        beambench_core::operations::reassign_layer(project, &target_ids, tlid);
         Ok(())
     })
 }

@@ -673,15 +673,17 @@ mod tests {
     #[test]
     fn ch340_recovery_failures_close_without_exposing_a_low_baud_port() {
         for (fault, rates, detail) in [
+            // Each recovery step names itself, so a report shows how far the
+            // recovery got. The Windows code stays the final suffix.
             (
                 Fault::BootstrapFails,
                 vec![115_200, 9600],
-                "SetCommState failed",
+                "SetCommState (CH340 initialization at 9600 baud) failed: ",
             ),
             (
                 Fault::TargetStillFails,
                 vec![115_200, 9600, 115_200],
-                "SetCommState failed",
+                "SetCommState (after CH340 initialization) failed: ",
             ),
             (
                 Fault::ReadbackMismatch,
@@ -696,12 +698,16 @@ mod tests {
             (
                 Fault::ReadbackFails,
                 vec![115_200, 9600, 115_200],
-                "GetCommState failed",
+                "GetCommState (after CH340 initialization) failed: ",
             ),
         ] {
             let driver = Scenario::install(fault, Some((0x1a86, 0x7523)));
             let error = crate::new(PORT, 115_200).open_native().unwrap_err();
             assert!(error.description.contains(detail), "{error}");
+            if detail.ends_with("failed: ") {
+                assert!(error.description.starts_with(detail), "{error}");
+                assert!(error.description.ends_with("(Windows error 31)"), "{error}");
+            }
             assert_eq!(
                 driver.settings().iter().map(|s| s.baud).collect::<Vec<_>>(),
                 rates
@@ -721,6 +727,8 @@ mod tests {
         ] {
             let driver = Scenario::install(Fault::Needs9600, identity);
             let error = crate::new(PORT, 115_200).open_native().unwrap_err();
+            // The unlabelled call means the recovery was never entered.
+            assert!(error.description.starts_with("SetCommState failed: "));
             assert!(error.description.ends_with("(Windows error 31)"));
             assert_eq!(
                 driver.settings().iter().map(|s| s.baud).collect::<Vec<_>>(),

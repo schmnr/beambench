@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Apply changes made to a group to the artwork inside it. Resizing or scaling
+  a group from the Transformation panel, hiding it, changing its layer, power
+  scale or cut priority, and locking it from the menu now reach every member.
+  A hidden group is left out of the job, and the Layer list shows the layer of
+  the group's artwork. A group's selection box stays fitted to its artwork
+  after edits made inside the group.
+- Explain a Windows USB serial adapter failure (Windows error 31) in plain
+  language when connecting: replug the cable, try another USB port or cable,
+  then reinstall the laser's USB serial driver. The message no longer falls
+  back to raw technical text. Diagnostic reports now show whether the CH340
+  opening recovery ran and which of its steps Windows rejected.
+
 ## 0.2.46
 
 - Show an unavailable cursor and explain why when an Outliner drop would move

@@ -443,6 +443,129 @@ describe('projectStore — new actions', () => {
     expect(moved.objects.find((object) => object.id === 'obj2')?.bounds.min.x).toBe(25);
   });
 
+  describe('edits that reach other objects through a group', () => {
+    const groupFrame = { min: { x: 0, y: 0 }, max: { x: 30, y: 30 } };
+    const withGroup = () => {
+      const project = makeProject();
+      const group = makeProjectObject({
+        id: 'group1',
+        name: 'Group',
+        layer_id: 'layer1',
+        bounds: groupFrame,
+        data: { type: 'group', children: ['obj1', 'obj2'] },
+      });
+      return { ...project, objects: [...project.objects, group] };
+    };
+    const halved = (project: Project): Project => ({
+      ...project,
+      objects: project.objects.map((object) => ({
+        ...object,
+        bounds: {
+          min: { x: object.bounds.min.x / 2, y: object.bounds.min.y / 2 },
+          max: { x: object.bounds.max.x / 2, y: object.bounds.max.y / 2 },
+        },
+      })),
+    });
+    const boundsOf = (id: string) =>
+      useProjectStore.getState().project!.objects.find((object) => object.id === id)!.bounds;
+
+    it('shows the resized artwork after a size edit on a group', async () => {
+      const project = withGroup();
+      const reloaded = halved(project);
+      useProjectStore.setState({ project, selectedObjectIds: ['group1'] });
+      mockedProject.updateObject.mockResolvedValue(
+        reloaded.objects.find((object) => object.id === 'group1')!,
+      );
+      mockedProject.getProject.mockResolvedValue(reloaded);
+
+      await useProjectStore.getState().updateObject('group1', {
+        bounds: { min: { x: 0, y: 0 }, max: { x: 15, y: 15 } },
+      });
+
+      // The engine resized the members; the screen has to show them resized.
+      expect(boundsOf('group1').max).toEqual({ x: 15, y: 15 });
+      expect(boundsOf('obj2')).toEqual({ min: { x: 10, y: 10 }, max: { x: 15, y: 15 } });
+      expect(useProjectStore.getState().project!.dirty).toBe(true);
+    });
+
+    it.each([
+      ['updateObject', () => useProjectStore.getState().updateObject('obj2', { name: 'moved' })],
+      ['updateObjectData', () => useProjectStore.getState().updateObjectData('obj2', {
+        type: 'shape', kind: 'rectangle', width: 5, height: 5, corner_radius: 0,
+      })],
+      ['resizeShapeObject', () => useProjectStore.getState().resizeShapeObject('obj2', {
+        min: { x: 20, y: 20 }, max: { x: 60, y: 50 },
+      })],
+    ] as const)('refits the group frame after %s on a member', async (_name, edit) => {
+      const project = withGroup();
+      const member = {
+        ...project.objects.find((object) => object.id === 'obj2')!,
+        bounds: { min: { x: 20, y: 20 }, max: { x: 60, y: 50 } },
+      };
+      const reloaded: Project = {
+        ...project,
+        objects: project.objects.map((object) => {
+          if (object.id === 'obj2') return member;
+          if (object.id === 'group1') {
+            return { ...object, bounds: { min: { x: 0, y: 0 }, max: { x: 60, y: 50 } } };
+          }
+          return object;
+        }),
+      };
+      useProjectStore.setState({ project, selectedObjectIds: ['obj2'] });
+      mockedProject.updateObject.mockResolvedValue(member);
+      mockedProject.updateObjectData.mockResolvedValue(member);
+      mockedProject.resizeShapeObject.mockResolvedValue(member);
+      mockedProject.getProject.mockResolvedValue(reloaded);
+
+      await edit();
+
+      expect(boundsOf('group1').max).toEqual({ x: 60, y: 50 });
+    });
+
+    it('keeps the fast path for an object outside every group', async () => {
+      const project = makeProject();
+      const updated = { ...project.objects[0], name: 'renamed' };
+      useProjectStore.setState({ project });
+      mockedProject.updateObject.mockResolvedValue(updated);
+
+      await useProjectStore.getState().updateObject('obj1', { name: 'renamed' });
+
+      expect(mockedProject.getProject).not.toHaveBeenCalled();
+      expect(useProjectStore.getState().project!.objects[0].name).toBe('renamed');
+    });
+
+    it('refits the group frame after nudging a member inside an isolated group', async () => {
+      const project = withGroup();
+      const reloaded: Project = {
+        ...project,
+        objects: project.objects.map((object) => {
+          if (object.id === 'obj2') {
+            return { ...object, bounds: { min: { x: 40, y: 20 }, max: { x: 50, y: 30 } } };
+          }
+          if (object.id === 'group1') {
+            return { ...object, bounds: { min: { x: 0, y: 0 }, max: { x: 50, y: 30 } } };
+          }
+          return object;
+        }),
+      };
+      useProjectStore.setState({ project, selectedObjectIds: ['obj2'] });
+      useUiStore.setState({ selectionIsolationPath: ['group1'] });
+      mockedProject.nudgeObjects.mockResolvedValue(undefined);
+      mockedProject.getProject.mockResolvedValue(reloaded);
+
+      try {
+        await useProjectStore.getState().nudgeObjects(['obj2'], 20, 0);
+
+        expect(mockedProject.nudgeObjects).toHaveBeenCalledWith(['obj2'], 20, 0);
+        expect(boundsOf('obj2').min.x).toBe(40);
+        expect(boundsOf('group1').max.x).toBe(50);
+      } finally {
+        useUiStore.setState({ selectionIsolationPath: [] });
+      }
+    });
+  });
+
   it('removeObjects expands a selected group to its children', async () => {
     const project = makeProject();
     const group = makeProjectObject({

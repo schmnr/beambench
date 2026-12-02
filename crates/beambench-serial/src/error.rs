@@ -15,6 +15,14 @@ pub enum SerialError {
     )]
     PortUnavailable { port_name: String, detail: String },
 
+    // Windows ERROR_GEN_FAILURE while opening or configuring the port: the
+    // USB serial driver rejected the device. The native detail names the
+    // failing call and stays in the message for diagnostic reports.
+    #[error(
+        "[serial_device_not_functioning] Could not start {port_name}: {detail}. Windows reported that the USB serial adapter is not functioning. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver."
+    )]
+    DeviceNotFunctioning { port_name: String, detail: String },
+
     // Same OS error code, different likely cause per platform: on Windows an
     // access-denied COM open almost always means another program holds the
     // port; on Linux/macOS EACCES is almost always a device-permission

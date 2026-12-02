@@ -6,6 +6,8 @@ import { rasterMotionText } from './preflightText';
 
 const MACHINE_ZERO_REQUIRES_HOME = 'Machine-zero moves require homing in the current session first';
 const SERIAL_PORT_UNAVAILABLE = /\[serial_port_unavailable\]\s+Could not open ([^:]+):/u;
+const SERIAL_DEVICE_NOT_FUNCTIONING =
+  /\[serial_device_not_functioning\]\s+Could not start ([^:]+):/u;
 const LIHUIYU_INCOMPATIBLE_WINDOWS_DRIVER = '[lihuiyu_incompatible_windows_driver]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
 const RUIDA_PROBE_INCONCLUSIVE = '[ruida_probe_inconclusive]';
@@ -101,6 +103,10 @@ export function wrapBackendError(detail: string): string {
   const unavailablePort = normalized.match(SERIAL_PORT_UNAVAILABLE);
   if (unavailablePort) {
     return i18n.t('errors.serial_port_unavailable', { port: unavailablePort[1].trim() });
+  }
+  const failedDevice = normalized.match(SERIAL_DEVICE_NOT_FUNCTIONING);
+  if (failedDevice) {
+    return i18n.t('errors.serial_device_not_functioning', { port: failedDevice[1].trim() });
   }
   if (normalized.includes(LIHUIYU_INCOMPATIBLE_WINDOWS_DRIVER)) {
     return i18n.t('errors.lihuiyu_incompatible_windows_driver');

@@ -2388,7 +2388,23 @@ fn validate_update_object_patch_in_project(
         .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
     let object_data = data.unwrap_or(&current.data);
     crate::validation::check_layer_content_invariant(object_data, layer, project)?;
+    if input.layer_id.is_some() && matches!(current.data, ObjectData::Group { .. }) {
+        // The group's artwork moves to the layer with it.
+        for member_id in group_member_ids(project, object_id) {
+            if let Some(member) = project.find_object(member_id) {
+                crate::validation::check_layer_content_invariant(&member.data, layer, project)?;
+            }
+        }
+    }
     Ok(())
+}
+
+/// Everything inside a group, without the group itself.
+fn group_member_ids(project: &Project, group_id: ObjectId) -> Vec<ObjectId> {
+    beambench_core::operations::with_group_members(project, &[group_id])
+        .into_iter()
+        .skip(1)
+        .collect()
 }
 
 fn apply_update_object_patch_in_project(
@@ -2406,6 +2422,38 @@ fn apply_update_object_patch_in_project(
         .clone();
     let guide = lookup_guide_path_for_text(data.as_ref().unwrap_or(&current_data), project);
     let project_snapshot = project.clone();
+    // A group is only a frame: what is set on it has to be set on the
+    // artwork inside it, which is what the canvas and the job read.
+    let is_group = matches!(current_data, ObjectData::Group { .. });
+    if is_group {
+        let member_ids: HashSet<ObjectId> =
+            group_member_ids(project, object_id).into_iter().collect();
+        for member in project
+            .objects
+            .iter_mut()
+            .filter(|object| member_ids.contains(&object.id))
+        {
+            if let Some(visible) = input.visible {
+                member.visible = visible;
+            }
+            if let Some(locked) = input.locked {
+                member.locked = locked;
+            }
+            if let Some(layer_id) = input.layer_id {
+                member.layer_id = layer_id;
+            }
+            if let Some(power_scale) = input.power_scale {
+                member.power_scale = power_scale;
+            }
+            if let Some(priority) = input.priority {
+                member.priority = priority;
+            }
+        }
+        if let Some(bounds) = input.bounds {
+            // Refits the members in proportion and then the group itself.
+            beambench_core::operations::update_object_bounds_batch(project, &[(object_id, bounds)]);
+        }
+    }
 
     {
         let obj = project
@@ -2523,7 +2571,7 @@ fn apply_update_object_patch_in_project(
                 apply_mapped_text_bounds(obj, &placement_bounds, &scaled_bounds);
             }
         }
-        if let Some(bounds) = input.bounds {
+        if let Some(bounds) = input.bounds.filter(|_| !is_group) {
             // Scale dimensional text properties proportionally to the bounds change.
             // Only straight text scales typography properties. Advanced text
             // treats the object bounds as a post-layout geometry transform.

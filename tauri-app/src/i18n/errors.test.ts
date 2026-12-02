@@ -112,6 +112,16 @@ describe('wrapBackendError', () => {
     );
   });
 
+  it('explains a Windows serial device failure without blaming another application', () => {
+    const shown = wrapBackendError(
+      "transport error: [serial_device_not_functioning] Could not start COM4: SetCommState failed: Um dispositivo conectado ao sistema não está funcionando. (Windows error 31). Windows reported that the USB serial adapter is not functioning. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver.",
+    );
+    expect(shown).toBe(
+      "Windows could not start the USB serial adapter on COM4. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver (CH340 on most diode lasers).",
+    );
+    expect(shown).not.toMatch(/another application/iu);
+  });
+
   it('uses the stable Lihuiyu driver code instead of exposing the backend exception', () => {
     expect(
       wrapBackendError(

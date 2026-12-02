@@ -3331,6 +3331,7 @@
     },
     "serial_status_write_failed": "Beam Bench otworzył port {port}, ale nie udało się wysłać zapytania o stan GRBL. Podłącz laser ponownie i sprawdź, który port szeregowy się pojawi.",
     "serial_open_no_response": "Port został otwarty, ale laser nie odpowiedział. Sprawdź, czy laser jest włączony, spróbuj innego kabla lub portu USB i upewnij się, że wybrano właściwy port. Niektóre płyty wymagają sterownika USB CH340.",
+    "serial_device_not_functioning": "System Windows nie mógł uruchomić adaptera szeregowego USB na porcie {port}. Odłącz kabel USB lasera i podłącz go ponownie, spróbuj innego portu lub kabla USB, a następnie spróbuj ponownie. Jeśli problem się powtarza, zainstaluj ponownie sterownik szeregowy USB lasera (CH340 w większości laserów diodowych).",
     "serial_protocol_unrecognized": "Laser odpowiedział, ale Beam Bench nie rozpoznał jego kontrolera. Sprawdź szybkość transmisji (baud) w profilu maszyny (większość laserów GRBL używa 115200) i zamknij inne oprogramowanie laserowe korzystające z tego portu.",
     "network_grbl_no_status": "Kontroler pod tym adresem nie odpowiedział jak laser GRBL. Sprawdź adres IP i port, zamknij inne aplikacje połączone z kontrolerem (wiele modułów Wi-Fi pozwala tylko na jedno połączenie naraz) i spróbuj ponownie.",
     "no_active_machine_profile": "Nie skonfigurowano jeszcze żadnej maszyny. Najpierw dodaj lub wybierz profil maszyny.",
