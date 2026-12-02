@@ -151,6 +151,8 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
   Includes an audit of other Monport families. Physical testing is pending.
 - [Creality CR-Laser Falcon USB presets, version 1](machines/creality-cr-laser-falcon.md)
   for the original 5W, 7.5W and 10W models. Includes the Creality catalog audit.
+- [Creality Falcon Pro 10W, Falcon A1C 5W/10W and Falcon A1 Pro 20W, preset version 1](machines/creality-falcon-pro-a1c-a1-pro.md):
+  documentation-based USB presets with model-specific workspaces, physical testing pending.
 - [Creality Falcon A1 10W, preset version 1](machines/creality-falcon-a1-10w.md):
   documentation-based USB preset, X 381 x Y 305 mm, physical testing pending.
 - [ACMER USB presets, version 1](machines/acmer-usb-presets.md):
