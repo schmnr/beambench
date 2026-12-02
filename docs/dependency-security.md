@@ -1,5 +1,27 @@
 # Dependency security
 
+## Unreleased
+
+Four open advisories are cleared. Three are in development tooling only and
+none reaches the packaged application.
+
+- minimatch, used by ESLint and TypeScript ESLint, moves from 11.0.1 to
+  11.0.10 for [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)
+  and [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4).
+  The npm override is now the range `^11.0.8` instead of an exact version. The
+  exact pin from 0.2.38 had itself become the affected version and kept
+  `npm audit fix` from moving past it.
+- cross-spawn, used by ESLint, moves from 7.0.6 to 7.1.2 for
+  [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+- ws, used by the jsdom test environment, moves from 8.21.0 to 8.23.1.
+- The Rust `cookie` crate, a dependency of Tauri, moves from 0.18.1 to 0.18.3
+  for [GHSA-8wcq-xq25-7fhm](https://github.com/advisories/GHSA-8wcq-xq25-7fhm).
+  Beam Bench does not call the crate itself. The update keeps the lockfile
+  clear.
+
+Both `npm audit` and `npm audit --omit=dev` report zero findings on this
+lockfile. Full lint and the frontend suite verify the tooling updates.
+
 ## 0.2.38
 
 The release audit found [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
