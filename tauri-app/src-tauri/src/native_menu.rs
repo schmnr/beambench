@@ -2211,18 +2211,42 @@ fn handle_menu_event(app: &AppHandle<tauri::Wry>, event: tauri::menu::MenuEvent)
     );
 }
 
+/// How the Quit menu item leaves the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuitRoute {
+    /// Close the window. Its close handler stops the machine first, and asks
+    /// about unsaved changes.
+    CloseWindow,
+    /// Leave without the window-close handler, after stopping the machine.
+    ExitWithoutWindow,
+}
+
+/// A job can be running with nothing unsaved, so unsaved changes never
+/// decide the route: only the window-close handler stops the machine. A dead
+/// webview cannot answer that handler's Save prompt, so Quit leaves directly.
+fn quit_route(frontend_ready: bool) -> QuitRoute {
+    if frontend_ready {
+        QuitRoute::CloseWindow
+    } else {
+        QuitRoute::ExitWithoutWindow
+    }
+}
+
 fn handle_app_quit(app: &AppHandle<tauri::Wry>) {
-    if !frontend_is_ready(app) {
-        cleanup_tracked_camera_frame_files(app);
-        app.exit(0);
-        return;
+    match quit_route(frontend_is_ready(app)) {
+        QuitRoute::CloseWindow => request_close_for_active_window(app),
+        QuitRoute::ExitWithoutWindow => exit_after_machine_stop(app),
     }
+}
 
-    if project_has_unsaved_changes(app) {
-        request_close_for_active_window(app);
-        return;
+/// Leave without a window to close. The stop is best effort: this route must
+/// still let the user quit an app whose interface never loaded.
+fn exit_after_machine_stop(app: &AppHandle<tauri::Wry>) {
+    if let Some(ctx) = app.try_state::<Arc<ServiceContext>>()
+        && let Err(error) = beambench_service::ops::machine::prepare_shutdown(&ctx)
+    {
+        tracing::error!(%error, "Machine stop not confirmed before Quit");
     }
-
     cleanup_tracked_camera_frame_files(app);
     app.exit(0);
 }
@@ -2230,17 +2254,6 @@ fn handle_app_quit(app: &AppHandle<tauri::Wry>) {
 fn frontend_is_ready(app: &AppHandle<tauri::Wry>) -> bool {
     app.try_state::<crate::state::FrontendReady>()
         .map(|state| state.0.load(std::sync::atomic::Ordering::Acquire))
-        .unwrap_or(false)
-}
-
-fn project_has_unsaved_changes(app: &AppHandle<tauri::Wry>) -> bool {
-    app.try_state::<Arc<ServiceContext>>()
-        .and_then(|ctx| {
-            ctx.project
-                .lock()
-                .ok()
-                .and_then(|project| project.as_ref().map(|project| project.dirty))
-        })
         .unwrap_or(false)
 }
 
@@ -2267,7 +2280,7 @@ fn request_close_for_active_window(app: &AppHandle<tauri::Wry>) {
             tracing::warn!(error = %error, "Failed to close window from native Quit menu");
         }
     } else {
-        app.exit(0);
+        exit_after_machine_stop(app);
     }
 }
 
@@ -2389,6 +2402,20 @@ fn next_accelerator(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quit_with_a_live_frontend_always_closes_through_the_window() {
+        // Only the window-close handler stops a running machine. A job can be
+        // running with nothing unsaved, so Quit must not skip that handler.
+        assert_eq!(quit_route(true), QuitRoute::CloseWindow);
+    }
+
+    #[test]
+    fn quit_with_a_dead_frontend_leaves_without_the_window() {
+        // A dead webview cannot answer the Save prompt, so Quit must still
+        // work. The machine is stopped on that route before the exit.
+        assert_eq!(quit_route(false), QuitRoute::ExitWithoutWindow);
+    }
 
     #[test]
     fn native_menu_labels_escape_literal_ampersands() {
