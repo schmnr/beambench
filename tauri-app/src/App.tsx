@@ -1120,10 +1120,16 @@ function App() {
     } | undefined;
     const profileId = eventPayload?.profile_id ?? eventPayload?.profile?.id ?? null;
     const activeProfileId = useMachineStore.getState().activeProfileId;
+    if (event.type === 'app.settings.restored') {
+      // Restoring replaces the machine profiles along with the preferences.
+      void useMachineStore.getState().loadProfiles();
+      usePreviewStore.getState().invalidate();
+    }
     if (
       event.type === 'app.settings.updated'
       || event.type === 'app.preferences.imported'
       || event.type === 'app.preferences.reset'
+      || event.type === 'app.settings.restored'
     ) {
       const settings = (event.payload as { settings?: AppSettings } | undefined)?.settings;
       if (settings) {

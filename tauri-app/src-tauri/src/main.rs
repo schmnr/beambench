@@ -326,6 +326,8 @@ fn main() {
             commands::app::open_external_url,
             commands::app::get_app_settings,
             commands::app::take_pending_notices,
+            commands::app::get_kept_settings_copy,
+            commands::app::restore_kept_settings,
             commands::app::update_app_settings,
             commands::feedback::get_connection_diagnostics,
             commands::feedback::preview_feedback_report,

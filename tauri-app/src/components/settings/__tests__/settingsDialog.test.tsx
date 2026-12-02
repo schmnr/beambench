@@ -8,6 +8,7 @@ import { APP_COMMANDS } from '../../../commands/appCommandIds';
 import { LibraryDrawer } from '../../layout/LibraryDrawer';
 import { useConnectedLibraryStore as cg, usePrintcutcarveLibraryStore as pcc } from '../../../stores/connectedLibraryStore';
 import { useUiStore } from '../../../stores/uiStore';
+import { useNotificationStore } from '../../../stores/notificationStore';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -390,6 +391,57 @@ describe('SettingsDialog', () => {
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith('reset_preferences');
     });
+  });
+
+  it('offers to restore settings only when a copy was kept', async () => {
+    useAppStore.setState({ settings: makeSettings() });
+    vi.mocked(invoke).mockImplementation(async () => null);
+
+    render(<SettingsDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('File & Import'));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('get_kept_settings_copy');
+    });
+    expect(screen.queryByRole('button', { name: 'Restore Kept Settings' })).toBeNull();
+  });
+
+  it('restores the kept settings copy after confirmation and shows what to check', async () => {
+    useAppStore.setState({ settings: makeSettings() });
+    const restored = makeSettings({ autosave_enabled: false });
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === 'get_kept_settings_copy') {
+        return { path: '/settings/settings.json.unreadable-x', kept_at: '2026-12-01T10:15:00Z' };
+      }
+      if (command === 'restore_kept_settings') {
+        return {
+          settings: restored,
+          notices: [
+            '[machine_profiles_repaired] Some values in these machine profiles could not be read and were reset to defaults: "CO2". Check them before running a job.',
+          ],
+        };
+      }
+      return null;
+    });
+
+    render(<SettingsDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('File & Import'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore Kept Settings' }));
+
+    // Nothing is replaced until the user confirms.
+    expect(invoke).not.toHaveBeenCalledWith('restore_kept_settings');
+    expect(screen.getByText(/Replace the current settings and machine profiles/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('restore_kept_settings');
+    });
+    await waitFor(() => {
+      expect(useAppStore.getState().settings?.autosave_enabled).toBe(false);
+    });
+    const messages = useNotificationStore.getState().notifications.map((n) => n.message);
+    expect(messages).toContain('Settings restored from the kept copy.');
+    expect(messages.some((message) => message.includes('CO2'))).toBe(true);
   });
 
   it('saves backed file and import fields', async () => {

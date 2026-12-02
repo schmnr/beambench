@@ -4,13 +4,13 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/appStore';
 import { useNotificationStore } from '../../stores/notificationStore';
-import { appService } from '../../services/appService';
+import { appService, type KeptSettingsCopy } from '../../services/appService';
 import { wrapBackendError } from '../../i18n/errors';
 import { NumberStepper } from '../shared/NumberStepper';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { AppSettings, ArtworkDisplayMode, UiTheme } from '../../types/commands';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { Download, FileInput, FolderOpen, Keyboard, Monitor, RotateCcw, Ruler, Save, Settings2, Upload, UserRound } from 'lucide-react';
+import { Download, FileInput, FolderOpen, History, Keyboard, Monitor, RotateCcw, Ruler, Save, Settings2, Upload, UserRound } from 'lucide-react';
 import { CraftgineerPanel } from '../panels/CraftgineerPanel';
 import type { CustomHotkeys } from '../../commands/commandRegistry';
 import { HotkeySettingsPanel } from './HotkeySettingsPanel';
@@ -209,7 +209,7 @@ function NumberRow(props: {
 }
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
 
@@ -233,7 +233,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [activeTab, setActiveTab] = useState<TabId>('general');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [dataAction, setDataAction] = useState<'import' | 'export' | 'folder' | 'reset' | null>(null);
+  const [dataAction, setDataAction] = useState<'import' | 'export' | 'folder' | 'reset' | 'restore' | null>(null);
+  const [keptSettings, setKeptSettings] = useState<KeptSettingsCopy | null>(null);
+  const [confirmRestore, setConfirmRestore] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [conflictFields, setConflictFields] = useState<SettingsDraftKey[]>([]);
@@ -383,6 +385,29 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   });
 
   const openPreferencesFolder = () => runDataAction('folder', () => appService.openPreferencesFolder());
+
+  // A kept copy exists only after a settings file could not be read, so the
+  // restore control stays out of the way unless there is something to restore.
+  useEffect(() => {
+    let cancelled = false;
+    void appService.getKeptSettingsCopy().then((copy) => {
+      if (!cancelled) setKeptSettings(copy);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const restoreKeptSettings = () => runDataAction('restore', async () => {
+    const restored = await appService.restoreKeptSettings();
+    replaceDraftFromSettings(restored.settings);
+    setConfirmRestore(false);
+    const notifications = useNotificationStore.getState();
+    notifications.push(t('notifications.kept_settings_restored'), 'success');
+    for (const notice of restored.notices) {
+      notifications.push(wrapBackendError(notice), 'warning', { autoDismissMs: null });
+    }
+  });
 
   const resetPreferences = () => runDataAction('reset', async () => {
     const reset = await appService.resetPreferences();
@@ -724,6 +749,35 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                           {t('menus.file.open_preferences_folder')}
                         </DialogButton>
                       </div>
+                      {keptSettings && (confirmRestore ? (
+                        <DialogNotice
+                          tone={DIALOG_TONE.warning}
+                          role="alert"
+                          actions={(
+                            <>
+                              <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setConfirmRestore(false)}>
+                                {t('common.cancel')}
+                              </DialogButton>
+                              <DialogButton tone={DIALOG_TONE.danger} disabled={dataAction !== null} onClick={() => { void restoreKeptSettings(); }}>
+                                {t('common.ok')}
+                              </DialogButton>
+                            </>
+                          )}
+                        >
+                          {t('menus.file.restore_kept_settings_confirm', {
+                            date: new Date(keptSettings.kept_at).toLocaleString(i18n.language),
+                          })}
+                        </DialogNotice>
+                      ) : (
+                        <DialogButton
+                          icon={<History size={13} />}
+                          className="w-full"
+                          disabled={dataAction !== null}
+                          onClick={() => setConfirmRestore(true)}
+                        >
+                          {t('menus.file.restore_kept_settings')}
+                        </DialogButton>
+                      ))}
                       {confirmReset ? (
                         <DialogNotice
                           tone={DIALOG_TONE.warning}

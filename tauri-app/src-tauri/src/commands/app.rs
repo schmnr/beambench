@@ -10,8 +10,9 @@ use beambench_core::{
 use beambench_service::ServiceContext;
 use beambench_service::ops::app::{self, UpdateAppSettingsInput};
 use beambench_service::ops::preferences::{
-    export_preferences_to_path, import_preferences_from_path,
-    reset_preferences_to_defaults as reset_preferences_to_defaults_op,
+    KeptSettingsCopy, RestoredSettings, export_preferences_to_path, import_preferences_from_path,
+    latest_kept_settings_copy, reset_preferences_to_defaults as reset_preferences_to_defaults_op,
+    restore_kept_settings as restore_kept_settings_op,
 };
 use beambench_service::persist;
 use tauri::{State, WebviewWindow};
@@ -285,6 +286,19 @@ pub async fn import_preferences(
 #[tauri::command]
 pub async fn reset_preferences(svc: State<'_, Arc<ServiceContext>>) -> Result<AppSettings, String> {
     run_settings_update(svc.inner().clone(), reset_preferences_to_defaults_op).await
+}
+
+/// The settings file kept aside after a read failure, if there is one.
+#[tauri::command(async)]
+pub fn get_kept_settings_copy() -> Option<KeptSettingsCopy> {
+    latest_kept_settings_copy()
+}
+
+#[tauri::command]
+pub async fn restore_kept_settings(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<RestoredSettings, String> {
+    run_settings_update(svc.inner().clone(), restore_kept_settings_op).await
 }
 
 #[tauri::command]

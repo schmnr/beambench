@@ -24,6 +24,9 @@ const SLEEP_PROTECTION_FAILED = '[sleep_protection_failed]';
 const PROJECT_FILE_MISSING = '[project_file_missing]';
 const SETTINGS_FILE_RECOVERED = '[settings_file_recovered]';
 const SETTINGS_SAVE_FAILED = '[settings_save_failed]';
+const SETTINGS_FOLDER_UNUSABLE = '[settings_folder_unusable]';
+const PROJECT_FILE_DAMAGED = '[project_file_damaged]';
+const MACHINE_PROFILES_REPAIRED = /\[machine_profiles_repaired\][^]*?defaults: (.+)\. Check them/u;
 const LAYERS_MIGRATED_ON_OPEN = '[layers_migrated_on_open]';
 const EDIT_INVALID_GEOMETRY = '[edit_invalid_geometry]';
 const EDIT_INTERNAL_ERROR = '[edit_internal_error]';
@@ -161,6 +164,18 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.startsWith(SETTINGS_SAVE_FAILED)) {
     return i18n.t('errors.settings_save_failed');
+  }
+  if (normalized.includes(SETTINGS_FOLDER_UNUSABLE)) {
+    return i18n.t('errors.settings_folder_unusable');
+  }
+  if (normalized.includes(PROJECT_FILE_DAMAGED)) {
+    return i18n.t('errors.project_file_damaged');
+  }
+  const repairedProfiles = normalized.match(MACHINE_PROFILES_REPAIRED);
+  if (repairedProfiles) {
+    // The backend quotes each name; show them as a plain list.
+    const profiles = [...repairedProfiles[1].matchAll(/"([^"]*)"/gu)].map((m) => m[1]).join(', ');
+    return i18n.t('errors.machine_profiles_repaired', { profiles: profiles || repairedProfiles[1] });
   }
   if (normalized.startsWith(LAYERS_MIGRATED_ON_OPEN)) {
     return i18n.t('errors.layers_migrated_on_open');
