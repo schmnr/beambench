@@ -50,8 +50,9 @@ Select the host's COM port, such as `COM3`, in **Host laser setup**. The port li
 comes from the Windows host, independently of the laptop's operating system.
 Keep the host terminal open and Windows awake while a job runs. Use Ctrl+C or
 Ctrl+Break in the host terminal for a clean shutdown that stops streaming and
-disconnects the controller. The host is a console application; Windows service
-installation is outside this workflow.
+disconnects the controller. Closing the host's console window, logging off or
+shutting down Windows also stops the laser before the host ends. The host is a
+console application; Windows service installation is outside this workflow.
 
 The desktop connection and job controls below are the same on Windows, macOS
 and Linux. A laptop disconnection leaves the Windows host's job running.
@@ -166,9 +167,11 @@ immediately. Any authenticated client can send emergency stop; it bypasses the
 ownership gate. The token is the security boundary, so share it only with trusted
 operators. Ownership IDs coordinate clients; they are not separate user accounts.
 
-The host process, host computer and USB connection must remain running. On Linux,
-use a systemd service for a stationary installation, with the same unprivileged user
-and settings directory used for profile import. For example:
+The host process, host computer and USB connection must remain running. A host
+started in a terminal or SSH session ends when that terminal closes or the
+session drops: it stops the laser first, then exits. On Linux, use a systemd
+service for a stationary installation, with the same unprivileged user and
+settings directory used for profile import. For example:
 
 ```ini
 [Unit]

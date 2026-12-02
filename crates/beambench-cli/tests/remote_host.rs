@@ -122,6 +122,66 @@ fn headless_host_uses_imported_profile_and_requires_network_authentication() {
         }
     }
 }
+/// A closed terminal or a dropped SSH session sends the host a hang-up. Left
+/// unhandled, that kills the process before it can stop the laser.
+#[cfg(unix)]
+#[test]
+fn headless_host_shuts_down_cleanly_when_its_terminal_hangs_up() {
+    let directory = tempfile::tempdir().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let mut host = Host(
+        Command::new(env!("CARGO_BIN_EXE_beambench-cli"))
+            .env_remove("NEXTEST_EXECUTION_MODE")
+            .args(["host", "serve", "--port", &port.to_string()])
+            .env("BEAMBENCH_CONFIG_DIR", directory.path())
+            .env_remove("BEAMBENCH_API_TOKEN")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .unwrap();
+    let url = format!("http://127.0.0.1:{port}/api/v1/remote/status");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while client.get(&url).send().is_err() {
+        assert!(
+            host.0.try_wait().unwrap().is_none(),
+            "Headless host exited during startup"
+        );
+        assert!(Instant::now() < deadline, "Headless host did not start");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        Command::new("kill")
+            .args(["-HUP", &host.0.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(status) = host.0.try_wait().unwrap() {
+            // A clean exit means the machine shutdown ran to the end. A
+            // process killed by the signal reports no exit code at all.
+            assert!(
+                status.success(),
+                "Host was killed by the hang-up instead of shutting down: {status}"
+            );
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "Host did not handle the hang-up"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn network_host_refuses_to_start_without_authentication() {
     let directory = tempfile::tempdir().unwrap();
