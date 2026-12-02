@@ -217,6 +217,14 @@ fn map_open_error_for_platform(
             detail: detail.trim_end().trim_end_matches('.').to_string(),
         };
     }
+    if windows && detail.ends_with(" (Windows error 31)") {
+        // ERROR_GEN_FAILURE from the vendored serial layer. Match its numeric
+        // suffix, never the description Windows translates.
+        return SerialError::DeviceNotFunctioning {
+            port_name: port_name.to_string(),
+            detail,
+        };
+    }
     let is_access_denied = matches!(
         error.kind(),
         serialport::ErrorKind::Io(std::io::ErrorKind::PermissionDenied)
@@ -668,6 +676,58 @@ mod tests {
         assert!(message.contains("COM3: Acesso negado."));
         assert!(message.contains("another application"));
         assert!(!message.contains("dialout"));
+    }
+
+    #[test]
+    fn windows_device_failure_gets_driver_guidance_and_keeps_the_native_step() {
+        // Feedback report 98: the failing call and numeric code come from the
+        // vendored serial layer; the description is in the user's language.
+        for detail in [
+            "SetCommState failed: Um dispositivo conectado ao sistema não está funcionando. (Windows error 31)",
+            "GetCommState failed: Μια συσκευή που είναι συνδεδεμένη με το σύστημα δεν λειτουργεί. (Windows error 31)",
+            "SetCommState (CH340 initialization at 9600 baud) failed: A device attached to the system is not functioning. (Windows error 31)",
+        ] {
+            let error = serialport::Error::new(
+                serialport::ErrorKind::Io(std::io::ErrorKind::Other),
+                detail,
+            );
+
+            let mapped = map_open_error_for_platform("COM4", error, true);
+
+            assert!(matches!(
+                mapped,
+                SerialError::DeviceNotFunctioning { ref port_name, .. } if port_name == "COM4"
+            ));
+            let message = mapped.to_string();
+            assert!(message.starts_with(&format!(
+                "[serial_device_not_functioning] Could not start COM4: {detail}. "
+            )));
+            assert!(message.contains("reinstall the laser's USB serial driver"));
+            assert!(!message.contains("another application"));
+        }
+    }
+
+    #[test]
+    fn other_windows_configuration_errors_and_other_platforms_keep_the_raw_detail() {
+        for (detail, windows) in [
+            (
+                "SetCommState failed: O parâmetro está incorreto. (Windows error 87)",
+                true,
+            ),
+            (
+                "SetCommState failed: Device failure (Windows error 310)",
+                true,
+            ),
+            ("Device failure (Windows error 31)", false),
+        ] {
+            let error = serialport::Error::new(
+                serialport::ErrorKind::Io(std::io::ErrorKind::Other),
+                detail,
+            );
+            let mapped = map_open_error_for_platform("COM4", error, windows);
+            assert!(matches!(mapped, SerialError::ConnectionFailed(_)));
+            assert_eq!(mapped.to_string(), format!("connection failed: {detail}"));
+        }
     }
 
     #[test]

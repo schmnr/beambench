@@ -3331,6 +3331,7 @@
     },
     "serial_status_write_failed": "A Beam Bench megnyitotta a(z) {port} portot, de nem tudta elküldeni a GRBL állapotlekérdezést. Csatlakoztassa újra a lézert, és ellenőrizze, melyik soros port jelenik meg.",
     "serial_open_no_response": "A port megnyílt, de a lézer nem válaszolt. Ellenőrizze, hogy a lézer be van-e kapcsolva, próbáljon másik USB-kábelt vagy portot, és győződjön meg róla, hogy a megfelelő port van kiválasztva. Egyes panelekhez a CH340 USB-illesztőprogram szükséges.",
+    "serial_device_not_functioning": "A Windows nem tudta elindítani az USB soros adaptert ezen a porton: {port}. Húzza ki, majd dugja vissza a lézer USB-kábelét, próbáljon másik USB-portot vagy kábelt, majd próbálja újra. Ha a hiba továbbra is fennáll, telepítse újra a lézer USB soros illesztőprogramját (a legtöbb diódalézernél CH340).",
     "serial_protocol_unrecognized": "A lézer válaszolt, de a Beam Bench nem ismerte fel a vezérlőjét. Ellenőrizze az átviteli sebességet (baud) a gépprofilban (a legtöbb GRBL lézer 115200-at használ), és zárjon be minden más lézerszoftvert, amely ezt a portot használja.",
     "network_grbl_no_status": "Az ezen a címen lévő vezérlő nem GRBL lézerként válaszolt. Ellenőrizze az IP-címet és a portot, zárja be a hozzá csatlakozó többi alkalmazást (sok Wi-Fi-modul egyszerre csak egy kapcsolatot enged), majd próbálja újra.",
     "no_active_machine_profile": "Még nincs beállítva gép. Először adjon hozzá vagy válasszon ki egy gépprofilt.",

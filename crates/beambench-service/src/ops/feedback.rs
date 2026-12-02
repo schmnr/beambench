@@ -2319,6 +2319,54 @@ mod tests {
     }
 
     #[test]
+    fn preview_classifies_report98_device_failure_and_keeps_the_failing_step() {
+        let ctx = ServiceContext::new();
+        let message = "transport error: [serial_device_not_functioning] Could not start COM4: SetCommState (CH340 initialization at 9600 baud) failed: Um dispositivo conectado ao sistema não está funcionando. (Windows error 31). Windows reported that the USB serial adapter is not functioning. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver.";
+        ctx.push_connection_event(
+            "open_attempt",
+            Some("COM4".to_owned()),
+            Some(115_200),
+            None,
+            None,
+        );
+        ctx.push_connection_event(
+            "open_failed",
+            Some("COM4".to_owned()),
+            Some(115_200),
+            None,
+            Some(message.to_owned()),
+        );
+
+        let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
+
+        assert_eq!(
+            bundle.connection_events[1].error_code.as_deref(),
+            Some("serial_device_not_functioning")
+        );
+        assert_eq!(bundle.machine.handshake_message.as_deref(), Some(message));
+        let issue = bundle
+            .known_issues
+            .iter()
+            .find(|issue| issue.code == "serial_device_not_functioning")
+            .unwrap();
+        assert!(
+            issue
+                .message
+                .contains("SetCommState (CH340 initialization at 9600 baud) failed: ")
+        );
+        assert!(issue.message.contains("(Windows error 31)"));
+        assert!(!issue.message.contains("nother application"));
+        assert!(bundle.known_issues.iter().all(|issue| !matches!(
+            issue.code.as_str(),
+            "serial_open_failed"
+                | "serial_port_unavailable"
+                | "serial_open_no_response"
+                | "serial_protocol_unrecognized"
+                | "no_grbl_response"
+        )));
+    }
+
+    #[test]
     fn preview_preserves_unrecognized_serial_traffic_as_a_distinct_failure() {
         let ctx = ServiceContext::new();
         ctx.push_connection_event(

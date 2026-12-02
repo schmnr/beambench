@@ -48,3 +48,11 @@ cannot restore a physically absent device or install a missing driver.
 The before-and-after Windows regressions and their modeled-device limits are
 described in `docs/testing/windows-serial-interface-recovery.md` in the repository
 root. The existing CH340 initialization recovery remains required.
+
+The CH340 opening recovery in `src/windows/dcb.rs` names each of its steps in
+the returned error: `SetCommState (CH340 initialization at 9600 baud)`,
+`SetCommState (after CH340 initialization)` and
+`GetCommState (after CH340 initialization)`. The numeric `(Windows error N)`
+suffix is unchanged. A plain `SetCommState failed` on a CH340 therefore means
+the recovery was not entered. This changes error text only; the calls, their
+order and the settings applied are the same.

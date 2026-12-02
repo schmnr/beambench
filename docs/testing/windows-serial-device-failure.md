@@ -160,3 +160,41 @@ as well as the existing service/transport suites. No physical CH340 or laser
 is available in this environment. The recovery addresses a documented
 initialization fault consistent with the original report; it cannot repair
 all causes of Win32 error 31 or establish which driver the reporter used.
+
+## Report 98 follow-up, December 1, 2026
+
+A second report, on Beam Bench 0.2.46 source `140e70e8d87c`, records the same
+CH340 identity (`1a86:7523`), one opening attempt at 115200 baud and
+`SetCommState failed: ... (Windows error 31)` about 1.5 seconds later. The
+9600-first recovery described above is present in that build, so it does not
+resolve every occurrence of this error.
+
+The report cannot show why. The first configuration, the 9600-baud step and
+the reapplied target settings all returned the identical text, and the report
+has no driver version and no reply address. It does not establish whether the
+recovery was entered or which call Windows rejected. A CH340 driver and chip
+incompatibility of the kind in the comparisons above is consistent with the
+report. It is not established.
+
+Two changes follow. Neither alters how the port is opened.
+
+- Each recovery step names itself in the error: `SetCommState (CH340
+  initialization at 9600 baud)`, `SetCommState (after CH340 initialization)`
+  and `GetCommState (after CH340 initialization)`. A plain `SetCommState
+  failed` on a CH340 now means the recovery was not entered. GRBL baud
+  detection still treats a labelled error 87 as a rejected rate, and still
+  stops on error 31.
+- On Windows, any opening failure that ends in `(Windows error 31)` is
+  reported with the code `serial_device_not_functioning`. The application
+  shows translated guidance: reconnect the cable, try another USB port or
+  cable, then reinstall the laser's USB serial driver. It no longer shows the
+  raw native text, and does not suggest that another application holds the
+  port. The native detail, including the step label, stays in the diagnostic
+  report.
+
+Local validation covers the classification, the feedback bundle, baud
+detection and the translated message. The step labels are asserted by the
+Windows-only vendor tests, which compile for `x86_64-pc-windows-msvc` from an
+isolated copy here and run only in Windows CI. No physical CH340 or laser was
+available. These changes improve the guidance and the next report; they do
+not fix the reporter's connection.

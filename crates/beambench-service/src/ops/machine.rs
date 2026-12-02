@@ -1445,7 +1445,9 @@ fn detect_grbl_connection(
 fn windows_rejected_serial_settings(error: &ServiceError) -> bool {
     // The call name and numeric suffix come from the vendored serial layer,
     // independently of the language Windows uses for the error description.
-    error.message.contains("SetCommState failed: ") && error.message.ends_with("(Windows error 87)")
+    // The CH340 opening recovery labels its steps "SetCommState (...) failed: ".
+    (error.message.contains("SetCommState failed: ") || error.message.contains("SetCommState ("))
+        && error.message.ends_with("(Windows error 87)")
 }
 
 fn finish_grbl_connection(
@@ -8664,6 +8666,33 @@ mod tests {
     }
 
     #[test]
+    fn grbl_detection_continues_when_a_labelled_ch340_recovery_step_rejects_a_rate() {
+        // The CH340 opening recovery names its SetCommState steps. A rejected
+        // rate reported from one of them is still a settings rejection.
+        for step in [
+            "SetCommState (CH340 initialization at 9600 baud)",
+            "SetCommState (after CH340 initialization)",
+        ] {
+            let ctx = ServiceContext::new();
+            let mut attempts = Vec::new();
+            let (_, baud) = detect_grbl_connection(&ctx, "COM1", 115_200, false, |baud, reset| {
+                assert!(!reset);
+                attempts.push(baud);
+                match baud {
+                    115_200 => Ok(silent_grbl_probe()),
+                    57_600 => Ok(connected_grbl_probe()),
+                    _ => Err(ServiceError::machine(format!(
+                        "transport error: connection failed: {step} failed: O parâmetro está incorreto. (Windows error 87)"
+                    ))),
+                }
+            })
+            .expect("a rejected rate in a recovery step must not end detection");
+            assert_eq!(baud, 57_600);
+            assert_eq!(attempts.first(), Some(&115_200));
+        }
+    }
+
+    #[test]
     fn grbl_detection_reaches_lower_baud_after_windows_rejects_high_rates() {
         let ctx = ServiceContext::new();
         let mut attempts = Vec::new();
@@ -8768,6 +8797,7 @@ mod tests {
     fn grbl_detection_stops_on_transport_failures_during_a_baud_sweep() {
         for message in [
             "SetCommState failed: Device failure (Windows error 31)",
+            "transport error: [serial_device_not_functioning] Could not start COM1: SetCommState (CH340 initialization at 9600 baud) failed: Device failure (Windows error 31). Windows reported that the USB serial adapter is not functioning.",
             "CreateFileW failed: Access denied (Windows error 5)",
             "CreateFileW failed: File not found (Windows error 2)",
             "CreateFileW failed: Invalid parameter (Windows error 87)",

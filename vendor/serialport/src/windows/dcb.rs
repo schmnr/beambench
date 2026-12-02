@@ -182,13 +182,17 @@ impl DCBBitField for DCB {
 }
 
 pub(crate) fn get_dcb(handle: HANDLE) -> Result<DCB> {
+    get_dcb_at(handle, "GetCommState")
+}
+
+fn get_dcb_at(handle: HANDLE, operation: &str) -> Result<DCB> {
     let mut dcb: DCB = unsafe { MaybeUninit::zeroed().assume_init() };
     dcb.DCBlength = std::mem::size_of::<DCB>() as u32;
 
     if unsafe { GetCommState(handle, &mut dcb) } != 0 {
         Ok(dcb)
     } else {
-        Err(super::error::last_os_error_at("GetCommState"))
+        Err(super::error::last_os_error_at(operation))
     }
 }
 
@@ -236,17 +240,25 @@ pub(crate) fn init(dcb: &mut DCB, initial_dtr: Option<bool>) {
     dcb.set_fAbortOnError(false);
 }
 
-pub(crate) fn set_dcb(handle: HANDLE, mut dcb: DCB) -> Result<()> {
+pub(crate) fn set_dcb(handle: HANDLE, dcb: DCB) -> Result<()> {
+    set_dcb_at(handle, dcb, "SetCommState")
+}
+
+fn set_dcb_at(handle: HANDLE, mut dcb: DCB, operation: &str) -> Result<()> {
     if unsafe { SetCommState(handle, &mut dcb as *mut _) != 0 } {
         Ok(())
     } else {
-        Err(super::error::last_os_error_at("SetCommState"))
+        Err(super::error::last_os_error_at(operation))
     }
 }
 
 /// Some CH340 Windows drivers reject the first high-baud configuration until
 /// the UART has been initialized at 9600. Retry only that specific opening
 /// failure, on the same handle and with identical control-line settings.
+///
+/// Each recovery step reports its own operation name. A plain
+/// `SetCommState failed` therefore means the recovery was not entered, and a
+/// labelled one shows how far it got.
 pub(crate) fn set_dcb_on_open(handle: HANDLE, dcb: DCB, path: &str) -> Result<()> {
     if unsafe { SetCommState(handle, &dcb) } != 0 {
         return Ok(());
@@ -270,9 +282,13 @@ pub(crate) fn set_dcb_on_open(handle: HANDLE, dcb: DCB, path: &str) -> Result<()
 
     let mut initial = dcb;
     initial.BaudRate = 9600;
-    set_dcb(handle, initial)?;
-    set_dcb(handle, dcb)?;
-    let actual = get_dcb(handle)?;
+    set_dcb_at(
+        handle,
+        initial,
+        "SetCommState (CH340 initialization at 9600 baud)",
+    )?;
+    set_dcb_at(handle, dcb, "SetCommState (after CH340 initialization)")?;
+    let actual = get_dcb_at(handle, "GetCommState (after CH340 initialization)")?;
     if actual.BaudRate != dcb.BaudRate
         || actual.ByteSize != dcb.ByteSize
         || actual.Parity != dcb.Parity
