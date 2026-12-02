@@ -590,7 +590,51 @@ pub fn restore_recovery_file(ctx: &ServiceContext, recovery_path: &str) -> Servi
 }
 
 pub fn discard_recovery_file(ctx: &ServiceContext, recovery_path: &str) -> ServiceResult<()> {
-    let path = PathBuf::from(recovery_path);
+    discard_recovery_file_in_dir(ctx, &recovery_dir()?, recovery_path)
+}
+
+/// Resolve a caller-supplied path to a recovery file inside `dir`.
+///
+/// The path arrives from the desktop frontend and the local API, so it is
+/// never trusted: only a `.recovery` file sitting directly in the recovery
+/// folder is accepted. Links are resolved first, so neither a linked folder
+/// nor `..` can lead outside it.
+fn confined_recovery_path(dir: &Path, requested: &Path) -> ServiceResult<PathBuf> {
+    let refused = || {
+        ServiceError::invalid_input(
+            "Only recovery files in the Beam Bench recovery folder can be discarded",
+        )
+    };
+    if requested.extension().and_then(|ext| ext.to_str()) != Some("recovery") {
+        return Err(refused());
+    }
+    let name = requested.file_name().ok_or_else(refused)?;
+    // The file may already be gone, so resolve its folder rather than the
+    // file itself. A folder that does not exist cannot be the recovery folder.
+    let parent = requested
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .ok_or_else(refused)?;
+    let parent = std::fs::canonicalize(parent).map_err(|_| refused())?;
+    let dir = std::fs::canonicalize(dir).map_err(|_| refused())?;
+    if parent != dir {
+        return Err(refused());
+    }
+    let path = dir.join(name);
+    // A link in the folder would have its target judged by the folder check
+    // above, not by where it points. Refuse it rather than follow it.
+    if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+        return Err(refused());
+    }
+    Ok(path)
+}
+
+fn discard_recovery_file_in_dir(
+    ctx: &ServiceContext,
+    dir: &Path,
+    recovery_path: &str,
+) -> ServiceResult<()> {
+    let path = confined_recovery_path(dir, Path::new(recovery_path))?;
     discard_recovery(&path)
         .map_err(|e| ServiceError::persistence(format!("Failed to discard recovery: {e}")))?;
     ctx.emit_event(
@@ -608,6 +652,98 @@ mod tests {
     use beambench_common::{Bounds, ColorTag, Point2D};
     use beambench_core::{ObjectData, ProjectObject};
     use tempfile::tempdir;
+
+    fn recovery_dir_with_file(root: &Path) -> (PathBuf, PathBuf) {
+        let dir = root.join("recovery");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("11111111-2222-3333-4444-555555555555.lzrproj.recovery");
+        std::fs::write(&file, b"recovery").unwrap();
+        (dir, file)
+    }
+
+    fn discard(ctx: &ServiceContext, dir: &Path, path: &Path) -> ServiceResult<()> {
+        discard_recovery_file_in_dir(ctx, dir, &path.to_string_lossy())
+    }
+
+    #[test]
+    fn discarding_a_recovery_file_removes_it_and_its_source_record() {
+        let ctx = ServiceContext::new();
+        let root = tempdir().unwrap();
+        let (dir, file) = recovery_dir_with_file(root.path());
+        let source = dir.join("11111111-2222-3333-4444-555555555555.lzrproj.recovery-source");
+        std::fs::write(&source, b"/somewhere/job.lzrproj").unwrap();
+
+        discard(&ctx, &dir, &file).unwrap();
+
+        assert!(!file.exists());
+        assert!(!source.exists());
+        // Discarding it again is not an error: the file is already gone.
+        discard(&ctx, &dir, &file).unwrap();
+    }
+
+    #[test]
+    fn discard_recovery_refuses_a_file_outside_the_recovery_folder() {
+        let ctx = ServiceContext::new();
+        let root = tempdir().unwrap();
+        let (dir, _) = recovery_dir_with_file(root.path());
+        let notes = root.path().join("my-notes.txt");
+        std::fs::write(&notes, b"important").unwrap();
+        // Even a file with the recovery name is off limits elsewhere.
+        let lookalike = root.path().join("job.lzrproj.recovery");
+        std::fs::write(&lookalike, b"important").unwrap();
+        // A path that starts in the folder and climbs out of it.
+        let climbing = dir.join("..").join("job.lzrproj.recovery");
+
+        for path in [&notes, &lookalike, &climbing] {
+            let error = discard(&ctx, &dir, path).unwrap_err();
+            assert!(error.message.contains("recovery folder"), "{error}");
+        }
+        assert!(notes.exists());
+        assert!(lookalike.exists());
+    }
+
+    #[test]
+    fn discard_recovery_refuses_other_files_inside_the_recovery_folder() {
+        let ctx = ServiceContext::new();
+        let root = tempdir().unwrap();
+        let (dir, _) = recovery_dir_with_file(root.path());
+        let other = dir.join("keep.txt");
+        std::fs::write(&other, b"keep").unwrap();
+
+        assert!(discard(&ctx, &dir, &other).is_err());
+        assert!(other.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discard_recovery_resolves_links_before_checking_the_folder() {
+        let ctx = ServiceContext::new();
+        let root = tempdir().unwrap();
+        let (dir, _) = recovery_dir_with_file(root.path());
+        let outside = root.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let target = outside.join("job.lzrproj.recovery");
+        std::fs::write(&target, b"important").unwrap();
+        // A linked folder inside the recovery folder that leads elsewhere.
+        let linked_dir = dir.join("linked");
+        std::os::unix::fs::symlink(&outside, &linked_dir).unwrap();
+
+        assert!(discard(&ctx, &dir, &linked_dir.join("job.lzrproj.recovery")).is_err());
+        assert!(target.exists());
+
+        // A linked file in the folder is refused rather than followed.
+        let linked_file = dir.join("linked.lzrproj.recovery");
+        std::os::unix::fs::symlink(&target, &linked_file).unwrap();
+        assert!(discard(&ctx, &dir, &linked_file).is_err());
+        assert!(target.exists());
+
+        // The recovery folder itself may be reached through a link.
+        let alias = root.path().join("alias");
+        std::os::unix::fs::symlink(&dir, &alias).unwrap();
+        let (_, file) = recovery_dir_with_file(root.path());
+        discard(&ctx, &dir, &alias.join(file.file_name().unwrap())).unwrap();
+        assert!(!file.exists());
+    }
 
     #[test]
     fn opening_a_missing_project_drops_it_from_recent_projects() {

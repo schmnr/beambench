@@ -194,6 +194,33 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
+
+    #[tokio::test]
+    async fn import_asset_refuses_a_file_that_only_has_an_image_name() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("secret.png");
+        std::fs::write(&path, b"-----BEGIN PRIVATE KEY-----").unwrap();
+        let ctx = Arc::new(ServiceContext::new());
+        *ctx.project.lock().unwrap() = Some(beambench_core::Project::new("test"));
+        let app = crate::routes::build_router(ctx.clone());
+
+        let response = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/import")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(
+                        serde_json::json!({"path":path}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(ctx.project.lock().unwrap().as_ref().unwrap().assets.is_empty());
+    }
 }
 
 #[cfg(test)]
