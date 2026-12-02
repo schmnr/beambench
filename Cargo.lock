@@ -595,6 +595,7 @@ dependencies = [
  "beambench-common",
  "beambench-planner",
  "chrono",
+ "nusb",
  "serde",
  "uuid",
 ]

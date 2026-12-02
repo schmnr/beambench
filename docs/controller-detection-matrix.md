@@ -72,5 +72,6 @@ Documentation and permissive sources used for this matrix:
 
 Existing controller-specific decisions remain in
 [`ruida-feasibility.md`](ruida-feasibility.md),
-[`ruida-rdc6445g-support-plan.md`](ruida-rdc6445g-support-plan.md), and
-[`lihuiyu-feasibility.md`](lihuiyu-feasibility.md).
+[`ruida-rdc6445g-support-plan.md`](ruida-rdc6445g-support-plan.md),
+[`lihuiyu-feasibility.md`](lihuiyu-feasibility.md), and
+[`galvo-feasibility.md`](galvo-feasibility.md).

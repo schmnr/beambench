@@ -100,6 +100,14 @@ pub fn build_bundle(
     {
         recent_logs.extend(startup_log_entries(&dir.join("diagnostics")));
     }
+    // Read-only: lists attached galvo boards without opening them.
+    super::usb_identity_diagnostics::prepend(
+        &mut recent_logs,
+        super::usb_identity_diagnostics::log_entries(
+            &super::usb_identity_diagnostics::cached_listing(),
+            &Utc::now().to_rfc3339(),
+        ),
+    );
     let mut bundle = DiagnosticBundleV1 {
         schema_version: FEEDBACK_SCHEMA_VERSION,
         kind: input.kind,

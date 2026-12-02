@@ -17,6 +17,7 @@ pub mod profiles;
 pub mod project;
 pub mod quality_test;
 mod system_diagnostics;
+mod usb_identity_diagnostics;
 pub mod vector;
 
 #[cfg(test)]

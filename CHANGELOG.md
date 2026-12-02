@@ -16,6 +16,10 @@
 - Add USB presets for the Creality Falcon Pro 10W (400 × 415 mm), Falcon A1C
   5W and 10W (150 × 150 mm) and Falcon A1 Pro 20W (358 × 268 mm). Physical
   testing is pending.
+- List the USB identity of an attached galvo marking controller board in bug
+  reports. The listing is read only: Beam Bench does not open the board or
+  send it anything. Galvo machines are not supported yet; this helps identify
+  boards from reports.
 
 ## 0.2.46
 
