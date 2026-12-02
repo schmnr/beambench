@@ -17,3 +17,4 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 beambench-project = { path = "../beambench-project" }
+sha2 = "0.10"

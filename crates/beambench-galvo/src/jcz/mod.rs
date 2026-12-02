@@ -10,4 +10,5 @@ pub mod correction;
 pub mod io;
 pub mod list;
 pub mod protocol;
+pub mod session;
 pub mod virtual_board;

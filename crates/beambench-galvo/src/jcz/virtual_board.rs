@@ -202,9 +202,9 @@ impl VirtualLmcBoard {
 
     // --- behaviour and faults ---------------------------------------------
 
-    /// How many list commands run each time the host asks for status. The
-    /// default runs a whole list at once; a small number lets a test catch
-    /// the board in the middle of a list.
+    /// How many list commands run when execution starts and then each time
+    /// the host asks for status. The default runs a whole list at once; a
+    /// small number lets a test catch the board in the middle of a list.
     pub fn set_commands_per_poll(&mut self, commands: usize) {
         self.commands_per_poll = commands;
     }
@@ -337,6 +337,8 @@ impl VirtualLmcBoard {
             SingleCommand::ExecuteList => {
                 self.executing = true;
                 self.paused = false;
+                // The board starts on the list at once.
+                self.run_list(self.commands_per_poll);
             }
             SingleCommand::StopExecute | SingleCommand::ResetList => self.stop_list(),
             SingleCommand::StopList => self.paused = true,
@@ -506,8 +508,7 @@ mod tests {
         single(&mut board, SingleCommand::FiberSetMo, &[1]);
         board.write(&marking_packet(), TIMEOUT).unwrap();
         assert!(board.marks().is_empty(), "nothing runs before execute");
-        single(&mut board, SingleCommand::ExecuteList, &[]);
-        let status = single(&mut board, SingleCommand::GetVersion, &[]);
+        let status = single(&mut board, SingleCommand::ExecuteList, &[]);
         assert!(!status.is_busy());
         assert_eq!(board.marks().len(), 2);
         assert_eq!(board.jumps(), 1);
@@ -529,8 +530,7 @@ mod tests {
         let mut board = VirtualLmcBoard::new();
         board.set_commands_per_poll(6);
         board.write(&marking_packet(), TIMEOUT).unwrap();
-        single(&mut board, SingleCommand::ExecuteList, &[]);
-        let status = single(&mut board, SingleCommand::GetVersion, &[]);
+        let status = single(&mut board, SingleCommand::ExecuteList, &[]);
         assert!(status.is_busy());
         assert_eq!(board.marks().len(), 1);
         single(&mut board, SingleCommand::StopExecute, &[]);
@@ -546,7 +546,6 @@ mod tests {
         board.set_commands_per_poll(6);
         board.write(&marking_packet(), TIMEOUT).unwrap();
         single(&mut board, SingleCommand::ExecuteList, &[]);
-        single(&mut board, SingleCommand::GetVersion, &[]);
         single(&mut board, SingleCommand::StopList, &[]);
         for _ in 0..3 {
             let status = single(&mut board, SingleCommand::GetVersion, &[]);
