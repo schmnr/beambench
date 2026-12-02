@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
-import { useAppStore } from '../../stores/appStore';
+import { saveSettingsOrNotify } from '../../services/settingsSaveFailure';
 import {
   effectiveTransformLocks,
   isTransformLocked,
@@ -149,7 +149,7 @@ export function ModifiersToolbar() {
             // Persist before deactivating
             const rv = useUiStore.getState().radiusToolValue;
             if (rv !== null) {
-              void useAppStore.getState().updateSettings({ last_radius_mm: rv });
+              saveSettingsOrNotify({ last_radius_mm: rv });
             }
             setActiveTool(TOOL_SELECT);
           } else {

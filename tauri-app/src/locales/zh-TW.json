@@ -3349,6 +3349,7 @@
     "sleep_protection_failed": "無法阻止電腦在此工作期間進入睡眠。請讓電腦保持喚醒狀態，直到工作結束。",
     "project_file_missing": "此專案檔案已被移動或刪除，因此已從「{recent}」中移除。請使用「{open}」尋找它。",
     "settings_file_recovered": "部分已儲存的設定無法讀取，已重設為預設值。原始檔案的副本已保留在設定資料夾中。",
+    "settings_save_failed": "Beam Bench 無法將設定儲存到磁碟。現在所做的變更將在關閉應用程式後遺失。請檢查磁碟是否已滿，以及設定資料夾是否可寫入。",
     "layers_migrated_on_open": "此專案中的影像和向量圖形位於同一圖層。它們已移到具有相同設定的獨立圖層。",
     "project_too_new": "此專案由較新版本的 Beam Bench ({version}) 建立。請更新 Beam Bench 後再開啟。",
     "project_from_newer_app": "此專案上次由較新版本的 Beam Bench ({version}) 儲存。使用此版本儲存可能會遺失此版本不支援的設定。",

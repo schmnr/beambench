@@ -85,6 +85,18 @@ pub(crate) mod test_support {
         }
     }
 
+    /// A settings folder that cannot be written on any platform: its path
+    /// runs through a regular file. Returns the file to keep it alive.
+    pub(crate) fn make_config_dir_unwritable() -> tempfile::NamedTempFile {
+        let blocker = tempfile::NamedTempFile::new().unwrap();
+        PERSISTENCE_DIRS.with(|dirs| {
+            let mut dirs = dirs.borrow_mut();
+            let (config, _) = dirs.as_mut().expect("PersistTestGuard must be held");
+            *config = blocker.path().join("config");
+        });
+        blocker
+    }
+
     impl Drop for PersistTestGuard {
         fn drop(&mut self) {
             PERSISTENCE_ENABLED.set(false);

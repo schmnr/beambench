@@ -3349,6 +3349,7 @@
     "sleep_protection_failed": "이 작업 중 컴퓨터가 절전 모드로 전환되는 것을 막지 못했습니다. 작업이 끝날 때까지 컴퓨터가 절전 모드로 전환되지 않도록 해 주세요.",
     "project_file_missing": "이 프로젝트 파일이 이동되었거나 삭제되어 {recent}에서 제거했습니다. {open}에서 찾아보세요.",
     "settings_file_recovered": "저장된 설정 일부를 읽을 수 없어 기본값으로 재설정했습니다. 원본 파일의 사본은 설정 폴더에 보관되어 있습니다.",
+    "settings_save_failed": "Beam Bench가 설정을 디스크에 저장하지 못했습니다. 지금 변경한 내용은 앱을 닫으면 사라집니다. 디스크에 여유 공간이 있는지, 설정 폴더에 쓸 수 있는지 확인하세요.",
     "layers_migrated_on_open": "이 프로젝트에는 이미지와 벡터 도형이 같은 레이어에 있었습니다. 같은 설정으로 별도의 레이어로 옮겼습니다.",
     "project_too_new": "이 프로젝트는 더 새로운 버전의 Beam Bench ({version})로 만들어졌습니다. 열려면 Beam Bench를 업데이트하세요.",
     "project_from_newer_app": "이 프로젝트는 더 새로운 버전의 Beam Bench ({version})로 마지막으로 저장되었습니다. 이 버전으로 저장하면 이 버전이 지원하지 않는 설정이 사라질 수 있습니다.",

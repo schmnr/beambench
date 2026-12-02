@@ -14,6 +14,7 @@ describe('wrapBackendError', () => {
         'sleep_protection_failed',
         'raster_plan_too_complex',
         'settings_file_recovered',
+        'settings_save_failed',
         'layers_migrated_on_open',
         'edit_invalid_geometry',
         'edit_internal_error',

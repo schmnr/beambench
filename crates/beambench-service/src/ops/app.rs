@@ -417,6 +417,62 @@ mod tests {
         );
     }
 
+    fn save_failures(events: &mut tokio::sync::broadcast::Receiver<String>) -> Vec<String> {
+        let mut failures = Vec::new();
+        while let Ok(message) = events.try_recv() {
+            let event: serde_json::Value = serde_json::from_str(&message).unwrap();
+            if event["type"] == "app.settings.save_failed" {
+                failures.push(event["payload"]["message"].as_str().unwrap().to_string());
+            }
+        }
+        failures
+    }
+
+    #[test]
+    fn a_failed_settings_write_is_reported_instead_of_passing_as_saved() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::new();
+        let _blocker = crate::test_support::make_config_dir_unwritable();
+        let mut events = ctx.events.subscribe();
+
+        let updated = update_app_settings(
+            &ctx,
+            UpdateAppSettingsInput {
+                grid_spacing_mm: Some(37.0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // The change still applies for this session.
+        assert_eq!(updated.grid_spacing_mm, 37.0);
+        let failures = save_failures(&mut events);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(
+            failures[0].starts_with("[settings_save_failed]"),
+            "{}",
+            failures[0]
+        );
+    }
+
+    #[test]
+    fn a_settings_write_that_works_reports_nothing() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::new();
+        let mut events = ctx.events.subscribe();
+
+        update_app_settings(
+            &ctx,
+            UpdateAppSettingsInput {
+                grid_spacing_mm: Some(37.0),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert!(save_failures(&mut events).is_empty());
+    }
+
     #[test]
     fn transform_anchor_survives_restarting_the_service() {
         let _guard = PersistTestGuard::new();

@@ -297,55 +297,73 @@ where
     )
 }
 
-/// Log a persistence warning. Silenced under `#[cfg(test)]` to avoid noisy
-/// stderr output when tests exercise code paths that call
-/// `persist_settings_to_disk` with default (temp-dir-less) settings.
-#[cfg(not(test))]
-fn log_persist_warning(what: &str, err: &str) {
-    eprintln!("Warning: failed to persist {what}: {err}");
-}
+/// Stable code the frontend localizes when settings could not be written.
+pub const SETTINGS_SAVE_FAILED_CODE: &str = "settings_save_failed";
 
-#[cfg(test)]
-fn log_persist_warning(_what: &str, _err: &str) {}
-
-/// Best-effort persist the current settings from a [`ServiceContext`] to disk.
+/// Persist the current settings, material presets and macros from a
+/// [`ServiceContext`] to disk.
 ///
-/// Acquires the settings lock internally. Logs a warning on failure instead of
-/// propagating errors — this is intentional: callers treat persistence as
-/// fire-and-forget.
+/// Callers have already applied their change in memory, so a failed write
+/// does not fail the operation. It is never silent either: the user is told
+/// through an `app.settings.save_failed` event, because a change that looks
+/// saved and is gone at the next launch is worse than an error.
 pub fn persist_settings_to_disk(ctx: &super::ServiceContext) {
     // Most service tests exercise state transitions without testing disk I/O.
-    // Only tests holding `PersistTestGuard` may write through this best-effort
-    // path. Test persistence uses thread-local temporary directories so
-    // unrelated parallel tests cannot read or write another test's files.
+    // Only tests holding `PersistTestGuard` may write through this path. Test
+    // persistence uses thread-local temporary directories so unrelated
+    // parallel tests cannot read or write another test's files.
     #[cfg(test)]
     if !crate::test_support::persistence_enabled_for_current_test() {
         return;
     }
 
-    if let Ok(guard) = ctx.settings.lock()
-        && let Err(e) = save_settings(&guard)
-    {
-        log_persist_warning("settings", &e);
-    }
-
-    // Also persist material presets and macros
-    if let Ok(presets) = ctx.material_presets.lock()
-        && let Err(e) = save_material_presets(&presets)
-    {
-        log_persist_warning("material presets", &e);
-    }
-
-    if let Ok(macros) = ctx.macros.lock()
-        && let Err(e) = save_macros(&macros)
-    {
-        log_persist_warning("macros", &e);
-    }
+    const LOCK_UNAVAILABLE: &str = "its data is locked by an earlier internal error";
+    let mut failures = Vec::new();
+    let mut record = |what: &str, result: Result<(), String>| {
+        if let Err(error) = result {
+            failures.push(format!("{what}: {error}"));
+        }
+    };
+    record(
+        "settings",
+        match ctx.settings.lock() {
+            Ok(settings) => save_settings(&settings),
+            Err(_) => Err(LOCK_UNAVAILABLE.to_string()),
+        },
+    );
+    record(
+        "material presets",
+        match ctx.material_presets.lock() {
+            Ok(presets) => save_material_presets(&presets),
+            Err(_) => Err(LOCK_UNAVAILABLE.to_string()),
+        },
+    );
+    record(
+        "macros",
+        match ctx.macros.lock() {
+            Ok(macros) => save_macros(&macros),
+            Err(_) => Err(LOCK_UNAVAILABLE.to_string()),
+        },
+    );
 
     // Note: optimization settings are no longer persisted standalone —
     // they travel with the project file as `Project.optimization`.
     // Runtime overlay (`optimization_runtime.current_position`) is
     // ephemeral by design and never crosses the persistence boundary.
+
+    if !failures.is_empty() {
+        let detail = failures.join("; ");
+        tracing::error!(%detail, "Settings could not be saved to disk");
+        ctx.emit_event(
+            "app.settings.save_failed",
+            serde_json::json!({
+                "message": format!(
+                    "[{SETTINGS_SAVE_FAILED_CODE}] Beam Bench could not save your settings to disk ({detail}). Changes made now will be lost when the app closes."
+                ),
+                "detail": detail,
+            }),
+        );
+    }
 }
 
 /// Save settings to disk atomically (write `.tmp`, then rename).

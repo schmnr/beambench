@@ -3349,6 +3349,7 @@
     "sleep_protection_failed": "Impossible d’empêcher la mise en veille de l’ordinateur pendant ce travail. Gardez l’ordinateur éveillé jusqu’à la fin du travail.",
     "project_file_missing": "Ce fichier de projet a été déplacé ou supprimé ; il a donc été retiré de {recent}. Utilisez {open} pour le retrouver.",
     "settings_file_recovered": "Certains réglages enregistrés n'ont pas pu être lus et ont été réinitialisés. Une copie du fichier d'origine a été conservée dans le dossier des réglages.",
+    "settings_save_failed": "Beam Bench n’a pas pu enregistrer vos réglages sur le disque. Les modifications effectuées maintenant seront perdues à la fermeture de l’application. Vérifiez que le disque n’est pas plein et que le dossier des réglages est accessible en écriture.",
     "layers_migrated_on_open": "Ce projet contenait des images et des formes vectorielles sur le même calque. Elles ont été déplacées sur des calques distincts avec les mêmes réglages.",
     "project_too_new": "Ce projet a été créé avec une version plus récente de Beam Bench ({version}). Mettez Beam Bench à jour pour l'ouvrir.",
     "project_from_newer_app": "Ce projet a été enregistré pour la dernière fois avec une version plus récente de Beam Bench ({version}). L'enregistrer avec cette version peut supprimer des réglages qu'elle ne prend pas en charge.",

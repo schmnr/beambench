@@ -23,6 +23,7 @@ const JOB_PREPARATION_STOPPED = '[job_preparation_stopped]';
 const SLEEP_PROTECTION_FAILED = '[sleep_protection_failed]';
 const PROJECT_FILE_MISSING = '[project_file_missing]';
 const SETTINGS_FILE_RECOVERED = '[settings_file_recovered]';
+const SETTINGS_SAVE_FAILED = '[settings_save_failed]';
 const LAYERS_MIGRATED_ON_OPEN = '[layers_migrated_on_open]';
 const EDIT_INVALID_GEOMETRY = '[edit_invalid_geometry]';
 const EDIT_INTERNAL_ERROR = '[edit_internal_error]';
@@ -157,6 +158,9 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.startsWith(SETTINGS_FILE_RECOVERED)) {
     return i18n.t('errors.settings_file_recovered');
+  }
+  if (normalized.startsWith(SETTINGS_SAVE_FAILED)) {
+    return i18n.t('errors.settings_save_failed');
   }
   if (normalized.startsWith(LAYERS_MIGRATED_ON_OPEN)) {
     return i18n.t('errors.layers_migrated_on_open');
