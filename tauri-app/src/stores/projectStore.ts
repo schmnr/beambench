@@ -73,7 +73,7 @@ import {
 } from './layerFamilyResolver';
 import { objectContentKind } from '../commands/selectionContext';
 import { buildRulerGuideGeometry, normalizeProjectRulerGuides } from '../utils/rulerGuides';
-import { expandArrangementSelectionMembers, expandSelectionMembers, normalizeArrangementSelection, normalizeSelectionMembers, normalizeSelectionMembersWithinIsolation, resolveArrangementAnchorId, topLevelArrangementObjectId } from '../utils/arrangementSelection';
+import { expandArrangementSelectionMembers, expandSelectionMembers, findParentGroupId, normalizeArrangementSelection, normalizeSelectionMembers, normalizeSelectionMembersWithinIsolation, resolveArrangementAnchorId, topLevelArrangementObjectId } from '../utils/arrangementSelection';
 import { selectSimilarObjectIds, type SimilarSelectionKind } from '../utils/selectionSimilar';
 import { findAutoGroupCandidates } from '../utils/autoGroupCandidates';
 import {
@@ -173,6 +173,32 @@ async function getProjectForCurrentDocument(generation = documentGeneration): Pr
   if (generation !== documentGeneration) return undefined;
   const project = await projectService.getProject();
   return generation === documentGeneration ? project : undefined;
+}
+
+/**
+ * The project after an edit to one object. An edit to a group also changes
+ * the artwork inside it, and an edit to grouped artwork also changes the
+ * frames of the groups around it, so those are read back from the backend.
+ * Any other edit only replaces the edited object.
+ */
+async function projectAfterObjectEdit(
+  generation: number,
+  project: Project,
+  updated: ProjectObject,
+): Promise<Project> {
+  const edited = project.objects.find((object) => object.id === updated.id);
+  const reachesOtherObjects = edited?.data.type === 'group'
+    || updated.data.type === 'group'
+    || findParentGroupId(project, updated.id) !== null;
+  if (reachesOtherObjects) {
+    const reloaded = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
+    if (reloaded) return decorateProject({ ...reloaded, dirty: true })!;
+  }
+  return {
+    ...project,
+    objects: project.objects.map((object) => (object.id === updated.id ? updated : object)),
+    dirty: true,
+  };
 }
 
 function revokeCachedAssetUrls(assetCache: Map<string, string>): void {
@@ -1462,13 +1488,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const updated = requireCurrentDocument(generation, await projectService.updateObject(objectId, updates));
       const { project } = get();
       if (project) {
-        set({
-          project: {
-            ...project,
-            objects: project.objects.map((o) => (o.id === objectId ? updated : o)),
-            dirty: true,
-          },
-        });
+        set({ project: await projectAfterObjectEdit(generation, project, updated) });
         invalidatePreview();
         await refreshUndo();
       }
@@ -1512,13 +1532,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const updated = requireCurrentDocument(generation, await projectService.updateObjectData(objectId, data));
       const { project } = get();
       if (project) {
-        set({
-          project: {
-            ...project,
-            objects: project.objects.map((o) => (o.id === objectId ? updated : o)),
-            dirty: true,
-          },
-        });
+        set({ project: await projectAfterObjectEdit(generation, project, updated) });
         invalidatePreview();
         await refreshUndo();
       }
@@ -1537,13 +1551,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const updated = requireCurrentDocument(generation, await projectService.resizeTextArea(objectId, bounds));
       const { project } = get();
       if (project) {
-        set({
-          project: {
-            ...project,
-            objects: project.objects.map((object) => object.id === objectId ? updated : object),
-            dirty: true,
-          },
-        });
+        set({ project: await projectAfterObjectEdit(generation, project, updated) });
         invalidatePreview();
         await refreshUndo();
       }
@@ -1613,13 +1621,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const updated = requireCurrentDocument(generation, await projectService.resizeShapeObject(objectId, bounds));
       const { project } = get();
       if (project) {
-        set({
-          project: {
-            ...project,
-            objects: project.objects.map((o) => (o.id === objectId ? updated : o)),
-            dirty: true,
-          },
-        });
+        set({ project: await projectAfterObjectEdit(generation, project, updated) });
         invalidatePreview();
         await refreshUndo();
       }
@@ -1713,11 +1715,15 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const boundsChanged = project?.objects.some(
         (object) => before.has(object.id) && before.get(object.id) !== object.bounds,
       );
-      if (boundsChanged) {
+      if (boundsChanged || isolationRootId) {
         // Another edit or refresh updated the bounds while this request was
-        // pending. Read the committed result so neither edit is lost or applied twice.
+        // pending, or the move happened inside a group and changed the frames
+        // around it. Read the committed result so nothing is lost, applied
+        // twice, or left with a stale frame.
         const refreshed = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
         if (refreshed) set({ project: decorateProject({ ...refreshed, dirty: true }) });
+        invalidatePreview();
+        await refreshUndo();
       } else if (project) {
         set({
           project: {

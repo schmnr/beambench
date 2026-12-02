@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use beambench_common::{Bounds, Point2D, Transform2D, VecPath};
 
 use crate::layer::LayerId;
@@ -16,33 +18,68 @@ pub enum DrawOrderDirection {
     Back,
 }
 
-/// Lock objects by setting their locked flag.
+/// The given objects followed by everything inside any group among them,
+/// each listed once.
+///
+/// A group is only a frame around its members: the canvas, the planner and
+/// the output read each member's own position, visibility, layer and power.
+/// Every edit aimed at a group therefore has to be applied to its members
+/// too. Operations call this themselves, so a caller cannot forget.
+pub fn with_group_members(project: &Project, ids: &[ObjectId]) -> Vec<ObjectId> {
+    let children: HashMap<ObjectId, &Vec<ObjectId>> = project
+        .objects
+        .iter()
+        .filter_map(|object| match &object.data {
+            ObjectData::Group { children } => Some((object.id, children)),
+            _ => None,
+        })
+        .collect();
+    let mut seen = HashSet::with_capacity(ids.len());
+    let mut members = Vec::with_capacity(ids.len());
+    let mut pending: Vec<ObjectId> = ids.iter().rev().copied().collect();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        members.push(id);
+        if let Some(children) = children.get(&id) {
+            pending.extend(children.iter().rev().copied());
+        }
+    }
+    members
+}
+
+/// Apply `edit` to the given objects and to everything inside any group
+/// among them.
+fn for_each_with_group_members(
+    project: &mut Project,
+    ids: &[ObjectId],
+    mut edit: impl FnMut(&mut crate::object::ProjectObject),
+) {
+    let targets: HashSet<ObjectId> = with_group_members(project, ids).into_iter().collect();
+    for object in &mut project.objects {
+        if targets.contains(&object.id) {
+            edit(object);
+        }
+    }
+}
+
+/// Lock objects by setting their locked flag. Locking a group locks its members.
 pub fn lock_objects(project: &mut Project, ids: &[ObjectId]) {
-    for id in ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
-            obj.locked = true;
-        }
-    }
+    for_each_with_group_members(project, ids, |object| object.locked = true);
     project.dirty = true;
 }
 
-/// Unlock objects by clearing their locked flag.
+/// Unlock objects by clearing their locked flag. Unlocking a group unlocks its members.
 pub fn unlock_objects(project: &mut Project, ids: &[ObjectId]) {
-    for id in ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
-            obj.locked = false;
-        }
-    }
+    for_each_with_group_members(project, ids, |object| object.locked = false);
     project.dirty = true;
 }
 
-/// Set object visibility flags in one batch operation.
+/// Set object visibility flags in one batch operation. Hiding a group hides
+/// its members, which is what keeps them out of the job.
 pub fn set_objects_visible(project: &mut Project, ids: &[ObjectId], visible: bool) {
-    for id in ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
-            obj.visible = visible;
-        }
-    }
+    for_each_with_group_members(project, ids, |object| object.visible = visible);
     project.dirty = true;
 }
 
@@ -170,22 +207,26 @@ fn combined_object_center(project: &Project, ids: &[ObjectId]) -> Option<Point2D
 }
 
 fn transformed_bounds(object: &crate::object::ProjectObject) -> Bounds {
+    transformed_box(&object.bounds, &object.transform)
+}
+
+fn transformed_box(bounds: &Bounds, transform: &Transform2D) -> Bounds {
     let center = Point2D::new(
-        (object.bounds.min.x + object.bounds.max.x) / 2.0,
-        (object.bounds.min.y + object.bounds.max.y) / 2.0,
+        (bounds.min.x + bounds.max.x) / 2.0,
+        (bounds.min.y + bounds.max.y) / 2.0,
     );
     let corners = [
-        object.bounds.min,
-        Point2D::new(object.bounds.max.x, object.bounds.min.y),
-        object.bounds.max,
-        Point2D::new(object.bounds.min.x, object.bounds.max.y),
+        bounds.min,
+        Point2D::new(bounds.max.x, bounds.min.y),
+        bounds.max,
+        Point2D::new(bounds.min.x, bounds.max.y),
     ];
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
     for corner in corners {
-        let transformed = object.transform.apply_around_center(&corner, &center);
+        let transformed = transform.apply_around_center(&corner, &center);
         min_x = min_x.min(transformed.x);
         min_y = min_y.min(transformed.y);
         max_x = max_x.max(transformed.x);
@@ -236,6 +277,89 @@ pub fn recompute_group_bounds(project: &mut Project, group_id: ObjectId) {
             };
         }
     }
+}
+
+/// Refit every group's frame around its members.
+///
+/// A group stores its frame separately from the artwork inside it, so the
+/// frame is recomputed here after an edit instead of being trusted to follow.
+/// Groups with no resolvable member keep their frame.
+pub fn refresh_group_bounds(project: &mut Project) {
+    let index: HashMap<ObjectId, usize> = project
+        .objects
+        .iter()
+        .enumerate()
+        .map(|(position, object)| (object.id, position))
+        .collect();
+    let group_ids: Vec<ObjectId> = project
+        .objects
+        .iter()
+        .filter(|object| matches!(object.data, ObjectData::Group { .. }))
+        .map(|object| object.id)
+        .collect();
+    if group_ids.is_empty() {
+        return;
+    }
+
+    let mut frames: HashMap<ObjectId, Option<Bounds>> = HashMap::with_capacity(group_ids.len());
+    let mut visiting = HashSet::new();
+    for group_id in &group_ids {
+        resolve_group_frame(project, &index, *group_id, &mut frames, &mut visiting);
+    }
+    for (group_id, frame) in frames {
+        if let (Some(frame), Some(position)) = (frame, index.get(&group_id)) {
+            project.objects[*position].bounds = frame;
+        }
+    }
+}
+
+/// The frame around a group's members, or `None` when it has none to measure.
+/// A group reached again while it is still being measured is a malformed
+/// cycle and is left out.
+fn resolve_group_frame(
+    project: &Project,
+    index: &HashMap<ObjectId, usize>,
+    group_id: ObjectId,
+    frames: &mut HashMap<ObjectId, Option<Bounds>>,
+    visiting: &mut HashSet<ObjectId>,
+) -> Option<Bounds> {
+    if let Some(frame) = frames.get(&group_id) {
+        return *frame;
+    }
+    let group = &project.objects[*index.get(&group_id)?];
+    let ObjectData::Group { children } = &group.data else {
+        return None;
+    };
+    if !visiting.insert(group_id) {
+        return None;
+    }
+    let mut frame: Option<Bounds> = None;
+    for child_id in children {
+        let Some(child) = index
+            .get(child_id)
+            .map(|position| &project.objects[*position])
+        else {
+            continue;
+        };
+        let child_bounds = if matches!(child.data, ObjectData::Group { .. }) {
+            if visiting.contains(child_id) {
+                continue;
+            }
+            // A nested group with nothing to measure still occupies its frame.
+            let nested = resolve_group_frame(project, index, *child_id, frames, visiting)
+                .unwrap_or(child.bounds);
+            transformed_box(&nested, &child.transform)
+        } else {
+            transformed_bounds(child)
+        };
+        frame = Some(match frame {
+            Some(current) => current.union(&child_bounds),
+            None => child_bounds,
+        });
+    }
+    visiting.remove(&group_id);
+    frames.insert(group_id, frame);
+    frame
 }
 
 /// Rotate objects by a given angle in degrees around the given pivot point.
@@ -343,7 +467,26 @@ pub fn shear_objects(
     shear_y: f64,
     pivot: Option<Point2D>,
 ) {
-    for id in ids {
+    // A group has no geometry of its own: shear the artwork inside it around
+    // one shared pivot and leave the group record as a plain frame.
+    let has_group = ids.iter().any(|id| {
+        project
+            .objects
+            .iter()
+            .any(|obj| obj.id == *id && matches!(obj.data, ObjectData::Group { .. }))
+    });
+    let (target_ids, pivot) = if has_group {
+        let shared_pivot = pivot.or_else(|| combined_object_center(project, ids));
+        let mut expanded = Vec::new();
+        for id in ids {
+            collect_group_leaf_target_ids(project, *id, &mut expanded);
+        }
+        (expanded, shared_pivot)
+    } else {
+        (ids.to_vec(), pivot)
+    };
+
+    for id in &target_ids {
         if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
             if let Some(ref pv) = pivot {
                 let bc = Point2D::new(
@@ -365,13 +508,18 @@ pub fn shear_objects(
             obj.transform = Transform2D::shear(shear_x, shear_y).compose(&obj.transform);
         }
     }
+    refresh_group_bounds(project);
     project.dirty = true;
 }
 
 /// Batch-update object bounds, setting each object's bounds to the provided values.
 /// Handles primitive dimensions, vector path refitting, text property scaling, text cache refresh,
 /// and dependent text object refresh atomically.
+///
+/// Resizing or moving a group carries the artwork inside it: every member not
+/// listed itself is refitted in proportion to the nearest listed group.
 pub fn update_object_bounds_batch(project: &mut Project, entries: &[(ObjectId, Bounds)]) {
+    let entries = &with_group_member_bounds(project, entries);
     for (id, new_bounds) in entries {
         // Auto-unlink VirtualClone if needed (must happen BEFORE guide lookup
         // so that a clone-of-path-text becomes concrete Text with guide_path_id)
@@ -446,7 +594,91 @@ pub fn update_object_bounds_batch(project: &mut Project, entries: &[(ObjectId, B
         refresh_dependent_text_objects(project, *guide_id);
     }
 
+    refresh_group_bounds(project);
     project.dirty = true;
+}
+
+/// `entries` plus a proportional entry for every member of a listed group
+/// that is not listed itself.
+fn with_group_member_bounds(
+    project: &Project,
+    entries: &[(ObjectId, Bounds)],
+) -> Vec<(ObjectId, Bounds)> {
+    let mut expanded = entries.to_vec();
+    let by_id: HashMap<ObjectId, &crate::object::ProjectObject> = project
+        .objects
+        .iter()
+        .map(|object| (object.id, object))
+        .collect();
+    let listed: HashSet<ObjectId> = entries.iter().map(|(id, _)| *id).collect();
+    // Each listed group's frame before and after this edit.
+    let frames: HashMap<ObjectId, (Bounds, Bounds)> = entries
+        .iter()
+        .filter_map(|(id, new_bounds)| {
+            let object = by_id.get(id)?;
+            matches!(object.data, ObjectData::Group { .. })
+                .then_some((*id, (object.bounds, *new_bounds)))
+        })
+        .collect();
+    if frames.is_empty() {
+        return expanded;
+    }
+
+    let mut seen = HashSet::new();
+    let mut pending: Vec<(ObjectId, (Bounds, Bounds))> = entries
+        .iter()
+        .rev()
+        .filter_map(|(id, _)| frames.get(id).map(|frame| (*id, *frame)))
+        .collect();
+    while let Some((group_id, frame)) = pending.pop() {
+        let Some(ObjectData::Group { children }) = by_id.get(&group_id).map(|object| &object.data)
+        else {
+            continue;
+        };
+        for child_id in children {
+            let Some(child) = by_id.get(child_id) else {
+                continue;
+            };
+            if !seen.insert(*child_id) {
+                continue;
+            }
+            let is_group = matches!(child.data, ObjectData::Group { .. });
+            if let Some(own_frame) = frames.get(child_id) {
+                // A listed group carries its own members.
+                pending.push((*child_id, *own_frame));
+            } else if !listed.contains(child_id) {
+                expanded.push((*child_id, refit_bounds(&child.bounds, &frame)));
+                if is_group {
+                    pending.push((*child_id, frame));
+                }
+            }
+        }
+    }
+    expanded
+}
+
+/// Where `bounds` lands when the frame around it changes from `frame.0` to `frame.1`.
+fn refit_bounds(bounds: &Bounds, frame: &(Bounds, Bounds)) -> Bounds {
+    let (from, to) = frame;
+    let scale = |from_size: f64, to_size: f64| {
+        if from_size.abs() > 1e-9 {
+            to_size / from_size
+        } else {
+            1.0
+        }
+    };
+    let sx = scale(from.width(), to.width());
+    let sy = scale(from.height(), to.height());
+    Bounds::new(
+        Point2D::new(
+            to.min.x + (bounds.min.x - from.min.x) * sx,
+            to.min.y + (bounds.min.y - from.min.y) * sy,
+        ),
+        Point2D::new(
+            to.min.x + (bounds.max.x - from.min.x) * sx,
+            to.min.y + (bounds.max.y - from.min.y) * sy,
+        ),
+    )
 }
 
 /// Look up the guide VecPath for a text object (if it's path-text with a guide).
@@ -746,32 +978,51 @@ pub fn move_objects_in_outliner(
     project.dirty = true;
 }
 
-/// Move objects to a specific position (sets bounds.min to x, y).
+/// Move objects to a specific position (sets bounds.min to x, y). A group
+/// carries the members that are not listed themselves.
 pub fn move_objects_to_position(project: &mut Project, ids: &[ObjectId], x: f64, y: f64) {
+    let listed: HashSet<ObjectId> = ids.iter().copied().collect();
     for id in ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
-            let dx = x - obj.bounds.min.x;
-            let dy = y - obj.bounds.min.y;
-            obj.bounds.min.x = x;
-            obj.bounds.min.y = y;
-            obj.bounds.max.x += dx;
-            obj.bounds.max.y += dy;
+        let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) else {
+            continue;
+        };
+        let dx = x - obj.bounds.min.x;
+        let dy = y - obj.bounds.min.y;
+        obj.bounds.min.x = x;
+        obj.bounds.min.y = y;
+        obj.bounds.max.x += dx;
+        obj.bounds.max.y += dy;
+        if matches!(obj.data, ObjectData::Group { .. }) {
+            let members: Vec<ObjectId> = with_group_members(project, &[*id])
+                .into_iter()
+                .filter(|member| !listed.contains(member))
+                .collect();
+            shift_objects(project, &members, dx, dy);
         }
     }
+    refresh_group_bounds(project);
     project.dirty = true;
 }
 
-/// Nudge objects by a relative delta (dx, dy).
+/// Nudge objects by a relative delta (dx, dy). A group carries its members,
+/// and each object moves once however often it is listed.
 pub fn nudge_objects(project: &mut Project, ids: &[ObjectId], dx: f64, dy: f64) {
-    for id in ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
+    let targets = with_group_members(project, ids);
+    shift_objects(project, &targets, dx, dy);
+    refresh_group_bounds(project);
+    project.dirty = true;
+}
+
+fn shift_objects(project: &mut Project, ids: &[ObjectId], dx: f64, dy: f64) {
+    let targets: HashSet<ObjectId> = ids.iter().copied().collect();
+    for obj in &mut project.objects {
+        if targets.contains(&obj.id) {
             obj.bounds.min.x += dx;
             obj.bounds.min.y += dy;
             obj.bounds.max.x += dx;
             obj.bounds.max.y += dy;
         }
     }
-    project.dirty = true;
 }
 
 /// Reassign objects to a different layer.
@@ -781,11 +1032,9 @@ pub fn reassign_layer(project: &mut Project, ids: &[ObjectId], target_layer_id: 
         return;
     }
 
-    for id in ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
-            obj.layer_id = target_layer_id;
-        }
-    }
+    // A group's artwork is cut with its own layer's settings, so the members
+    // move with the group.
+    for_each_with_group_members(project, ids, |object| object.layer_id = target_layer_id);
 
     project.dirty = true;
 }
@@ -2088,5 +2337,306 @@ mod tests {
             obj.transform, expected_transform,
             "cache refresh must preserve rotation/shear"
         );
+    }
+}
+
+/// A change made to a group must reach the artwork inside it, and a change
+/// made inside a group must keep the group's frame around that artwork.
+#[cfg(test)]
+mod group_member_tests {
+    use super::*;
+    use crate::object::{ProjectObject, ShapeKind};
+
+    struct Fixture {
+        project: Project,
+        /// Leaf directly inside `outer`.
+        a: ObjectId,
+        /// Leaf inside `inner`.
+        b: ObjectId,
+        /// Group nested inside `outer`.
+        inner: ObjectId,
+        outer: ObjectId,
+        /// Leaf outside every group.
+        loose: ObjectId,
+        layer: LayerId,
+    }
+
+    fn rect(project: &mut Project, layer: LayerId, min: (f64, f64), max: (f64, f64)) -> ObjectId {
+        let bounds = Bounds::new(Point2D::new(min.0, min.1), Point2D::new(max.0, max.1));
+        project
+            .add_object(ProjectObject::new(
+                "rect",
+                layer,
+                bounds,
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: bounds.width(),
+                    height: bounds.height(),
+                    corner_radius: 0.0,
+                },
+            ))
+            .id
+    }
+
+    fn group(
+        project: &mut Project,
+        layer: LayerId,
+        children: Vec<ObjectId>,
+        min: (f64, f64),
+        max: (f64, f64),
+    ) -> ObjectId {
+        project
+            .add_object(ProjectObject::new(
+                "group",
+                layer,
+                Bounds::new(Point2D::new(min.0, min.1), Point2D::new(max.0, max.1)),
+                ObjectData::Group { children },
+            ))
+            .id
+    }
+
+    /// outer (0,0)-(40,40) holds `a` (0,0)-(10,10) and inner, which holds
+    /// `b` (20,20)-(40,40). `loose` (100,100)-(110,110) is ungrouped.
+    fn fixture() -> Fixture {
+        let mut project = Project::new("groups");
+        let layer = LayerId::new();
+        let a = rect(&mut project, layer, (0.0, 0.0), (10.0, 10.0));
+        let b = rect(&mut project, layer, (20.0, 20.0), (40.0, 40.0));
+        let inner = group(&mut project, layer, vec![b], (20.0, 20.0), (40.0, 40.0));
+        let outer = group(
+            &mut project,
+            layer,
+            vec![a, inner],
+            (0.0, 0.0),
+            (40.0, 40.0),
+        );
+        let loose = rect(&mut project, layer, (100.0, 100.0), (110.0, 110.0));
+        Fixture {
+            project,
+            a,
+            b,
+            inner,
+            outer,
+            loose,
+            layer,
+        }
+    }
+
+    fn bounds_of(project: &Project, id: ObjectId) -> ((f64, f64), (f64, f64)) {
+        let bounds = project.find_object(id).unwrap().bounds;
+        ((bounds.min.x, bounds.min.y), (bounds.max.x, bounds.max.y))
+    }
+
+    fn half(min: (f64, f64), max: (f64, f64)) -> Bounds {
+        Bounds::new(Point2D::new(min.0, min.1), Point2D::new(max.0, max.1))
+    }
+
+    #[test]
+    fn resizing_a_group_resizes_the_artwork_inside_it() {
+        let mut f = fixture();
+        // Halve the group about its top-left corner.
+        update_object_bounds_batch(&mut f.project, &[(f.outer, half((0.0, 0.0), (20.0, 20.0)))]);
+
+        assert_eq!(bounds_of(&f.project, f.outer), ((0.0, 0.0), (20.0, 20.0)));
+        assert_eq!(bounds_of(&f.project, f.a), ((0.0, 0.0), (5.0, 5.0)));
+        assert_eq!(bounds_of(&f.project, f.inner), ((10.0, 10.0), (20.0, 20.0)));
+        assert_eq!(bounds_of(&f.project, f.b), ((10.0, 10.0), (20.0, 20.0)));
+        assert_eq!(
+            bounds_of(&f.project, f.loose),
+            ((100.0, 100.0), (110.0, 110.0))
+        );
+        // A resized shape keeps its own dimensions in step with its bounds.
+        match &f.project.find_object(f.a).unwrap().data {
+            ObjectData::Shape { width, height, .. } => assert_eq!((*width, *height), (5.0, 5.0)),
+            other => panic!("unexpected data: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn resizing_a_group_does_not_resize_listed_members_twice() {
+        let mut f = fixture();
+        // The canvas sends the group and every member with its final bounds.
+        update_object_bounds_batch(
+            &mut f.project,
+            &[
+                (f.outer, half((0.0, 0.0), (20.0, 20.0))),
+                (f.a, half((0.0, 0.0), (5.0, 5.0))),
+                (f.inner, half((10.0, 10.0), (20.0, 20.0))),
+                (f.b, half((10.0, 10.0), (20.0, 20.0))),
+            ],
+        );
+
+        assert_eq!(bounds_of(&f.project, f.a), ((0.0, 0.0), (5.0, 5.0)));
+        assert_eq!(bounds_of(&f.project, f.b), ((10.0, 10.0), (20.0, 20.0)));
+    }
+
+    #[test]
+    fn resizing_a_nested_group_follows_the_nearest_listed_group() {
+        let mut f = fixture();
+        // Both groups are listed; `b` is not. `b` follows `inner`, its parent.
+        update_object_bounds_batch(
+            &mut f.project,
+            &[
+                (f.outer, half((0.0, 0.0), (20.0, 20.0))),
+                (f.inner, half((10.0, 10.0), (20.0, 20.0))),
+            ],
+        );
+
+        assert_eq!(bounds_of(&f.project, f.a), ((0.0, 0.0), (5.0, 5.0)));
+        assert_eq!(bounds_of(&f.project, f.b), ((10.0, 10.0), (20.0, 20.0)));
+    }
+
+    #[test]
+    fn moving_a_group_moves_each_member_exactly_once() {
+        for ids in [
+            |f: &Fixture| vec![f.outer],
+            // Callers that already list the members must not move them twice.
+            |f: &Fixture| vec![f.outer, f.a, f.inner, f.b],
+        ] {
+            let mut f = fixture();
+            let ids = ids(&f);
+            nudge_objects(&mut f.project, &ids, 5.0, -3.0);
+
+            assert_eq!(bounds_of(&f.project, f.outer), ((5.0, -3.0), (45.0, 37.0)));
+            assert_eq!(bounds_of(&f.project, f.a), ((5.0, -3.0), (15.0, 7.0)));
+            assert_eq!(bounds_of(&f.project, f.inner), ((25.0, 17.0), (45.0, 37.0)));
+            assert_eq!(bounds_of(&f.project, f.b), ((25.0, 17.0), (45.0, 37.0)));
+            assert_eq!(
+                bounds_of(&f.project, f.loose),
+                ((100.0, 100.0), (110.0, 110.0))
+            );
+        }
+    }
+
+    #[test]
+    fn moving_a_group_to_a_position_carries_its_members() {
+        let mut f = fixture();
+        move_objects_to_position(&mut f.project, &[f.outer], 50.0, 60.0);
+
+        assert_eq!(
+            bounds_of(&f.project, f.outer),
+            ((50.0, 60.0), (90.0, 100.0))
+        );
+        assert_eq!(bounds_of(&f.project, f.a), ((50.0, 60.0), (60.0, 70.0)));
+        assert_eq!(bounds_of(&f.project, f.b), ((70.0, 80.0), (90.0, 100.0)));
+    }
+
+    #[test]
+    fn hiding_locking_and_relayering_a_group_reach_every_member() {
+        let mut f = fixture();
+        let target = f
+            .project
+            .add_layer(crate::layer::Layer::new(
+                "target",
+                crate::layer::OperationType::Line,
+            ))
+            .id;
+
+        set_objects_visible(&mut f.project, &[f.outer], false);
+        lock_objects(&mut f.project, &[f.outer]);
+        reassign_layer(&mut f.project, &[f.outer], target);
+
+        for id in [f.outer, f.a, f.inner, f.b] {
+            let object = f.project.find_object(id).unwrap();
+            assert!(!object.visible, "{} stayed visible", object.name);
+            assert!(object.locked, "{} stayed unlocked", object.name);
+            assert_eq!(
+                object.layer_id, target,
+                "{} stayed on its layer",
+                object.name
+            );
+        }
+        let loose = f.project.find_object(f.loose).unwrap();
+        assert!(loose.visible && !loose.locked);
+        assert_eq!(loose.layer_id, f.layer);
+
+        set_objects_visible(&mut f.project, &[f.outer], true);
+        unlock_objects(&mut f.project, &[f.outer]);
+        for id in [f.outer, f.a, f.inner, f.b] {
+            let object = f.project.find_object(id).unwrap();
+            assert!(object.visible && !object.locked);
+        }
+    }
+
+    #[test]
+    fn shearing_a_group_shears_its_artwork_and_leaves_the_group_record_plain() {
+        let mut f = fixture();
+        shear_objects(
+            &mut f.project,
+            &[f.outer],
+            0.5,
+            0.0,
+            Some(Point2D::new(20.0, 20.0)),
+        );
+
+        assert_ne!(
+            f.project.find_object(f.a).unwrap().transform,
+            Transform2D::identity()
+        );
+        assert_ne!(
+            f.project.find_object(f.b).unwrap().transform,
+            Transform2D::identity()
+        );
+        for id in [f.outer, f.inner] {
+            assert_eq!(
+                f.project.find_object(id).unwrap().transform,
+                Transform2D::identity(),
+                "a group's frame is always the plain box around its artwork"
+            );
+        }
+    }
+
+    #[test]
+    fn group_frames_follow_their_artwork() {
+        let mut f = fixture();
+        // Edit a member inside the nested group, as isolation mode does.
+        f.project.find_object_mut(f.b).unwrap().bounds = half((20.0, 20.0), (60.0, 50.0));
+
+        refresh_group_bounds(&mut f.project);
+
+        assert_eq!(bounds_of(&f.project, f.inner), ((20.0, 20.0), (60.0, 50.0)));
+        assert_eq!(bounds_of(&f.project, f.outer), ((0.0, 0.0), (60.0, 50.0)));
+    }
+
+    #[test]
+    fn group_frames_ignore_missing_members_and_cycles() {
+        let mut f = fixture();
+        let missing = ObjectId::new();
+        if let ObjectData::Group { children } =
+            &mut f.project.find_object_mut(f.inner).unwrap().data
+        {
+            children.push(missing);
+            children.push(f.outer);
+        }
+        let empty = group(&mut f.project, f.layer, vec![], (1.0, 2.0), (3.0, 4.0));
+
+        // A malformed cycle must not hang or produce a frame that cannot be stored.
+        refresh_group_bounds(&mut f.project);
+
+        assert_eq!(bounds_of(&f.project, empty), ((1.0, 2.0), (3.0, 4.0)));
+        for id in [f.inner, f.outer] {
+            let ((min_x, min_y), (max_x, max_y)) = bounds_of(&f.project, id);
+            assert!(
+                [min_x, min_y, max_x, max_y]
+                    .iter()
+                    .all(|value| value.is_finite())
+            );
+            assert!(min_x <= max_x && min_y <= max_y);
+        }
+    }
+
+    #[test]
+    fn group_frames_ignore_missing_members() {
+        let mut f = fixture();
+        if let ObjectData::Group { children } =
+            &mut f.project.find_object_mut(f.inner).unwrap().data
+        {
+            children.push(ObjectId::new());
+        }
+
+        refresh_group_bounds(&mut f.project);
+
+        assert_eq!(bounds_of(&f.project, f.inner), ((20.0, 20.0), (40.0, 40.0)));
+        assert_eq!(bounds_of(&f.project, f.outer), ((0.0, 0.0), (40.0, 40.0)));
     }
 }

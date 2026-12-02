@@ -691,6 +691,15 @@ impl ServiceContext {
         let mut history = self.history.lock().unwrap_or_else(|e| e.into_inner());
         if result.is_ok()
             && history.has_edit_snapshot()
+            && let Some(project) = project.as_mut()
+        {
+            // A group stores its frame separately from the artwork inside it.
+            // Refit the frames here, after every edit, so no operation has to
+            // remember to do it and the frame cannot drift from the artwork.
+            beambench_core::operations::refresh_group_bounds(project);
+        }
+        if result.is_ok()
+            && history.has_edit_snapshot()
             && project
                 .as_ref()
                 .and_then(Project::first_non_finite_object)

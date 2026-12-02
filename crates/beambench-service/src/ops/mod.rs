@@ -22,6 +22,8 @@ pub mod vector;
 #[cfg(test)]
 mod event_stream_scenarios;
 #[cfg(test)]
+mod group_edit_scenarios;
+#[cfg(test)]
 mod image_scenarios;
 
 pub mod workflows;
