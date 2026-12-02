@@ -13,6 +13,9 @@
   then reinstall the laser's USB serial driver. The message no longer falls
   back to raw technical text. Diagnostic reports now show whether the CH340
   opening recovery ran and which of its steps Windows rejected.
+- Add USB presets for the Creality Falcon Pro 10W (400 × 415 mm), Falcon A1C
+  5W and 10W (150 × 150 mm) and Falcon A1 Pro 20W (358 × 268 mm). Physical
+  testing is pending.
 
 ## 0.2.46
 
