@@ -5,6 +5,7 @@ pub mod builder;
 pub mod error;
 pub mod extensions;
 pub mod fill_raster;
+pub mod galvo;
 pub mod image_params;
 pub mod optimize;
 pub mod plan;
@@ -24,6 +25,10 @@ pub use error::{BoundsAxis, BoundsBoundary, BoundsViolation, PlannerError};
 pub use extensions::{
     air_assist_commands, anchor_segments_to_target, apply_tabs, apply_workspace_origin_transform,
     flip_bounds_y, job_anchor_point, translate_segments, z_offset_command,
+};
+pub use galvo::{
+    GalvoMarkParams, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,
+    estimate_galvo_duration_secs, lower_plan_to_galvo,
 };
 pub use image_params::build_image_raster_params;
 pub use optimize::{OptimizationRuntime, PlannerCancellation, PlannerInput};

@@ -1,6 +1,23 @@
-//! Emulated galvo session used as a test fixture. It has no transport: stop and
-//! jog only change local state. Beam Bench refuses to connect it as a machine.
+//! Galvo marking machine support.
+//!
+//! Board-independent pieces live here: the neutral command list
+//! ([`command`]), the compiler from a planner galvo program ([`compiler`]), a
+//! virtual board that executes the list ([`virtual_board`]) and the read-only
+//! USB identity listing ([`usb_identity`]).
+//!
+//! [`GalvoSession`] and [`GalvoJob`] below are an emulated session used as a
+//! test fixture. It has no transport: stop and jog only change local state.
+//! Beam Bench refuses to connect it as a machine.
+pub mod command;
+pub mod compiler;
 pub mod usb_identity;
+pub mod virtual_board;
+
+pub use command::{FIELD_CENTRE, FieldPoint, GalvoCommand, GalvoCommandList, GalvoListParams};
+pub use compiler::{GalvoCompileConfig, GalvoCompileError, compile_galvo_program, field_point};
+pub use virtual_board::{
+    VirtualBoardError, VirtualBoardState, VirtualGalvoBoard, VirtualMark, VirtualStep,
+};
 
 use beambench_common::machine::{
     ControllerModel, JobProgress, JobState, MachinePosition, MachineRunState, MachineStatus,

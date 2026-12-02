@@ -1,0 +1,414 @@
+//! Settings for galvo marking machines, where mirrors steer the beam inside a
+//! fixed field instead of a gantry moving a head.
+//!
+//! These types are optional on layers and machine profiles. When they are not
+//! set they are not written, so projects and profiles saved before galvo
+//! support existed keep exactly the same file contents.
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// The kind of laser source a galvo head steers. A controller needs this to
+/// pick how it commands power: fiber sources take a current and a pulse
+/// frequency, the others take a pulse-width signal.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GalvoSourceKind {
+    #[default]
+    Fiber,
+    Diode,
+    Co2,
+    Uv,
+}
+
+/// One laser source on a galvo machine, with the limits a job must stay
+/// inside. A machine can carry more than one source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoSource {
+    /// Stable identifier that layers refer to.
+    pub id: String,
+    pub name: String,
+    pub kind: GalvoSourceKind,
+    pub max_power_percent: f64,
+    pub frequency_khz_min: f64,
+    pub frequency_khz_max: f64,
+    pub default_frequency_khz: f64,
+    /// Pulse widths in nanoseconds that the source accepts. Empty means the
+    /// pulse width cannot be changed for this source.
+    pub pulse_widths_ns: Vec<u32>,
+}
+
+impl Default for GalvoSource {
+    fn default() -> Self {
+        Self {
+            id: "source-1".to_owned(),
+            name: String::new(),
+            kind: GalvoSourceKind::Fiber,
+            max_power_percent: 100.0,
+            frequency_khz_min: 20.0,
+            frequency_khz_max: 100.0,
+            default_frequency_khz: 30.0,
+            pulse_widths_ns: Vec::new(),
+        }
+    }
+}
+
+/// Mirror and laser timing. Speeds are stored in mm/min like every other
+/// speed in the project; delays are in microseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoTiming {
+    /// Speed of a jump, a move with the laser off.
+    pub jump_speed_mm_min: f64,
+    /// Settling time after a short jump.
+    pub jump_delay_short_us: u32,
+    /// Settling time after a jump longer than `jump_delay_long_distance_mm`.
+    pub jump_delay_long_us: u32,
+    pub jump_delay_long_distance_mm: f64,
+    /// Wait between starting a mark and switching the laser on. May be
+    /// negative on some controllers.
+    pub laser_on_delay_us: i32,
+    /// Wait between ending a mark and switching the laser off.
+    pub laser_off_delay_us: u32,
+    /// Wait at the end of a mark before the next command.
+    pub mark_end_delay_us: u32,
+    /// Wait at each corner inside a continuous mark.
+    pub polygon_delay_us: u32,
+}
+
+impl Default for GalvoTiming {
+    fn default() -> Self {
+        Self {
+            jump_speed_mm_min: 120_000.0,
+            jump_delay_short_us: 8,
+            jump_delay_long_us: 200,
+            jump_delay_long_distance_mm: 10.0,
+            laser_on_delay_us: 100,
+            laser_off_delay_us: 100,
+            mark_end_delay_us: 300,
+            polygon_delay_us: 100,
+        }
+    }
+}
+
+impl GalvoTiming {
+    /// Settling time after a jump of the given length: the long delay past
+    /// the distance threshold, the short delay otherwise.
+    pub fn jump_delay_us(&self, distance_mm: f64) -> u32 {
+        if distance_mm.abs() > self.jump_delay_long_distance_mm {
+            self.jump_delay_long_us
+        } else {
+            self.jump_delay_short_us
+        }
+    }
+
+    fn validate(&self) -> Result<(), GalvoSettingsError> {
+        if !(self.jump_speed_mm_min.is_finite() && self.jump_speed_mm_min > 0.0) {
+            return Err(GalvoSettingsError::InvalidTiming {
+                field: "jump_speed_mm_min",
+            });
+        }
+        if !(self.jump_delay_long_distance_mm.is_finite()
+            && self.jump_delay_long_distance_mm >= 0.0)
+        {
+            return Err(GalvoSettingsError::InvalidTiming {
+                field: "jump_delay_long_distance_mm",
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Galvo part of a machine profile.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoProfileSettings {
+    /// Size of the marking field. Workspace coordinates run from zero to this
+    /// size on each axis and the field centre is where the mirrors rest.
+    pub field_width_mm: f64,
+    pub field_height_mm: f64,
+    /// Exchange the two mirror axes.
+    pub swap_xy: bool,
+    pub flip_x: bool,
+    pub flip_y: bool,
+    pub sources: Vec<GalvoSource>,
+    pub timing: GalvoTiming,
+    /// Offset of the framing pointer from the marking beam.
+    pub pointer_offset_x_mm: f64,
+    pub pointer_offset_y_mm: f64,
+}
+
+impl Default for GalvoProfileSettings {
+    fn default() -> Self {
+        Self {
+            field_width_mm: 110.0,
+            field_height_mm: 110.0,
+            swap_xy: false,
+            flip_x: false,
+            flip_y: false,
+            sources: Vec::new(),
+            timing: GalvoTiming::default(),
+            pointer_offset_x_mm: 0.0,
+            pointer_offset_y_mm: 0.0,
+        }
+    }
+}
+
+impl GalvoProfileSettings {
+    pub fn source(&self, id: &str) -> Option<(usize, &GalvoSource)> {
+        self.sources
+            .iter()
+            .enumerate()
+            .find(|(_, source)| source.id == id)
+    }
+
+    /// Check that the settings describe a usable machine. Nothing is adjusted:
+    /// a value that is out of range is an error for the caller to report.
+    pub fn validate(&self) -> Result<(), GalvoSettingsError> {
+        for (value, axis) in [
+            (self.field_width_mm, "width"),
+            (self.field_height_mm, "height"),
+        ] {
+            if !(value.is_finite() && value > 0.0) {
+                return Err(GalvoSettingsError::InvalidField { axis });
+            }
+        }
+        for value in [self.pointer_offset_x_mm, self.pointer_offset_y_mm] {
+            if !value.is_finite() {
+                return Err(GalvoSettingsError::InvalidPointerOffset);
+            }
+        }
+        self.timing.validate()?;
+        for (index, source) in self.sources.iter().enumerate() {
+            let invalid = |reason: &'static str| GalvoSettingsError::InvalidSource {
+                id: source.id.clone(),
+                reason,
+            };
+            if source.id.trim().is_empty() {
+                return Err(invalid("the source has no identifier"));
+            }
+            if self.sources[..index]
+                .iter()
+                .any(|earlier| earlier.id == source.id)
+            {
+                return Err(invalid("two sources share this identifier"));
+            }
+            if !(source.max_power_percent.is_finite()
+                && source.max_power_percent > 0.0
+                && source.max_power_percent <= 100.0)
+            {
+                return Err(invalid("maximum power must be above 0 and at most 100"));
+            }
+            if !(source.frequency_khz_min.is_finite()
+                && source.frequency_khz_max.is_finite()
+                && source.frequency_khz_min > 0.0
+                && source.frequency_khz_min <= source.frequency_khz_max)
+            {
+                return Err(invalid("the frequency range is not valid"));
+            }
+            if !(source.default_frequency_khz >= source.frequency_khz_min
+                && source.default_frequency_khz <= source.frequency_khz_max)
+            {
+                return Err(invalid("the default frequency is outside the range"));
+            }
+            if source.pulse_widths_ns.contains(&0) {
+                return Err(invalid("a pulse width of zero is not valid"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Galvo part of one cut entry on a layer. Every field is optional: an unset
+/// field uses the chosen source's default.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoEntrySettings {
+    /// Which source marks this entry. Unset means the profile's first source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frequency_khz: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pulse_width_ns: Option<u32>,
+    /// Timing for this entry in place of the profile's timing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timing: Option<GalvoTiming>,
+}
+
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum GalvoSettingsError {
+    #[error("the galvo field {axis} must be a positive number")]
+    InvalidField { axis: &'static str },
+    #[error("the pointer offset must be a number")]
+    InvalidPointerOffset,
+    #[error("galvo timing value `{field}` is not valid")]
+    InvalidTiming { field: &'static str },
+    #[error("galvo source `{id}` is not valid: {reason}")]
+    InvalidSource { id: String, reason: &'static str },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mopa() -> GalvoSource {
+        GalvoSource {
+            id: "fiber".to_owned(),
+            name: "MOPA fiber".to_owned(),
+            kind: GalvoSourceKind::Fiber,
+            max_power_percent: 100.0,
+            frequency_khz_min: 1.0,
+            frequency_khz_max: 4000.0,
+            default_frequency_khz: 30.0,
+            pulse_widths_ns: vec![10, 20, 100, 200],
+        }
+    }
+
+    fn two_source_profile() -> GalvoProfileSettings {
+        GalvoProfileSettings {
+            field_width_mm: 170.0,
+            field_height_mm: 170.0,
+            flip_y: true,
+            sources: vec![
+                mopa(),
+                GalvoSource {
+                    id: "diode".to_owned(),
+                    name: "Blue diode".to_owned(),
+                    kind: GalvoSourceKind::Diode,
+                    ..GalvoSource::default()
+                },
+            ],
+            ..GalvoProfileSettings::default()
+        }
+    }
+
+    #[test]
+    fn galvo_settings_round_trip() {
+        let profile = two_source_profile();
+        let json = serde_json::to_string(&profile).unwrap();
+        assert_eq!(
+            serde_json::from_str::<GalvoProfileSettings>(&json).unwrap(),
+            profile
+        );
+        assert!(json.contains("\"kind\":\"diode\""));
+
+        let entry = GalvoEntrySettings {
+            source_id: Some("diode".to_owned()),
+            frequency_khz: Some(45.0),
+            pulse_width_ns: Some(100),
+            timing: Some(GalvoTiming {
+                laser_on_delay_us: -50,
+                ..GalvoTiming::default()
+            }),
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert_eq!(
+            serde_json::from_str::<GalvoEntrySettings>(&json).unwrap(),
+            entry
+        );
+    }
+
+    #[test]
+    fn partial_galvo_settings_load_with_defaults() {
+        let profile: GalvoProfileSettings =
+            serde_json::from_str(r#"{"field_width_mm":70.0,"sources":[{"id":"uv","kind":"uv"}]}"#)
+                .unwrap();
+        assert_eq!(profile.field_width_mm, 70.0);
+        assert_eq!(profile.field_height_mm, 110.0);
+        assert_eq!(profile.timing, GalvoTiming::default());
+        assert_eq!(profile.sources[0].kind, GalvoSourceKind::Uv);
+        assert_eq!(profile.sources[0].default_frequency_khz, 30.0);
+
+        let timing: GalvoTiming = serde_json::from_str(r#"{"polygon_delay_us":40}"#).unwrap();
+        assert_eq!(timing.polygon_delay_us, 40);
+        assert_eq!(timing.jump_speed_mm_min, 120_000.0);
+
+        let entry: GalvoEntrySettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(entry, GalvoEntrySettings::default());
+        assert_eq!(serde_json::to_string(&entry).unwrap(), "{}");
+    }
+
+    #[test]
+    fn jump_delay_is_short_up_to_the_threshold_and_long_past_it() {
+        let timing = GalvoTiming::default();
+        assert_eq!(timing.jump_delay_us(0.0), 8);
+        assert_eq!(timing.jump_delay_us(10.0), 8);
+        assert_eq!(timing.jump_delay_us(10.001), 200);
+        assert_eq!(timing.jump_delay_us(-500.0), 200);
+        // A distance that is not a number never selects the long delay by
+        // accident; callers reject such coordinates before this point.
+        assert_eq!(timing.jump_delay_us(f64::NAN), 8);
+        let always_long = GalvoTiming {
+            jump_delay_long_distance_mm: 0.0,
+            ..timing
+        };
+        assert_eq!(always_long.jump_delay_us(0.001), 200);
+    }
+
+    #[test]
+    fn valid_profiles_pass_and_sources_are_found_by_id() {
+        let profile = two_source_profile();
+        assert_eq!(profile.validate(), Ok(()));
+        assert_eq!(profile.source("diode").map(|(index, _)| index), Some(1));
+        assert!(profile.source("co2").is_none());
+        // A profile with no sources is a valid description. Building a job
+        // from it is refused later, where the job is known.
+        assert_eq!(GalvoProfileSettings::default().validate(), Ok(()));
+    }
+
+    #[test]
+    fn invalid_profiles_are_reported_not_adjusted() {
+        let mut profile = two_source_profile();
+        profile.field_width_mm = 0.0;
+        assert_eq!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidField { axis: "width" })
+        );
+
+        let mut profile = two_source_profile();
+        profile.field_height_mm = f64::NAN;
+        assert_eq!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidField { axis: "height" })
+        );
+
+        let mut profile = two_source_profile();
+        profile.timing.jump_speed_mm_min = 0.0;
+        assert!(matches!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidTiming {
+                field: "jump_speed_mm_min"
+            })
+        ));
+
+        type Change = fn(&mut GalvoSource);
+        let mut profile = two_source_profile();
+        profile.timing.jump_delay_long_distance_mm = -1.0;
+        assert!(matches!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidTiming {
+                field: "jump_delay_long_distance_mm"
+            })
+        ));
+
+        let cases: [(Change, &str); 6] = [
+            (|source| source.id = " ".to_owned(), "no identifier"),
+            (|source| source.id = "fiber".to_owned(), "share"),
+            (|source| source.max_power_percent = 120.0, "maximum power"),
+            (|source| source.frequency_khz_min = 500.0, "frequency range"),
+            (
+                |source| source.default_frequency_khz = f64::NAN,
+                "default frequency",
+            ),
+            (|source| source.pulse_widths_ns = vec![0], "zero"),
+        ];
+        for (change, expected) in cases {
+            let mut profile = two_source_profile();
+            change(&mut profile.sources[1]);
+            let error = profile.validate().unwrap_err().to_string();
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+}

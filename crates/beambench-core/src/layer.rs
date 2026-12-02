@@ -1,3 +1,4 @@
+use crate::galvo::GalvoEntrySettings;
 use beambench_common::markers::{CutEntryMarker, LayerMarker};
 use beambench_common::{ColorTag, Id, RasterMode};
 use serde::{Deserialize, Serialize};
@@ -253,6 +254,10 @@ pub struct CutEntryTemplate {
     pub gcode_suffix: String,
     #[serde(default = "default_true")]
     pub output_enabled: bool,
+    /// Settings for galvo marking machines. Not written when unset, so files
+    /// saved without them are unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo: Option<GalvoEntrySettings>,
 }
 
 impl CutEntryTemplate {
@@ -270,6 +275,7 @@ impl CutEntryTemplate {
             gcode_prefix: entry.gcode_prefix.clone(),
             gcode_suffix: entry.gcode_suffix.clone(),
             output_enabled: entry.output_enabled,
+            galvo: entry.galvo.clone(),
         }
     }
 
@@ -288,6 +294,7 @@ impl CutEntryTemplate {
             gcode_prefix: self.gcode_prefix,
             gcode_suffix: self.gcode_suffix,
             output_enabled: self.output_enabled,
+            galvo: self.galvo,
         }
     }
 }
@@ -312,6 +319,10 @@ pub struct CutEntry {
     pub gcode_suffix: String,
     #[serde(default = "default_true")]
     pub output_enabled: bool,
+    /// Settings for galvo marking machines. Not written when unset, so files
+    /// saved without them are unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo: Option<GalvoEntrySettings>,
 }
 
 impl CutEntry {
@@ -333,6 +344,7 @@ impl CutEntry {
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
             output_enabled: false,
+            galvo: None,
         }
     }
 
@@ -366,6 +378,7 @@ impl CutEntry {
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
             output_enabled: true,
+            galvo: None,
         }
     }
 
@@ -434,6 +447,9 @@ impl CutEntry {
         if let Some(output_enabled) = patch.output_enabled {
             next.output_enabled = output_enabled;
         }
+        if let Some(galvo) = &patch.galvo {
+            next.galvo = galvo.clone();
+        }
 
         if operation_changed {
             if next.operation == OperationType::Tool {
@@ -495,6 +511,9 @@ pub struct CutEntryPatch {
     pub gcode_suffix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_enabled: Option<bool>,
+    /// `Some(None)` clears the galvo settings; `None` leaves them alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo: Option<Option<GalvoEntrySettings>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -806,5 +825,88 @@ mod tests {
         };
         assert!(entry.apply_patch(&patch));
         assert!(entry.raster_settings.is_none());
+    }
+
+    #[test]
+    fn cut_entry_without_galvo_serializes_without_the_key() {
+        // Files saved before galvo support must come out byte for byte the
+        // same, so an unset galvo field is never written.
+        for operation in [
+            OperationType::Line,
+            OperationType::Fill,
+            OperationType::Image,
+            OperationType::OffsetFill,
+            OperationType::Tool,
+        ] {
+            let entry = CutEntry::defaults_for(operation);
+            let value = serde_json::to_value(&entry).unwrap();
+            assert!(value.get("galvo").is_none(), "{operation:?}");
+            let template = serde_json::to_value(CutEntryTemplate::from_entry(&entry)).unwrap();
+            assert!(template.get("galvo").is_none(), "{operation:?}");
+        }
+        let patch = serde_json::to_value(CutEntryPatch::default()).unwrap();
+        assert!(patch.get("galvo").is_none());
+    }
+
+    #[test]
+    fn cut_entry_json_from_before_galvo_still_loads() {
+        let entry = CutEntry::defaults_for(OperationType::Fill);
+        let mut value = serde_json::to_value(&entry).unwrap();
+        assert!(value.as_object_mut().unwrap().remove("galvo").is_none());
+        let loaded: CutEntry = serde_json::from_value(value).unwrap();
+        assert_eq!(loaded, entry);
+        assert_eq!(loaded.galvo, None);
+    }
+
+    #[test]
+    fn cut_entry_keeps_galvo_settings_through_save_and_load() {
+        let mut entry = CutEntry::defaults_for(OperationType::Line);
+        entry.galvo = Some(GalvoEntrySettings {
+            source_id: Some("fiber".to_owned()),
+            frequency_khz: Some(45.0),
+            pulse_width_ns: Some(100),
+            timing: None,
+        });
+        let json = serde_json::to_string(&entry).unwrap();
+        assert!(json.contains("\"galvo\":{\"source_id\":\"fiber\""));
+        assert_eq!(serde_json::from_str::<CutEntry>(&json).unwrap(), entry);
+    }
+
+    #[test]
+    fn template_and_patch_carry_galvo_settings() {
+        let galvo = GalvoEntrySettings {
+            frequency_khz: Some(60.0),
+            ..GalvoEntrySettings::default()
+        };
+        let mut entry = CutEntry::defaults_for(OperationType::Line);
+        entry.galvo = Some(galvo.clone());
+
+        let copied = CutEntryTemplate::from_entry(&entry).into_entry();
+        assert_eq!(copied.galvo, Some(galvo.clone()));
+        assert_ne!(copied.id, entry.id);
+
+        // A patch that does not mention galvo leaves it alone.
+        let mut patched = entry.clone();
+        assert!(patched.apply_patch(&CutEntryPatch {
+            power_percent: Some(12.0),
+            ..CutEntryPatch::default()
+        }));
+        assert_eq!(patched.galvo, Some(galvo.clone()));
+
+        // `Some(None)` clears it, and the JSON form of that is `null`.
+        let clear: CutEntryPatch = serde_json::from_str(r#"{"galvo":null}"#).unwrap();
+        assert_eq!(clear.galvo, None);
+        assert!(patched.apply_patch(&CutEntryPatch {
+            galvo: Some(None),
+            ..CutEntryPatch::default()
+        }));
+        assert_eq!(patched.galvo, None);
+
+        let mut set = CutEntry::defaults_for(OperationType::Line);
+        assert!(set.apply_patch(&CutEntryPatch {
+            galvo: Some(Some(galvo.clone())),
+            ..CutEntryPatch::default()
+        }));
+        assert_eq!(set.galvo, Some(galvo));
     }
 }

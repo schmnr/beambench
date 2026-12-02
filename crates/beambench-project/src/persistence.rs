@@ -819,6 +819,45 @@ mod tests {
     }
 
     #[test]
+    fn projects_saved_before_galvo_support_gain_no_galvo_fields() {
+        // Galvo settings are optional. A project that never used them must
+        // not gain new keys when it is saved, so released versions can still
+        // open it.
+        let fixtures: [(&str, &[u8]); 2] = [
+            (
+                "released 0.2.36",
+                include_bytes!("../tests/fixtures/project-v0.2.36.lzrproj"),
+            ),
+            (
+                "fill layers",
+                include_bytes!(
+                    "../../beambench-planner/tests/fixtures/benchmarks/scan-angle-fill.lzrproj"
+                ),
+            ),
+        ];
+        let mut cut_entries = 0;
+        for (name, bytes) in fixtures {
+            let project = load_project_from_bytes(bytes).unwrap();
+            cut_entries += project
+                .layers
+                .iter()
+                .map(|layer| layer.entries.len())
+                .sum::<usize>();
+            let saved = serde_json::to_string(&project.document_value().unwrap()).unwrap();
+            assert!(!saved.contains("galvo"), "{name}: unexpected galvo key");
+
+            let reloaded =
+                load_project_from_bytes(&save_project_to_bytes(&project).unwrap()).unwrap();
+            assert_eq!(
+                reloaded.document_value().unwrap(),
+                project.document_value().unwrap(),
+                "{name}"
+            );
+        }
+        assert!(cut_entries > 0, "the fixtures must exercise cut entries");
+    }
+
+    #[test]
     fn load_zip_without_project_json_returns_validation_error() {
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("incomplete.lzrproj");

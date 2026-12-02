@@ -1,5 +1,6 @@
 //! Machine profile definitions for laser engravers.
 
+use crate::galvo::GalvoProfileSettings;
 use crate::quality_test::QualityTestSettings;
 use crate::workspace::WorkspaceOrigin;
 use beambench_common::id::Id;
@@ -259,6 +260,10 @@ pub struct MachineProfile {
     /// Invert rotary motion without mirroring the artwork itself.
     #[serde(default)]
     pub rotary_reverse_direction: bool,
+    /// Settings for a galvo marking machine. Unset for every gantry machine,
+    /// and not written when unset, so existing profiles are unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo: Option<GalvoProfileSettings>,
 }
 
 impl Default for MachineProfile {
@@ -320,6 +325,7 @@ impl Default for MachineProfile {
             rotary_roller_diameter_mm: default_rotary_roller_diameter_mm(),
             rotary_object_diameter_mm: default_rotary_object_diameter_mm(),
             rotary_reverse_direction: false,
+            galvo: None,
         }
     }
 }
@@ -682,5 +688,39 @@ mod tests {
         let restored: MachineProfile = serde_json::from_str(&json).unwrap();
 
         assert!(restored.swap_xy);
+    }
+
+    #[test]
+    fn machine_profile_without_galvo_serializes_without_the_key() {
+        let value = serde_json::to_value(MachineProfile::default()).unwrap();
+        assert!(value.get("galvo").is_none());
+    }
+
+    #[test]
+    fn machine_profile_json_from_before_galvo_still_loads() {
+        let profile = MachineProfile::default();
+        let mut value = serde_json::to_value(&profile).unwrap();
+        assert!(value.as_object_mut().unwrap().remove("galvo").is_none());
+        let loaded: MachineProfile = serde_json::from_value(value).unwrap();
+        assert_eq!(loaded, profile);
+        assert_eq!(loaded.galvo, None);
+    }
+
+    #[test]
+    fn machine_profile_keeps_galvo_settings_through_save_and_load() {
+        let profile = MachineProfile {
+            galvo: Some(GalvoProfileSettings {
+                field_width_mm: 170.0,
+                field_height_mm: 170.0,
+                ..GalvoProfileSettings::default()
+            }),
+            ..MachineProfile::default()
+        };
+        let json = serde_json::to_string(&profile).unwrap();
+        assert!(json.contains("\"galvo\":{\"field_width_mm\":170.0"));
+        assert_eq!(
+            serde_json::from_str::<MachineProfile>(&json).unwrap(),
+            profile
+        );
     }
 }

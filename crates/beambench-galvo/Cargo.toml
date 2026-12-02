@@ -7,8 +7,13 @@ repository.workspace = true
 
 [dependencies]
 beambench-common = { path = "../beambench-common" }
+beambench-core = { path = "../beambench-core" }
 beambench-planner = { path = "../beambench-planner" }
 chrono = { workspace = true }
 nusb = { workspace = true }
 serde = { workspace = true }
+thiserror = { workspace = true }
 uuid = { workspace = true }
+
+[dev-dependencies]
+beambench-project = { path = "../beambench-project" }
