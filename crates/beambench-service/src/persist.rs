@@ -168,17 +168,76 @@ fn load_settings_from(path: &Path) -> (AppSettings, Vec<String>) {
     beambench_core::settings::normalize_display_language(&mut settings);
     beambench_core::settings::migrate_settings(&mut settings);
     let mut notices: Vec<String> = notice.into_iter().collect();
-    if !repaired_profiles.is_empty() {
-        let names = repaired_profiles
-            .iter()
-            .map(|name| format!("\"{name}\""))
-            .collect::<Vec<_>>()
-            .join(", ");
-        notices.push(format!(
-            "[{MACHINE_PROFILES_REPAIRED_CODE}] Some values in these machine profiles could not be read and were reset to defaults: {names}. Check them before running a job."
-        ));
-    }
+    notices.extend(repaired_profiles_notice(&repaired_profiles));
     (settings, notices)
+}
+
+/// Read settings from bytes without touching any file: strictly if they
+/// parse, otherwise keeping everything that does. Returns the settings and
+/// the names of machine profiles that lost a value, or `None` when the bytes
+/// are not a settings object at all.
+pub fn settings_from_bytes(bytes: &[u8]) -> Option<(AppSettings, Vec<String>)> {
+    let mut repaired_profiles = Vec::new();
+    let mut settings = match serde_json::from_slice::<AppSettings>(bytes) {
+        Ok(settings) => settings,
+        Err(_) => salvage_settings(serde_json::from_slice(bytes).ok()?, &mut repaired_profiles)?,
+    };
+    beambench_core::settings::normalize_display_language(&mut settings);
+    beambench_core::settings::migrate_settings(&mut settings);
+    Some((settings, repaired_profiles))
+}
+
+/// The notice that names machine profiles whose unreadable values were reset.
+pub fn repaired_profiles_notice(names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let names = names
+        .iter()
+        .map(|name| format!("\"{name}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "[{MACHINE_PROFILES_REPAIRED_CODE}] Some values in these machine profiles could not be read and were reset to defaults: {names}. Check them before running a job."
+    ))
+}
+
+const KEPT_SETTINGS_MARKER: &str = "settings.json.unreadable-";
+
+/// Settings files kept aside because they could not be read, most recently
+/// kept first, each with the UTC time it was kept.
+pub fn kept_settings_copies() -> Vec<(PathBuf, chrono::DateTime<Utc>)> {
+    let Some(dir) = config_dir() else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut copies: Vec<_> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // `settings.json.unreadable-<YYYYMMDD>-<HHMMSS>-<uuid>`
+            let stamp = name.strip_prefix(KEPT_SETTINGS_MARKER)?.get(..15)?;
+            let kept_at = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").ok()?;
+            Some((entry.path(), kept_at.and_utc()))
+        })
+        .collect();
+    copies.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    copies
+}
+
+/// Keep a copy of the current settings file before it is replaced, so a
+/// restore can itself be undone by hand. A missing file needs no copy.
+pub fn keep_replaced_settings() -> Result<Option<PathBuf>, String> {
+    let path = settings_path().ok_or("Could not determine config directory")?;
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let kept = path.with_file_name(format!("settings.json.replaced-{stamp}-{}", Uuid::new_v4()));
+    match fs::copy(&path, &kept) {
+        Ok(_) => Ok(Some(kept)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Failed to keep the current settings: {error}")),
+    }
 }
 
 /// Stable code the frontend localizes when a saved file had to be reset.

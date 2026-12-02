@@ -240,6 +240,70 @@ pub fn import_preferences_from_path(
     activate_candidate(ctx, candidate, current, "app.preferences.imported", path)
 }
 
+/// A settings file kept aside because it could not be read when it was loaded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeptSettingsCopy {
+    pub path: String,
+    /// When the file was kept, in UTC.
+    pub kept_at: String,
+}
+
+/// The outcome of restoring a kept settings copy.
+#[derive(Debug, Clone, Serialize)]
+pub struct RestoredSettings {
+    pub settings: AppSettings,
+    /// Coded notices about values that could not be restored.
+    pub notices: Vec<String>,
+}
+
+/// The most recently kept settings copy, if there is one to restore.
+pub fn latest_kept_settings_copy() -> Option<KeptSettingsCopy> {
+    let (path, kept_at) = persist::kept_settings_copies().into_iter().next()?;
+    Some(KeptSettingsCopy {
+        path: path.to_string_lossy().into_owned(),
+        kept_at: kept_at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+    })
+}
+
+/// Replace the current settings, machine profiles included, with the most
+/// recently kept copy.
+///
+/// A copy is kept when a build cannot read the settings file, for example
+/// after a newer build wrote it. This is the way back once a build that can
+/// read it is running again. Everything readable is restored; the settings
+/// being replaced are kept as a file first, and the kept copy stays in place.
+pub fn restore_kept_settings(ctx: &ServiceContext) -> ServiceResult<RestoredSettings> {
+    let (path, _) = persist::kept_settings_copies()
+        .into_iter()
+        .next()
+        .ok_or_else(|| ServiceError::not_found("There is no kept settings copy to restore"))?;
+    let bytes = fs::read(&path).map_err(|e| {
+        ServiceError::persistence(format!("Failed to read the kept settings copy: {e}"))
+    })?;
+    let (candidate, repaired_profiles) = persist::settings_from_bytes(&bytes).ok_or_else(|| {
+        ServiceError::invalid_input("The kept settings copy does not contain readable settings")
+    })?;
+    let _edit = ctx
+        .settings_edit_gate
+        .lock()
+        .map_err(|e| lock_err("settings_edit_gate", e))?;
+    let current = ctx
+        .settings
+        .lock()
+        .map_err(|e| lock_err("settings", e))?
+        .clone();
+    persist::keep_replaced_settings().map_err(ServiceError::persistence)?;
+    let settings = activate_candidate(ctx, candidate, current, "app.settings.restored", &path)?;
+    // The active machine profile may have changed with the settings.
+    crate::ops::planning::invalidate_plan_cache(ctx)?;
+    Ok(RestoredSettings {
+        settings,
+        notices: persist::repaired_profiles_notice(&repaired_profiles)
+            .into_iter()
+            .collect(),
+    })
+}
+
 pub fn reset_preferences_to_defaults(ctx: &ServiceContext) -> ServiceResult<AppSettings> {
     let _edit = ctx
         .settings_edit_gate
@@ -374,6 +438,152 @@ mod tests {
         let event: serde_json::Value = serde_json::from_str(&events.try_recv().unwrap()).unwrap();
         assert_eq!(event["type"], "app.preferences.imported");
         assert_eq!(event["payload"]["settings"]["ui_theme"], "system");
+    }
+
+    fn settings_named(names: &[&str]) -> AppSettings {
+        let mut settings = AppSettings::default();
+        for name in names {
+            settings.machine_profiles.push(MachineProfile {
+                name: (*name).to_string(),
+                ..Default::default()
+            });
+        }
+        settings
+    }
+
+    /// Write a settings file the way a failed load leaves it: kept aside
+    /// under its `unreadable` name.
+    fn keep_copy(stamp: &str, contents: &str) -> PathBuf {
+        let path = persist::settings_path().unwrap();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let kept = path.with_file_name(format!(
+            "settings.json.unreadable-{stamp}-00000000-0000-0000-0000-000000000000"
+        ));
+        fs::write(&kept, contents).unwrap();
+        kept
+    }
+
+    fn profile_names(settings: &AppSettings) -> Vec<&str> {
+        settings
+            .machine_profiles
+            .iter()
+            .map(|profile| profile.name.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn restoring_the_kept_copy_brings_back_its_machine_profiles() {
+        let _guard = PersistTestGuard::new();
+        let kept_settings = settings_named(&["Diode", "CO2"]);
+        let kept = keep_copy(
+            "20261201-101500",
+            &serde_json::to_string(&kept_settings).unwrap(),
+        );
+        let current = settings_named(&["Only one left"]);
+        persist::save_settings(&current).unwrap();
+        let ctx = ServiceContext::with_settings(current);
+        let mut events = ctx.events.subscribe();
+
+        let restored = restore_kept_settings(&ctx).unwrap();
+
+        assert_eq!(profile_names(&restored.settings), ["Diode", "CO2"]);
+        assert!(restored.notices.is_empty(), "{:?}", restored.notices);
+        assert_eq!(
+            profile_names(&ctx.settings.lock().unwrap()),
+            ["Diode", "CO2"]
+        );
+        assert_eq!(profile_names(&persist::load_settings()), ["Diode", "CO2"]);
+        // The kept copy stays, and the settings it replaced are kept too.
+        assert!(kept.exists());
+        let replaced: Vec<_> = fs::read_dir(kept.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".replaced-"))
+            .collect();
+        assert_eq!(replaced.len(), 1);
+        let replaced: AppSettings =
+            serde_json::from_slice(&fs::read(replaced[0].path()).unwrap()).unwrap();
+        assert_eq!(profile_names(&replaced), ["Only one left"]);
+        let mut restored_event = None;
+        while let Ok(message) = events.try_recv() {
+            let event: serde_json::Value = serde_json::from_str(&message).unwrap();
+            if event["type"] == "app.settings.restored" {
+                restored_event = Some(event);
+            }
+        }
+        let event = restored_event.expect("the restore was not announced");
+        assert_eq!(
+            event["payload"]["settings"]["machine_profiles"][1]["name"],
+            "CO2"
+        );
+    }
+
+    #[test]
+    fn restore_uses_the_most_recently_kept_copy() {
+        let _guard = PersistTestGuard::new();
+        keep_copy(
+            "20261101-090000",
+            &serde_json::to_string(&settings_named(&["Older"])).unwrap(),
+        );
+        keep_copy(
+            "20261201-101500",
+            &serde_json::to_string(&settings_named(&["Newer"])).unwrap(),
+        );
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        assert_eq!(
+            latest_kept_settings_copy().unwrap().kept_at,
+            "2026-12-01T10:15:00Z"
+        );
+        let restored = restore_kept_settings(&ctx).unwrap();
+        assert_eq!(profile_names(&restored.settings), ["Newer"]);
+    }
+
+    #[test]
+    fn restoring_a_copy_with_an_unreadable_value_names_the_profile_to_check() {
+        let _guard = PersistTestGuard::new();
+        let mut value = serde_json::to_value(settings_named(&["Diode", "CO2"])).unwrap();
+        value["machine_profiles"][1]["transfer_mode"] = json!("future_mode");
+        keep_copy("20261201-101500", &value.to_string());
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        let restored = restore_kept_settings(&ctx).unwrap();
+
+        assert_eq!(profile_names(&restored.settings), ["Diode", "CO2"]);
+        assert_eq!(restored.notices.len(), 1);
+        assert!(
+            restored.notices[0].starts_with("[machine_profiles_repaired]")
+                && restored.notices[0].contains("CO2"),
+            "{:?}",
+            restored.notices
+        );
+    }
+
+    #[test]
+    fn restore_changes_nothing_when_the_kept_copy_is_not_settings() {
+        let _guard = PersistTestGuard::new();
+        keep_copy("20261201-101500", "NOT JSON!!!");
+        let current = settings_named(&["Only one left"]);
+        persist::save_settings(&current).unwrap();
+        let ctx = ServiceContext::with_settings(current);
+
+        assert!(restore_kept_settings(&ctx).is_err());
+
+        assert_eq!(
+            profile_names(&ctx.settings.lock().unwrap()),
+            ["Only one left"]
+        );
+        assert_eq!(profile_names(&persist::load_settings()), ["Only one left"]);
+    }
+
+    #[test]
+    fn nothing_to_restore_without_a_kept_copy() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        assert!(latest_kept_settings_copy().is_none());
+        let error = restore_kept_settings(&ctx).unwrap_err();
+        assert_eq!(error.code, crate::error::ServiceErrorCode::NotFound);
     }
 
     #[test]
