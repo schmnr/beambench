@@ -98,7 +98,11 @@ impl GalvoTiming {
     pub fn jump_delay_us(&self, distance_mm: f64) -> f64 {
         let min = f64::from(self.jump_delay_min_us);
         let max = f64::from(self.jump_delay_max_us).max(min);
-        if !(self.jump_delay_full_distance_mm > 0.0) || !distance_mm.is_finite() {
+        // A zero, negative or unusable distance setting means one fixed delay.
+        let scales = self.jump_delay_full_distance_mm.is_finite()
+            && self.jump_delay_full_distance_mm > 0.0
+            && distance_mm.is_finite();
+        if !scales {
             return max;
         }
         let fraction = (distance_mm.abs() / self.jump_delay_full_distance_mm).min(1.0);
@@ -388,7 +392,8 @@ mod tests {
             })
         ));
 
-        let cases: [(fn(&mut GalvoSource), &str); 6] = [
+        type Change = fn(&mut GalvoSource);
+        let cases: [(Change, &str); 6] = [
             (|source| source.id = " ".to_owned(), "no identifier"),
             (|source| source.id = "fiber".to_owned(), "share"),
             (|source| source.max_power_percent = 120.0, "maximum power"),

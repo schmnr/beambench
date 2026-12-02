@@ -13,7 +13,7 @@ use beambench_core::galvo::{
 };
 use beambench_core::layer::{Layer, OperationType};
 use beambench_galvo::{
-    GalvoCommandList, GalvoCompileConfig, VirtualGalvoBoard, compile_galvo_program,
+    GalvoCommandList, GalvoCompileConfig, VirtualGalvoBoard, VirtualStep, compile_galvo_program,
 };
 use beambench_planner::{
     DirectionMode, ExecutionPlan, PlanSegment, PowerMode, ScanAxis, ScanDirection, ScanRun,
@@ -217,14 +217,9 @@ fn framed_rectangle() {
     assert!(list.is_zero_output());
     let mut board = VirtualGalvoBoard::new(settings().sources.len());
     board.load(list);
-    loop {
-        match board.step().unwrap() {
-            beambench_galvo::VirtualStep::Executed(_) => {
-                assert_eq!(board.state().open_source, None);
-                assert!(!board.state().gate_on);
-            }
-            _ => break,
-        }
+    while let VirtualStep::Executed(_) = board.step().unwrap() {
+        assert_eq!(board.state().open_source, None);
+        assert!(!board.state().gate_on);
     }
     assert!(board.marks().is_empty());
     assert_eq!(board.jumps(), 5);
