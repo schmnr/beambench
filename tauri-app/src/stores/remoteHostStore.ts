@@ -65,3 +65,15 @@ export function remoteJobActive(snapshot: RemoteSnapshot | null): boolean {
     ['preparing', 'ready_to_run', 'running', 'paused'].includes(snapshot?.progress?.state ?? '')
   );
 }
+
+/**
+ * Whether the toolbar offers Emergency Stop in remote host mode.
+ *
+ * The last known host state decides, not the latest poll: one missed status
+ * request must not take Stop away while the host may still be running.
+ */
+export function remoteStopOffered(configured: boolean, snapshot: RemoteSnapshot | null): boolean {
+  if (!configured) return false;
+  if (!snapshot) return true;
+  return remoteJobActive(snapshot) || snapshot.machine.session_state !== 'disconnected';
+}

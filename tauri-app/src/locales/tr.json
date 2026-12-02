@@ -3349,6 +3349,7 @@
     "sleep_protection_failed": "Bu iş sırasında bilgisayarın uyku moduna geçmesi engellenemedi. İş bitene kadar bilgisayarı uyanık tutun.",
     "project_file_missing": "Bu proje dosyası taşındı veya silindi, bu yüzden {recent} listesinden kaldırıldı. Bulmak için {open} seçeneğini kullanın.",
     "settings_file_recovered": "Kaydedilmiş bazı ayarlar okunamadığı için sıfırlandı. Orijinal dosyanın bir kopyası ayarlar klasöründe saklandı.",
+    "settings_save_failed": "Beam Bench ayarlarınızı diske kaydedemedi. Şimdi yaptığınız değişiklikler uygulama kapatıldığında kaybolacak. Diskin dolu olmadığını ve ayarlar klasörüne yazılabildiğini kontrol edin.",
     "layers_migrated_on_open": "Bu projede görüntüler ve vektör şekiller aynı katmandaydı. Aynı ayarlarla ayrı katmanlara taşındılar.",
     "project_too_new": "Bu proje Beam Bench'in daha yeni bir sürümüyle ({version}) oluşturuldu. Açmak için Beam Bench'i güncelleyin.",
     "project_from_newer_app": "Bu proje en son Beam Bench'in daha yeni bir sürümüyle ({version}) kaydedildi. Bu sürümle kaydetmek, bu sürümün desteklemediği ayarları kaldırabilir.",

@@ -10,6 +10,7 @@ import { useMeasurementStore } from '../../stores/measurementStore';
 import { vectorService } from '../../services/vectorService';
 import { remapPersistentTabMarker, type PersistentTabMarkerSnapshot } from '../../canvas/tabMarkerPreview';
 import { projectService } from '../../services/projectService';
+import { saveSettingsOrNotify } from '../../services/settingsSaveFailure';
 import { cameraFrameAssetUrl, verifyCameraFrameTempScope } from '../../services/cameraFrameAsset';
 import { registerCanvasScreenshotProvider } from '../../services/canvasScreenshotExportService';
 import { useCanvasSize } from '../../hooks/useCanvasSize';
@@ -1757,7 +1758,7 @@ export function Canvas() {
         // Persist radius value on tool deactivation
         const radiusVal = useUiStore.getState().radiusToolValue;
         if (radiusVal !== null) {
-          void useAppStore.getState().updateSettings({ last_radius_mm: radiusVal });
+          saveSettingsOrNotify({ last_radius_mm: radiusVal });
         }
         useUiStore.getState().setActiveTool('select');
         return;
@@ -1803,7 +1804,7 @@ export function Canvas() {
     if (prevToolRef.current === 'radius' && activeTool !== 'radius') {
       const rv = useUiStore.getState().radiusToolValue;
       if (rv !== null) {
-        void useAppStore.getState().updateSettings({ last_radius_mm: rv });
+        saveSettingsOrNotify({ last_radius_mm: rv });
       }
     }
     prevToolRef.current = activeTool;

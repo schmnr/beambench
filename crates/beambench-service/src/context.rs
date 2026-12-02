@@ -643,6 +643,53 @@ impl ServiceContext {
         Ok(())
     }
 
+    /// Clear the poison a panic left on the machine-control locks. Returns
+    /// whether any lock needed it.
+    ///
+    /// A poisoned lock fails every later `lock()`, which would turn one crash
+    /// into a machine that cannot be stopped from the app. Every stop path
+    /// calls this first: reaching the controller matters more than the state
+    /// a crashed operation left behind, and the stop paths discard that state.
+    pub(crate) fn recover_machine_locks(&self) -> bool {
+        let mut recovered = false;
+        macro_rules! clear_poison {
+            ($($lock:ident),+ $(,)?) => {$(
+                if self.$lock.is_poisoned() {
+                    self.$lock.clear_poison();
+                    recovered = true;
+                }
+            )+};
+        }
+        clear_poison!(
+            session,
+            job,
+            job_resources,
+            active_laser_fire,
+            controller_connection_gate,
+            pending_controller_connection,
+            xtool_stop_endpoint,
+            xtool_d1_serial_stop,
+            relative_frame_confirmation,
+            pending_relative_frame_confirmation,
+            last_job_progress,
+            last_terminal_job,
+            frame_diagnostics,
+            optimization_runtime,
+            settings,
+            settings_edit_gate,
+            active_errors,
+            connection_events,
+            console_log,
+            log_buffer,
+        );
+        if recovered {
+            tracing::error!(
+                "Recovered machine locks after an internal crash so the machine can still be stopped"
+            );
+        }
+        recovered
+    }
+
     /// Always acquire this before project/history locks when writing the document.
     pub(crate) fn lock_project_edits(&self) -> std::sync::MutexGuard<'_, ()> {
         self.project_edit_gate

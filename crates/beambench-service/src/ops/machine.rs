@@ -4338,6 +4338,8 @@ pub fn connect_machine(
 }
 
 pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
+    // A crash elsewhere must not leave the machine unstoppable.
+    ctx.recover_machine_locks();
     // The session is about to go away. Store what it learned first.
     super::galvo_first_use::flush_session_first_use(ctx);
     interrupt_d1_serial(ctx);
@@ -5744,7 +5746,57 @@ fn disconnect_failed_active_job(ctx: &ServiceContext, message: String) {
     );
 }
 
+/// Advance the active job by one step.
+///
+/// A panic inside a step must not unwind into the caller: it would kill the
+/// tick thread with the job still marked running and the machine locks
+/// poisoned. It is treated as a fatal tick error instead: the machine is
+/// stopped, the session is dropped and the job fails.
 pub fn tick_job(ctx: &ServiceContext) -> ServiceResult<Option<JobProgress>> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tick_job_step(ctx))) {
+        Ok(result) => result,
+        Err(panic) => Err(fail_job_after_tick_panic(ctx, panic.as_ref())),
+    }
+}
+
+fn fail_job_after_tick_panic(
+    ctx: &ServiceContext,
+    panic: &(dyn std::any::Any + Send),
+) -> ServiceError {
+    let detail = panic
+        .downcast_ref::<&str>()
+        .map(|message| (*message).to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string());
+    let message = format!("Job streaming stopped after an internal error: {detail}");
+    ctx.recover_machine_locks();
+    // Taking the job stops local streaming before the controller is stopped.
+    let job = ctx.job.lock().ok().and_then(|mut job| job.take());
+    // The crashed step may have left the job half updated, so reading its
+    // progress is guarded as well.
+    let progress = job
+        .as_ref()
+        .and_then(|job| {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.progress())).ok()
+        })
+        .map(|mut progress| {
+            progress.state = JobState::Failed;
+            progress.error_message = Some(message.clone());
+            progress
+        });
+    retain_terminal_job_diagnostic(
+        ctx,
+        "job_tick_panic",
+        progress,
+        Some(message.clone()),
+        None,
+        None,
+    );
+    handle_fatal_job_tick_error(ctx, message.clone());
+    ServiceError::machine(message)
+}
+
+fn tick_job_step(ctx: &ServiceContext) -> ServiceResult<Option<JobProgress>> {
     // Declared first so it runs last, after every lock below is released.
     let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
@@ -6051,6 +6103,8 @@ pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
 pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
     // Declared first so it runs last, after every lock below is released.
     let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
+    // A crash elsewhere must not leave the machine unstoppable.
+    ctx.recover_machine_locks();
     let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
     ctx.job_resources
         .lock()
@@ -7202,6 +7256,8 @@ fn refuse_motion_during_test_fire(
 }
 
 fn force_laser_fire_stop(ctx: &ServiceContext, reason: &str) -> ServiceResult<()> {
+    // A crash elsewhere must not leave the laser firing.
+    ctx.recover_machine_locks();
     let stop_needed = {
         let mut guard = ctx
             .active_laser_fire
@@ -7251,9 +7307,12 @@ fn spawn_laser_fire_deadman(ctx: Arc<ServiceContext>, token: String) {
         loop {
             std::thread::sleep(FIRE_DEADMAN_POLL);
             let should_stop = {
-                let Ok(guard) = ctx.active_laser_fire.lock() else {
-                    return;
-                };
+                // The deadman is the last line of defence for test fire, so
+                // it keeps running after a crash poisoned this lock.
+                let guard = ctx.active_laser_fire.lock().unwrap_or_else(|poisoned| {
+                    ctx.active_laser_fire.clear_poison();
+                    poisoned.into_inner()
+                });
                 match guard.as_ref() {
                     Some(active) if active.token == token => {
                         let now = Instant::now();
@@ -7680,6 +7739,8 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
 /// Stop output before allowing the desktop to close. A failed stop retains
 /// the connection so the open window can offer retry/reconnect controls.
 pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
+    // A crash elsewhere must not leave the machine unstoppable.
+    ctx.recover_machine_locks();
     interrupt_d1_serial(ctx);
     ctx.shutting_down.store(true, Ordering::Release);
     let result = (|| {
@@ -7744,6 +7805,8 @@ fn interrupt_d1_serial(ctx: &ServiceContext) -> bool {
 pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // Declared first so it runs last, after every lock below is released.
     let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
+    // A crash elsewhere must not leave the machine unstoppable.
+    ctx.recover_machine_locks();
     // Signal cancellation before any helper can wait for a controller lock.
     ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
     let d1_serial_connected = interrupt_d1_serial(ctx);
@@ -11417,6 +11480,8 @@ mod tests {
         fail_reads: usize,
         fail_reads_after_rx: bool,
         banner_on_reopen: bool,
+        /// Panic once inside the next read, as a bug in machine code would.
+        panic_on_next_read: bool,
     }
 
     struct RecordingTransport {
@@ -11522,6 +11587,12 @@ mod tests {
 
         fn read_line(&mut self) -> Result<Option<String>, SerialError> {
             let mut state = self.state.lock().unwrap();
+            if std::mem::take(&mut state.panic_on_next_read) {
+                // Release the fixture's own lock first so only the service
+                // locks are poisoned.
+                drop(state);
+                panic!("injected panic inside the job tick");
+            }
             if state.fail_reads > 0 && (!state.fail_reads_after_rx || state.rx.is_empty()) {
                 state.fail_reads -= 1;
                 return Err(SerialError::IoError(std::io::Error::new(
@@ -11829,6 +11900,188 @@ mod tests {
             .status_on_query
             .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
         prepare_shutdown(&ctx).unwrap();
+        assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    /// Poison a lock the way a crash in machine code would: panic while
+    /// holding it.
+    fn poison<T: Send>(mutex: &Mutex<T>) {
+        let crashed = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _guard = mutex.lock().unwrap();
+                    panic!("injected panic while holding a machine lock");
+                })
+                .join()
+        });
+        assert!(crashed.is_err());
+        assert!(mutex.is_poisoned());
+    }
+
+    fn grbl_context_with_running_job() -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>)
+    {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let mut job = JobController::prepare(&dummy_plan(), &GcodeConfig::default()).unwrap();
+        {
+            let mut session = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = session.as_mut() else {
+                panic!("expected GRBL session");
+            };
+            job.start(grbl).unwrap();
+        }
+        *ctx.job.lock().unwrap() = Some(ActiveJobHandle::Grbl(job));
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+        (ctx, transport)
+    }
+
+    #[test]
+    fn emergency_stop_reaches_the_controller_after_a_crash_poisoned_the_machine_locks() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        poison(&ctx.job);
+        poison(&ctx.session);
+
+        emergency_stop(&ctx).unwrap();
+
+        assert_eq!(
+            sent_soft_resets(&transport),
+            1,
+            "no stop reached the controller"
+        );
+        assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn cancel_reaches_the_controller_after_a_crash_poisoned_the_machine_locks() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        poison(&ctx.job);
+        poison(&ctx.session);
+        poison(&ctx.job_resources);
+
+        cancel_job(&ctx).unwrap();
+
+        assert!(
+            sent_soft_resets(&transport) >= 1,
+            "no stop reached the controller"
+        );
+        assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn disconnect_reaches_the_controller_after_a_crash_poisoned_the_machine_locks() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        poison(&ctx.job);
+        poison(&ctx.session);
+        poison(&ctx.controller_connection_gate);
+
+        disconnect_machine(&ctx).unwrap();
+
+        assert_eq!(
+            sent_soft_resets(&transport),
+            1,
+            "no stop sent before closing"
+        );
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert!(ctx.job.lock().unwrap().is_none());
+        assert_eq!(transport.lock().unwrap().close_count, 1);
+    }
+
+    #[test]
+    fn shutdown_reaches_the_controller_after_a_crash_poisoned_the_machine_locks() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        poison(&ctx.job);
+        poison(&ctx.session);
+        poison(&ctx.active_laser_fire);
+
+        prepare_shutdown(&ctx).unwrap();
+
+        assert_eq!(
+            sent_soft_resets(&transport),
+            1,
+            "no stop reached the controller"
+        );
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert_eq!(transport.lock().unwrap().close_count, 1);
+    }
+
+    #[test]
+    fn test_fire_deadman_turns_the_laser_off_after_a_crash_poisoned_the_machine_locks() {
+        let profile = MachineProfile {
+            enable_laser_fire_button: true,
+            default_fire_power_percent: 1.0,
+            s_value_max: 1000,
+            ..MachineProfile::default()
+        };
+        let (ctx, transport) = ready_grbl_context(profile);
+        laser_fire_start(Arc::clone(&ctx), None).unwrap();
+        poison(&ctx.active_laser_fire);
+        poison(&ctx.session);
+
+        assert!(
+            wait_for_sent_line(&transport, "M5", Duration::from_secs(2)),
+            "the deadman must still send M5 after a crash poisoned its locks"
+        );
+        assert!(ctx.active_laser_fire.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_crash_inside_the_job_tick_fails_the_job_and_stops_the_machine() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        transport.lock().unwrap().panic_on_next_read = true;
+
+        let error = tick_job(&ctx).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("injected panic inside the job tick")
+        );
+        assert!(
+            sent_soft_resets(&transport) >= 1,
+            "the controller was not stopped after the crash"
+        );
+        assert!(
+            sent_lines(&transport).iter().any(|line| line == "M5"),
+            "laser-off was not sent after the crash"
+        );
+        assert!(!ctx.job.is_poisoned() && !ctx.session.is_poisoned());
+        assert!(ctx.job.lock().unwrap().is_none());
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Disconnected);
+        let retained = ctx.last_terminal_job.lock().unwrap().clone().unwrap();
+        assert_eq!(retained.reason, "job_tick_panic");
+        assert_eq!(
+            retained.progress.map(|progress| progress.state),
+            Some(beambench_common::machine::JobState::Failed)
+        );
+        assert!(
+            retained
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("injected panic inside the job tick"))
+        );
+    }
+
+    #[test]
+    fn the_tick_loop_ends_cleanly_after_a_crash_inside_a_tick() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        transport.lock().unwrap().panic_on_next_read = true;
+
+        spawn_job_tick_loop(Arc::clone(&ctx));
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while ctx.job_tick_loop_running.load(Ordering::Acquire) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            !ctx.job_tick_loop_running.load(Ordering::Acquire),
+            "the tick loop never reported that it stopped"
+        );
+        assert!(sent_soft_resets(&transport) >= 1);
+        assert!(ctx.job.lock().unwrap().is_none());
         assert!(ctx.session.lock().unwrap().is_none());
     }
 

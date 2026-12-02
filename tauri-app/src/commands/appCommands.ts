@@ -500,7 +500,7 @@ export async function executeAppCommand(
   // in-memory store stale until the next fetchSettings.
   if (typeof commandId === 'string' && commandId.startsWith('language.')) {
     const code = commandId.slice('language.'.length);
-    await useAppStore.getState().updateSettings({ display_language: code });
+    await runCommand(() => useAppStore.getState().updateSettings({ display_language: code }));
     return;
   }
 

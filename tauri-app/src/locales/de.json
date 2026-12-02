@@ -3349,6 +3349,7 @@
     "sleep_protection_failed": "Der Ruhezustand des Computers konnte für diesen Auftrag nicht verhindert werden. Halten Sie den Computer bis zum Auftragsende wach.",
     "project_file_missing": "Diese Projektdatei wurde verschoben oder gelöscht und daher aus „{recent}“ entfernt. Suchen Sie sie über {open}.",
     "settings_file_recovered": "Einige gespeicherte Einstellungen konnten nicht gelesen werden und wurden zurückgesetzt. Eine Kopie der ursprünglichen Datei liegt im Einstellungsordner.",
+    "settings_save_failed": "Beam Bench konnte Ihre Einstellungen nicht auf dem Datenträger speichern. Änderungen, die Sie jetzt vornehmen, gehen beim Schließen der App verloren. Prüfen Sie, ob der Datenträger voll ist und ob in den Einstellungsordner geschrieben werden kann.",
     "layers_migrated_on_open": "Dieses Projekt hatte Bilder und Vektorformen auf derselben Ebene. Sie wurden auf getrennte Ebenen mit denselben Einstellungen verschoben.",
     "project_too_new": "Dieses Projekt wurde mit einer neueren Version von Beam Bench ({version}) erstellt. Aktualisieren Sie Beam Bench, um es zu öffnen.",
     "project_from_newer_app": "Dieses Projekt wurde zuletzt mit einer neueren Version von Beam Bench ({version}) gespeichert. Beim Speichern mit dieser Version können Einstellungen verloren gehen, die diese Version nicht unterstützt.",

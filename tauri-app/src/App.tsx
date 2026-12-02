@@ -50,6 +50,7 @@ import { useAutosave } from './hooks/useAutosave';
 import { useMachinePolling } from './hooks/useMachinePolling';
 import { useRemoteHostPolling } from './hooks/useRemoteHostPolling';
 import { persistenceService } from './services/persistenceService';
+import { reportSettingsSaveFailure } from './services/settingsSaveFailure';
 import { cameraService } from './services/cameraService';
 import { captureBrowserCameraFrame } from './services/browserCameraCapture';
 import { exportCanvasScreenshot } from './services/canvasScreenshotExportService';
@@ -1112,6 +1113,7 @@ function App() {
 
   // Listen for backend events to verify the event bridge works.
   const handleAppEvent = useCallback((event: AppEvent) => {
+    reportSettingsSaveFailure(event);
     const eventPayload = event.payload as {
       profile_id?: string | null;
       profile?: { id?: string | null };

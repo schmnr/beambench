@@ -3349,6 +3349,7 @@
     "sleep_protection_failed": "Během této úlohy se nepodařilo zabránit uspání počítače. Udržujte počítač vzhůru až do dokončení úlohy.",
     "project_file_missing": "Tento soubor projektu byl přesunut nebo odstraněn, proto byl odebrán z nabídky {recent}. Najděte ho pomocí {open}.",
     "settings_file_recovered": "Některá uložená nastavení nešlo načíst, a proto byla obnovena na výchozí. Kopie původního souboru zůstala ve složce nastavení.",
+    "settings_save_failed": "Aplikaci Beam Bench se nepodařilo uložit nastavení na disk. Změny provedené nyní se po zavření aplikace ztratí. Zkontrolujte, zda není disk plný a zda lze zapisovat do složky nastavení.",
     "layers_migrated_on_open": "Tento projekt měl obrázky a vektorové tvary ve stejné vrstvě. Byly přesunuty do samostatných vrstev se stejným nastavením.",
     "project_too_new": "Tento projekt byl vytvořen novější verzí Beam Bench ({version}). Pro otevření aktualizujte Beam Bench.",
     "project_from_newer_app": "Tento projekt byl naposledy uložen novější verzí Beam Bench ({version}). Uložením v této verzi se mohou ztratit nastavení, která tato verze nepodporuje.",

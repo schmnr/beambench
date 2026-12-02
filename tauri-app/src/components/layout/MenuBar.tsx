@@ -14,6 +14,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { useUpdateStore } from '../../stores/updateStore';
 import { appService } from '../../services/appService';
+import { saveSettingsOrNotify } from '../../services/settingsSaveFailure';
 import { openFeedbackReport } from '../../feedbackEvents';
 import { getAppCommandState, executeAppCommand, QUICK_HELP_DOCS_URL, type AppCommandDialogActions } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
@@ -1348,7 +1349,7 @@ export function MenuBar() {
                 label={getLocaleDisplayName(code)}
                 checked={displayLanguage === code}
                 onClick={() => {
-                  void useAppStore.getState().updateSettings({ display_language: code });
+                  saveSettingsOrNotify({ display_language: code });
                   setOpenMenu(null);
                 }}
               />

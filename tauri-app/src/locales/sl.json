@@ -3349,6 +3349,7 @@
     "sleep_protection_failed": "Med tem opravilom ni bilo mogoče preprečiti prehoda računalnika v stanje spanja. Računalnik naj ostane buden do konca opravila.",
     "project_file_missing": "Ta projektna datoteka je bila premaknjena ali izbrisana, zato je bila odstranjena iz menija {recent}. Poiščite jo z {open}.",
     "settings_file_recovered": "Nekaterih shranjenih nastavitev ni bilo mogoče prebrati, zato so bile ponastavljene. Kopija izvirne datoteke je ostala v mapi z nastavitvami.",
+    "settings_save_failed": "Beam Bench ni mogel shraniti nastavitev na disk. Spremembe, ki jih naredite zdaj, bodo ob zaprtju aplikacije izgubljene. Preverite, da disk ni poln in da je v mapo z nastavitvami mogoče pisati.",
     "layers_migrated_on_open": "Ta projekt je imel slike in vektorske oblike na isti plasti. Premaknjene so bile na ločene plasti z enakimi nastavitvami.",
     "project_too_new": "Ta projekt je bil ustvarjen z novejšo različico programa Beam Bench ({version}). Za odpiranje posodobite Beam Bench.",
     "project_from_newer_app": "Ta projekt je bil nazadnje shranjen z novejšo različico programa Beam Bench ({version}). Shranjevanje s to različico lahko odstrani nastavitve, ki jih ta različica ne podpira.",

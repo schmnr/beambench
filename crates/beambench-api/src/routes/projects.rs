@@ -551,6 +551,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn discard_recovery_refuses_a_file_outside_the_recovery_folder() {
+        let directory = tempfile::tempdir().unwrap();
+        let notes = directory.path().join("my-notes.txt");
+        std::fs::write(&notes, b"important").unwrap();
+        let lookalike = directory.path().join("job.lzrproj.recovery");
+        std::fs::write(&lookalike, b"important").unwrap();
+
+        for path in [&notes, &lookalike] {
+            let app = crate::routes::build_router(Arc::new(ServiceContext::new()));
+            let response = app
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/projects/recovery/discard")
+                        .header("content-type", "application/json")
+                        .body(axum::body::Body::from(
+                            serde_json::json!({ "path": path }).to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            assert!(path.exists(), "{} was deleted", path.display());
+        }
+    }
+
+    #[tokio::test]
     async fn get_current_no_project_returns_404() {
         let ctx = Arc::new(ServiceContext::new());
         let app = crate::routes::build_router(ctx);

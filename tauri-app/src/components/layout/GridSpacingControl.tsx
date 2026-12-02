@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
+import { saveSettingsOrNotify } from '../../services/settingsSaveFailure';
 import { useUiStore } from '../../stores/uiStore';
 import {
   displayToMm,
@@ -86,7 +87,7 @@ export function GridSpacingControl({ label }: { label: string }) {
     const spacingMm = Math.max(MIN_GRID_SPACING_MM, displayToMm(displayValue, displayUnit));
     setDraft(null);
     setGridSpacing(spacingMm);
-    void useAppStore.getState().updateSettings({ grid_spacing_mm: spacingMm });
+    saveSettingsOrNotify({ grid_spacing_mm: spacingMm });
   };
 
   const nudgeSpacing = (direction: -1 | 1) => {
