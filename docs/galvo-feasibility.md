@@ -4,7 +4,8 @@ Status: **No live galvo driver. Board-independent groundwork may start now.
 The wire driver waits for evidence from the physical machine.**
 
 Target machine: **Gweike G3 Ultra, 60 W MOPA fiber (1064 nm) plus 40 W diode
-(450 nm), galvo head, 170 x 170 mm field**
+(450 nm), galvo head, 170 or 175 mm square field (Gweike's own documents
+disagree)**
 
 Most likely controller: **a BSL-family direct-USB galvo board, not a JCZ LMC
 (EZCAD2-style) board. This is inferred, not confirmed for the Ultra.**
@@ -15,10 +16,11 @@ Research date: **2026-12-01**
 
 ## Short Version
 
-- The G3 Ultra is one variant on Gweike's single G3 product page. Gweike's own
-  third-party control guide for the G3 family tells users to add the machine
-  as a BSL-type fiber device. A sibling Gweike galvo machine reports itself
-  over USB as `04b4:1004 SEA-LASER`, which is the BSL family.
+- The G3 Ultra is one variant of Gweike's G3, and one user manual covers
+  all variants. That manual installs a Cypress USB driver, and Gweike's
+  third-party control guide tells users to add the machine as a BSL-type
+  fiber device. A sibling Gweike galvo machine reports itself over USB as
+  `04b4:1004 SEA-LASER`, which is the BSL family.
 - The only openly documented galvo protocol is the JCZ LMC protocol, through
   the MIT-licensed MeerK40t implementation. Its maintainers state that it
   supports JCZ boards only. No public protocol document or permissively
@@ -48,7 +50,7 @@ claim that Beam Bench supports galvo machines.
 
 | Mark | Meaning |
 | --- | --- |
-| **[Ultra]** | Stated by a Gweike source that names the G3 Ultra |
+| **[Ultra]** | Stated by a Gweike source that names the G3 Ultra or its 60 W MOPA plus 40 W diode configuration |
 | **[G3 family]** | Stated by a Gweike G3 document that does not single out the Ultra |
 | **[Sibling]** | Observed on another Gweike galvo model, not on a G3 |
 | **[JCZ reference]** | Documented for JCZ LMC boards only. Not known to apply to this machine |
@@ -62,23 +64,39 @@ claim that Beam Bench supports galvo machines.
   Diode Laser" as a variant of the G3, next to a 30 W MOPA G3 Pro and
   non-MOPA 50 W, 30 W and 20 W versions. **[Ultra]**
 - Sources: 1064 nm fiber and 450 nm diode. **[Ultra]**
-- Working area 170 x 170 mm, or 170 x 1000 mm with the conveyor. Retail
-  listings that say 175 x 175 mm disagree with Gweike. Use 170 until the
-  machine is measured. **[Ultra]**
+- Working area: the product page and the third-party control guide say
+  170 x 170 mm (170 x 1000 mm with the conveyor). The user manual's
+  specification table says 175 x 175 mm. Use 170 until the machine is
+  measured. **[Ultra]**
 - Maximum speed 15000 mm/s. **[Ultra]**
 - Supported software: Gweike's own GLASER application and one third-party
-  application. Platforms: Windows, macOS, Android, iOS. Connection: USB and
+  application. Platforms: Windows 10 and later, macOS, Android, iOS. The
+  manual says the computer software connects by USB and the phone app by
   Wi-Fi. **[Ultra]**
-- 16 MP camera, autofocus, conveyor and rotary options, fully enclosed with
-  an "OD5+" shield. The page states no laser class and does not describe an
-  interlock. **[Ultra]**
+- The machine is two units joined by a data cable: the enclosed head on its
+  column, and a control box. The control box carries the power button, an
+  emergency stop switch, and the ports: computer (USB),
+  rotary, lift power, manual lift, repeat switch, and a Wi-Fi reset button.
+  The head has the field lens, a camera and a red light indicator.
+  **[Ultra]**
+- 16 MP camera, autofocus, software-driven Z height, conveyor and rotary
+  options, enclosed by a protective cover the product page calls "OD5+".
+  The manual lists CE and FDA under safety certification, states no laser
+  class, describes no lid interlock, and tells the user to wear protective
+  eyewear. **[Ultra]**
+- The manual's parameter table "For G3 Pro/G3 Ultra" uses speeds from 8 to
+  2000 mm/s, 30 kHz, power in percent, line spacing of 0.03 to 0.04 mm, and
+  fiber pulse widths from 10 to 200 ns. **[Ultra]**
 - Retailer copy claims 1 to 4000 kHz and 2 to 500 ns for the MOPA source.
-  Gweike's guide confirms the 1 to 4000 kHz setting for "MOPA models"
-  **[G3 family]**. The pulse width range is not confirmed by a Gweike source
-  read for this decision. **[Inferred]**
+  Gweike's third-party guide confirms the 1 to 4000 kHz setting for "MOPA
+  models" **[G3 family]**. The full pulse width range is not stated by a
+  Gweike source read for this decision. **[Inferred]**
 
 ### The controller board
 
+- The user manual's Windows setup runs `CypressDriverInstaller.exe` from the
+  GLASER package before the software is started. A JCZ board would not need
+  a Cypress driver. **[Ultra]**
 - Gweike's third-party control guide for the G3 instructs: create the device
   manually as a BSL-type fiber device, skip the configuration import, name it
   "G3", and enter a 170 x 170 mm work area. **[G3 family]**
@@ -103,9 +121,10 @@ claim that Beam Bench supports galvo machines.
   IN `0x88`. **[JCZ reference]**
 - Conclusion: the G3 Ultra most likely carries a BSL-family board and most
   likely appears as `04b4:1004`. Both points need the machine. **[Inferred]**
-- The G3 also offers Wi-Fi and phone apps, autofocus, a camera and a
-  conveyor. There may be a second controller or companion board behind the
-  same USB cable. Unknown. **[Inferred]**
+- GLASER also drives autofocus, Z height, the camera, rotary and conveyor
+  modes from the computer, and the phone app works over Wi-Fi. There may be
+  a second controller or companion board behind the same USB cable. Unknown.
+  **[Inferred]**
 
 ### The command protocol
 
@@ -139,16 +158,25 @@ What is known for BSL boards:
   USB traffic observation. **[Sibling]**
 - The board vendor sells a software development kit under a paid one-time
   license, listed for Windows. It is proprietary. **[Sibling]**
-- Both families are built around the same USB bridge chip family, so a
-  similar 12-byte list layout is plausible. Nothing confirms it. **[Inferred]**
+- Both families appear to be built around the same USB bridge chip family,
+  so a similar 12-byte list layout is plausible. Nothing confirms it.
+  **[Inferred]**
 - Whether the board needs firmware loaded by the host at power-up is
   unknown. **[Inferred]**
 
 ### The two laser sources
 
-- Gweike's guide switches sources through the controller's laser type
-  setting: "CO2" selects the blue diode, "Fiber" selects the fiber source.
-  There is no second device entry. **[G3 family]**
+- In GLASER the source is a per-object "Light source" setting. The manual's
+  tables call the diode "Blue light" and the fiber source "Red light", and
+  mix both in one material's recipe (for example blue for cutting, red for
+  marking). Pulse width is set only on fiber rows. **[Ultra]**
+- So the machine can change source between objects in one job. **[Inferred]**
+- Gweike's third-party guide switches sources through the controller's laser
+  type setting: "CO2" selects the blue diode, "Fiber" selects the fiber
+  source. There is no second device entry. **[G3 family]**
+- Images are engraved with an "Accuracy" value (about 500) and a "Dot time"
+  in milliseconds instead of a speed, which suggests dot-by-dot image marking
+  with a dwell per dot. **[Ultra]**
 - For MOPA models the guide selects a JPT-style fiber type, enables the pulse
   width setting, and sets the frequency limits to 1 and 4000 kHz. Non-MOPA
   models use a Raycus-style fiber type. **[G3 family]**
@@ -170,22 +198,31 @@ What is known for BSL boards:
   the blue light may be missing during preview, to place material so the
   blue spot lands on its surface, and to focus by moving the head until the
   red and blue spots meet. **[G3 family]**
-- So there is a red pointer and a blue light, and framing appears to use the
-  blue one. Whether the blue framing light is a separate low-power pointer or
-  the 40 W diode running at very low power is **unknown and safety
-  critical**. **[Inferred]**
+- The manual shows a red light indicator on the head, and GLASER offers a
+  "Red light outline" option next to its Preview button. **[Ultra]** GLASER
+  also uses the words "Red light" for the fiber source, so the name alone
+  does not prove the outline is a harmless pointer.
+- So there is a red pointer and a blue light, and the two Gweike documents
+  point at different lights for framing. Whether any framing light is the
+  40 W diode or the fiber source running at very low power, rather than a
+  separate pointer, is **unknown and safety critical**. **[Inferred]**
 - On JCZ boards the red pointer is one bit of the output port (bit 8 by
   default in the reference, but configurable per machine), and framing is a
   list of jumps with that bit on and the laser gate off. **[JCZ reference]**
 
 ### Field and lens correction
 
-- Field 170 x 170 mm. **[Ultra]**
+- Field 170 or 175 mm square, as noted above. **[Ultra]**
 - Galvo 1 is the X axis and galvo 2 is reversed. **[G3 family]**
-- The guide skips the configuration import, so the user never loads a
-  correction file. Either the correction lives on the board, or the machine
-  runs uncorrected in third-party software, or the factory values are simply
-  left at defaults. Unknown. **[Inferred]**
+- The manual says every machine is adjusted at the factory and that GLASER
+  runs straight from the files on the supplied USB stick with no further
+  setup. It also tells the user to back that stick up. **[Ultra]** The
+  per-machine calibration therefore probably ships as files on the stick.
+  **[Inferred]**
+- The third-party guide skips the configuration import, so the user never
+  loads a correction file there. Either the correction also lives on the
+  board, or the machine runs uncorrected in third-party software. Unknown.
+  **[Inferred]**
 - JCZ boards take a 65 x 65 correction table from a `.cor` file at every
   connection. **[JCZ reference]** The third-party application added BSL
   correction file support as a separate item in 2024, so BSL correction data
@@ -198,9 +235,13 @@ What is known for BSL boards:
   output port. Pause and resume are separate commands. Because the board
   executes lists it has already received, the host must send a stop: closing
   the app or losing USB is not a stop. **[JCZ reference]**
-- G3 Ultra: no evidence yet on the stop command, on what the board does when
-  USB is lost mid-job, on how the lid behaves, or on any key switch or
-  emergency stop button. **[Inferred]**
+- The control box has an emergency stop switch that, per the manual, shuts
+  down power to the equipment. It is reset by rotating it. The manual also
+  warns that moving the machine during a job may make it shut itself down.
+  **[Ultra]**
+- No evidence yet on the software stop command, on what the board does when
+  USB is lost mid-job, or on how the cover behaves when opened.
+  **[Inferred]**
 
 ## Licensing Boundaries
 
@@ -264,9 +305,10 @@ visible. This machine is different in ways that remove the usual margins.
 6. **Wrong geometry.** A missing or wrong lens correction, a swapped axis, or
    a wrong field size puts the beam somewhere other than the preview shows,
    possibly on a clamp or the enclosure wall.
-7. **Unknown interlocks.** Whether the lid, key switch or stop button cut the
-   laser in hardware is not documented. Beam Bench must never be the only
-   thing between an open lid and emission.
+7. **Unknown interlocks.** The manual documents a hardware emergency stop
+   that cuts power. It does not document a cover interlock. Beam Bench must
+   never be the only thing between an open cover and emission, and the
+   emergency stop must stay within reach in every test.
 8. **Blind probing.** Sending guessed commands to an unidentified board can
    fire the laser. One of the original JCZ researchers reports an accidental
    firing while working with the pointer.
@@ -320,7 +362,7 @@ honest.
 | Area | Files and crates | What a galvo target needs |
 | --- | --- | --- |
 | Job model | `crates/beambench-planner/src/plan.rs` | `PlanSegment` carries speed and power only. Galvo needs per-segment frequency, pulse width, source, and timing. Jumps replace travel moves. |
-| Planner | `crates/beambench-planner/src/builder.rs`, `ramp.rs`, `scanline.rs`, `fill_raster.rs`, `optimize/` | No overscan, no ramping, no acceleration lead-in. Fills become hatch lines marked as vectors. Path order still matters but jump cost is near zero. Jump, mark, polygon and laser on/off delays are new. |
+| Planner | `crates/beambench-planner/src/builder.rs`, `ramp.rs`, `scanline.rs`, `fill_raster.rs`, `optimize/` | No overscan, no ramping, no acceleration lead-in. Fills become hatch lines marked as vectors. Images may need a dot-with-dwell mode instead of swept scanlines. Path order still matters but jump cost is near zero. Jump, mark, polygon and laser on/off delays are new. |
 | Duration estimate | `crates/beambench-planner/src/stats.rs` | The acceleration model does not apply. Time is mark length over speed plus per-jump and per-corner delays. |
 | Layer settings | `crates/beambench-core/src/layer.rs` (`CutEntry`, raster and vector settings), `material.rs` | Add frequency (kHz), pulse width (ns), source (fiber or diode), and optional timing overrides. Passes, line interval, crosshatch and angle already exist. Saved projects need defaults so older files still load. |
 | Machine profile | `crates/beambench-core/src/machine_profile.rs` | Many fields are G-code specific (S value, baud rate, header G-code). A galvo profile needs field size, centre origin, axis swap and flip, lens correction, default delays, pointer offset, and a list of sources with limits (power, frequency range, allowed pulse widths). `MachineConnectionPreference` has only Serial and Network. |
@@ -513,7 +555,9 @@ board's printed labels helps. Unplug the machine first.
 **2. Keep the USB stick**
 
 - Before installing anything, copy the entire USB stick into a new folder on
-  your computer and name it `G3-Ultra-USB-original`. Do not edit it.
+  your computer and name it `G3-Ultra-USB-original`. Do not edit it. The
+  manual asks for this backup too: the stick appears to hold your machine's
+  factory calibration.
 - The files that matter most: anything ending in `.cor`, `.cfg` or `.ini`,
   any folder named `driver`, `config`, `PARAM` or `plug`, the manuals, and
   any test files.
@@ -542,9 +586,11 @@ board's printed labels helps. Unplug the machine first.
 
 **5. Note these safety behaviors (yes or no)**
 
-- Is there a physical stop button? A key switch?
-- When you open the lid during a job, does the laser stop?
-- During framing, is the light red, blue, or both? Is it dim like a pointer?
+- Find the red emergency stop on the control box. Is there also a key
+  switch?
+- When you lift the cover during a job, does the laser stop?
+- During framing ("Preview" and "Red light outline" in the official
+  software), is the light red, blue, or both? Is it dim like a pointer?
 - During framing only (never while burning), unplug the USB cable. Does the
   light stop moving?
 - After pressing Stop in the official software, does the machine stop at
@@ -565,7 +611,8 @@ board's printed labels helps. Unplug the machine first.
 3. Does the command layout resemble the JCZ 12-byte list format?
 4. What exactly switches between fiber and diode, and what prevents both
    from firing?
-5. What is the blue framing light, and which output controls it?
+5. Which light does framing use (red indicator, blue light, or a laser
+   source at low power), and which output controls it?
 6. Where does lens correction live, and in what form?
 7. Which MOPA source is fitted and which frequency and pulse width pairs does
    it allow?
@@ -587,8 +634,11 @@ All accessed 2026-12-01.
   file dated 2025-12-09 (device type, work area, laser type switching, MOPA
   settings, galvo direction, framing and focus lights).
 - Gweike, [G3 user manual](https://api.gweikecloud.com/static/service/G3-User-Manual.pdf),
-  file dated 2026-01-13. Listed for completeness. It is a 223 MB file and was
-  not fully read for this decision.
+  file dated 2026-01-13, 223 MB, image-only pages. Read for this decision:
+  accessory list, product structure, operation, software installation, main
+  interface, flat engraving, embossed mode selection, both parameter tables
+  (including "For G3 Pro/G3 Ultra"), specifications and safety guidelines.
+  The rotary, conveyor, batch and maintenance chapters were not read.
 - MeerK40t, [galvo module at commit `76106c5`](https://github.com/meerk40t/meerk40t/tree/76106c5bc54e4a33c9248e9916a0e3009b5bbf5d/meerk40t/balormk),
   MIT license (JCZ LMC USB identity, packet layout, initialization, source
   parameters, pointer, stop, clone-board loading).
