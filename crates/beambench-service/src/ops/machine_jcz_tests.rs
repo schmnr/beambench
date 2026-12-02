@@ -137,7 +137,10 @@ fn a_board_asks_for_the_first_use_warning_once_and_other_boards_ask_again() {
         state.product_tier,
         Some(ControllerProductTier::Experimental)
     );
-    assert_eq!(state.evidence_state, Some(ControllerEvidenceState::Emulated));
+    assert_eq!(
+        state.evidence_state,
+        Some(ControllerEvidenceState::Emulated)
+    );
     let capabilities = state.capabilities.unwrap();
     assert!(capabilities.can_frame && capabilities.can_run_job);
     assert!(!capabilities.can_jog && !capabilities.can_home && !capabilities.can_manual_fire);
@@ -379,7 +382,44 @@ fn an_unreadable_correction_file_stops_the_connection_before_setup() {
     let galvo = jcz_galvo_settings(&active_profile(&ctx).unwrap(), &options).unwrap();
     let error = finish_jcz_usb_connection(&ctx, board.clone(), virtual_device(), galvo, &options)
         .unwrap_err();
-    assert!(error.message.contains("correction file"), "{}", error.message);
+    assert!(
+        error.message.contains("correction file"),
+        "{}",
+        error.message
+    );
     assert!(ctx.session.lock().unwrap().is_none());
     assert_eq!(board.with(|board| board.singles().len()), 2);
+}
+
+#[test]
+fn a_layer_added_while_a_galvo_board_is_connected_starts_weak() {
+    use crate::ops::project::{AddLayerInput, add_layer};
+
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    load_rectangle_project(&ctx);
+    let input = || AddLayerInput {
+        name: "New".to_owned(),
+        operation: beambench_core::OperationType::Line,
+    };
+    let before = add_layer(&ctx, input()).unwrap();
+    assert_eq!(before.primary_entry().power_percent, 50.0);
+
+    connect(&ctx, &SharedBoard::new(), true).unwrap();
+    let added = add_layer(&ctx, input()).unwrap();
+    assert_eq!(
+        added.primary_entry().power_percent,
+        beambench_core::galvo::GALVO_NEW_LAYER_POWER_PERCENT
+    );
+    assert_eq!(
+        added.primary_entry().speed_mm_min,
+        beambench_core::galvo::GALVO_NEW_LAYER_SPEED_MM_MIN
+    );
+    // Layers that already existed keep what the user set.
+    let project = ctx.project.lock().unwrap();
+    assert_eq!(
+        project.as_ref().unwrap().layers[0]
+            .primary_entry()
+            .power_percent,
+        LAYER_POWER_PERCENT
+    );
 }

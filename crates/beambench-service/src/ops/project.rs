@@ -1377,6 +1377,13 @@ pub fn get_layers(ctx: &ServiceContext) -> ServiceResult<Vec<Layer>> {
 }
 
 pub fn add_layer(ctx: &ServiceContext, input: AddLayerInput) -> ServiceResult<Layer> {
+    // Read before the project lock is taken, to keep one lock order.
+    let galvo_connected = ctx.session.lock().is_ok_and(|session| {
+        matches!(
+            session.as_ref(),
+            Some(crate::runtime::MachineSessionHandle::Jcz(_))
+        )
+    });
     ctx.atomic_edit(|| {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = project_guard
@@ -1390,6 +1397,12 @@ pub fn add_layer(ctx: &ServiceContext, input: AddLayerInput) -> ServiceResult<La
         layer.color_tag = ColorTag(PALETTE_COLORS[palette_idx].hex.to_string());
         if layer.primary_entry().operation == OperationType::Tool {
             layer.canonicalize_tool_layer();
+        } else if galvo_connected {
+            // A new layer on a galvo machine starts weak and fast. The user
+            // raises power on purpose.
+            let entry = layer.primary_entry_mut();
+            entry.power_percent = beambench_core::galvo::GALVO_NEW_LAYER_POWER_PERCENT;
+            entry.speed_mm_min = beambench_core::galvo::GALVO_NEW_LAYER_SPEED_MM_MIN;
         }
         let added = project.add_layer(layer).clone();
         drop(project_guard);

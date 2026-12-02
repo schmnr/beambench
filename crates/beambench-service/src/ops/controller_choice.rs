@@ -327,10 +327,9 @@ fn driver_supports_transport(driver: ControllerDriverId, transport: TransportKin
         (ControllerDriverId::Ruida, TransportKind::Udp) => {
             RuidaEthernetAdapter::new().descriptor().transport_kind == TransportKind::Udp
         }
-        (
-            ControllerDriverId::Lihuiyu | ControllerDriverId::JczGalvo,
-            TransportKind::UsbPacket,
-        ) => true,
+        (ControllerDriverId::Lihuiyu | ControllerDriverId::JczGalvo, TransportKind::UsbPacket) => {
+            true
+        }
         _ => false,
     }
 }

@@ -9,6 +9,7 @@ use beambench_common::controller_choice::{
 };
 use beambench_common::machine::{DiscoveryTcpTarget, DiscoveryUsbTarget, MachineConnectionTarget};
 use beambench_service::ops::discovery::{self, StartDiscoveryInput};
+use beambench_service::ops::galvo_first_use;
 use beambench_service::ops::machine::{self, ConnectMachineInput, JogMachineInput};
 use beambench_service::{ServiceContext, agent};
 use serde::Deserialize;
@@ -38,6 +39,9 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         )
         .route("/connect/usb", post(connect_usb))
         .route("/usb/lihuiyu", get(list_lihuiyu_usb_devices))
+        .route("/usb/jcz", get(list_jcz_usb_devices))
+        .route("/galvo/first-use", get(galvo_first_use_status))
+        .route("/galvo/first-use/reset", post(reset_galvo_first_use))
         .route("/disconnect", post(disconnect))
         .route("/home", post(home))
         .route("/unlock", post(unlock))
@@ -71,6 +75,13 @@ struct UsbConnectBody {
     device_address: u8,
     #[serde(default)]
     port_numbers: Vec<u8>,
+    /// `lihuiyu` (the default) or `jcz_galvo`.
+    #[serde(default)]
+    driver: Option<ControllerDriverId>,
+    /// Required for `jcz_galvo`: the laser source and, the first time a
+    /// board is connected, acceptance of the first-use warning.
+    #[serde(default)]
+    galvo: Option<machine::GalvoConnectionOptions>,
 }
 
 #[derive(Deserialize)]
@@ -389,8 +400,9 @@ async fn connect_usb(
                 device_address: body.device_address,
                 port_numbers: body.port_numbers,
                 selection: ControllerSelection::KnownDriver {
-                    driver: ControllerDriverId::Lihuiyu,
+                    driver: body.driver.unwrap_or(ControllerDriverId::Lihuiyu),
                 },
+                galvo: body.galvo,
             },
         )
     })
@@ -402,6 +414,32 @@ async fn connect_usb(
     })?
     .map_err(map_service_error)?;
     controller_connection_json(result)
+}
+
+async fn list_jcz_usb_devices() -> Result<Json<serde_json::Value>, ApiError> {
+    let devices = tokio::task::spawn_blocking(machine::list_jcz_usb_devices)
+        .await
+        .map_err(|error| {
+            map_service_error(beambench_service::ServiceError::internal(format!(
+                "USB controller enumeration task failed: {error}"
+            )))
+        })?
+        .map_err(map_service_error)?;
+    Ok(Json(serde_json::to_value(devices).unwrap_or_default()))
+}
+
+async fn galvo_first_use_status(
+    State(ctx): State<Arc<ServiceContext>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let status = galvo_first_use::get_galvo_first_use_status(&ctx).map_err(map_service_error)?;
+    Ok(Json(serde_json::to_value(status).unwrap_or_default()))
+}
+
+async fn reset_galvo_first_use(
+    State(ctx): State<Arc<ServiceContext>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let status = galvo_first_use::reset_galvo_first_use_checks(&ctx).map_err(map_service_error)?;
+    Ok(Json(serde_json::to_value(status).unwrap_or_default()))
 }
 
 async fn disconnect(

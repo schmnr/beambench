@@ -455,6 +455,56 @@ impl ControllerDecisionArg {
     }
 }
 
+/// Laser source on a galvo machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum GalvoSourceArg {
+    Fiber,
+    Co2,
+}
+
+impl GalvoSourceArg {
+    const fn as_api_str(self) -> &'static str {
+        match self {
+            Self::Fiber => "fiber",
+            Self::Co2 => "co2",
+        }
+    }
+}
+
+const GALVO_FIRST_USE_WARNING: &str = "JCZ galvo (Experimental): this driver has never been run on a physical machine by the project. Wear eyewear rated for your laser source and keep the machine's own stop in reach. The first connection to a board needs --accept-first-use-warning. Before the first mark, frame once with the pointer and stop once while framing. The first mark is limited to 30% power.";
+
+fn print_galvo_first_use(status: &serde_json::Value) {
+    if !status["board_connected"].as_bool().unwrap_or(false) {
+        println!("No galvo board is connected");
+        println!(
+            "Boards remembered on this computer: {}",
+            status["remembered_boards"].as_u64().unwrap_or(0)
+        );
+        return;
+    }
+    let done = |key: &str| {
+        if status[key].as_bool().unwrap_or(false) {
+            "done"
+        } else {
+            "to do"
+        }
+    };
+    println!("First-use warning accepted: {}", done("acknowledged"));
+    println!(
+        "Pointer frame completed: {}",
+        done("pointer_frame_completed")
+    );
+    println!(
+        "Stop used while framing: {}",
+        done("stop_pressed_during_frame")
+    );
+    println!("First mark completed: {}", done("first_mark_completed"));
+    match status["power_cap_percent"].as_f64() {
+        Some(cap) => println!("Job power is limited to {cap:.0}% until one mark has completed"),
+        None => println!("No power limit applies"),
+    }
+}
+
 #[derive(Subcommand)]
 enum MachineCmd {
     /// Adjust feed rate during a job (GRBL controllers)
@@ -532,6 +582,42 @@ enum MachineCmd {
         #[arg(long, value_delimiter = ',')]
         port_numbers: Vec<u8>,
     },
+    /// List JCZ LMC galvo boards (Experimental, never run on a physical machine)
+    ListJczUsb,
+    /// Connect to a JCZ LMC galvo board over USB (Experimental)
+    ConnectJcz {
+        /// USB bus ID reported by list-jcz-usb
+        #[arg(long)]
+        bus_id: String,
+        /// Current USB device address
+        #[arg(long)]
+        device_address: u8,
+        /// Stable physical USB port chain, such as 1,3
+        #[arg(long, value_delimiter = ',')]
+        port_numbers: Vec<u8>,
+        /// Laser source on the machine. There is no default.
+        #[arg(long, value_enum)]
+        source: GalvoSourceArg,
+        /// Exchange the two mirror axes
+        #[arg(long)]
+        swap_xy: bool,
+        /// Mirror the field left to right
+        #[arg(long)]
+        flip_x: bool,
+        /// Mirror the field top to bottom
+        #[arg(long)]
+        flip_y: bool,
+        /// Your own lens correction file for this machine
+        #[arg(long)]
+        correction_file: Option<String>,
+        /// Accept the first-use warning. Needed once per board.
+        #[arg(long)]
+        accept_first_use_warning: bool,
+    },
+    /// Show the first-use checks for the connected galvo board
+    GalvoFirstUse,
+    /// Forget the first-use checks for every galvo board
+    ResetGalvoFirstUse,
     /// Discover available machines
     Discover {
         /// Manual TCP discovery target in host:port format
@@ -2090,6 +2176,101 @@ fn handle_machine(
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("Lihuiyu USB connection requested successfully");
+            }
+        }
+        MachineCmd::ListJczUsb => {
+            let response = local_api_json_request(Method::GET, "/api/v1/machine/usb/jcz", None)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else if let Some(devices) = response.as_array() {
+                if devices.is_empty() {
+                    println!("No JCZ LMC galvo boards found");
+                } else {
+                    for device in devices {
+                        let bus = device["bus_id"].as_str().unwrap_or("unknown");
+                        let address = device["device_address"].as_u64().unwrap_or(0);
+                        let ports = device["port_numbers"]
+                            .as_array()
+                            .map(|items| {
+                                items
+                                    .iter()
+                                    .filter_map(serde_json::Value::as_u64)
+                                    .map(|value| value.to_string())
+                                    .collect::<Vec<_>>()
+                                    .join(".")
+                            })
+                            .unwrap_or_default();
+                        let name = device["product"]
+                            .as_str()
+                            .or_else(|| device["manufacturer"].as_str())
+                            .unwrap_or("JCZ LMC board");
+                        let note = if device["needs_firmware"].as_bool().unwrap_or(false) {
+                            " (waiting for firmware: cannot be used)"
+                        } else {
+                            ""
+                        };
+                        println!("{name}: bus {bus}, address {address}, ports {ports}{note}");
+                    }
+                }
+            }
+        }
+        MachineCmd::ConnectJcz {
+            bus_id,
+            device_address,
+            port_numbers,
+            source,
+            swap_xy,
+            flip_x,
+            flip_y,
+            correction_file,
+            accept_first_use_warning,
+        } => {
+            if !json {
+                println!("{GALVO_FIRST_USE_WARNING}");
+            }
+            let response = local_api_json_request(
+                Method::POST,
+                "/api/v1/machine/connect/usb",
+                Some(serde_json::json!({
+                    "bus_id": bus_id,
+                    "device_address": device_address,
+                    "port_numbers": port_numbers,
+                    "driver": "jcz_galvo",
+                    "galvo": {
+                        "source_kind": source.as_api_str(),
+                        "swap_xy": swap_xy,
+                        "flip_x": flip_x,
+                        "flip_y": flip_y,
+                        "correction_file": correction_file,
+                        "first_use_acknowledged": accept_first_use_warning,
+                    },
+                })),
+            )?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("JCZ galvo USB connection requested successfully");
+            }
+        }
+        MachineCmd::GalvoFirstUse => {
+            let response =
+                local_api_json_request(Method::GET, "/api/v1/machine/galvo/first-use", None)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                print_galvo_first_use(&response);
+            }
+        }
+        MachineCmd::ResetGalvoFirstUse => {
+            let response = local_api_json_request(
+                Method::POST,
+                "/api/v1/machine/galvo/first-use/reset",
+                None,
+            )?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("First-use checks reset. Every galvo board will ask again.");
             }
         }
         MachineCmd::Discover {
@@ -5461,6 +5642,74 @@ mod tests {
                 command: MachineCmd::ConnectCandidate { candidate_id },
             } => assert_eq!(candidate_id, "candidate-123"),
             _ => panic!("Expected Machine ConnectCandidate command"),
+        }
+    }
+
+    #[test]
+    fn cli_machine_jcz_galvo_commands_parse() {
+        assert!(matches!(
+            Cli::try_parse_from(["beambench", "machine", "list-jcz-usb"])
+                .unwrap()
+                .command,
+            Commands::Machine {
+                command: MachineCmd::ListJczUsb
+            }
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["beambench", "machine", "reset-galvo-first-use"])
+                .unwrap()
+                .command,
+            Commands::Machine {
+                command: MachineCmd::ResetGalvoFirstUse
+            }
+        ));
+        // The laser source has no default.
+        assert!(
+            Cli::try_parse_from([
+                "beambench",
+                "machine",
+                "connect-jcz",
+                "--bus-id",
+                "20",
+                "--device-address",
+                "7",
+            ])
+            .is_err()
+        );
+        let connect = Cli::try_parse_from([
+            "beambench",
+            "machine",
+            "connect-jcz",
+            "--bus-id",
+            "20",
+            "--device-address",
+            "7",
+            "--port-numbers",
+            "1,3",
+            "--source",
+            "co2",
+            "--flip-y",
+        ])
+        .unwrap();
+        match connect.command {
+            Commands::Machine {
+                command:
+                    MachineCmd::ConnectJcz {
+                        source,
+                        flip_y,
+                        flip_x,
+                        accept_first_use_warning,
+                        port_numbers,
+                        ..
+                    },
+            } => {
+                assert_eq!(source, GalvoSourceArg::Co2);
+                assert!(flip_y && !flip_x);
+                // The warning is never accepted unless the user says so.
+                assert!(!accept_first_use_warning);
+                assert_eq!(port_numbers, vec![1, 3]);
+            }
+            _ => panic!("Expected Machine ConnectJcz command"),
         }
     }
 

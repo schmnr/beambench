@@ -69,11 +69,6 @@ use crate::jcz_runtime::{
     FIRST_USE_ACKNOWLEDGEMENT_REQUIRED, JczBuiltJob, JczIdentifiedBoard, JczJobInputs,
     JczRuntimeSession, build_jcz_frame_job, build_jcz_mark_job,
 };
-use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
-use beambench_galvo::jcz::{
-    JczCorrectionTable, JczUsbDeviceInfo, JczUsbError, JczUsbIo, JczUsbSelector, NativeJczUsbIo,
-    enumerate_jcz_usb_devices,
-};
 use crate::lihuiyu_runtime::LihuiyuRuntimeSession;
 use crate::ops::{controller_choice, discovery, planning};
 use crate::persist::persist_settings_to_disk;
@@ -85,6 +80,11 @@ use crate::runtime::{
 };
 use crate::xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession};
 use crate::xtool_runtime::{XToolM1RuntimeJob, XToolM1RuntimeSession};
+use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
+use beambench_galvo::jcz::{
+    JczCorrectionTable, JczUsbDeviceInfo, JczUsbError, JczUsbIo, JczUsbSelector, NativeJczUsbIo,
+    enumerate_jcz_usb_devices,
+};
 use beambench_xtool::{D1CompileConfig, D1CompiledJob, compile_d1_job};
 
 const MAX_BANNER_POLLS: usize = 50;
@@ -2188,7 +2188,8 @@ fn jcz_galvo_settings(
         }
     };
     let mut settings = profile.galvo.clone().unwrap_or_default();
-    (settings.field_width_mm, settings.field_height_mm) = (profile.bed_width_mm, profile.bed_height_mm);
+    (settings.field_width_mm, settings.field_height_mm) =
+        (profile.bed_width_mm, profile.bed_height_mm);
     settings.swap_xy = options.swap_xy;
     settings.flip_x = options.flip_x;
     settings.flip_y = options.flip_y;
@@ -2283,7 +2284,9 @@ fn finish_jcz_usb_connection(
     // Two identity questions. Nothing else reaches the board until the
     // first-use warning has been accepted for it.
     let identified = JczIdentifiedBoard::identify(io, device, galvo.clone()).map_err(|error| {
-        ServiceError::machine(format!("The board did not identify as a JCZ LMC board: {error}"))
+        ServiceError::machine(format!(
+            "The board did not identify as a JCZ LMC board: {error}"
+        ))
     })?;
     let board_key = identified.board_key().to_owned();
     ctx.push_usb_connection_event(

@@ -64,10 +64,7 @@ pub fn jcz_board_key(
     let (source, material) = if serial.iter().any(|word| *word != 0) {
         (
             JczBoardKeySource::BoardSerial,
-            format!(
-                "serial:{:04x}{:04x}{:04x}",
-                serial[0], serial[1], serial[2]
-            ),
+            format!("serial:{:04x}{:04x}{:04x}", serial[0], serial[1], serial[2]),
         )
     } else {
         (
@@ -724,10 +721,16 @@ mod tests {
 
     fn frame_plan() -> ExecutionPlan {
         plan(vec![PlanSegment::Frame {
-            path: [(25.0, 25.0), (75.0, 25.0), (75.0, 75.0), (25.0, 75.0), (25.0, 25.0)]
-                .iter()
-                .map(|(x, y)| Point2D::new(*x, *y))
-                .collect(),
+            path: [
+                (25.0, 25.0),
+                (75.0, 25.0),
+                (75.0, 75.0),
+                (25.0, 75.0),
+                (25.0, 25.0),
+            ]
+            .iter()
+            .map(|(x, y)| Point2D::new(*x, *y))
+            .collect(),
             power_percent: 0.0,
             speed_mm_min: 6000.0,
         }])
@@ -778,7 +781,10 @@ mod tests {
         let board = SharedBoard::new();
         let identified =
             JczIdentifiedBoard::identify(board.clone(), virtual_device(), settings()).unwrap();
-        assert_eq!(identified.board_key_source(), JczBoardKeySource::BoardSerial);
+        assert_eq!(
+            identified.board_key_source(),
+            JczBoardKeySource::BoardSerial
+        );
         let singles = board.with(|board| {
             board
                 .singles()
@@ -801,7 +807,10 @@ mod tests {
             .into_session(GalvoFirstUseRecord::default(), None)
             .err()
             .unwrap();
-        assert!(error.contains(FIRST_USE_ACKNOWLEDGEMENT_REQUIRED), "{error}");
+        assert!(
+            error.contains(FIRST_USE_ACKNOWLEDGEMENT_REQUIRED),
+            "{error}"
+        );
         // Still nothing but the identity questions.
         assert_eq!(board.with(|board| board.singles().len()), 2);
     }
@@ -861,15 +870,17 @@ mod tests {
         let layer = Layer::new("Outline", OperationType::Line);
         let layers = [layer.clone()];
 
-        let refused =
-            build_jcz_mark_job(&session.job_inputs(), &mark_plan(&layer, 20.0), &layers)
-                .unwrap_err();
+        let refused = build_jcz_mark_job(&session.job_inputs(), &mark_plan(&layer, 20.0), &layers)
+            .unwrap_err();
         assert!(refused.contains(DRY_RUN_REQUIRED), "{refused}");
 
         // One frame to the end is half of the dry run.
         let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
         let mut job = session.start_job(frame).unwrap();
-        assert_eq!(run_to_end(&mut session, &mut job).state, JobState::Completed);
+        assert_eq!(
+            run_to_end(&mut session, &mut job).state,
+            JobState::Completed
+        );
         assert!(session.first_use().pointer_frame_completed);
         assert!(!session.first_use().dry_run_complete());
         assert!(
@@ -926,7 +937,10 @@ mod tests {
             Some(GALVO_FIRST_MARK_POWER_CAP_PERCENT)
         );
         let mut job = session.start_job(built).unwrap();
-        assert_eq!(run_to_end(&mut session, &mut job).state, JobState::Completed);
+        assert_eq!(
+            run_to_end(&mut session, &mut job).state,
+            JobState::Completed
+        );
         let currents = board.with(|board| {
             board
                 .marks()
@@ -949,7 +963,10 @@ mod tests {
         assert_eq!(built.power_cap_applied, None);
         let before = board.with(|board| board.marks().len());
         let mut job = session.start_job(built).unwrap();
-        assert_eq!(run_to_end(&mut session, &mut job).state, JobState::Completed);
+        assert_eq!(
+            run_to_end(&mut session, &mut job).state,
+            JobState::Completed
+        );
         let after = board.with(|board| board.marks()[before..].to_vec());
         assert!(
             after

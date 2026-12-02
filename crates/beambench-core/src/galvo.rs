@@ -254,6 +254,12 @@ pub enum GalvoSettingsError {
     InvalidSource { id: String, reason: &'static str },
 }
 
+/// Starting power for a layer added while a galvo board is connected. Low on
+/// purpose: nothing is carried over from gantry habits.
+pub const GALVO_NEW_LAYER_POWER_PERCENT: f64 = 10.0;
+/// Starting speed for such a layer: 500 mm/s.
+pub const GALVO_NEW_LAYER_SPEED_MM_MIN: f64 = 30_000.0;
+
 /// Power limit for a job on a board that has not completed a mark yet.
 pub const GALVO_FIRST_MARK_POWER_CAP_PERCENT: f64 = 30.0;
 

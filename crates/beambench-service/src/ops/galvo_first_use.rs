@@ -73,12 +73,14 @@ pub(crate) fn store_record(
 /// Store any change the connected session has made to its board's record.
 /// Call with no service lock held.
 pub(crate) fn flush_session_first_use(ctx: &ServiceContext) {
-    let update = ctx.session.lock().ok().and_then(|mut session| {
-        match session.as_mut() {
+    let update = ctx
+        .session
+        .lock()
+        .ok()
+        .and_then(|mut session| match session.as_mut() {
             Some(MachineSessionHandle::Jcz(session)) => session.take_first_use_update(),
             _ => None,
-        }
-    });
+        });
     let Some((board_key, record)) = update else {
         return;
     };
