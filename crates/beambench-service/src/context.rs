@@ -262,13 +262,14 @@ impl ServiceContext {
     pub fn new() -> Self {
         let (tx, _rx) = broadcast::channel(256);
         let art_library_state = super::persist::load_art_libraries();
-        let (settings, settings_notice) = super::persist::load_settings_with_notice();
+        let (settings, settings_notices) = super::persist::load_settings_with_notices();
         let (material_presets, presets_notice) =
             super::persist::load_material_presets_with_notice();
         let (macros, macros_notice) = super::persist::load_macros_with_notice();
-        let pending_notices = [settings_notice, presets_notice, macros_notice]
+        let pending_notices = settings_notices
             .into_iter()
-            .flatten()
+            .chain(presets_notice)
+            .chain(macros_notice)
             .collect();
         Self {
             project: Mutex::new(None),
