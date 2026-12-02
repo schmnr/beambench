@@ -1,4 +1,4 @@
-import { useRemoteHostStore } from '../../stores/remoteHostStore';
+import { remoteStopOffered, useRemoteHostStore } from '../../stores/remoteHostStore';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
@@ -112,6 +112,7 @@ export function MainToolbar() {
   const remoteEnabled = useRemoteHostStore((s) => s.enabled);
   const remoteOnline = useRemoteHostStore((s) => s.online);
   const remoteSnapshot = useRemoteHostStore((s) => s.snapshot);
+  const remoteConfigured = useRemoteHostStore((s) => s.configured);
   const emergencyStop = useMachineStore((s) => s.emergencyStop);
   const activeProfileName = useMachineStore(
     (s) => (s.profiles ?? []).find((p) => p.id === s.activeProfileId)?.name ?? null,
@@ -223,6 +224,11 @@ export function MainToolbar() {
   }
 
   const normalizedSessionState = remoteEnabled ? (remoteOnline ? remoteSnapshot?.machine.session_state ?? 'disconnected' : 'disconnected') : sessionState ?? 'disconnected';
+  // In remote mode the pill follows the live link, but Stop follows the last
+  // known host state: one missed status request must not hide it mid-job.
+  const showEmergencyStop = remoteEnabled
+    ? remoteStopOffered(remoteConfigured, remoteSnapshot)
+    : normalizedSessionState !== 'disconnected';
   const connectionDot = CONNECTION_DOT_COLORS[normalizedSessionState] ?? 'bg-gray-500';
   const connectionLabel = t(`status.connection.${normalizedSessionState}`, {
     defaultValue:
@@ -382,7 +388,7 @@ export function MainToolbar() {
 
       {/* Right side: emergency stop (whenever a machine session exists) + connection pill */}
       <div className="flex-1" />
-      {normalizedSessionState !== 'disconnected' && (
+      {showEmergencyStop && (
         <button
           className="mr-1 flex flex-shrink-0 items-center gap-1 rounded-lg bg-bb-error px-3 py-1 text-xs font-bold text-bb-on-error hover:bg-bb-error-hover"
           onClick={() => void emergencyStop()}
