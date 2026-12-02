@@ -564,8 +564,12 @@ each other.
 
 - Add a read-only USB listing to the bug report diagnostics for
   vendor-specific devices matching `04b4:1004`, `04b4:8613`, `9588:9899` and
-  `9588:9980`: IDs, manufacturer and product strings, endpoints, bound
-  driver. Enumeration only. No packet is sent.
+  `9588:9980`: IDs, manufacturer and product strings, device and interface
+  class codes, USB port, and the bound driver where the operating system
+  reports it. Enumeration only. The device is not opened and no packet is
+  sent. Endpoint addresses are left out because reading them needs an open
+  device; a backend checks them when the user connects on purpose. The USB
+  serial number is left out because it identifies one physical unit.
 - Done on 2026-12-01 with the owner's approval: Gweike's public driver and
   G3 software packages were downloaded and only their plain-text files were
   read. Nothing was run. The findings are marked **[G3 package]** above.
