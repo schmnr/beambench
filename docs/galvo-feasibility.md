@@ -1,8 +1,8 @@
 # Galvo Feasibility Decision
 
-Status: **No live galvo driver. A JCZ LMC backend is approved to be built
-against a virtual board. It stays Emulated and unavailable in the product
-until a report from real hardware exists. The Gweike G3 Ultra driver waits
+Status: **No live galvo driver yet. A JCZ LMC backend is approved to be
+built against a virtual board and to ship selectable as Experimental, so
+that owners of those machines can test it. The Gweike G3 Ultra driver waits
 for the machine and for a licensing decision on BSL board authentication.**
 
 First board family: **JCZ LMC (EZCAD2-style) direct-USB boards, `9588:9899`**
@@ -25,9 +25,13 @@ decision to support other galvo boards as well**
 - The owner decided to build galvo support for other boards too, starting
   with the JCZ LMC family. That family has an MIT-licensed reference, so a
   backend can be written and tested against a virtual board now.
-- The owner has no JCZ machine. The JCZ backend therefore needs a community
-  tester before anyone may be told it works. See
-  [Validating The JCZ Backend](#validating-the-jcz-backend-without-a-machine).
+- The owner has no JCZ machine, so the JCZ backend ships visible and
+  labelled Experimental. Hiding it would mean nobody could test it. Here
+  Experimental means: built from a reference and a simulator, not yet run on
+  a real machine. See
+  [Validating The JCZ Backend](#validating-the-jcz-backend-without-a-machine)
+  and the proposed
+  [first-use safeguards](#first-use-safeguards-for-a-fiber-source).
 - The owner's G3 Ultra is probably not a JCZ machine. One Gweike manual
   covers all G3 variants and installs a Cypress USB driver, Gweike's
   third-party control guide adds the machine as a BSL-type fiber device, and
@@ -369,8 +373,9 @@ visible. This machine is different in ways that remove the usual margins.
     specification. Golden vectors prove agreement with the reference, not
     with every board revision.
 11. **A driver nobody has run.** The JCZ backend will be written by a team
-    with no JCZ machine. Until a tester reports, every safety property is
-    proven only against our own virtual board.
+    with no JCZ machine, and it will be selectable. Until owners report,
+    every safety property is proven only against our own virtual board. The
+    first-use safeguards below exist for this reason.
 12. **Effort with no result.** The BSL question can end in "not possible
     within the licensing rules". That outcome must be acceptable.
 
@@ -460,26 +465,36 @@ honest.
 
 ## Decision
 
-- **JCZ LMC backend: go.** The owner decided to support galvo boards beyond
-  the G3 Ultra, starting with this family. It no longer depends on what
-  board the G3 Ultra turns out to have. It is built against a virtual LMC
-  board with golden vectors, and it stays tier Unavailable with Emulated
-  evidence, not connectable in a normal build, until a report from real
-  hardware exists.
-- **Board-independent foundations and USB identity capture: go.** Both
-  families need them.
+- **JCZ LMC backend: go, shipped as Experimental.** The owner decided to
+  support galvo boards beyond the G3 Ultra, starting with this family. It no
+  longer depends on what board the G3 Ultra turns out to have. It is built
+  against a virtual LMC board with golden vectors and is then selectable in
+  the product as **Experimental**, the status word
+  [`controller-compatibility.md`](controller-compatibility.md) already uses
+  for adapters that have passed their software, protocol and
+  virtual-controller tests while real-world compatibility is still being
+  built from user reports.
+- **What Experimental means for this backend, stated plainly wherever it is
+  shown:** built from a public reference and a simulator, and not yet run on
+  a real machine by the Beam Bench project. In the data model this is tier
+  Experimental with Emulated evidence, the same pair the Ruida and Lihuiyu
+  rows started with.
+- **Board-independent foundations and USB identity capture: go.** Every
+  galvo family needs them.
 - **BSL (the G3 Ultra's likely board): wait.** It needs the machine, and it
   needs the owner's decision on the authentication gate before any driver
   work. It may end in no-go.
-- **No preset, no public support claim** for any galvo machine until its
-  hardware gate is passed.
+- **No machine preset and no "supported" claim** for any galvo machine until
+  its evidence gate is passed. See
+  [From Experimental To Supported](#from-experimental-to-supported).
 
 ## Phased Plan
 
 Sizes are rough. "Lihuiyu sized" means comparable to the existing Lihuiyu
 adapter and its service runtime (about 5000 lines of Rust with tests).
-Phases 0 to 2 need no hardware. Phase 3 needs a community tester. Phases 4
-to 6 need the owner's machine. Phases 3 and 4 do not depend on each other.
+Phases 0 to 2 need no hardware. Phase 3 needs owners of JCZ machines.
+Phases 4 and 5 need the owner's machine. Phases 3 and 4 do not depend on
+each other.
 
 ### Phase 0: USB identity capture (small, now)
 
@@ -508,10 +523,10 @@ Rust only, no user interface, nothing connectable.
 - Golden tests: deterministic output, field bounds, laser-off at every list
   end, zero-output framing.
 
-Gate: all tests pass, existing gantry behavior is unchanged, and the product
-still shows galvo as unavailable.
+Gate: all tests pass, existing gantry behavior is unchanged, and no galvo
+choice is offered yet because there is nothing behind it.
 
-### Phase 2: JCZ LMC backend against a virtual board (Lihuiyu sized, now)
+### Phase 2: JCZ LMC backend, shipped as Experimental (Lihuiyu sized plus a small product surface, now)
 
 Follows Phase 1 directly. No machine needed.
 
@@ -530,19 +545,27 @@ Follows Phase 1 directly. No machine needed.
   added, read or loaded.
 - Extend the MeerK40t entry in `THIRD_PARTY_NOTICES.md` to name the galvo
   module.
+- The first-use safeguards the owner accepts, plus the minimum desktop,
+  API and CLI surface needed to select, connect, frame, run and stop, with
+  strings in all 23 locales.
+- Add a JCZ row to `controller-compatibility.md` and
+  `controller-detection-matrix.md`, and a `CHANGELOG.md` entry, all saying
+  that physical testing is pending.
 
-Gate: every exposed action passes against the virtual board, each list ends
-with the laser off and the source closed, and the backend is registered as
-tier Unavailable with Emulated evidence. It cannot be connected from a
-normal build.
+Gate: every exposed action passes against the virtual board through the
+same service path the product uses, each list ends with the laser off and
+the source closed, and the backend is registered as tier Experimental with
+Emulated evidence. It then ships selectable as **JCZ galvo
+(Experimental)**.
 
-### Phase 3: JCZ community validation (small code, calendar time, needs a tester)
+### Phase 3: JCZ owner reports (small code, calendar time, needs owners)
 
 See [Validating The JCZ Backend](#validating-the-jcz-backend-without-a-machine).
 
-Gate: one complete tester report moves evidence to hardware observed and
-allows an explicit Experimental choice. More than one machine or board
-revision is needed before any stronger claim.
+Gate: the first reviewed owner report moves evidence from Emulated to
+hardware observed for that exact board and source. Fixes found by reports
+ship in normal releases. Promotion follows
+[From Experimental To Supported](#from-experimental-to-supported).
 
 ### Phase 4: G3 Ultra arrival capture and identity gate (small, needs the machine)
 
@@ -572,9 +595,9 @@ stop.
 
 ### Phase 6: hardware validation ladder (medium per board family)
 
-The same ladder applies to a community JCZ tester and to the owner's
-machine. Each step is a separate session with the operator present and the
-cover closed.
+The same ladder applies to a JCZ owner testing the Experimental backend and
+to the project owner's machine. The operator is present throughout and any
+cover is closed.
 
 1. Read-only identity and status. Nothing else.
 2. Stop and disconnect behavior with no job running.
@@ -588,14 +611,17 @@ cover closed.
 Gate: every exposed action has a recorded success path, a bounded failure
 path, and a verified laser-off rule.
 
-### Phase 7: product exposure (medium)
+### Phase 7: wider product surface (medium)
 
-- Explicit "Experimental" galvo choice, galvo profile and layer fields in the
-  desktop app, 23 locales, API and CLI, diagnostics.
-- Update `controller-compatibility.md`, `controller-detection-matrix.md`,
-  `THIRD_PARTY_NOTICES.md` and `CHANGELOG.md`.
-- Name the exact machine, board, firmware and tested capabilities. No
-  general galvo claim.
+Phase 2 ships the minimum needed to test. This phase adds the rest as
+reports come in.
+
+- Full galvo profile editing, source and MOPA fields in the layer and
+  material panels, a clear source indicator, galvo-aware preview.
+- Machine presets, each with its own evidence record under
+  `docs/machines/`.
+- Name the exact machine, board, firmware and tested capabilities in every
+  compatibility statement. No general galvo claim.
 
 ### Later, each with its own plan
 
@@ -604,60 +630,102 @@ engraving, colour marking presets.
 
 ## Validating The JCZ Backend Without A Machine
 
-The owner has no JCZ machine. A fiber laser driver that nobody has run is a
-hazard, so validation is staged and opt-in. Testers come from the project's
-community group at <https://www.facebook.com/groups/beambench>.
+The owner has no JCZ machine, so real-world evidence has to come from
+owners. That is why the backend is visible: a choice nobody can see cannot
+be tested. Testers come from normal users and from the project's community
+group at <https://www.facebook.com/groups/beambench>.
 
-**Who can test.** Someone who owns a machine whose stock software is
-EZCAD2, has run it successfully with that software, has the correct eyewear
-for their source, has a working hardware stop, and still has the machine's
-original USB stick with its correction file.
+**Who it is for.** Someone who owns a machine whose stock software is
+EZCAD2, has run it successfully with that software, and still has the
+machine's original USB stick with its correction file.
 
-**How the opt-in works.**
+**How a first session goes.** Any user can do this without asking first.
 
-- Stage 0, no laser: the tester installs a normal release and sends a bug
-  report. The Phase 0 listing shows the board's USB identity. Nothing is
-  sent to the board.
-- Stage 1, hidden: the JCZ choice is off by default and enabled only by a
-  setting the tester is told about. It is labelled as untested on hardware.
-  The first build allows only read-only identity and status, and stop.
-- Stage 2, laser off: pointer framing only, with the laser source switched
-  off at the machine (key switch or source power) so that a mistake cannot
-  fire it. The tester confirms the pointer traces the expected rectangle,
-  at the expected size and orientation, and that Stop ends it at once.
-- Stage 3, low power: one small vector mark on scrap at low power, then a
-  stop in the middle of a longer mark, then a small hatch fill. Only after
-  Stage 2 is reported clean.
-- Stage 4: frequency, pulse width where fitted, and image engraving.
+1. Choose **JCZ galvo (Experimental)** and connect. Beam Bench reads the
+   board's identity and status. Nothing else is sent.
+2. Frame with the pointer, with the laser source switched off at the
+   machine where the machine allows it. Check the rectangle's size and
+   orientation against the preview, and press Stop while it runs.
+3. Mark one small shape on scrap at low power. Stop a longer mark part way.
+4. Run a small fill, then change frequency, and pulse width where fitted.
+5. Choose **Share machine test results** and describe what happened. Add a
+   bug report from the same session (**Help > Report a Bug...**), because
+   the test report leaves out device details and the bug report's
+   diagnostics carry them.
 
-Each stage is unlocked for everyone only after a clean report for the stage
-before it. A failed stage stops the rollout until it is understood.
-
-**What a tester's report must contain.**
+**What a report must contain.** This follows the owner validation checks in
+[`machine-presets.md`](machine-presets.md), with galvo rows in place of
+jogging and homing.
 
 - machine maker and model, laser source type and wattage, lens or field
-  size;
+  size, and any modifications;
 - the stock software name and version, and the board name shown by the
   operating system;
-- the Beam Bench bug report from that session (it carries the USB identity,
-  board serial and version replies, and the command transcript);
-- which stage was run, and what happened at each step in the tester's own
-  words;
-- a photo of the result next to a ruler for any mark, and the measured size
-  of the framed or marked rectangle;
-- whether Stop worked, how fast, and what the machine did when the app was
-  closed during framing;
+- Beam Bench version, the test report (it carries the active profile), and
+  a bug report from that session (its diagnostics carry the USB identity
+  and the board's version replies);
+- Pass, Fail, Not run or Not applicable for each of: connect and reconnect,
+  pointer frame with the laser off, small vector mark, small fill or image,
+  pause and resume, stop mid-job, behavior when the app is closed during
+  framing;
+- measured size of the framed or marked rectangle, and a photo of any mark
+  next to a ruler;
 - anything unexpected: a flash, a mark where none was expected, a pointer
   that did not light, a wrong orientation.
 
-A report without the bug report file or without a stated stage does not
-count as evidence. Correction files and other vendor files are never
-requested for the repository. The tester keeps them.
+Correction files and other vendor files are never requested for the
+repository. The owner keeps them. Failures stay visible in the evidence
+record until resolved.
 
-**What a clean report allows.** One clean report through Stage 3 moves the
-exact board and source combination to hardware observed and lets the choice
-appear as Experimental. It does not justify a claim for other boards,
-sources or machine makers.
+## First-Use Safeguards For A Fiber Source
+
+A galvo fiber source is less forgiving than the gantry machines the other
+Experimental adapters drive: the beam is invisible, the mirrors are
+instant, and the board runs lists on its own. The backend is visible, so
+the protection has to be in the product, not in obscurity. These are
+proposals for the owner to accept or trim. None of them hides the feature.
+
+| # | Safeguard | What it does | Cost to the user |
+| --- | --- | --- | --- |
+| 1 | Read-only identity first | Nothing that can move mirrors or enable a source is sent until the board answers identity and status as a JCZ LMC board | None |
+| 2 | Working stop | Stop is reachable between every transfer step, is sent even if status reads fail, and is followed by an explicit source-off. If the result is unclear, the app says the laser may still be active and points to the machine's own stop | None |
+| 3 | Bounds and limits | A job outside the field, or with a frequency or pulse width outside the profile's stated source limits, is refused before anything is sent | None |
+| 4 | Conservative defaults | New galvo layers start at low power (suggested 10 %), one pass, moderate speed. Nothing is inherited from gantry presets | A tester raises power on purpose |
+| 5 | One-time acknowledgement | Before the first connect to a given board, one dialog: this adapter has not been run on a real machine by the project, wear eyewear for your source, keep the hardware stop in reach. Shown once per board, not per session | One click, once |
+| 6 | Dry run before marking | Start stays disabled for a given board until one pointer frame has completed and Stop has been pressed once during framing. This proves orientation, field size and the stop path with no beam | A minute, once per board |
+| 7 | First-marks power cap | Until one mark has completed on a given board, job power is capped (suggested 30 %). The cap lifts by itself after the first completed mark | A weak first mark |
+| 8 | Clone boards refused | Boards that need host-loaded firmware get a plain explanation and no connection | None |
+
+Recommendation: keep 1 to 4 and 8 in any case, since they cost the user
+nothing. Safeguards 5 to 7 are the ones to accept or trim.
+
+One point needs an explicit choice. `controller-compatibility.md` says the
+app labels Experimental choices once in the selector and asks for no further
+confirmation. Safeguard 5 would be an exception for galvo sources. If the
+owner prefers to keep that rule without exceptions, drop safeguard 5 and
+put its wording in the selector label and the connection panel instead.
+
+## From Experimental To Supported
+
+The evidence steps mirror the levels in
+[`machine-presets.md`](machine-presets.md), where a reviewed owner report
+counts as physical-device evidence and the maintainer does not need to own
+the machine.
+
+| Step | Adapter status | What it takes |
+| --- | --- | --- |
+| Ships | Experimental, Emulated evidence | Phase 2 gate: software, protocol and virtual-board tests pass |
+| First reviewed report | Experimental, hardware observed | One complete owner report as described above. The compatibility row names the exact board, source and operations reported |
+| Community-tested presets | Experimental | A machine preset can be marked Community-tested from a reviewed report for that exact model. As `machine-presets.md` states, that does not by itself lift the adapter's Experimental status |
+| Supported | Supported | Reviewed reports from more than one machine or board revision, together covering every row in the report list above with a pass, including stop mid-job and behavior on app close; no open safety failure in the evidence record; and at least one release shipped after the last protocol-level fix without a new one being reported |
+
+A reviewed report means the owner has read it, it includes the session's
+test report and bug report and stated results for each check, and its scope has been
+written into the evidence record. Supported is claimed only for the board,
+sources and operations the reports cover. CO2 and UV sources on the same
+board stay Experimental until someone reports on them. The same rule the
+RDC6445G plan sets applies here: one tester completing one job is not
+enough.
 
 ## Who This Helps: Machine Families By Board
 
@@ -670,6 +738,8 @@ means a JCZ DLC board, SeaCAD, BslCAD or a rebrand of them means BSL.
 | --- | --- | --- | --- |
 | ComMarker B4 | JCZ LMC | Maker's manual (2024): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, stock software EZCAD2, JCZ correction file | Confirmed |
 | ComMarker B6 | JCZ LMC | Mirror copies of the maker's manual describe an EZCAD folder and a JCZ correction file. Not read directly | Inferred |
+| ComMarker Omni 1 (UV) | JCZ LMC | Maker's manual (2025): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, stock software EZCAD2, JCZ correction file | Confirmed |
+| ComMarker Omni X and later Omni models | Maker's own board | A retailer comparison says these use a proprietary board. No maker document read | Inferred |
 | Monport fiber markers | JCZ, generation not stated | Maker's 50 W manual (2023): controlled by the included EZCad software | Confirmed for EZCAD, LMC inferred |
 | OMTech fiber markers (FMM series) | JCZ, generation not stated | Maker's manual (2024): EZCad is the required operating software | Confirmed for EZCAD, LMC inferred |
 | Unbranded desktop and split fiber, CO2 and UV markers sold with EZCAD2 | JCZ LMC | The reference project's own description of its coverage, and JCZ's statement that LMC boards are the EZCAD2 line | Inferred |
@@ -677,25 +747,73 @@ means a JCZ DLC board, SeaCAD, BslCAD or a rebrand of them means BSL.
 | Gweike G2 Pro | BSL | A third-party application's driver guide names it as a rebranded BSL machine | Confirmed by a third party |
 | Gweike G2 | BSL | Owner-posted USB descriptor `04b4:1004 SEA-LASER`, and Gweike's Cypress driver download | Inferred |
 | Gweike G3, G3 Pro, G3 Ultra | BSL | Gweike's manual installs a Cypress driver, Gweike's third-party guide uses a BSL device type | Inferred |
+| Atomstack M4 and its rebrands | BSL | Reseller listing and reviews say it ships with SeaCAD. No maker document read | Inferred |
 | Machines whose stock software is SeaCAD, SimpleCAD or BslCAD | BSL | A third-party application's driver guide | Confirmed by a third party |
+| LaserPecker LP4 and LP5 | Maker's own G-code controller | Already an Experimental row in `controller-compatibility.md` through the serial adapter, with separate 450 nm and 1064 nm presets | Already available |
 | Machines sold with EZCAD3 | JCZ DLC | JCZ: EZCAD3 requires DLC hardware and LMC boards cannot be switched to it | Confirmed |
 
 What this means: the JCZ LMC backend helps owners of EZCAD2-stock markers,
-which is the long-established and most widely cloned family. It does not
-help Gweike G2 or G3 owners, including the project owner.
+fiber and UV alike, which is the long-established and most widely cloned
+family. It does not help Gweike G2 or G3 owners, including the project
+owner.
 
-## Other Board Families
+## What Else Can Be Added: Ranked List
 
-| Family | Verdict | Reason |
+Ranked by how soon each could reach users and how many it would help. The
+shared groundwork is Phase 0 and Phase 1: galvo layer and profile fields,
+the galvo plan mode, the neutral command list, and the virtual board.
+
+### Go now
+
+| # | Family or line | Reason | Reuses |
+| --- | --- | --- | --- |
+| 1 | **JCZ LMC fiber markers** (EZCAD2 stock: ComMarker B4, Monport, OMTech, many unbranded) | MIT-licensed reference, no authentication step, largest installed base | `nusb` USB layer and tick-staged transfer from the Lihuiyu adapter, virtual controller pattern, recovery rules |
+
+### Go after the shared groundwork
+
+| # | Family or line | Reason | Reuses |
+| --- | --- | --- | --- |
+| 2 | **MOPA sources on JCZ LMC** | Same board and reference. Adds pulse width from the reference's fixed list of allowed values | All of item 1 |
+| 3 | **CO2 and UV sources on JCZ LMC** (for example ComMarker Omni 1) | Same board. The reference covers both, but its authors mark parts of the UV handling as uncertain, so the claim stays narrow | All of item 1, plus the PWM source mode |
+| 4 | **JCZ LMC "Lite" boards** (EZCAD2 Lite stock) | Sold as the same family. Whether the wire protocol is identical is not confirmed, so it is selectable only after read-only identity succeeds | All of item 1 |
+| 5 | **Open galvo firmware that accepts G-code** and drives XY2-100 scanners | Would ride the existing G-code path almost unchanged. Experimental projects with a tiny user base, so build only if someone asks | Existing GRBL-family adapter, galvo plan mode |
+
+### Wait for a machine
+
+| # | Family or line | Reason | Reuses |
+| --- | --- | --- | --- |
+| 6 | **JCZ DLC** (EZCAD3 stock) | Newer hardware generation. No open reference found. The vendor offers an SDK for "compatible projects" with no public terms. Needs a machine and traffic observation | Command list, compiler, USB layer |
+| 7 | **BSL** (SeaCAD or BslCAD stock, and rebrands: Gweike G2 and G3, Atomstack M4) | One young community library exists, but output is gated by an authentication chip. Needs the owner's licensing decision first, then the machine | Command list and compiler. Windows would need a backend that talks through the vendor's Cypress driver |
+| 8 | **Maker-proprietary galvo boards** (for example ComMarker Omni X) | No protocol evidence found | Unknown until identified |
+| 9 | **Sealed consumer galvo machines** that only run their maker's app | Each is its own closed protocol. Not researched for this decision | The per-model adapter pattern of the existing xTool and LaserPecker adapters |
+
+### No-go
+
+| # | Family or line | Reason |
 | --- | --- | --- |
-| JCZ LMC (EZCAD2) | **Go** | MIT-licensed reference with no authentication step, large installed base |
-| JCZ LMC clones needing host-loaded firmware | **No-go** | Would require shipping or loading a vendor firmware payload |
-| BSL (SeaCAD, BslCAD and rebrands such as GLASER) | **Wait** | One young community library exists, but output is gated by an authentication chip. Needs the owner's decision and a machine |
-| JCZ DLC (EZCAD3) | **Wait** | Different hardware generation. No open reference found. The vendor offers an SDK for "compatible projects" with no public terms |
-| RKQ boards (RK-CAD stock software) | **No-go** | The only public knowledge found comes from decompiling the vendor program, which Beam Bench does not do or build on |
-| Industrial scan cards driven through a vendor library | **No-go** | Proprietary libraries, not the hobby and small-shop machines Beam Bench serves. Not researched in depth |
-| Sealed consumer galvo machines that only run their maker's app | **Wait** | Each is its own closed protocol and needs its own study, like the existing per-model adapters |
-| Open galvo firmware that accepts G-code and drives XY2-100 scanners | **Wait** | Could reuse the existing G-code path, but the projects are experimental and the user base is tiny |
+| 10 | **JCZ LMC clones needing host-loaded firmware** | Would require shipping or loading a vendor firmware payload |
+| 11 | **RKQ boards** (RK-CAD stock) | The only public knowledge found comes from decompiling the vendor program, which Beam Bench does not do or build on |
+| 12 | **Industrial scan cards** driven through a vendor library | Proprietary libraries, and not the hobby and small-shop machines Beam Bench serves. Not researched in depth |
+
+### Already available
+
+LaserPecker LP4 and LP5 are compact dual-source machines (450 nm and
+1064 nm) that take G-code.
+They are already an Experimental row through the serial adapter and need no
+galvo work. Owner reports for them would be useful now.
+
+### Non-galvo controllers still listed as deferred
+
+`controller-compatibility.md` lists Trocen and TopWisdom as not included.
+Nothing found for this decision changes that.
+
+| Controller | Verdict | Reason | Would reuse |
+| --- | --- | --- | --- |
+| Trocen (AWC708 family) | **Wait for a machine** | Vendor manuals describe the panel and wiring, not the wire protocol. No open reference or published protocol was found. Ethernet-capable, so a study would be network observation on an owner's machine | Ruida UDP runtime shape, staged upload, virtual controller, recovery rules |
+| TopWisdom (TL-A1, TL-403 family) | **Wait for a machine** | Same position: a vendor manual only, no open reference found | Same as Trocen |
+
+Neither is blocked by licensing as far as is known. They are blocked by the
+absence of any reference and of a machine to observe.
 
 ## Before The Machine Arrives
 
@@ -705,11 +823,14 @@ Can be built now:
 - the Phase 2 JCZ LMC backend, its virtual board and golden vectors;
 - the stop and laser-off tests for both;
 - mm/s display and input ranges for galvo profiles (design and tests);
-- the hidden opt-in and the tester instructions for Phase 3.
+- the accepted first-use safeguards and the tester instructions for
+  Phase 3;
+- the Experimental JCZ choice itself, shipped in a normal release.
 
-Needs a community tester, not the owner's machine:
+Needs owners of JCZ machines, not the project owner's machine:
 
-- every hardware claim about the JCZ backend.
+- every hardware claim about the JCZ backend, and its move toward
+  Supported.
 
 Must wait for the owner's machine:
 
@@ -819,10 +940,12 @@ board's printed labels helps. Unplug the machine first.
    support is possible at all. Legal advice is reasonable here. Asking
    Gweike or the board vendor for permission or documentation is the
    cleanest route.
-2. **Where the JCZ opt-in lives.** Recommended: hidden behind a setting
-   until the first clean Stage 2 report, then a visible Experimental choice.
-3. **Recruiting.** When and how to ask in the community group for an
-   EZCAD2 machine owner willing to test.
+2. **Which first-use safeguards to keep.** Safeguards 5 to 7 (one-time
+   acknowledgement, dry run before marking, first-marks power cap) are the
+   ones to accept or trim. Safeguard 5 is an exception to the current
+   no-extra-confirmation rule for Experimental choices.
+3. **Which items from the ranked list to build** after item 1, and when to
+   ask in the community group for EZCAD2 machine owners willing to report.
 4. **GLASER installer.** Whether to download it so its driver files can be
    read for the G3's USB identity before the machine arrives.
 
@@ -871,6 +994,8 @@ All accessed 2026-12-01.
   projects).
 - ComMarker, [B4 user manual](https://orders.commarker.com/wp-content/uploads/2024/05/B4-ComMarker-Users-Manual.pdf),
   file dated 2024-05-10 (driver names, stock software, correction file).
+- ComMarker, [Omni 1 5W user manual](https://commarker.com/dist/js/uploads/Machines/OmniSeries/Omni1/Manual/Omni15WUserManual.pdf),
+  file dated 2025-03-05 (driver names, stock software, correction file).
 - Monport, [Fiber 50W user manual](https://cdn.shopify.com/s/files/1/0591/5128/6471/files/Monport_Fiber_50W_User_Manual_af59b7df-4eb0-46c3-ab15-35f5fd61f81f.pdf),
   file dated 2023-03-20 (stock software).
 - OMTech, [FMM-J2MN, J3MN and J6MN manual](https://cdn.shopify.com/s/files/1/0280/0012/4993/files/FMM-J2MN-US_FMM-J3MN-US_FMM-J6MN-US.pdf),
@@ -878,6 +1003,14 @@ All accessed 2026-12-01.
 - A hobbyist's [development log](https://forum.lightburnsoftware.com/t/personal-hackathon-devlog/185882),
   2025-12-13 to 2026-08-05 (RKQ boards, knowledge obtained by decompiling
   vendor software).
+- Atomstack M4: a [reseller listing](https://4evatech.com/atomstack-m4-portable-fiber-laser/)
+  and an [owner thread](https://forum.lightburnsoftware.com/t/struggling-to-get-lightburn-to-connect-atomstack-m4/154068)
+  (stock software, suspected board family). Weak evidence.
+- ComMarker Omni models: a [retailer comparison](https://www.laserbuying.com/blogs/articles/commarker-omni-1-vs-omni-x-vs-omni-xe-which-uv-laser-engraver-is-right-for-you)
+  (proprietary board on later models). Weak evidence.
+- Trocen, [AWC708C Lite manual](https://www.plexishop.it/pdf/Trocen%20AWC708C%20LITE%20user%20manual.pdf)
+  and TopWisdom, [TL-A1 manual](https://www.manualslib.com/manual/3135251/Topwisdom-Tl-A1.html),
+  as already cited in the controller detection matrix.
 - [OPAL](https://github.com/opengalvo/OPAL), open firmware that turns G-code
   into XY2-100 scanner signals (experimental, per its authors).
 
