@@ -11,14 +11,15 @@ Owner's machine: **Gweike G3 Ultra, 60 W MOPA fiber (1064 nm) plus 40 W diode
 (450 nm), galvo head, 170 or 175 mm square field (Gweike's own documents
 disagree)**
 
-Most likely controller in the owner's machine: **a BSL-family direct-USB
-galvo board, not a JCZ LMC board. This is inferred, not confirmed for the
-Ultra.**
+Controller in the owner's machine: **a BSL-family direct-USB galvo board,
+`04b4:1004`, not a JCZ LMC board. Gweike's own shipped software logs show
+this for the G3 line. The Ultra variant is not distinguished in them.**
 
 Hardware evidence: **not yet collected for any galvo board.**
 
 Research dates: **2026-12-01, revised the same day after the owner's
-decision to support other galvo boards as well**
+decisions and after Gweike's public software and driver packages were
+read**
 
 ## Short Version
 
@@ -32,10 +33,13 @@ decision to support other galvo boards as well**
   [Validating The JCZ Backend](#validating-the-jcz-backend-without-a-machine)
   and the proposed
   [first-use safeguards](#first-use-safeguards-for-a-fiber-source).
-- The owner's G3 Ultra is probably not a JCZ machine. One Gweike manual
-  covers all G3 variants and installs a Cypress USB driver, Gweike's
-  third-party control guide adds the machine as a BSL-type fiber device, and
-  a sibling Gweike galvo reports `04b4:1004 SEA-LASER`, the BSL family.
+- The owner's G3 Ultra is not a JCZ machine. Logs shipped inside Gweike's
+  own G3 software show it opening a `04b4:1004` device, and the software
+  identifies itself as the BSL board vendor's product under a Gweike skin.
+  The manual and Gweike's third-party control guide agree.
+- Those logs also show a licensing and crypto check on the board at every
+  connect. That is first-party support for the authentication gate the
+  community library reports.
 - BSL boards are a harder case. A community library for one BSL board was
   published in September 2026. It shows that the board refuses to emit
   anything until an authentication chip is satisfied. Getting past that is a
@@ -64,6 +68,7 @@ claim that Beam Bench supports galvo machines.
 | --- | --- |
 | **[Ultra]** | Stated by a Gweike source that names the G3 Ultra or its 60 W MOPA plus 40 W diode configuration |
 | **[G3 family]** | Stated by a Gweike G3 document that does not single out the Ultra |
+| **[G3 package]** | Read from plain-text files in Gweike's public G3 software or driver package. Evidence for the G3 line, not specifically the Ultra |
 | **[Sibling]** | Observed on another Gweike galvo model, not on a G3 |
 | **[JCZ reference]** | Documented for JCZ LMC boards only. Not known to apply to the G3 Ultra |
 | **[BSL community]** | Reported by a community library tested on one BSL board that is not a Gweike machine |
@@ -132,8 +137,35 @@ claim that Beam Bench supports galvo machines.
   **[Sibling]**
 - JCZ LMC boards instead report `9588:9899` and use bulk OUT `0x02` and bulk
   IN `0x88`. **[JCZ reference]**
-- Conclusion: the G3 Ultra most likely carries a BSL-family board and most
-  likely appears as `04b4:1004`. Both points need the machine. **[Inferred]**
+- Gweike's driver package is a stock bundle from the USB chip's maker: a
+  generic USB driver dated 2015 plus a USB-serial driver. Its driver
+  information file binds `04b4:1004` (described as an FX2LP sample device)
+  and `04b4:8613` (described as an FX2LP device with no EEPROM). No `9588:`
+  identity appears anywhere in it. **[G3 package]**
+- The G3 software package ships the vendor's own runtime logs, dated May
+  2026 and written from a folder named `G3`. They show the software opening
+  a `vid_04b4&pid_1004` USB device through that generic driver, then
+  reporting `board type:1000`. Other runs report `board type:2000`. What the
+  two board types mean is unknown. **[G3 package]**
+- The software is the board vendor's product under a Gweike skin. The logs
+  print an SDK version string (`LCS2.1.8558`), the updater settings point at
+  a host whose name begins `bsl-autoupdate`, and the resources sit under an
+  `OEM/GWK` folder. **[G3 package]**
+- The logs record a transport type per device. Type 1 is the USB case.
+  Type 100 appears with an empty USB path, and every device record carries
+  IP address fields, so the software also has a network path. Whether the G3
+  uses it is unknown. **[G3 package]**
+- The camera is a standard USB video device (`0c45:636d`), separate from the
+  board. **[G3 package]**
+- Conclusion: the G3 line uses a BSL-family board that appears as
+  `04b4:1004`. This is now direct evidence from Gweike's own package, no
+  longer an inference. That the Ultra variant is the same is still an
+  inference, though one manual and one software package cover all variants.
+  **[Inferred]** for the Ultra only.
+- The driver also binds the unprogrammed-chip identity `04b4:8613`. If the
+  machine ever shows that ID, the board's USB chip is waiting for the host to
+  load firmware. Whether that happens on this machine is unknown.
+  **[Inferred]**
 - GLASER also drives autofocus, Z height, the camera, rotary and conveyor
   modes from the computer, and the phone app works over Wi-Fi. There may be
   a second controller or companion board behind the same USB cable. Unknown.
@@ -195,8 +227,16 @@ What is known for BSL boards:
   binaries, not only from watching USB traffic. **[Inferred]**
 - The board vendor sells a software development kit under a paid one-time
   license, listed for Windows. It is proprietary. **[Sibling]**
-- Whether the G3 Ultra's board behaves like the one that library was tested
-  on, including the authentication gate, is unknown. **[Inferred]**
+- Gweike's own G3 logs show a licensing check at connect. Immediately after
+  the device is opened, a component the logs call `LmCrypto` reads a version,
+  an ID, a crypto result, function, custom and level fields, and three trial
+  fields (a date, a key and a registration count). **[G3 package]**
+- So the board in the G3 line carries licensing and crypto state that the
+  vendor software checks before use. This is first-party evidence
+  consistent with the community library's authentication gate. It
+  strengthens the stop condition. It is not a way around it.
+- Whether the G3 Ultra's board otherwise behaves like the one that library
+  was tested on is unknown. **[Inferred]**
 
 ### The two laser sources
 
@@ -225,6 +265,13 @@ What is known for BSL boards:
   is unknown. **[Inferred]**
 - The guide's example layer for the fiber source: 1000 mm/s, 40 % power,
   0.05 mm line interval, 30 kHz. **[G3 family]**
+- The software package's change log (versions 2.0.63 to 2.0.65) mentions
+  autofocus, a laser on and off delay option moved into settings, and saving
+  and reading parameters. So on and off delays are user-visible settings on
+  this machine. **[G3 package]**
+- The parameter files in the package are scrambled, not plain text. They
+  were not decoded, so no power, frequency or pulse width limits come from
+  the package. **[G3 package]**
 
 ### Framing light
 
@@ -250,13 +297,22 @@ What is known for BSL boards:
 - Galvo 1 is the X axis and galvo 2 is reversed. **[G3 family]**
 - The manual says every machine is adjusted at the factory and that GLASER
   runs straight from the files on the supplied USB stick with no further
-  setup. It also tells the user to back that stick up. **[Ultra]** The
-  per-machine calibration therefore probably ships as files on the stick.
-  **[Inferred]**
-- The third-party guide skips the configuration import, so the user never
-  loads a correction file there. Either the correction also lives on the
-  board, or the machine runs uncorrected in third-party software. Unknown.
-  **[Inferred]**
+  setup. It also tells the user to back that stick up. **[Ultra]**
+- **The calibration lives on the machine.** The G3 logs show the software
+  reading eight files from the device at connect: three camera calibration
+  files, two lens correction files of 65,304 bytes each (`lcsparam.cor` and
+  `lcsparam_red.cor`), and three parameter files. The marking log then
+  points the galvo at `lcsparam.cor` with a use-correction flag set.
+  **[G3 package]**
+- There are two correction and parameter sets, the second with "red" in its
+  name. What the second set is for is not stated in the logs and is not
+  interpreted here.
+- A nine-point correction routine is logged, with per-point tables indexed
+  0 to 80, which is a 9 x 9 grid. **[G3 package]**
+- This explains why the third-party guide can skip the configuration
+  import: the correction does not have to come from the user's computer.
+  Whether the board applies it by itself, or the host must fetch and send it
+  each time, is unknown. **[Inferred]**
 - JCZ boards take a 65 x 65 correction table from a `.cor` file at every
   connection. **[JCZ reference]** The third-party application added BSL
   correction file support as a separate item in 2024, so BSL correction data
@@ -316,6 +372,14 @@ Beam Bench remains GPL-3.0-or-later. See
   replayed authentication exchange is on the wrong side of that line until
   the owner, with legal advice if wanted, decides otherwise. No BSL driver
   work starts before that decision.
+- Gweike's own software logs now show the same thing from the first-party
+  side: a licensing and crypto check on the board at connect. The decision
+  the owner is asked for is therefore not hypothetical.
+- Reading plain-text files that a maker ships in a public package (driver
+  information files, logs, change logs) is observation. Decoding the
+  scrambled parameter files in that package would be the same kind of step
+  as taking the program apart, and is not done. No file from either package
+  is added to the repository.
 - The community BSL library is published under a very permissive license,
   but license alone does not settle it. Because of the authentication replay
   and its apparent use of vendor program internals, treat it as evidence
@@ -502,8 +566,9 @@ each other.
   vendor-specific devices matching `04b4:1004`, `04b4:8613`, `9588:9899` and
   `9588:9980`: IDs, manufacturer and product strings, endpoints, bound
   driver. Enumeration only. No packet is sent.
-- Optional, needs the owner's approval: download the GLASER installer from
-  Gweike and read (not run) its driver information files for USB IDs.
+- Done on 2026-12-01 with the owner's approval: Gweike's public driver and
+  G3 software packages were downloaded and only their plain-text files were
+  read. Nothing was run. The findings are marked **[G3 package]** above.
 
 Gate: the report shows a galvo board's identity without opening the device.
 This is also the first thing a community tester will be asked to send.
@@ -745,8 +810,9 @@ means a JCZ DLC board, SeaCAD, BslCAD or a rebrand of them means BSL.
 | Unbranded desktop and split fiber, CO2 and UV markers sold with EZCAD2 | JCZ LMC | The reference project's own description of its coverage, and JCZ's statement that LMC boards are the EZCAD2 line | Inferred |
 | The same, where the board is a clone needing host-loaded firmware | JCZ clone | Reference project's clone loader | Inferred, out of scope |
 | Gweike G2 Pro | BSL | A third-party application's driver guide names it as a rebranded BSL machine | Confirmed by a third party |
-| Gweike G2 | BSL | Owner-posted USB descriptor `04b4:1004 SEA-LASER`, and Gweike's Cypress driver download | Inferred |
-| Gweike G3, G3 Pro, G3 Ultra | BSL | Gweike's manual installs a Cypress driver, Gweike's third-party guide uses a BSL device type | Inferred |
+| Gweike G2 | BSL | Owner-posted USB descriptor `04b4:1004 SEA-LASER`, and Gweike's Cypress driver package, which binds that ID | Inferred |
+| Gweike G3 line | BSL | Logs shipped in Gweike's own G3 software package show a `04b4:1004` device and the board vendor's SDK. Gweike's manual installs the matching driver | Confirmed by the maker's shipped logs |
+| Gweike G3 Ultra specifically | BSL | The same manual and the same software package cover every G3 variant. Nothing read distinguishes the Ultra's board | Inferred |
 | Atomstack M4 and its rebrands | BSL | Reseller listing and reviews say it ships with SeaCAD. No maker document read | Inferred |
 | Machines whose stock software is SeaCAD, SimpleCAD or BslCAD | BSL | A third-party application's driver guide | Confirmed by a third party |
 | LaserPecker LP4 and LP5 | Maker's own G-code controller | Already an Experimental row in `controller-compatibility.md` through the serial adapter, with separate 450 nm and 1064 nm presets | Already available |
@@ -783,7 +849,7 @@ the galvo plan mode, the neutral command list, and the virtual board.
 | # | Family or line | Reason | Reuses |
 | --- | --- | --- | --- |
 | 6 | **JCZ DLC** (EZCAD3 stock) | Newer hardware generation. No open reference found. The vendor offers an SDK for "compatible projects" with no public terms. Needs a machine and traffic observation | Command list, compiler, USB layer |
-| 7 | **BSL** (SeaCAD or BslCAD stock, and rebrands: Gweike G2 and G3, Atomstack M4) | One young community library exists, but output is gated by an authentication chip. Needs the owner's licensing decision first, then the machine | Command list and compiler. Windows would need a backend that talks through the vendor's Cypress driver |
+| 7 | **BSL** (SeaCAD or BslCAD stock, and rebrands: Gweike G2 and G3, Atomstack M4) | One young community library exists, but output is gated by an authentication chip, and Gweike's own logs show a licensing check at connect. Needs the owner's licensing decision first, then the machine | Command list and compiler. Windows would need a backend that talks through the vendor's Cypress driver |
 | 8 | **Maker-proprietary galvo boards** (for example ComMarker Omni X) | No protocol evidence found | Unknown until identified |
 | 9 | **Sealed consumer galvo machines** that only run their maker's app | Each is its own closed protocol. Not researched for this decision | The per-model adapter pattern of the existing xTool and LaserPecker adapters |
 
@@ -834,11 +900,11 @@ Needs owners of JCZ machines, not the project owner's machine:
 
 Must wait for the owner's machine:
 
-- which board it is and how it identifies;
+- whether the Ultra identifies like the rest of the G3 line;
 - whether its board has the BSL authentication gate;
 - any wire-level driver work for BSL, and only after the owner's decision;
 - the source switching mechanism and the framing light;
-- lens correction values and where they live;
+- how the lens correction stored on the machine is applied;
 - MOPA limits, timing delays and every default in a G3 Ultra preset;
 - stop, cover and USB-loss behavior;
 - every G3 Ultra validation step and any public support claim for it.
@@ -866,8 +932,17 @@ board's printed labels helps. Unplug the machine first.
 
 - Before installing anything, copy the entire USB stick into a new folder on
   your computer and name it `G3-Ultra-USB-original`. Do not edit it. The
-  manual asks for this backup too: the stick appears to hold your machine's
-  factory calibration.
+  manual asks for this backup too.
+- The copy still matters, but for a different reason than first thought.
+  Your machine keeps its own factory calibration inside it, so the stick is
+  not the only copy. The stick is still the exact software and driver
+  version your machine was tested with, and it may hold a factory backup of
+  the calibration.
+- Because the calibration is stored in the machine, do not run a firmware
+  update, a factory reset or a recalibration until everything on this list
+  is done.
+- If the official software offers to save, export or back up parameters, do
+  it once and keep the file next to the stick copy.
 - The files that matter most: anything ending in `.cor`, `.cfg` or `.ini`,
   any folder named `driver`, `config`, `PARAM` or `plug`, the manuals, and
   any test files.
@@ -881,7 +956,8 @@ board's printed labels helps. Unplug the machine first.
 - firmware or board version shown in the official software;
 - the USB identity, taken twice: once right after plugging in and switching
   on with the official software closed, and once with the official software
-  open and connected. On a Mac: Apple menu, About This Mac, More Info, System
+  open and connected. The expected Vendor ID is `04b4` and Product ID
+  `1004`. Write down what you actually see, especially if it is `8613`. On a Mac: Apple menu, About This Mac, More Info, System
   Report, USB, then click the laser's entry and copy Vendor ID, Product ID,
   Manufacturer and Serial Number. Or plug the machine in and ask Claude to
   read the USB list for you.
@@ -914,16 +990,19 @@ board's printed labels helps. Unplug the machine first.
 
 ## Open Questions Only The Machine Can Answer
 
-1. What is the USB identity before and after the official software connects?
-   Does the ID change, which would mean the host loads firmware?
-2. Is the board BSL, JCZ, or something else, and is there a second
-   controller for Wi-Fi, autofocus, camera or conveyor?
+1. Does the Ultra show `04b4:1004` like the rest of the G3 line, before and
+   after the official software connects? Does it ever show `04b4:8613`,
+   which would mean the host loads firmware?
+2. Which board type does it report, is there a second controller for Wi-Fi,
+   autofocus or conveyor, and does the computer ever use the network path?
 3. Does the command layout resemble the JCZ 12-byte list format?
 4. What exactly switches between fiber and diode, and what prevents both
    from firing?
 5. Which light does framing use (red indicator, blue light, or a laser
    source at low power), and which output controls it?
-6. Where does lens correction live, and in what form?
+6. Lens correction is stored on the machine. Does the board apply it by
+   itself, or must the host fetch it and send it back? What is the second,
+   "red" set for?
 7. Which MOPA source is fitted and which frequency and pulse width pairs does
    it allow?
 8. What happens to a running job when USB is lost, the lid opens, or the app
@@ -931,23 +1010,27 @@ board's printed labels helps. Unplug the machine first.
 9. Can Beam Bench and the official software share the machine on Windows
    without swapping drivers each time?
 10. Does the board refuse to emit until an authentication exchange
-    succeeds, as the one publicly measured BSL board does?
+    succeeds, as the one publicly measured BSL board does? Gweike's logs
+    show the licensing check. They do not show what happens without it.
 
 ## Decisions Needed From The Owner
 
 1. **BSL authentication.** Whether Beam Bench may ever replay or perform the
    BSL board's authentication exchange. This decides whether G3 Ultra
-   support is possible at all. Legal advice is reasonable here. Asking
-   Gweike or the board vendor for permission or documentation is the
-   cleanest route.
+   support is possible at all. It is now backed by first-party evidence:
+   Gweike's own shipped logs show a licensing and crypto check on the board
+   at every connect, and the software is the board vendor's product. Legal
+   advice is reasonable here. Asking Gweike or the board vendor for
+   permission or documentation is the cleanest route, and the vendor
+   relationship is now clear enough to know whom to ask.
 2. **Which first-use safeguards to keep.** Safeguards 5 to 7 (one-time
    acknowledgement, dry run before marking, first-marks power cap) are the
    ones to accept or trim. Safeguard 5 is an exception to the current
    no-extra-confirmation rule for Experimental choices.
 3. **Which items from the ranked list to build** after item 1, and when to
    ask in the community group for EZCAD2 machine owners willing to report.
-4. **GLASER installer.** Whether to download it so its driver files can be
-   read for the G3's USB identity before the machine arrives.
+4. Resolved: the GLASER installer question. The owner approved the
+   download and the packages were read on 2026-12-01.
 
 ## Sources
 
@@ -958,6 +1041,15 @@ All accessed 2026-12-01.
   connection).
 - Gweike, [software and manuals page](https://www.gweikecloud.com/pages/gweikecloud-documentation)
   (GLASER downloads, G3 manuals, the G2 Cypress driver).
+- Gweike, `CypressDriverInstaller.zip` (21,675,167 bytes, SHA-256
+  `df94e05c372a674ead3b69af978c020a2237eab54684dc93d02028cb015ab3ec`) and
+  `GLaser_v2.0.65_2026.04.24.zip` (412,619,794 bytes, SHA-256
+  `334e2703adb1da93660393dbb729e16d2dc7e0a9ab4d95e7c23e3f4112af1f01`), both
+  linked from the software and manuals page above and fetched 2026-12-01
+  with the owner's approval. Only plain-text files were read (driver
+  information file, runtime logs, change log). Nothing was run, no binary
+  was inspected and no scrambled file was decoded. These were read in a
+  separate project session and are recorded here from its notes.
 - Gweike, [G3 third-party control guide](https://api.gweikecloud.com/static/service/G3-Lightburn-User-Manual.pdf),
   file dated 2025-12-09 (device type, work area, laser type switching, MOPA
   settings, galvo direction, framing and focus lights).
