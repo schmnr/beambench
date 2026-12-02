@@ -58,6 +58,9 @@
   saved and then be gone at the next launch. A settings change that the app
   rejects from the grid spacing, corner radius and language controls is now
   shown as well.
+- Update four dependencies with published security advisories: `cookie` in
+  the desktop app, and `minimatch`, `cross-spawn` and `ws` in the development
+  tooling. None of the tooling packages ships in the app.
 
 ## 0.2.46
 

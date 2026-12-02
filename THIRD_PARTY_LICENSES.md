@@ -111,7 +111,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | Cargo | [concurrent-queue](https://github.com/smol-rs/concurrent-queue) | 2.5.0 | Apache-2.0 OR MIT |
 | Cargo | [const_fn](https://github.com/taiki-e/const_fn) | 0.4.12 | Apache-2.0 OR MIT |
 | Cargo | [const-oid](https://github.com/RustCrypto/formats) | 0.10.2 | Apache-2.0 OR MIT |
-| Cargo | [cookie](https://github.com/SergioBenitez/cookie-rs) | 0.18.1 | MIT OR Apache-2.0 |
+| Cargo | [cookie](https://github.com/SergioBenitez/cookie-rs) | 0.18.3 | MIT OR Apache-2.0 |
 | Cargo | [core_maths](https://github.com/robertbastian/core_maths) | 0.1.1 | MIT |
 | Cargo | [core-foundation-sys](https://github.com/servo/core-foundation-rs) | 0.7.0 | MIT / Apache-2.0 |
 | Cargo | [core-foundation-sys](https://github.com/servo/core-foundation-rs) | 0.8.7 | MIT OR Apache-2.0 |
@@ -892,7 +892,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | @humanfs/types | 0.15.0 | Apache-2.0 |
 | npm | @humanwhocodes/module-importer | 1.0.1 | Apache-2.0 |
 | npm | @humanwhocodes/retry | 0.4.3 | Apache-2.0 |
-| npm | @isaacs/nonrecursive-glob-match | 1.0.3 | BlueOak-1.0.0 |
+| npm | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
 | npm | @jridgewell/gen-mapping | 0.3.13 | MIT |
 | npm | @jridgewell/remapping | 2.3.5 | MIT |
 | npm | @jridgewell/resolve-uri | 3.1.2 | MIT |
@@ -999,7 +999,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | combined-stream | 1.0.8 | MIT |
 | npm | commander | 4.1.1 | MIT |
 | npm | convert-source-map | 2.0.0 | MIT |
-| npm | cross-spawn | 7.0.6 | MIT |
+| npm | cross-spawn | 7.1.2 | MIT |
 | npm | css.escape | 1.5.1 | MIT |
 | npm | cssesc | 3.0.0 | MIT |
 | npm | cssstyle | 4.6.0 | MIT |
@@ -1110,7 +1110,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | mime-db | 1.52.0 | MIT |
 | npm | mime-types | 2.1.35 | MIT |
 | npm | min-indent | 1.0.1 | MIT |
-| npm | minimatch | 11.0.1 | BlueOak-1.0.0 |
+| npm | minimatch | 11.0.10 | BlueOak-1.0.0 |
 | npm | ms | 2.1.3 | MIT |
 | npm | mz | 2.7.0 | MIT |
 | npm | nanoid | 3.3.18 | MIT |
@@ -1208,7 +1208,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | which | 2.0.2 | ISC |
 | npm | why-is-node-running | 3.2.1 | MIT |
 | npm | word-wrap | 1.2.5 | MIT |
-| npm | ws | 8.21.0 | MIT |
+| npm | ws | 8.23.1 | MIT |
 | npm | xml-name-validator | 5.0.0 | Apache-2.0 |
 | npm | xmlchars | 2.2.0 | MIT |
 | npm | yallist | 3.1.1 | ISC |
@@ -3240,7 +3240,7 @@ SOFTWARE.
 
 ### 1a9975c75cfc
 
-Packages: npm:@isaacs/nonrecursive-glob-match@1.0.3
+Packages: npm:@isaacs/nonrecursive-glob-match@1.1.0
 
 ```text
 # Blue Oak Model License
@@ -7923,7 +7923,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### 47c8d25246e6
 
-Packages: Cargo:cookie@0.18.1
+Packages: Cargo:cookie@0.18.3
 
 ```text
 Copyright (c) 2017 Sergio Benitez
@@ -10212,7 +10212,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### 5e7b89989b94
 
-Packages: npm:cross-spawn@7.0.6
+Packages: npm:cross-spawn@7.1.2
 
 ```text
 The MIT License (MIT)
@@ -14085,7 +14085,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### 7adebaeee45b
 
-Packages: npm:ws@8.21.0
+Packages: npm:ws@8.23.1
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
@@ -23462,7 +23462,7 @@ SOFTWARE.
 
 ### aa4c6585f201
 
-Packages: npm:minimatch@11.0.1
+Packages: npm:minimatch@11.0.10
 
 ```text
 # Blue Oak Model License
@@ -28228,7 +28228,7 @@ SOFTWARE.
 
 ### c859d211879e
 
-Packages: Cargo:cookie@0.18.1
+Packages: Cargo:cookie@0.18.3
 
 ```text
 Apache License
