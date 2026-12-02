@@ -19,6 +19,9 @@ import type {
   ControllerMismatchDecision,
   ControllerSelection,
   LihuiyuUsbDeviceInfo,
+  JczUsbDeviceInfo,
+  GalvoConnectionOptions,
+  GalvoFirstUseStatus,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
@@ -95,16 +98,30 @@ export const machineService = {
     return invoke<LihuiyuUsbDeviceInfo[]>('list_lihuiyu_usb_devices');
   },
 
+  async listJczUsbDevices(): Promise<JczUsbDeviceInfo[]> {
+    return invoke<JczUsbDeviceInfo[]>('list_jcz_usb_devices');
+  },
+
   async beginUsbControllerConnection(
-    device: LihuiyuUsbDeviceInfo,
+    device: Pick<LihuiyuUsbDeviceInfo, 'bus_id' | 'device_address' | 'port_numbers'>,
     selection: ControllerSelection,
+    galvo: GalvoConnectionOptions | null = null,
   ): Promise<ControllerConnectionResult> {
     return invoke<ControllerConnectionResult>('begin_usb_controller_connection', {
       busId: device.bus_id,
       deviceAddress: device.device_address,
       portNumbers: device.port_numbers,
       selection,
+      galvo,
     });
+  },
+
+  async getGalvoFirstUseStatus(): Promise<GalvoFirstUseStatus> {
+    return invoke<GalvoFirstUseStatus>('get_galvo_first_use_status');
+  },
+
+  async resetGalvoFirstUseChecks(): Promise<GalvoFirstUseStatus> {
+    return invoke<GalvoFirstUseStatus>('reset_galvo_first_use_checks');
   },
 
   async continueControllerConnection(

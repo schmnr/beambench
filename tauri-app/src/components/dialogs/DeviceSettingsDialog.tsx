@@ -7,7 +7,12 @@ import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
-import type { MachineProfile, ScanningOffsetEntry, SessionState } from '../../types/machine';
+import type {
+  GalvoConnectionOptions,
+  MachineProfile,
+  ScanningOffsetEntry,
+  SessionState,
+} from '../../types/machine';
 import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
 import { NumberInput } from '../shared/NumberInput';
@@ -17,6 +22,12 @@ import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { MachinePresetPanel } from '../machine/MachinePresetPanel';
 import { ControllerChoiceControls } from '../machine/ControllerChoiceControls';
+import {
+  EMPTY_GALVO_CONNECTION_OPTIONS,
+  GalvoConnectionSetup,
+} from '../machine/GalvoConnectionSetup';
+import { GalvoFirstUseWarning } from '../machine/GalvoFirstUseWarning';
+import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { SESSION_STATE_DOT_CLASSES } from '../machine/stateColors';
 import {
   ACTIVE_CONNECTION_STATES,
@@ -275,6 +286,8 @@ function ConnectionTab({ active }: { active: boolean }) {
   const sessionState = useMachineStore((s) => s.sessionState);
   const availablePorts = useMachineStore((s) => s.availablePorts);
   const availableLihuiyuUsbDevices = useMachineStore((s) => s.availableLihuiyuUsbDevices);
+  const availableJczUsbDevices = useMachineStore((s) => s.availableJczUsbDevices);
+  const galvoFirstUsePrompt = useMachineStore((s) => s.galvoFirstUsePrompt);
   const connectedPort = useMachineStore((s) => s.connectedPort);
   const profiles = useMachineStore((s) => s.profiles);
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
@@ -285,9 +298,11 @@ function ConnectionTab({ active }: { active: boolean }) {
   const connect = useMachineStore((s) => s.connect);
   const connectNetwork = useMachineStore((s) => s.connectNetwork);
   const connectUsb = useMachineStore((s) => s.connectUsb);
+  const connectJczGalvo = useMachineStore((s) => s.connectJczGalvo);
   const disconnect = useMachineStore((s) => s.disconnect);
   const refreshPorts = useMachineStore((s) => s.refreshPorts);
   const refreshLihuiyuUsbDevices = useMachineStore((s) => s.refreshLihuiyuUsbDevices);
+  const refreshJczUsbDevices = useMachineStore((s) => s.refreshJczUsbDevices);
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
   const setControllerSelection = useMachineStore((s) => s.setControllerSelection);
 
@@ -301,6 +316,11 @@ function ConnectionTab({ active }: { active: boolean }) {
   const [networkHost, setNetworkHost] = useState('');
   const [networkPort, setNetworkPort] = useState(GCODE_DEFAULT_PORT);
   const [selectedUsbDeviceId, setSelectedUsbDeviceId] = useState('');
+  const [galvoOptions, setGalvoOptions] = useState<GalvoConnectionOptions>(
+    EMPTY_GALVO_CONNECTION_OPTIONS,
+  );
+  const galvoSelected =
+    controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'jcz_galvo';
   const xtoolM1Host = xtoolM1DefaultHost();
   const ruidaSelected =
     controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'ruida';
@@ -328,10 +348,34 @@ function ConnectionTab({ active }: { active: boolean }) {
   }, [refreshPorts]);
 
   useEffect(() => {
-    if (transportKind === USB_TRANSPORT) {
+    if (transportKind !== USB_TRANSPORT) return;
+    // The two USB drivers list different boards. Listing never opens one.
+    setSelectedUsbDeviceId('');
+    if (galvoSelected) {
+      void refreshJczUsbDevices();
+    } else {
       void refreshLihuiyuUsbDevices();
     }
-  }, [refreshLihuiyuUsbDevices, transportKind]);
+  }, [galvoSelected, refreshJczUsbDevices, refreshLihuiyuUsbDevices, transportKind]);
+
+  // Start from what the last connection with this profile used. The laser
+  // source is the user's earlier explicit choice, never a guess.
+  const rememberedGalvo = activeProfile?.galvo ?? null;
+  useEffect(() => {
+    if (!rememberedGalvo) {
+      setGalvoOptions(EMPTY_GALVO_CONNECTION_OPTIONS);
+      return;
+    }
+    const kind = rememberedGalvo.sources.length === 1 ? rememberedGalvo.sources[0].kind : null;
+    setGalvoOptions({
+      source_kind: kind === 'fiber' || kind === 'co2' ? kind : null,
+      swap_xy: rememberedGalvo.swap_xy,
+      flip_x: rememberedGalvo.flip_x,
+      flip_y: rememberedGalvo.flip_y,
+      correction_file: rememberedGalvo.correction_file ?? null,
+      first_use_acknowledged: false,
+    });
+  }, [rememberedGalvo]);
 
   useEffect(() => {
     setBaudRate(defaultBaudRate);
@@ -420,10 +464,21 @@ function ConnectionTab({ active }: { active: boolean }) {
     });
   }, [laserPeckerSelected, networkController, transportKind, xtoolM1Host, xtoolM1Selected]);
 
-  const selectedUsbDevice = availableLihuiyuUsbDevices.find(
-    (candidate) => lihuiyuUsbDeviceId(candidate) === selectedUsbDeviceId,
-  );
+  const selectedUsbDevice = galvoSelected
+    ? undefined
+    : availableLihuiyuUsbDevices.find(
+        (candidate) => lihuiyuUsbDeviceId(candidate) === selectedUsbDeviceId,
+      );
+  const selectedJczDevice = galvoSelected
+    ? availableJczUsbDevices.find((candidate) => jczUsbDeviceId(candidate) === selectedUsbDeviceId)
+    : undefined;
   const incompatibleUsbDriver = lihuiyuUsbHasIncompatibleWindowsDriver(selectedUsbDevice);
+  // A galvo connection needs the user's source choice and a board that runs
+  // its own firmware.
+  const galvoNotReady =
+    transportKind === USB_TRANSPORT &&
+    galvoSelected &&
+    (galvoOptions.source_kind === null || selectedJczDevice?.needs_firmware === true);
 
   const normalizedNetworkEndpoint = normalizeNetworkEndpoint(networkHost, networkPort);
 
@@ -434,7 +489,16 @@ function ConnectionTab({ active }: { active: boolean }) {
         setNetworkPort(normalizedNetworkEndpoint.port);
         connectNetwork(normalizedNetworkEndpoint.host, normalizedNetworkEndpoint.port);
       } else if (transportKind === USB_TRANSPORT) {
-        if (selectedUsbDevice) connectUsb(selectedUsbDevice);
+        if (galvoSelected) {
+          if (selectedJczDevice) {
+            void connectJczGalvo(selectedJczDevice, {
+              ...galvoOptions,
+              first_use_acknowledged: false,
+            });
+          }
+        } else if (selectedUsbDevice) {
+          connectUsb(selectedUsbDevice);
+        }
       } else {
         connect(selectedPort, baudRate);
       }
@@ -456,7 +520,13 @@ function ConnectionTab({ active }: { active: boolean }) {
     transportKind === SERIAL_TRANSPORT &&
     !(availablePorts ?? []).some((port) => port.port_name === selectedPort);
   const isConnectDisabled =
-    endpointMissing || serialPortMissing || loading || connectionPending || incompatibleUsbDriver;
+    endpointMissing ||
+    serialPortMissing ||
+    loading ||
+    connectionPending ||
+    incompatibleUsbDriver ||
+    galvoNotReady ||
+    galvoFirstUsePrompt !== null;
 
   const visiblePorts = visibleSerialPorts(availablePorts ?? [], showAllPorts, selectedPort);
   const hiddenPortCount = hiddenSerialPortCount(availablePorts ?? [], selectedPort);
@@ -473,9 +543,20 @@ function ConnectionTab({ active }: { active: boolean }) {
 
   useEffect(() => {
     if (isConnected || selectedUsbDeviceId !== '') return;
+    if (galvoSelected) {
+      const first = availableJczUsbDevices[0];
+      if (first) setSelectedUsbDeviceId(jczUsbDeviceId(first));
+      return;
+    }
     const first = availableLihuiyuUsbDevices[0];
     if (first) setSelectedUsbDeviceId(lihuiyuUsbDeviceId(first));
-  }, [availableLihuiyuUsbDevices, isConnected, selectedUsbDeviceId]);
+  }, [
+    availableJczUsbDevices,
+    availableLihuiyuUsbDevices,
+    galvoSelected,
+    isConnected,
+    selectedUsbDeviceId,
+  ]);
 
   const stateLabels: Record<SessionState, string> = {
     disconnected: t('dialog.device_settings.state_disconnected'),
@@ -509,19 +590,33 @@ function ConnectionTab({ active }: { active: boolean }) {
     label: profile.name,
   }));
 
-  const usbDeviceOptions = [
-    {
-      value: '',
-      label:
-        availableLihuiyuUsbDevices.length === 0
-          ? t('controller_choice.no_usb_devices')
-          : t('controller_choice.select_usb_device'),
-    },
-    ...availableLihuiyuUsbDevices.map((device) => ({
-      value: lihuiyuUsbDeviceId(device),
-      label: lihuiyuUsbDeviceLabel(device),
-    })),
-  ];
+  const usbDeviceOptions = galvoSelected
+    ? [
+        {
+          value: '',
+          label:
+            availableJczUsbDevices.length === 0
+              ? t('controller_choice.no_jcz_usb_devices')
+              : t('controller_choice.select_usb_device'),
+        },
+        ...availableJczUsbDevices.map((device) => ({
+          value: jczUsbDeviceId(device),
+          label: jczUsbDeviceLabel(device),
+        })),
+      ]
+    : [
+        {
+          value: '',
+          label:
+            availableLihuiyuUsbDevices.length === 0
+              ? t('controller_choice.no_usb_devices')
+              : t('controller_choice.select_usb_device'),
+        },
+        ...availableLihuiyuUsbDevices.map((device) => ({
+          value: lihuiyuUsbDeviceId(device),
+          label: lihuiyuUsbDeviceLabel(device),
+        })),
+      ];
 
   if (!active) {
     return null;
@@ -643,7 +738,9 @@ function ConnectionTab({ active }: { active: boolean }) {
             />
             <button
               type="button"
-              onClick={() => void refreshLihuiyuUsbDevices()}
+              onClick={() =>
+                void (galvoSelected ? refreshJczUsbDevices() : refreshLihuiyuUsbDevices())
+              }
               disabled={isConnected || connectionPending || loading}
               className="mt-4 px-2 py-1 text-xs bg-bb-bg border border-bb-border rounded hover:bg-bb-accent-hover hover:text-bb-on-accent disabled:opacity-60 text-bb-text"
               title={t('controller_choice.refresh_usb_devices')}
@@ -651,7 +748,7 @@ function ConnectionTab({ active }: { active: boolean }) {
               {REFRESH_SYMBOL}
             </button>
           </div>
-          {!loading && availableLihuiyuUsbDevices.length === 0 && (
+          {!loading && !galvoSelected && availableLihuiyuUsbDevices.length === 0 && (
             <p className="text-xs text-bb-text-muted">
               {t('controller_choice.usb_serial_hint', {
                 serial: t('controller_choice.transport_serial'),
@@ -676,6 +773,18 @@ function ConnectionTab({ active }: { active: boolean }) {
       )}
 
       <ControllerChoiceControls disabled={isConnected} transportKind={transportKind} />
+
+      {transportKind === USB_TRANSPORT && galvoSelected && (
+        <GalvoConnectionSetup
+          options={galvoOptions}
+          onChange={setGalvoOptions}
+          fieldWidthMm={activeProfile?.bed_width_mm ?? 0}
+          fieldHeightMm={activeProfile?.bed_height_mm ?? 0}
+          needsFirmware={selectedJczDevice?.needs_firmware === true}
+          disabled={isConnected || connectionPending || loading}
+        />
+      )}
+      <GalvoFirstUseWarning />
 
       <Select
         label={t('dialog.device_settings.profile')}

@@ -57,6 +57,9 @@ pub fn sanitize_app_settings(
     if exclusions.machine_state {
         sanitized.machine_profiles.clear();
         sanitized.active_profile_id = None;
+        // Which safety checks were done on this computer's boards is not a
+        // preference, and must not travel to another computer in a file.
+        sanitized.galvo_first_use.clear();
     }
     if exclusions.recent_files {
         sanitized.recent_files.clear();
@@ -95,6 +98,9 @@ pub fn merge_preferences_settings(current: &AppSettings, imported: AppSettings) 
     merged.api_localhost_only = current.api_localhost_only;
     merged.export_settings.last_directory = current.export_settings.last_directory.clone();
     merged.export_settings.filename_stem = current.export_settings.filename_stem.clone();
+    // Importing or resetting preferences never changes the galvo first-use
+    // checks. They have their own reset.
+    merged.galvo_first_use = current.galvo_first_use.clone();
     merged
 }
 
@@ -292,8 +298,17 @@ mod tests {
         settings.export_settings.filename_stem = Some("job".to_string());
         settings.export_settings.last_format = ArtworkExportFormat::Dxf;
 
+        settings.galvo_first_use.set(
+            "board-a",
+            beambench_core::galvo::GalvoFirstUseRecord {
+                acknowledged: true,
+                ..Default::default()
+            },
+        );
+
         let sanitized = sanitize_preferences_settings(&settings);
 
+        assert!(sanitized.galvo_first_use.is_empty());
         assert!(sanitized.machine_profiles.is_empty());
         assert!(sanitized.active_profile_id.is_none());
         assert!(sanitized.recent_files.is_empty());
@@ -400,6 +415,32 @@ mod tests {
         let event: serde_json::Value = serde_json::from_str(&events.try_recv().unwrap()).unwrap();
         assert_eq!(event["type"], "app.preferences.reset");
         assert_eq!(event["payload"]["settings"]["ui_theme"], "dark");
+    }
+
+    #[test]
+    fn importing_preferences_keeps_this_computers_galvo_first_use_checks() {
+        let record = beambench_core::galvo::GalvoFirstUseRecord {
+            acknowledged: true,
+            pointer_frame_completed: true,
+            stop_pressed_during_frame: true,
+            first_mark_completed: false,
+        };
+        let mut current = AppSettings::default();
+        current.galvo_first_use.set("board-a", record);
+        // A file from another computer claims a different board is done.
+        let mut imported = AppSettings::default();
+        imported.galvo_first_use.set(
+            "board-b",
+            beambench_core::galvo::GalvoFirstUseRecord {
+                acknowledged: true,
+                ..Default::default()
+            },
+        );
+
+        let merged = merge_preferences_settings(&current, imported);
+
+        assert_eq!(merged.galvo_first_use.record("board-a"), record);
+        assert!(!merged.galvo_first_use.record("board-b").acknowledged);
     }
 
     #[test]

@@ -33,6 +33,8 @@ pub enum ControllerDriverId {
     Smoothieware,
     Ruida,
     Lihuiyu,
+    /// JCZ LMC galvo board over direct USB.
+    JczGalvo,
     #[default]
     #[serde(other)]
     Unknown,

@@ -337,6 +337,13 @@ pub struct AppSettings {
     pub skipped_update_version: String,
     #[serde(default = "default_display_language")]
     pub display_language: String,
+    /// First-use checks completed per galvo board. Local state: it survives
+    /// app updates, and preference files and diagnostics leave it out.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::galvo::GalvoFirstUseState::is_empty"
+    )]
+    pub galvo_first_use: crate::galvo::GalvoFirstUseState,
 }
 
 /// Locale codes the app ships translations for. This runtime allowlist is
@@ -452,6 +459,7 @@ impl Default for AppSettings {
             update_snoozed_until: String::new(),
             skipped_update_version: String::new(),
             display_language: default_display_language(),
+            galvo_first_use: crate::galvo::GalvoFirstUseState::default(),
         }
     }
 }
@@ -539,6 +547,94 @@ mod tests {
         };
         normalize_display_language(&mut settings);
         assert_eq!(settings.display_language, "en");
+    }
+
+    /// A settings file as an older release wrote it: no galvo first-use field.
+    const SETTINGS_BEFORE_GALVO_FIRST_USE: &str = r#"{
+        "settings_schema_version": 1,
+        "display_unit": "mm",
+        "autosave_enabled": true,
+        "autosave_interval_secs": 120,
+        "machine_profiles": [],
+        "display_language": "de"
+    }"#;
+
+    #[test]
+    fn settings_from_before_galvo_first_use_load_with_every_check_still_to_do() {
+        let settings: AppSettings = serde_json::from_str(SETTINGS_BEFORE_GALVO_FIRST_USE).unwrap();
+        assert_eq!(settings.display_language, "de");
+        assert!(settings.galvo_first_use.is_empty());
+        let record = settings.galvo_first_use.record("any-board");
+        assert!(!record.acknowledged);
+        assert!(!record.dry_run_complete());
+        assert!(!record.first_mark_completed);
+        assert_eq!(
+            record.power_cap_percent(),
+            Some(crate::galvo::GALVO_FIRST_MARK_POWER_CAP_PERCENT)
+        );
+    }
+
+    #[test]
+    fn settings_without_galvo_first_use_state_do_not_write_the_field() {
+        let json = serde_json::to_value(AppSettings::default()).unwrap();
+        assert!(json.get("galvo_first_use").is_none());
+    }
+
+    #[test]
+    fn galvo_first_use_state_survives_save_and_load() {
+        let mut settings = AppSettings::default();
+        settings.galvo_first_use.set(
+            "board-a",
+            crate::galvo::GalvoFirstUseRecord {
+                acknowledged: true,
+                pointer_frame_completed: true,
+                stop_pressed_during_frame: true,
+                first_mark_completed: true,
+            },
+        );
+        settings.galvo_first_use.set(
+            "board-b",
+            crate::galvo::GalvoFirstUseRecord {
+                acknowledged: true,
+                ..Default::default()
+            },
+        );
+
+        let json = serde_json::to_string_pretty(&settings).unwrap();
+        let mut loaded: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.galvo_first_use, settings.galvo_first_use);
+
+        // Loading always runs the migration step. It must not touch the state,
+        // whatever version wrote the file.
+        loaded.settings_schema_version = 0;
+        migrate_settings(&mut loaded);
+        assert_eq!(loaded.galvo_first_use, settings.galvo_first_use);
+
+        let done = loaded.galvo_first_use.record("board-a");
+        assert!(done.acknowledged && done.dry_run_complete());
+        assert_eq!(done.power_cap_percent(), None);
+        let started = loaded.galvo_first_use.record("board-b");
+        assert!(started.acknowledged && !started.dry_run_complete());
+        // A board that was never seen still has everything to do.
+        assert_eq!(
+            loaded.galvo_first_use.record("board-c"),
+            crate::galvo::GalvoFirstUseRecord::default()
+        );
+    }
+
+    #[test]
+    fn clearing_galvo_first_use_state_makes_every_board_ask_again() {
+        let mut settings = AppSettings::default();
+        settings.galvo_first_use.set(
+            "board-a",
+            crate::galvo::GalvoFirstUseRecord {
+                acknowledged: true,
+                ..Default::default()
+            },
+        );
+        settings.galvo_first_use.clear();
+        assert!(settings.galvo_first_use.is_empty());
+        assert!(!settings.galvo_first_use.record("board-a").acknowledged);
     }
 
     #[test]

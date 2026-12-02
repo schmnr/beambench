@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Последовательное (USB / COM-порт)",
     "transport_network": "Сеть (Wi-Fi / Ethernet)",
-    "transport_usb": "Прямое USB-подключение (Lihuiyu)",
+    "transport_usb": "Прямое USB-подключение",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "Плата гальво JCZ не найдена",
     "usb_serial_hint": "Если лазер с GRBL подключён через USB, выберите «{serial}», а затем его порт.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Проект Beam Bench никогда не запускал этот драйвер на реальном станке. Считайте каждый первый шаг проверкой.",
+    "galvo_needs_firmware": "Эта плата ждёт загрузки прошивки. Beam Bench не загружает прошивку в платы управления и поэтому не может использовать эту плату.",
+    "galvo_source": "Источник лазера",
+    "galvo_source_choose": "Выберите источник лазера",
+    "galvo_source_fiber": "Волоконный",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Размер поля: {width} x {height} {unit}. Это рабочая область профиля станка. Задайте её по полю вашей линзы.",
+    "galvo_swap_xy": "Поменять X и Y местами",
+    "galvo_flip_x": "Отразить слева направо",
+    "galvo_flip_y": "Отразить сверху вниз",
+    "galvo_orientation_hint": "Если рамка указателя получается зеркальной или повёрнутой, измените эти параметры и запустите рамку снова.",
+    "galvo_correction_file": "Файл коррекции линзы (необязательно)",
+    "galvo_correction_none": "Не выбран. Маркировка может искажаться у краёв поля.",
+    "galvo_correction_choose": "Выбрать файл",
+    "galvo_correction_clear": "Убрать",
+    "galvo_reset_checks": "Сбросить проверки первого использования",
+    "galvo_reset_checks_hint": "Используйте перед тем, как одолжить или продать станок. После этого каждая плата гальво спросит снова.",
+    "galvo_reset_checks_done": "Проверки первого использования сброшены. Каждая плата гальво спросит снова."
+  },
+  "galvo_first_use": {
+    "title": "Перед подключением этой платы гальво",
+    "untested": "Проект Beam Bench никогда не запускал этот драйвер на реальном станке. Он прошёл только программные тесты.",
+    "eyewear": "Наденьте очки, рассчитанные на ваш источник лазера. Луч волоконного лазера невидим.",
+    "stop": "Держите под рукой собственную остановку станка. Если Beam Bench сообщит, что лазер может быть ещё активен, используйте её.",
+    "dry_run": "Перед первой маркировкой запустите одну рамку с указателем и один раз нажмите «Стоп» во время рамки.",
+    "power_cap": "Первая маркировка ограничена мощностью {percent} %. Ограничение снимается после одной завершённой маркировки.",
+    "once": "Вы видите это один раз для каждой платы.",
+    "accept": "Понятно, подключить"
+  },
+  "galvo_checks": {
+    "title": "Проверки первого использования для этой платы гальво",
+    "frame_step": "Запустить «Рамка» один раз с указателем",
+    "stop_step": "Один раз нажать «Стоп» во время рамки",
+    "start_locked": "«Старт» остаётся заблокированным, пока не выполнены оба шага.",
+    "power_capped": "Первая маркировка ограничена мощностью {percent} %.",
+    "step_done": "Готово",
+    "step_todo": "Осталось"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "Детализация изображения подходит для контроллера",
         "plan_generation": "Подготовка задания",
         "ruida_compiles": "Задание можно преобразовать для контроллера Ruida",
-        "lihuiyu_compiles": "Задание можно преобразовать для контроллера Lihuiyu M2"
+        "lihuiyu_compiles": "Задание можно преобразовать для контроллера Lihuiyu M2",
+        "galvo_dry_run": "Пробный проход с указателем выполнен для этой платы гальво",
+        "jcz_compiles": "Задание можно преобразовать для платы гальво JCZ"
       },
       "messages": {
         "connected_ready": "Подключено и готово",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "Растровое движение проходит от {lo} до {hi} {unit} по оси {axis}, диапазон которой составляет от 0 до {limit} {unit}. Переразвертка и смещение сканирования добавляют {margin} {unit} за пределами области гравировки. {startFrom, select, current_position {Уменьшите переразвертку или отодвиньте лазер от края рабочего поля.} user_origin {Уменьшите переразвертку или переместите либо задайте Пользовательское начало дальше от края рабочего поля.} other {Уменьшите переразвертку или отодвиньте макет от края рабочего поля.}}",
         "session_state": "Подключение: {state}",
         "machine_state": "Состояние станка: {state}",
-        "plan_bounds_fit": "Запланированные границы ({minX}, {minY} до {maxX}, {maxY}) помещаются на рабочем поле станка {width} × {height} {unit}."
+        "plan_bounds_fit": "Запланированные границы ({minX}, {minY} до {maxX}, {maxY}) помещаются на рабочем поле станка {width} × {height} {unit}.",
+        "galvo_dry_run_done": "Одна рамка с указателем и одна остановка во время рамки"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Пользовательское начало координат сброшено",
       "job_tick_failed": "Задание остановлено, так как отправка на контроллер не удалась.",
       "lihuiyu_incomplete": "Подключение USB Lihuiyu не завершено.",
+      "galvo_incomplete": "USB-подключение гальво не завершено.",
       "connected_to": "Подключено к {name}",
       "user_origin_set": "Пользовательское начало координат установлено в ({x}, {y})"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Сначала выполните базирование для возврата к позиции базирования XY.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Перед подключением прочитайте и примите предупреждение первого использования для этой платы гальво.",
+    "galvo_dry_run_required": "Перед первой маркировкой на этой плате запустите одну рамку с указателем и один раз нажмите «Стоп» во время рамки.",
+    "galvo_output_may_be_active": "Плата не подтвердила остановку. Лазер может быть ещё активен. Используйте собственную остановку станка, затем подключитесь снова.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "левую",

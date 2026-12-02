@@ -65,6 +65,10 @@ use serde_json::json;
 use crate::context::{LaserFireState, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
 use crate::events;
+use crate::jcz_runtime::{
+    FIRST_USE_ACKNOWLEDGEMENT_REQUIRED, JczBuiltJob, JczIdentifiedBoard, JczJobInputs,
+    JczRuntimeSession, build_jcz_frame_job, build_jcz_mark_job,
+};
 use crate::lihuiyu_runtime::LihuiyuRuntimeSession;
 use crate::ops::{controller_choice, discovery, planning};
 use crate::persist::persist_settings_to_disk;
@@ -76,6 +80,11 @@ use crate::runtime::{
 };
 use crate::xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession};
 use crate::xtool_runtime::{XToolM1RuntimeJob, XToolM1RuntimeSession};
+use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
+use beambench_galvo::jcz::{
+    JczCorrectionTable, JczUsbDeviceInfo, JczUsbError, JczUsbIo, JczUsbSelector, NativeJczUsbIo,
+    enumerate_jcz_usb_devices,
+};
 use beambench_xtool::{D1CompileConfig, D1CompiledJob, compile_d1_job};
 
 const MAX_BANNER_POLLS: usize = 50;
@@ -122,6 +131,7 @@ fn protocol_for_selection(selection: &ControllerSelection) -> Option<SerialContr
             driver:
                 ControllerDriverId::Ruida
                 | ControllerDriverId::Lihuiyu
+                | ControllerDriverId::JczGalvo
                 | ControllerDriverId::XToolD1
                 | ControllerDriverId::XToolM1,
         } => None,
@@ -208,6 +218,29 @@ pub struct BeginUsbControllerConnectionInput {
     pub device_address: u8,
     pub port_numbers: Vec<u8>,
     pub selection: ControllerSelection,
+    /// Required for a galvo board, unused otherwise.
+    pub galvo: Option<GalvoConnectionOptions>,
+}
+
+/// What the user chose for a galvo connection. Nothing here has a silent
+/// default that could pick a laser source for them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
+pub struct GalvoConnectionOptions {
+    /// The laser source on the machine: fiber or CO2.
+    #[serde(default)]
+    pub source_kind: Option<GalvoSourceKind>,
+    #[serde(default)]
+    pub swap_xy: bool,
+    #[serde(default)]
+    pub flip_x: bool,
+    #[serde(default)]
+    pub flip_y: bool,
+    /// Path of the user's own lens correction file, if they chose one.
+    #[serde(default)]
+    pub correction_file: Option<String>,
+    /// The user accepted the first-use warning in this connection attempt.
+    #[serde(default)]
+    pub first_use_acknowledged: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -511,6 +544,17 @@ fn run_ruida_preflight(
     }
 }
 
+/// A galvo head has no machine position to place a job against, so the job
+/// must sit where it is drawn in the field.
+fn require_absolute_coordinates_for_galvo(project: &Project) -> ServiceResult<()> {
+    if project.start_from != StartFromMode::AbsoluteCoords {
+        return Err(ServiceError::invalid_state(
+            "A galvo machine marks the job where it is drawn in the field. Choose Absolute Coordinates before framing or starting.",
+        ));
+    }
+    Ok(())
+}
+
 fn run_lihuiyu_preflight(
     session: &LihuiyuRuntimeSession,
     plan: &ExecutionPlan,
@@ -541,6 +585,77 @@ fn run_lihuiyu_preflight(
     });
     PreflightReport {
         outcome: if basics_ok && compilation_ok {
+            PreflightOutcome::Pass
+        } else {
+            PreflightOutcome::Fail
+        },
+        checks,
+        advisories: Vec::new(),
+    }
+}
+
+fn run_jcz_preflight(
+    session: &JczRuntimeSession,
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> PreflightReport {
+    let (mut checks, _) = generic_preflight_checks(
+        session.session_state(),
+        session.machine_status().run_state,
+        plan,
+        profile,
+    );
+    // Mirrors have no run-up, so overscan travel is dropped and never leaves
+    // the field. The gantry check for it does not apply.
+    checks.retain(|check| check.category != "raster_motion");
+    let first_use = session.first_use();
+    let dry_run_done = first_use.dry_run_complete();
+    checks.push(PreflightCheck {
+        category: "controller".to_string(),
+        description: "Pointer dry run is done for this galvo board".to_string(),
+        passed: dry_run_done,
+        message: if dry_run_done {
+            "Framed once with the pointer and stopped once while framing".to_string()
+        } else {
+            format!(
+                "{} Frame once with the pointer and press Stop once while framing. Pointer frame completed: {}. Stop used while framing: {}.",
+                crate::jcz_runtime::DRY_RUN_REQUIRED,
+                first_use.pointer_frame_completed,
+                first_use.stop_pressed_during_frame
+            )
+        },
+        detail: None,
+    });
+    let absolute = require_absolute_coordinates_for_galvo(project);
+    // The compile check runs as if the dry run were done, so the user sees
+    // every problem at once rather than one per attempt.
+    let mut inputs = session.job_inputs();
+    inputs.first_use.pointer_frame_completed = true;
+    inputs.first_use.stop_pressed_during_frame = true;
+    let compilation = absolute
+        .map_err(|error| error.message)
+        .and_then(|()| build_jcz_mark_job(&inputs, plan, &project.layers));
+    let compilation_ok = compilation.is_ok();
+    checks.push(PreflightCheck {
+        category: "controller".to_string(),
+        description: "Plan compiles for the JCZ galvo board".to_string(),
+        passed: compilation_ok,
+        message: compilation
+            .map(|built| {
+                let packets = built.job.packets.len();
+                match built.power_cap_applied {
+                    Some(cap) => format!(
+                        "Compiled {packets} list packets. Power is limited to {cap:.0}% until one mark has completed on this board"
+                    ),
+                    None => format!("Compiled {packets} list packets"),
+                }
+            })
+            .unwrap_or_else(|error| error),
+        detail: None,
+    });
+    PreflightReport {
+        outcome: if checks.iter().all(|check| check.passed) {
             PreflightOutcome::Pass
         } else {
             PreflightOutcome::Fail
@@ -2053,6 +2168,201 @@ fn finish_lihuiyu_usb_connection(
     })
 }
 
+/// The galvo settings for a connection: the field is the active profile's
+/// work area, and the source and orientation are what the user chose.
+fn jcz_galvo_settings(
+    profile: &MachineProfile,
+    options: &GalvoConnectionOptions,
+) -> ServiceResult<GalvoProfileSettings> {
+    let kind = match options.source_kind {
+        Some(kind @ (GalvoSourceKind::Fiber | GalvoSourceKind::Co2)) => kind,
+        Some(_) => {
+            return Err(ServiceError::invalid_input(
+                "A JCZ galvo board drives a fiber or a CO2 source",
+            ));
+        }
+        None => {
+            return Err(ServiceError::invalid_input(
+                "Choose the laser source of the galvo machine before connecting",
+            ));
+        }
+    };
+    let mut settings = profile.galvo.clone().unwrap_or_default();
+    (settings.field_width_mm, settings.field_height_mm) =
+        (profile.bed_width_mm, profile.bed_height_mm);
+    settings.swap_xy = options.swap_xy;
+    settings.flip_x = options.flip_x;
+    settings.flip_y = options.flip_y;
+    settings.correction_file = options
+        .correction_file
+        .as_ref()
+        .map(|path| path.trim().to_owned())
+        .filter(|path| !path.is_empty());
+    let keep_source = matches!(settings.sources.as_slice(), [source] if source.kind == kind);
+    if !keep_source {
+        settings.sources = vec![match kind {
+            GalvoSourceKind::Co2 => GalvoSource {
+                name: "CO2".to_owned(),
+                kind,
+                frequency_khz_min: 1.0,
+                frequency_khz_max: 100.0,
+                default_frequency_khz: 20.0,
+                ..GalvoSource::default()
+            },
+            _ => GalvoSource {
+                name: "Fiber".to_owned(),
+                kind,
+                ..GalvoSource::default()
+            },
+        }];
+    }
+    settings
+        .validate()
+        .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
+    Ok(settings)
+}
+
+fn jcz_device_identity(device: &JczUsbDeviceInfo) -> DeviceIdentity {
+    DeviceIdentity {
+        display_name: device
+            .product
+            .clone()
+            .unwrap_or_else(|| "JCZ LMC galvo board".to_string()),
+        manufacturer: device.manufacturer.clone(),
+        description: Some("USB galvo controller board".to_string()),
+        product: device.product.clone(),
+        vendor_id: Some(device.vendor_id),
+        product_id: Some(device.product_id),
+        usb_path: Some(device.stable_id()),
+        ..DeviceIdentity::default()
+    }
+}
+
+/// Keep the user's galvo choices on the active profile, so the next
+/// connection starts from them.
+fn remember_galvo_setup(ctx: &ServiceContext, galvo: &GalvoProfileSettings) -> ServiceResult<()> {
+    let profile_id = {
+        let _edit = ctx
+            .settings_edit_gate
+            .lock()
+            .map_err(|e| lock_err("settings_edit_gate", e))?;
+        let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+        let Some(id) = settings.active_profile_id else {
+            return Ok(());
+        };
+        let Some(profile) = settings
+            .machine_profiles
+            .iter_mut()
+            .find(|profile| profile.id == id)
+        else {
+            return Ok(());
+        };
+        if profile.galvo.as_ref() == Some(galvo) {
+            return Ok(());
+        }
+        profile.galvo = Some(galvo.clone());
+        id
+    };
+    persist_settings_to_disk(ctx);
+    ctx.emit_event("profile.updated", json!({ "profile_id": profile_id }));
+    Ok(())
+}
+
+fn finish_jcz_usb_connection(
+    ctx: &ServiceContext,
+    io: impl JczUsbIo + Send + 'static,
+    device: JczUsbDeviceInfo,
+    galvo: GalvoProfileSettings,
+    options: &GalvoConnectionOptions,
+) -> ServiceResult<ControllerConnectionResult> {
+    let endpoint = ControllerConnectionEndpoint::Usb {
+        device_id: device.stable_id(),
+        vendor_id: device.vendor_id,
+        product_id: device.product_id,
+    };
+    let device_identity = jcz_device_identity(&device);
+    // Two identity questions. Nothing else reaches the board until the
+    // first-use warning has been accepted for it.
+    let identified = JczIdentifiedBoard::identify(io, device, galvo.clone()).map_err(|error| {
+        ServiceError::machine(format!(
+            "The board did not identify as a JCZ LMC board: {error}"
+        ))
+    })?;
+    let board_key = identified.board_key().to_owned();
+    ctx.push_usb_connection_event(
+        "identity_read",
+        device_identity.usb_path.clone().unwrap_or_default(),
+        device_identity.vendor_id.unwrap_or_default(),
+        device_identity.product_id.unwrap_or_default(),
+        None,
+        Some(format!(
+            "Board identity read. First-use checks are keyed on {:?}",
+            identified.board_key_source()
+        )),
+        None,
+        None,
+    );
+    let mut first_use = super::galvo_first_use::stored_record(ctx, &board_key)?;
+    if !first_use.acknowledged {
+        if !options.first_use_acknowledged {
+            // Dropping the board here closes the USB connection.
+            return Err(ServiceError::invalid_state(format!(
+                "{FIRST_USE_ACKNOWLEDGEMENT_REQUIRED} Read and accept the first-use warning for this galvo board before connecting. Only its identity has been read."
+            )));
+        }
+        first_use.acknowledged = true;
+        super::galvo_first_use::store_record(ctx, &board_key, first_use)?;
+    }
+    let correction = match galvo.correction_file.as_deref() {
+        Some(path) => {
+            let bytes = std::fs::read(path).map_err(|error| {
+                ServiceError::invalid_input(format!(
+                    "The lens correction file could not be read: {error}. Choose the file again or connect without one."
+                ))
+            })?;
+            Some(JczCorrectionTable::parse(&bytes).map_err(|error| {
+                ServiceError::invalid_input(format!(
+                    "The lens correction file is not usable: {error}. Choose the file again or connect without one."
+                ))
+            })?)
+        }
+        None => None,
+    };
+    let session = identified
+        .into_session(first_use, correction.as_ref())
+        .map_err(ServiceError::machine)?;
+    let detected_identity = session.detected_identity();
+    let choice = ResolvedControllerChoice {
+        selection: ExplicitControllerSelection::KnownDriver {
+            driver: ControllerDriverId::JczGalvo,
+        },
+        driver: ControllerDriverId::JczGalvo,
+        source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
+        detected_identity: Some(detected_identity),
+        requires_experimental_mode: true,
+        mismatch: false,
+        override_scope: None,
+        requires_experimental_compatibility_handshake: false,
+    };
+    let state = register_machine_session(
+        ctx,
+        MachineSessionHandle::Jcz(session),
+        json!({
+            "target": endpoint,
+            "device": device_identity,
+            "selection": choice.selection,
+        }),
+        None,
+        Some(&choice),
+    )?;
+    remember_galvo_setup(ctx, &galvo)?;
+    Ok(ControllerConnectionResult::Connected {
+        session_state: state,
+        endpoint,
+        choice,
+    })
+}
+
 fn finish_ruida_network_connection(
     ctx: &ServiceContext,
     host: String,
@@ -2503,6 +2813,7 @@ fn register_machine_session(
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::Ruida(_)
         | MachineSessionHandle::Lihuiyu(_)
+        | MachineSessionHandle::Jcz(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::Dsp(_)
@@ -2735,6 +3046,9 @@ fn validate_resolved_controller_adapter(
         )),
         ControllerDriverId::Lihuiyu => Err(ServiceError::invalid_state(
             "The resolved Lihuiyu driver requires a dedicated CH341 USB session",
+        )),
+        ControllerDriverId::JczGalvo => Err(ServiceError::invalid_state(
+            "The resolved JCZ galvo driver requires a dedicated USB session",
         )),
         ControllerDriverId::XToolD1 | ControllerDriverId::XToolM1 => {
             Err(ServiceError::invalid_state(
@@ -3127,7 +3441,17 @@ pub fn begin_controller_connection(
         }
     ) {
         return Err(ServiceError::invalid_input(
-            "Lihuiyu M2/M3 Nano (Experimental) uses the Direct USB (Lihuiyu) connection",
+            "Lihuiyu M2/M3 Nano (Experimental) uses the Direct USB connection",
+        ));
+    }
+    if matches!(
+        input.selection,
+        ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::JczGalvo
+        }
+    ) {
+        return Err(ServiceError::invalid_input(
+            "JCZ galvo (Experimental) uses the Direct USB connection",
         ));
     }
     if matches!(
@@ -3268,7 +3592,7 @@ pub fn begin_network_controller_connection(
             driver: ControllerDriverId::Lihuiyu,
         } => {
             return Err(ServiceError::invalid_input(
-                "Lihuiyu M2/M3 Nano (Experimental) uses the Direct USB (Lihuiyu) connection",
+                "Lihuiyu M2/M3 Nano (Experimental) uses the Direct USB connection",
             ));
         }
         ControllerSelection::KnownDriver { driver } => {
@@ -3381,6 +3705,80 @@ pub fn list_lihuiyu_usb_devices() -> ServiceResult<Vec<LihuiyuUsbDeviceInfo>> {
     })
 }
 
+/// Attached JCZ LMC boards. Read-only: no board is opened.
+pub fn list_jcz_usb_devices() -> ServiceResult<Vec<JczUsbDeviceInfo>> {
+    enumerate_jcz_usb_devices().map_err(|error| {
+        ServiceError::machine(format!("JCZ USB device enumeration failed: {error}"))
+    })
+}
+
+fn begin_jcz_usb_connection(
+    ctx: &ServiceContext,
+    input: BeginUsbControllerConnectionInput,
+) -> ServiceResult<ControllerConnectionResult> {
+    let options = input.galvo.clone().ok_or_else(|| {
+        ServiceError::invalid_input(
+            "Choose the laser source of the galvo machine before connecting",
+        )
+    })?;
+    let galvo = jcz_galvo_settings(&active_profile(ctx)?, &options)?;
+    let selector = JczUsbSelector {
+        bus_id: input.bus_id,
+        device_address: input.device_address,
+        port_numbers: input.port_numbers,
+    };
+    let endpoint_name = selector.to_string();
+    ctx.push_usb_connection_event(
+        "transport_open",
+        endpoint_name.clone(),
+        beambench_galvo::jcz::protocol::USB_VENDOR_ID,
+        beambench_galvo::jcz::protocol::USB_PRODUCT_ID,
+        None,
+        Some("Opening JCZ LMC USB transport".to_string()),
+        None,
+        None,
+    );
+    let io = match NativeJczUsbIo::open(&selector) {
+        Ok(io) => io,
+        Err(error) => {
+            let error_code = match &error {
+                JczUsbError::NeedsFirmware(_) => Some("jcz_board_needs_firmware".to_owned()),
+                JczUsbError::IncompatibleWindowsDriver { .. } => {
+                    Some("jcz_incompatible_windows_driver".to_owned())
+                }
+                _ => None,
+            };
+            let detail = match &error_code {
+                Some(code) => format!("[{code}] {error}"),
+                None => format!("JCZ USB transport failed: {error}"),
+            };
+            ctx.push_usb_connection_event(
+                "open_failed",
+                endpoint_name,
+                beambench_galvo::jcz::protocol::USB_VENDOR_ID,
+                beambench_galvo::jcz::protocol::USB_PRODUCT_ID,
+                None,
+                None,
+                error_code,
+                Some(detail.clone()),
+            );
+            return Err(ServiceError::machine(detail));
+        }
+    };
+    let device = io.device_info().clone();
+    ctx.push_usb_connection_event(
+        "transport_opened",
+        device.stable_id(),
+        device.vendor_id,
+        device.product_id,
+        device.driver.clone(),
+        Some("Claimed JCZ LMC USB interface".to_owned()),
+        None,
+        None,
+    );
+    finish_jcz_usb_connection(ctx, io, device, galvo, &options)
+}
+
 pub fn begin_usb_controller_connection(
     ctx: &ServiceContext,
     input: BeginUsbControllerConnectionInput,
@@ -3388,15 +3786,19 @@ pub fn begin_usb_controller_connection(
     if input.bus_id.trim().is_empty() {
         return Err(ServiceError::invalid_input("USB bus ID is required"));
     }
-    if input.selection
-        != (ControllerSelection::KnownDriver {
+    let galvo_selected = match &input.selection {
+        ControllerSelection::KnownDriver {
             driver: ControllerDriverId::Lihuiyu,
-        })
-    {
-        return Err(ServiceError::invalid_input(
-            "The USB connection currently supports Lihuiyu M2/M3 Nano (Experimental)",
-        ));
-    }
+        } => false,
+        ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::JczGalvo,
+        } => true,
+        _ => {
+            return Err(ServiceError::invalid_input(
+                "The USB connection supports Lihuiyu M2/M3 Nano (Experimental) and JCZ galvo (Experimental)",
+            ));
+        }
+    };
     let _connection_gate = ctx
         .controller_connection_gate
         .lock()
@@ -3416,6 +3818,9 @@ pub fn begin_usb_controller_connection(
         .store(false, Ordering::Release);
     ctx.active_jog.store(false, Ordering::Release);
 
+    if galvo_selected {
+        return begin_jcz_usb_connection(ctx, input);
+    }
     let selector = LihuiyuUsbSelector {
         bus_id: input.bus_id,
         device_address: input.device_address,
@@ -3933,6 +4338,8 @@ pub fn connect_machine(
 }
 
 pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
+    // The session is about to go away. Store what it learned first.
+    super::galvo_first_use::flush_session_first_use(ctx);
     interrupt_d1_serial(ctx);
     let _connection_gate = ctx
         .controller_connection_gate
@@ -4155,7 +4562,7 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
             ctx.machine_coordinates_valid.store(true, Ordering::Release);
             true
         }
-        MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Home", ControllerFamily::Galvo));
         }
     };
@@ -4201,7 +4608,7 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
         MachineSessionHandle::Dsp(session) => {
             session.machine_status.run_state = MachineRunState::Idle;
         }
-        MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Unlock", ControllerFamily::Galvo));
         }
     }
@@ -4364,7 +4771,7 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
                 session.machine_status.work_position.z += z;
             }
         }
-        MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Jog", ControllerFamily::Galvo));
         }
     }
@@ -4439,7 +4846,7 @@ pub fn jog_cancel(ctx: &ServiceContext) -> ServiceResult<()> {
             session.machine_status.run_state = MachineRunState::Idle;
             ctx.active_jog.store(false, Ordering::Release);
         }
-        MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Jog cancel", ControllerFamily::Galvo));
         }
     }
@@ -4692,6 +5099,9 @@ fn run_preflight_check_with_plan(
         MachineSessionHandle::Lihuiyu(session) => {
             run_lihuiyu_preflight(session, plan_for_checks, &project_for_controller, &profile)
         }
+        MachineSessionHandle::Jcz(session) => {
+            run_jcz_preflight(session, plan_for_checks, &project_for_controller, &profile)
+        }
         _ => {
             let (mut checks, basics_ok) = generic_preflight_checks(
                 session.session_state(),
@@ -4932,6 +5342,7 @@ enum JobSessionInputs {
     Smoothieware(Option<f64>),
     Ruida,
     Lihuiyu,
+    Jcz(Box<JczJobInputs>),
     XToolM1,
     XToolD1,
     Dsp,
@@ -4945,6 +5356,7 @@ enum BuiltJob {
     Smoothieware(Vec<String>),
     Ruida(RuidaCompiledJob),
     Lihuiyu(LihuiyuCompiledJob),
+    Jcz(Box<JczBuiltJob>),
     XToolM1(M1CompiledJob),
     XToolD1(D1CompiledJob),
     Dsp,
@@ -5074,6 +5486,10 @@ pub fn start_job_at_generation(
             }
             MachineSessionHandle::Ruida(_) => JobSessionInputs::Ruida,
             MachineSessionHandle::Lihuiyu(_) => JobSessionInputs::Lihuiyu,
+            MachineSessionHandle::Jcz(session) => {
+                require_absolute_coordinates_for_galvo(&project_for_gcode)?;
+                JobSessionInputs::Jcz(Box::new(session.job_inputs()))
+            }
             MachineSessionHandle::XToolM1(_) => JobSessionInputs::XToolM1,
             MachineSessionHandle::XToolD1(_) => JobSessionInputs::XToolD1,
             MachineSessionHandle::Dsp(_) => JobSessionInputs::Dsp,
@@ -5108,6 +5524,10 @@ pub fn start_job_at_generation(
             compile_lihuiyu_execution_plan(&output_plan, &project_for_gcode, &profile)
                 .map_err(ServiceError::machine)?,
         ),
+        JobSessionInputs::Jcz(inputs) => BuiltJob::Jcz(Box::new(
+            build_jcz_mark_job(&inputs, &output_plan, &project_for_gcode.layers)
+                .map_err(ServiceError::invalid_state)?,
+        )),
         JobSessionInputs::XToolD1 => BuiltJob::XToolD1(
             compile_d1_job(
                 &output_plan,
@@ -5213,6 +5633,10 @@ pub fn start_job_at_generation(
             .start_job(&compiled, false)
             .map(ActiveJobHandle::Lihuiyu)
             .map_err(|error| ServiceError::machine(format!("Lihuiyu job start failed: {error}"))),
+        (MachineSessionHandle::Jcz(session), BuiltJob::Jcz(built)) => session
+            .start_job(*built)
+            .map(ActiveJobHandle::Jcz)
+            .map_err(ServiceError::invalid_state),
         (MachineSessionHandle::XToolD1(session), BuiltJob::XToolD1(compiled)) => {
             // No bed-relative position is reported. Spend this frame proof
             // once, even when the ensuing upload or job is cancelled.
@@ -5321,6 +5745,8 @@ fn disconnect_failed_active_job(ctx: &ServiceContext, message: String) {
 }
 
 pub fn tick_job(ctx: &ServiceContext) -> ServiceResult<Option<JobProgress>> {
+    // Declared first so it runs last, after every lock below is released.
+    let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
 
@@ -5623,6 +6049,8 @@ pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
 }
 
 pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
+    // Declared first so it runs last, after every lock below is released.
+    let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
     ctx.job_resources
         .lock()
@@ -5828,6 +6256,7 @@ pub(crate) enum PreparedFrame {
     Smoothieware(Vec<String>, f64),
     Ruida(RuidaCompiledJob),
     Lihuiyu(LihuiyuCompiledJob),
+    Jcz(Box<JczBuiltJob>),
     XToolD1(D1CompiledJob),
     Dsp,
     Galvo,
@@ -5913,6 +6342,16 @@ impl PreparedFrame {
                 .start_job(compiled, true)
                 .map(ActiveJobHandle::Lihuiyu)
                 .map_err(|e| ServiceError::machine(e).into()),
+            (Self::Jcz(built), MachineSessionHandle::Jcz(session)) => {
+                // A repeated frame starts from where the last pass ended and
+                // under the current first-use record, so rebuild the header.
+                let mut next = (**built).clone();
+                next.first_use = session.first_use();
+                session
+                    .start_job(next)
+                    .map(ActiveJobHandle::Jcz)
+                    .map_err(|e| ServiceError::invalid_state(e).into())
+            }
             (Self::Dsp, MachineSessionHandle::Dsp(session)) => {
                 Ok(ActiveJobHandle::Dsp(session.frame_job()))
             }
@@ -6163,6 +6602,7 @@ fn start_frame_with_policy(
             Some(
                 MachineSessionHandle::Ruida(_)
                     | MachineSessionHandle::Lihuiyu(_)
+                    | MachineSessionHandle::Jcz(_)
                     | MachineSessionHandle::XToolD1(_)
             )
         )
@@ -6419,6 +6859,13 @@ fn start_frame_with_policy(
             compile_lihuiyu_execution_plan(&output_plan, &project, &profile)
                 .map_err(ServiceError::machine)?,
         ),
+        MachineSessionHandle::Jcz(session) => {
+            require_absolute_coordinates_for_galvo(&project)?;
+            PreparedFrame::Jcz(Box::new(
+                build_jcz_frame_job(&session.job_inputs(), &output_plan)
+                    .map_err(ServiceError::invalid_state)?,
+            ))
+        }
         MachineSessionHandle::XToolD1(session) => {
             validate_d1_scope(&project, &profile, session)?;
             clear_relative_frame_confirmation(ctx)?;
@@ -6604,7 +7051,7 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
                 session.machine_status.work_position.z = z;
             }
         }
-        MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Go", ControllerFamily::Galvo));
         }
     }
@@ -7210,6 +7657,9 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
         MachineSessionHandle::Lihuiyu(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),
+        MachineSessionHandle::Jcz(session) => session
+            .emergency_stop()
+            .map_err(|error| format!("Emergency stop failed: {error}")),
         MachineSessionHandle::XToolD1(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),
@@ -7292,6 +7742,8 @@ fn interrupt_d1_serial(ctx: &ServiceContext) -> bool {
 }
 
 pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
+    // Declared first so it runs last, after every lock below is released.
+    let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     // Signal cancellation before any helper can wait for a controller lock.
     ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
     let d1_serial_connected = interrupt_d1_serial(ctx);
@@ -7450,7 +7902,7 @@ pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
                     let wp = &session.machine_status.work_position;
                     (wp.x, wp.y)
                 }
-                MachineSessionHandle::Galvo(_) => {
+                MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
                     return Err(invalid_capability(
                         "Set work origin",
                         ControllerFamily::Galvo,
@@ -7507,7 +7959,7 @@ pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
                         ControllerFamily::Dsp,
                     ));
                 }
-                MachineSessionHandle::Galvo(_) => {
+                MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
                     return Err(invalid_capability(
                         "Reset work origin",
                         ControllerFamily::Galvo,
@@ -7591,6 +8043,7 @@ fn send_air_assist_lines(ctx: &ServiceContext, gcode: &str) -> ServiceResult<()>
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::Ruida(_)
         | MachineSessionHandle::Lihuiyu(_)
+        | MachineSessionHandle::Jcz(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::Dsp(_)
@@ -15324,3 +15777,7 @@ mod worker_handoff_regressions {
         assert!(ctx.job.lock().unwrap().is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "machine_jcz_tests.rs"]
+mod jcz_tests;

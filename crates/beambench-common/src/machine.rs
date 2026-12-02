@@ -40,6 +40,8 @@ pub enum ControllerModel {
     Ezcad2,
     Ezcad2Lite,
     Bsl,
+    /// JCZ LMC galvo board, driven directly over USB.
+    JczLmc,
 }
 
 /// Product availability for a controller implementation or exact compatibility row.

@@ -1610,6 +1610,12 @@ fn stream_job(
                     })?,
             )
         }
+        MachineSessionHandle::Jcz(_) => {
+            // Test patterns would skip the first-use checks for a galvo board.
+            return Err(ServiceError::invalid_state(
+                "Material and quality tests are not available for the Experimental JCZ galvo driver yet",
+            ));
+        }
         MachineSessionHandle::Dsp(session) => ActiveJobHandle::Dsp(session.start_job(&plan)),
         MachineSessionHandle::Galvo(session) => ActiveJobHandle::Galvo(session.start_job(&plan)),
     };

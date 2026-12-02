@@ -1,3 +1,4 @@
+import { GalvoFirstUseChecks } from './GalvoFirstUseChecks';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { LaserConnectionMode } from './LaserConnectionMode';
@@ -151,8 +152,16 @@ function LocalLaserPanel() {
   const setJobOrigin = useProjectStore((s) => s.setJobOrigin);
   const updateCutEntry = useProjectStore((s) => s.updateCutEntry);
   const sessionState = useMachineStore((s) => s.sessionState);
+  // A galvo frame is traced by the pointer with the source closed, always.
   const laserOffFrameOnly = useMachineStore((s) =>
-    s.controllerSelection.mode === 'known_driver' && s.controllerSelection.driver === 'xtool_d1',
+    s.controllerSelection.mode === 'known_driver' &&
+    (s.controllerSelection.driver === 'xtool_d1' || s.controllerSelection.driver === 'jcz_galvo'),
+  );
+  // A galvo board keeps Start locked until its pointer dry run is done. The
+  // backend enforces this too; the button only reflects it.
+  const galvoDryRunPending = useMachineStore(
+    (s) =>
+      s.galvoFirstUseStatus?.board_connected === true && !s.galvoFirstUseStatus.dry_run_complete,
   );
   const profiles = useMachineStore((s) => s.profiles) ?? [];
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
@@ -295,7 +304,8 @@ function LocalLaserPanel() {
     previewState !== 'generating' &&
     !startInFlight &&
     !isJobActive &&
-    positioningReady;
+    positioningReady &&
+    !galvoDryRunPending;
   const canFrame = canUseMotionControls && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
   const canResume = jobProgress?.state === 'paused';
@@ -474,6 +484,8 @@ function LocalLaserPanel() {
             ? t(CONNECTION_LABEL_KEYS[effectiveSessionState])
             : effectiveSessionState}
         </div>
+
+        {isConnected && <GalvoFirstUseChecks />}
 
         {/* 3. Large Pause / Stop / Start buttons (when connected) */}
         {isConnected && (

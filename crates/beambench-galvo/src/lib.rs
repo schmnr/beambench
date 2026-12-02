@@ -10,6 +10,7 @@
 //! Beam Bench refuses to connect it as a machine.
 pub mod command;
 pub mod compiler;
+pub mod jcz;
 pub mod usb_identity;
 pub mod virtual_board;
 

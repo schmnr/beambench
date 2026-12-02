@@ -18,8 +18,21 @@
   testing is pending.
 - List the USB identity of an attached galvo marking controller board in bug
   reports. The listing is read only: Beam Bench does not open the board or
-  send it anything. Galvo machines are not supported yet; this helps identify
-  boards from reports.
+  send it anything.
+- Add **JCZ galvo (Experimental)** for galvo marking machines with a JCZ LMC
+  controller board (`9588:9899`) and a fiber or CO2 source, under the Direct
+  USB connection. **This driver has never been run on a physical machine by
+  the project.** It was built from an open-source reference and tested against
+  a virtual board only, so physical testing is pending and owner reports are
+  welcome. It supports vector marking, binary fills, pointer framing, pause,
+  resume and stop. Three first-use checks apply to each board: a warning
+  before the first connection, a pointer dry run (one frame and one Stop
+  while framing) before Start unlocks, and a 30% power limit on the first
+  mark. They are remembered per board across app updates, and **Reset
+  first-use checks** in the connection form clears them. Boards that need
+  firmware loaded into them are refused. Other galvo boards are not supported.
+- Rename the **Direct USB (Lihuiyu)** connection to **Direct USB**, because it
+  now lists two kinds of board.
 
 ## 0.2.46
 

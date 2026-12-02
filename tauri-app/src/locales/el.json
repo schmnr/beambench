@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Σειριακή σύνδεση (USB / θύρα COM)",
     "transport_network": "Δίκτυο (Wi-Fi / Ethernet)",
-    "transport_usb": "Απευθείας USB (Lihuiyu)",
+    "transport_usb": "Απευθείας USB",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "Δεν βρέθηκε κάρτα galvo JCZ",
     "usb_serial_hint": "Αν το λέιζερ GRBL συνδέεται μέσω USB, επίλεξε {serial} και μετά τη θύρα του.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Το έργο Beam Bench δεν έχει εκτελέσει ποτέ αυτό το πρόγραμμα οδήγησης σε πραγματικό μηχάνημα. Αντιμετωπίστε κάθε πρώτο βήμα ως δοκιμή.",
+    "galvo_needs_firmware": "Αυτή η κάρτα περιμένει να φορτωθεί firmware σε αυτήν. Το Beam Bench δεν φορτώνει firmware σε κάρτες ελέγχου, άρα δεν μπορεί να τη χρησιμοποιήσει.",
+    "galvo_source": "Πηγή λέιζερ",
+    "galvo_source_choose": "Επιλέξτε την πηγή λέιζερ",
+    "galvo_source_fiber": "Ίνας",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Μέγεθος πεδίου: {width} x {height} {unit}. Είναι η περιοχή εργασίας του προφίλ μηχανήματος. Ορίστε το στο πεδίο του φακού σας.",
+    "galvo_swap_xy": "Εναλλαγή X και Y",
+    "galvo_flip_x": "Κατοπτρισμός αριστερά δεξιά",
+    "galvo_flip_y": "Κατοπτρισμός πάνω κάτω",
+    "galvo_orientation_hint": "Αν το πλαίσιο του δείκτη βγαίνει κατοπτρισμένο ή γυρισμένο, αλλάξτε αυτές τις επιλογές και εκτελέστε ξανά το πλαίσιο.",
+    "galvo_correction_file": "Αρχείο διόρθωσης φακού (προαιρετικό)",
+    "galvo_correction_none": "Δεν επιλέχθηκε. Η σήμανση μπορεί να παραμορφώνεται προς τις άκρες του πεδίου.",
+    "galvo_correction_choose": "Επιλογή αρχείου",
+    "galvo_correction_clear": "Αφαίρεση",
+    "galvo_reset_checks": "Επαναφορά ελέγχων πρώτης χρήσης",
+    "galvo_reset_checks_hint": "Χρησιμοποιήστε το πριν δανείσετε ή πουλήσετε ένα μηχάνημα. Μετά, κάθε κάρτα galvo θα ρωτήσει ξανά.",
+    "galvo_reset_checks_done": "Οι έλεγχοι πρώτης χρήσης επαναφέρθηκαν. Κάθε κάρτα galvo θα ρωτήσει ξανά."
+  },
+  "galvo_first_use": {
+    "title": "Πριν συνδέσετε αυτή την κάρτα galvo",
+    "untested": "Το έργο Beam Bench δεν έχει εκτελέσει ποτέ αυτό το πρόγραμμα οδήγησης σε πραγματικό μηχάνημα. Έχει περάσει μόνο δοκιμές λογισμικού.",
+    "eyewear": "Φορέστε γυαλιά κατάλληλα για την πηγή λέιζερ σας. Η δέσμη ενός λέιζερ ίνας είναι αόρατη.",
+    "stop": "Κρατήστε κοντά σας τη διακοπή του ίδιου του μηχανήματος. Αν το Beam Bench αναφέρει ότι το λέιζερ μπορεί να είναι ακόμη ενεργό, χρησιμοποιήστε την.",
+    "dry_run": "Πριν από την πρώτη σήμανση, εκτελέστε ένα πλαίσιο με τον δείκτη και πατήστε «Σταμάτα» μία φορά κατά τη διάρκεια του πλαισίου.",
+    "power_cap": "Η πρώτη σήμανση περιορίζεται σε ισχύ {percent}%. Το όριο αίρεται μετά από μία ολοκληρωμένη σήμανση.",
+    "once": "Το βλέπετε μία φορά για κάθε κάρτα.",
+    "accept": "Κατάλαβα, σύνδεση"
+  },
+  "galvo_checks": {
+    "title": "Έλεγχοι πρώτης χρήσης για αυτή την κάρτα galvo",
+    "frame_step": "Εκτελέστε «Πλαίσιο» μία φορά με τον δείκτη",
+    "stop_step": "Πατήστε «Σταμάτα» μία φορά κατά τη διάρκεια του πλαισίου",
+    "start_locked": "Το «Έναρξη» μένει κλειδωμένο μέχρι να γίνουν και τα δύο βήματα.",
+    "power_capped": "Η πρώτη σήμανση περιορίζεται σε ισχύ {percent}%.",
+    "step_done": "Έγινε",
+    "step_todo": "Εκκρεμεί"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "Η λεπτομέρεια εικόνας ταιριάζει στον ελεγκτή",
         "plan_generation": "Προετοιμασία εργασίας",
         "ruida_compiles": "Η εργασία μετατρέπεται για τον ελεγκτή Ruida",
-        "lihuiyu_compiles": "Η εργασία μετατρέπεται για τον ελεγκτή Lihuiyu M2"
+        "lihuiyu_compiles": "Η εργασία μετατρέπεται για τον ελεγκτή Lihuiyu M2",
+        "galvo_dry_run": "Η δοκιμή χωρίς δέσμη με τον δείκτη έγινε για αυτή την κάρτα galvo",
+        "jcz_compiles": "Η εργασία μπορεί να μετατραπεί για την κάρτα galvo JCZ"
       },
       "messages": {
         "connected_ready": "Συνδεδεμένο και έτοιμο",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "Η κίνηση ράστερ εκτείνεται από {lo} έως {hi} {unit} στον άξονα {axis}, με εύρος από 0 έως {limit} {unit}. Η υπερσάρωση και η μετατόπιση σάρωσης προσθέτουν {margin} {unit} πέρα από την περιοχή χάραξης. {startFrom, select, current_position {Μειώστε την υπερσάρωση ή απομακρύνετε το λέιζερ από το άκρο της επιφάνειας.} user_origin {Μειώστε την υπερσάρωση ή μετακινήστε ή ορίστε ξανά την Αρχή χρήστη πιο μακριά από το άκρο της επιφάνειας.} other {Μειώστε την υπερσάρωση ή απομακρύνετε το σχέδιο από το άκρο της επιφάνειας.}}",
         "session_state": "Σύνδεση: {state}",
         "machine_state": "Κατάσταση μηχανήματος: {state}",
-        "plan_bounds_fit": "Τα προγραμματισμένα όρια ({minX}, {minY} έως {maxX}, {maxY}) χωρούν στην επιφάνεια εργασίας του μηχανήματος {width} × {height} {unit}."
+        "plan_bounds_fit": "Τα προγραμματισμένα όρια ({minX}, {minY} έως {maxX}, {maxY}) χωρούν στην επιφάνεια εργασίας του μηχανήματος {width} × {height} {unit}.",
+        "galvo_dry_run_done": "Ένα πλαίσιο με τον δείκτη και μία διακοπή κατά τη διάρκεια του πλαισίου"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Η αφετηρία χρήστη διαγράφηκε",
       "job_tick_failed": "Η εργασία σταμάτησε επειδή η αποστολή στον ελεγκτή απέτυχε.",
       "lihuiyu_incomplete": "Η σύνδεση USB Lihuiyu δεν ολοκληρώθηκε.",
+      "galvo_incomplete": "Η σύνδεση USB του galvo δεν ολοκληρώθηκε.",
       "connected_to": "Συνδέθηκε στο {name}",
       "user_origin_set": "Η αφετηρία χρήστη ορίστηκε σε ({x}, {y})"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Εκτελέστε πρώτα αναζήτηση αρχικής θέσης για επιστροφή στη θέση αναφοράς XY.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Διαβάστε και αποδεχτείτε την προειδοποίηση πρώτης χρήσης αυτής της κάρτας galvo πριν συνδεθείτε.",
+    "galvo_dry_run_required": "Πριν από την πρώτη σήμανση με αυτή την κάρτα, εκτελέστε ένα πλαίσιο με τον δείκτη και πατήστε «Σταμάτα» μία φορά κατά τη διάρκεια του πλαισίου.",
+    "galvo_output_may_be_active": "Η κάρτα δεν επιβεβαίωσε τη διακοπή. Το λέιζερ μπορεί να είναι ακόμη ενεργό. Χρησιμοποιήστε τη διακοπή του ίδιου του μηχανήματος και μετά συνδεθείτε ξανά.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "αριστερό",

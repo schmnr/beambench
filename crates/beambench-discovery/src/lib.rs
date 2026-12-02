@@ -34,7 +34,8 @@ fn capabilities_for_model(model: ControllerModel) -> DeviceCapabilities {
         | ControllerModel::Topwisdom
         | ControllerModel::Ezcad2
         | ControllerModel::Ezcad2Lite
-        | ControllerModel::Bsl => DeviceCapabilities::default(),
+        | ControllerModel::Bsl
+        | ControllerModel::JczLmc => DeviceCapabilities::default(),
     }
 }
 
@@ -63,7 +64,8 @@ fn compatibility_for_model(
         | ControllerModel::Topwisdom
         | ControllerModel::Ezcad2
         | ControllerModel::Ezcad2Lite
-        | ControllerModel::Bsl => (
+        | ControllerModel::Bsl
+        | ControllerModel::JczLmc => (
             Some(ControllerProductTier::Unavailable),
             Some(ControllerEvidenceState::Emulated),
         ),

@@ -1272,7 +1272,7 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     const transport = screen.getByLabelText('Connection');
     expect(within(transport).getByRole('option', { name: 'Serial (USB / COM port)' })).toBeDefined();
-    const direct = within(transport).getByRole('option', { name: 'Direct USB (Lihuiyu)' });
+    const direct = within(transport).getByRole('option', { name: 'Direct USB' });
     fireEvent.change(transport, { target: { value: (direct as HTMLOptionElement).value } });
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('list_lihuiyu_usb_devices'));
     expect(screen.getByRole('option', { name: 'No Lihuiyu controllers found' })).toBeDefined();
@@ -1802,5 +1802,74 @@ describe('DeviceSettingsDialog', () => {
         'USB Serial Device',
       );
     });
+  });
+  it('connects a galvo board only after a source is chosen and the first-use warning is accepted', async () => {
+    const profile = makeProfile({ name: 'Galvo', bed_width_mm: 110, bed_height_mm: 110 });
+    const board = {
+      bus_id: '20', device_address: 7, port_numbers: [1, 3], vendor_id: 0x9588, product_id: 0x9899,
+      manufacturer: 'BJJCZ', product: 'USBLMCV4', needs_firmware: false, driver: null,
+      windows_driver_compatible: null,
+    };
+    const usbRequests: Array<Record<string, unknown>> = [];
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    mockInvoke.mockImplementation(async (command, args) => {
+      if (command === 'list_serial_ports') return [];
+      if (command === 'list_jcz_usb_devices') return [board];
+      if (command === 'list_lihuiyu_usb_devices') return [];
+      if (command === 'begin_usb_controller_connection') {
+        usbRequests.push(args);
+        if (!args.galvo.first_use_acknowledged) {
+          throw '[galvo_first_use_acknowledgement_required] Read and accept the first-use warning.';
+        }
+        return {
+          status: 'connected', session_state: 'ready',
+          endpoint: { type: 'usb', device_id: 'usb-bus-20-ports-1.3', vendor_id: 0x9588, product_id: 0x9899 },
+        };
+      }
+      if (command === 'get_machine_status') return { run_state: 'idle' };
+      if (command === 'get_machine_profiles') return [profile];
+      if (command === 'get_galvo_first_use_status') return null;
+      return null;
+    });
+
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'usb_packet' } });
+    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: 'jcz_galvo' } });
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('list_jcz_usb_devices'));
+    await screen.findByRole('option', { name: /USBLMCV4/ });
+    expect(screen.getByTestId('galvo-connection-setup').textContent).toContain(
+      'never been run on a physical machine',
+    );
+
+    // No laser source chosen yet: connecting is not possible.
+    const connect = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement;
+    await waitFor(() => expect((screen.getByLabelText('USB device') as HTMLSelectElement).value).not.toBe(''));
+    expect(connect.disabled).toBe(true);
+    fireEvent.click(connect);
+    expect(usbRequests).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Laser source'), { target: { value: 'fiber' } });
+    fireEvent.click(screen.getByTestId('galvo-setup-flip_y'));
+    await waitFor(() => expect(connect.disabled).toBe(false));
+    fireEvent.click(connect);
+
+    // The first attempt never claims the warning was accepted.
+    const warning = await screen.findByTestId('galvo-first-use-warning');
+    expect(usbRequests).toHaveLength(1);
+    expect(usbRequests[0].selection).toEqual({ mode: 'known_driver', driver: 'jcz_galvo' });
+    expect(usbRequests[0].galvo).toEqual({
+      source_kind: 'fiber', swap_xy: false, flip_x: false, flip_y: true,
+      correction_file: null, first_use_acknowledged: false,
+    });
+    expect(warning.textContent).toContain('30%');
+    expect(useMachineStore.getState().sessionState).toBe('disconnected');
+
+    fireEvent.click(screen.getByTestId('galvo-first-use-accept'));
+    await screen.findByRole('button', { name: 'Disconnect' });
+    expect(usbRequests).toHaveLength(2);
+    expect(usbRequests[1].galvo).toEqual(
+      expect.objectContaining({ source_kind: 'fiber', flip_y: true, first_use_acknowledged: true }),
+    );
+    expect(screen.queryByTestId('galvo-first-use-warning')).toBeNull();
   });
 });
