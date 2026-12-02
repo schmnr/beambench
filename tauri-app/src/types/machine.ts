@@ -104,6 +104,7 @@ export type ControllerModel =
   | 'topwisdom'
   | 'ezcad2'
   | 'ezcad2_lite'
+  | 'jcz_lmc'
   | 'bsl';
 
 export type GrblFamilyDialect = 'unknown' | 'grbl' | 'fluid_nc' | 'grbl_hal';
@@ -156,6 +157,7 @@ export type ControllerDriverId =
   | 'smoothieware'
   | 'ruida'
   | 'lihuiyu'
+  | 'jcz_galvo'
   | 'unknown';
 
 export type ExplicitControllerSelection =
@@ -285,6 +287,58 @@ export interface LihuiyuUsbDeviceInfo {
   has_required_bulk_endpoints: boolean | null;
   driver: string | null;
   windows_driver_compatible: boolean | null;
+}
+
+/** A JCZ LMC galvo board seen on USB. Listing never opens the board. */
+export interface JczUsbDeviceInfo {
+  bus_id: string;
+  device_address: number;
+  port_numbers: number[];
+  vendor_id: number;
+  product_id: number;
+  manufacturer: string | null;
+  product: string | null;
+  /** The board is waiting for firmware and cannot be used. */
+  needs_firmware: boolean;
+  driver: string | null;
+  windows_driver_compatible: boolean | null;
+}
+
+/** Laser sources a JCZ LMC board can drive. */
+export type GalvoSourceKind = 'fiber' | 'co2';
+
+/** What the user chose for a galvo connection. The source has no default. */
+export interface GalvoConnectionOptions {
+  source_kind: GalvoSourceKind | null;
+  swap_xy: boolean;
+  flip_x: boolean;
+  flip_y: boolean;
+  correction_file: string | null;
+  first_use_acknowledged: boolean;
+}
+
+/** Galvo settings remembered on a machine profile. */
+export interface GalvoProfileSettings {
+  field_width_mm: number;
+  field_height_mm: number;
+  swap_xy: boolean;
+  flip_x: boolean;
+  flip_y: boolean;
+  sources: Array<{ id: string; kind: 'fiber' | 'diode' | 'co2' | 'uv' }>;
+  correction_file?: string | null;
+}
+
+/** Where the first-use checks stand for the connected galvo board. */
+export interface GalvoFirstUseStatus {
+  board_connected: boolean;
+  acknowledged: boolean;
+  pointer_frame_completed: boolean;
+  stop_pressed_during_frame: boolean;
+  first_mark_completed: boolean;
+  dry_run_complete: boolean;
+  power_cap_percent: number | null;
+  board_key_source: 'board_serial' | 'usb_port' | null;
+  remembered_boards: number;
 }
 
 export type ControllerConnectionResult =
@@ -475,6 +529,8 @@ export interface MachineProfile {
   notes: string;
   /** Last successful local endpoint. Omitted by portable profile exports. */
   connection_preference?: MachineConnectionPreference | null;
+  /** Set once a galvo board has been connected with this profile. */
+  galvo?: GalvoProfileSettings | null;
   origin: 'top_left' | 'bottom_left';
   laser_offset_x: number;
   laser_offset_y: number;

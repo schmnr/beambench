@@ -1,5 +1,4 @@
-//! Backend for JCZ LMC galvo boards, the family whose stock software is
-//! EZCAD2.
+//! Backend for JCZ LMC galvo boards (USB `9588:9899`).
 //!
 //! Written fresh in Rust from reading the MIT-licensed MeerK40t galvo module
 //! at commit `76106c5bc54e4a33c9248e9916a0e3009b5bbf5d`. It has been run

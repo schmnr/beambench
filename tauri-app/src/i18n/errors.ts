@@ -9,6 +9,10 @@ const SERIAL_PORT_UNAVAILABLE = /\[serial_port_unavailable\]\s+Could not open ([
 const SERIAL_DEVICE_NOT_FUNCTIONING =
   /\[serial_device_not_functioning\]\s+Could not start ([^:]+):/u;
 const LIHUIYU_INCOMPATIBLE_WINDOWS_DRIVER = '[lihuiyu_incompatible_windows_driver]';
+const GALVO_FIRST_USE_ACKNOWLEDGEMENT_REQUIRED = '[galvo_first_use_acknowledgement_required]';
+const GALVO_DRY_RUN_REQUIRED = '[galvo_dry_run_required]';
+const GALVO_OUTPUT_MAY_BE_ACTIVE = '[galvo_output_may_be_active]';
+const JCZ_BOARD_NEEDS_FIRMWARE = '[jcz_board_needs_firmware]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
 const RUIDA_PROBE_INCONCLUSIVE = '[ruida_probe_inconclusive]';
 const USER_ORIGIN_NOT_SET = 'User Origin is selected, but no user origin has been set.';
@@ -110,6 +114,18 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(LIHUIYU_INCOMPATIBLE_WINDOWS_DRIVER)) {
     return i18n.t('errors.lihuiyu_incompatible_windows_driver');
+  }
+  if (normalized.includes(GALVO_FIRST_USE_ACKNOWLEDGEMENT_REQUIRED)) {
+    return i18n.t('errors.galvo_first_use_acknowledgement_required');
+  }
+  if (normalized.includes(GALVO_DRY_RUN_REQUIRED)) {
+    return i18n.t('errors.galvo_dry_run_required');
+  }
+  if (normalized.includes(GALVO_OUTPUT_MAY_BE_ACTIVE)) {
+    return i18n.t('errors.galvo_output_may_be_active');
+  }
+  if (normalized.includes(JCZ_BOARD_NEEDS_FIRMWARE)) {
+    return i18n.t('controller_choice.galvo_needs_firmware');
   }
   if (normalized.includes(RUIDA_UNKNOWN_VARIANT)) {
     return i18n.t('errors.ruida_unknown_variant');

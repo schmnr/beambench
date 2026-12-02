@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Serial (USB / porta COM)",
     "transport_network": "Rede (Wi-Fi / Ethernet)",
-    "transport_usb": "USB direto (Lihuiyu)",
+    "transport_usb": "USB direto",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "Nenhuma placa galvo JCZ encontrada",
     "usb_serial_hint": "Se o seu laser GRBL está conectado por USB, escolha {serial} e selecione a porta do laser.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "O projeto Beam Bench nunca usou este driver em uma máquina real. Trate cada primeiro passo como um teste.",
+    "galvo_needs_firmware": "Esta placa está esperando que um firmware seja carregado nela. O Beam Bench não carrega firmware em placas controladoras, então não pode usar esta placa.",
+    "galvo_source": "Fonte laser",
+    "galvo_source_choose": "Escolha a fonte laser",
+    "galvo_source_fiber": "Fibra",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Tamanho do campo: {width} x {height} {unit}. Esta é a área de trabalho do perfil da máquina. Ajuste para o campo da sua lente.",
+    "galvo_swap_xy": "Trocar X e Y",
+    "galvo_flip_x": "Espelhar da esquerda para a direita",
+    "galvo_flip_y": "Espelhar de cima para baixo",
+    "galvo_orientation_hint": "Se o quadro do ponteiro sair espelhado ou girado, mude estas opções e faça o quadro de novo.",
+    "galvo_correction_file": "Arquivo de correção da lente (opcional)",
+    "galvo_correction_none": "Nenhum escolhido. As marcações podem ficar distorcidas perto das bordas do campo.",
+    "galvo_correction_choose": "Escolher arquivo",
+    "galvo_correction_clear": "Remover",
+    "galvo_reset_checks": "Redefinir verificações de primeiro uso",
+    "galvo_reset_checks_hint": "Use antes de emprestar ou vender uma máquina. Depois, cada placa galvo vai perguntar de novo.",
+    "galvo_reset_checks_done": "Verificações de primeiro uso redefinidas. Cada placa galvo vai perguntar de novo."
+  },
+  "galvo_first_use": {
+    "title": "Antes de conectar esta placa galvo",
+    "untested": "O projeto Beam Bench nunca usou este driver em uma máquina real. Ele só passou em testes de software.",
+    "eyewear": "Use óculos adequados para a sua fonte laser. O feixe de um laser de fibra é invisível.",
+    "stop": "Mantenha a parada da própria máquina ao alcance. Se o Beam Bench disser que o laser ainda pode estar ativo, use a parada.",
+    "dry_run": "Antes da primeira marcação, faça um quadro com o ponteiro e pressione \"Pare\" uma vez durante o quadro.",
+    "power_cap": "A primeira marcação é limitada a {percent}% de potência. O limite sai depois de uma marcação concluída.",
+    "once": "Você vê isto uma vez para cada placa.",
+    "accept": "Entendi, conectar"
+  },
+  "galvo_checks": {
+    "title": "Verificações de primeiro uso desta placa galvo",
+    "frame_step": "Executar \"Quadro\" uma vez com o ponteiro",
+    "stop_step": "Pressionar \"Pare\" uma vez durante o quadro",
+    "start_locked": "\"Começar\" fica bloqueado até as duas etapas serem concluídas.",
+    "power_capped": "A primeira marcação é limitada a {percent}% de potência.",
+    "step_done": "Feito",
+    "step_todo": "A fazer"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "O detalhe da imagem é compatível com o controlador",
         "plan_generation": "Preparação do trabalho",
         "ruida_compiles": "O trabalho pode ser convertido para o controlador Ruida",
-        "lihuiyu_compiles": "O trabalho pode ser convertido para o controlador Lihuiyu M2"
+        "lihuiyu_compiles": "O trabalho pode ser convertido para o controlador Lihuiyu M2",
+        "galvo_dry_run": "O teste a seco com o ponteiro está feito para esta placa galvo",
+        "jcz_compiles": "O trabalho pode ser convertido para a placa galvo JCZ"
       },
       "messages": {
         "connected_ready": "Conectado e pronto",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "O movimento raster vai de {lo} a {hi} {unit} no eixo {axis}, cujo intervalo é de 0 a {limit} {unit}. A sobrevarredura e o deslocamento de varredura acrescentam {margin} {unit} além da área gravada. {startFrom, select, current_position {Reduza a sobrevarredura ou afaste o laser da borda da mesa.} user_origin {Reduza a sobrevarredura ou mova ou redefina a Origem do usuário mais longe da borda da mesa.} other {Reduza a sobrevarredura ou afaste o desenho da borda da mesa.}}",
         "session_state": "Conexão: {state}",
         "machine_state": "Estado da máquina: {state}",
-        "plan_bounds_fit": "Os limites planejados ({minX}, {minY} a {maxX}, {maxY}) cabem na área de trabalho da máquina de {width} × {height} {unit}."
+        "plan_bounds_fit": "Os limites planejados ({minX}, {minY} a {maxX}, {maxY}) cabem na área de trabalho da máquina de {width} × {height} {unit}.",
+        "galvo_dry_run_done": "Um quadro feito com o ponteiro e uma parada durante o quadro"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Origem do usuário apagada",
       "job_tick_failed": "O trabalho parou porque o envio para o controlador falhou.",
       "lihuiyu_incomplete": "A conexão USB Lihuiyu não foi concluída.",
+      "galvo_incomplete": "A conexão USB galvo não foi concluída.",
       "connected_to": "Conectado a {name}",
       "user_origin_set": "Origem do usuário definida como ({x}, {y})"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Execute primeiro o homing para voltar à posição XY de referência.",
     "serial_port_unavailable": "Não foi possível abrir {port}. Outro aplicativo pode estar usando essa porta, ou o controlador pode ter sido desconectado. Feche outros programas de controle de laser ou de comunicação serial, reconecte o controlador e tente novamente.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Leia e aceite o aviso de primeiro uso desta placa galvo antes de conectar.",
+    "galvo_dry_run_required": "Antes da primeira marcação com esta placa, faça um quadro com o ponteiro e pressione \"Pare\" uma vez durante o quadro.",
+    "galvo_output_may_be_active": "A placa não confirmou a parada. O laser ainda pode estar ativo. Use a parada da própria máquina e depois reconecte.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "esquerda",

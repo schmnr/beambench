@@ -9,7 +9,9 @@ machine.
 passed its software, protocol, and virtual-controller tests, but its real-world
 compatibility is still being built from user reports. The app labels these
 choices once in the controller selector and does not require an additional
-Experimental confirmation.
+Experimental confirmation. The one exception is the JCZ galvo driver, which
+has never been run on a physical machine and asks for a first-use
+acknowledgement once per board.
 
 ## Current Compatibility
 
@@ -56,6 +58,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6442S | Network (UDP port 50200) | Experimental | Exact Ethernet controller row with native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, and controller-file cleanup. |
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
+| JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. No grayscale images, no jogging or homing, no rotary. Three first-use checks apply per board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -74,7 +77,7 @@ recorded in the [controller detection matrix](controller-detection-matrix.md).
 1. Open the Laser panel or **Devices > Connection**.
 2. Choose **Serial (USB / COM port)** for a controller that appears as a serial
    port, **Network (Wi-Fi / Ethernet)** for a network controller, or
-   **Direct USB (Lihuiyu)** for a Lihuiyu M2/M3 Nano board.
+   **Direct USB** for a Lihuiyu M2/M3 Nano board or a JCZ LMC galvo board.
 3. Choose the controller. Experimental choices carry the label directly in
    this list.
 4. Select the serial port, enter the network host and port, or select the USB
@@ -157,6 +160,10 @@ beambench-cli machine connect-network --host 201.234.3.1 --controller xtool-m1
 beambench-cli machine connect-network --host 192.168.1.100 --controller xtool-d1
 beambench-cli machine connect-network --host 192.168.1.100 --controller ruida
 beambench-cli machine list-lihuiyu-usb
+beambench-cli machine list-jcz-usb
+beambench-cli machine connect-jcz --bus-id 20 --device-address 7 --port-numbers 1,3 --source fiber
+beambench-cli machine galvo-first-use
+beambench-cli machine reset-galvo-first-use
 ```
 
 Serial controller values are `auto-detect`, `grbl`, `fluid-nc`, `grbl-hal`,
@@ -166,7 +173,9 @@ Serial controller values are `auto-detect`, `grbl`, `fluid-nc`, `grbl-hal`,
 default to HTTP port 8080, LaserPecker defaults to TCP port 8888, Ruida defaults
 to UDP port 50200, and the other Network choices default to TCP port 23.
 `list-lihuiyu-usb` returns the bus, address, and physical port chain needed
-by `connect-lihuiyu`.
+by `connect-lihuiyu`. `list-jcz-usb` does the same for `connect-jcz`, which
+also needs `--source fiber` or `--source co2` (there is no default) and, the
+first time a board is connected, `--accept-first-use-warning`.
 
 The corresponding Local API routes are:
 
@@ -174,7 +183,10 @@ The corresponding Local API routes are:
 - `POST /api/v1/machine/connect/controller/network`
 - `POST /api/v1/machine/connect/controller/continue`
 - `GET /api/v1/machine/usb/lihuiyu`
+- `GET /api/v1/machine/usb/jcz`
 - `POST /api/v1/machine/connect/usb`
+- `GET /api/v1/machine/galvo/first-use`
+- `POST /api/v1/machine/galvo/first-use/reset`
 
 Serial and Network calls may return a backend-owned `challenge` when Auto-detect
 needs a controller choice or when detected identity disagrees with the selected
@@ -230,6 +242,64 @@ automatically.
 
 If the controller is listed but cannot be opened on Linux, check USB permissions,
 then reconnect the controller and refresh the USB list.
+
+### JCZ Galvo Notes
+
+**This driver has never been run on a physical machine by the project.** It
+was written from an open-source reference and passes against a virtual board,
+including a byte-for-byte comparison with the reference on a fixed set of
+jobs. Physical testing is pending. Treat every first step as a test, wear
+eyewear rated for your source, and keep the machine's own stop in reach.
+
+It is for machines whose controller is a JCZ LMC board (`9588:9899`) with a
+fiber or CO2 source. Boards that enumerate as `9588:9980` are waiting for
+firmware to be loaded into them. Beam Bench does not load firmware onto
+controller boards, so it refuses them with an explanation.
+
+Connecting needs three choices. None of them is guessed:
+
+- the laser source, fiber or CO2;
+- the field size, taken from the active machine profile's work area, so set
+  that to the field of your lens;
+- optionally your own lens correction file (`.cor`) for the machine. Without
+  one, marks may be distorted towards the edges of the field.
+
+Three first-use checks apply to each board. They are kept in the settings
+file in the operating system's configuration folder, so they survive app
+updates, and they are keyed to the board (see below):
+
+1. **A warning before the first connection.** Until it is accepted, only the
+   board's identity is read. Nothing that can move a mirror or enable a
+   source is sent.
+2. **A pointer dry run before the first mark.** Start stays locked until one
+   pointer frame has completed and Stop has been pressed once while framing.
+   Framing never opens the source.
+3. **A power limit on the first mark.** Job power is limited to 30% until one
+   mark has completed on that board. The limit then lifts by itself.
+
+The record is keyed on the serial number the board reports, stored as a hash.
+If a board reports no serial number, the USB port it is plugged into is used
+instead, so moving it to another port asks again. **Reset first-use checks**
+in the connection form clears the record for every board. Use it before
+lending or selling a machine. Importing or resetting preferences does not
+change the record, and preference files and diagnostics do not contain it.
+
+Other limits of this first version: a job must use Absolute Coordinates;
+grayscale images, perforation and offset fills are refused; material and
+quality tests are not available; layers added while the board is connected
+start at 10% power and 500 mm/s, and existing layers keep their settings.
+Stop sends the full stop sequence and ends with the source closed. If the
+board does not confirm it, Beam Bench says the laser may still be active and
+points to the machine's own stop.
+
+The USB backend uses IOKit on macOS, usbfs on Linux, and WinUSB on Windows.
+Beam Bench does not install or replace USB drivers. If the board is listed
+but cannot be opened on Linux, check USB permissions.
+
+To report a result, use **Help > Report a Bug...** and say which machine,
+board and source you have and what each step did. Reports from owners are
+what move this driver past Experimental. The plan and its limits are in the
+[galvo feasibility decision](galvo-feasibility.md).
 
 ### Ruida Notes
 
@@ -294,8 +364,9 @@ are available to the app.
 
 ## Not Included In This Release
 
-Trocen, TopWisdom, and galvo controllers such as EZCAD/JCZ/BSL are deferred.
-They are not presented as live controller choices in this release.
+Trocen and TopWisdom controllers are deferred, and so are galvo boards other
+than JCZ LMC, including JCZ DLC and BSL boards. They are not presented as
+live controller choices in this release.
 
 Detailed interoperability and licensing boundaries are recorded in the
 [Ruida feasibility decision](ruida-feasibility.md) and

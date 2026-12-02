@@ -58,6 +58,13 @@ describe('ControllerChoiceControls', () => {
       mode: 'known_driver',
       driver: 'lihuiyu',
     });
+    expect(controllerSelectionFromValue('jcz_galvo')).toEqual({
+      mode: 'known_driver',
+      driver: 'jcz_galvo',
+    });
+    expect(controllerSelectionValue({ mode: 'known_driver', driver: 'jcz_galvo' })).toBe(
+      'jcz_galvo',
+    );
     expect(controllerSelectionFromValue('generic_grbl_compatible')).toEqual({
       mode: 'generic_grbl_compatible',
     });
@@ -77,7 +84,7 @@ describe('ControllerChoiceControls', () => {
     expect(controllerSelectionValue({ mode: 'known_driver', driver: 'lihuiyu' })).toBe('lihuiyu');
   });
 
-  it('shows only the explicit Lihuiyu choice for USB without a prompt', async () => {
+  it('shows the explicit USB choices without a prompt', async () => {
     useMachineStore.setState({
       controllerSelection: { mode: 'known_driver', driver: 'grbl' },
       controllerConnectionChallenge: null,
@@ -97,7 +104,7 @@ describe('ControllerChoiceControls', () => {
       within(select)
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Lihuiyu M2/M3 Nano (Experimental)']);
+    ).toEqual(['Lihuiyu M2/M3 Nano (Experimental)', 'JCZ galvo (Experimental)']);
     expect(screen.queryByTestId('controller-choice-challenge')).toBeNull();
   });
 

@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Seri (USB / COM bağlantı noktası)",
     "transport_network": "Ağ (Wi-Fi / Ethernet)",
-    "transport_usb": "Doğrudan USB (Lihuiyu)",
+    "transport_usb": "Doğrudan USB",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "JCZ galvo kartı bulunamadı",
     "usb_serial_hint": "GRBL lazeriniz USB ile bağlıysa {serial} seçeneğini, ardından lazerin bağlantı noktasını seçin.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Beam Bench projesi bu sürücüyü gerçek bir makinede hiç çalıştırmadı. Her ilk adımı bir deneme olarak görün.",
+    "galvo_needs_firmware": "Bu kart, içine bir donanım yazılımı yüklenmesini bekliyor. Beam Bench kontrol kartlarına donanım yazılımı yüklemez, bu yüzden bu kartı kullanamaz.",
+    "galvo_source": "Lazer kaynağı",
+    "galvo_source_choose": "Lazer kaynağını seçin",
+    "galvo_source_fiber": "Fiber",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Alan boyutu: {width} x {height} {unit}. Bu, makine profilinin çalışma alanıdır. Merceğinizin alanına göre ayarlayın.",
+    "galvo_swap_xy": "X ve Y yer değiştir",
+    "galvo_flip_x": "Soldan sağa aynala",
+    "galvo_flip_y": "Yukarıdan aşağıya aynala",
+    "galvo_orientation_hint": "İşaretçinin çerçevesi aynalı veya dönmüş çıkarsa bu seçenekleri değiştirin ve çerçeveyi yeniden çalıştırın.",
+    "galvo_correction_file": "Mercek düzeltme dosyası (isteğe bağlı)",
+    "galvo_correction_none": "Seçilmedi. Markalama alanın kenarlarına doğru bozulabilir.",
+    "galvo_correction_choose": "Dosya seç",
+    "galvo_correction_clear": "Kaldır",
+    "galvo_reset_checks": "İlk kullanım kontrollerini sıfırla",
+    "galvo_reset_checks_hint": "Bir makineyi ödünç vermeden veya satmadan önce bunu kullanın. Sonra her galvo kartı yeniden sorar.",
+    "galvo_reset_checks_done": "İlk kullanım kontrolleri sıfırlandı. Her galvo kartı yeniden soracak."
+  },
+  "galvo_first_use": {
+    "title": "Bu galvo kartını bağlamadan önce",
+    "untested": "Beam Bench projesi bu sürücüyü gerçek bir makinede hiç çalıştırmadı. Yalnızca yazılım testlerinden geçti.",
+    "eyewear": "Lazer kaynağınıza uygun gözlük takın. Fiber lazerin ışını görünmez.",
+    "stop": "Makinenin kendi durdurmasını elinizin altında tutun. Beam Bench lazerin hâlâ etkin olabileceğini söylerse onu kullanın.",
+    "dry_run": "İlk markalamadan önce işaretçiyle bir çerçeve çalıştırın ve çerçeve sırasında bir kez \"Durdur\" düğmesine basın.",
+    "power_cap": "İlk markalama %{percent} güçle sınırlıdır. Sınır, tamamlanan bir markalamadan sonra kalkar.",
+    "once": "Bunu her kart için bir kez görürsünüz.",
+    "accept": "Anladım, bağlan"
+  },
+  "galvo_checks": {
+    "title": "Bu galvo kartı için ilk kullanım kontrolleri",
+    "frame_step": "İşaretçiyle bir kez \"Çerçeve\" çalıştırın",
+    "stop_step": "Çerçeve sırasında bir kez \"Durdur\" düğmesine basın",
+    "start_locked": "\"Başlat\", iki adım da tamamlanana kadar kilitli kalır.",
+    "power_capped": "İlk markalama %{percent} güçle sınırlıdır.",
+    "step_done": "Tamam",
+    "step_todo": "Yapılacak"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "Görüntü ayrıntısı denetleyiciye uygun",
         "plan_generation": "İş hazırlığı",
         "ruida_compiles": "İş Ruida denetleyicisi için dönüştürülebilir",
-        "lihuiyu_compiles": "İş Lihuiyu M2 denetleyicisi için dönüştürülebilir"
+        "lihuiyu_compiles": "İş Lihuiyu M2 denetleyicisi için dönüştürülebilir",
+        "galvo_dry_run": "İşaretçiyle kuru çalıştırma bu galvo kartı için yapıldı",
+        "jcz_compiles": "İş, JCZ galvo kartı için dönüştürülebilir"
       },
       "messages": {
         "connected_ready": "Bağlı ve hazır",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "Raster hareketi, 0 ile {limit} {unit} aralığındaki {axis} ekseninde {lo} ile {hi} {unit} arasında uzanıyor. Fazla tarama ve tarama ofseti, kazıma alanının dışına {margin} {unit} ekliyor. {startFrom, select, current_position {Fazla taramayı azaltın veya lazeri yatak kenarından uzaklaştırın.} user_origin {Fazla taramayı azaltın veya Kullanıcı Başlangıcını yatak kenarından daha uzağa taşıyın ya da yeniden ayarlayın.} other {Fazla taramayı azaltın veya tasarımı yatak kenarından uzaklaştırın.}}",
         "session_state": "Bağlantı: {state}",
         "machine_state": "Makine durumu: {state}",
-        "plan_bounds_fit": "Planlanan sınırlar ({minX}, {minY} ile {maxX}, {maxY} arası) {width} × {height} {unit} makine tablasına sığıyor."
+        "plan_bounds_fit": "Planlanan sınırlar ({minX}, {minY} ile {maxX}, {maxY} arası) {width} × {height} {unit} makine tablasına sığıyor.",
+        "galvo_dry_run_done": "İşaretçiyle bir çerçeve çalıştırıldı ve çerçeve sırasında bir kez durduruldu"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Kullanıcı orijini temizlendi",
       "job_tick_failed": "Denetleyiciye gönderim başarısız olduğu için iş durdu.",
       "lihuiyu_incomplete": "Lihuiyu USB bağlantısı tamamlanmadı.",
+      "galvo_incomplete": "Galvo USB bağlantısı tamamlanmadı.",
       "connected_to": "{name} cihazına bağlanıldı",
       "user_origin_set": "Kullanıcı orijini ({x}, {y}) olarak ayarlandı"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Referans XY konumuna dönmek için önce referanslama yapın.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Bağlanmadan önce bu galvo kartının ilk kullanım uyarısını okuyup kabul edin.",
+    "galvo_dry_run_required": "Bu kartta ilk markalamadan önce işaretçiyle bir çerçeve çalıştırın ve çerçeve sırasında bir kez \"Durdur\" düğmesine basın.",
+    "galvo_output_may_be_active": "Kart durdurmayı doğrulamadı. Lazer hâlâ etkin olabilir. Makinenin kendi durdurmasını kullanın, sonra yeniden bağlanın.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "sol",

@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Serie (USB / puerto COM)",
     "transport_network": "Red (Wi-Fi / Ethernet)",
-    "transport_usb": "USB directo (Lihuiyu)",
+    "transport_usb": "USB directo",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "No se encontró ninguna placa galvo JCZ",
     "usb_serial_hint": "Si tu láser GRBL se conecta por USB, elige {serial} y selecciona su puerto.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "El proyecto Beam Bench nunca ha usado este controlador en una máquina real. Trate cada primer paso como una prueba.",
+    "galvo_needs_firmware": "Esta placa está esperando que se le cargue un firmware. Beam Bench no carga firmware en placas de control, así que no puede usar esta placa.",
+    "galvo_source": "Fuente láser",
+    "galvo_source_choose": "Elija la fuente láser",
+    "galvo_source_fiber": "Fibra",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Tamaño del campo: {width} x {height} {unit}. Es el área de trabajo del perfil de máquina. Ajústela al campo de su lente.",
+    "galvo_swap_xy": "Intercambiar X e Y",
+    "galvo_flip_x": "Reflejar de izquierda a derecha",
+    "galvo_flip_y": "Reflejar de arriba abajo",
+    "galvo_orientation_hint": "Si el marco del puntero sale reflejado o girado, cambie estas opciones y vuelva a hacer el marco.",
+    "galvo_correction_file": "Archivo de corrección de lente (opcional)",
+    "galvo_correction_none": "Ninguno elegido. Los marcados pueden deformarse hacia los bordes del campo.",
+    "galvo_correction_choose": "Elegir archivo",
+    "galvo_correction_clear": "Quitar",
+    "galvo_reset_checks": "Restablecer las comprobaciones de primer uso",
+    "galvo_reset_checks_hint": "Úselo antes de prestar o vender una máquina. Después, cada placa galvo volverá a preguntar.",
+    "galvo_reset_checks_done": "Comprobaciones de primer uso restablecidas. Cada placa galvo volverá a preguntar."
+  },
+  "galvo_first_use": {
+    "title": "Antes de conectar esta placa galvo",
+    "untested": "El proyecto Beam Bench nunca ha usado este controlador en una máquina real. Solo ha pasado pruebas de software.",
+    "eyewear": "Use gafas adecuadas para su fuente láser. El haz de un láser de fibra es invisible.",
+    "stop": "Tenga a mano la parada propia de la máquina. Si Beam Bench indica que el láser puede seguir activo, úsela.",
+    "dry_run": "Antes del primer marcado, haga un marco con el puntero y pulse «Detener» una vez mientras se hace el marco.",
+    "power_cap": "El primer marcado se limita al {percent} % de potencia. El límite desaparece tras un marcado completado.",
+    "once": "Verá esto una vez por cada placa.",
+    "accept": "Entendido, conectar"
+  },
+  "galvo_checks": {
+    "title": "Comprobaciones de primer uso de esta placa galvo",
+    "frame_step": "Ejecutar «marco» una vez con el puntero",
+    "stop_step": "Pulsar «Detener» una vez mientras se hace el marco",
+    "start_locked": "«Empezar» sigue bloqueado hasta completar los dos pasos.",
+    "power_capped": "El primer marcado se limita al {percent} % de potencia.",
+    "step_done": "Hecho",
+    "step_todo": "Pendiente"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "El detalle de la imagen es compatible con el controlador",
         "plan_generation": "Preparación del trabajo",
         "ruida_compiles": "El trabajo se puede convertir para el controlador Ruida",
-        "lihuiyu_compiles": "El trabajo se puede convertir para el controlador Lihuiyu M2"
+        "lihuiyu_compiles": "El trabajo se puede convertir para el controlador Lihuiyu M2",
+        "galvo_dry_run": "La prueba en vacío con el puntero está hecha para esta placa galvo",
+        "jcz_compiles": "El trabajo se puede convertir para la placa galvo JCZ"
       },
       "messages": {
         "connected_ready": "Conectado y listo",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "El movimiento de grabado abarca de {lo} a {hi} {unit} en el eje {axis}, cuyo intervalo es de 0 a {limit} {unit}. El sobreescaneo y el desplazamiento de escaneo añaden {margin} {unit} fuera del área grabada. {startFrom, select, current_position {Reduce el sobreescaneo o aleja el láser del borde de la cama.} user_origin {Reduce el sobreescaneo o mueve o redefine el Origen del usuario más lejos del borde de la cama.} other {Reduce el sobreescaneo o aleja el diseño del borde de la cama.}}",
         "session_state": "Conexión: {state}",
         "machine_state": "Estado de la máquina: {state}",
-        "plan_bounds_fit": "Los límites planificados ({minX}, {minY} a {maxX}, {maxY}) caben en el área de trabajo de la máquina de {width} × {height} {unit}."
+        "plan_bounds_fit": "Los límites planificados ({minX}, {minY} a {maxX}, {maxY}) caben en el área de trabajo de la máquina de {width} × {height} {unit}.",
+        "galvo_dry_run_done": "Un marco hecho con el puntero y una parada durante el marco"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Origen de usuario borrado",
       "job_tick_failed": "El trabajo se ha detenido porque falló el envío al controlador.",
       "lihuiyu_incomplete": "La conexión USB de Lihuiyu no se ha completado.",
+      "galvo_incomplete": "La conexión USB galvo no se completó.",
       "connected_to": "Conectado a {name}",
       "user_origin_set": "Origen de usuario establecido en ({x}, {y})"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Realiza primero el ciclo de referencia para volver al origen XY.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Lea y acepte el aviso de primer uso de esta placa galvo antes de conectar.",
+    "galvo_dry_run_required": "Antes del primer marcado con esta placa, haga un marco con el puntero y pulse «Detener» una vez mientras se hace el marco.",
+    "galvo_output_may_be_active": "La placa no confirmó la parada. El láser puede seguir activo. Use la parada propia de la máquina y luego vuelva a conectar.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "izquierdo",

@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Serial (USB / COM port)",
     "transport_network": "Network (Wi-Fi / Ethernet)",
-    "transport_usb": "Direct USB (Lihuiyu)",
+    "transport_usb": "Direct USB",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "No JCZ galvo board found",
     "usb_serial_hint": "If your GRBL laser plugs in by USB, choose {serial}, then select its port.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "This driver has never been run on a physical machine by the Beam Bench project. Treat every first step as a test.",
+    "galvo_needs_firmware": "This board is waiting for firmware to be loaded into it. Beam Bench does not load firmware onto controller boards, so it cannot use this board.",
+    "galvo_source": "Laser source",
+    "galvo_source_choose": "Choose the laser source",
+    "galvo_source_fiber": "Fiber",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Field size: {width} x {height} {unit}. This is the work area of the machine profile. Set it to the field of your lens.",
+    "galvo_swap_xy": "Swap X and Y",
+    "galvo_flip_x": "Mirror left to right",
+    "galvo_flip_y": "Mirror top to bottom",
+    "galvo_orientation_hint": "If the pointer frame comes out mirrored or turned, change these and frame again.",
+    "galvo_correction_file": "Lens correction file (optional)",
+    "galvo_correction_none": "None chosen. Marks may be distorted towards the edges of the field.",
+    "galvo_correction_choose": "Choose file",
+    "galvo_correction_clear": "Remove",
+    "galvo_reset_checks": "Reset first-use checks",
+    "galvo_reset_checks_hint": "Use this before you lend or sell a machine. Every galvo board will then ask again.",
+    "galvo_reset_checks_done": "First-use checks reset. Every galvo board will ask again."
+  },
+  "galvo_first_use": {
+    "title": "Before you connect this galvo board",
+    "untested": "This driver has never been run on a physical machine by the Beam Bench project. It has only passed software tests.",
+    "eyewear": "Wear eyewear rated for your laser source. A fiber laser beam is invisible.",
+    "stop": "Keep the machine's own stop within reach. If Beam Bench says the laser may still be active, use it.",
+    "dry_run": "Before the first mark, you frame once with the pointer and press Stop once while framing.",
+    "power_cap": "The first mark is limited to {percent}% power. The limit lifts after one completed mark.",
+    "once": "You see this once for each board.",
+    "accept": "I understand, connect"
+  },
+  "galvo_checks": {
+    "title": "First-use checks for this galvo board",
+    "frame_step": "Frame once with the pointer",
+    "stop_step": "Press Stop once while framing",
+    "start_locked": "Start stays locked until both steps are done.",
+    "power_capped": "The first mark is limited to {percent}% power.",
+    "step_done": "Done",
+    "step_todo": "To do"
   },
   "menus": {
     "file": {
@@ -537,7 +576,9 @@
         "image_detail_fits": "Image detail fits the controller",
         "plan_generation": "Job preparation",
         "ruida_compiles": "Job converts for the Ruida controller",
-        "lihuiyu_compiles": "Job converts for the Lihuiyu M2 controller"
+        "lihuiyu_compiles": "Job converts for the Lihuiyu M2 controller",
+        "galvo_dry_run": "Pointer dry run is done for this galvo board",
+        "jcz_compiles": "Job converts for the JCZ galvo board"
       },
       "messages": {
         "connected_ready": "Connected and ready",
@@ -554,7 +595,8 @@
         "raster_motion_exceeds": "Raster motion spans {lo} to {hi} {unit} on the 0 to {limit} {unit} {axis} axis. Overscan and scanning offset add {margin} {unit} beyond the burn area. {startFrom, select, current_position {Reduce overscan or move the laser farther from the bed edge.} user_origin {Reduce overscan or move or reset User Origin farther from the bed edge.} other {Reduce overscan or move the artwork farther from the bed edge.}}",
         "session_state": "Connection: {state}",
         "machine_state": "Machine state: {state}",
-        "plan_bounds_fit": "The planned bounds ({minX}, {minY} to {maxX}, {maxY}) fit the {width} × {height} {unit} machine bed."
+        "plan_bounds_fit": "The planned bounds ({minX}, {minY} to {maxX}, {maxY}) fit the {width} × {height} {unit} machine bed.",
+        "galvo_dry_run_done": "Framed once with the pointer and stopped once while framing"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "User origin cleared",
       "job_tick_failed": "The job stopped because sending it to the controller failed.",
       "lihuiyu_incomplete": "The Lihuiyu USB connection did not complete.",
+      "galvo_incomplete": "The galvo USB connection did not complete.",
       "connected_to": "Connected to {name}",
       "user_origin_set": "User origin set to ({x}, {y})"
     },
@@ -3325,6 +3368,9 @@
     "machine_zero_requires_home": "Home the machine first to return to homed XY.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Read and accept the first-use warning for this galvo board before connecting.",
+    "galvo_dry_run_required": "Before the first mark on this board, frame once with the pointer and press Stop once while framing.",
+    "galvo_output_may_be_active": "The board did not confirm the stop. The laser may still be active. Use the machine's own stop, then reconnect.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "left",

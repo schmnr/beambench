@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "직렬 (USB / COM 포트)",
     "transport_network": "네트워크 (Wi-Fi / 이더넷)",
-    "transport_usb": "직접 USB (Lihuiyu)",
+    "transport_usb": "직접 USB",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "JCZ 갈보 보드를 찾을 수 없습니다",
     "usb_serial_hint": "GRBL 레이저가 USB로 연결되어 있으면 {serial}을 선택한 다음 레이저의 포트를 선택하세요.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Beam Bench 프로젝트는 이 드라이버를 실제 기계에서 실행한 적이 없습니다. 모든 첫 단계를 테스트로 다루세요.",
+    "galvo_needs_firmware": "이 보드는 펌웨어가 로드되기를 기다리고 있습니다. Beam Bench는 제어 보드에 펌웨어를 로드하지 않으므로 이 보드를 사용할 수 없습니다.",
+    "galvo_source": "레이저 소스",
+    "galvo_source_choose": "레이저 소스를 선택하세요",
+    "galvo_source_fiber": "파이버",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "필드 크기: {width} x {height} {unit}. 기계 프로필의 작업 영역입니다. 사용하는 렌즈의 필드에 맞게 설정하세요.",
+    "galvo_swap_xy": "X와 Y 바꾸기",
+    "galvo_flip_x": "좌우 반전",
+    "galvo_flip_y": "상하 반전",
+    "galvo_orientation_hint": "포인터 프레임이 반전되거나 회전되어 나오면 이 옵션을 바꾸고 프레임을 다시 실행하세요.",
+    "galvo_correction_file": "렌즈 보정 파일(선택 사항)",
+    "galvo_correction_none": "선택하지 않았습니다. 필드 가장자리로 갈수록 마킹이 왜곡될 수 있습니다.",
+    "galvo_correction_choose": "파일 선택",
+    "galvo_correction_clear": "제거",
+    "galvo_reset_checks": "첫 사용 확인 초기화",
+    "galvo_reset_checks_hint": "기계를 빌려주거나 팔기 전에 사용하세요. 그 뒤에는 모든 갈보 보드가 다시 묻습니다.",
+    "galvo_reset_checks_done": "첫 사용 확인을 초기화했습니다. 모든 갈보 보드가 다시 묻습니다."
+  },
+  "galvo_first_use": {
+    "title": "이 갈보 보드를 연결하기 전에",
+    "untested": "Beam Bench 프로젝트는 이 드라이버를 실제 기계에서 실행한 적이 없습니다. 소프트웨어 테스트만 통과했습니다.",
+    "eyewear": "레이저 소스에 맞는 보호 안경을 착용하세요. 파이버 레이저의 빔은 보이지 않습니다.",
+    "stop": "기계 자체의 정지 장치를 손이 닿는 곳에 두세요. Beam Bench가 레이저가 아직 작동 중일 수 있다고 알리면 그것을 사용하세요.",
+    "dry_run": "첫 마킹 전에 포인터로 프레임을 한 번 실행하고, 프레임 중에 \"중지\"을(를) 한 번 누릅니다.",
+    "power_cap": "첫 마킹은 출력 {percent}%로 제한됩니다. 마킹이 한 번 완료되면 제한이 풀립니다.",
+    "once": "보드마다 한 번 표시됩니다.",
+    "accept": "이해했습니다. 연결"
+  },
+  "galvo_checks": {
+    "title": "이 갈보 보드의 첫 사용 확인",
+    "frame_step": "포인터로 \"프레임\"을(를) 한 번 실행",
+    "stop_step": "프레임 중에 \"중지\"을(를) 한 번 누르기",
+    "start_locked": "두 단계가 모두 끝날 때까지 \"시작\"은(는) 잠겨 있습니다.",
+    "power_capped": "첫 마킹은 출력 {percent}%로 제한됩니다.",
+    "step_done": "완료",
+    "step_todo": "남음"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "이미지 디테일이 컨트롤러에 맞음",
         "plan_generation": "작업 준비",
         "ruida_compiles": "작업을 Ruida 컨트롤러용으로 변환할 수 있음",
-        "lihuiyu_compiles": "작업을 Lihuiyu M2 컨트롤러용으로 변환할 수 있음"
+        "lihuiyu_compiles": "작업을 Lihuiyu M2 컨트롤러용으로 변환할 수 있음",
+        "galvo_dry_run": "이 갈보 보드의 포인터 시험 실행이 완료되었습니다",
+        "jcz_compiles": "작업을 JCZ 갈보 보드용으로 변환할 수 있습니다"
       },
       "messages": {
         "connected_ready": "연결 및 준비됨",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "래스터 이동은 범위가 0에서 {limit} {unit}인 {axis}축에서 {lo}에서 {hi} {unit}까지 이어집니다. 오버스캔과 스캔 오프셋이 각인 영역 밖으로 {margin} {unit}를 추가합니다. {startFrom, select, current_position {오버스캔을 줄이거나 레이저를 작업 영역 가장자리에서 더 멀리 이동하세요.} user_origin {오버스캔을 줄이거나 사용자 원점을 작업 영역 가장자리에서 더 먼 곳으로 이동하거나 다시 설정하세요.} other {오버스캔을 줄이거나 디자인을 작업 영역 가장자리에서 더 멀리 이동하세요.}}",
         "session_state": "연결: {state}",
         "machine_state": "머신 상태: {state}",
-        "plan_bounds_fit": "계획된 범위({minX}, {minY} ~ {maxX}, {maxY})가 {width} × {height} {unit} 머신 베드 안에 들어갑니다."
+        "plan_bounds_fit": "계획된 범위({minX}, {minY} ~ {maxX}, {maxY})가 {width} × {height} {unit} 머신 베드 안에 들어갑니다.",
+        "galvo_dry_run_done": "포인터로 프레임을 한 번 실행하고 프레임 중에 한 번 정지했습니다"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "사용자 원점 지움",
       "job_tick_failed": "컨트롤러로 전송하지 못해 작업이 중지되었습니다.",
       "lihuiyu_incomplete": "Lihuiyu USB 연결이 완료되지 않았습니다.",
+      "galvo_incomplete": "갈보 USB 연결이 완료되지 않았습니다.",
       "connected_to": "{name}에 연결됨",
       "user_origin_set": "사용자 원점을 ({x}, {y})로 설정했습니다"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "XY 위치로 돌아가려면 먼저 원점 복귀를 실행하세요.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "연결하기 전에 이 갈보 보드의 첫 사용 경고를 읽고 동의하세요.",
+    "galvo_dry_run_required": "이 보드에서 첫 마킹을 하기 전에 포인터로 프레임을 한 번 실행하고, 프레임 중에 \"중지\"을(를) 한 번 누르세요.",
+    "galvo_output_may_be_active": "보드가 정지를 확인하지 않았습니다. 레이저가 아직 작동 중일 수 있습니다. 기계 자체의 정지 장치를 사용한 다음 다시 연결하세요.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "왼쪽",

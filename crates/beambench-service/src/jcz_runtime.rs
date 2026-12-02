@@ -528,6 +528,13 @@ impl JczRuntimeJob {
         if !matches!(self.state, JobState::Running | JobState::Paused) {
             return self.progress();
         }
+        if session.active.is_none() && session.session.phase() == JczPhase::Ready {
+            // Emergency Stop reached the board through the session and the
+            // board confirmed it. The job ended by being stopped, not by a
+            // fault, so it must not report that the laser may be active.
+            self.state = JobState::Cancelled;
+            return self.progress();
+        }
         match session.session.advance() {
             Ok(progress) => {
                 if progress.steps_total > 0 {
@@ -1044,6 +1051,40 @@ mod tests {
         // A stop that was not confirmed proves nothing about the stop path.
         assert!(!session.first_use().stop_pressed_during_frame);
         assert_eq!(session.session_state(), SessionState::Error);
+    }
+
+    #[test]
+    fn a_job_stopped_by_emergency_stop_ends_cancelled_without_a_false_alarm() {
+        let board = SharedBoard::new();
+        let mut session = connect(&board, acknowledged());
+        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
+        let mut job = session.start_job(frame).unwrap();
+        job.tick(&mut session);
+        // Emergency Stop goes through the session, not through the job.
+        session.emergency_stop().unwrap();
+        let progress = job.tick(&mut session);
+        assert_eq!(progress.state, JobState::Cancelled);
+        assert_eq!(progress.error_message, None);
+        assert!(board.with(|board| board.is_dark()));
+    }
+
+    #[test]
+    fn a_job_whose_stop_was_not_confirmed_reports_the_laser_may_be_active() {
+        let board = SharedBoard::new();
+        let mut session = connect(&board, acknowledged());
+        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
+        let mut job = session.start_job(frame).unwrap();
+        job.tick(&mut session);
+        board.with(|board| board.unplug());
+        assert!(session.emergency_stop().is_err());
+        let progress = job.tick(&mut session);
+        assert_eq!(progress.state, JobState::Failed);
+        assert!(
+            progress
+                .error_message
+                .unwrap()
+                .contains(OUTPUT_MAY_BE_ACTIVE)
+        );
     }
 
     #[test]

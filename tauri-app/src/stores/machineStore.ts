@@ -16,6 +16,9 @@ import type {
   MachineConnectionPreference,
   DeviceCapabilities,
   LihuiyuUsbDeviceInfo,
+  JczUsbDeviceInfo,
+  GalvoConnectionOptions,
+  GalvoFirstUseStatus,
 } from '../types/machine';
 import type { Project } from '../types/project';
 import { machineService } from '../services/machineService';
@@ -172,6 +175,14 @@ function isAlreadyConnectedError(error: unknown): boolean {
   return String(error).toLowerCase().includes('already connected');
 }
 
+/** The backend's code for "accept the first-use warning for this board first". */
+export const GALVO_FIRST_USE_ACKNOWLEDGEMENT_REQUIRED =
+  '[galvo_first_use_acknowledgement_required]';
+
+function isGalvoFirstUseAcknowledgementRequired(error: unknown): boolean {
+  return String(error).includes(GALVO_FIRST_USE_ACKNOWLEDGEMENT_REQUIRED);
+}
+
 function profileEventKey(eventType: string, profileId?: string | null) {
   return `${eventType}:${profileId ?? '__none__'}`;
 }
@@ -213,6 +224,11 @@ interface MachineStoreState {
   machineCoordinatesValid: boolean;
   availablePorts: PortInfo[];
   availableLihuiyuUsbDevices: LihuiyuUsbDeviceInfo[];
+  availableJczUsbDevices: JczUsbDeviceInfo[];
+  /** A galvo connection waiting for the user to accept the first-use warning. */
+  galvoFirstUsePrompt: { device: JczUsbDeviceInfo; options: GalvoConnectionOptions } | null;
+  /** First-use checks for the connected galvo board, when one is connected. */
+  galvoFirstUseStatus: GalvoFirstUseStatus | null;
   connectedPort: string | null;
   connectionPreview: boolean;
   controllerSelection: ControllerSelection;
@@ -247,6 +263,12 @@ interface MachineStoreState {
   // Actions
   refreshPorts: () => Promise<void>;
   refreshLihuiyuUsbDevices: () => Promise<void>;
+  refreshJczUsbDevices: () => Promise<void>;
+  connectJczGalvo: (device: JczUsbDeviceInfo, options: GalvoConnectionOptions) => Promise<void>;
+  acceptGalvoFirstUse: () => Promise<void>;
+  dismissGalvoFirstUse: () => void;
+  refreshGalvoFirstUseStatus: () => Promise<void>;
+  resetGalvoFirstUseChecks: () => Promise<void>;
   connect: (portName: string, baudRate?: number, selection?: ControllerSelection) => Promise<void>;
   connectNetwork: (host: string, port: number, selection?: ControllerSelection) => Promise<void>;
   connectUsb: (device: LihuiyuUsbDeviceInfo) => Promise<void>;
@@ -302,6 +324,9 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   machineCoordinatesValid: false,
   availablePorts: [],
   availableLihuiyuUsbDevices: [],
+  availableJczUsbDevices: [],
+  galvoFirstUsePrompt: null,
+  galvoFirstUseStatus: null,
   connectedPort: null,
   connectionPreview: false,
   controllerSelection: { mode: 'known_driver', driver: 'grbl' },
@@ -542,6 +567,118 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     }
   },
 
+  refreshJczUsbDevices: async () => {
+    if (get().connectionPreview) {
+      set({ availableJczUsbDevices: [], error: null });
+      return;
+    }
+    try {
+      const devices = await machineService.listJczUsbDevices();
+      set({ availableJczUsbDevices: devices, error: null });
+    } catch (e) {
+      const msg = String(e);
+      set({ error: msg });
+      notifyError(msg);
+    }
+  },
+
+  connectJczGalvo: async (device, options) => {
+    beginConnectionChange();
+    set({ loading: true, error: null });
+    try {
+      if (get().connectionPreview) {
+        set({ connectionPreview: false });
+      }
+      const controllerSelection: ControllerSelection = {
+        mode: 'known_driver',
+        driver: 'jcz_galvo',
+      };
+      set({ controllerSelection });
+      const result = await machineService.beginUsbControllerConnection(
+        device,
+        controllerSelection,
+        options,
+      );
+      if (result.status !== 'connected') {
+        throw new Error(i18n.t('notifications.machine.galvo_incomplete'));
+      }
+      let status = null;
+      try {
+        status = await machineService.getMachineStatus();
+      } catch {
+        // The polling hook will retry; connection itself already succeeded.
+      }
+      const endpointName = controllerEndpointDisplayName(result.endpoint);
+      set({
+        sessionState: result.session_state,
+        connectedPort: endpointName,
+        machineStatus: status,
+        machineCoordinatesValid: false,
+        jobProgress: null,
+        controllerConnectionChallenge: null,
+        galvoFirstUsePrompt: null,
+        loading: false,
+      });
+      void get().loadRuntimeCapabilities();
+      void get().refreshGalvoFirstUseStatus();
+      // The connection stores the galvo setup on the active profile.
+      void get().loadProfiles();
+      notifySuccess(i18n.t('notifications.machine.connected_to', { name: endpointName }));
+    } catch (e) {
+      const msg = String(e);
+      if (isGalvoFirstUseAcknowledgementRequired(e)) {
+        // Not a failure: the board has been identified and nothing else was
+        // sent. Ask the user, then connect again with their answer.
+        set({ galvoFirstUsePrompt: { device, options }, error: null, loading: false });
+        return;
+      }
+      if (isAlreadyConnectedError(e)) {
+        await get().hydrateSession();
+        set({ error: null, loading: false, controllerConnectionChallenge: null });
+        notifySuccess(i18n.t('notifications.machine.using_existing_connection'));
+        return;
+      }
+      set({ error: msg, loading: false, galvoFirstUsePrompt: null });
+      notifyError(msg);
+    }
+  },
+
+  acceptGalvoFirstUse: async () => {
+    const prompt = get().galvoFirstUsePrompt;
+    if (!prompt) return;
+    set({ galvoFirstUsePrompt: null });
+    await get().connectJczGalvo(prompt.device, {
+      ...prompt.options,
+      first_use_acknowledged: true,
+    });
+  },
+
+  dismissGalvoFirstUse: () => set({ galvoFirstUsePrompt: null }),
+
+  refreshGalvoFirstUseStatus: async () => {
+    if (get().connectionPreview) {
+      set({ galvoFirstUseStatus: null });
+      return;
+    }
+    try {
+      const status = await machineService.getGalvoFirstUseStatus();
+      set({ galvoFirstUseStatus: status });
+    } catch {
+      // Unknown status never unlocks anything: the backend enforces the checks.
+      set({ galvoFirstUseStatus: null });
+    }
+  },
+
+  resetGalvoFirstUseChecks: async () => {
+    try {
+      const status = await machineService.resetGalvoFirstUseChecks();
+      set({ galvoFirstUseStatus: status });
+      notifySuccess(i18n.t('controller_choice.galvo_reset_checks_done'));
+    } catch (e) {
+      notifyError(String(e));
+    }
+  },
+
   setControllerSelection: (controllerSelection) => set({ controllerSelection }),
 
   continueControllerConnection: async (decision) => {
@@ -630,6 +767,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         controllerConnectionChallenge: null,
         capabilities: null,
         jobProgress: null,
+        galvoFirstUseStatus: null,
         error: null,
       });
       notifySuccess(i18n.t('notifications.machine.disconnected'));

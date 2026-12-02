@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Seriell (USB / COM-port)",
     "transport_network": "Nätverk (Wi-Fi / Ethernet)",
-    "transport_usb": "Direkt USB (Lihuiyu)",
+    "transport_usb": "Direkt USB",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "Inget JCZ-galvokort hittades",
     "usb_serial_hint": "Om din GRBL-laser är ansluten via USB väljer du {serial} och sedan laserns port.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Beam Bench-projektet har aldrig kört den här drivrutinen på en riktig maskin. Behandla varje första steg som ett test.",
+    "galvo_needs_firmware": "Det här kortet väntar på att firmware ska laddas in i det. Beam Bench laddar inte firmware till styrkort och kan därför inte använda kortet.",
+    "galvo_source": "Laserkälla",
+    "galvo_source_choose": "Välj laserkälla",
+    "galvo_source_fiber": "Fiber",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Fältstorlek: {width} x {height} {unit}. Det är maskinprofilens arbetsyta. Ställ in den efter fältet för din lins.",
+    "galvo_swap_xy": "Byt plats på X och Y",
+    "galvo_flip_x": "Spegla vänster och höger",
+    "galvo_flip_y": "Spegla upp och ner",
+    "galvo_orientation_hint": "Om pekarens ram blir speglad eller vriden, ändra de här alternativen och kör ramen igen.",
+    "galvo_correction_file": "Linskorrigeringsfil (valfritt)",
+    "galvo_correction_none": "Ingen vald. Märkningen kan bli förvrängd mot fältets kanter.",
+    "galvo_correction_choose": "Välj fil",
+    "galvo_correction_clear": "Ta bort",
+    "galvo_reset_checks": "Återställ kontroller för första användning",
+    "galvo_reset_checks_hint": "Använd detta innan du lånar ut eller säljer en maskin. Sedan frågar varje galvokort igen.",
+    "galvo_reset_checks_done": "Kontroller för första användning återställda. Varje galvokort frågar igen."
+  },
+  "galvo_first_use": {
+    "title": "Innan du ansluter det här galvokortet",
+    "untested": "Beam Bench-projektet har aldrig kört den här drivrutinen på en riktig maskin. Den har bara klarat programvarutester.",
+    "eyewear": "Använd skyddsglasögon som är avsedda för din laserkälla. Strålen från en fiberlaser är osynlig.",
+    "stop": "Ha maskinens eget stopp inom räckhåll. Om Beam Bench säger att lasern fortfarande kan vara aktiv, använd det.",
+    "dry_run": "Före den första märkningen kör du en ram med pekaren och trycker på \"Sluta\" en gång under ramen.",
+    "power_cap": "Den första märkningen är begränsad till {percent} % effekt. Gränsen försvinner efter en slutförd märkning.",
+    "once": "Du ser detta en gång per kort.",
+    "accept": "Jag förstår, anslut"
+  },
+  "galvo_checks": {
+    "title": "Kontroller för första användning av det här galvokortet",
+    "frame_step": "Kör \"Ram\" en gång med pekaren",
+    "stop_step": "Tryck på \"Sluta\" en gång under ramen",
+    "start_locked": "\"Starta\" förblir låst tills båda stegen är klara.",
+    "power_capped": "Den första märkningen är begränsad till {percent} % effekt.",
+    "step_done": "Klart",
+    "step_todo": "Kvar att göra"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "Bilddetaljen passar styrenheten",
         "plan_generation": "Förberedelse av jobb",
         "ruida_compiles": "Jobbet kan konverteras för Ruida-styrenheten",
-        "lihuiyu_compiles": "Jobbet kan konverteras för Lihuiyu M2-styrenheten"
+        "lihuiyu_compiles": "Jobbet kan konverteras för Lihuiyu M2-styrenheten",
+        "galvo_dry_run": "Torrkörningen med pekaren är klar för det här galvokortet",
+        "jcz_compiles": "Jobbet kan konverteras för JCZ-galvokortet"
       },
       "messages": {
         "connected_ready": "Ansluten och klar",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "Rasterrörelsen sträcker sig från {lo} till {hi} {unit} på {axis}-axeln, vars område är 0 till {limit} {unit}. Överskanning och skanningsförskjutning lägger till {margin} {unit} utanför gravyrens område. {startFrom, select, current_position {Minska överskanningen eller flytta lasern längre från bäddkanten.} user_origin {Minska överskanningen eller flytta eller återställ Användarorigin längre från bäddkanten.} other {Minska överskanningen eller flytta motivet längre från bäddkanten.}}",
         "session_state": "Anslutning: {state}",
         "machine_state": "Maskinstatus: {state}",
-        "plan_bounds_fit": "De planerade gränserna ({minX}, {minY} till {maxX}, {maxY}) får plats på maskinens arbetsyta på {width} × {height} {unit}."
+        "plan_bounds_fit": "De planerade gränserna ({minX}, {minY} till {maxX}, {maxY}) får plats på maskinens arbetsyta på {width} × {height} {unit}.",
+        "galvo_dry_run_done": "En ram körd med pekaren och ett stopp under ramen"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Användarorigo rensat",
       "job_tick_failed": "Jobbet stoppades eftersom överföringen till styrenheten misslyckades.",
       "lihuiyu_incomplete": "Lihuiyu-USB-anslutningen slutfördes inte.",
+      "galvo_incomplete": "Galvo-USB-anslutningen slutfördes inte.",
       "connected_to": "Ansluten till {name}",
       "user_origin_set": "Användarorigo satt till ({x}, {y})"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Kör först referenskörning för att återgå till XY-referenspositionen.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Läs och godkänn varningen för första användning av det här galvokortet innan du ansluter.",
+    "galvo_dry_run_required": "Före den första märkningen med det här kortet kör du en ram med pekaren och trycker på \"Sluta\" en gång under ramen.",
+    "galvo_output_may_be_active": "Kortet bekräftade inte stoppet. Lasern kan fortfarande vara aktiv. Använd maskinens eget stopp och anslut sedan igen.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "vänstra",

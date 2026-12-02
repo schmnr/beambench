@@ -46,8 +46,8 @@ The existing Laser Master 2 Pro S2 diode, Laser Master 3, Laser Master 3 LE
 
 Use **Devices → Connection → Serial (USB / COM port)**, select the laser's
 port and **GRBL**, and start at 115200 baud. The connection can try alternate
-rates when the initial rate does not respond. **Direct USB (Lihuiyu)** scans
-for direct USB Lihuiyu boards. A CH340 or USB CDC serial port belongs under
+rates when the initial rate does not respond. **Direct USB** scans
+for direct USB Lihuiyu and JCZ galvo boards. A CH340 or USB CDC serial port belongs under
 Serial. The preset does not identify an exact laser from the port or banner.
 
 All entries start with front-left origin, S1000, M4 dynamic power and buffered

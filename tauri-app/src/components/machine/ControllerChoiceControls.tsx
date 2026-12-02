@@ -23,6 +23,7 @@ type ControllerSelectionValue =
   | 'smoothieware'
   | 'ruida'
   | 'lihuiyu'
+  | 'jcz_galvo'
   | 'generic_grbl_compatible';
 
 export function controllerSelectionValue(selection: ControllerSelection): ControllerSelectionValue {
@@ -39,6 +40,7 @@ export function controllerSelectionValue(selection: ControllerSelection): Contro
     if (selection.driver === 'smoothieware') return 'smoothieware';
     if (selection.driver === 'ruida') return 'ruida';
     if (selection.driver === 'lihuiyu') return 'lihuiyu';
+    if (selection.driver === 'jcz_galvo') return 'jcz_galvo';
     return 'grbl';
   }
   return 'auto_detect';
@@ -57,6 +59,7 @@ export function controllerSelectionFromValue(value: string): ControllerSelection
     case 'smoothieware':
     case 'ruida':
     case 'lihuiyu':
+    case 'jcz_galvo':
       return { mode: 'known_driver', driver: value };
     case 'generic_grbl_compatible':
       return { mode: 'generic_grbl_compatible' };
@@ -135,7 +138,10 @@ export function ControllerChoiceControls({
     { value: 'xtool_m1', label: t('controller_choice.option_xtool_m1') },
     { value: 'ruida', label: t('controller_choice.option_ruida') },
   ];
-  const usbOptions = [{ value: 'lihuiyu', label: t('controller_choice.option_lihuiyu') }];
+  const usbOptions = [
+    { value: 'lihuiyu', label: t('controller_choice.option_lihuiyu') },
+    { value: 'jcz_galvo', label: t('controller_choice.option_jcz_galvo') },
+  ];
   const options =
     transportKind === 'tcp'
       ? networkOptions
@@ -159,7 +165,7 @@ export function ControllerChoiceControls({
             'ruida',
           ]
         : transportKind === 'usb_packet'
-          ? ['lihuiyu']
+          ? ['lihuiyu', 'jcz_galvo']
           : [
               'auto_detect',
               'grbl',

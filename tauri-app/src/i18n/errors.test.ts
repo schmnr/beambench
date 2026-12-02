@@ -132,6 +132,29 @@ describe('wrapBackendError', () => {
     );
   });
 
+  it('uses the stable galvo codes instead of exposing backend text', () => {
+    expect(
+      wrapBackendError(
+        '[galvo_dry_run_required] Before the first mark on this board, frame once with the pointer and press Stop once while framing.',
+      ),
+    ).toBe(
+      'Before the first mark on this board, frame once with the pointer and press Stop once while framing.',
+    );
+    expect(
+      wrapBackendError('[galvo_output_may_be_active] The galvo job failed: the board did not answer.'),
+    ).toBe(
+      "The board did not confirm the stop. The laser may still be active. Use the machine's own stop, then reconnect.",
+    );
+    expect(
+      wrapBackendError('[jcz_board_needs_firmware] the board at usb-bus-20-ports-1.3 is waiting'),
+    ).toBe(
+      'This board is waiting for firmware to be loaded into it. Beam Bench does not load firmware onto controller boards, so it cannot use this board.',
+    );
+    expect(wrapBackendError('[galvo_first_use_acknowledgement_required] detail')).toBe(
+      'Read and accept the first-use warning for this galvo board before connecting.',
+    );
+  });
+
   it('explains that an unknown Ruida probe did not send motion', () => {
     expect(
       wrapBackendError(

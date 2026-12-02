@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Seriale (USB / porta COM)",
     "transport_network": "Rete (Wi-Fi / Ethernet)",
-    "transport_usb": "USB diretto (Lihuiyu)",
+    "transport_usb": "USB diretto",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "Nessuna scheda galvo JCZ trovata",
     "usb_serial_hint": "Se il laser GRBL è collegato tramite USB, scegli {serial} e seleziona la sua porta.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Il progetto Beam Bench non ha mai usato questo driver su una macchina reale. Considera ogni primo passo come una prova.",
+    "galvo_needs_firmware": "Questa scheda attende che le venga caricato un firmware. Beam Bench non carica firmware sulle schede di controllo, quindi non può usare questa scheda.",
+    "galvo_source": "Sorgente laser",
+    "galvo_source_choose": "Scegli la sorgente laser",
+    "galvo_source_fiber": "Fibra",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Dimensione del campo: {width} x {height} {unit}. È l'area di lavoro del profilo macchina. Impostala sul campo della tua lente.",
+    "galvo_swap_xy": "Scambia X e Y",
+    "galvo_flip_x": "Specchia da sinistra a destra",
+    "galvo_flip_y": "Specchia dall'alto in basso",
+    "galvo_orientation_hint": "Se la cornice del puntatore risulta specchiata o ruotata, cambia queste opzioni e ripeti la cornice.",
+    "galvo_correction_file": "File di correzione della lente (facoltativo)",
+    "galvo_correction_none": "Nessuno scelto. Le marcature possono risultare deformate verso i bordi del campo.",
+    "galvo_correction_choose": "Scegli file",
+    "galvo_correction_clear": "Rimuovi",
+    "galvo_reset_checks": "Reimposta i controlli di primo utilizzo",
+    "galvo_reset_checks_hint": "Usalo prima di prestare o vendere una macchina. Poi ogni scheda galvo chiederà di nuovo.",
+    "galvo_reset_checks_done": "Controlli di primo utilizzo reimpostati. Ogni scheda galvo chiederà di nuovo."
+  },
+  "galvo_first_use": {
+    "title": "Prima di collegare questa scheda galvo",
+    "untested": "Il progetto Beam Bench non ha mai usato questo driver su una macchina reale. Ha superato solo test software.",
+    "eyewear": "Indossa occhiali adatti alla tua sorgente laser. Il fascio di un laser a fibra è invisibile.",
+    "stop": "Tieni a portata di mano l'arresto proprio della macchina. Se Beam Bench indica che il laser può essere ancora attivo, usalo.",
+    "dry_run": "Prima della prima marcatura, esegui una cornice con il puntatore e premi «Fermare» una volta durante la cornice.",
+    "power_cap": "La prima marcatura è limitata al {percent}% di potenza. Il limite si toglie dopo una marcatura completata.",
+    "once": "Lo vedi una volta per ogni scheda.",
+    "accept": "Ho capito, collega"
+  },
+  "galvo_checks": {
+    "title": "Controlli di primo utilizzo per questa scheda galvo",
+    "frame_step": "Esegui «Cornice» una volta con il puntatore",
+    "stop_step": "Premi «Fermare» una volta durante la cornice",
+    "start_locked": "«Inizia» resta bloccato finché i due passaggi non sono completati.",
+    "power_capped": "La prima marcatura è limitata al {percent}% di potenza.",
+    "step_done": "Fatto",
+    "step_todo": "Da fare"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "Il dettaglio dell’immagine è adatto al controller",
         "plan_generation": "Preparazione del lavoro",
         "ruida_compiles": "Il lavoro può essere convertito per il controller Ruida",
-        "lihuiyu_compiles": "Il lavoro può essere convertito per il controller Lihuiyu M2"
+        "lihuiyu_compiles": "Il lavoro può essere convertito per il controller Lihuiyu M2",
+        "galvo_dry_run": "La prova a vuoto con il puntatore è fatta per questa scheda galvo",
+        "jcz_compiles": "Il lavoro può essere convertito per la scheda galvo JCZ"
       },
       "messages": {
         "connected_ready": "Connesso e pronto",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "Il movimento raster va da {lo} a {hi} {unit} sull’asse {axis}, il cui intervallo è da 0 a {limit} {unit}. L’overscan e l’offset di scansione aggiungono {margin} {unit} oltre l’area incisa. {startFrom, select, current_position {Riduci l’overscan o allontana il laser dal bordo del piano.} user_origin {Riduci l’overscan oppure sposta o reimposta l’Origine utente più lontano dal bordo del piano.} other {Riduci l’overscan o allontana il disegno dal bordo del piano.}}",
         "session_state": "Connessione: {state}",
         "machine_state": "Stato della macchina: {state}",
-        "plan_bounds_fit": "I limiti pianificati ({minX}, {minY} a {maxX}, {maxY}) rientrano nell’area di lavoro della macchina di {width} × {height} {unit}."
+        "plan_bounds_fit": "I limiti pianificati ({minX}, {minY} a {maxX}, {maxY}) rientrano nell’area di lavoro della macchina di {width} × {height} {unit}.",
+        "galvo_dry_run_done": "Una cornice eseguita con il puntatore e un arresto durante la cornice"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Origine utente cancellata",
       "job_tick_failed": "Il lavoro si è fermato perché l'invio al controller non è riuscito.",
       "lihuiyu_incomplete": "La connessione USB Lihuiyu non è stata completata.",
+      "galvo_incomplete": "La connessione USB galvo non è stata completata.",
       "connected_to": "Connesso a {name}",
       "user_origin_set": "Origine utente impostata su ({x}, {y})"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Esegui prima l’homing per tornare alla posizione XY di riferimento.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Leggi e accetta l'avviso di primo utilizzo di questa scheda galvo prima di collegare.",
+    "galvo_dry_run_required": "Prima della prima marcatura con questa scheda, esegui una cornice con il puntatore e premi «Fermare» una volta durante la cornice.",
+    "galvo_output_may_be_active": "La scheda non ha confermato l'arresto. Il laser può essere ancora attivo. Usa l'arresto proprio della macchina, poi ricollega.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "sinistro",

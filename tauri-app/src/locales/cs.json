@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Sériové připojení (USB / port COM)",
     "transport_network": "Síť (Wi-Fi / Ethernet)",
-    "transport_usb": "Přímé USB (Lihuiyu)",
+    "transport_usb": "Přímé USB",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "Nenalezena žádná galvo deska JCZ",
     "usb_serial_hint": "Pokud je laser s GRBL připojený přes USB, zvolte {serial} a vyberte jeho port.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Projekt Beam Bench tento ovladač nikdy nespustil na skutečném stroji. Každý první krok berte jako zkoušku.",
+    "galvo_needs_firmware": "Tato deska čeká na nahrání firmwaru. Beam Bench firmware do řídicích desek nenahrává, takže tuto desku nemůže použít.",
+    "galvo_source": "Laserový zdroj",
+    "galvo_source_choose": "Vyberte laserový zdroj",
+    "galvo_source_fiber": "Vláknový",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Velikost pole: {width} x {height} {unit}. Je to pracovní plocha profilu stroje. Nastavte ji na pole své čočky.",
+    "galvo_swap_xy": "Prohodit X a Y",
+    "galvo_flip_x": "Zrcadlit zleva doprava",
+    "galvo_flip_y": "Zrcadlit shora dolů",
+    "galvo_orientation_hint": "Pokud rám ukazovátka vyjde zrcadlově nebo otočeně, změňte tyto volby a rám zopakujte.",
+    "galvo_correction_file": "Soubor korekce čočky (volitelné)",
+    "galvo_correction_none": "Žádný není vybrán. Značení může být u okrajů pole zkreslené.",
+    "galvo_correction_choose": "Vybrat soubor",
+    "galvo_correction_clear": "Odebrat",
+    "galvo_reset_checks": "Obnovit kontroly prvního použití",
+    "galvo_reset_checks_hint": "Použijte před půjčením nebo prodejem stroje. Každá galvo deska se pak zeptá znovu.",
+    "galvo_reset_checks_done": "Kontroly prvního použití obnoveny. Každá galvo deska se zeptá znovu."
+  },
+  "galvo_first_use": {
+    "title": "Než připojíte tuto galvo desku",
+    "untested": "Projekt Beam Bench tento ovladač nikdy nespustil na skutečném stroji. Prošel pouze softwarovými testy.",
+    "eyewear": "Noste brýle určené pro váš laserový zdroj. Paprsek vláknového laseru není vidět.",
+    "stop": "Mějte na dosah vlastní stop stroje. Pokud Beam Bench oznámí, že laser může být stále aktivní, použijte ho.",
+    "dry_run": "Před prvním značením proveďte jeden rám ukazovátkem a během rámu jednou stiskněte „Přestaň“.",
+    "power_cap": "První značení je omezeno na {percent} % výkonu. Omezení zmizí po jednom dokončeném značení.",
+    "once": "Uvidíte to jednou pro každou desku.",
+    "accept": "Rozumím, připojit"
+  },
+  "galvo_checks": {
+    "title": "Kontroly prvního použití této galvo desky",
+    "frame_step": "Spustit „Rám“ jednou s ukazovátkem",
+    "stop_step": "Během rámu jednou stisknout „Přestaň“",
+    "start_locked": "„Začněte“ zůstává zamčený, dokud nejsou oba kroky hotové.",
+    "power_capped": "První značení je omezeno na {percent} % výkonu.",
+    "step_done": "Hotovo",
+    "step_todo": "Zbývá"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "Detail obrázku odpovídá řadiči",
         "plan_generation": "Příprava úlohy",
         "ruida_compiles": "Úlohu lze převést pro řadič Ruida",
-        "lihuiyu_compiles": "Úlohu lze převést pro řadič Lihuiyu M2"
+        "lihuiyu_compiles": "Úlohu lze převést pro řadič Lihuiyu M2",
+        "galvo_dry_run": "Zkouška nasucho s ukazovátkem je pro tuto galvo desku hotová",
+        "jcz_compiles": "Úlohu lze převést pro galvo desku JCZ"
       },
       "messages": {
         "connected_ready": "Připojeno a připraveno",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "Rastrový pohyb sahá od {lo} do {hi} {unit} na ose {axis}, jejíž rozsah je 0 až {limit} {unit}. Přeskenování a posun skenování přidávají {margin} {unit} mimo gravírovanou oblast. {startFrom, select, current_position {Snižte přeskenování nebo posuňte laser dál od okraje plochy.} user_origin {Snižte přeskenování nebo posuňte či znovu nastavte Uživatelský počátek dál od okraje plochy.} other {Snižte přeskenování nebo posuňte návrh dál od okraje plochy.}}",
         "session_state": "Připojení: {state}",
         "machine_state": "Stav stroje: {state}",
-        "plan_bounds_fit": "Plánované hranice ({minX}, {minY} až {maxX}, {maxY}) se vejdou na pracovní plochu stroje {width} × {height} {unit}."
+        "plan_bounds_fit": "Plánované hranice ({minX}, {minY} až {maxX}, {maxY}) se vejdou na pracovní plochu stroje {width} × {height} {unit}.",
+        "galvo_dry_run_done": "Jeden rám provedený ukazovátkem a jedno zastavení během rámu"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Uživatelský počátek vymazán",
       "job_tick_failed": "Úloha se zastavila, protože odesílání do řadiče selhalo.",
       "lihuiyu_incomplete": "Připojení USB Lihuiyu nebylo dokončeno.",
+      "galvo_incomplete": "Připojení galvo přes USB se nedokončilo.",
       "connected_to": "Připojeno k {name}",
       "user_origin_set": "Uživatelský počátek nastaven na ({x}, {y})"
     },
@@ -3321,6 +3364,9 @@
     "machine_zero_requires_home": "Nejprve proveďte referenční jízdu pro návrat do referenční polohy XY.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
+    "galvo_first_use_acknowledgement_required": "Před připojením si přečtěte a přijměte upozornění prvního použití této galvo desky.",
+    "galvo_dry_run_required": "Před prvním značením na této desce proveďte jeden rám ukazovátkem a během rámu jednou stiskněte „Přestaň“.",
+    "galvo_output_may_be_active": "Deska zastavení nepotvrdila. Laser může být stále aktivní. Použijte vlastní stop stroje a pak se připojte znovu.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
     "workspace_edge_left": "levý",

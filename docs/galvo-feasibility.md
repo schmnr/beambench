@@ -1,9 +1,16 @@
 # Galvo Feasibility Decision
 
-Status: **No live galvo driver yet. A JCZ LMC backend is approved to be
-built against a virtual board and to ship selectable as Experimental, so
-that owners of those machines can test it. The Gweike G3 Ultra driver waits
-for the machine and for a licensing decision on BSL board authentication.**
+Status: **A JCZ LMC backend is built and selectable as Experimental. It has
+only been run against a virtual board, never on a physical machine, so that
+owners of those machines can test it. The Gweike G3 Ultra driver waits for
+the machine and for a licensing decision on BSL board authentication. No BSL
+work has been done.**
+
+Update, 2026-12-02: Phases 0, 1 and 2 of the plan below are built. The owner
+kept all eight first-use safeguards. The user-facing description is in
+[controller compatibility](controller-compatibility.md#jcz-galvo-notes). The
+rest of this document is the decision record as written before the build and
+describes the code as it was then.
 
 First board family: **JCZ LMC (EZCAD2-style) direct-USB boards, `9588:9899`**
 
@@ -767,6 +774,21 @@ proposals for the owner to accept or trim. None of them hides the feature.
 
 Recommendation: keep 1 to 4 and 8 in any case, since they cost the user
 nothing. Safeguards 5 to 7 are the ones to accept or trim.
+
+**Owner decision, 2026-12-02: keep all eight.** As built:
+
+- The state of 5, 6 and 7 is kept per board in the settings file in the
+  operating system's configuration folder. It is not in the app bundle, so an
+  app update leaves it alone, and no migration or version change clears it.
+- A board is keyed on a hash of the serial number it reports. A board that
+  reports none is keyed on its USB port, so another port asks again.
+- A reset control clears the state for every board, for lending or reselling
+  a machine. Importing or resetting preferences does not touch it, and
+  preference files and diagnostics leave it out.
+- Safeguard 4 applies to layers added while a galvo board is connected.
+  Layers that already exist keep their settings.
+- Safeguard 5 is the one exception to the rule that Experimental choices ask
+  for no confirmation beyond their label.
 
 One point needs an explicit choice. `controller-compatibility.md` says the
 app labels Experimental choices once in the selector and asks for no further

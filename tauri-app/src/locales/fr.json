@@ -21,10 +21,11 @@
     "transport": "Connection",
     "transport_serial": "Série (USB / port COM)",
     "transport_network": "Réseau (Wi-Fi / Ethernet)",
-    "transport_usb": "USB direct (Lihuiyu)",
+    "transport_usb": "USB direct",
     "usb_device": "USB device",
     "select_usb_device": "Select a Lihuiyu controller",
     "no_usb_devices": "No Lihuiyu controllers found",
+    "no_jcz_usb_devices": "Aucune carte galvo JCZ trouvée",
     "usb_serial_hint": "Si votre laser GRBL est branché en USB, choisissez {serial}, puis sélectionnez son port.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "Ce contrôleur utilise le pilote USB Windows {driver}. Beam Bench nécessite WinUSB pour l’appareil 1a86:5512. Changez le pilote, reconnectez le contrôleur, puis actualisez la liste USB.",
@@ -44,6 +45,7 @@
     "option_smoothieware": "Smoothieware (Experimental)",
     "option_ruida": "Ruida (Experimental)",
     "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_jcz_galvo": "JCZ galvo (Experimental)",
     "option_generic": "Generic GRBL-compatible (Experimental)",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
@@ -52,7 +54,44 @@
     "choose_next_step": "Choose how to continue this connection attempt.",
     "try_selection": "Try selected controller",
     "use_detected": "Use detected {controller}",
-    "continue_experimental": "Continue as Experimental"
+    "continue_experimental": "Continue as Experimental",
+    "galvo_untested_notice": "Ce pilote n'a jamais été utilisé sur une machine réelle par le projet Beam Bench. Considérez chaque première étape comme un essai.",
+    "galvo_needs_firmware": "Cette carte attend qu'un firmware y soit chargé. Beam Bench ne charge pas de firmware sur les cartes de contrôle et ne peut donc pas utiliser cette carte.",
+    "galvo_source": "Source laser",
+    "galvo_source_choose": "Choisir la source laser",
+    "galvo_source_fiber": "Fibre",
+    "galvo_source_co2": "CO2",
+    "galvo_field_size": "Taille du champ : {width} x {height} {unit}. C'est la zone de travail du profil de machine. Réglez-la sur le champ de votre lentille.",
+    "galvo_swap_xy": "Échanger X et Y",
+    "galvo_flip_x": "Miroir gauche droite",
+    "galvo_flip_y": "Miroir haut bas",
+    "galvo_orientation_hint": "Si le cadre du pointeur apparaît inversé ou tourné, modifiez ces options et refaites le cadre.",
+    "galvo_correction_file": "Fichier de correction de lentille (facultatif)",
+    "galvo_correction_none": "Aucun fichier choisi. Les marquages peuvent être déformés vers les bords du champ.",
+    "galvo_correction_choose": "Choisir un fichier",
+    "galvo_correction_clear": "Retirer",
+    "galvo_reset_checks": "Réinitialiser les vérifications de première utilisation",
+    "galvo_reset_checks_hint": "À utiliser avant de prêter ou de vendre une machine. Chaque carte galvo redemandera ensuite.",
+    "galvo_reset_checks_done": "Vérifications de première utilisation réinitialisées. Chaque carte galvo redemandera."
+  },
+  "galvo_first_use": {
+    "title": "Avant de connecter cette carte galvo",
+    "untested": "Ce pilote n'a jamais été utilisé sur une machine réelle par le projet Beam Bench. Il n'a passé que des tests logiciels.",
+    "eyewear": "Portez des lunettes adaptées à votre source laser. Le faisceau d'un laser à fibre est invisible.",
+    "stop": "Gardez l'arrêt propre à la machine à portée de main. Si Beam Bench indique que le laser peut encore être actif, utilisez-le.",
+    "dry_run": "Avant le premier marquage, vous faites un cadre avec le pointeur et vous appuyez une fois sur « Arrêter » pendant le cadre.",
+    "power_cap": "Le premier marquage est limité à {percent} % de puissance. La limite disparaît après un marquage terminé.",
+    "once": "Vous voyez ceci une fois par carte.",
+    "accept": "J'ai compris, connecter"
+  },
+  "galvo_checks": {
+    "title": "Vérifications de première utilisation pour cette carte galvo",
+    "frame_step": "Lancer « Cadre » une fois avec le pointeur",
+    "stop_step": "Appuyer une fois sur « Arrêter » pendant le cadre",
+    "start_locked": "« Commencer » reste verrouillé tant que les deux étapes ne sont pas faites.",
+    "power_capped": "Le premier marquage est limité à {percent} % de puissance.",
+    "step_done": "Fait",
+    "step_todo": "À faire"
   },
   "menus": {
     "file": {
@@ -408,7 +447,9 @@
         "image_detail_fits": "Le détail de l’image convient au contrôleur",
         "plan_generation": "Préparation du travail",
         "ruida_compiles": "Le travail peut être converti pour le contrôleur Ruida",
-        "lihuiyu_compiles": "Le travail peut être converti pour le contrôleur Lihuiyu M2"
+        "lihuiyu_compiles": "Le travail peut être converti pour le contrôleur Lihuiyu M2",
+        "galvo_dry_run": "L'essai à blanc avec le pointeur est fait pour cette carte galvo",
+        "jcz_compiles": "Le travail peut être converti pour la carte galvo JCZ"
       },
       "messages": {
         "connected_ready": "Connecté et prêt",
@@ -425,7 +466,8 @@
         "raster_motion_exceeds": "Le mouvement de gravure s’étend de {lo} à {hi} {unit} sur l’axe {axis}, dont la plage va de 0 à {limit} {unit}. Le surbalayage et le décalage de numérisation ajoutent {margin} {unit} au-delà de la zone gravée. {startFrom, select, current_position {Réduisez le surbalayage ou éloignez le laser du bord de la zone de travail.} user_origin {Réduisez le surbalayage ou déplacez ou redéfinissez l’origine utilisateur plus loin du bord de la zone de travail.} other {Réduisez le surbalayage ou éloignez le dessin du bord de la zone de travail.}}",
         "session_state": "Connexion : {state}",
         "machine_state": "État de la machine : {state}",
-        "plan_bounds_fit": "Les limites prévues ({minX}, {minY} à {maxX}, {maxY}) tiennent dans la zone de travail de la machine de {width} × {height} {unit}."
+        "plan_bounds_fit": "Les limites prévues ({minX}, {minY} à {maxX}, {maxY}) tiennent dans la zone de travail de la machine de {width} × {height} {unit}.",
+        "galvo_dry_run_done": "Un cadre fait avec le pointeur et un arrêt pendant le cadre"
       },
       "advisories": {
         "raster_overscan": {
@@ -3214,6 +3256,7 @@
       "user_origin_cleared": "Origine utilisateur effacée",
       "job_tick_failed": "Le travail s'est arrêté car l'envoi au contrôleur a échoué.",
       "lihuiyu_incomplete": "La connexion USB Lihuiyu n'a pas abouti.",
+      "galvo_incomplete": "La connexion USB galvo n'a pas abouti.",
       "connected_to": "Connecté à {name}",
       "user_origin_set": "Origine utilisateur définie sur ({x}, {y})"
     },
@@ -3325,6 +3368,9 @@
     "machine_zero_requires_home": "Effectuez d’abord la prise d’origine pour revenir à la position XY de référence.",
     "serial_port_unavailable": "Impossible d’ouvrir {port}. Une autre application utilise peut-être ce port, ou le contrôleur a été déconnecté. Fermez les autres logiciels laser ou série, reconnectez le contrôleur, puis réessayez.",
     "lihuiyu_incompatible_windows_driver": "Ce contrôleur Lihuiyu utilise un pilote USB Windows incompatible. Beam Bench nécessite WinUSB pour l’appareil 1a86:5512. Changez le pilote, reconnectez le contrôleur, puis actualisez la liste USB. Le changement de pilote peut empêcher le logiciel du fabricant d’utiliser le contrôleur jusqu’à la restauration du pilote d’origine.",
+    "galvo_first_use_acknowledgement_required": "Lisez et acceptez l'avertissement de première utilisation de cette carte galvo avant de connecter.",
+    "galvo_dry_run_required": "Avant le premier marquage sur cette carte, faites un cadre avec le pointeur et appuyez une fois sur « Arrêter » pendant le cadre.",
+    "galvo_output_may_be_active": "La carte n'a pas confirmé l'arrêt. Le laser peut encore être actif. Utilisez l'arrêt propre à la machine, puis reconnectez.",
     "ruida_unknown_variant": "Beam Bench a détecté un contrôleur Ruida qu’il ne reconnaît pas encore. Aucun fichier ni aucune commande de mouvement n’a été envoyé. Envoyez un rapport d’erreur en indiquant le modèle du contrôleur et la version du micrologiciel affichée sur son écran.",
     "ruida_probe_inconclusive": "Beam Bench n’a pas pu terminer la vérification de compatibilité Ruida en lecture seule. Aucun fichier ni aucune commande de mouvement n’a été envoyé. Vérifiez la connexion réseau, puis envoyez un rapport d’erreur si le problème se reproduit.",
     "workspace_edge_left": "gauche",
