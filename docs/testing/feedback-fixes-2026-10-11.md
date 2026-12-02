@@ -57,9 +57,7 @@ No release has been published and no feedback issue status has been changed.
 
 ## Validation
 
-All recorded checks pass. [Evidence and reproduction instructions](feedback-fixes-2026-10-11/README.md)
-and [validation.json](feedback-fixes-2026-10-11/validation.json) preserve commands,
-counts, hashes and limitations.
+All recorded checks pass. The counts and limitations are summarized below.
 
 - Full frontend suite: 210 files, 2,770 tests. The subsequently added profile
   recovery tests pass with the invoke/store tests: 16 tests across three files.
