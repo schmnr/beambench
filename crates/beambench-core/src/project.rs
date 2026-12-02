@@ -117,6 +117,19 @@ pub struct Project {
 
 impl Project {
     /// Persisted document fields, excluding runtime state exposed over IPC.
+    /// Check the invariants the rest of the app relies on but the file
+    /// format cannot express. A document from outside the app (a file, the
+    /// local API) must pass this before it becomes the open project.
+    ///
+    /// Returns a description of the first problem found.
+    pub fn validate_structure(&self) -> Result<(), String> {
+        // Planning and layer routing read a layer's first cut entry.
+        if let Some(layer) = self.layers.iter().find(|layer| layer.entries.is_empty()) {
+            return Err(format!("Layer '{}' has no cut settings", layer.name));
+        }
+        Ok(())
+    }
+
     pub fn document_value(&self) -> Result<serde_json::Value, serde_json::Error> {
         let mut value = serde_json::to_value(self)?;
         if let Some(fields) = value.as_object_mut() {

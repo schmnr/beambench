@@ -160,7 +160,8 @@ fn migrate_mixed_layers(project: &mut Project) -> Vec<String> {
 
 fn normalize_color_tag(hex: &str) -> String {
     let h = hex.to_lowercase();
-    if h.len() == 9 && h.starts_with('#') {
+    // Cut by byte only when every character is one byte.
+    if h.len() == 9 && h.starts_with('#') && h.is_ascii() {
         h[..7].to_string()
     } else {
         h
@@ -743,6 +744,58 @@ mod tests {
         let (_, file) = recovery_dir_with_file(root.path());
         discard(&ctx, &dir, &alias.join(file.file_name().unwrap())).unwrap();
         assert!(!file.exists());
+    }
+
+    /// Save a one-layer project, then change its `project.json` the way a
+    /// damaged or hand-edited file would be.
+    fn project_file_with_edited_document(
+        dir: &Path,
+        edit: impl FnOnce(&mut serde_json::Value),
+    ) -> PathBuf {
+        use std::io::Write;
+        let mut project = Project::new("Damaged");
+        project.add_layer(Layer::new_single_entry("Outline", OperationType::Line));
+        let mut document = project.document_value().unwrap();
+        edit(&mut document);
+        let path = dir.join("damaged.lzrproj");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("manifest.json", options).unwrap();
+        zip.write_all(serde_json::to_string(&project.metadata).unwrap().as_bytes())
+            .unwrap();
+        zip.start_file("project.json", options).unwrap();
+        zip.write_all(document.to_string().as_bytes()).unwrap();
+        zip.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn opening_a_project_with_a_layer_without_cut_settings_is_refused() {
+        let ctx = ServiceContext::new();
+        let dir = tempdir().unwrap();
+        let path = project_file_with_edited_document(dir.path(), |document| {
+            document["layers"][0]["entries"] = json!([]);
+        });
+
+        let error = open_project_from_path(&ctx, &path.to_string_lossy()).unwrap_err();
+
+        assert!(error.message.contains("[project_file_damaged]"), "{error}");
+        assert!(ctx.project.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn opening_a_project_with_unusual_text_in_a_color_tag_does_not_crash() {
+        let dir = tempdir().unwrap();
+        for tag in ["#€€", "#abcde€"] {
+            let ctx = ServiceContext::new();
+            let path = project_file_with_edited_document(dir.path(), |document| {
+                document["layers"][0]["color_tag"] = json!(tag);
+            });
+
+            let project = open_project_from_path(&ctx, &path.to_string_lossy()).unwrap();
+
+            assert_eq!(project.layers.len(), 1, "{tag}");
+        }
     }
 
     #[test]

@@ -195,6 +195,10 @@ fn read_bounded(mut reader: impl Read, limit: u64) -> Result<Vec<u8>, Persistenc
 /// Stable code the frontend localizes for projects from a newer format.
 pub const PROJECT_TOO_NEW_CODE: &str = "project_too_new";
 
+/// Stable code the frontend localizes for a project file whose contents
+/// break an invariant the app relies on.
+pub const PROJECT_FILE_DAMAGED_CODE: &str = "project_file_damaged";
+
 fn check_format_supported(manifest: &[u8]) -> Result<(), PersistenceError> {
     #[derive(serde::Deserialize)]
     struct Versions {
@@ -279,6 +283,13 @@ fn load_project_reader(
     };
 
     let mut project: Project = serde_json::from_slice(&project_json)?;
+    // Refuse a damaged document here, with a clear error, instead of letting
+    // it fail somewhere later in planning or layer handling.
+    project.validate_structure().map_err(|problem| {
+        PersistenceError::Validation(format!(
+            "[{PROJECT_FILE_DAMAGED_CODE}] This project file is damaged and cannot be opened: {problem}."
+        ))
+    })?;
     if project.objects.len() > limits.objects || project.assets.len() > limits.assets {
         return Err(PersistenceError::Validation(
             "Project has too many objects or assets".into(),
@@ -855,6 +866,44 @@ mod tests {
             );
         }
         assert!(cut_entries > 0, "the fixtures must exercise cut entries");
+    }
+
+    /// A saved project whose `project.json` was changed by `edit`, as a
+    /// damaged or hand-edited file would be.
+    fn archive_with_edited_document(edit: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+        let mut project = Project::new("Damaged");
+        project.add_layer(beambench_core::Layer::new_single_entry(
+            "Outline",
+            beambench_core::OperationType::Line,
+        ));
+        let mut document = project.document_value().unwrap();
+        edit(&mut document);
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = SimpleFileOptions::default();
+        zip.start_file("manifest.json", options).unwrap();
+        zip.write_all(serde_json::to_string(&project.metadata).unwrap().as_bytes())
+            .unwrap();
+        zip.start_file("project.json", options).unwrap();
+        zip.write_all(document.to_string().as_bytes()).unwrap();
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn load_refuses_a_layer_without_cut_settings() {
+        let bytes = archive_with_edited_document(|document| {
+            document["layers"][0]["entries"] = serde_json::json!([]);
+        });
+
+        let error = load_project_from_bytes(&bytes).unwrap_err().to_string();
+
+        assert!(error.contains("[project_file_damaged]"), "{error}");
+        assert!(error.contains("Outline"), "{error}");
+    }
+
+    #[test]
+    fn load_accepts_the_same_project_when_it_is_intact() {
+        let bytes = archive_with_edited_document(|_| {});
+        assert_eq!(load_project_from_bytes(&bytes).unwrap().layers.len(), 1);
     }
 
     #[test]

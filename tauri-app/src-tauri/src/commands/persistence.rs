@@ -77,7 +77,10 @@ pub fn open_project_cmd(
     persistence_ops::open_project_from_path(&svc, &open_path.to_string_lossy()).map_err(Into::into)
 }
 
-#[tauri::command]
+// Off the main thread: reading and migrating a large project takes time, and
+// nothing that handles an untrusted file belongs on the thread that runs the
+// window.
+#[tauri::command(async)]
 pub fn open_project_from_path(
     svc: State<'_, Arc<ServiceContext>>,
     file_path: String,
@@ -111,7 +114,8 @@ pub struct RestoredRecovery {
     path: Option<String>,
 }
 
-#[tauri::command]
+// Off the main thread, for the same reasons as opening a project.
+#[tauri::command(async)]
 pub fn restore_recovery(
     recovery_path: String,
     svc: State<'_, Arc<ServiceContext>>,

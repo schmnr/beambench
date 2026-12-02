@@ -49,7 +49,8 @@ impl RoutingTarget {
 /// RGBA to 6-digit RGB (e.g. `#FF0000FF` → `#ff0000`).
 fn normalize_color_tag(hex: &str) -> String {
     let h = hex.to_lowercase();
-    if h.len() == 9 && h.starts_with('#') {
+    // Cut by byte only when every character is one byte.
+    if h.len() == 9 && h.starts_with('#') && h.is_ascii() {
         h[..7].to_string()
     } else {
         h
@@ -433,6 +434,12 @@ mod tests {
         assert_eq!(strip_mode_suffix("C02 (Image)"), "C02");
         assert_eq!(strip_mode_suffix("My Layer"), "My Layer");
         assert_eq!(strip_mode_suffix("  C01 (Fill)  "), "C01");
+    }
+
+    #[test]
+    fn normalize_color_tag_leaves_non_ascii_text_alone() {
+        // Nine bytes, with the cut position inside a character.
+        assert_eq!(normalize_color_tag("#abcde€"), "#abcde€");
     }
 
     #[test]
