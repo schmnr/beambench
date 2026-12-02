@@ -122,6 +122,13 @@ impl VirtualLmcBoard {
 
     // --- observation ------------------------------------------------------
 
+    /// A board that reports a different serial number.
+    pub fn with_serial(serial: [u16; 3]) -> Self {
+        let mut board = Self::new();
+        board.serial[..3].copy_from_slice(&serial);
+        board
+    }
+
     pub fn serial(&self) -> [u16; 4] {
         self.serial
     }

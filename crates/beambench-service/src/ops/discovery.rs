@@ -179,6 +179,7 @@ fn firmware_type_for_model(model: ControllerModel) -> String {
         ControllerModel::Ezcad2 => "ezcad2",
         ControllerModel::Ezcad2Lite => "ezcad2_lite",
         ControllerModel::Bsl => "bsl",
+        ControllerModel::JczLmc => "jcz_lmc",
     }
     .to_string()
 }
@@ -215,7 +216,9 @@ fn controller_selection_for_model(model: ControllerModel) -> ControllerSelection
         | ControllerModel::Topwisdom
         | ControllerModel::Ezcad2
         | ControllerModel::Ezcad2Lite
-        | ControllerModel::Bsl => return ControllerSelection::AutoDetect,
+        | ControllerModel::Bsl
+        // A galvo board is only ever connected by explicit choice.
+        | ControllerModel::JczLmc => return ControllerSelection::AutoDetect,
     };
     ControllerSelection::KnownDriver { driver }
 }

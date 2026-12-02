@@ -248,6 +248,7 @@ fn driver_for_identity(identity: &PositiveControllerIdentity) -> Option<Controll
         (ControllerFamily::Dsp, ControllerModel::LihuiyuM2Nano) => {
             Some(ControllerDriverId::Lihuiyu)
         }
+        (ControllerFamily::Galvo, ControllerModel::JczLmc) => Some(ControllerDriverId::JczGalvo),
         _ => None,
     }
 }
@@ -275,7 +276,7 @@ fn driver_is_available(driver: ControllerDriverId) -> bool {
         ControllerDriverId::Ruida => {
             RuidaEthernetAdapter::new().descriptor().transport_kind == TransportKind::Udp
         }
-        ControllerDriverId::Lihuiyu => true,
+        ControllerDriverId::Lihuiyu | ControllerDriverId::JczGalvo => true,
         ControllerDriverId::Unknown => false,
     }
 }
@@ -291,6 +292,7 @@ fn driver_runs_experimentally(driver: ControllerDriverId) -> bool {
             | ControllerDriverId::Smoothieware
             | ControllerDriverId::Ruida
             | ControllerDriverId::Lihuiyu
+            | ControllerDriverId::JczGalvo
             | ControllerDriverId::XToolD1
             | ControllerDriverId::XToolM1
     )
@@ -325,7 +327,10 @@ fn driver_supports_transport(driver: ControllerDriverId, transport: TransportKin
         (ControllerDriverId::Ruida, TransportKind::Udp) => {
             RuidaEthernetAdapter::new().descriptor().transport_kind == TransportKind::Udp
         }
-        (ControllerDriverId::Lihuiyu, TransportKind::UsbPacket) => true,
+        (
+            ControllerDriverId::Lihuiyu | ControllerDriverId::JczGalvo,
+            TransportKind::UsbPacket,
+        ) => true,
         _ => false,
     }
 }

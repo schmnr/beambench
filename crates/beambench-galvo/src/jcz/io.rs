@@ -26,3 +26,13 @@ impl<T: JczUsbIo + ?Sized> JczUsbIo for &mut T {
         (**self).read_reply(timeout)
     }
 }
+
+impl<T: JczUsbIo + ?Sized> JczUsbIo for Box<T> {
+    fn write(&mut self, data: &[u8], timeout: Duration) -> io::Result<()> {
+        (**self).write(data, timeout)
+    }
+
+    fn read_reply(&mut self, timeout: Duration) -> io::Result<[u8; 8]> {
+        (**self).read_reply(timeout)
+    }
+}

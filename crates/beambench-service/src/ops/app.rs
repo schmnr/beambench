@@ -303,8 +303,14 @@ pub fn update_app_settings(
 
 pub fn export_diagnostics_to_path(ctx: &ServiceContext, path: &Path) -> ServiceResult<String> {
     let settings_summary = {
-        let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
-        serde_json::to_value(&*settings)
+        let mut settings = ctx
+            .settings
+            .lock()
+            .map_err(|e| lock_err("settings", e))?
+            .clone();
+        // Board keys and safety-check state stay on this computer.
+        settings.galvo_first_use.clear();
+        serde_json::to_value(&settings)
             .map_err(|e| ServiceError::internal(format!("Failed to serialize settings: {e}")))?
     };
 
@@ -382,6 +388,34 @@ mod tests {
     use crate::ServiceContext;
     use crate::test_support::PersistTestGuard;
     use beambench_core::settings::ZoneState;
+
+    #[test]
+    fn exported_diagnostics_leave_out_galvo_first_use_state() {
+        let mut settings = AppSettings::default();
+        settings.galvo_first_use.set(
+            "board-a",
+            beambench_core::galvo::GalvoFirstUseRecord {
+                acknowledged: true,
+                ..Default::default()
+            },
+        );
+        let ctx = ServiceContext::with_settings(settings);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("diagnostics.json");
+        export_diagnostics_to_path(&ctx, &path).unwrap();
+        let exported = std::fs::read_to_string(&path).unwrap();
+        assert!(!exported.contains("galvo_first_use"));
+        assert!(!exported.contains("board-a"));
+        // The live settings are untouched.
+        assert!(
+            ctx.settings
+                .lock()
+                .unwrap()
+                .galvo_first_use
+                .record("board-a")
+                .acknowledged
+        );
+    }
 
     #[test]
     fn transform_anchor_survives_restarting_the_service() {
