@@ -13,3 +13,18 @@ pub mod protocol;
 pub mod session;
 pub mod usb;
 pub mod virtual_board;
+
+pub use correction::{JczCorrectionError, JczCorrectionTable};
+pub use io::JczUsbIo;
+pub use list::{
+    JczJob, JczJobKind, JczListConfig, JczListError, JczSourceMode, MOPA_PULSE_WIDTHS_NS,
+    build_jcz_job,
+};
+pub use session::{
+    JczError, JczIdentity, JczInitParams, JczPhase, JczProgress, JczRecoveryReason, JczSession,
+    JczSessionConfig, JczStopOutcome,
+};
+pub use usb::{
+    JczUsbDeviceInfo, JczUsbError, JczUsbSelector, NativeJczUsbIo, enumerate_jcz_usb_devices,
+};
+pub use virtual_board::{VirtualLmcBoard, VirtualLmcMark};

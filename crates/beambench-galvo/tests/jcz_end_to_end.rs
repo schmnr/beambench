@@ -1,0 +1,214 @@
+//! From a project file to a JCZ LMC board, with the virtual board standing
+//! in for the hardware: plan, lower, compile, build list packets, run the
+//! session.
+
+use beambench_common::geometry::Point2D;
+use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
+use beambench_galvo::jcz::virtual_board::marking_bit_set;
+use beambench_galvo::jcz::{
+    JczJob, JczJobKind, JczListConfig, JczPhase, JczSession, JczSessionConfig, JczSourceMode,
+    JczStopOutcome, VirtualLmcBoard, build_jcz_job,
+};
+use beambench_galvo::{
+    FieldPoint, GalvoCommandList, GalvoCompileConfig, VirtualGalvoBoard, compile_galvo_program,
+};
+use beambench_planner::{
+    GalvoProgram, GalvoStroke, GalvoStrokeKind, build_plan, lower_plan_to_galvo,
+};
+
+const FIXTURES: [(&str, &[u8]); 3] = [
+    (
+        "binary raster with overscan",
+        include_bytes!(
+            "../../beambench-planner/tests/fixtures/benchmarks/binary-raster-overscan.lzrproj"
+        ),
+    ),
+    (
+        "scan angle fill",
+        include_bytes!("../../beambench-planner/tests/fixtures/benchmarks/scan-angle-fill.lzrproj"),
+    ),
+    (
+        "dense vector",
+        include_bytes!(
+            "../../beambench-planner/tests/fixtures/benchmarks/dense-short-segment-vector.lzrproj"
+        ),
+    ),
+];
+
+fn fiber_profile(width_mm: f64, height_mm: f64) -> GalvoProfileSettings {
+    GalvoProfileSettings {
+        field_width_mm: width_mm,
+        field_height_mm: height_mm,
+        sources: vec![GalvoSource {
+            id: "fiber".to_owned(),
+            name: "Fiber".to_owned(),
+            kind: GalvoSourceKind::Fiber,
+            ..GalvoSource::default()
+        }],
+        ..GalvoProfileSettings::default()
+    }
+}
+
+/// Compile a project the way the product would for a galvo machine.
+fn compile_fixture(bytes: &[u8]) -> (GalvoCommandList, GalvoProfileSettings) {
+    let project = beambench_project::persistence::load_project_from_bytes(bytes).unwrap();
+    let plan = build_plan(&project).unwrap();
+    // The JCZ field has one scale, so use a square field that holds the bed.
+    let side = project
+        .workspace
+        .bed_width_mm
+        .max(project.workspace.bed_height_mm);
+    let settings = fiber_profile(side, side);
+    let program = lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+    let list = compile_galvo_program(&program, &settings, &GalvoCompileConfig::default()).unwrap();
+    (list, settings)
+}
+
+fn jcz_job(list: &GalvoCommandList, settings: &GalvoProfileSettings) -> JczJob {
+    let config = JczListConfig::from_profile(settings, FieldPoint::CENTRE).unwrap();
+    build_jcz_job(list, &config).unwrap()
+}
+
+fn ready_session() -> JczSession<VirtualLmcBoard> {
+    let mut session = JczSession::connect(
+        VirtualLmcBoard::new(),
+        JczSessionConfig::new(JczSourceMode::Fiber),
+    )
+    .unwrap();
+    session.initialize(None).unwrap();
+    session
+}
+
+#[test]
+fn existing_projects_run_to_a_dark_board_and_mark_what_the_neutral_list_says() {
+    for (name, bytes) in FIXTURES {
+        let (list, settings) = compile_fixture(bytes);
+
+        // What the board-neutral virtual board says the list marks.
+        let mut neutral = VirtualGalvoBoard::new(settings.sources.len());
+        neutral.load(list.clone());
+        neutral.run_to_end().unwrap();
+
+        let job = jcz_job(&list, &settings);
+        assert_eq!(job.kind, JczJobKind::Mark, "{name}");
+        let mut session = ready_session();
+        session.start(job).unwrap();
+        let mut ticks = 0;
+        while !session.advance().unwrap().completed {
+            ticks += 1;
+            assert!(ticks < 1_000_000, "{name}: job did not finish");
+        }
+        assert_eq!(session.phase(), JczPhase::Ready, "{name}");
+
+        let board = session.io();
+        assert!(board.is_dark(), "{name}: the laser must be off at the end");
+        // The JCZ board marked exactly the lines the neutral list describes.
+        let expected = neutral
+            .marks()
+            .iter()
+            .map(|mark| (mark.from, mark.to))
+            .collect::<Vec<_>>();
+        let actual = board
+            .marks()
+            .iter()
+            .map(|mark| (mark.from, mark.to))
+            .collect::<Vec<_>>();
+        assert!(!actual.is_empty(), "{name}");
+        assert_eq!(actual, expected, "{name}");
+        // Every mark was made with the source open and the marking bit up.
+        assert!(
+            board
+                .marks()
+                .iter()
+                .all(|mark| mark.mo_open && marking_bit_set(mark.port_bits)),
+            "{name}"
+        );
+        assert_eq!(session.position(), neutral.state().position, "{name}");
+    }
+}
+
+#[test]
+fn stopping_a_real_job_part_way_leaves_the_board_dark() {
+    let (list, settings) = compile_fixture(FIXTURES[1].1);
+    let job = jcz_job(&list, &settings);
+    let mut session = ready_session();
+    session.io_mut().set_commands_per_poll(25);
+    session.start(job).unwrap();
+    while session.io().marks().len() < 5 {
+        assert!(!session.advance().unwrap().completed);
+    }
+    let marks = session.io().marks().len();
+    assert_eq!(session.stop(), JczStopOutcome::Stopped);
+    assert!(session.io().is_dark());
+    assert_eq!(session.io().marks().len(), marks);
+    assert_eq!(session.phase(), JczPhase::Ready);
+}
+
+#[test]
+fn framing_a_job_outline_never_fires() {
+    let settings = fiber_profile(110.0, 110.0);
+    let outline = GalvoProgram {
+        params: Vec::new(),
+        strokes: vec![GalvoStroke {
+            kind: GalvoStrokeKind::Trace,
+            points: [
+                (20.0, 20.0),
+                (90.0, 20.0),
+                (90.0, 90.0),
+                (20.0, 90.0),
+                (20.0, 20.0),
+            ]
+            .map(|(x, y)| Point2D::new(x, y))
+            .to_vec(),
+        }],
+    };
+    let list = compile_galvo_program(&outline, &settings, &GalvoCompileConfig::default()).unwrap();
+    assert!(list.is_zero_output());
+    let job = jcz_job(&list, &settings);
+    assert_eq!(job.kind, JczJobKind::Frame);
+
+    let mut session = ready_session();
+    session.start(job).unwrap();
+    loop {
+        let progress = session.advance().unwrap();
+        let board = session.io();
+        assert!(!board.mo_open());
+        assert!(!marking_bit_set(board.port_bits()));
+        if progress.completed {
+            break;
+        }
+    }
+    let board = session.io();
+    assert!(board.marks().is_empty());
+    assert_eq!(board.jumps(), 5);
+    assert!(board.is_dark());
+
+    // Slow the board down so the pointer can be seen while the outline is
+    // being traced.
+    let mut slow = ready_session();
+    slow.io_mut().set_commands_per_poll(3);
+    slow.start(jcz_job(&list, &settings)).unwrap();
+    let mut pointer_seen = false;
+    while !slow.advance().unwrap().completed {
+        pointer_seen |= slow.io().port_bits() & (1 << 8) != 0;
+        assert!(!slow.io().mo_open());
+    }
+    assert!(
+        pointer_seen,
+        "the pointer was on while the outline was traced"
+    );
+    assert!(slow.io().is_dark());
+}
+
+#[test]
+fn a_profile_this_backend_cannot_drive_is_refused_before_anything_is_built() {
+    let (_, mut settings) = compile_fixture(FIXTURES[2].1);
+    settings.sources.push(GalvoSource {
+        id: "diode".to_owned(),
+        kind: GalvoSourceKind::Diode,
+        ..GalvoSource::default()
+    });
+    assert!(JczListConfig::from_profile(&settings, FieldPoint::CENTRE).is_err());
+    settings.sources.remove(0);
+    assert!(JczListConfig::from_profile(&settings, FieldPoint::CENTRE).is_err());
+}

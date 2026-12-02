@@ -29,8 +29,9 @@ affiliated with the Potrace project.
 
 ## MeerK40t controller interoperability reference
 
-Beam Bench's independently implemented Ruida and Lihuiyu protocol support was
-developed with reference to the corresponding modules in MeerK40t:
+Beam Bench's independently implemented Ruida, Lihuiyu and JCZ LMC galvo
+protocol support was developed with reference to the corresponding modules in
+MeerK40t:
 
 - Project: <https://github.com/meerk40t/meerk40t>
 - Reference commit: `76106c5bc54e4a33c9248e9916a0e3009b5bbf5d`
@@ -41,6 +42,15 @@ The Lihuiyu work also uses the `LHYMicro-GL2` specification published by
 Lihuiyu Studio Labs and archived with that pinned MeerK40t revision as the
 authoritative wire-level reference. Beam Bench does not include vendor
 binaries, firmware, or USB driver DLLs.
+
+The JCZ LMC galvo work was written fresh in Rust from reading that revision's
+galvo module (`meerk40t/balormk`). Its tests compare Beam Bench's output with
+transcripts recorded by running that module's controller, unmodified, against
+a recording connection; the transcripts and the script that produced them are
+in `crates/beambench-galvo/tests/jcz_golden/`. Beam Bench does not include or
+load controller board firmware, including the firmware that some JCZ
+compatible boards need loaded by the host, and does not include any lens
+correction file.
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy
 > of this software and associated documentation files (the "Software"), to deal
