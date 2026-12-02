@@ -33,6 +33,31 @@
   firmware loaded into them are refused. Other galvo boards are not supported.
 - Rename the **Direct USB (Lihuiyu)** connection to **Direct USB**, because it
   now lists two kinds of board.
+- Stop the machine when Beam Bench is quit from the macOS menu or with Cmd+Q
+  while a job is running. Quit with nothing unsaved used to leave at once, so
+  the controller kept running whatever it had buffered. Quit now goes through
+  the same path as closing the window, which stops the machine first.
+- Keep **Stop** reachable while a remote host is running a job. **Laser
+  connection** can no longer be switched back to **This computer** during a
+  host job, and the toolbar **Stop** button stays visible when a status check
+  from the host is missed.
+- Keep Emergency Stop, Cancel, Disconnect, the test-fire safety timeout and
+  window close working after an internal error. One crash while a job was
+  running could leave every stop control failing until the app was force
+  quit. A crash inside a running job now stops the machine, disconnects and
+  reports the job as failed.
+- Stop the laser when a remote host's terminal or SSH session closes, and when
+  its Windows console window is closed. The host used to end without sending
+  a stop. To keep a host running after logging out, run it as a service.
+- Limit the local API's recovery cleanup to recovery files in the Beam Bench
+  recovery folder. It used to delete any file path it was given. Asset import
+  through the local API now checks that a file really is the image or drawing
+  its name claims, and refuses files over 256 MB.
+- Show a warning when settings cannot be saved to disk, for example when the
+  disk is full or the settings folder cannot be written. Changes used to look
+  saved and then be gone at the next launch. A settings change that the app
+  rejects from the grid spacing, corner radius and language controls is now
+  shown as well.
 
 ## 0.2.46
 
