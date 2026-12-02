@@ -816,7 +816,9 @@ mod tests {
         assert_eq!(check_recovery(dir.path()).unwrap().len(), 1);
         assert_eq!(*restarted.project_path.lock().unwrap(), Some(original));
 
-        discard_recovery_file(&restarted, &recovery_path.to_string_lossy()).unwrap();
+        // The recovery folder of this test is its own temporary folder.
+        discard_recovery_file_in_dir(&restarted, dir.path(), &recovery_path.to_string_lossy())
+            .unwrap();
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
