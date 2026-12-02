@@ -174,10 +174,7 @@ fn headless_host_shuts_down_cleanly_when_its_terminal_hangs_up() {
             );
             break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "Host did not handle the hang-up"
-        );
+        assert!(Instant::now() < deadline, "Host did not handle the hang-up");
         std::thread::sleep(Duration::from_millis(20));
     }
 }

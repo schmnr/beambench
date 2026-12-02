@@ -43,7 +43,8 @@ const MAX_IMPORTED_ASSET_BYTES: u64 = 256 * 1024 * 1024;
 fn read_asset_file(file_path: &Path, max_bytes: u64) -> ServiceResult<Vec<u8>> {
     use std::io::Read;
 
-    let read_error = |e: std::io::Error| ServiceError::persistence(format!("Failed to read file: {e}"));
+    let read_error =
+        |e: std::io::Error| ServiceError::persistence(format!("Failed to read file: {e}"));
     let too_large = || {
         ServiceError::invalid_input(format!(
             "File is too large to import. The limit is {} MB.",
@@ -71,7 +72,9 @@ fn read_asset_file(file_path: &Path, max_bytes: u64) -> ServiceResult<Vec<u8>> {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 /// Whether the bytes are the kind of file the name claims.
@@ -185,7 +188,10 @@ mod tests {
     fn png_bytes() -> Vec<u8> {
         let mut bytes = Vec::new();
         image::DynamicImage::new_rgb8(2, 2)
-            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
             .unwrap();
         bytes
     }
@@ -214,8 +220,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // Any readable file could be renamed or linked to look like artwork.
         for name in [
-            "secret.png", "secret.jpg", "secret.bmp", "secret.gif", "secret.tiff", "secret.webp",
-            "secret.tga", "secret.svg", "secret.dxf", "secret.pdf", "secret.eps", "secret.ai",
+            "secret.png",
+            "secret.jpg",
+            "secret.bmp",
+            "secret.gif",
+            "secret.tiff",
+            "secret.webp",
+            "secret.tga",
+            "secret.svg",
+            "secret.dxf",
+            "secret.pdf",
+            "secret.eps",
+            "secret.ai",
         ] {
             let path = dir.path().join(name);
             std::fs::write(&path, b"-----BEGIN PRIVATE KEY-----\nnot artwork\n").unwrap();
@@ -267,7 +283,10 @@ mod tests {
         let ctx = context_with_project();
         let dir = tempfile::tempdir().unwrap();
         let samples: [(&str, &[u8]); 7] = [
-            ("a.svg", br#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>"#),
+            (
+                "a.svg",
+                br#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>"#,
+            ),
             ("b.svg", b"\xEF\xBB\xBF<!-- made by hand -->\n<svg></svg>"),
             ("c.dxf", b"0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"),
             ("d.dxf", b"999\nexported\n  0\nSECTION\n  2\nHEADER\n"),

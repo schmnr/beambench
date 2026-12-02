@@ -11946,7 +11946,11 @@ mod tests {
 
         emergency_stop(&ctx).unwrap();
 
-        assert_eq!(sent_soft_resets(&transport), 1, "no stop reached the controller");
+        assert_eq!(
+            sent_soft_resets(&transport),
+            1,
+            "no stop reached the controller"
+        );
         assert!(ctx.job.lock().unwrap().is_none());
     }
 
@@ -11975,7 +11979,11 @@ mod tests {
 
         disconnect_machine(&ctx).unwrap();
 
-        assert_eq!(sent_soft_resets(&transport), 1, "no stop sent before closing");
+        assert_eq!(
+            sent_soft_resets(&transport),
+            1,
+            "no stop sent before closing"
+        );
         assert!(ctx.session.lock().unwrap().is_none());
         assert!(ctx.job.lock().unwrap().is_none());
         assert_eq!(transport.lock().unwrap().close_count, 1);
@@ -11990,7 +11998,11 @@ mod tests {
 
         prepare_shutdown(&ctx).unwrap();
 
-        assert_eq!(sent_soft_resets(&transport), 1, "no stop reached the controller");
+        assert_eq!(
+            sent_soft_resets(&transport),
+            1,
+            "no stop reached the controller"
+        );
         assert!(ctx.session.lock().unwrap().is_none());
         assert_eq!(transport.lock().unwrap().close_count, 1);
     }
@@ -12022,7 +12034,11 @@ mod tests {
 
         let error = tick_job(&ctx).unwrap_err();
 
-        assert!(error.to_string().contains("injected panic inside the job tick"));
+        assert!(
+            error
+                .to_string()
+                .contains("injected panic inside the job tick")
+        );
         assert!(
             sent_soft_resets(&transport) >= 1,
             "the controller was not stopped after the crash"

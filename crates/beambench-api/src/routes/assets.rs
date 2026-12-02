@@ -219,7 +219,15 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        assert!(ctx.project.lock().unwrap().as_ref().unwrap().assets.is_empty());
+        assert!(
+            ctx.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .assets
+                .is_empty()
+        );
     }
 }
 
