@@ -1,0 +1,1197 @@
+//! Lowering of an execution plan into a program for a galvo marking machine.
+//!
+//! A galvo head has no gantry: mirrors jump between marks almost instantly,
+//! so travel moves, overscan and ramping have no meaning. This pass keeps the
+//! existing plan untouched and derives a separate, millimetre-space program
+//! from it: mark strokes with their laser parameters, and trace strokes that
+//! only move the framing pointer.
+//!
+//! Limits are checked here and a job that breaks one is refused. Nothing is
+//! clamped, because a silently changed frequency, pulse width or power is not
+//! what the operator asked for.
+
+use beambench_common::geometry::{Bounds, Point2D};
+use beambench_core::galvo::{
+    GalvoEntrySettings, GalvoProfileSettings, GalvoSettingsError, GalvoTiming,
+};
+use beambench_core::layer::Layer;
+use thiserror::Error;
+
+use crate::plan::{
+    ExecutionPlan, PlanSegment, PowerMode, ScanAxis, ScanDirection, Scanline, raster_local_to_world,
+};
+
+/// Laser parameters shared by one or more mark strokes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GalvoMarkParams {
+    /// Index into the profile's source list.
+    pub source_index: usize,
+    pub power_percent: f64,
+    pub speed_mm_min: f64,
+    pub frequency_khz: f64,
+    /// `None` when the source's pulse width cannot be changed.
+    pub pulse_width_ns: Option<u32>,
+    pub timing: GalvoTiming,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GalvoStrokeKind {
+    /// The laser marks along the stroke with `params[params_index]`.
+    Mark { params_index: usize },
+    /// The mirrors follow the stroke with the laser off, for framing.
+    Trace,
+}
+
+/// A connected path. The mirrors jump to the first point with the laser off.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GalvoStroke {
+    pub kind: GalvoStrokeKind,
+    pub points: Vec<Point2D>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GalvoProgram {
+    pub params: Vec<GalvoMarkParams>,
+    pub strokes: Vec<GalvoStroke>,
+}
+
+impl GalvoProgram {
+    /// Bounds of every point the mirrors visit.
+    pub fn bounds(&self) -> Option<Bounds> {
+        let mut points = self.strokes.iter().flat_map(|stroke| stroke.points.iter());
+        let first = points.next()?;
+        let mut bounds = Bounds::new(*first, *first);
+        for point in points {
+            bounds.min.x = bounds.min.x.min(point.x);
+            bounds.min.y = bounds.min.y.min(point.y);
+            bounds.max.x = bounds.max.x.max(point.x);
+            bounds.max.y = bounds.max.y.max(point.y);
+        }
+        Some(bounds)
+    }
+
+    pub fn has_marks(&self) -> bool {
+        self.strokes
+            .iter()
+            .any(|stroke| matches!(stroke.kind, GalvoStrokeKind::Mark { .. }))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum GalvoPlanError {
+    #[error(transparent)]
+    Settings(#[from] GalvoSettingsError),
+    #[error("the machine profile has no laser source to mark with")]
+    NoSources,
+    #[error("layer `{layer_id}` is not in the project")]
+    MissingLayer { layer_id: String },
+    #[error("cut settings `{cut_entry_id}` are not on layer `{layer_id}`")]
+    MissingCutEntry {
+        layer_id: String,
+        cut_entry_id: String,
+    },
+    #[error("layer `{layer_id}` uses laser source `{source_id}`, which this machine does not have")]
+    UnknownSource { layer_id: String, source_id: String },
+    #[error(
+        "layer `{layer_id}` asks for {requested_khz} kHz, but source `{source_id}` accepts {min_khz} to {max_khz} kHz"
+    )]
+    FrequencyOutOfRange {
+        layer_id: String,
+        source_id: String,
+        requested_khz: f64,
+        min_khz: f64,
+        max_khz: f64,
+    },
+    #[error(
+        "layer `{layer_id}` asks for a {requested_ns} ns pulse width, which source `{source_id}` does not offer"
+    )]
+    PulseWidthNotAllowed {
+        layer_id: String,
+        source_id: String,
+        requested_ns: u32,
+    },
+    #[error(
+        "layer `{layer_id}` asks for {requested_percent} % power, but source `{source_id}` is limited to {max_percent} %"
+    )]
+    PowerAboveSourceLimit {
+        layer_id: String,
+        source_id: String,
+        requested_percent: f64,
+        max_percent: f64,
+    },
+    #[error("layer `{layer_id}` has a power value that is not valid")]
+    InvalidPower { layer_id: String },
+    #[error("layer `{layer_id}` has a speed that is not valid")]
+    InvalidSpeed { layer_id: String },
+    #[error("layer `{layer_id}` is a grayscale image, which galvo output does not support yet")]
+    GrayscaleRasterUnsupported { layer_id: String },
+    #[error("layer `{layer_id}` uses perforation, which galvo output does not support")]
+    PerforationUnsupported { layer_id: String },
+    #[error("the plan contains a `{segment}` step that galvo output does not support")]
+    UnsupportedSegment { segment: &'static str },
+    #[error("the plan contains a coordinate that is not a number")]
+    InvalidCoordinate,
+}
+
+/// Derive a galvo program from a plan. `layers` supplies the galvo settings of
+/// each cut entry the plan refers to.
+pub fn lower_plan_to_galvo(
+    plan: &ExecutionPlan,
+    layers: &[Layer],
+    settings: &GalvoProfileSettings,
+) -> Result<GalvoProgram, GalvoPlanError> {
+    settings.validate()?;
+    let mut program = GalvoProgram::default();
+
+    for segment in &plan.segments {
+        match segment {
+            // Jumps between strokes are implicit and cost almost nothing.
+            PlanSegment::Travel { .. } => {}
+            PlanSegment::Vector {
+                polyline,
+                closed,
+                power_percent,
+                speed_mm_min,
+                layer_id,
+                cut_entry_id,
+                perforation_enabled,
+                ..
+            } => {
+                if *perforation_enabled {
+                    return Err(GalvoPlanError::PerforationUnsupported {
+                        layer_id: layer_id.clone(),
+                    });
+                }
+                check_points(polyline)?;
+                if polyline.len() < 2 || *power_percent == 0.0 {
+                    continue;
+                }
+                let params_index = mark_params(
+                    &mut program,
+                    layers,
+                    settings,
+                    layer_id,
+                    cut_entry_id,
+                    *power_percent,
+                    *speed_mm_min,
+                )?;
+                let mut points = polyline.clone();
+                if *closed && points.last() != points.first() {
+                    points.push(points[0]);
+                }
+                program.strokes.push(GalvoStroke {
+                    kind: GalvoStrokeKind::Mark { params_index },
+                    points,
+                });
+            }
+            PlanSegment::Raster {
+                scanlines,
+                power_mode,
+                speed_mm_min,
+                layer_id,
+                cut_entry_id,
+                scan_angle_deg,
+                scan_origin,
+                scan_axis,
+                power_max_percent,
+                ..
+            } => {
+                if *power_mode == PowerMode::Grayscale {
+                    return Err(GalvoPlanError::GrayscaleRasterUnsupported {
+                        layer_id: layer_id.clone(),
+                    });
+                }
+                if !(scan_angle_deg.is_finite()
+                    && scan_origin.x.is_finite()
+                    && scan_origin.y.is_finite())
+                {
+                    return Err(GalvoPlanError::InvalidCoordinate);
+                }
+                // Overscan and ramp length are gantry concepts and are left
+                // out: each binary run is marked exactly where it lies.
+                let hatches = hatch_lines(scanlines, *scan_axis, *scan_angle_deg, *scan_origin)?;
+                if hatches.is_empty() || *power_max_percent == 0.0 {
+                    continue;
+                }
+                let params_index = mark_params(
+                    &mut program,
+                    layers,
+                    settings,
+                    layer_id,
+                    cut_entry_id,
+                    *power_max_percent,
+                    *speed_mm_min,
+                )?;
+                program
+                    .strokes
+                    .extend(hatches.into_iter().map(|(start, end)| GalvoStroke {
+                        kind: GalvoStrokeKind::Mark { params_index },
+                        points: vec![start, end],
+                    }));
+            }
+            PlanSegment::Frame { path, .. } => {
+                check_points(path)?;
+                if path.len() < 2 {
+                    continue;
+                }
+                program.strokes.push(GalvoStroke {
+                    kind: GalvoStrokeKind::Trace,
+                    points: path.clone(),
+                });
+            }
+            PlanSegment::OffsetFill { .. } => {
+                return Err(GalvoPlanError::UnsupportedSegment {
+                    segment: "offset fill",
+                });
+            }
+        }
+    }
+
+    Ok(program)
+}
+
+/// Estimated run time. A galvo job is mark length over mark speed plus the
+/// settling delays; there is no acceleration term.
+///
+/// `start` is where the mirrors rest before the job, normally the field
+/// centre. `frame_timing` is used for trace strokes, which carry no
+/// parameters of their own.
+pub fn estimate_galvo_duration_secs(
+    program: &GalvoProgram,
+    frame_timing: &GalvoTiming,
+    start: Point2D,
+) -> f64 {
+    let mut micros = 0.0;
+    let mut position = start;
+    for stroke in &program.strokes {
+        let Some(first) = stroke.points.first() else {
+            continue;
+        };
+        match stroke.kind {
+            GalvoStrokeKind::Trace => {
+                for point in &stroke.points {
+                    micros += jump_micros(position.distance_to(point), frame_timing);
+                    position = *point;
+                }
+            }
+            GalvoStrokeKind::Mark { params_index } => {
+                let Some(params) = program.params.get(params_index) else {
+                    continue;
+                };
+                let timing = &params.timing;
+                micros += jump_micros(position.distance_to(first), timing);
+                micros += f64::from(timing.laser_on_delay_us.max(0));
+                let mut length = 0.0;
+                for pair in stroke.points.windows(2) {
+                    length += pair[0].distance_to(&pair[1]);
+                }
+                micros += length / params.speed_mm_min * 60.0e6;
+                micros += f64::from(timing.polygon_delay_us)
+                    * stroke.points.len().saturating_sub(2) as f64;
+                micros += f64::from(timing.laser_off_delay_us);
+                micros += f64::from(timing.mark_end_delay_us);
+                position = *stroke.points.last().unwrap_or(first);
+            }
+        }
+    }
+    micros / 1.0e6
+}
+
+fn jump_micros(distance_mm: f64, timing: &GalvoTiming) -> f64 {
+    if distance_mm <= 0.0 {
+        return 0.0;
+    }
+    distance_mm / timing.jump_speed_mm_min * 60.0e6 + timing.jump_delay_us(distance_mm)
+}
+
+fn check_points(points: &[Point2D]) -> Result<(), GalvoPlanError> {
+    if points
+        .iter()
+        .all(|point| point.x.is_finite() && point.y.is_finite())
+    {
+        Ok(())
+    } else {
+        Err(GalvoPlanError::InvalidCoordinate)
+    }
+}
+
+/// Turn the binary runs of each scanline into mark lines in workspace
+/// coordinates, travelling in the scanline's direction.
+fn hatch_lines(
+    scanlines: &[Scanline],
+    scan_axis: ScanAxis,
+    scan_angle_deg: f64,
+    scan_origin: Point2D,
+) -> Result<Vec<(Point2D, Point2D)>, GalvoPlanError> {
+    let mut lines = Vec::new();
+    for scanline in scanlines {
+        if !scanline.y_mm.is_finite() {
+            return Err(GalvoPlanError::InvalidCoordinate);
+        }
+        let left_to_right = matches!(scanline.direction, ScanDirection::LeftToRight);
+        let mut runs = Vec::new();
+        for run in scanline.runs.iter() {
+            if !(run.start_x_mm.is_finite() && run.end_x_mm.is_finite()) {
+                return Err(GalvoPlanError::InvalidCoordinate);
+            }
+            let min = run.start_x_mm.min(run.end_x_mm);
+            let max = run.start_x_mm.max(run.end_x_mm);
+            if max - min > f64::EPSILON {
+                runs.push((min, max));
+            }
+        }
+        runs.sort_by(|left, right| left.0.total_cmp(&right.0));
+        if !left_to_right {
+            runs.reverse();
+        }
+        for (min, max) in runs {
+            let (from, to) = if left_to_right {
+                (min, max)
+            } else {
+                (max, min)
+            };
+            let world = |x: f64| {
+                raster_local_to_world(
+                    Point2D::new(x, scanline.y_mm),
+                    scan_axis,
+                    scan_angle_deg,
+                    scan_origin,
+                )
+            };
+            lines.push((world(from), world(to)));
+        }
+    }
+    Ok(lines)
+}
+
+/// Resolve and check the laser parameters for one plan segment, returning the
+/// index of the matching entry in `program.params`.
+fn mark_params(
+    program: &mut GalvoProgram,
+    layers: &[Layer],
+    settings: &GalvoProfileSettings,
+    layer_id: &str,
+    cut_entry_id: &str,
+    power_percent: f64,
+    speed_mm_min: f64,
+) -> Result<usize, GalvoPlanError> {
+    let layer = layers
+        .iter()
+        .find(|layer| layer.id.to_string() == layer_id)
+        .ok_or_else(|| GalvoPlanError::MissingLayer {
+            layer_id: layer_id.to_owned(),
+        })?;
+    let entry = if cut_entry_id.is_empty() {
+        layer.entries.first()
+    } else {
+        layer
+            .entries
+            .iter()
+            .find(|entry| entry.id.to_string() == cut_entry_id)
+    }
+    .ok_or_else(|| GalvoPlanError::MissingCutEntry {
+        layer_id: layer_id.to_owned(),
+        cut_entry_id: cut_entry_id.to_owned(),
+    })?;
+    let unset = GalvoEntrySettings::default();
+    let entry_settings = entry.galvo.as_ref().unwrap_or(&unset);
+
+    let (source_index, source) = match entry_settings.source_id.as_deref() {
+        Some(source_id) => {
+            settings
+                .source(source_id)
+                .ok_or_else(|| GalvoPlanError::UnknownSource {
+                    layer_id: layer_id.to_owned(),
+                    source_id: source_id.to_owned(),
+                })?
+        }
+        None => (
+            0,
+            settings.sources.first().ok_or(GalvoPlanError::NoSources)?,
+        ),
+    };
+
+    if !(power_percent.is_finite() && power_percent > 0.0) {
+        return Err(GalvoPlanError::InvalidPower {
+            layer_id: layer_id.to_owned(),
+        });
+    }
+    if power_percent > source.max_power_percent {
+        return Err(GalvoPlanError::PowerAboveSourceLimit {
+            layer_id: layer_id.to_owned(),
+            source_id: source.id.clone(),
+            requested_percent: power_percent,
+            max_percent: source.max_power_percent,
+        });
+    }
+    if !(speed_mm_min.is_finite() && speed_mm_min > 0.0) {
+        return Err(GalvoPlanError::InvalidSpeed {
+            layer_id: layer_id.to_owned(),
+        });
+    }
+
+    let frequency_khz = entry_settings
+        .frequency_khz
+        .unwrap_or(source.default_frequency_khz);
+    if !(frequency_khz >= source.frequency_khz_min && frequency_khz <= source.frequency_khz_max) {
+        return Err(GalvoPlanError::FrequencyOutOfRange {
+            layer_id: layer_id.to_owned(),
+            source_id: source.id.clone(),
+            requested_khz: frequency_khz,
+            min_khz: source.frequency_khz_min,
+            max_khz: source.frequency_khz_max,
+        });
+    }
+
+    let pulse_width_ns = match entry_settings.pulse_width_ns {
+        Some(requested_ns) if !source.pulse_widths_ns.contains(&requested_ns) => {
+            return Err(GalvoPlanError::PulseWidthNotAllowed {
+                layer_id: layer_id.to_owned(),
+                source_id: source.id.clone(),
+                requested_ns,
+            });
+        }
+        Some(requested_ns) => Some(requested_ns),
+        // An adjustable source needs a definite pulse width; its first
+        // listed value is the default.
+        None => source.pulse_widths_ns.first().copied(),
+    };
+
+    let params = GalvoMarkParams {
+        source_index,
+        power_percent,
+        speed_mm_min,
+        frequency_khz,
+        pulse_width_ns,
+        timing: entry_settings.timing.unwrap_or(settings.timing),
+    };
+    Ok(
+        match program.params.iter().position(|known| *known == params) {
+            Some(index) => index,
+            None => {
+                program.params.push(params);
+                program.params.len() - 1
+            }
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan::{DirectionMode, ScanRun};
+    use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
+    use beambench_core::layer::OperationType;
+    use chrono::Utc;
+    use uuid::Uuid;
+
+    fn fiber() -> GalvoSource {
+        GalvoSource {
+            id: "fiber".to_owned(),
+            name: "Fiber".to_owned(),
+            kind: GalvoSourceKind::Fiber,
+            max_power_percent: 80.0,
+            frequency_khz_min: 20.0,
+            frequency_khz_max: 60.0,
+            default_frequency_khz: 30.0,
+            pulse_widths_ns: vec![100, 200],
+        }
+    }
+
+    fn diode() -> GalvoSource {
+        GalvoSource {
+            id: "diode".to_owned(),
+            name: "Diode".to_owned(),
+            kind: GalvoSourceKind::Diode,
+            frequency_khz_min: 1.0,
+            frequency_khz_max: 20.0,
+            default_frequency_khz: 5.0,
+            ..GalvoSource::default()
+        }
+    }
+
+    fn settings() -> GalvoProfileSettings {
+        GalvoProfileSettings {
+            field_width_mm: 100.0,
+            field_height_mm: 100.0,
+            sources: vec![fiber(), diode()],
+            ..GalvoProfileSettings::default()
+        }
+    }
+
+    fn plan(segments: Vec<PlanSegment>) -> ExecutionPlan {
+        ExecutionPlan {
+            id: Uuid::new_v4(),
+            project_id: Uuid::new_v4(),
+            revision_hash: "test".to_owned(),
+            created_at: Utc::now(),
+            bounds: Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(100.0, 100.0)),
+            total_distance_mm: 0.0,
+            estimated_duration_secs: 0.0,
+            segments,
+            layer_order: Vec::new(),
+            warnings: Vec::new(),
+            failed_entries: Vec::new(),
+        }
+    }
+
+    fn vector(layer: &Layer, points: &[(f64, f64)], closed: bool) -> PlanSegment {
+        PlanSegment::Vector {
+            polyline: points.iter().map(|(x, y)| Point2D::new(*x, *y)).collect(),
+            closed,
+            power_percent: 40.0,
+            speed_mm_min: 60_000.0,
+            layer_id: layer.id.to_string(),
+            cut_entry_id: layer.primary_entry().id.to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        }
+    }
+
+    fn row(y_mm: f64, runs: &[(f64, f64)], direction: ScanDirection) -> Scanline {
+        Scanline {
+            y_mm,
+            runs: runs
+                .iter()
+                .map(|(start, end)| ScanRun {
+                    start_x_mm: *start,
+                    end_x_mm: *end,
+                    power_values: Vec::new(),
+                })
+                .collect::<Vec<_>>()
+                .into(),
+            direction,
+        }
+    }
+
+    fn raster(layer: &Layer, scanlines: Vec<Scanline>, power_mode: PowerMode) -> PlanSegment {
+        PlanSegment::Raster {
+            scanlines,
+            line_interval_mm: 0.1,
+            direction_mode: DirectionMode::Bidirectional,
+            power_mode,
+            speed_mm_min: 120_000.0,
+            layer_id: layer.id.to_string(),
+            cut_entry_id: layer.primary_entry().id.to_string(),
+            scan_angle_deg: 0.0,
+            scan_origin: Point2D::new(0.0, 0.0),
+            overscan_mm: 5.0,
+            outlines: Vec::new(),
+            scan_axis: ScanAxis::Horizontal,
+            power_max_percent: 50.0,
+            power_min_percent: 0.0,
+            dot_width_correction_mm: 0.0,
+            ramp_length_mm: 2.0,
+            x_pixel_mm: 0.0,
+        }
+    }
+
+    fn line_layer() -> Layer {
+        Layer::new("Line", OperationType::Line)
+    }
+
+    fn with_galvo(mut layer: Layer, galvo: GalvoEntrySettings) -> Layer {
+        layer.primary_entry_mut().galvo = Some(galvo);
+        layer
+    }
+
+    #[test]
+    fn vector_becomes_one_mark_stroke_and_closes() {
+        let layer = line_layer();
+        let square = [(10.0, 10.0), (20.0, 10.0), (20.0, 20.0), (10.0, 20.0)];
+        let program = lower_plan_to_galvo(
+            &plan(vec![vector(&layer, &square, true)]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(program.strokes.len(), 1);
+        assert_eq!(
+            program.strokes[0].kind,
+            GalvoStrokeKind::Mark { params_index: 0 }
+        );
+        assert_eq!(program.strokes[0].points.len(), 5);
+        assert_eq!(program.strokes[0].points[4], Point2D::new(10.0, 10.0));
+        assert_eq!(
+            program.bounds(),
+            Some(Bounds::new(
+                Point2D::new(10.0, 10.0),
+                Point2D::new(20.0, 20.0)
+            ))
+        );
+        assert!(program.has_marks());
+    }
+
+    #[test]
+    fn missing_entry_settings_use_source_defaults() {
+        let layer = line_layer();
+        let program = lower_plan_to_galvo(
+            &plan(vec![vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false)]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(
+            program.params,
+            vec![GalvoMarkParams {
+                source_index: 0,
+                power_percent: 40.0,
+                speed_mm_min: 60_000.0,
+                frequency_khz: 30.0,
+                pulse_width_ns: Some(100),
+                timing: GalvoTiming::default(),
+            }]
+        );
+    }
+
+    #[test]
+    fn entry_settings_choose_source_frequency_pulse_width_and_timing() {
+        let timing = GalvoTiming {
+            polygon_delay_us: 40,
+            ..GalvoTiming::default()
+        };
+        let fiber_layer = with_galvo(
+            line_layer(),
+            GalvoEntrySettings {
+                source_id: Some("fiber".to_owned()),
+                frequency_khz: Some(45.0),
+                pulse_width_ns: Some(200),
+                timing: Some(timing),
+            },
+        );
+        let diode_layer = with_galvo(
+            line_layer(),
+            GalvoEntrySettings {
+                source_id: Some("diode".to_owned()),
+                ..GalvoEntrySettings::default()
+            },
+        );
+        let layers = [fiber_layer.clone(), diode_layer.clone()];
+        let program = lower_plan_to_galvo(
+            &plan(vec![
+                vector(&fiber_layer, &[(0.0, 0.0), (5.0, 0.0)], false),
+                vector(&diode_layer, &[(0.0, 5.0), (5.0, 5.0)], false),
+                vector(&fiber_layer, &[(0.0, 9.0), (5.0, 9.0)], false),
+            ]),
+            &layers,
+            &settings(),
+        )
+        .unwrap();
+        // Two parameter sets for three strokes: identical sets are shared.
+        assert_eq!(program.params.len(), 2);
+        assert_eq!(program.params[0].source_index, 0);
+        assert_eq!(program.params[0].frequency_khz, 45.0);
+        assert_eq!(program.params[0].pulse_width_ns, Some(200));
+        assert_eq!(program.params[0].timing, timing);
+        assert_eq!(program.params[1].source_index, 1);
+        assert_eq!(program.params[1].frequency_khz, 5.0);
+        assert_eq!(program.params[1].pulse_width_ns, None);
+        let indexes = program
+            .strokes
+            .iter()
+            .map(|stroke| stroke.kind)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            indexes,
+            vec![
+                GalvoStrokeKind::Mark { params_index: 0 },
+                GalvoStrokeKind::Mark { params_index: 1 },
+                GalvoStrokeKind::Mark { params_index: 0 },
+            ]
+        );
+    }
+
+    #[test]
+    fn travel_segments_are_dropped_and_zero_power_vectors_are_skipped() {
+        let layer = line_layer();
+        let mut silent = vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false);
+        if let PlanSegment::Vector { power_percent, .. } = &mut silent {
+            *power_percent = 0.0;
+        }
+        let program = lower_plan_to_galvo(
+            &plan(vec![
+                PlanSegment::Travel {
+                    start: Point2D::new(0.0, 0.0),
+                    end: Point2D::new(50.0, 50.0),
+                },
+                silent,
+            ]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(program, GalvoProgram::default());
+        assert_eq!(program.bounds(), None);
+        assert!(!program.has_marks());
+    }
+
+    #[test]
+    fn binary_raster_runs_become_hatch_strokes_without_overscan() {
+        let layer = Layer::new("Fill", OperationType::Fill);
+        let program = lower_plan_to_galvo(
+            &plan(vec![raster(
+                &layer,
+                vec![row(
+                    10.0,
+                    &[(20.0, 30.0), (40.0, 45.0)],
+                    ScanDirection::LeftToRight,
+                )],
+                PowerMode::Binary,
+            )]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        // The segment asks for 5 mm of overscan and a 2 mm ramp. Neither
+        // appears: the strokes start and end exactly on the runs.
+        assert_eq!(
+            program
+                .strokes
+                .iter()
+                .map(|stroke| stroke.points.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                vec![Point2D::new(20.0, 10.0), Point2D::new(30.0, 10.0)],
+                vec![Point2D::new(40.0, 10.0), Point2D::new(45.0, 10.0)],
+            ]
+        );
+        assert_eq!(program.params[0].power_percent, 50.0);
+        assert_eq!(program.params[0].speed_mm_min, 120_000.0);
+    }
+
+    #[test]
+    fn bidirectional_rows_alternate_direction() {
+        let layer = Layer::new("Fill", OperationType::Fill);
+        let program = lower_plan_to_galvo(
+            &plan(vec![raster(
+                &layer,
+                vec![
+                    row(
+                        10.0,
+                        &[(20.0, 30.0), (40.0, 45.0)],
+                        ScanDirection::LeftToRight,
+                    ),
+                    row(
+                        10.1,
+                        &[(20.0, 30.0), (40.0, 45.0)],
+                        ScanDirection::RightToLeft,
+                    ),
+                ],
+                PowerMode::Binary,
+            )]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        let second_row = &program.strokes[2..];
+        assert_eq!(
+            second_row[0].points,
+            vec![Point2D::new(45.0, 10.1), Point2D::new(40.0, 10.1)]
+        );
+        assert_eq!(
+            second_row[1].points,
+            vec![Point2D::new(30.0, 10.1), Point2D::new(20.0, 10.1)]
+        );
+    }
+
+    #[test]
+    fn vertical_and_angled_scans_are_placed_in_workspace_coordinates() {
+        let layer = Layer::new("Fill", OperationType::Fill);
+        let mut vertical = raster(
+            &layer,
+            vec![row(10.0, &[(20.0, 30.0)], ScanDirection::LeftToRight)],
+            PowerMode::Binary,
+        );
+        if let PlanSegment::Raster { scan_axis, .. } = &mut vertical {
+            *scan_axis = ScanAxis::Vertical;
+        }
+        let mut angled = raster(
+            &layer,
+            vec![row(0.0, &[(0.0, 10.0)], ScanDirection::LeftToRight)],
+            PowerMode::Binary,
+        );
+        if let PlanSegment::Raster {
+            scan_angle_deg,
+            scan_origin,
+            ..
+        } = &mut angled
+        {
+            *scan_angle_deg = 45.0;
+            *scan_origin = Point2D::new(50.0, 50.0);
+        }
+        let program = lower_plan_to_galvo(
+            &plan(vec![vertical, angled]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(
+            program.strokes[0].points,
+            vec![Point2D::new(10.0, 20.0), Point2D::new(10.0, 30.0)]
+        );
+        let end = program.strokes[1].points[1];
+        let step = 10.0 * std::f64::consts::FRAC_1_SQRT_2;
+        assert_eq!(program.strokes[1].points[0], Point2D::new(50.0, 50.0));
+        assert!((end.x - (50.0 + step)).abs() < 1e-9);
+        assert!((end.y - (50.0 + step)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn frame_becomes_trace_stroke_with_no_params() {
+        let program = lower_plan_to_galvo(
+            &plan(vec![PlanSegment::Frame {
+                path: vec![
+                    Point2D::new(10.0, 10.0),
+                    Point2D::new(20.0, 10.0),
+                    Point2D::new(20.0, 20.0),
+                    Point2D::new(10.0, 20.0),
+                    Point2D::new(10.0, 10.0),
+                ],
+                power_percent: 5.0,
+                speed_mm_min: 3000.0,
+            }]),
+            &[],
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(program.strokes.len(), 1);
+        assert_eq!(program.strokes[0].kind, GalvoStrokeKind::Trace);
+        // A frame never carries laser parameters, whatever power the plan
+        // segment states.
+        assert!(program.params.is_empty());
+        assert!(!program.has_marks());
+    }
+
+    #[test]
+    fn grayscale_raster_is_refused() {
+        let layer = Layer::new("Image", OperationType::Image);
+        let error = lower_plan_to_galvo(
+            &plan(vec![raster(
+                &layer,
+                vec![row(10.0, &[(20.0, 30.0)], ScanDirection::LeftToRight)],
+                PowerMode::Grayscale,
+            )]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            GalvoPlanError::GrayscaleRasterUnsupported {
+                layer_id: layer.id.to_string()
+            }
+        );
+    }
+
+    #[test]
+    fn perforation_and_offset_fill_are_refused() {
+        let layer = line_layer();
+        let mut perforated = vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false);
+        if let PlanSegment::Vector {
+            perforation_enabled,
+            ..
+        } = &mut perforated
+        {
+            *perforation_enabled = true;
+        }
+        assert_eq!(
+            lower_plan_to_galvo(
+                &plan(vec![perforated]),
+                std::slice::from_ref(&layer),
+                &settings()
+            ),
+            Err(GalvoPlanError::PerforationUnsupported {
+                layer_id: layer.id.to_string()
+            })
+        );
+        assert_eq!(
+            lower_plan_to_galvo(
+                &plan(vec![PlanSegment::OffsetFill {
+                    layer_id: layer.id.to_string(),
+                    object_id: "object".to_owned(),
+                    offset_mm: 0.1,
+                    angle_deg: 0.0,
+                }]),
+                std::slice::from_ref(&layer),
+                &settings()
+            ),
+            Err(GalvoPlanError::UnsupportedSegment {
+                segment: "offset fill"
+            })
+        );
+    }
+
+    fn lower_with(galvo: GalvoEntrySettings, power: f64, speed: f64) -> GalvoPlanError {
+        let layer = with_galvo(line_layer(), galvo);
+        let mut segment = vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false);
+        if let PlanSegment::Vector {
+            power_percent,
+            speed_mm_min,
+            ..
+        } = &mut segment
+        {
+            *power_percent = power;
+            *speed_mm_min = speed;
+        }
+        lower_plan_to_galvo(
+            &plan(vec![segment]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap_err()
+    }
+
+    #[test]
+    fn frequency_outside_source_range_is_refused() {
+        for requested in [19.9, 60.1, f64::NAN] {
+            let error = lower_with(
+                GalvoEntrySettings {
+                    frequency_khz: Some(requested),
+                    ..GalvoEntrySettings::default()
+                },
+                40.0,
+                60_000.0,
+            );
+            assert!(
+                matches!(
+                    &error,
+                    GalvoPlanError::FrequencyOutOfRange { source_id, min_khz, max_khz, .. }
+                        if source_id == "fiber" && *min_khz == 20.0 && *max_khz == 60.0
+                ),
+                "{error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pulse_width_not_in_source_list_is_refused() {
+        let error = lower_with(
+            GalvoEntrySettings {
+                pulse_width_ns: Some(150),
+                ..GalvoEntrySettings::default()
+            },
+            40.0,
+            60_000.0,
+        );
+        assert!(matches!(
+            error,
+            GalvoPlanError::PulseWidthNotAllowed {
+                requested_ns: 150,
+                ..
+            }
+        ));
+        // The diode source offers no pulse widths at all.
+        let error = lower_with(
+            GalvoEntrySettings {
+                source_id: Some("diode".to_owned()),
+                pulse_width_ns: Some(100),
+                ..GalvoEntrySettings::default()
+            },
+            40.0,
+            60_000.0,
+        );
+        assert!(matches!(error, GalvoPlanError::PulseWidthNotAllowed { .. }));
+    }
+
+    #[test]
+    fn power_above_source_limit_is_refused() {
+        let error = lower_with(GalvoEntrySettings::default(), 80.5, 60_000.0);
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "layer `{}` asks for 80.5 % power, but source `fiber` is limited to 80 %",
+                match &error {
+                    GalvoPlanError::PowerAboveSourceLimit { layer_id, .. } => layer_id.clone(),
+                    other => panic!("{other:?}"),
+                }
+            )
+        );
+        assert!(matches!(
+            lower_with(GalvoEntrySettings::default(), f64::NAN, 60_000.0),
+            GalvoPlanError::InvalidPower { .. }
+        ));
+        assert!(matches!(
+            lower_with(GalvoEntrySettings::default(), -1.0, 60_000.0),
+            GalvoPlanError::InvalidPower { .. }
+        ));
+    }
+
+    #[test]
+    fn invalid_speed_is_refused() {
+        for speed in [0.0, -5.0, f64::NAN, f64::INFINITY] {
+            assert!(matches!(
+                lower_with(GalvoEntrySettings::default(), 40.0, speed),
+                GalvoPlanError::InvalidSpeed { .. }
+            ));
+        }
+    }
+
+    #[test]
+    fn unknown_source_is_refused() {
+        let error = lower_with(
+            GalvoEntrySettings {
+                source_id: Some("co2".to_owned()),
+                ..GalvoEntrySettings::default()
+            },
+            40.0,
+            60_000.0,
+        );
+        assert!(matches!(
+            error,
+            GalvoPlanError::UnknownSource { source_id, .. } if source_id == "co2"
+        ));
+    }
+
+    #[test]
+    fn a_profile_without_sources_or_with_bad_settings_is_refused() {
+        let layer = line_layer();
+        let job = plan(vec![vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false)]);
+        let mut no_sources = settings();
+        no_sources.sources.clear();
+        assert_eq!(
+            lower_plan_to_galvo(&job, std::slice::from_ref(&layer), &no_sources),
+            Err(GalvoPlanError::NoSources)
+        );
+        let mut bad_field = settings();
+        bad_field.field_width_mm = -1.0;
+        assert!(matches!(
+            lower_plan_to_galvo(&job, std::slice::from_ref(&layer), &bad_field),
+            Err(GalvoPlanError::Settings(_))
+        ));
+    }
+
+    #[test]
+    fn missing_layer_or_cut_entry_is_refused() {
+        let layer = line_layer();
+        let job = plan(vec![vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false)]);
+        assert!(matches!(
+            lower_plan_to_galvo(&job, &[], &settings()),
+            Err(GalvoPlanError::MissingLayer { .. })
+        ));
+        let mut other_entry = layer.clone();
+        other_entry.primary_entry_mut().id = Default::default();
+        assert!(matches!(
+            lower_plan_to_galvo(&job, std::slice::from_ref(&other_entry), &settings()),
+            Err(GalvoPlanError::MissingCutEntry { .. })
+        ));
+        // A plan segment with no cut entry id uses the layer's first entry.
+        let mut unnamed = vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false);
+        if let PlanSegment::Vector { cut_entry_id, .. } = &mut unnamed {
+            cut_entry_id.clear();
+        }
+        assert!(
+            lower_plan_to_galvo(
+                &plan(vec![unnamed]),
+                std::slice::from_ref(&layer),
+                &settings()
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn nan_coordinate_is_refused() {
+        let layer = line_layer();
+        assert_eq!(
+            lower_plan_to_galvo(
+                &plan(vec![vector(&layer, &[(0.0, 0.0), (f64::NAN, 0.0)], false)]),
+                std::slice::from_ref(&layer),
+                &settings()
+            ),
+            Err(GalvoPlanError::InvalidCoordinate)
+        );
+        let fill = Layer::new("Fill", OperationType::Fill);
+        assert_eq!(
+            lower_plan_to_galvo(
+                &plan(vec![raster(
+                    &fill,
+                    vec![row(
+                        10.0,
+                        &[(20.0, f64::INFINITY)],
+                        ScanDirection::LeftToRight
+                    )],
+                    PowerMode::Binary,
+                )]),
+                std::slice::from_ref(&fill),
+                &settings()
+            ),
+            Err(GalvoPlanError::InvalidCoordinate)
+        );
+        assert_eq!(
+            lower_plan_to_galvo(
+                &plan(vec![PlanSegment::Frame {
+                    path: vec![Point2D::new(0.0, 0.0), Point2D::new(0.0, f64::NAN)],
+                    power_percent: 0.0,
+                    speed_mm_min: 1000.0,
+                }]),
+                &[],
+                &settings()
+            ),
+            Err(GalvoPlanError::InvalidCoordinate)
+        );
+    }
+
+    #[test]
+    fn duration_counts_marks_jumps_and_delays() {
+        let layer = line_layer();
+        // An L shape: 10 mm then 10 mm, one interior corner.
+        let program = lower_plan_to_galvo(
+            &plan(vec![vector(
+                &layer,
+                &[(10.0, 0.0), (20.0, 0.0), (20.0, 10.0)],
+                false,
+            )]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        let timing = GalvoTiming::default();
+        let seconds = estimate_galvo_duration_secs(&program, &timing, Point2D::new(0.0, 0.0));
+        // Jump 10 mm at 2000 mm/s = 5000 us, plus the full 200 us jump delay.
+        // Laser on 100 us. Mark 20 mm at 1000 mm/s = 20000 us. One corner at
+        // 100 us. Laser off 100 us. Mark end 300 us.
+        let expected_us = 5000.0 + 200.0 + 100.0 + 20_000.0 + 100.0 + 100.0 + 300.0;
+        assert!((seconds - expected_us / 1.0e6).abs() < 1e-12, "{seconds}");
+
+        // A trace stroke costs jumps only, with the frame timing.
+        let frame = GalvoProgram {
+            params: Vec::new(),
+            strokes: vec![GalvoStroke {
+                kind: GalvoStrokeKind::Trace,
+                points: vec![Point2D::new(0.0, 0.0), Point2D::new(20.0, 0.0)],
+            }],
+        };
+        let seconds = estimate_galvo_duration_secs(&frame, &timing, Point2D::new(0.0, 0.0));
+        assert!(
+            (seconds - (10_000.0 + 200.0) / 1.0e6).abs() < 1e-12,
+            "{seconds}"
+        );
+        assert_eq!(
+            estimate_galvo_duration_secs(&GalvoProgram::default(), &timing, Point2D::new(0.0, 0.0)),
+            0.0
+        );
+    }
+
+    #[test]
+    fn lowering_is_deterministic() {
+        let layer = Layer::new("Fill", OperationType::Fill);
+        let job = plan(vec![raster(
+            &layer,
+            vec![
+                row(
+                    10.0,
+                    &[(20.0, 30.0), (40.0, 45.0)],
+                    ScanDirection::LeftToRight,
+                ),
+                row(10.1, &[(20.0, 30.0)], ScanDirection::RightToLeft),
+            ],
+            PowerMode::Binary,
+        )]);
+        let first = lower_plan_to_galvo(&job, std::slice::from_ref(&layer), &settings()).unwrap();
+        let second = lower_plan_to_galvo(&job, std::slice::from_ref(&layer), &settings()).unwrap();
+        assert_eq!(first, second);
+    }
+}
