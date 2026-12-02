@@ -691,6 +691,20 @@ impl ServiceContext {
         recovered
     }
 
+    /// Serialize every change to the settings.
+    ///
+    /// A preference change reads the settings, applies side effects that can
+    /// take a second or more, then stores its result. Any writer that slipped
+    /// in between would be overwritten by that stored copy. Every writer
+    /// therefore holds this gate for its read-change-store. Take it before
+    /// the settings lock, never while holding it, and do not hold it across
+    /// a call into another settings writer.
+    pub fn lock_settings_edits(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.settings_edit_gate
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Always acquire this before project/history locks when writing the document.
     pub(crate) fn lock_project_edits(&self) -> std::sync::MutexGuard<'_, ()> {
         self.project_edit_gate

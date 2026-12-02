@@ -335,6 +335,7 @@ fn save_project_to_path_impl(
     drop(project_guard);
 
     {
+        let _settings_edit = ctx.lock_settings_edits();
         let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
         settings.push_recent_file(
             &save_path.to_string_lossy(),
@@ -406,11 +407,13 @@ pub fn open_project_from_path(ctx: &ServiceContext, file_path: &str) -> ServiceR
         {
             // Usually a Recent Projects entry for a file that was moved or
             // deleted. Drop the stale entry so it is not offered again.
-            let removed = ctx
-                .settings
-                .lock()
-                .map_err(|e| lock_err("settings", e))?
-                .remove_recent_file(file_path);
+            let removed = {
+                let _settings_edit = ctx.lock_settings_edits();
+                ctx.settings
+                    .lock()
+                    .map_err(|e| lock_err("settings", e))?
+                    .remove_recent_file(file_path)
+            };
             if removed {
                 persist_settings_to_disk(ctx);
             }
@@ -444,6 +447,7 @@ pub fn open_project_from_path(ctx: &ServiceContext, file_path: &str) -> ServiceR
     }
 
     {
+        let _settings_edit = ctx.lock_settings_edits();
         let mut settings_guard = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
         let name = project_name_from_path(&open_path).unwrap_or_else(|| "Unknown".to_string());
         settings_guard.push_recent_file(&open_path.to_string_lossy(), &name);

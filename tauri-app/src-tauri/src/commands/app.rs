@@ -364,6 +364,7 @@ pub fn save_image_preset(
     adjustments: RasterAdjustments,
 ) -> Result<(), String> {
     {
+        let _settings_edit = svc.lock_settings_edits();
         let mut settings = svc.settings.lock().map_err(|e| format!("{e}"))?;
         settings.image_presets.retain(|p| p.name != name);
         settings
@@ -380,6 +381,7 @@ pub fn delete_image_preset(
     name: String,
 ) -> Result<(), String> {
     {
+        let _settings_edit = svc.lock_settings_edits();
         let mut settings = svc.settings.lock().map_err(|e| format!("{e}"))?;
         settings.image_presets.retain(|p| p.name != name);
     }

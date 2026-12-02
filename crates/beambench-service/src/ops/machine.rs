@@ -943,6 +943,7 @@ fn sync_active_profile_from_grbl_settings(
         return Ok(None);
     }
 
+    let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let active_index = settings.active_profile_id.and_then(|id| {
         settings
@@ -976,6 +977,7 @@ fn sync_active_profile_from_grbl_settings(
     let after = settings.machine_profiles[profile_index].clone();
     let changed = created_profile || profile_changed_by_sync(&before, &after);
     drop(settings);
+    drop(settings_edit);
     sync.project_workspace_synced =
         sync_open_project_workspace_from_profile(ctx, &after, "grbl_settings")?;
 

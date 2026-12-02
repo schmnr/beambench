@@ -2862,6 +2862,7 @@ pub fn apply_profile_preset(
     preset_id: &str,
 ) -> ServiceResult<ApplyPresetResult> {
     let preset = preset_for_profile(ctx, profile_id, preset_id)?;
+    let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let profile = settings
         .machine_profiles
@@ -2873,6 +2874,7 @@ pub fn apply_profile_preset(
     let result = profile.clone();
     let should_invalidate = settings.active_profile_id == Some(result.id);
     drop(settings);
+    drop(settings_edit);
     let project_workspace_synced = if should_invalidate {
         super::machine::sync_open_project_workspace_from_profile(ctx, &result, "profile_preset")?
     } else {
@@ -3036,6 +3038,7 @@ pub fn import_machine_profile_from_path(
     let payload = parse_machine_profile_payload(path)?;
     let mut imported = portable_profile(payload.profile);
 
+    let _settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     imported.id = fresh_profile_id(&settings.machine_profiles);
     imported.name = unique_imported_profile_name(&imported.name, &settings.machine_profiles);
@@ -3132,6 +3135,7 @@ pub fn save_profile(
     };
     validate_profile(&profile)?;
     let mut profile = profile;
+    let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     if let Some(existing) = settings
         .machine_profiles
@@ -3146,6 +3150,7 @@ pub fn save_profile(
     let should_invalidate = settings.active_profile_id == Some(profile.id);
     let result = profile;
     drop(settings);
+    drop(settings_edit);
     let project_workspace_synced = if should_invalidate {
         super::machine::sync_open_project_workspace_from_profile(ctx, &result, "profile_save")?
     } else {
@@ -3165,6 +3170,7 @@ pub fn save_profile(
 }
 
 pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> ServiceResult<()> {
+    let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let initial_len = settings.machine_profiles.len();
     settings.machine_profiles.retain(|p| p.id != profile_id);
@@ -3176,6 +3182,7 @@ pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> Ser
         settings.active_profile_id = None;
     }
     drop(settings);
+    drop(settings_edit);
     if should_invalidate {
         super::planning::invalidate_plan_cache(ctx)?;
     }
@@ -3474,6 +3481,89 @@ mod tests {
         session.poll().unwrap();
         *ctx.session.lock().unwrap() =
             Some(crate::runtime::MachineSessionHandle::Grbl(session.into()));
+    }
+
+    /// Run `writer` while a preference change is held between reading the
+    /// settings and storing its result, which is where its side effects (for
+    /// example restarting the local API) can take a second or more.
+    fn write_during_a_slow_preference_change(
+        ctx: &std::sync::Arc<ServiceContext>,
+        writer: impl FnOnce(&ServiceContext) + Send + 'static,
+    ) {
+        use std::sync::{Mutex, mpsc};
+        use std::time::Duration;
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let entered_tx = Mutex::new(entered_tx);
+        let release_rx = Mutex::new(release_rx);
+        ctx.set_settings_applier(move |_, _| {
+            entered_tx.lock().unwrap().send(()).unwrap();
+            release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let update_ctx = std::sync::Arc::clone(ctx);
+        let update = std::thread::spawn(move || {
+            crate::ops::app::update_app_settings(
+                &update_ctx,
+                crate::ops::app::UpdateAppSettingsInput {
+                    grid_spacing_mm: Some(37.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        });
+        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let writer_ctx = std::sync::Arc::clone(ctx);
+        let writer = std::thread::spawn(move || writer(&writer_ctx));
+        // Long enough for an unserialized writer to finish inside the window.
+        std::thread::sleep(Duration::from_millis(150));
+        release_tx.send(()).unwrap();
+        update.join().unwrap();
+        writer.join().unwrap();
+        assert_eq!(ctx.settings.lock().unwrap().grid_spacing_mm, 37.0);
+    }
+
+    #[test]
+    fn a_profile_saved_during_a_slow_preference_change_is_kept() {
+        let ctx = std::sync::Arc::new(ServiceContext::with_settings(AppSettings::default()));
+
+        write_during_a_slow_preference_change(&ctx, |ctx| {
+            save_profile(ctx, sample_input()).unwrap();
+        });
+
+        assert_eq!(ctx.settings.lock().unwrap().machine_profiles.len(), 1);
+    }
+
+    #[test]
+    fn a_profile_deleted_during_a_slow_preference_change_stays_deleted() {
+        let ctx = std::sync::Arc::new(ServiceContext::with_settings(AppSettings::default()));
+        let profile = save_profile(&ctx, sample_input()).unwrap();
+
+        write_during_a_slow_preference_change(&ctx, move |ctx| {
+            delete_profile(ctx, profile.id).unwrap();
+        });
+
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+    }
+
+    #[test]
+    fn a_profile_activated_during_a_slow_preference_change_stays_active() {
+        let ctx = std::sync::Arc::new(ServiceContext::with_settings(AppSettings::default()));
+        let profile = save_profile(&ctx, sample_input()).unwrap();
+
+        write_during_a_slow_preference_change(&ctx, move |ctx| {
+            set_active_profile(ctx, Some(profile.id)).unwrap();
+        });
+
+        assert_eq!(
+            ctx.settings.lock().unwrap().active_profile_id,
+            Some(profile.id)
+        );
     }
 
     fn sample_input() -> SaveProfileInput {
@@ -5317,6 +5407,7 @@ pub fn set_active_profile(
     ctx: &ServiceContext,
     profile_id: Option<MachineProfileId>,
 ) -> ServiceResult<()> {
+    let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     if let Some(id) = profile_id
         && !settings.machine_profiles.iter().any(|p| p.id == id)
@@ -5325,6 +5416,7 @@ pub fn set_active_profile(
     }
     settings.active_profile_id = profile_id;
     drop(settings);
+    drop(settings_edit);
     super::planning::invalidate_plan_cache(ctx)?;
     persist_settings_to_disk(ctx);
     match profile_id {
