@@ -593,10 +593,13 @@ name = "beambench-galvo"
 version = "0.2.46"
 dependencies = [
  "beambench-common",
+ "beambench-core",
  "beambench-planner",
+ "beambench-project",
  "chrono",
  "nusb",
  "serde",
+ "thiserror 2.0.18",
  "uuid",
 ]
 

@@ -1,0 +1,564 @@
+//! Compile a galvo program into the board-neutral command list.
+//!
+//! Positions are quantized once onto the 16-bit field. A point outside the
+//! field is refused; it is never clamped onto the edge, because that would
+//! mark somewhere the operator did not ask for.
+
+use beambench_common::geometry::Point2D;
+use beambench_core::galvo::{GalvoProfileSettings, GalvoSettingsError};
+use beambench_planner::{GalvoProgram, GalvoStrokeKind};
+use thiserror::Error;
+
+use crate::command::{FIELD_CENTRE, FieldPoint, GalvoCommand, GalvoCommandList, GalvoListParams};
+
+/// Largest distance from the centre in field units. The field spans 1 to
+/// 65535 so the centre is exactly [`FIELD_CENTRE`] and both edges are the
+/// same distance from it.
+const HALF_RANGE: f64 = 32_767.0;
+/// Rounding slack at the field edge, in millimetres. Geometry that sits on
+/// the edge can land a hair outside after earlier arithmetic.
+const EDGE_TOLERANCE_MM: f64 = 1.0e-6;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GalvoCompileConfig {
+    /// Refuse lists longer than this instead of building them.
+    pub max_commands: usize,
+}
+
+impl Default for GalvoCompileConfig {
+    fn default() -> Self {
+        Self {
+            max_commands: 2_000_000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum GalvoCompileError {
+    #[error(transparent)]
+    Settings(#[from] GalvoSettingsError),
+    #[error(
+        "the job reaches ({x_mm:.3}, {y_mm:.3}) mm, outside the {width_mm} x {height_mm} mm field"
+    )]
+    OutsideField {
+        x_mm: f64,
+        y_mm: f64,
+        width_mm: f64,
+        height_mm: f64,
+    },
+    #[error("the job contains a coordinate that is not a number")]
+    InvalidCoordinate,
+    #[error("the job needs more than {limit} commands")]
+    CommandLimit { limit: usize },
+    #[error("the job has nothing to mark or trace")]
+    EmptyJob,
+    #[error("a job cannot mix framing and marking")]
+    MixedTraceAndMark,
+    #[error("the job refers to laser parameters that do not exist")]
+    UnknownParameters,
+    #[error("the job refers to a laser source this machine does not have")]
+    UnknownSource,
+}
+
+/// Map a workspace position in millimetres onto the field.
+pub fn field_point(
+    point: Point2D,
+    settings: &GalvoProfileSettings,
+) -> Result<FieldPoint, GalvoCompileError> {
+    if !(point.x.is_finite() && point.y.is_finite()) {
+        return Err(GalvoCompileError::InvalidCoordinate);
+    }
+    let (width, height) = (settings.field_width_mm, settings.field_height_mm);
+    let inside =
+        |value: f64, size: f64| value >= -EDGE_TOLERANCE_MM && value <= size + EDGE_TOLERANCE_MM;
+    if !(inside(point.x, width) && inside(point.y, height)) {
+        return Err(GalvoCompileError::OutsideField {
+            x_mm: point.x,
+            y_mm: point.y,
+            width_mm: width,
+            height_mm: height,
+        });
+    }
+    // Position as a fraction of the field, -0.5 to 0.5 from the centre.
+    let mut across = point.x.clamp(0.0, width) / width - 0.5;
+    let mut up = point.y.clamp(0.0, height) / height - 0.5;
+    if settings.swap_xy {
+        std::mem::swap(&mut across, &mut up);
+    }
+    if settings.flip_x {
+        across = -across;
+    }
+    if settings.flip_y {
+        up = -up;
+    }
+    let quantize = |fraction: f64| {
+        let units = f64::from(FIELD_CENTRE) + (fraction * 2.0 * HALF_RANGE).round();
+        units as u16
+    };
+    Ok(FieldPoint::new(quantize(across), quantize(up)))
+}
+
+/// Compile a program. A marking program selects parameters only when they
+/// change and never touches the pointer. A framing program switches the
+/// pointer and holds no mark and no parameters, so it cannot fire a source.
+pub fn compile_galvo_program(
+    program: &GalvoProgram,
+    settings: &GalvoProfileSettings,
+    config: &GalvoCompileConfig,
+) -> Result<GalvoCommandList, GalvoCompileError> {
+    settings.validate()?;
+    let strokes = program
+        .strokes
+        .iter()
+        .filter(|stroke| stroke.points.len() >= 2)
+        .collect::<Vec<_>>();
+    if strokes.is_empty() {
+        return Err(GalvoCompileError::EmptyJob);
+    }
+    let tracing = strokes
+        .iter()
+        .any(|stroke| stroke.kind == GalvoStrokeKind::Trace);
+    if tracing
+        && strokes
+            .iter()
+            .any(|stroke| stroke.kind != GalvoStrokeKind::Trace)
+    {
+        return Err(GalvoCompileError::MixedTraceAndMark);
+    }
+
+    let mut list = Builder {
+        commands: Vec::new(),
+        limit: config.max_commands,
+    };
+    if tracing {
+        list.push(GalvoCommand::Pointer { on: true })?;
+        for stroke in &strokes {
+            let mut last = None;
+            for point in &stroke.points {
+                // The pointer sits beside the beam. Shift the mirrors so the
+                // pointer, not the beam path, lands on the outline.
+                let aimed = Point2D::new(
+                    point.x - settings.pointer_offset_x_mm,
+                    point.y - settings.pointer_offset_y_mm,
+                );
+                let target = field_point(aimed, settings)?;
+                if last != Some(target) {
+                    list.push(GalvoCommand::Jump(target))?;
+                    last = Some(target);
+                }
+            }
+        }
+        list.push(GalvoCommand::Pointer { on: false })?;
+    } else {
+        let mut active = None;
+        for stroke in &strokes {
+            let GalvoStrokeKind::Mark { params_index } = stroke.kind else {
+                continue;
+            };
+            let mut points = Vec::with_capacity(stroke.points.len());
+            for point in &stroke.points {
+                let target = field_point(*point, settings)?;
+                // A mark of zero length would hold the beam on one spot.
+                if points.last() != Some(&target) {
+                    points.push(target);
+                }
+            }
+            if points.len() < 2 {
+                continue;
+            }
+            if active != Some(params_index) {
+                let params = program
+                    .params
+                    .get(params_index)
+                    .ok_or(GalvoCompileError::UnknownParameters)?;
+                if params.source_index >= settings.sources.len() {
+                    return Err(GalvoCompileError::UnknownSource);
+                }
+                list.push(GalvoCommand::SetParameters(GalvoListParams {
+                    source_index: params.source_index,
+                    power_percent: params.power_percent,
+                    mark_speed_mm_s: params.speed_mm_min / 60.0,
+                    frequency_khz: params.frequency_khz,
+                    pulse_width_ns: params.pulse_width_ns,
+                    timing: params.timing,
+                }))?;
+                active = Some(params_index);
+            }
+            list.push(GalvoCommand::Jump(points[0]))?;
+            for point in &points[1..] {
+                list.push(GalvoCommand::Mark(*point))?;
+            }
+        }
+        if active.is_none() {
+            return Err(GalvoCompileError::EmptyJob);
+        }
+    }
+    list.push(GalvoCommand::End)?;
+    Ok(GalvoCommandList {
+        commands: list.commands,
+    })
+}
+
+struct Builder {
+    commands: Vec<GalvoCommand>,
+    limit: usize,
+}
+
+impl Builder {
+    fn push(&mut self, command: GalvoCommand) -> Result<(), GalvoCompileError> {
+        if self.commands.len() >= self.limit {
+            return Err(GalvoCompileError::CommandLimit { limit: self.limit });
+        }
+        self.commands.push(command);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_core::galvo::{GalvoSource, GalvoTiming};
+    use beambench_planner::{GalvoMarkParams, GalvoStroke};
+
+    fn settings() -> GalvoProfileSettings {
+        GalvoProfileSettings {
+            field_width_mm: 100.0,
+            field_height_mm: 200.0,
+            sources: vec![GalvoSource::default()],
+            ..GalvoProfileSettings::default()
+        }
+    }
+
+    fn params(power_percent: f64) -> GalvoMarkParams {
+        GalvoMarkParams {
+            source_index: 0,
+            power_percent,
+            speed_mm_min: 60_000.0,
+            frequency_khz: 30.0,
+            pulse_width_ns: None,
+            timing: GalvoTiming::default(),
+        }
+    }
+
+    fn mark(params_index: usize, points: &[(f64, f64)]) -> GalvoStroke {
+        GalvoStroke {
+            kind: GalvoStrokeKind::Mark { params_index },
+            points: points.iter().map(|(x, y)| Point2D::new(*x, *y)).collect(),
+        }
+    }
+
+    fn trace(points: &[(f64, f64)]) -> GalvoStroke {
+        GalvoStroke {
+            kind: GalvoStrokeKind::Trace,
+            points: points.iter().map(|(x, y)| Point2D::new(*x, *y)).collect(),
+        }
+    }
+
+    fn compile(program: &GalvoProgram) -> Result<GalvoCommandList, GalvoCompileError> {
+        compile_galvo_program(program, &settings(), &GalvoCompileConfig::default())
+    }
+
+    #[test]
+    fn centre_of_field_is_0x8000() {
+        assert_eq!(
+            field_point(Point2D::new(50.0, 100.0), &settings()),
+            Ok(FieldPoint::new(0x8000, 0x8000))
+        );
+    }
+
+    #[test]
+    fn corners_map_to_1_and_65535() {
+        let settings = settings();
+        assert_eq!(
+            field_point(Point2D::new(0.0, 0.0), &settings),
+            Ok(FieldPoint::new(1, 1))
+        );
+        assert_eq!(
+            field_point(Point2D::new(100.0, 200.0), &settings),
+            Ok(FieldPoint::new(65_535, 65_535))
+        );
+        // A quarter of the way across each axis, whatever the axis length.
+        assert_eq!(
+            field_point(Point2D::new(25.0, 50.0), &settings),
+            Ok(FieldPoint::new(0x8000 - 16_384, 0x8000 - 16_384))
+        );
+    }
+
+    #[test]
+    fn flip_and_swap_apply_before_quantizing() {
+        let point = Point2D::new(25.0, 200.0);
+        let low = 0x8000 - 16_384;
+        let high = 0x8000 + 16_384;
+        let mut flipped = settings();
+        flipped.flip_x = true;
+        assert_eq!(
+            field_point(point, &flipped),
+            Ok(FieldPoint::new(high, 65_535))
+        );
+        flipped.flip_y = true;
+        assert_eq!(field_point(point, &flipped), Ok(FieldPoint::new(high, 1)));
+        let mut swapped = settings();
+        swapped.swap_xy = true;
+        assert_eq!(
+            field_point(point, &swapped),
+            Ok(FieldPoint::new(65_535, low))
+        );
+        // Swap happens first, then the flips act on the mirror axes.
+        swapped.flip_x = true;
+        assert_eq!(field_point(point, &swapped), Ok(FieldPoint::new(1, low)));
+    }
+
+    #[test]
+    fn point_outside_field_is_refused_not_clamped() {
+        let settings = settings();
+        for (x, y) in [
+            (-0.001, 10.0),
+            (100.001, 10.0),
+            (10.0, -0.001),
+            (10.0, 200.001),
+        ] {
+            assert_eq!(
+                field_point(Point2D::new(x, y), &settings),
+                Err(GalvoCompileError::OutsideField {
+                    x_mm: x,
+                    y_mm: y,
+                    width_mm: 100.0,
+                    height_mm: 200.0,
+                })
+            );
+        }
+        // Rounding noise on the edge itself is accepted and lands on the edge.
+        assert_eq!(
+            field_point(Point2D::new(100.000_000_1, -0.000_000_1), &settings),
+            Ok(FieldPoint::new(65_535, 1))
+        );
+        let program = GalvoProgram {
+            params: vec![params(40.0)],
+            strokes: vec![mark(0, &[(10.0, 10.0), (150.0, 10.0)])],
+        };
+        assert!(matches!(
+            compile(&program),
+            Err(GalvoCompileError::OutsideField { .. })
+        ));
+    }
+
+    #[test]
+    fn nan_is_refused() {
+        for point in [
+            Point2D::new(f64::NAN, 1.0),
+            Point2D::new(1.0, f64::INFINITY),
+        ] {
+            assert_eq!(
+                field_point(point, &settings()),
+                Err(GalvoCompileError::InvalidCoordinate)
+            );
+        }
+    }
+
+    #[test]
+    fn parameters_are_emitted_only_on_change() {
+        let program = GalvoProgram {
+            params: vec![params(40.0), params(60.0)],
+            strokes: vec![
+                mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
+                mark(0, &[(10.0, 20.0), (20.0, 20.0)]),
+                mark(1, &[(10.0, 30.0), (20.0, 30.0)]),
+                mark(0, &[(10.0, 40.0), (20.0, 40.0)]),
+            ],
+        };
+        let list = compile(&program).unwrap();
+        let powers = list
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                GalvoCommand::SetParameters(params) => Some(params.power_percent),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(powers, vec![40.0, 60.0, 40.0]);
+        assert_eq!(list.mark_count(), 4);
+        assert_eq!(list.jump_count(), 4);
+        // Speed is carried in mm/s for the board.
+        assert!(matches!(
+            list.commands[0],
+            GalvoCommand::SetParameters(GalvoListParams { mark_speed_mm_s, .. })
+                if mark_speed_mm_s == 1000.0
+        ));
+    }
+
+    #[test]
+    fn every_list_ends_with_end_and_has_only_one() {
+        let marking = GalvoProgram {
+            params: vec![params(40.0)],
+            strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
+        };
+        let framing = GalvoProgram {
+            params: Vec::new(),
+            strokes: vec![trace(&[(10.0, 10.0), (20.0, 10.0)])],
+        };
+        for program in [marking, framing] {
+            let list = compile(&program).unwrap();
+            assert_eq!(list.commands.last(), Some(&GalvoCommand::End));
+            assert_eq!(
+                list.commands
+                    .iter()
+                    .filter(|command| **command == GalvoCommand::End)
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn frame_list_has_pointer_and_no_mark_or_parameters() {
+        let program = GalvoProgram {
+            params: Vec::new(),
+            strokes: vec![trace(&[
+                (10.0, 10.0),
+                (20.0, 10.0),
+                (20.0, 20.0),
+                (10.0, 10.0),
+            ])],
+        };
+        let list = compile(&program).unwrap();
+        assert!(list.is_zero_output());
+        assert_eq!(list.commands[0], GalvoCommand::Pointer { on: true });
+        assert_eq!(
+            list.commands[list.commands.len() - 2],
+            GalvoCommand::Pointer { on: false }
+        );
+        assert_eq!(list.jump_count(), 4);
+    }
+
+    #[test]
+    fn pointer_offset_moves_the_frame_and_is_bounds_checked() {
+        let mut offset = settings();
+        offset.pointer_offset_x_mm = 5.0;
+        offset.pointer_offset_y_mm = -10.0;
+        let program = GalvoProgram {
+            params: Vec::new(),
+            strokes: vec![trace(&[(55.0, 90.0), (60.0, 90.0)])],
+        };
+        let list =
+            compile_galvo_program(&program, &offset, &GalvoCompileConfig::default()).unwrap();
+        // 55 - 5 = 50 mm and 90 + 10 = 100 mm: the field centre.
+        assert_eq!(list.commands[1], GalvoCommand::Jump(FieldPoint::CENTRE));
+
+        let near_edge = GalvoProgram {
+            params: Vec::new(),
+            strokes: vec![trace(&[(2.0, 90.0), (60.0, 90.0)])],
+        };
+        assert!(matches!(
+            compile_galvo_program(&near_edge, &offset, &GalvoCompileConfig::default()),
+            Err(GalvoCompileError::OutsideField { .. })
+        ));
+        // Marks ignore the pointer offset.
+        let marking = GalvoProgram {
+            params: vec![params(40.0)],
+            strokes: vec![mark(0, &[(50.0, 100.0), (60.0, 100.0)])],
+        };
+        let list =
+            compile_galvo_program(&marking, &offset, &GalvoCompileConfig::default()).unwrap();
+        assert_eq!(list.commands[1], GalvoCommand::Jump(FieldPoint::CENTRE));
+    }
+
+    #[test]
+    fn zero_length_marks_are_dropped() {
+        let program = GalvoProgram {
+            params: vec![params(40.0)],
+            strokes: vec![
+                // Collapses to one field position: no jump, no mark.
+                mark(0, &[(10.0, 10.0), (10.0, 10.000_000_1)]),
+                // The repeated middle point is marked once.
+                mark(0, &[(10.0, 20.0), (20.0, 20.0), (20.0, 20.0), (30.0, 20.0)]),
+            ],
+        };
+        let list = compile(&program).unwrap();
+        assert_eq!(list.jump_count(), 1);
+        assert_eq!(list.mark_count(), 2);
+
+        let only_dots = GalvoProgram {
+            params: vec![params(40.0)],
+            strokes: vec![mark(0, &[(10.0, 10.0), (10.0, 10.0)])],
+        };
+        assert_eq!(compile(&only_dots), Err(GalvoCompileError::EmptyJob));
+    }
+
+    #[test]
+    fn empty_mixed_and_inconsistent_programs_are_refused() {
+        assert_eq!(
+            compile(&GalvoProgram::default()),
+            Err(GalvoCompileError::EmptyJob)
+        );
+        let mixed = GalvoProgram {
+            params: vec![params(40.0)],
+            strokes: vec![
+                mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
+                trace(&[(10.0, 10.0), (20.0, 10.0)]),
+            ],
+        };
+        assert_eq!(compile(&mixed), Err(GalvoCompileError::MixedTraceAndMark));
+        let dangling = GalvoProgram {
+            params: Vec::new(),
+            strokes: vec![mark(3, &[(10.0, 10.0), (20.0, 10.0)])],
+        };
+        assert_eq!(
+            compile(&dangling),
+            Err(GalvoCompileError::UnknownParameters)
+        );
+        let mut wrong_source = params(40.0);
+        wrong_source.source_index = 4;
+        let unknown = GalvoProgram {
+            params: vec![wrong_source],
+            strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0)])],
+        };
+        assert_eq!(compile(&unknown), Err(GalvoCompileError::UnknownSource));
+        let mut bad_field = settings();
+        bad_field.field_height_mm = 0.0;
+        assert!(matches!(
+            compile_galvo_program(&mixed, &bad_field, &GalvoCompileConfig::default()),
+            Err(GalvoCompileError::Settings(_))
+        ));
+    }
+
+    #[test]
+    fn command_limit_is_enforced() {
+        let program = GalvoProgram {
+            params: vec![params(40.0)],
+            strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
+        };
+        // Parameters, jump, two marks and the end: five commands.
+        assert!(
+            compile_galvo_program(
+                &program,
+                &settings(),
+                &GalvoCompileConfig { max_commands: 5 }
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            compile_galvo_program(
+                &program,
+                &settings(),
+                &GalvoCompileConfig { max_commands: 4 }
+            ),
+            Err(GalvoCompileError::CommandLimit { limit: 4 })
+        );
+    }
+
+    #[test]
+    fn compile_is_deterministic() {
+        let program = GalvoProgram {
+            params: vec![params(40.0), params(60.0)],
+            strokes: vec![
+                mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
+                mark(1, &[(33.3, 77.7), (66.6, 133.3)]),
+            ],
+        };
+        assert_eq!(compile(&program), compile(&program));
+        assert_eq!(
+            compile(&program).unwrap().to_text(),
+            compile(&program).unwrap().to_text()
+        );
+    }
+}
