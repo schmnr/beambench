@@ -110,11 +110,11 @@ impl GalvoCommandList {
                     }
                     let _ = writeln!(
                         text,
-                        " jump={}mm/s jump_delay={}..{}us/{}mm on={}us off={}us end={}us poly={}us",
+                        " jump={}mm/s jump_delay={}us,{}us>{}mm on={}us off={}us end={}us poly={}us",
                         timing.jump_speed_mm_min / 60.0,
-                        timing.jump_delay_min_us,
-                        timing.jump_delay_max_us,
-                        timing.jump_delay_full_distance_mm,
+                        timing.jump_delay_short_us,
+                        timing.jump_delay_long_us,
+                        timing.jump_delay_long_distance_mm,
                         timing.laser_on_delay_us,
                         timing.laser_off_delay_us,
                         timing.mark_end_delay_us,
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(
             list.to_text(),
             "PARAMS source=1 power=12.5% speed=1000mm/s freq=30kHz pulse=200ns \
-             jump=2000mm/s jump_delay=8..200us/10mm on=100us off=100us end=300us poly=100us\n\
+             jump=2000mm/s jump_delay=8us,200us>10mm on=100us off=100us end=300us poly=100us\n\
              JUMP 0001 FFFF\n\
              MARK 8000 8000\n\
              DELAY 250us\n\

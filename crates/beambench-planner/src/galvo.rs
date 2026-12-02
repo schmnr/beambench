@@ -301,7 +301,7 @@ fn jump_micros(distance_mm: f64, timing: &GalvoTiming) -> f64 {
     if distance_mm <= 0.0 {
         return 0.0;
     }
-    distance_mm / timing.jump_speed_mm_min * 60.0e6 + timing.jump_delay_us(distance_mm)
+    distance_mm / timing.jump_speed_mm_min * 60.0e6 + f64::from(timing.jump_delay_us(distance_mm))
 }
 
 fn check_points(points: &[Point2D]) -> Result<(), GalvoPlanError> {
@@ -1150,13 +1150,15 @@ mod tests {
         .unwrap();
         let timing = GalvoTiming::default();
         let seconds = estimate_galvo_duration_secs(&program, &timing, Point2D::new(0.0, 0.0));
-        // Jump 10 mm at 2000 mm/s = 5000 us, plus the full 200 us jump delay.
-        // Laser on 100 us. Mark 20 mm at 1000 mm/s = 20000 us. One corner at
-        // 100 us. Laser off 100 us. Mark end 300 us.
-        let expected_us = 5000.0 + 200.0 + 100.0 + 20_000.0 + 100.0 + 100.0 + 300.0;
+        // Jump 10 mm at 2000 mm/s = 5000 us, plus the short 8 us jump delay
+        // because 10 mm is not past the long-jump threshold. Laser on 100 us.
+        // Mark 20 mm at 1000 mm/s = 20000 us. One corner at 100 us. Laser off
+        // 100 us. Mark end 300 us.
+        let expected_us = 5000.0 + 8.0 + 100.0 + 20_000.0 + 100.0 + 100.0 + 300.0;
         assert!((seconds - expected_us / 1.0e6).abs() < 1e-12, "{seconds}");
 
-        // A trace stroke costs jumps only, with the frame timing.
+        // A trace stroke costs jumps only, with the frame timing. 20 mm is a
+        // long jump, so it takes the 200 us delay.
         let frame = GalvoProgram {
             params: Vec::new(),
             strokes: vec![GalvoStroke {

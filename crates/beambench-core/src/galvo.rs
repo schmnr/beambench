@@ -61,12 +61,11 @@ impl Default for GalvoSource {
 pub struct GalvoTiming {
     /// Speed of a jump, a move with the laser off.
     pub jump_speed_mm_min: f64,
-    /// Settling time after the shortest jump.
-    pub jump_delay_min_us: u32,
-    /// Settling time after a jump of `jump_delay_full_distance_mm` or longer.
-    /// Jumps in between scale linearly.
-    pub jump_delay_max_us: u32,
-    pub jump_delay_full_distance_mm: f64,
+    /// Settling time after a short jump.
+    pub jump_delay_short_us: u32,
+    /// Settling time after a jump longer than `jump_delay_long_distance_mm`.
+    pub jump_delay_long_us: u32,
+    pub jump_delay_long_distance_mm: f64,
     /// Wait between starting a mark and switching the laser on. May be
     /// negative on some controllers.
     pub laser_on_delay_us: i32,
@@ -82,9 +81,9 @@ impl Default for GalvoTiming {
     fn default() -> Self {
         Self {
             jump_speed_mm_min: 120_000.0,
-            jump_delay_min_us: 8,
-            jump_delay_max_us: 200,
-            jump_delay_full_distance_mm: 10.0,
+            jump_delay_short_us: 8,
+            jump_delay_long_us: 200,
+            jump_delay_long_distance_mm: 10.0,
             laser_on_delay_us: 100,
             laser_off_delay_us: 100,
             mark_end_delay_us: 300,
@@ -94,19 +93,14 @@ impl Default for GalvoTiming {
 }
 
 impl GalvoTiming {
-    /// Settling time after a jump of the given length.
-    pub fn jump_delay_us(&self, distance_mm: f64) -> f64 {
-        let min = f64::from(self.jump_delay_min_us);
-        let max = f64::from(self.jump_delay_max_us).max(min);
-        // A zero, negative or unusable distance setting means one fixed delay.
-        let scales = self.jump_delay_full_distance_mm.is_finite()
-            && self.jump_delay_full_distance_mm > 0.0
-            && distance_mm.is_finite();
-        if !scales {
-            return max;
+    /// Settling time after a jump of the given length: the long delay past
+    /// the distance threshold, the short delay otherwise.
+    pub fn jump_delay_us(&self, distance_mm: f64) -> u32 {
+        if distance_mm.abs() > self.jump_delay_long_distance_mm {
+            self.jump_delay_long_us
+        } else {
+            self.jump_delay_short_us
         }
-        let fraction = (distance_mm.abs() / self.jump_delay_full_distance_mm).min(1.0);
-        min + (max - min) * fraction
     }
 
     fn validate(&self) -> Result<(), GalvoSettingsError> {
@@ -115,16 +109,11 @@ impl GalvoTiming {
                 field: "jump_speed_mm_min",
             });
         }
-        if !(self.jump_delay_full_distance_mm.is_finite()
-            && self.jump_delay_full_distance_mm >= 0.0)
+        if !(self.jump_delay_long_distance_mm.is_finite()
+            && self.jump_delay_long_distance_mm >= 0.0)
         {
             return Err(GalvoSettingsError::InvalidTiming {
-                field: "jump_delay_full_distance_mm",
-            });
-        }
-        if self.jump_delay_min_us > self.jump_delay_max_us {
-            return Err(GalvoSettingsError::InvalidTiming {
-                field: "jump_delay_min_us",
+                field: "jump_delay_long_distance_mm",
             });
         }
         Ok(())
@@ -342,18 +331,20 @@ mod tests {
     }
 
     #[test]
-    fn jump_delay_scales_with_distance_between_its_limits() {
+    fn jump_delay_is_short_up_to_the_threshold_and_long_past_it() {
         let timing = GalvoTiming::default();
-        assert_eq!(timing.jump_delay_us(0.0), 8.0);
-        assert_eq!(timing.jump_delay_us(5.0), 104.0);
-        assert_eq!(timing.jump_delay_us(10.0), 200.0);
-        assert_eq!(timing.jump_delay_us(500.0), 200.0);
-        assert_eq!(timing.jump_delay_us(f64::NAN), 200.0);
-        let fixed = GalvoTiming {
-            jump_delay_full_distance_mm: 0.0,
+        assert_eq!(timing.jump_delay_us(0.0), 8);
+        assert_eq!(timing.jump_delay_us(10.0), 8);
+        assert_eq!(timing.jump_delay_us(10.001), 200);
+        assert_eq!(timing.jump_delay_us(-500.0), 200);
+        // A distance that is not a number never selects the long delay by
+        // accident; callers reject such coordinates before this point.
+        assert_eq!(timing.jump_delay_us(f64::NAN), 8);
+        let always_long = GalvoTiming {
+            jump_delay_long_distance_mm: 0.0,
             ..timing
         };
-        assert_eq!(fixed.jump_delay_us(1.0), 200.0);
+        assert_eq!(always_long.jump_delay_us(0.001), 200);
     }
 
     #[test]
@@ -393,6 +384,15 @@ mod tests {
         ));
 
         type Change = fn(&mut GalvoSource);
+        let mut profile = two_source_profile();
+        profile.timing.jump_delay_long_distance_mm = -1.0;
+        assert!(matches!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidTiming {
+                field: "jump_delay_long_distance_mm"
+            })
+        ));
+
         let cases: [(Change, &str); 6] = [
             (|source| source.id = " ".to_owned(), "no identifier"),
             (|source| source.id = "fiber".to_owned(), "share"),
