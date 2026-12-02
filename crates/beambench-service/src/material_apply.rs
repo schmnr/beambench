@@ -284,6 +284,7 @@ mod tests {
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
             output_enabled: true,
+            galvo: None,
         };
         let preset = fill_preset(0.05);
         let (updated, _w) = apply_material_to_entry(&preset, &seed);
@@ -316,6 +317,7 @@ mod tests {
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
             output_enabled: true,
+            galvo: None,
         };
         let preset = fill_preset(0.1);
         let (updated, _w) = apply_material_to_entry(&preset, &seed);
@@ -341,6 +343,7 @@ mod tests {
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
             output_enabled: true,
+            galvo: None,
         };
         let mut preset = fill_preset(0.0);
         preset.operation = OperationType::Cut;

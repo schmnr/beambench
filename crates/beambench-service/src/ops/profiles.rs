@@ -3126,14 +3126,19 @@ pub fn save_profile(
         rotary_roller_diameter_mm: input.rotary_roller_diameter_mm,
         rotary_object_diameter_mm: input.rotary_object_diameter_mm,
         rotary_reverse_direction: input.rotary_reverse_direction,
+        // The save input does not carry galvo settings. An existing profile
+        // keeps the ones it has, below.
+        galvo: None,
     };
     validate_profile(&profile)?;
+    let mut profile = profile;
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     if let Some(existing) = settings
         .machine_profiles
         .iter_mut()
         .find(|p| p.id == profile.id)
     {
+        profile.galvo = existing.galvo.take();
         *existing = profile.clone();
     } else {
         settings.machine_profiles.push(profile.clone());
@@ -3842,6 +3847,43 @@ mod tests {
 
         let by_name = get_profile(&ctx, ProfileLookup::Name("Beta".to_string())).unwrap();
         assert_eq!(by_name.id, created.id);
+    }
+
+    #[test]
+    fn saving_a_profile_keeps_its_galvo_settings() {
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let created = save_profile(&ctx, sample_input()).unwrap();
+        assert_eq!(created.galvo, None);
+
+        let galvo = beambench_core::galvo::GalvoProfileSettings {
+            field_width_mm: 170.0,
+            field_height_mm: 170.0,
+            ..Default::default()
+        };
+        ctx.settings
+            .lock()
+            .unwrap()
+            .machine_profiles
+            .iter_mut()
+            .find(|profile| profile.id == created.id)
+            .unwrap()
+            .galvo = Some(galvo.clone());
+
+        // The profile editor saves every field it knows. It does not know the
+        // galvo settings, so a save must not erase them.
+        let mut update = sample_input();
+        update.profile_id = Some(created.id);
+        update.name = "Renamed".to_owned();
+        let updated = save_profile(&ctx, update).unwrap();
+        assert_eq!(updated.name, "Renamed");
+        assert_eq!(updated.galvo, Some(galvo.clone()));
+        let settings = ctx.settings.lock().unwrap();
+        let stored = settings
+            .machine_profiles
+            .iter()
+            .find(|profile| profile.id == created.id)
+            .unwrap();
+        assert_eq!(stored.galvo, Some(galvo));
     }
 
     #[test]
