@@ -1,0 +1,816 @@
+//! Translate the board-neutral command list into JCZ LMC list packets.
+//!
+//! The command order follows what the MIT-licensed reference sends to real
+//! boards, so that a list built here is byte for byte what the reference
+//! would build for the same job. Two deliberate differences are noted where
+//! they occur.
+
+use beambench_core::galvo::{GalvoProfileSettings, GalvoSourceKind, GalvoTiming};
+use thiserror::Error;
+
+use crate::command::{FieldPoint, GalvoCommand, GalvoCommandList, GalvoListParams};
+
+use super::protocol::{
+    COMMAND_SIZE, COMMANDS_PER_PACKET, DEFAULT_POINTER_PORT_BIT, JczUnits, ListCommand,
+    PORT_BIT_MARKING, encode_list, fiber_current, fiber_qswitch_period, polygon_delay,
+    pwm_first_pulse_killer, pwm_frequency, pwm_power_ratio, signed_delay, travel_distance,
+};
+
+/// Pulse widths in nanoseconds the reference offers for MOPA fiber sources.
+pub const MOPA_PULSE_WIDTHS_NS: [u32; 16] = [
+    1, 2, 4, 6, 9, 13, 20, 30, 45, 55, 60, 80, 100, 150, 200, 250,
+];
+
+/// Longest wait one delay command is asked to carry, in the board's
+/// ten-microsecond units. Longer waits are split.
+const MAX_DELAY_UNITS: u32 = 60_000;
+
+/// How the board commands laser power.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JczSourceMode {
+    /// Fiber source: master oscillator gate, current and Q-switch period.
+    Fiber,
+    /// CO2 source driven by a pulse-width signal.
+    Co2,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JczJobKind {
+    /// The list fires the source.
+    Mark,
+    /// The list only moves the mirrors with the pointer on.
+    Frame,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JczListConfig {
+    pub units: JczUnits,
+    pub source: JczSourceMode,
+    /// Output port bit of the framing pointer.
+    pub pointer_port_bit: u8,
+    /// Wait after the fiber master oscillator opens, before the first mark.
+    pub open_mo_delay_us: u32,
+    /// Jump speed and delays for framing lists, which carry no parameters.
+    pub frame_timing: GalvoTiming,
+    /// Where the mirrors are before the list runs.
+    pub start: FieldPoint,
+}
+
+impl JczListConfig {
+    /// Build the configuration from a machine profile. A JCZ LMC board drives
+    /// one source, so the profile must describe exactly one.
+    pub fn from_profile(
+        settings: &GalvoProfileSettings,
+        start: FieldPoint,
+    ) -> Result<Self, JczListError> {
+        settings
+            .validate()
+            .map_err(|error| JczListError::InvalidProfile(error.to_string()))?;
+        let [source] = settings.sources.as_slice() else {
+            return Err(JczListError::SourceCount {
+                count: settings.sources.len(),
+            });
+        };
+        let mode = match source.kind {
+            GalvoSourceKind::Fiber => JczSourceMode::Fiber,
+            GalvoSourceKind::Co2 => JczSourceMode::Co2,
+            kind @ (GalvoSourceKind::Diode | GalvoSourceKind::Uv) => {
+                return Err(JczListError::UnsupportedSourceKind { kind });
+            }
+        };
+        // The board has one scale for both axes. A lens field is square; if
+        // a profile is not, the longer side keeps every point inside range.
+        let field_mm = settings.field_width_mm.max(settings.field_height_mm);
+        Ok(Self {
+            units: JczUnits {
+                units_per_mm: 65_534.0 / field_mm,
+            },
+            source: mode,
+            pointer_port_bit: DEFAULT_POINTER_PORT_BIT,
+            open_mo_delay_us: 8_000,
+            frame_timing: settings.timing,
+            start,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Error)]
+pub enum JczListError {
+    #[error("the machine profile is not valid: {0}")]
+    InvalidProfile(String),
+    #[error("a JCZ board drives one laser source, but the profile lists {count}")]
+    SourceCount { count: usize },
+    #[error("this backend does not drive a {kind:?} source on a JCZ board yet")]
+    UnsupportedSourceKind { kind: GalvoSourceKind },
+    #[error("the job selects laser source {index}, but a JCZ board has only source 0")]
+    UnknownSource { index: usize },
+    #[error("a {requested_ns} ns pulse width is not one a JCZ board accepts")]
+    PulseWidthNotAllowed { requested_ns: u32 },
+    #[error("pulse width applies to fiber sources only")]
+    PulseWidthOnNonFiberSource,
+    #[error("the job has a laser parameter that is not valid: {field}")]
+    InvalidParameter { field: &'static str },
+    #[error("a mark was commanded before any laser parameters")]
+    MarkWithoutParameters,
+    #[error("a framing list cannot contain marks or laser parameters")]
+    OutputInFrameList,
+    #[error("a marking list cannot switch the framing pointer")]
+    PointerInMarkList,
+    #[error("the list has no end command")]
+    MissingEnd,
+    #[error("the pointer port bit must be 1 to 15")]
+    InvalidPointerBit,
+}
+
+/// A job ready to send: full 3072-byte packets and what kind of job it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JczJob {
+    pub kind: JczJobKind,
+    pub source: JczSourceMode,
+    pub packets: Vec<Vec<u8>>,
+    /// Number of list commands before padding.
+    pub command_count: usize,
+    pub final_position: FieldPoint,
+}
+
+pub fn build_jcz_job(
+    list: &GalvoCommandList,
+    config: &JczListConfig,
+) -> Result<JczJob, JczListError> {
+    if config.pointer_port_bit == PORT_BIT_MARKING || config.pointer_port_bit > 15 {
+        return Err(JczListError::InvalidPointerBit);
+    }
+    if list.commands.last() != Some(&GalvoCommand::End) {
+        return Err(JczListError::MissingEnd);
+    }
+    let kind = if list.is_zero_output() {
+        JczJobKind::Frame
+    } else {
+        JczJobKind::Mark
+    };
+    let mut builder = Builder::new(config);
+    builder.push(ListCommand::ReadyMark, &[]);
+    match kind {
+        JczJobKind::Mark => builder.mark_list(list)?,
+        JczJobKind::Frame => builder.frame_list(list)?,
+    }
+
+    let command_count = builder.words.len();
+    let mut packets = Vec::with_capacity(command_count.div_ceil(COMMANDS_PER_PACKET));
+    for chunk in builder.words.chunks(COMMANDS_PER_PACKET) {
+        let mut packet = Vec::with_capacity(COMMAND_SIZE * COMMANDS_PER_PACKET);
+        for words in chunk {
+            packet.extend_from_slice(words);
+        }
+        // Unused room is filled with end-of-list commands.
+        while packet.len() < COMMAND_SIZE * COMMANDS_PER_PACKET {
+            packet.extend_from_slice(&encode_list(ListCommand::EndOfList, &[]));
+        }
+        packets.push(packet);
+    }
+    Ok(JczJob {
+        kind,
+        source: config.source,
+        packets,
+        command_count,
+        final_position: builder.position,
+    })
+}
+
+struct Builder<'a> {
+    config: &'a JczListConfig,
+    words: Vec<[u8; COMMAND_SIZE]>,
+    position: FieldPoint,
+    port_bits: u16,
+    timing: Option<GalvoTiming>,
+    // What the board was last told, so a value is only sent when it changes.
+    jump_speed: Option<u16>,
+    mark_speed: Option<u16>,
+    frequency_word: Option<u16>,
+    power_word: Option<u16>,
+    first_pulse_killer: Option<u16>,
+    pulse_width: Option<u32>,
+    laser_on_delay: Option<i32>,
+    laser_off_delay: Option<u32>,
+    polygon_delay: Option<u16>,
+    jump_delay: Option<u32>,
+}
+
+impl<'a> Builder<'a> {
+    fn new(config: &'a JczListConfig) -> Self {
+        Self {
+            config,
+            words: Vec::new(),
+            position: config.start,
+            port_bits: 0,
+            timing: None,
+            jump_speed: None,
+            mark_speed: None,
+            frequency_word: None,
+            power_word: None,
+            first_pulse_killer: None,
+            pulse_width: None,
+            laser_on_delay: None,
+            laser_off_delay: None,
+            polygon_delay: None,
+            jump_delay: None,
+        }
+    }
+
+    fn push(&mut self, command: ListCommand, arguments: &[u16]) {
+        self.words.push(encode_list(command, arguments));
+    }
+
+    fn mark_list(&mut self, list: &GalvoCommandList) -> Result<(), JczListError> {
+        if self.config.source == JczSourceMode::Fiber {
+            self.delay(self.config.open_mo_delay_us);
+        }
+        self.port_bits |= 1 << PORT_BIT_MARKING;
+        self.push(ListCommand::WritePort, &[self.port_bits]);
+        // The jump speed of the first parameter set opens the list, as the
+        // reference's default rapid speed does.
+        let first = list.commands.iter().find_map(|command| match command {
+            GalvoCommand::SetParameters(params) => Some(*params),
+            _ => None,
+        });
+        if let Some(first) = first {
+            self.set_jump_speed(&first.timing)?;
+        }
+
+        for command in &list.commands {
+            match command {
+                GalvoCommand::SetParameters(params) => self.set_parameters(params)?,
+                GalvoCommand::Jump(to) => {
+                    let timing = self.timing.ok_or(JczListError::MarkWithoutParameters)?;
+                    self.jump(*to, &timing);
+                }
+                GalvoCommand::Mark(to) => {
+                    if self.timing.is_none() {
+                        return Err(JczListError::MarkWithoutParameters);
+                    }
+                    self.mark(*to);
+                }
+                GalvoCommand::Delay { micros } => self.delay(*micros),
+                GalvoCommand::Pointer { .. } => return Err(JczListError::PointerInMarkList),
+                GalvoCommand::End => {
+                    // One wait at the very end lets the last mark finish
+                    // before the list closes.
+                    if let Some(timing) = self.timing {
+                        self.delay(timing.mark_end_delay_us);
+                    }
+                    self.push(ListCommand::EndOfList, &[]);
+                    return Ok(());
+                }
+            }
+        }
+        Err(JczListError::MissingEnd)
+    }
+
+    fn frame_list(&mut self, list: &GalvoCommandList) -> Result<(), JczListError> {
+        let timing = self.config.frame_timing;
+        for command in &list.commands {
+            match command {
+                GalvoCommand::Pointer { on } => {
+                    let bit = 1 << self.config.pointer_port_bit;
+                    if *on {
+                        self.port_bits |= bit;
+                    } else {
+                        self.port_bits &= !bit;
+                    }
+                    self.push(ListCommand::WritePort, &[self.port_bits]);
+                }
+                GalvoCommand::Jump(to) => {
+                    self.set_jump_speed(&timing)?;
+                    self.jump(*to, &timing);
+                }
+                GalvoCommand::Delay { micros } => self.delay(*micros),
+                GalvoCommand::SetParameters(_) | GalvoCommand::Mark(_) => {
+                    return Err(JczListError::OutputInFrameList);
+                }
+                GalvoCommand::End => {
+                    self.push(ListCommand::EndOfList, &[]);
+                    return Ok(());
+                }
+            }
+        }
+        Err(JczListError::MissingEnd)
+    }
+
+    fn set_parameters(&mut self, params: &GalvoListParams) -> Result<(), JczListError> {
+        if params.source_index != 0 {
+            return Err(JczListError::UnknownSource {
+                index: params.source_index,
+            });
+        }
+        let positive = |value: f64| value.is_finite() && value > 0.0;
+        if !positive(params.frequency_khz) {
+            return Err(JczListError::InvalidParameter { field: "frequency" });
+        }
+        if !positive(params.mark_speed_mm_s) {
+            return Err(JczListError::InvalidParameter {
+                field: "mark speed",
+            });
+        }
+        if !(params.power_percent.is_finite()
+            && params.power_percent >= 0.0
+            && params.power_percent <= 100.0)
+        {
+            return Err(JczListError::InvalidParameter { field: "power" });
+        }
+
+        match (self.config.source, params.pulse_width_ns) {
+            (JczSourceMode::Fiber, Some(width)) => {
+                if !MOPA_PULSE_WIDTHS_NS.contains(&width) {
+                    return Err(JczListError::PulseWidthNotAllowed {
+                        requested_ns: width,
+                    });
+                }
+                if self.pulse_width != Some(width) {
+                    self.pulse_width = Some(width);
+                    self.push(ListCommand::FiberPulseWidth, &[width as u16]);
+                }
+            }
+            (JczSourceMode::Co2, Some(_)) => {
+                return Err(JczListError::PulseWidthOnNonFiberSource);
+            }
+            (_, None) => {}
+        }
+        self.set_jump_speed(&params.timing)?;
+
+        match self.config.source {
+            JczSourceMode::Fiber => {
+                let period = fiber_qswitch_period(params.frequency_khz);
+                if self.frequency_word != Some(period) {
+                    self.frequency_word = Some(period);
+                    self.push(ListCommand::QSwitchPeriod, &[period]);
+                }
+                let current = fiber_current(params.power_percent);
+                if self.power_word != Some(current) {
+                    self.power_word = Some(current);
+                    self.push(ListCommand::MarkCurrent, &[current]);
+                }
+            }
+            JczSourceMode::Co2 => {
+                let frequency = pwm_frequency(params.frequency_khz);
+                if self.frequency_word != Some(frequency) {
+                    self.frequency_word = Some(frequency);
+                    self.push(ListCommand::MarkFrequency, &[frequency]);
+                }
+                // Difference from the reference: it derives these two words
+                // from the frequency once and keeps them when the frequency
+                // later changes, which leaves the duty cycle stale. Here they
+                // follow every change of frequency or power.
+                let killer = pwm_first_pulse_killer(params.frequency_khz);
+                if self.first_pulse_killer != Some(killer) {
+                    self.first_pulse_killer = Some(killer);
+                    self.push(ListCommand::SetCo2Fpk, &[killer, killer]);
+                }
+                let ratio = pwm_power_ratio(params.power_percent, params.frequency_khz);
+                if self.power_word != Some(ratio) {
+                    self.power_word = Some(ratio);
+                    self.push(ListCommand::MarkPowerRatio, &[ratio]);
+                }
+            }
+        }
+
+        let mark_speed = self.config.units.speed(params.mark_speed_mm_s);
+        if self.mark_speed != Some(mark_speed) {
+            self.mark_speed = Some(mark_speed);
+            self.push(ListCommand::MarkSpeed, &[mark_speed]);
+        }
+        let timing = &params.timing;
+        if self.laser_on_delay != Some(timing.laser_on_delay_us) {
+            self.laser_on_delay = Some(timing.laser_on_delay_us);
+            self.push(
+                ListCommand::LaserOnDelay,
+                &signed_delay(timing.laser_on_delay_us),
+            );
+        }
+        if self.laser_off_delay != Some(timing.laser_off_delay_us) {
+            self.laser_off_delay = Some(timing.laser_off_delay_us);
+            let micros = timing.laser_off_delay_us.min(u32::from(u16::MAX)) as u16;
+            self.push(ListCommand::LaserOffDelay, &[micros, 0]);
+        }
+        let polygon = polygon_delay(timing.polygon_delay_us);
+        if self.polygon_delay != Some(polygon) {
+            self.polygon_delay = Some(polygon);
+            self.push(ListCommand::PolygonDelay, &[polygon]);
+        }
+        self.timing = Some(*timing);
+        Ok(())
+    }
+
+    fn set_jump_speed(&mut self, timing: &GalvoTiming) -> Result<(), JczListError> {
+        let mm_per_s = timing.jump_speed_mm_min / 60.0;
+        if !(mm_per_s.is_finite() && mm_per_s > 0.0) {
+            return Err(JczListError::InvalidParameter {
+                field: "jump speed",
+            });
+        }
+        let speed = self.config.units.speed(mm_per_s);
+        if self.jump_speed != Some(speed) {
+            self.jump_speed = Some(speed);
+            self.push(ListCommand::JumpSpeed, &[speed]);
+        }
+        Ok(())
+    }
+
+    fn jump(&mut self, to: FieldPoint, timing: &GalvoTiming) {
+        if to == self.position {
+            return;
+        }
+        let from = (self.position.x, self.position.y);
+        let distance = travel_distance(from, (to.x, to.y));
+        // Difference from the reference: its marking path leaves the jump
+        // delay at whatever the board last held. Here the delay is always
+        // stated, using the reference's own short and long jump rule.
+        let exact = (f64::from(to.x) - f64::from(from.0))
+            .hypot(f64::from(to.y) - f64::from(from.1))
+            .trunc();
+        let long_units = self
+            .config
+            .units
+            .distance_units(timing.jump_delay_long_distance_mm);
+        let delay = if exact > long_units {
+            timing.jump_delay_long_us
+        } else {
+            timing.jump_delay_short_us
+        };
+        if delay != 0 && self.jump_delay != Some(delay) {
+            self.jump_delay = Some(delay);
+            let micros = delay.min(u32::from(u16::MAX)) as u16;
+            self.push(ListCommand::JumpDelay, &[micros, 0]);
+        }
+        self.push(ListCommand::JumpTo, &[to.x, to.y, 0, distance]);
+        self.position = to;
+    }
+
+    fn mark(&mut self, to: FieldPoint) {
+        if to == self.position {
+            return;
+        }
+        let distance = travel_distance((self.position.x, self.position.y), (to.x, to.y));
+        self.push(ListCommand::MarkTo, &[to.x, to.y, 0, distance]);
+        self.position = to;
+    }
+
+    fn delay(&mut self, micros: u32) {
+        let mut units = micros / 10;
+        while units > 0 {
+            let part = units.min(MAX_DELAY_UNITS);
+            self.push(ListCommand::DelayTime, &[part as u16]);
+            units -= part;
+        }
+    }
+}
+
+/// Decode a packet back into opcodes and arguments. Used by the virtual
+/// board and by tests.
+pub fn decode_packet(packet: &[u8]) -> Vec<(u16, [u16; 5])> {
+    packet
+        .chunks_exact(COMMAND_SIZE)
+        .map(|chunk| {
+            let bytes: &[u8; COMMAND_SIZE] = chunk.try_into().expect("chunk is twelve bytes");
+            super::protocol::decode_words(bytes)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_core::galvo::GalvoSource;
+
+    fn config(source: JczSourceMode) -> JczListConfig {
+        JczListConfig {
+            units: JczUnits {
+                units_per_mm: 65_534.0 / 100.0,
+            },
+            source,
+            pointer_port_bit: 8,
+            open_mo_delay_us: 8_000,
+            frame_timing: GalvoTiming::default(),
+            start: FieldPoint::CENTRE,
+        }
+    }
+
+    fn params() -> GalvoListParams {
+        GalvoListParams {
+            source_index: 0,
+            power_percent: 40.0,
+            mark_speed_mm_s: 1000.0,
+            frequency_khz: 30.0,
+            pulse_width_ns: None,
+            timing: GalvoTiming::default(),
+        }
+    }
+
+    fn point(x: u16, y: u16) -> FieldPoint {
+        FieldPoint::new(x, y)
+    }
+
+    fn marking(commands: Vec<GalvoCommand>) -> GalvoCommandList {
+        GalvoCommandList { commands }
+    }
+
+    fn line() -> GalvoCommandList {
+        marking(vec![
+            GalvoCommand::SetParameters(params()),
+            GalvoCommand::Jump(point(0x4000, 0x4000)),
+            GalvoCommand::Mark(point(0xC000, 0x4000)),
+            GalvoCommand::End,
+        ])
+    }
+
+    fn opcodes(job: &JczJob) -> Vec<u16> {
+        job.packets
+            .iter()
+            .flat_map(|packet| decode_packet(packet))
+            .take(job.command_count)
+            .map(|(opcode, _)| opcode)
+            .collect()
+    }
+
+    #[test]
+    fn packets_are_full_size_and_padded_with_end_of_list() {
+        let job = build_jcz_job(&line(), &config(JczSourceMode::Fiber)).unwrap();
+        assert_eq!(job.kind, JczJobKind::Mark);
+        assert_eq!(job.packets.len(), 1);
+        assert_eq!(job.packets[0].len(), 3072);
+        let decoded = decode_packet(&job.packets[0]);
+        assert_eq!(decoded.len(), 256);
+        assert!(
+            decoded[job.command_count..]
+                .iter()
+                .all(|(opcode, arguments)| *opcode == 0x8002 && *arguments == [0; 5])
+        );
+        assert_eq!(decoded[job.command_count - 1].0, 0x8002);
+        assert_eq!(job.final_position, point(0xC000, 0x4000));
+    }
+
+    #[test]
+    fn a_long_list_spills_into_more_packets_in_order() {
+        let mut commands = vec![GalvoCommand::SetParameters(params())];
+        for row in 0..400_u16 {
+            commands.push(GalvoCommand::Jump(point(0x4000, 0x4000 + row * 16)));
+            commands.push(GalvoCommand::Mark(point(0xC000, 0x4000 + row * 16)));
+        }
+        commands.push(GalvoCommand::End);
+        let job = build_jcz_job(&marking(commands), &config(JczSourceMode::Fiber)).unwrap();
+        assert_eq!(job.packets.len(), job.command_count.div_ceil(256));
+        assert!(job.packets.len() >= 4);
+        assert!(job.packets.iter().all(|packet| packet.len() == 3072));
+        let marks = opcodes(&job)
+            .iter()
+            .filter(|opcode| **opcode == 0x8005)
+            .count();
+        assert_eq!(marks, 400);
+        // Exactly one end of list before the padding.
+        assert_eq!(
+            opcodes(&job)
+                .iter()
+                .filter(|opcode| **opcode == 0x8002)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn values_are_sent_only_when_they_change() {
+        let mut second = params();
+        second.power_percent = 80.0;
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::SetParameters(params()),
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Mark(point(0xC000, 0x4000)),
+                GalvoCommand::SetParameters(second),
+                GalvoCommand::Jump(point(0x4000, 0x5000)),
+                GalvoCommand::Mark(point(0xC000, 0x5000)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Fiber),
+        )
+        .unwrap();
+        let count = |opcode: u16| opcodes(&job).iter().filter(|seen| **seen == opcode).count();
+        assert_eq!(count(ListCommand::MarkCurrent.opcode()), 2);
+        assert_eq!(count(ListCommand::QSwitchPeriod.opcode()), 1);
+        assert_eq!(count(ListCommand::MarkSpeed.opcode()), 1);
+        assert_eq!(count(ListCommand::JumpSpeed.opcode()), 1);
+        assert_eq!(count(ListCommand::LaserOnDelay.opcode()), 1);
+        // Both jumps are long, so the jump delay is stated once.
+        assert_eq!(count(ListCommand::JumpDelay.opcode()), 1);
+    }
+
+    #[test]
+    fn frame_lists_carry_no_output_command() {
+        let frame = GalvoCommandList {
+            commands: vec![
+                GalvoCommand::Pointer { on: true },
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Jump(point(0xC000, 0x4000)),
+                GalvoCommand::Pointer { on: false },
+                GalvoCommand::End,
+            ],
+        };
+        let job = build_jcz_job(&frame, &config(JczSourceMode::Fiber)).unwrap();
+        assert_eq!(job.kind, JczJobKind::Frame);
+        let allowed = [
+            ListCommand::ReadyMark,
+            ListCommand::WritePort,
+            ListCommand::JumpSpeed,
+            ListCommand::JumpDelay,
+            ListCommand::JumpTo,
+            ListCommand::EndOfList,
+        ]
+        .map(ListCommand::opcode);
+        assert!(opcodes(&job).iter().all(|opcode| allowed.contains(opcode)));
+        // The pointer bit goes on and comes off again; the marking bit is
+        // never raised.
+        let ports = job
+            .packets
+            .iter()
+            .flat_map(|packet| decode_packet(packet))
+            .filter(|(opcode, _)| *opcode == ListCommand::WritePort.opcode())
+            .map(|(_, arguments)| arguments[0])
+            .collect::<Vec<_>>();
+        assert_eq!(ports, vec![0x0100, 0x0000]);
+    }
+
+    #[test]
+    fn a_negative_laser_on_delay_sets_the_sign_word() {
+        let mut early = params();
+        early.timing.laser_on_delay_us = -50;
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::SetParameters(early),
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Mark(point(0xC000, 0x4000)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Fiber),
+        )
+        .unwrap();
+        let delay = decode_packet(&job.packets[0])
+            .into_iter()
+            .find(|(opcode, _)| *opcode == ListCommand::LaserOnDelay.opcode())
+            .unwrap();
+        assert_eq!(delay.1, [50, 0x8000, 0, 0, 0]);
+    }
+
+    #[test]
+    fn long_waits_are_split_and_zero_waits_are_dropped() {
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::SetParameters(params()),
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Delay { micros: 1_000_000 },
+                GalvoCommand::Delay { micros: 5 },
+                GalvoCommand::Mark(point(0xC000, 0x4000)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Co2),
+        )
+        .unwrap();
+        let waits = decode_packet(&job.packets[0])
+            .into_iter()
+            .take(job.command_count)
+            .filter(|(opcode, _)| *opcode == ListCommand::DelayTime.opcode())
+            .map(|(_, arguments)| arguments[0])
+            .collect::<Vec<_>>();
+        // One second is 100000 units: 60000 and 40000. Then the end delay.
+        assert_eq!(waits, vec![60_000, 40_000, 30]);
+    }
+
+    #[test]
+    fn invalid_lists_are_refused() {
+        let fiber = config(JczSourceMode::Fiber);
+        let build = |commands: Vec<GalvoCommand>| build_jcz_job(&marking(commands), &fiber);
+
+        assert_eq!(
+            build(vec![GalvoCommand::SetParameters(params())]),
+            Err(JczListError::MissingEnd)
+        );
+        assert_eq!(
+            build(vec![
+                GalvoCommand::Jump(point(1, 1)),
+                GalvoCommand::Mark(point(2, 2)),
+                GalvoCommand::End
+            ]),
+            Err(JczListError::MarkWithoutParameters)
+        );
+        let mut other_source = params();
+        other_source.source_index = 1;
+        assert_eq!(
+            build(vec![
+                GalvoCommand::SetParameters(other_source),
+                GalvoCommand::End
+            ]),
+            Err(JczListError::UnknownSource { index: 1 })
+        );
+        let mut odd_width = params();
+        odd_width.pulse_width_ns = Some(101);
+        assert_eq!(
+            build(vec![
+                GalvoCommand::SetParameters(odd_width),
+                GalvoCommand::End
+            ]),
+            Err(JczListError::PulseWidthNotAllowed { requested_ns: 101 })
+        );
+        let mut hot = params();
+        hot.power_percent = 100.5;
+        assert_eq!(
+            build(vec![GalvoCommand::SetParameters(hot), GalvoCommand::End]),
+            Err(JczListError::InvalidParameter { field: "power" })
+        );
+        let mut still = params();
+        still.mark_speed_mm_s = 0.0;
+        assert_eq!(
+            build(vec![GalvoCommand::SetParameters(still), GalvoCommand::End]),
+            Err(JczListError::InvalidParameter {
+                field: "mark speed"
+            })
+        );
+        let mut silent = params();
+        silent.frequency_khz = f64::NAN;
+        assert_eq!(
+            build(vec![GalvoCommand::SetParameters(silent), GalvoCommand::End]),
+            Err(JczListError::InvalidParameter { field: "frequency" })
+        );
+        assert_eq!(
+            build(vec![
+                GalvoCommand::SetParameters(params()),
+                GalvoCommand::Pointer { on: true },
+                GalvoCommand::End
+            ]),
+            Err(JczListError::PointerInMarkList)
+        );
+        let mut width_on_co2 = params();
+        width_on_co2.pulse_width_ns = Some(100);
+        assert_eq!(
+            build_jcz_job(
+                &marking(vec![
+                    GalvoCommand::SetParameters(width_on_co2),
+                    GalvoCommand::End
+                ]),
+                &config(JczSourceMode::Co2)
+            ),
+            Err(JczListError::PulseWidthOnNonFiberSource)
+        );
+        let mut bad_bit = config(JczSourceMode::Fiber);
+        bad_bit.pointer_port_bit = 0;
+        assert_eq!(
+            build_jcz_job(&line(), &bad_bit),
+            Err(JczListError::InvalidPointerBit)
+        );
+    }
+
+    #[test]
+    fn profile_must_describe_one_supported_source() {
+        let one = |kind: GalvoSourceKind| GalvoProfileSettings {
+            field_width_mm: 110.0,
+            field_height_mm: 110.0,
+            sources: vec![GalvoSource {
+                kind,
+                ..GalvoSource::default()
+            }],
+            ..GalvoProfileSettings::default()
+        };
+        let fiber =
+            JczListConfig::from_profile(&one(GalvoSourceKind::Fiber), FieldPoint::CENTRE).unwrap();
+        assert_eq!(fiber.source, JczSourceMode::Fiber);
+        assert_eq!(fiber.pointer_port_bit, 8);
+        assert!((fiber.units.units_per_mm - 65_534.0 / 110.0).abs() < 1e-12);
+        assert_eq!(
+            JczListConfig::from_profile(&one(GalvoSourceKind::Co2), FieldPoint::CENTRE)
+                .unwrap()
+                .source,
+            JczSourceMode::Co2
+        );
+        for kind in [GalvoSourceKind::Diode, GalvoSourceKind::Uv] {
+            assert_eq!(
+                JczListConfig::from_profile(&one(kind), FieldPoint::CENTRE),
+                Err(JczListError::UnsupportedSourceKind { kind })
+            );
+        }
+        let mut two = one(GalvoSourceKind::Fiber);
+        two.sources.push(GalvoSource {
+            id: "second".to_owned(),
+            ..GalvoSource::default()
+        });
+        assert_eq!(
+            JczListConfig::from_profile(&two, FieldPoint::CENTRE),
+            Err(JczListError::SourceCount { count: 2 })
+        );
+        assert_eq!(
+            JczListConfig::from_profile(&GalvoProfileSettings::default(), FieldPoint::CENTRE),
+            Err(JczListError::SourceCount { count: 0 })
+        );
+        let mut bad = one(GalvoSourceKind::Fiber);
+        bad.field_width_mm = 0.0;
+        assert!(matches!(
+            JczListConfig::from_profile(&bad, FieldPoint::CENTRE),
+            Err(JczListError::InvalidProfile(_))
+        ));
+    }
+}
