@@ -55,8 +55,7 @@ rollback and settings-worker responsiveness cases. The new regression covers
 the failed-startup state without opening an unauthenticated network listener.
 All six preferences tests and all six app-settings tests pass. Formatting and
 diff whitespace checks pass.
-The [validation output](feedback-triage-2026-10-14/report55-fix-validation.txt)
-records the failing regression before the guard and all passing suites afterward.
+The regression failed before the guard was added, and all suites pass afterward.
 
 Validation ran on ARM64 macOS. Native Windows/Linux execution and physical
 laser operation were not run; the changed settings/API code is shared across
