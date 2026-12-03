@@ -5052,14 +5052,14 @@ pub fn run_preflight_check_with_options(
     run_preflight_check_with_plan(ctx, job_options).map(|(report, _)| report)
 }
 
-#[allow(clippy::type_complexity)]
+/// The plan a preflight check built, with the project and machine profile it
+/// was built from, so Start can reuse it.
+type PreflightPlan = (ExecutionPlan, Project, MachineProfile);
+
 fn run_preflight_check_with_plan(
     ctx: &ServiceContext,
     job_options: &planning::SessionJobOptions,
-) -> ServiceResult<(
-    PreflightReport,
-    Option<(ExecutionPlan, Project, MachineProfile)>,
-)> {
+) -> ServiceResult<(PreflightReport, Option<PreflightPlan>)> {
     // Check tool layers before plan generation — this must run even if the
     // plan is empty (e.g. all enabled layers are tool layers).
     let (has_project, tool_layer_check) = {
