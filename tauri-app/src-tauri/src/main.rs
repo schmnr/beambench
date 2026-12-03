@@ -321,6 +321,8 @@ fn main() {
             commands::app::request_window_close,
             commands::app::set_window_title,
             commands::desktop_instance::open_laser_window,
+            commands::desktop_instance::check_instance_update,
+            commands::desktop_instance::get_laser_window_number,
             commands::desktop_instance::begin_instance_update,
             commands::desktop_instance::end_instance_update,
             commands::app::open_external_url,

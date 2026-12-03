@@ -17,6 +17,11 @@ pub struct DesktopInstance {
     storage_problem: Option<String>,
 }
 
+/// Stable codes the frontend localizes when an update cannot be installed
+/// from this window.
+pub const UPDATE_NEEDS_FIRST_WINDOW_CODE: &str = "update_needs_first_window";
+pub const UPDATE_CLOSE_OTHER_WINDOWS_CODE: &str = "update_close_other_windows";
+
 /// Stable code the frontend localizes when the settings folder could not be
 /// reserved and the app started as a single window instead.
 pub const SETTINGS_FOLDER_UNUSABLE_CODE: &str = "settings_folder_unusable";
@@ -134,27 +139,53 @@ impl DesktopInstance {
         self.storage_problem.as_deref()
     }
 
-    fn reserve_update(&self) -> Result<(), String> {
+    /// Take the update gate for installing. Fails, with a coded explanation,
+    /// when this is not the first window or other windows are open.
+    fn lock_update_gate(&self) -> Result<Option<File>, String> {
         if self.number != 1 {
-            return Err(
-                "Install updates from the first Beam Bench window after closing the others.".into(),
-            );
+            return Err(format!(
+                "[{UPDATE_NEEDS_FIRST_WINDOW_CODE}] Install updates from the first Beam Bench window after closing the others."
+            ));
         }
         // Without reserved storage there are no other windows to wait for.
         let Some(update_gate) = &self.update_gate else {
-            return Ok(());
+            return Ok(None);
         };
-        let mut guard = self.install_guard.lock().map_err(|e| e.to_string())?;
         let gate = open_lock(update_gate).map_err(|e| e.to_string())?;
         gate.try_lock().map_err(|e| match e {
-            TryLockError::WouldBlock => {
-                "Close the other Beam Bench windows before installing the update.".into()
-            }
+            TryLockError::WouldBlock => format!(
+                "[{UPDATE_CLOSE_OTHER_WINDOWS_CODE}] Close the other Beam Bench windows before installing the update."
+            ),
             TryLockError::Error(error) => error.to_string(),
         })?;
-        *guard = Some(gate);
+        Ok(Some(gate))
+    }
+
+    /// Whether this window could install an update right now. Nothing stays
+    /// reserved, so the answer can be given before a long download without
+    /// keeping other windows from starting in the meantime.
+    fn check_update(&self) -> Result<(), String> {
+        self.lock_update_gate().map(drop)
+    }
+
+    fn reserve_update(&self) -> Result<(), String> {
+        let mut guard = self.install_guard.lock().map_err(|e| e.to_string())?;
+        *guard = self.lock_update_gate()?;
         Ok(())
     }
+}
+
+/// Whether an update could be installed from this window right now. Asked
+/// before the download, so a refusal costs the user nothing.
+#[tauri::command]
+pub fn check_instance_update(instance: State<'_, DesktopInstance>) -> Result<(), String> {
+    instance.check_update()
+}
+
+/// Which laser window this is: 1 for the first, higher for additional ones.
+#[tauri::command]
+pub fn get_laser_window_number(instance: State<'_, DesktopInstance>) -> u32 {
+    instance.number
 }
 
 #[tauri::command]
@@ -260,6 +291,35 @@ mod tests {
         let instance = DesktopInstance::reserve_or_single_window(dir.path());
         assert_eq!(instance.number, 1);
         assert_eq!(instance.storage_problem(), None);
+    }
+
+    #[test]
+    fn an_update_is_refused_before_it_starts_while_other_windows_are_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || DesktopInstance::reserve(dir.path()).unwrap();
+        let first = open();
+        // Alone, the first window may update. Asking reserves nothing: a
+        // window opened afterwards must still be able to start.
+        first.check_update().unwrap();
+        let second = open();
+
+        let from_first = first.check_update().unwrap_err();
+        assert!(
+            from_first.starts_with("[update_close_other_windows]"),
+            "{from_first}"
+        );
+        let from_second = second.check_update().unwrap_err();
+        assert!(
+            from_second.starts_with("[update_needs_first_window]"),
+            "{from_second}"
+        );
+        // Installing is refused with the same explanations.
+        assert_eq!(first.reserve_update().unwrap_err(), from_first);
+        assert_eq!(second.reserve_update().unwrap_err(), from_second);
+
+        drop(second);
+        first.check_update().unwrap();
+        first.reserve_update().unwrap();
     }
 
     #[test]

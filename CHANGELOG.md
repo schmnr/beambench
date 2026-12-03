@@ -110,6 +110,16 @@
   Console commands, a second macro, Home, test fire, Start and Frame are
   refused with a clear message until the macro finishes. The command-line
   `macros run` waits for the whole macro and reports the same failures.
+- Refuse to save over a project file that another window or program changed
+  after this window opened or last saved it. Two laser windows with the same
+  project open could silently overwrite each other's work. Save As with a new
+  name keeps both versions.
+- Check whether an update can be installed from this window before
+  downloading it. A second laser window used to download the whole update and
+  only then say that updates are installed from the first window.
+- Explain once, in each additional laser window, that it started with a copy
+  of the settings and machine profiles and does not share later changes,
+  custom materials, macros or art libraries with the other windows.
 
 ## 0.2.46
 
