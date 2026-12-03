@@ -137,10 +137,15 @@ if ! security find-identity -v -p codesigning | grep -Fq "${APPLE_SIGNING_IDENTI
   die "Developer ID signing identity is not installed: $APPLE_SIGNING_IDENTITY"
 fi
 
-INSTALLED_TARGETS="$(rustup target list --toolchain stable --installed)"
+# rust-toolchain.toml pins the compiler. Resolve its name once so the target
+# check and every build below use that same toolchain.
+RUST_TOOLCHAIN="$(cd "$ROOT_DIR" && rustup show active-toolchain | awk '{ print $1 }')"
+[[ -n "$RUST_TOOLCHAIN" ]] || die "Could not resolve the Rust toolchain pinned by rust-toolchain.toml"
+
+INSTALLED_TARGETS="$(rustup target list --toolchain "$RUST_TOOLCHAIN" --installed)"
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   if ! printf '%s\n' "$INSTALLED_TARGETS" | grep -Fxq "$target"; then
-    die "Missing Rust target $target. Run: rustup target add --toolchain stable $target"
+    die "Missing Rust target $target. Run: rustup target add --toolchain $RUST_TOOLCHAIN $target"
   fi
 done
 
@@ -181,7 +186,7 @@ note "Preflight"
 printf 'Version: %s\n' "$VERSION"
 printf 'Commit:  %s\n' "$COMMIT"
 printf 'Node:    %s\n' "$(node --version)"
-printf 'Rust:    %s\n' "$(rustup run stable rustc --version)"
+printf 'Rust:    %s\n' "$(rustup run "$RUST_TOOLCHAIN" rustc --version)"
 printf 'Signer:  %s\n' "$APPLE_SIGNING_IDENTITY"
 
 if [[ "$MODE" == "check" ]]; then
@@ -224,7 +229,7 @@ if [[ "$MODE" != "resume" || ! -x "$CLI_BINARY" || ! -s "$CLI_ARCHIVE" ]]; then
   note "Compiling the universal standalone CLI"
   rm -rf "$CLI_WORK_DIR"
   mkdir -p "$CLI_WORK_DIR"
-  RUSTUP_TOOLCHAIN=stable node "$APP_DIR/scripts/build-cli-release.mjs" \
+  RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" node "$APP_DIR/scripts/build-cli-release.mjs" \
     --target "$CLI_TARGET" \
     --version "$VERSION" \
     --out-dir "$CLI_WORK_DIR"
@@ -249,7 +254,7 @@ if [[ "$MODE" != "resume" || ! -x "$CLI_BINARY" || ! -s "$CLI_ARCHIVE" ]]; then
   )
 else
   note "Reusing the staged universal standalone CLI"
-  RUSTUP_TOOLCHAIN=stable node "$APP_DIR/scripts/build-cli-release.mjs" \
+  RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" node "$APP_DIR/scripts/build-cli-release.mjs" \
     --target "$CLI_TARGET" \
     --version "$VERSION" \
     --out-dir "$CLI_WORK_DIR" \
@@ -264,7 +269,7 @@ if [[ "$MODE" != "resume" ]]; then
   note "Compiling the universal app without bundling"
   (
     cd "$APP_DIR"
-    RUSTUP_TOOLCHAIN=stable npm run tauri -- build --target universal-apple-darwin --no-bundle -- --locked
+    RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" npm run tauri -- build --target universal-apple-darwin --no-bundle -- --locked
   )
 
   [[ -x "$UNIVERSAL_BINARY" ]] || die "Universal binary was not produced: $UNIVERSAL_BINARY"
@@ -374,7 +379,7 @@ notarize_cli_archive() {
   rm -rf "$verify_dir"
   mkdir -p "$verify_dir"
   ditto -x -k "$CLI_ARCHIVE" "$verify_dir"
-  RUSTUP_TOOLCHAIN=stable node "$APP_DIR/scripts/build-cli-release.mjs" \
+  RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" node "$APP_DIR/scripts/build-cli-release.mjs" \
     --target "$CLI_TARGET" \
     --version "$VERSION" \
     --out-dir "$verify_dir" \
@@ -404,7 +409,7 @@ run_bundle_with_retries() {
     set +e
     (
       cd "$APP_DIR"
-      RUSTUP_TOOLCHAIN=stable npm run tauri -- bundle \
+      RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN" npm run tauri -- bundle \
         --target universal-apple-darwin \
         --bundles app \
         --ci

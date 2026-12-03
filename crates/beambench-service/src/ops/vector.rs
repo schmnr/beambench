@@ -1334,7 +1334,7 @@ struct BooleanOperandPathInfo {
 // strict containment alternates as holes/islands to preserve even-odd grouping.
 fn combine_boolean_operand_paths(paths: Vec<VecPath>) -> VecPath {
     if paths.len() == 1 {
-        return paths.into_iter().next().unwrap_or_else(VecPath::new);
+        return paths.into_iter().next().unwrap_or_default();
     }
 
     let mut infos: Vec<BooleanOperandPathInfo> = paths
@@ -1388,7 +1388,7 @@ fn combine_boolean_operand_paths(paths: Vec<VecPath>) -> VecPath {
         }
     }
 
-    result.unwrap_or_else(VecPath::new)
+    result.unwrap_or_default()
 }
 
 fn append_operand_paths(
@@ -2229,10 +2229,9 @@ pub fn extract_nodes_to_path(
                     guide_path_id: Some(guide_path_id),
                     ..
                 } = &mut object.data
+                    && *guide_path_id == input.object_id
                 {
-                    if *guide_path_id == input.object_id {
-                        *guide_path_id = result.id;
-                    }
+                    *guide_path_id = result.id;
                 }
             }
             crate::ops::project::refresh_project_text_caches(project);
@@ -3101,10 +3100,10 @@ pub fn extend_endpoint_to_intersection(
             for seg_idx in 0..seg_count {
                 let start = polyline.points[seg_idx];
                 let end = polyline.points[(seg_idx + 1) % polyline.points.len()];
-                if let Some(hit) = ray_segment_intersection(origin, direction, start, end) {
-                    if best_hit.is_none_or(|current| hit.0 < current.0) {
-                        best_hit = Some(hit);
-                    }
+                if let Some(hit) = ray_segment_intersection(origin, direction, start, end)
+                    && best_hit.is_none_or(|current| hit.0 < current.0)
+                {
+                    best_hit = Some(hit);
                 }
             }
         }
@@ -3128,10 +3127,10 @@ pub fn extend_endpoint_to_intersection(
                 for seg_idx in 0..seg_count {
                     let start = polyline.points[seg_idx];
                     let end = polyline.points[(seg_idx + 1) % polyline.points.len()];
-                    if let Some(hit) = ray_segment_intersection(origin, direction, start, end) {
-                        if best_hit.is_none_or(|current| hit.0 < current.0) {
-                            best_hit = Some(hit);
-                        }
+                    if let Some(hit) = ray_segment_intersection(origin, direction, start, end)
+                        && best_hit.is_none_or(|current| hit.0 < current.0)
+                    {
+                        best_hit = Some(hit);
                     }
                 }
             }

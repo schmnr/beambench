@@ -523,6 +523,7 @@ pub fn apply_corner_radius(
     )
 }
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn grid_array(
     svc: State<'_, Arc<ServiceContext>>,
     object_ids: Vec<String>,
@@ -577,6 +578,7 @@ pub fn grid_array(
     )
 }
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn circular_array(
     svc: State<'_, Arc<ServiceContext>>,
     object_ids: Vec<String>,

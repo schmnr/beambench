@@ -422,20 +422,21 @@ fn parse_shape(
                     }
                 }
             };
-            let mut adjustments = RasterAdjustments::default();
-            adjustments.gamma = parse_attr_f64(node, "Gamma").unwrap_or(1.0).clamp(0.1, 3.0);
-            adjustments.contrast = normalize_percent_adjustment(parse_attr_f64(node, "Contrast"));
-            adjustments.brightness =
-                normalize_percent_adjustment(parse_attr_f64(node, "Brightness"));
-            adjustments.enhance_amount = parse_attr_f64(node, "EnhanceAmount")
-                .unwrap_or(0.0)
-                .max(0.0);
-            adjustments.enhance_radius = parse_attr_f64(node, "EnhanceRadius")
-                .unwrap_or(0.0)
-                .max(0.0);
-            adjustments.enhance_denoise = parse_attr_f64(node, "EnhanceDenoise")
-                .unwrap_or(0.0)
-                .max(0.0);
+            let adjustments = RasterAdjustments {
+                gamma: parse_attr_f64(node, "Gamma").unwrap_or(1.0).clamp(0.1, 3.0),
+                contrast: normalize_percent_adjustment(parse_attr_f64(node, "Contrast")),
+                brightness: normalize_percent_adjustment(parse_attr_f64(node, "Brightness")),
+                enhance_amount: parse_attr_f64(node, "EnhanceAmount")
+                    .unwrap_or(0.0)
+                    .max(0.0),
+                enhance_radius: parse_attr_f64(node, "EnhanceRadius")
+                    .unwrap_or(0.0)
+                    .max(0.0),
+                enhance_denoise: parse_attr_f64(node, "EnhanceDenoise")
+                    .unwrap_or(0.0)
+                    .max(0.0),
+                ..Default::default()
+            };
             let filename = node
                 .attribute("File")
                 .and_then(|path| std::path::Path::new(path).file_name())
@@ -565,15 +566,15 @@ fn collect_shared_paths<'a, 'input>(root: Node<'a, 'input>) -> SharedPaths<'a, '
     {
         // The two lists are deduplicated independently. Different outlines can
         // share the same curve/closure instructions while supplying new points.
-        if has_inline_vertices(node) {
-            if let Some(id) = node.attribute("VertID") {
-                shared.vertices.entry(id).or_insert(node);
-            }
+        if has_inline_vertices(node)
+            && let Some(id) = node.attribute("VertID")
+        {
+            shared.vertices.entry(id).or_insert(node);
         }
-        if has_inline_primitives(node) {
-            if let Some(id) = node.attribute("PrimID") {
-                shared.primitives.entry(id).or_insert(node);
-            }
+        if has_inline_primitives(node)
+            && let Some(id) = node.attribute("PrimID")
+        {
+            shared.primitives.entry(id).or_insert(node);
         }
     }
     shared

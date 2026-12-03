@@ -108,7 +108,7 @@ impl<'de> Deserialize<'de> for VariableTextSource {
             .and_then(|value| value.parse::<i64>().ok())
             .unwrap_or(1);
         let start = raw.start.unwrap_or(legacy_start);
-        let current = raw.current.unwrap_or_else(|| {
+        let current = raw.current.unwrap_or({
             if let Some(current_row) = raw.current_row {
                 current_row as i64
             } else if csv_row_count > 0 {

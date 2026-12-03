@@ -84,7 +84,6 @@ pub fn update_layer(
             visible: patch.visible,
             color_tag: patch.color_tag,
             fill_opacity: patch.fill_opacity,
-            ..Default::default()
         },
     )
     .map_err(Into::into)

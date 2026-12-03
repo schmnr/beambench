@@ -5052,13 +5052,14 @@ pub fn run_preflight_check_with_options(
     run_preflight_check_with_plan(ctx, job_options).map(|(report, _)| report)
 }
 
+/// The plan a preflight check built, with the project and machine profile it
+/// was built from, so Start can reuse it.
+type PreflightPlan = (ExecutionPlan, Project, MachineProfile);
+
 fn run_preflight_check_with_plan(
     ctx: &ServiceContext,
     job_options: &planning::SessionJobOptions,
-) -> ServiceResult<(
-    PreflightReport,
-    Option<(ExecutionPlan, Project, MachineProfile)>,
-)> {
+) -> ServiceResult<(PreflightReport, Option<PreflightPlan>)> {
     // Check tool layers before plan generation — this must run even if the
     // plan is empty (e.g. all enabled layers are tool layers).
     let (has_project, tool_layer_check) = {
@@ -6257,13 +6258,12 @@ fn tick_job_step(
                 .lock()
                 .map_err(|e| lock_err("pending_relative_frame_confirmation", e))?
                 .take();
-            if progress.state == beambench_common::machine::JobState::Completed {
-                if let Some(fingerprint) = pending_frame {
-                    *ctx.relative_frame_confirmation
-                        .lock()
-                        .map_err(|e| lock_err("relative_frame_confirmation", e))? =
-                        Some(fingerprint);
-                }
+            if progress.state == beambench_common::machine::JobState::Completed
+                && let Some(fingerprint) = pending_frame
+            {
+                *ctx.relative_frame_confirmation
+                    .lock()
+                    .map_err(|e| lock_err("relative_frame_confirmation", e))? = Some(fingerprint);
             }
             *job_lock = None;
             clear_job_resources(ctx);
@@ -6539,13 +6539,10 @@ fn frame_objects(
 fn world_bounds_of(objects: &[beambench_core::ProjectObject]) -> Option<Bounds> {
     objects
         .iter()
-        .filter_map(|object| {
-            if let Some(bounds) = beambench_core::vector::convert::object_to_world_vecpath(object)
+        .map(|object| {
+            beambench_core::vector::convert::object_to_world_vecpath(object)
                 .and_then(|path| path.visual_bounds())
-            {
-                return Some(bounds);
-            }
-            Some(object.world_bounds())
+                .unwrap_or_else(|| object.world_bounds())
         })
         .reduce(|acc, bounds| acc.union(&bounds))
 }
@@ -7639,10 +7636,8 @@ fn spawn_laser_fire_deadman(ctx: Arc<ServiceContext>, token: String) {
                     _ => return,
                 }
             };
-            if should_stop {
-                if force_laser_fire_stop(&ctx, "deadman_timeout").is_ok() {
-                    return;
-                }
+            if should_stop && force_laser_fire_stop(&ctx, "deadman_timeout").is_ok() {
+                return;
             }
         }
     });

@@ -468,11 +468,10 @@ impl<'a> Builder<'a> {
 /// board and by tests.
 pub fn decode_packet(packet: &[u8]) -> Vec<(u16, [u16; 5])> {
     packet
-        .chunks_exact(COMMAND_SIZE)
-        .map(|chunk| {
-            let bytes: &[u8; COMMAND_SIZE] = chunk.try_into().expect("chunk is twelve bytes");
-            super::protocol::decode_words(bytes)
-        })
+        .as_chunks::<COMMAND_SIZE>()
+        .0
+        .iter()
+        .map(super::protocol::decode_words)
         .collect()
 }
 

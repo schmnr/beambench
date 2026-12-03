@@ -260,6 +260,7 @@ pub struct QualityTestSettings {
 /// IPC request shape for quality-test commands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum QualityTestRequest {
     Material(MaterialTestSettings),
     Focus(FocusTestSettings),

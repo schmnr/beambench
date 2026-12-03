@@ -1,6 +1,9 @@
 use std::io::Cursor;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(target_os = "macos")]
 use std::sync::mpsc;
 
 use beambench_core::ObjectId;
@@ -22,6 +25,8 @@ pub struct PrintDocumentResponse {
     svg: String,
 }
 
+// Only the macOS save panel shows the list of formats.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtworkExportPickerFormat {
@@ -39,13 +44,7 @@ pub fn pick_artwork_export_path(
 ) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
-        return pick_artwork_export_path_macos(
-            app,
-            title,
-            default_path,
-            formats,
-            selected_extension,
-        );
+        pick_artwork_export_path_macos(app, title, default_path, formats, selected_extension)
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -110,11 +109,11 @@ fn show_artwork_export_panel(
     panel.setAllowsOtherFileTypes(false);
 
     let default = Path::new(default_path);
-    if let Some(directory) = default.parent().filter(|path| !path.as_os_str().is_empty()) {
-        if let Some(directory) = directory.to_str() {
-            let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(directory), true);
-            panel.setDirectoryURL(Some(&url));
-        }
+    if let Some(directory) = default.parent().filter(|path| !path.as_os_str().is_empty())
+        && let Some(directory) = directory.to_str()
+    {
+        let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(directory), true);
+        panel.setDirectoryURL(Some(&url));
     }
     if let Some(file_name) = default.file_name().and_then(|name| name.to_str()) {
         panel.setNameFieldStringValue(&NSString::from_str(&visible_export_file_stem(

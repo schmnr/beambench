@@ -1153,12 +1153,8 @@ fn segments_cross(a1: Point2D, a2: Point2D, b1: Point2D, b2: Point2D) -> bool {
     let d2 = cross_2d(a1, a2, b2);
     let d3 = cross_2d(b1, b2, a1);
     let d4 = cross_2d(b1, b2, a2);
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
         && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
-    {
-        return true;
-    }
-    false
 }
 
 fn polygon_has_self_intersection(points: &[Point2D]) -> bool {
@@ -1900,7 +1896,7 @@ pub fn heal_trim_results(
         if match_count > 1 {
             // Put remaining back and return ambiguous
             let mut all = Vec::new();
-            for sp in chain.into_iter().chain(remaining.into_iter()) {
+            for sp in chain.into_iter().chain(remaining) {
                 let mut vp = VecPath::new();
                 vp.subpaths.push(sp);
                 all.push(vp);
@@ -1977,7 +1973,7 @@ pub fn heal_trim_results(
     // Any unchained subpaths → ambiguous
     if !remaining.is_empty() {
         let mut all = Vec::new();
-        for sp in chain.into_iter().chain(remaining.into_iter()) {
+        for sp in chain.into_iter().chain(remaining) {
             let mut vp = VecPath::new();
             vp.subpaths.push(sp);
             all.push(vp);
@@ -2008,17 +2004,16 @@ pub fn heal_trim_results(
         if let Some(start_pt) = subpath_first_point(&SubPath {
             commands: cmds.clone(),
             closed: false,
-        }) {
-            if let Some(last_cmd) = cmds.last_mut() {
-                match last_cmd {
-                    PathCommand::LineTo { x, y }
-                    | PathCommand::QuadTo { x, y, .. }
-                    | PathCommand::CubicTo { x, y, .. } => {
-                        *x = start_pt.x;
-                        *y = start_pt.y;
-                    }
-                    _ => {}
+        }) && let Some(last_cmd) = cmds.last_mut()
+        {
+            match last_cmd {
+                PathCommand::LineTo { x, y }
+                | PathCommand::QuadTo { x, y, .. }
+                | PathCommand::CubicTo { x, y, .. } => {
+                    *x = start_pt.x;
+                    *y = start_pt.y;
                 }
+                _ => {}
             }
         }
         cmds.push(PathCommand::Close);

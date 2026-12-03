@@ -254,6 +254,7 @@ pub fn validate_bounds(
 /// (undo/redo, transform round-trips, boolean ops, etc.).
 const FP_TOLERANCE_MM: f64 = 0.5;
 
+#[allow(clippy::too_many_arguments)]
 fn record_point_violations(
     worst: &mut Option<BoundsViolation>,
     point: &Point2D,

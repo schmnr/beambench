@@ -1353,13 +1353,12 @@ fn import_pending_guarded(
         let original = project_guard
             .as_ref()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
-        if let Some(expected) = expected.as_ref() {
-            if original.metadata.project_id.to_string() != expected.project_id
+        if let Some(expected) = expected.as_ref()
+            && (original.metadata.project_id.to_string() != expected.project_id
                 || ctx.document_epoch.load(Ordering::Acquire) != expected.epoch
-                || !(expected.still_current)() {
+                || !(expected.still_current)()) {
                 return Err(ServiceError::invalid_input("[stale_document]"));
             }
-        }
         // Stage the entire batch before changing the live project or undo history.
         // Asset bytes are Arc-backed and stay shared with the original project.
         let mut working = original.clone();

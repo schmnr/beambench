@@ -100,7 +100,7 @@ pub(super) fn decode_image(
     let rgba = if filters == [b"DCTDecode".as_slice()] {
         if bits != 8
             || channels == 4
-            || decode.chunks_exact(2).any(|p| p != [0.0, 1.0])
+            || decode.as_chunks::<2>().0.iter().any(|p| *p != [0.0, 1.0])
             || dict
                 .get(b"DecodeParms")
                 .is_ok_and(|p| !matches!(p, Object::Null))

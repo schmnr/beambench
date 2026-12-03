@@ -114,11 +114,11 @@ pub fn apply_material_to_entry(
                         raster_settings.line_interval_mm = li;
                         raster_settings.dpi = (25.4 / li).round() as u32;
                     }
-                } else if let Some(dpi) = preset.dpi {
-                    if dpi > 0 {
-                        raster_settings.dpi = dpi;
-                        raster_settings.line_interval_mm = 25.4 / dpi as f64;
-                    }
+                } else if let Some(dpi) = preset.dpi
+                    && dpi > 0
+                {
+                    raster_settings.dpi = dpi;
+                    raster_settings.line_interval_mm = 25.4 / dpi as f64;
                 }
                 if is_image {
                     if let Some(raster_mode) = preset.raster_mode {

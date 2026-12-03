@@ -464,13 +464,7 @@ fn flatten_snapshot_object(
                 ruler_guide_axis: None,
             };
         }
-        ObjectData::RasterImage {
-            asset_key,
-            original_width_px: _,
-            original_height_px: _,
-            adjustments: _,
-            ..
-        } => {
+        ObjectData::RasterImage { asset_key, .. } => {
             let asset_id = Uuid::parse_str(asset_key)
                 .map_err(|e| format!("Invalid raster asset key '{asset_key}': {e}"))?;
             let asset = project

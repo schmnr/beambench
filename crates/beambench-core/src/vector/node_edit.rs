@@ -190,15 +190,12 @@ impl EditablePath {
 /// Returns the index of the first draw command (LineTo/QuadTo/CubicTo) in a subpath,
 /// scanning forward from index 0 and skipping MoveTo/Close.
 fn first_draw_idx(subpath: &SubPath) -> Option<usize> {
-    for i in 0..subpath.commands.len() {
-        match subpath.commands[i] {
-            PathCommand::LineTo { .. }
-            | PathCommand::QuadTo { .. }
-            | PathCommand::CubicTo { .. } => return Some(i),
-            _ => {}
-        }
-    }
-    None
+    subpath.commands.iter().position(|command| {
+        matches!(
+            command,
+            PathCommand::LineTo { .. } | PathCommand::QuadTo { .. } | PathCommand::CubicTo { .. }
+        )
+    })
 }
 
 /// Returns the index of the last draw command (LineTo/QuadTo/CubicTo) in a subpath,
@@ -283,18 +280,19 @@ fn get_incoming_handle(subpath: &SubPath, cmd_idx: usize, node_pos: Point2D) -> 
     // this is handled directly in the CubicTo branch of from_vecpath.
     // For MoveTo (cmd_idx == 0) in a closed path, the incoming handle
     // is c2/cx of the last draw command (the closing segment curves into MoveTo).
-    if cmd_idx == 0 && subpath.closed {
-        if let Some(last_idx) = last_draw_idx(subpath) {
-            return match subpath.commands[last_idx] {
-                PathCommand::CubicTo { c2x, c2y, .. } => {
-                    filter_zero_length_handle(Some(Point2D::new(c2x, c2y)), node_pos)
-                }
-                PathCommand::QuadTo { cx, cy, .. } => {
-                    filter_zero_length_handle(Some(Point2D::new(cx, cy)), node_pos)
-                }
-                _ => None,
-            };
-        }
+    if cmd_idx == 0
+        && subpath.closed
+        && let Some(last_idx) = last_draw_idx(subpath)
+    {
+        return match subpath.commands[last_idx] {
+            PathCommand::CubicTo { c2x, c2y, .. } => {
+                filter_zero_length_handle(Some(Point2D::new(c2x, c2y)), node_pos)
+            }
+            PathCommand::QuadTo { cx, cy, .. } => {
+                filter_zero_length_handle(Some(Point2D::new(cx, cy)), node_pos)
+            }
+            _ => None,
+        };
     }
     None
 }
@@ -304,9 +302,7 @@ fn get_outgoing_handle(subpath: &SubPath, cmd_idx: usize, node_pos: Point2D) -> 
     // The outgoing handle comes from the next command's first control point.
     // Raw Close commands do not carry controls; materialized closing cubics are
     // represented explicitly before Close and are handled as a normal next draw.
-    let Some(next_idx) = next_explicit_draw_idx(subpath, cmd_idx) else {
-        return None;
-    };
+    let next_idx = next_explicit_draw_idx(subpath, cmd_idx)?;
     match subpath.commands[next_idx] {
         PathCommand::CubicTo { c1x, c1y, .. } => {
             filter_zero_length_handle(Some(Point2D::new(c1x, c1y)), node_pos)
@@ -377,40 +373,41 @@ pub fn move_node(path: &mut VecPath, node_id: NodeId, new_pos: Point2D) -> bool 
 
     // For MoveTo (cmd_idx == 0) in a closed path, also adjust the incoming handle
     // (c2 of the last draw command) — it visually attaches to this node.
-    if node_id.command_idx == 0 && subpath.closed {
-        if let Some(last_idx) = last_draw_idx(subpath) {
-            match &mut subpath.commands[last_idx] {
-                PathCommand::CubicTo { c2x, c2y, .. } => {
-                    *c2x += dx;
-                    *c2y += dy;
-                }
-                PathCommand::QuadTo { cx, cy, .. } => {
-                    *cx += dx;
-                    *cy += dy;
-                }
-                _ => {}
+    if node_id.command_idx == 0
+        && subpath.closed
+        && let Some(last_idx) = last_draw_idx(subpath)
+    {
+        match &mut subpath.commands[last_idx] {
+            PathCommand::CubicTo { c2x, c2y, .. } => {
+                *c2x += dx;
+                *c2y += dy;
             }
+            PathCommand::QuadTo { cx, cy, .. } => {
+                *cx += dx;
+                *cy += dy;
+            }
+            _ => {}
         }
     }
 
     // For MoveTo (cmd_idx == 0) in a closed path, if the last draw command's
     // endpoint coincides with the old MoveTo position (merged close-point),
     // update that endpoint too so it stays merged.
-    if node_id.command_idx == 0 && subpath.closed {
-        if let Some(last_idx) = last_draw_idx(subpath) {
-            if let Some((lx, ly)) = endpoint_of(&subpath.commands[last_idx]) {
-                if (lx - old_x).abs() < 1e-9 && (ly - old_y).abs() < 1e-9 {
-                    match &mut subpath.commands[last_idx] {
-                        PathCommand::CubicTo { x, y, .. }
-                        | PathCommand::QuadTo { x, y, .. }
-                        | PathCommand::LineTo { x, y } => {
-                            *x = new_pos.x;
-                            *y = new_pos.y;
-                        }
-                        _ => {}
-                    }
-                }
+    if node_id.command_idx == 0
+        && subpath.closed
+        && let Some(last_idx) = last_draw_idx(subpath)
+        && let Some((lx, ly)) = endpoint_of(&subpath.commands[last_idx])
+        && (lx - old_x).abs() < 1e-9
+        && (ly - old_y).abs() < 1e-9
+    {
+        match &mut subpath.commands[last_idx] {
+            PathCommand::CubicTo { x, y, .. }
+            | PathCommand::QuadTo { x, y, .. }
+            | PathCommand::LineTo { x, y } => {
+                *x = new_pos.x;
+                *y = new_pos.y;
             }
+            _ => {}
         }
     }
 
@@ -715,13 +712,12 @@ fn segment_start_point(subpath: &SubPath, cmd_idx: usize) -> Option<Point2D> {
 fn incoming_segment_idx_for_node(subpath: &SubPath, cmd_idx: usize) -> Option<usize> {
     if cmd_idx == 0 && subpath.closed {
         let node = node_position(subpath, cmd_idx)?;
-        if let Some(last_idx) = last_draw_idx(subpath) {
-            if endpoint_of(&subpath.commands[last_idx])
+        if let Some(last_idx) = last_draw_idx(subpath)
+            && endpoint_of(&subpath.commands[last_idx])
                 .map(|(x, y)| points_coincident(Point2D::new(x, y), node))
                 .unwrap_or(false)
-            {
-                return Some(last_idx);
-            }
+        {
+            return Some(last_idx);
         }
         close_command_idx(subpath)
     } else {
@@ -915,12 +911,11 @@ pub fn set_node_type(path: &mut VecPath, node_id: NodeId, node_type: NodeType) -
                     )
                 })
                 .unwrap_or(false);
-                if needs_materialized_close
-                    || !move_handle(path, node_id, HandleType::In, handle_pos)
+                if (needs_materialized_close
+                    || !move_handle(path, node_id, HandleType::In, handle_pos))
+                    && !materialize_in_handle(path, node_id, handle_pos)
                 {
-                    if !materialize_in_handle(path, node_id, handle_pos) {
-                        return false;
-                    }
+                    return false;
                 }
                 changed = true;
             }
@@ -937,12 +932,11 @@ pub fn set_node_type(path: &mut VecPath, node_id: NodeId, node_type: NodeType) -
                     )
                 })
                 .unwrap_or(false);
-                if needs_materialized_close
-                    || !move_handle(path, node_id, HandleType::Out, handle_pos)
+                if (needs_materialized_close
+                    || !move_handle(path, node_id, HandleType::Out, handle_pos))
+                    && !materialize_out_handle(path, node_id, handle_pos)
                 {
-                    if !materialize_out_handle(path, node_id, handle_pos) {
-                        return false;
-                    }
+                    return false;
                 }
                 changed = true;
             }
@@ -1036,6 +1030,7 @@ pub fn convert_segment_to_curve(path: &mut VecPath, node_id: NodeId) -> bool {
 /// Delete the segment at `command_idx`.
 /// - On a closed subpath: opens the path at the deleted edge, preserving all nodes.
 /// - On an open subpath: splits into two subpaths at the gap.
+///
 /// Returns false if the command is MoveTo, or Close on an open path, or indices are invalid.
 pub fn delete_segment(path: &mut VecPath, node_id: NodeId) -> bool {
     let Some(subpath) = path.subpaths.get(node_id.subpath_idx) else {
@@ -1143,6 +1138,7 @@ pub fn delete_segment(path: &mut VecPath, node_id: NodeId) -> bool {
 /// Break/split a path at a specific node.
 /// - On a closed subpath: rotates the commands so this node is the start, then opens.
 /// - On an open subpath: splits into two subpaths at this node (node appears in both).
+///
 /// Returns false if indices are invalid.
 pub fn break_path_at_node(path: &mut VecPath, node_id: NodeId) -> bool {
     let Some(subpath) = path.subpaths.get(node_id.subpath_idx) else {

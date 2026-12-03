@@ -77,6 +77,7 @@ fn now_ms() -> f64 {
     Utc::now().timestamp_millis() as f64
 }
 
+#[allow(clippy::too_many_arguments)]
 fn cap(
     id: &'static str,
     title: &'static str,
@@ -1060,10 +1061,11 @@ fn missing_asset_keys(project: &Project) -> Vec<String> {
         .collect();
     let mut missing = Vec::new();
     for object in &project.objects {
-        if let ObjectData::RasterImage { asset_key, .. } = &object.data {
-            if !assets.contains(asset_key) && !loaded_asset_data.contains(asset_key) {
-                missing.push(asset_key.clone());
-            }
+        if let ObjectData::RasterImage { asset_key, .. } = &object.data
+            && !assets.contains(asset_key)
+            && !loaded_asset_data.contains(asset_key)
+        {
+            missing.push(asset_key.clone());
         }
     }
     missing.sort();
@@ -1164,11 +1166,11 @@ pub fn agent_state(ctx: &ServiceContext) -> ServiceResult<Value> {
             ));
         }
 
-        if let Some(profile) = active_profile.as_ref() {
-            if (profile.bed_width_mm - project.workspace.bed_width_mm).abs() > 1e-6
-                || (profile.bed_height_mm - project.workspace.bed_height_mm).abs() > 1e-6
-            {
-                warnings.push(warning(
+        if let Some(profile) = active_profile.as_ref()
+            && ((profile.bed_width_mm - project.workspace.bed_width_mm).abs() > 1e-6
+                || (profile.bed_height_mm - project.workspace.bed_height_mm).abs() > 1e-6)
+        {
+            warnings.push(warning(
                     "PROFILE_PROJECT_BED_MISMATCH",
                     "The active machine profile bed size does not match the project workspace.",
                     json!({
@@ -1176,14 +1178,13 @@ pub fn agent_state(ctx: &ServiceContext) -> ServiceResult<Value> {
                         "project_bed": { "width_mm": project.workspace.bed_width_mm, "height_mm": project.workspace.bed_height_mm },
                     }),
                 ));
-            }
         }
 
-        if let Some(snapshot) = project.machine_profile_snapshot.as_ref() {
-            if (snapshot.bed_width_mm - project.workspace.bed_width_mm).abs() > 1e-6
-                || (snapshot.bed_height_mm - project.workspace.bed_height_mm).abs() > 1e-6
-            {
-                warnings.push(warning(
+        if let Some(snapshot) = project.machine_profile_snapshot.as_ref()
+            && ((snapshot.bed_width_mm - project.workspace.bed_width_mm).abs() > 1e-6
+                || (snapshot.bed_height_mm - project.workspace.bed_height_mm).abs() > 1e-6)
+        {
+            warnings.push(warning(
                     "PROFILE_PROJECT_BED_MISMATCH",
                     "The project machine-profile snapshot does not match the current workspace size.",
                     json!({
@@ -1191,7 +1192,6 @@ pub fn agent_state(ctx: &ServiceContext) -> ServiceResult<Value> {
                         "project_bed": { "width_mm": project.workspace.bed_width_mm, "height_mm": project.workspace.bed_height_mm },
                     }),
                 ));
-            }
         }
 
         let out_of_bed = project_has_out_of_bed_geometry(

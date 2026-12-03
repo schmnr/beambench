@@ -275,13 +275,11 @@ pub fn recompute_group_bounds(project: &mut Project, group_id: ObjectId) {
             max_y = max_y.max(bounds.max.y);
         }
     }
-    if found {
-        if let Some(group) = project.objects.iter_mut().find(|obj| obj.id == group_id) {
-            group.bounds = Bounds {
-                min: Point2D::new(min_x, min_y),
-                max: Point2D::new(max_x, max_y),
-            };
-        }
+    if found && let Some(group) = project.objects.iter_mut().find(|obj| obj.id == group_id) {
+        group.bounds = Bounds {
+            min: Point2D::new(min_x, min_y),
+            max: Point2D::new(max_x, max_y),
+        };
     }
 }
 
@@ -705,10 +703,10 @@ fn lookup_guide_path_for_text(data: &ObjectData, project: &Project) -> Option<Ve
         } else {
             *layout_mode
         };
-        if effective == TextLayoutMode::Path {
-            if let Some(guide_obj) = project.find_object(*guide_id) {
-                return object_to_world_vecpath_resolved(guide_obj, project);
-            }
+        if effective == TextLayoutMode::Path
+            && let Some(guide_obj) = project.find_object(*guide_id)
+        {
+            return object_to_world_vecpath_resolved(guide_obj, project);
         }
     }
     None
@@ -727,10 +725,11 @@ fn refresh_dependent_text_objects(project: &mut Project, guide_id: ObjectId) {
             .objects
             .iter()
             .filter_map(|o| {
-                if let ObjectData::VirtualClone { source_id } = &o.data {
-                    if affected_ids.contains(source_id) && !affected_ids.contains(&o.id) {
-                        return Some(o.id);
-                    }
+                if let ObjectData::VirtualClone { source_id } = &o.data
+                    && affected_ids.contains(source_id)
+                    && !affected_ids.contains(&o.id)
+                {
+                    return Some(o.id);
                 }
                 None
             })
@@ -755,10 +754,10 @@ fn refresh_dependent_text_objects(project: &mut Project, guide_id: ObjectId) {
                     transform_style,
                     ..
                 } = &obj.data
+                    && *transform_style == TextTransformStyle::None
+                    && *gid == aid
                 {
-                    if *transform_style == TextTransformStyle::None && *gid == aid {
-                        return Some(obj.id);
-                    }
+                    return Some(obj.id);
                 }
                 None
             })

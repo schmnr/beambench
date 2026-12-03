@@ -254,8 +254,8 @@ pub fn bestpolygon(path: &mut InternalPath) {
     }
 
     let mut j = 1usize;
-    for i in 0..n {
-        while j <= clip0[i] {
+    for (i, &limit) in clip0.iter().enumerate().take(n) {
+        while j <= limit {
             clip1[j] = i;
             j += 1;
         }
@@ -445,14 +445,14 @@ pub fn adjust_vertices(path: &mut InternalPath) {
             }
 
             // Singular — inject constraint
-            let v;
-            if big_q[0][0] > big_q[1][1] {
-                v = [-big_q[0][1], big_q[0][0], 0.0];
+
+            let v = if big_q[0][0] > big_q[1][1] {
+                [-big_q[0][1], big_q[0][0], 0.0]
             } else if big_q[1][1] != 0.0 {
-                v = [-big_q[1][1], big_q[1][0], 0.0];
+                [-big_q[1][1], big_q[1][0], 0.0]
             } else {
-                v = [1.0, 0.0, 0.0];
-            }
+                [1.0, 0.0, 0.0]
+            };
 
             let d = sq(v[0]) + sq(v[1]);
             let v2 = -v[1] * s_pt.y - v[0] * s_pt.x;

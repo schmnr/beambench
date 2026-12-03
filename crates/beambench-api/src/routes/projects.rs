@@ -242,7 +242,6 @@ async fn update_layer(
             visible: body.0.visible,
             color_tag: body.0.color_tag,
             fill_opacity: body.0.fill_opacity,
-            ..Default::default()
         },
     )
     .map_err(map_service_error)?;

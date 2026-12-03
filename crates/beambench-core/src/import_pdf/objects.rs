@@ -56,14 +56,16 @@ pub(super) fn expand(doc: &mut Document, remaining: &mut usize) -> Result<(), St
         .collect::<Result<_, _>>()
         .map_err(|_| "Invalid PDF object stream index")?;
         if header.len() != count * 2
-            || header.chunks_exact(2).any(|pair| {
+            || header.as_chunks::<2>().0.iter().any(|pair| {
                 pair[0] > u32::MAX as usize || pair[1] >= bytes.len().saturating_sub(first)
             })
         {
             return Err("Invalid PDF object stream index".into());
         }
         let indices: Vec<_> = header
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| (pair[0] as u32, pair[1]))
             .collect();
         if indices.windows(2).any(|pair| pair[0].1 >= pair[1].1)

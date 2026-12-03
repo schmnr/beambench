@@ -490,26 +490,26 @@ pub fn denormalize_closed_subpath(sp: &SubPath) -> SubPath {
         .commands
         .iter()
         .rposition(|c| !matches!(c, PathCommand::Close));
-    if let Some(idx) = last_draw_idx {
-        if let PathCommand::LineTo { x, y } = sp.commands[idx] {
-            let dx = x - first_pt.x;
-            let dy = y - first_pt.y;
-            if dx * dx + dy * dy < 1e-18 {
-                let mut cmds: Vec<PathCommand> = sp
-                    .commands
-                    .iter()
-                    .enumerate()
-                    .filter(|&(i, _)| i != idx)
-                    .map(|(_, c)| *c)
-                    .collect();
-                if !cmds.iter().any(|c| matches!(c, PathCommand::Close)) {
-                    cmds.push(PathCommand::Close);
-                }
-                return SubPath {
-                    commands: cmds,
-                    closed: true,
-                };
+    if let Some(idx) = last_draw_idx
+        && let PathCommand::LineTo { x, y } = sp.commands[idx]
+    {
+        let dx = x - first_pt.x;
+        let dy = y - first_pt.y;
+        if dx * dx + dy * dy < 1e-18 {
+            let mut cmds: Vec<PathCommand> = sp
+                .commands
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| i != idx)
+                .map(|(_, c)| *c)
+                .collect();
+            if !cmds.iter().any(|c| matches!(c, PathCommand::Close)) {
+                cmds.push(PathCommand::Close);
             }
+            return SubPath {
+                commands: cmds,
+                closed: true,
+            };
         }
     }
     sp.clone()
@@ -1063,11 +1063,7 @@ fn is_tangent_fillet(
         return false;
     }
     let dot2 = c2_dx * out_dx + c2_dy * out_dy;
-    if dot2 > 0.0 {
-        return false;
-    }
-
-    true
+    dot2 <= 0.0
 }
 
 /// Compute intersection of two lines: line1 through (a, b) and line2 through (c, d).
@@ -1628,8 +1624,7 @@ fn fillet_subpath(sp: &SubPath, radius: f64) -> SubPath {
     // Determine which corners are filleted (adjacent commands both LineTo)
     let mut fillet_info: Vec<Option<FilletArc>> = vec![None; full_len];
 
-    let corner_count = if is_closed { full_len } else { full_len };
-    for i in 0..corner_count {
+    for i in 0..full_len {
         // Corner at the endpoint of command i
         let prev_idx = if i == 0 {
             if is_closed {

@@ -36,8 +36,10 @@ maintained backport or dismissing a dependency alert.
 
 ## Development setup
 
-Install a current stable Rust toolchain, Node.js 22.12 or newer, and the platform prerequisites
-listed by the Tauri 2 project. Then install the frontend dependencies:
+Install Rust with [rustup](https://rustup.rs), Node.js 22.12 or newer, and the platform
+prerequisites listed by the Tauri 2 project. `rust-toolchain.toml` names the exact Rust version
+used locally, in CI and for releases, and rustup installs it the first time you run `cargo` here.
+Then install the frontend dependencies:
 
 ```sh
 cd tauri-app
@@ -58,7 +60,7 @@ Run the checks relevant to your change before submitting it:
 ```sh
 cargo fmt --all -- --check
 cargo test --workspace --exclude pdf417
-cargo clippy --workspace --exclude pdf417
+cargo clippy --workspace --exclude pdf417 -- -D warnings
 
 cd tauri-app
 npm test
