@@ -900,7 +900,7 @@ mod tests {
         ctx
     }
 
-    fn rename_open_project(ctx: &ServiceContext, notes: &str) {
+    fn edit_open_project(ctx: &ServiceContext, notes: &str) {
         let mut project = ctx.project.lock().unwrap();
         let project = project.as_mut().unwrap();
         project.notes = notes.to_string();
@@ -924,9 +924,9 @@ mod tests {
         let first = window_with_project_open(&path);
         let second = window_with_project_open(&path);
 
-        rename_open_project(&second, "from the second window");
+        edit_open_project(&second, "from the second window");
         save_project_to_path(&second, &path).unwrap();
-        rename_open_project(&first, "from the first window");
+        edit_open_project(&first, "from the first window");
         let error = save_project_to_path(&first, &path).unwrap_err();
 
         assert!(
@@ -954,7 +954,7 @@ mod tests {
         let window = window_with_project_open(&path);
 
         for notes in ["first save", "second save", "third save"] {
-            rename_open_project(&window, notes);
+            edit_open_project(&window, notes);
             save_project_to_path(&window, &path).unwrap();
             assert_eq!(notes_on_disk(&path), notes);
         }
@@ -970,7 +970,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(&path, &bytes).unwrap();
 
-        rename_open_project(&window, "still mine");
+        edit_open_project(&window, "still mine");
         save_project_to_path(&window, &path).unwrap();
 
         assert_eq!(notes_on_disk(&path), "still mine");
@@ -983,7 +983,7 @@ mod tests {
         let window = window_with_project_open(&path);
         std::fs::remove_file(&path).unwrap();
 
-        rename_open_project(&window, "back again");
+        edit_open_project(&window, "back again");
         save_project_to_path(&window, &path).unwrap();
 
         assert_eq!(notes_on_disk(&path), "back again");
@@ -995,7 +995,7 @@ mod tests {
         let path = saved_project_file(dir.path());
         let window = ServiceContext::new();
         *window.project.lock().unwrap() = Some(Project::new("Fresh"));
-        rename_open_project(&window, "replacement");
+        edit_open_project(&window, "replacement");
 
         // The file dialog has already asked about replacing the file.
         save_project_to_path(&window, &path).unwrap();

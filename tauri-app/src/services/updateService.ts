@@ -116,7 +116,7 @@ export function clearPendingUpdate(): void {
 }
 
 /** Run an update gate command, turning a refusal into a readable blocker. */
-async function reserveInstall(
+async function runUpdateGate(
   command: 'check_instance_update' | 'begin_instance_update',
 ): Promise<void> {
   try {
@@ -159,7 +159,7 @@ export async function downloadAndInstallUpdate(
   // Ask before the download whether this window can install at all. The
   // reservation itself is taken only after the download, so other windows
   // are not held up while it runs.
-  await reserveInstall('check_instance_update');
+  await runUpdateGate('check_instance_update');
 
   let downloadedBytes = 0;
   let totalBytes: number | null = null;
@@ -201,7 +201,7 @@ export async function downloadAndInstallUpdate(
     throw new UpdateInstallBlockedError(beforeInstallBlocker);
   }
 
-  await reserveInstall('begin_instance_update');
+  await runUpdateGate('begin_instance_update');
   try {
     await update.install();
 
