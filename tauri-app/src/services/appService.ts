@@ -5,6 +5,18 @@ import type { AppStatus, AppSettings, BuildInfo } from '../types/commands';
 import type { PanelLayoutState } from '../panels';
 import { useNotificationStore } from '../stores/notificationStore';
 
+export interface KeptSettingsCopy {
+  path: string;
+  /** When the file was kept, as an ISO 8601 UTC time. */
+  kept_at: string;
+}
+
+export interface RestoredSettings {
+  settings: AppSettings;
+  /** Coded notices about values that could not be restored. */
+  notices: string[];
+}
+
 export interface AppSettingsUpdate {
   display_unit?: AppSettings['display_unit'];
   speed_time_unit?: AppSettings['speed_time_unit'];
@@ -195,6 +207,16 @@ export const appService = {
 
   async openPreferencesFolder(): Promise<void> {
     return invoke<void>('open_preferences_folder');
+  },
+
+  /** The settings file kept aside after a read failure, if there is one. */
+  async getKeptSettingsCopy(): Promise<KeptSettingsCopy | null> {
+    return (await invoke<KeptSettingsCopy | null>('get_kept_settings_copy')) ?? null;
+  },
+
+  /** Replace settings and machine profiles with the kept copy. */
+  async restoreKeptSettings(): Promise<RestoredSettings> {
+    return invoke<RestoredSettings>('restore_kept_settings');
   },
 
   async updateDisplaySettings(updates: AppSettingsUpdate): Promise<AppSettings> {

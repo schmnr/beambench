@@ -231,6 +231,10 @@ fn parse_palette_index(value: &str) -> Option<u8> {
 
 fn parse_hex_rgb(value: &str) -> Option<(u8, u8, u8)> {
     let hex = value.trim().strip_prefix('#')?;
+    // The digits are sliced by byte below, which is only safe for ASCII.
+    if !hex.is_ascii() {
+        return None;
+    }
     let rgb = match hex.len() {
         6 => hex,
         8 => &hex[..6],
@@ -301,6 +305,15 @@ pub fn is_tool_color(hex: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_color_tag_with_non_ascii_text_is_simply_not_a_palette_color() {
+        // Hex digits are sliced by byte, so multi-byte text must be refused
+        // before slicing rather than split inside a character.
+        for tag in ["#€€", "#abcde€", "#ééé", "#€€€€"] {
+            assert!(!is_tool_color(tag), "{tag}");
+        }
+    }
 
     const EXPECTED_PALETTE_COLORS: [(u8, &str, &str, bool); 32] = [
         (0, "Black", "#000000", false),

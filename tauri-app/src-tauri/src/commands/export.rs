@@ -467,6 +467,7 @@ pub fn get_recent_files(svc: State<'_, Arc<ServiceContext>>) -> Result<Vec<Recen
 #[tauri::command]
 pub fn clear_recent_files(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
     {
+        let _settings_edit = svc.lock_settings_edits();
         let mut settings = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
         settings.clear_recent_files();
     }

@@ -1208,6 +1208,9 @@ pub fn close_project(ctx: &ServiceContext) -> ServiceResult<()> {
 }
 
 pub fn replace_project(ctx: &ServiceContext, project: Project) -> ServiceResult<()> {
+    project
+        .validate_structure()
+        .map_err(ServiceError::invalid_input)?;
     let _edit_guard = ctx.lock_project_edits();
     {
         let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
@@ -1241,6 +1244,9 @@ fn install_project_document(
     mut project: Project,
     include_assets: bool,
 ) -> ServiceResult<()> {
+    project
+        .validate_structure()
+        .map_err(ServiceError::invalid_input)?;
     let _edit_guard = ctx.lock_project_edits();
     {
         let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
@@ -4230,6 +4236,35 @@ pub fn dock_objects(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_replacement_document_with_a_layer_without_cut_settings_is_refused() {
+        let ctx = ServiceContext::new();
+        *ctx.project.lock().unwrap() = Some(Project::new("Open"));
+        let mut replacement = Project::new("Replacement");
+        let mut layer = Layer::new_single_entry("Outline", OperationType::Line);
+        layer.entries.clear();
+        replacement.layers.push(layer);
+
+        for result in [
+            replace_project(&ctx, replacement.clone()),
+            replace_project_document(&ctx, replacement.clone()),
+            install_transferred_project(&ctx, replacement),
+        ] {
+            let error = result.unwrap_err();
+            assert!(error.message.contains("Outline"), "{error}");
+        }
+        assert_eq!(
+            ctx.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .metadata
+                .project_name,
+            "Open"
+        );
+    }
     use beambench_common::{Bounds, ColorTag, Point2D};
     use beambench_core::{
         AppSettings, Asset, AssetMediaType, Layer, MachineProfile, ObjectData, OperationType,

@@ -10,10 +10,22 @@ use tauri::{Manager, State};
 /// Never unlink a lock file: another process might already have opened its inode.
 pub struct DesktopInstance {
     pub number: u32,
-    _slot: File,
-    update_gate: PathBuf,
+    _slot: Option<File>,
+    update_gate: Option<PathBuf>,
     _secondary_guard: Option<File>,
     install_guard: Mutex<Option<File>>,
+    storage_problem: Option<String>,
+}
+
+/// Stable code the frontend localizes when the settings folder could not be
+/// reserved and the app started as a single window instead.
+pub const SETTINGS_FOLDER_UNUSABLE_CODE: &str = "settings_folder_unusable";
+
+/// The notice shown for a window that runs without reserved storage.
+pub fn settings_folder_unusable_notice(problem: &str) -> String {
+    format!(
+        "[{SETTINGS_FOLDER_UNUSABLE_CODE}] Beam Bench could not reserve its settings folder ({problem}). It started as a single window. Settings may not be saved, and another laser window cannot be opened."
+    )
 }
 
 fn open_lock(path: &Path) -> io::Result<File> {
@@ -39,10 +51,11 @@ impl DesktopInstance {
                 Ok(()) => {
                     return Ok(Self {
                         number,
-                        _slot: file,
-                        update_gate,
+                        _slot: Some(file),
+                        update_gate: Some(update_gate),
                         _secondary_guard: (number > 1).then_some(gate),
                         install_guard: Mutex::default(),
+                        storage_problem: None,
                     });
                 }
                 Err(TryLockError::WouldBlock) => continue,
@@ -52,28 +65,73 @@ impl DesktopInstance {
         Err(Error::other("No available Beam Bench instance"))
     }
 
-    pub fn start() -> io::Result<Self> {
-        let root = persist::config_dir().ok_or_else(|| Error::other("Missing config directory"))?;
-        let instance = Self::reserve(&root)?;
-        beambench_common::desktop_instance::initialize(instance.number);
+    /// Reserve a slot under `root`, or run as the one and only window when
+    /// that is not possible.
+    ///
+    /// A settings folder that is read-only, full, or on a file system that
+    /// refuses file locks must not keep the app from starting: before windows
+    /// had their own slots it started there, and settings loading already
+    /// copes with an unreadable folder. Without a slot there is no way to
+    /// keep two windows apart, so such a window refuses to open another.
+    fn reserve_or_single_window(root: &Path) -> Self {
+        Self::reserve(root).unwrap_or_else(|error| Self {
+            number: 1,
+            _slot: None,
+            update_gate: None,
+            _secondary_guard: None,
+            install_guard: Mutex::default(),
+            storage_problem: Some(error.to_string()),
+        })
+    }
+
+    /// Give an additional window its own copy of the committed preferences.
+    fn seed_secondary_settings(root: &Path) -> io::Result<()> {
         let settings_path =
             persist::settings_path().ok_or_else(|| Error::other("Missing settings path"))?;
-        if instance.number > 1 && !settings_path.try_exists()? {
-            // Copy the last committed preferences once. Do not run recovery/migrations
-            // on another running desktop's files or automatically expose a second API.
-            let mut settings: beambench_core::AppSettings =
-                match fs::read(root.join("settings.json")) {
-                    Ok(json) => serde_json::from_slice(&json).unwrap_or_default(),
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => Default::default(),
-                    Err(error) => return Err(error),
-                };
-            settings.api_enabled = false;
-            settings.api_localhost_only = true;
-            settings.active_profile_id = None;
-            settings.recent_files.clear();
-            persist::save_settings(&settings).map_err(Error::other)?;
+        if settings_path.try_exists()? {
+            return Ok(());
         }
-        Ok(instance)
+        // Copy the last committed preferences once. Do not run recovery/migrations
+        // on another running desktop's files or automatically expose a second API.
+        let mut settings: beambench_core::AppSettings = match fs::read(root.join("settings.json")) {
+            Ok(json) => serde_json::from_slice(&json).unwrap_or_default(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Default::default(),
+            Err(error) => return Err(error),
+        };
+        settings.api_enabled = false;
+        settings.api_localhost_only = true;
+        settings.active_profile_id = None;
+        settings.recent_files.clear();
+        persist::save_settings(&settings).map_err(Error::other)
+    }
+
+    /// Reserve this window's storage. Never fails: a window that cannot
+    /// reserve anything still starts, and says why through `storage_problem`.
+    pub fn start() -> Self {
+        let Some(root) = persist::config_dir() else {
+            beambench_common::desktop_instance::initialize(1);
+            return Self {
+                number: 1,
+                _slot: None,
+                update_gate: None,
+                _secondary_guard: None,
+                install_guard: Mutex::default(),
+                storage_problem: Some("Missing config directory".into()),
+            };
+        };
+        let mut instance = Self::reserve_or_single_window(&root);
+        beambench_common::desktop_instance::initialize(instance.number);
+        if instance.number > 1
+            && let Err(error) = Self::seed_secondary_settings(&root)
+        {
+            instance.storage_problem = Some(error.to_string());
+        }
+        instance
+    }
+
+    /// Why this window runs without reserved storage, if it does.
+    pub fn storage_problem(&self) -> Option<&str> {
+        self.storage_problem.as_deref()
     }
 
     fn reserve_update(&self) -> Result<(), String> {
@@ -82,8 +140,12 @@ impl DesktopInstance {
                 "Install updates from the first Beam Bench window after closing the others.".into(),
             );
         }
+        // Without reserved storage there are no other windows to wait for.
+        let Some(update_gate) = &self.update_gate else {
+            return Ok(());
+        };
         let mut guard = self.install_guard.lock().map_err(|e| e.to_string())?;
-        let gate = open_lock(&self.update_gate).map_err(|e| e.to_string())?;
+        let gate = open_lock(update_gate).map_err(|e| e.to_string())?;
         gate.try_lock().map_err(|e| match e {
             TryLockError::WouldBlock => {
                 "Close the other Beam Bench windows before installing the update.".into()
@@ -111,7 +173,14 @@ pub fn end_instance_update(instance: State<'_, DesktopInstance>) -> Result<(), S
 }
 
 #[tauri::command]
-pub fn open_laser_window(app: tauri::AppHandle) -> Result<(), String> {
+pub fn open_laser_window(
+    app: tauri::AppHandle,
+    instance: State<'_, DesktopInstance>,
+) -> Result<(), String> {
+    // A second process could not be kept apart from this one's files.
+    if let Some(problem) = instance.storage_problem() {
+        return Err(settings_folder_unusable_notice(problem));
+    }
     let exe = tauri::process::current_binary(&app.env()).map_err(|e| e.to_string())?;
     let mut child = std::process::Command::new(exe)
         .spawn()
@@ -155,7 +224,7 @@ mod tests {
         };
         persist::save_settings(&original).unwrap();
         let primary_bytes = fs::read(root.join("settings.json")).unwrap();
-        let _second = DesktopInstance::start().unwrap();
+        let _second = DesktopInstance::start();
         assert_eq!(persist::config_dir().unwrap(), root.join("instances/2"));
         assert_eq!(persist::data_dir().unwrap(), data.join("instances/2"));
         let settings = persist::load_settings();
@@ -168,6 +237,29 @@ mod tests {
         assert!(root.join("instances/2/recovery").is_dir());
         assert!(!root.join("recovery").exists());
         assert_eq!(fs::read(root.join("settings.json")).unwrap(), primary_bytes);
+    }
+
+    #[test]
+    fn an_unusable_settings_folder_still_starts_one_window() {
+        // A path that runs through a regular file cannot hold lock files on
+        // any platform, like a read-only or lock-refusing settings folder.
+        let blocker = tempfile::NamedTempFile::new().unwrap();
+        let unusable = blocker.path().join("beam-bench");
+
+        let instance = DesktopInstance::reserve_or_single_window(&unusable);
+
+        assert_eq!(instance.number, 1);
+        assert!(instance.storage_problem().is_some());
+        // Nothing can be reserved, so nothing stands in the way of an update.
+        instance.reserve_update().unwrap();
+    }
+
+    #[test]
+    fn a_usable_settings_folder_reports_no_problem() {
+        let dir = tempfile::tempdir().unwrap();
+        let instance = DesktopInstance::reserve_or_single_window(dir.path());
+        assert_eq!(instance.number, 1);
+        assert_eq!(instance.storage_problem(), None);
     }
 
     #[test]
@@ -190,7 +282,9 @@ mod tests {
         drop((replacement, third, fourth));
         first.reserve_update().unwrap();
         assert!(matches!(
-            open_lock(&first.update_gate).unwrap().try_lock_shared(),
+            open_lock(first.update_gate.as_ref().unwrap())
+                .unwrap()
+                .try_lock_shared(),
             Err(TryLockError::WouldBlock)
         ));
     }

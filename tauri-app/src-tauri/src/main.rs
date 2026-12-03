@@ -102,10 +102,10 @@ fn main() {
         }
     }
 
-    let instance = commands::desktop_instance::DesktopInstance::start()
-        .expect("Could not reserve storage for this Beam Bench window");
-    let instance_number = instance.number;
+    // First, so a crash anywhere in startup leaves a report behind.
     panic_reports::install_panic_hook();
+    let instance = commands::desktop_instance::DesktopInstance::start();
+    let instance_number = instance.number;
     let startup_diagnostics_path = logging::install_startup_diagnostics();
     let ctx = Arc::new(ServiceContext::new());
     panic_reports::load_startup_panics_into_context(&ctx);
@@ -124,6 +124,14 @@ fn main() {
         .init();
 
     tracing::info!("Beam Bench starting");
+    if let Some(problem) = instance.storage_problem() {
+        tracing::error!(%problem, "Settings folder could not be reserved; running as a single window");
+        if let Ok(mut notices) = ctx.pending_notices.lock() {
+            notices.push(commands::desktop_instance::settings_folder_unusable_notice(
+                problem,
+            ));
+        }
+    }
     let startup_ui_theme = match ctx.settings.lock() {
         Ok(settings) => settings.ui_theme,
         Err(error) => {
@@ -318,6 +326,8 @@ fn main() {
             commands::app::open_external_url,
             commands::app::get_app_settings,
             commands::app::take_pending_notices,
+            commands::app::get_kept_settings_copy,
+            commands::app::restore_kept_settings,
             commands::app::update_app_settings,
             commands::feedback::get_connection_diagnostics,
             commands::feedback::preview_feedback_report,

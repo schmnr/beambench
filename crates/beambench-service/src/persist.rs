@@ -147,24 +147,106 @@ pub fn macros_path() -> Option<PathBuf> {
 /// Normalizes `display_language` so a stale or unknown persisted code
 /// becomes `"en"` rather than bricking the locale selector.
 pub fn load_settings() -> AppSettings {
-    load_settings_with_notice().0
+    load_settings_with_notices().0
 }
 
 /// Load settings, salvaging what still parses from a damaged file.
 ///
 /// A file that fails to parse is moved aside before anything can overwrite
-/// it, and the returned notice tells the user their settings were reset.
-pub fn load_settings_with_notice() -> (AppSettings, Option<String>) {
-    let (mut settings, notice) = settings_path()
-        .map(|path| load_json_lenient(&path, salvage_object))
-        .unwrap_or_default();
+/// it, and the returned notices tell the user what was reset.
+pub fn load_settings_with_notices() -> (AppSettings, Vec<String>) {
+    settings_path()
+        .map(|path| load_settings_from(&path))
+        .unwrap_or_default()
+}
+
+fn load_settings_from(path: &Path) -> (AppSettings, Vec<String>) {
+    let mut repaired_profiles = Vec::new();
+    let (mut settings, notice) = load_json_lenient(path, |value| {
+        salvage_settings(value, &mut repaired_profiles)
+    });
     beambench_core::settings::normalize_display_language(&mut settings);
     beambench_core::settings::migrate_settings(&mut settings);
-    (settings, notice)
+    let mut notices: Vec<String> = notice.into_iter().collect();
+    notices.extend(repaired_profiles_notice(&repaired_profiles));
+    (settings, notices)
+}
+
+/// Read settings from bytes without touching any file: strictly if they
+/// parse, otherwise keeping everything that does. Returns the settings and
+/// the names of machine profiles that lost a value, or `None` when the bytes
+/// are not a settings object at all.
+pub fn settings_from_bytes(bytes: &[u8]) -> Option<(AppSettings, Vec<String>)> {
+    let mut repaired_profiles = Vec::new();
+    let mut settings = match serde_json::from_slice::<AppSettings>(bytes) {
+        Ok(settings) => settings,
+        Err(_) => salvage_settings(serde_json::from_slice(bytes).ok()?, &mut repaired_profiles)?,
+    };
+    beambench_core::settings::normalize_display_language(&mut settings);
+    beambench_core::settings::migrate_settings(&mut settings);
+    Some((settings, repaired_profiles))
+}
+
+/// The notice that names machine profiles whose unreadable values were reset.
+pub fn repaired_profiles_notice(names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let names = names
+        .iter()
+        .map(|name| format!("\"{name}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "[{MACHINE_PROFILES_REPAIRED_CODE}] Some values in these machine profiles could not be read and were reset to defaults: {names}. Check them before running a job."
+    ))
+}
+
+const KEPT_SETTINGS_MARKER: &str = "settings.json.unreadable-";
+
+/// Settings files kept aside because they could not be read, most recently
+/// kept first, each with the UTC time it was kept.
+pub fn kept_settings_copies() -> Vec<(PathBuf, chrono::DateTime<Utc>)> {
+    let Some(dir) = config_dir() else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut copies: Vec<_> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // `settings.json.unreadable-<YYYYMMDD>-<HHMMSS>-<uuid>`
+            let stamp = name.strip_prefix(KEPT_SETTINGS_MARKER)?.get(..15)?;
+            let kept_at = chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S").ok()?;
+            Some((entry.path(), kept_at.and_utc()))
+        })
+        .collect();
+    copies.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    copies
+}
+
+/// Keep a copy of the current settings file before it is replaced, so a
+/// restore can itself be undone by hand. A missing file needs no copy.
+pub fn keep_replaced_settings() -> Result<Option<PathBuf>, String> {
+    let path = settings_path().ok_or("Could not determine config directory")?;
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let kept = path.with_file_name(format!("settings.json.replaced-{stamp}-{}", Uuid::new_v4()));
+    match fs::copy(&path, &kept) {
+        Ok(_) => Ok(Some(kept)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Failed to keep the current settings: {error}")),
+    }
 }
 
 /// Stable code the frontend localizes when a saved file had to be reset.
 pub const SETTINGS_FILE_RECOVERED_CODE: &str = "settings_file_recovered";
+
+/// Stable code the frontend localizes when machine profiles kept their place
+/// but lost values this build could not read. A reset value can change how a
+/// machine runs, so the profiles are named for the user to check.
+pub const MACHINE_PROFILES_REPAIRED_CODE: &str = "machine_profiles_repaired";
 
 // A failed preservation must survive a later change in filesystem permissions:
 // writing defaults then would otherwise destroy the original file.
@@ -179,7 +261,7 @@ fn blocked_json_writes() -> &'static Mutex<HashSet<PathBuf>> {
 /// `<name>.unreadable-<stamp>` and whatever `salvage` can recover is used.
 fn load_json_lenient<T>(
     path: &Path,
-    salvage: fn(serde_json::Value) -> Option<T>,
+    salvage: impl FnOnce(serde_json::Value) -> Option<T>,
 ) -> (T, Option<String>)
 where
     T: serde::de::DeserializeOwned + Default,
@@ -253,32 +335,135 @@ fn keep_unreadable_file(path: &Path) -> std::io::Result<PathBuf> {
     Ok(kept)
 }
 
-/// Keep every top-level field that still parses on its own, so one bad value
-/// does not discard machine profiles, recent files and every other setting.
-fn salvage_object<T>(value: serde_json::Value) -> Option<T>
-where
-    T: serde::de::DeserializeOwned + Default + Serialize,
-{
+fn settings_parse(root: &serde_json::Value) -> bool {
+    serde_json::from_value::<AppSettings>(root.clone()).is_ok()
+}
+
+/// What a damaged list entry is rebuilt on, for lists whose entries are worth
+/// repairing value by value instead of dropping.
+fn list_entry_template(list_pointer: &str) -> Option<serde_json::Value> {
+    (list_pointer == "/machine_profiles")
+        .then(|| serde_json::to_value(beambench_core::MachineProfile::default()).ok())
+        .flatten()
+}
+
+/// Store `candidate` under `key` of the object at `parent` if the settings
+/// still parse with it. Otherwise keep as much of it as does: readable list
+/// entries, and readable values inside objects and repairable entries.
+/// `repaired` collects the pointers of list entries rebuilt on a template.
+fn salvage_settings_field(
+    root: &mut serde_json::Value,
+    parent: &str,
+    key: &str,
+    candidate: serde_json::Value,
+    repaired: &mut Vec<String>,
+) {
+    fn object_at<'a>(
+        root: &'a mut serde_json::Value,
+        pointer: &str,
+    ) -> Option<&'a mut serde_json::Map<String, serde_json::Value>> {
+        root.pointer_mut(pointer)?.as_object_mut()
+    }
+    fn list_at<'a>(
+        root: &'a mut serde_json::Value,
+        pointer: &str,
+    ) -> Option<&'a mut Vec<serde_json::Value>> {
+        root.pointer_mut(pointer)?.as_array_mut()
+    }
+
+    let Some(object) = object_at(root, parent) else {
+        return;
+    };
+    let previous = object.insert(key.to_string(), candidate.clone());
+    if settings_parse(root) {
+        return;
+    }
+    let restore = |root: &mut serde_json::Value| {
+        if let Some(object) = object_at(root, parent) {
+            match previous.clone() {
+                Some(previous) => object.insert(key.to_string(), previous),
+                None => object.remove(key),
+            };
+        }
+    };
+    let pointer = format!("{parent}/{}", key.replace('~', "~0").replace('/', "~1"));
+    match candidate {
+        serde_json::Value::Array(items) => {
+            if let Some(object) = object_at(root, parent) {
+                object.insert(key.to_string(), serde_json::Value::Array(Vec::new()));
+            }
+            if !settings_parse(root) {
+                restore(root);
+                return;
+            }
+            for item in items {
+                let Some(list) = list_at(root, &pointer) else {
+                    return;
+                };
+                list.push(item.clone());
+                if settings_parse(root) {
+                    continue;
+                }
+                if let Some(list) = list_at(root, &pointer) {
+                    list.pop();
+                }
+                let (serde_json::Value::Object(fields), Some(template)) =
+                    (item, list_entry_template(&pointer))
+                else {
+                    continue;
+                };
+                let Some(list) = list_at(root, &pointer) else {
+                    return;
+                };
+                list.push(template);
+                let entry = format!("{pointer}/{}", list.len() - 1);
+                if !settings_parse(root) {
+                    if let Some(list) = list_at(root, &pointer) {
+                        list.pop();
+                    }
+                    continue;
+                }
+                for (field, value) in fields {
+                    salvage_settings_field(root, &entry, &field, value, repaired);
+                }
+                repaired.push(entry);
+            }
+        }
+        serde_json::Value::Object(fields)
+            if matches!(previous, Some(serde_json::Value::Object(_))) =>
+        {
+            restore(root);
+            for (field, value) in fields {
+                salvage_settings_field(root, &pointer, &field, value, repaired);
+            }
+        }
+        _ => restore(root),
+    }
+}
+
+/// Keep everything in a damaged settings file that still parses. One
+/// unreadable value must not discard the machine profiles around it: a
+/// profile keeps its place and its readable values, and only the unreadable
+/// ones fall back to defaults. `repaired_profiles` receives the names of the
+/// profiles that lost a value.
+fn salvage_settings(
+    value: serde_json::Value,
+    repaired_profiles: &mut Vec<String>,
+) -> Option<AppSettings> {
     let serde_json::Value::Object(fields) = value else {
         return None;
     };
-    let mut merged = serde_json::to_value(T::default()).ok()?;
+    let mut root = serde_json::to_value(AppSettings::default()).ok()?;
+    let mut repaired = Vec::new();
     for (key, field) in fields {
-        let serde_json::Value::Object(object) = &mut merged else {
-            return None;
-        };
-        let previous = object.insert(key.clone(), field);
-        if serde_json::from_value::<T>(merged.clone()).is_err() {
-            let serde_json::Value::Object(object) = &mut merged else {
-                return None;
-            };
-            match previous {
-                Some(previous) => object.insert(key, previous),
-                None => object.remove(&key),
-            };
-        }
+        salvage_settings_field(&mut root, "", &key, field, &mut repaired);
     }
-    serde_json::from_value(merged).ok()
+    repaired_profiles.extend(repaired.iter().filter_map(|entry| {
+        root.pointer(&format!("{entry}/name"))?
+            .as_str()
+            .map(str::to_string)
+    }));
+    serde_json::from_value(root).ok()
 }
 
 /// Keep every list entry that still parses on its own.
@@ -882,7 +1067,9 @@ mod tests {
         let path = dir.path().join("settings.json");
         fs::write(&path, "NOT JSON!!!").unwrap();
 
-        let (loaded, notice) = load_json_lenient::<AppSettings>(&path, salvage_object);
+        let (loaded, notice) = load_json_lenient::<AppSettings>(&path, |value| {
+            salvage_settings(value, &mut Vec::new())
+        });
         assert!(loaded.autosave_enabled);
         assert!(notice.unwrap().starts_with("[settings_file_recovered]"));
         let kept: Vec<_> = fs::read_dir(dir.path())
@@ -909,7 +1096,9 @@ mod tests {
             return;
         }
 
-        let (loaded, notice) = load_json_lenient::<AppSettings>(&path, salvage_object);
+        let (loaded, notice) = load_json_lenient::<AppSettings>(&path, |value| {
+            salvage_settings(value, &mut Vec::new())
+        });
         assert!(notice.unwrap().contains("The original was kept"));
         write_json_atomic(&path, &serde_json::to_string(&loaded).unwrap()).unwrap();
         let kept = fs::read_dir(dir.path())
@@ -965,11 +1154,135 @@ mod tests {
         value["display_unit"] = serde_json::json!({"not": "a unit"});
         fs::write(&path, value.to_string()).unwrap();
 
-        let (loaded, notice) = load_json_lenient::<AppSettings>(&path, salvage_object);
+        let (loaded, notice) = load_json_lenient::<AppSettings>(&path, |value| {
+            salvage_settings(value, &mut Vec::new())
+        });
         assert!(notice.is_some());
         assert!(!loaded.autosave_enabled);
         assert_eq!(loaded.machine_profiles.len(), 1);
         assert_eq!(loaded.display_unit, AppSettings::default().display_unit);
+    }
+
+    fn settings_with_profiles(names: &[&str]) -> (AppSettings, serde_json::Value) {
+        let mut settings = AppSettings::default();
+        for name in names {
+            settings
+                .machine_profiles
+                .push(beambench_core::MachineProfile {
+                    name: (*name).to_string(),
+                    bed_width_mm: 410.0,
+                    s_value_max: 255,
+                    ..Default::default()
+                });
+        }
+        settings.active_profile_id = settings.machine_profiles.first().map(|p| p.id);
+        let value = serde_json::to_value(&settings).unwrap();
+        (settings, value)
+    }
+
+    fn load_settings_value(value: &serde_json::Value) -> (AppSettings, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, value.to_string()).unwrap();
+        load_settings_from(&path)
+    }
+
+    #[test]
+    fn one_unreadable_value_in_a_profile_keeps_every_profile() {
+        let (original, mut value) = settings_with_profiles(&["Diode", "CO2", "Desk"]);
+        // A value this build does not know, as a newer build might write.
+        value["machine_profiles"][1]["transfer_mode"] = serde_json::json!("future_mode");
+
+        let (loaded, notices) = load_settings_value(&value);
+
+        assert_eq!(loaded.machine_profiles.len(), 3);
+        assert_eq!(loaded.machine_profiles[0], original.machine_profiles[0]);
+        assert_eq!(loaded.machine_profiles[2], original.machine_profiles[2]);
+        // Everything readable in the damaged profile survives.
+        let repaired = &loaded.machine_profiles[1];
+        assert_eq!(repaired.id, original.machine_profiles[1].id);
+        assert_eq!(repaired.name, "CO2");
+        assert_eq!(repaired.bed_width_mm, 410.0);
+        assert_eq!(repaired.s_value_max, 255);
+        assert_eq!(
+            repaired.transfer_mode,
+            beambench_core::MachineProfile::default().transfer_mode
+        );
+        assert_eq!(loaded.active_profile_id, original.active_profile_id);
+        // The user is told which profile to check before running a job.
+        assert!(
+            notices
+                .iter()
+                .any(|notice| notice.starts_with("[machine_profiles_repaired]")
+                    && notice.contains("CO2")
+                    && !notice.contains("Diode")),
+            "{notices:?}"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_part_of_a_profile_is_reset_without_losing_the_profile() {
+        let (original, mut value) = settings_with_profiles(&["Diode"]);
+        value["machine_profiles"][0]["connection_preference"] =
+            serde_json::json!({"type": "future_link", "address": "x"});
+
+        let (loaded, notices) = load_settings_value(&value);
+
+        assert_eq!(loaded.machine_profiles.len(), 1);
+        assert_eq!(
+            loaded.machine_profiles[0].id,
+            original.machine_profiles[0].id
+        );
+        assert_eq!(loaded.machine_profiles[0].connection_preference, None);
+        assert!(
+            notices
+                .iter()
+                .any(|notice| notice.starts_with("[machine_profiles_repaired]")),
+            "{notices:?}"
+        );
+    }
+
+    #[test]
+    fn an_entry_that_is_not_a_profile_is_dropped_and_the_rest_kept() {
+        let (original, mut value) = settings_with_profiles(&["Diode", "CO2"]);
+        value["machine_profiles"]
+            .as_array_mut()
+            .unwrap()
+            .insert(1, serde_json::json!(42));
+
+        let (loaded, notices) = load_settings_value(&value);
+
+        assert_eq!(loaded.machine_profiles, original.machine_profiles);
+        assert!(
+            notices
+                .iter()
+                .any(|notice| notice.starts_with("[settings_file_recovered]")),
+            "{notices:?}"
+        );
+    }
+
+    #[test]
+    fn one_unreadable_recent_file_keeps_the_others() {
+        let (mut settings, _) = settings_with_profiles(&["Diode"]);
+        settings.push_recent_file("/jobs/a.lzrproj", "a");
+        settings.push_recent_file("/jobs/b.lzrproj", "b");
+        let mut value = serde_json::to_value(&settings).unwrap();
+        value["recent_files"][0] = serde_json::json!({"path": 7});
+
+        let (loaded, _) = load_settings_value(&value);
+
+        assert_eq!(loaded.recent_files.len(), 1);
+        assert_eq!(loaded.machine_profiles, settings.machine_profiles);
+    }
+
+    #[test]
+    fn readable_settings_load_without_any_notice() {
+        let (original, value) = settings_with_profiles(&["Diode", "CO2"]);
+
+        let (loaded, notices) = load_settings_value(&value);
+
+        assert_eq!(loaded.machine_profiles, original.machine_profiles);
+        assert!(notices.is_empty(), "{notices:?}");
     }
 
     #[test]
@@ -992,7 +1305,9 @@ mod tests {
     fn missing_file_has_no_notice() {
         let dir = tempfile::tempdir().unwrap();
         let (_, notice) =
-            load_json_lenient::<AppSettings>(&dir.path().join("settings.json"), salvage_object);
+            load_json_lenient::<AppSettings>(&dir.path().join("settings.json"), |value| {
+                salvage_settings(value, &mut Vec::new())
+            });
         assert!(notice.is_none());
     }
 

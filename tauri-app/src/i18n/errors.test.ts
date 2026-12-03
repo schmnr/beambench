@@ -5,6 +5,27 @@ import { useAppStore } from '../stores/appStore';
 import type { AppSettings } from '../types/commands';
 
 describe('wrapBackendError', () => {
+  it.each(SUPPORTED_LOCALES)('names the machine profiles that lost a value in %s', async (locale) => {
+    const previousLanguage = i18n.language;
+    try {
+      await i18n.changeLanguage(locale);
+      const translated = wrapBackendError(
+        '[machine_profiles_repaired] Some values in these machine profiles could not be read and were reset to defaults: "CO2", "Desk laser". Check them before running a job.',
+      );
+      expect(translated).toBe(
+        i18n.t('errors.machine_profiles_repaired', { profiles: 'CO2, Desk laser' }),
+      );
+      expect(translated).toContain('CO2, Desk laser');
+      if (locale !== 'en') {
+        expect(translated).not.toBe(
+          i18n.t('errors.machine_profiles_repaired', { profiles: 'CO2, Desk laser', lng: 'en' }),
+        );
+      }
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
   it.each(SUPPORTED_LOCALES)('localizes release safety messages in %s', async (locale) => {
     const previousLanguage = i18n.language;
     try {
@@ -15,6 +36,8 @@ describe('wrapBackendError', () => {
         'raster_plan_too_complex',
         'settings_file_recovered',
         'settings_save_failed',
+        'settings_folder_unusable',
+        'project_file_damaged',
         'layers_migrated_on_open',
         'edit_invalid_geometry',
         'edit_internal_error',

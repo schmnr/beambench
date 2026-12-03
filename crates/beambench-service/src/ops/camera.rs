@@ -150,6 +150,9 @@ fn update_active_profile<F>(
 where
     F: FnOnce(&mut beambench_core::MachineProfile) -> ServiceResult<()>,
 {
+    // The profile is read, changed and written back whole, so the gate
+    // covers all three steps.
+    let settings_edit = ctx.lock_settings_edits();
     let mut profile = active_profile(ctx)?;
     mutator(&mut profile)?;
 
@@ -162,6 +165,7 @@ where
             .ok_or_else(|| ServiceError::not_found("Active profile not found"))?;
         *stored = profile.clone();
     }
+    drop(settings_edit);
     persist_settings_to_disk(ctx);
     Ok(profile)
 }

@@ -61,6 +61,23 @@
 - Update four dependencies with published security advisories: `cookie` in
   the desktop app, and `minimatch`, `cross-spawn` and `ws` in the development
   tooling. None of the tooling packages ships in the app.
+- Keep machine profiles when one saved value cannot be read. A single
+  unreadable value, for example one written by a newer version, used to reset
+  the whole profile list. Now only that value falls back to its default, the
+  rest of the profile and every other profile stay, and Beam Bench names the
+  profiles to check before running a job.
+- Add **Restore Kept Settings** to the Preferences section of Settings. It
+  appears when Beam Bench has kept a copy of a settings file it could not
+  read, and brings back the settings and machine profiles from that copy. The
+  settings it replaces are kept as a file in the settings folder.
+- Refuse a damaged project file with a clear message instead of crashing. A
+  project with a layer that has no cut settings, or with unusual characters
+  in a layer color, could close the app on open.
+- Stop a preference change from undoing a machine profile, recent file,
+  saved position or image preset that was saved at the same moment.
+- Start Beam Bench when its settings folder is read-only, full or on a drive
+  that does not allow file locks. It used to exit without a window. It now
+  starts as a single window and says that settings may not be saved.
 
 ## 0.2.46
 

@@ -1159,6 +1159,7 @@ pub fn save_position(
     y: f64,
     z: Option<f64>,
 ) -> Result<Vec<beambench_core::SavedPosition>, String> {
+    let _settings_edit = svc.lock_settings_edits();
     let mut guard = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
     guard.saved_positions.push(beambench_core::SavedPosition {
         id: Uuid::new_v4().to_string(),
@@ -1184,6 +1185,7 @@ pub fn delete_saved_position(
     id: Option<String>,
     index: Option<usize>,
 ) -> Result<Vec<beambench_core::SavedPosition>, String> {
+    let _settings_edit = svc.lock_settings_edits();
     let mut guard = svc.settings.lock().map_err(|e| format!("lock: {e}"))?;
     if let Some(id) = id {
         let before = guard.saved_positions.len();
