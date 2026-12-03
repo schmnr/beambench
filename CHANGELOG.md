@@ -142,6 +142,11 @@
   be installed from that window, the dialog names the version and the
   download page. No check is made when "check for updates at startup" is
   turned off.
+- Remove the undocumented `POST /api/v1/machine/frame` route of the local
+  API. It duplicated `POST /api/v1/jobs/frame` but did not start the job's
+  background streaming, so a frame started through it could stall on a host
+  without the desktop window. Use `POST /api/v1/jobs/frame`, which the
+  command line and the documented agent surface already use.
 
 ## 0.2.46
 

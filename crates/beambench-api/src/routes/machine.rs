@@ -46,7 +46,6 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/home", post(home))
         .route("/unlock", post(unlock))
         .route("/jog", post(jog))
-        .route("/frame", post(frame))
         .route("/test-air", post(test_air))
         .route("/emergency-stop", post(emergency_stop))
         .route("/set-origin", post(set_origin))
@@ -135,18 +134,6 @@ struct JogBody {
 struct ConfirmationBody {
     #[serde(default)]
     confirm_motion: bool,
-}
-
-#[derive(Deserialize, Default)]
-struct FrameBody {
-    #[serde(default)]
-    confirm_motion: bool,
-    #[serde(default)]
-    confirm_laser_on: bool,
-    #[serde(default)]
-    laser_on_override: bool,
-    #[serde(default)]
-    feed_rate: Option<f64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -487,31 +474,6 @@ async fn jog(
     )
     .map_err(map_service_error)?;
     Ok(Json(serde_json::json!({ "jogging": true })))
-}
-
-async fn frame(
-    State(ctx): State<Arc<ServiceContext>>,
-    body: Option<Json<FrameBody>>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let body = body.map(|Json(body)| body).unwrap_or_default();
-    if !body.confirm_motion {
-        return Err(confirmation_required(&["confirm_motion"]));
-    }
-    if body.laser_on_override && !body.confirm_laser_on {
-        return Err(confirmation_required(&["confirm_laser_on"]));
-    }
-    let progress = machine::frame_job(
-        &ctx,
-        "rectangular",
-        &[],
-        body.laser_on_override,
-        body.feed_rate,
-    )
-    .map_err(map_service_error)?;
-    Ok(Json(serde_json::json!({
-        "framing": true,
-        "progress": progress,
-    })))
 }
 
 async fn test_air(
