@@ -138,8 +138,9 @@ fn ensure_device(ctx: &ServiceContext, camera_id: &str) -> ServiceResult<CameraD
 }
 
 fn active_profile(ctx: &ServiceContext) -> ServiceResult<beambench_core::MachineProfile> {
-    let active_profile_id = profiles::get_active_profile_id(ctx)?
-        .ok_or_else(|| ServiceError::invalid_state("No active machine profile"))?;
+    let active_profile_id = profiles::get_active_profile_id(ctx)?.ok_or_else(|| {
+        ServiceError::invalid_state("[no_active_machine_profile] No active machine profile")
+    })?;
     profiles::get_profile(ctx, ProfileLookup::Id(active_profile_id))
 }
 

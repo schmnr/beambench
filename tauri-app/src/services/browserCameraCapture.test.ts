@@ -99,7 +99,7 @@ describe('browserCameraCapture', () => {
     );
 
     await expect(resolveBrowserVideoInput(cameraDevice('C922 Pro Stream Webcam'))).rejects.toThrow(
-      'Camera permission denied. Enable camera access for Beam Bench in your operating system privacy settings, then try again.',
+      '[camera_permission_denied] Camera permission denied. Enable camera access for Beam Bench in your operating system privacy settings, then try again.',
     );
   });
 
@@ -125,7 +125,7 @@ describe('browserCameraCapture', () => {
     );
 
     await expect(resolveBrowserVideoInput(cameraDevice('C922 Pro Stream Webcam'))).rejects.toThrow(
-      'Camera not found. Check that it is connected, then try again.',
+      '[camera_not_found] Camera not found. Check that it is connected, then try again.',
     );
   });
 

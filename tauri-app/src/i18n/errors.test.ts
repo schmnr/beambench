@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { localizeImportWarning, wrapBackendError } from './errors';
+import {
+  isInstructionMessage,
+  localizeImportWarning,
+  localizePdfImportError,
+  wrapBackendError,
+} from './errors';
 import i18n, { SUPPORTED_LOCALES } from './index';
 import { useAppStore } from '../stores/appStore';
 import type { AppSettings } from '../types/commands';
@@ -111,9 +116,9 @@ describe('wrapBackendError', () => {
     const previousLanguage = i18n.language;
     try {
       await i18n.changeLanguage('pt-BR');
-      expect(wrapBackendError('Image layers hold only raster objects; place vector content on a non-image layer'))
+      expect(wrapBackendError('[image_layer_images_only] Image layers hold only raster objects; place vector content on a non-image layer'))
         .toContain('Camadas de imagem só aceitam imagens');
-      expect(wrapBackendError('Raster objects can only live on image layers'))
+      expect(wrapBackendError('[images_need_image_layer] Raster objects can only live on image layers'))
         .toBe('Mova as imagens para uma camada de imagem.');
     } finally {
       await i18n.changeLanguage(previousLanguage);
@@ -147,16 +152,16 @@ describe('wrapBackendError', () => {
 
   it('translates the machine-zero homing gate into a direct instruction', () => {
     expect(
-      wrapBackendError('Home the machine again to establish a verified return position'),
+      wrapBackendError('[machine_zero_requires_home] Home the machine again to establish a verified return position'),
     ).toBe('Home the machine first to return to homed XY.');
     expect(
-      wrapBackendError('Machine-zero moves require homing in the current session first'),
+      wrapBackendError('[machine_zero_requires_home] Machine-zero moves require homing in the current session first'),
     ).toBe('Home the machine first to return to homed XY.');
     expect(
-      wrapBackendError('Error: Machine-zero moves require homing in the current session first'),
+      wrapBackendError('Error: [machine_zero_requires_home] Machine-zero moves require homing in the current session first'),
     ).toBe('Home the machine first to return to homed XY.');
     expect(
-      wrapBackendError('Operation failed: Error: Machine-zero moves require homing in the current session first'),
+      wrapBackendError('Operation failed: Error: [machine_zero_requires_home] Machine-zero moves require homing in the current session first'),
     ).toBe('Home the machine first to return to homed XY.');
   });
 
@@ -297,10 +302,10 @@ describe('wrapBackendError', () => {
     );
     expect(unknown).toContain('did not recognize its controller');
     expect(unknown).not.toContain('[');
-    expect(wrapBackendError('The network controller did not return a GRBL status report')).toContain(
+    expect(wrapBackendError('[network_grbl_no_status] The network controller did not return a GRBL status report: no response bytes were received')).toContain(
       'did not answer as a GRBL laser',
     );
-    expect(wrapBackendError('No active machine profile')).toBe(
+    expect(wrapBackendError('[no_active_machine_profile] No active machine profile')).toBe(
       'No machine is set up yet. Add or select a machine profile first.',
     );
   });
@@ -327,5 +332,111 @@ describe('wrapBackendError', () => {
     expect(message).toContain('Not-Aus');
     expect(message).toContain('Controller did not confirm the stop.');
     await i18n.changeLanguage('en');
+  });
+});
+
+const REPORTED_MESSAGE_CODES = [
+  'no_active_machine_profile',
+  'image_layer_images_only',
+  'images_need_image_layer',
+  'machine_zero_requires_home',
+  'user_origin_not_set',
+  'current_position_unavailable',
+  'network_grbl_no_status',
+  'machine_not_idle',
+  'machine_session_not_ready',
+  'object_not_vector',
+  'click_too_far_from_path',
+  'remote_mode_local_control',
+  'camera_not_found',
+  'camera_permission_denied',
+  'pdf_page_geometry_unsupported',
+  'pdf_encrypted',
+];
+
+describe('the most reported messages', () => {
+  it.each(SUPPORTED_LOCALES)('are translated by their code in %s', async (locale) => {
+    const previousLanguage = i18n.language;
+    try {
+      await i18n.changeLanguage(locale);
+      for (const code of REPORTED_MESSAGE_CODES) {
+        const translated = wrapBackendError(`Error: [${code}] Backend diagnostic detail`);
+        expect(translated, code).toBe(i18n.t(`errors.${code}`));
+        expect(translated, code).not.toContain('Backend diagnostic detail');
+        expect(translated, code).not.toContain(`[${code}]`);
+        if (locale !== 'en') {
+          expect(translated, code).not.toBe(i18n.t(`errors.${code}`, { lng: 'en' }));
+        }
+      }
+      const operator = wrapBackendError(
+        "PDF import failed: [pdf_unsupported_operator] PDF drawing operator 'sh' cannot be preserved. Convert text to paths and flatten unsupported effects before importing.",
+      );
+      expect(operator).toBe(i18n.t('errors.pdf_unsupported_operator', { operator: 'sh' }));
+      expect(operator).toContain('sh');
+      expect(operator).not.toMatch(/\{operator\}/);
+      if (locale !== 'en') {
+        expect(i18n.getResource(locale, 'translation', 'errors.pdf_unsupported_operator')).not.toBe(
+          i18n.getResource('en', 'translation', 'errors.pdf_unsupported_operator'),
+        );
+      }
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
+  it('finds the code wherever the backend put it in the sentence', () => {
+    expect(
+      wrapBackendError('Operation failed: PDF import failed: [pdf_encrypted] Encrypted PDFs are not supported.'),
+    ).toBe(i18n.t('errors.pdf_encrypted'));
+    expect(localizePdfImportError('PDF import failed: [pdf_page_geometry_unsupported] PDF page rotation cannot be preserved.')).toBe(
+      i18n.t('errors.pdf_page_geometry_unsupported'),
+    );
+  });
+});
+
+describe('instructions and faults', () => {
+  const instruction = (detail: string) => isInstructionMessage(wrapBackendError(detail));
+
+  it('treats a message that tells the user what to do next as an instruction', () => {
+    for (const detail of [
+      '[no_active_machine_profile] No active machine profile',
+      '[image_layer_images_only] Image layers hold only raster objects',
+      '[images_need_image_layer] Raster objects can only live on image layers',
+      '[machine_zero_requires_home] Machine-zero moves require homing in the current session first',
+      '[user_origin_not_set] User Origin is selected, but no user origin has been set.',
+      '[current_position_unavailable] Current Position requires a connected machine with a reported work position.',
+      '[machine_not_idle] Jog requires an idle machine. Current run state is Jog.',
+      '[machine_session_not_ready] Go requires a ready machine session. Current session state is Alarm; unlock or reconnect before moving.',
+      '[object_not_vector] Object is not a vector type',
+      '[click_too_far_from_path] Click is too far from the path edge',
+      '[remote_mode_local_control] Use the remote host controls in the Laser panel while remote mode is selected.',
+      '[camera_permission_denied] Camera permission denied.',
+      '[raster_plan_too_complex] This image creates too many raster moves.',
+      '[raster_motion_off_bed] Raster motion spans -12.7 to 254.0mm on the 0 to 254mm X axis (12.7mm of overscan and scanning offset beyond the artwork)',
+    ]) {
+      expect(instruction(detail), detail).toBe(true);
+    }
+  });
+
+  it('keeps anything that may be a fault reportable', () => {
+    for (const detail of [
+      '[network_grbl_no_status] The network controller did not return a GRBL status report: timeout',
+      '[camera_not_found] Camera not found.',
+      "PDF import failed: [pdf_unsupported_operator] PDF drawing operator 'sh' cannot be preserved.",
+      '[pdf_page_geometry_unsupported] PDF page rotation cannot be preserved.',
+      '[pdf_encrypted] Encrypted PDFs are not supported.',
+      '[serial_port_unavailable] Could not open COM3: access denied',
+      '[emergency_stop_unconfirmed] Beam Bench could not confirm the stop',
+      '[settings_save_failed] could not write settings',
+      'transport error: write failed: failed to write whole buffer',
+      'Something nobody has seen before',
+    ]) {
+      expect(instruction(detail), detail).toBe(false);
+    }
+  });
+
+  it('does not mistake unrelated text for an instruction', () => {
+    expect(isInstructionMessage('Operation failed: boom')).toBe(false);
+    expect(isInstructionMessage('')).toBe(false);
   });
 });

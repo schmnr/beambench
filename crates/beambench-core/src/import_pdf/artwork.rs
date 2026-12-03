@@ -450,7 +450,7 @@ fn walk(
             }
             _ => {
                 return Err(format!(
-                    "PDF drawing operator '{operator}' cannot be preserved. Convert text to paths and flatten unsupported effects before importing."
+                    "[pdf_unsupported_operator] PDF drawing operator '{operator}' cannot be preserved. Convert text to paths and flatten unsupported effects before importing."
                 ));
             }
         }

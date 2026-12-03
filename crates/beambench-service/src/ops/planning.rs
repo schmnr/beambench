@@ -248,7 +248,7 @@ fn ensure_positioning_ready(ctx: &ServiceContext, project: &Project) -> ServiceR
     match project.start_from {
         StartFromMode::UserOrigin if project.user_origin.is_none() => Err(
             ServiceError::invalid_state(
-                "User Origin is selected, but no user origin has been set. Move the laser to the intended origin and choose Set Here before framing or running the job.",
+                "[user_origin_not_set] User Origin is selected, but no user origin has been set. Move the laser to the intended origin and choose Set Here before framing or running the job.",
             )
             .with_details(json!({ "kind": "user_origin_not_set" })),
         ),
@@ -259,7 +259,7 @@ fn ensure_positioning_ready(ctx: &ServiceContext, project: &Project) -> ServiceR
                 .map_err(|e| lock_err("optimization_runtime", e))?;
             if runtime.current_position.is_none() {
                 Err(ServiceError::invalid_state(
-                    "Current Position requires a connected machine with a reported work position.",
+                    "[current_position_unavailable] Current Position requires a connected machine with a reported work position.",
                 )
                 .with_details(json!({ "kind": "current_position_unavailable" })))
             } else {

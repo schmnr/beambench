@@ -668,7 +668,7 @@ fn run_jcz_preflight(
 fn require_ready_for_motion(session: &MachineSessionHandle, action: &str) -> ServiceResult<()> {
     if session.session_state() != SessionState::Ready {
         return Err(ServiceError::invalid_state(format!(
-            "{action} requires a ready machine session. Current session state is {:?}; unlock or reconnect before moving.",
+            "[machine_session_not_ready] {action} requires a ready machine session. Current session state is {:?}; unlock or reconnect before moving.",
             session.session_state()
         )));
     }
@@ -683,7 +683,7 @@ pub(super) fn require_idle_ready_for_motion(
     let run_state = session.machine_status().run_state;
     if run_state != MachineRunState::Idle {
         return Err(ServiceError::invalid_state(format!(
-            "{action} requires an idle machine. Current run state is {run_state:?}."
+            "[machine_not_idle] {action} requires an idle machine. Current run state is {run_state:?}."
         )));
     }
     Ok(())
@@ -2613,7 +2613,7 @@ fn open_grbl_network_for_connection(
         };
         let _ = session.disconnect();
         return Err(ServiceError::machine(format!(
-            "The network controller did not return a GRBL status report: {detail}"
+            "[network_grbl_no_status] The network controller did not return a GRBL status report: {detail}"
         )));
     }
     session
@@ -7008,7 +7008,7 @@ fn start_frame_with_policy(
     // traces the area the actual job will engrave.
     if project.start_from == StartFromMode::UserOrigin && project.user_origin.is_none() {
         return Err(ServiceError::invalid_state(
-            "User Origin is selected, but no user origin has been set. Move the laser to the intended origin and choose Set Here before framing.",
+            "[user_origin_not_set] User Origin is selected, but no user origin has been set. Move the laser to the intended origin and choose Set Here before framing.",
         )
         .with_details(json!({ "kind": "user_origin_not_set" })));
     }
@@ -7029,7 +7029,7 @@ fn start_frame_with_policy(
 
     if project.start_from == StartFromMode::CurrentPosition && current_pos.is_none() {
         return Err(ServiceError::invalid_state(
-            "Current Position requires a connected machine with a reported work position.",
+            "[current_position_unavailable] Current Position requires a connected machine with a reported work position.",
         )
         .with_details(json!({ "kind": "current_position_unavailable" })));
     } else if project.start_from != StartFromMode::AbsoluteCoords {
@@ -7344,7 +7344,7 @@ pub fn move_laser_to_project_point(
                 })?,
             StartFromMode::UserOrigin => project.user_origin.ok_or_else(|| {
                 ServiceError::invalid_state(
-                    "User Origin is selected, but no user origin has been set",
+                    "[user_origin_not_set] User Origin is selected, but no user origin has been set",
                 )
             })?,
             StartFromMode::AbsoluteCoords => unreachable!(),
@@ -7477,7 +7477,7 @@ pub fn return_to_homed_xy(ctx: &ServiceContext, feed_rate: f64) -> ServiceResult
     };
     if !ctx.machine_coordinates_valid.load(Ordering::Acquire) || grbl.homed_position().is_none() {
         return Err(ServiceError::invalid_state(
-            "Home the machine again to establish a verified return position",
+            "[machine_zero_requires_home] Home the machine again to establish a verified return position",
         ));
     }
     ensure_no_emergency_stop_since(ctx, generation)?;
@@ -7508,7 +7508,7 @@ pub fn move_laser_to_machine(ctx: &ServiceContext, input: MoveLaserInput) -> Ser
     validate_optional_z(&profile, input.z, "Machine-zero move")?;
     if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
         return Err(ServiceError::invalid_state(
-            "Machine-zero moves require homing in the current session first",
+            "[machine_zero_requires_home] Machine-zero moves require homing in the current session first",
         ));
     }
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -9285,6 +9285,61 @@ mod tests {
     }
 
     #[test]
+    fn a_move_to_machine_zero_before_homing_is_refused_with_a_stable_code() {
+        let (ctx, _transport) = ready_grbl_context(MachineProfile::default());
+
+        let error = move_laser_to_machine(
+            &ctx,
+            MoveLaserInput {
+                x: 10.0,
+                y: 10.0,
+                z: None,
+                feed_rate: 1000.0,
+            },
+        )
+        .unwrap_err();
+
+        assert!(
+            error.message.starts_with("[machine_zero_requires_home] "),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_move_on_a_machine_in_alarm_is_refused_with_a_stable_code() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let start = Instant::now();
+        while session_state(&ctx).unwrap() == SessionState::Ready {
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "the alarm was never noticed"
+            );
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .push_back("<Alarm|MPos:0,0,0|FS:0,0>".into());
+        }
+
+        let error = jog(
+            &ctx,
+            JogMachineInput {
+                x_mm: 1.0,
+                y_mm: 0.0,
+                z_mm: None,
+                feed_rate: 1000.0,
+                continuous: false,
+            },
+        )
+        .unwrap_err();
+
+        assert!(
+            error.message.starts_with("[machine_session_not_ready] "),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn silent_homing_is_not_disconnected_by_the_idle_status_watchdog() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         ctx.machine_coordinates_valid.store(true, Ordering::Release);
@@ -9292,7 +9347,10 @@ mod tests {
         home(&ctx).unwrap();
         assert!(!ctx.machine_coordinates_valid.load(Ordering::Acquire));
         let repeated_home = home(&ctx).unwrap_err();
-        assert!(repeated_home.message.contains("requires an idle machine"));
+        assert!(
+            repeated_home.message.starts_with("[machine_not_idle] "),
+            "{repeated_home}"
+        );
         assert_eq!(
             transport
                 .lock()
@@ -10287,9 +10345,8 @@ mod tests {
             .err()
             .expect("silent controller must be rejected");
         assert!(
-            error
-                .message
-                .contains("did not return a GRBL status report")
+            error.message.starts_with("[network_grbl_no_status] "),
+            "{error}"
         );
         assert!(error.message.contains("no response bytes were received"));
         assert!(started.elapsed() >= NETWORK_STATUS_TIMEOUT);

@@ -565,12 +565,13 @@ fn get_object_vecpath(
     let resolved = project.resolve_clone(obj);
     let effective = resolved.as_ref().unwrap_or(obj);
     let vp = beambench_core::vector::convert::object_to_local_vecpath(effective)
-        .ok_or("Object is not a vector type")?;
+        .ok_or("[object_not_vector] Object is not a vector type")?;
     Ok((obj.clone(), vp))
 }
 
 fn to_world_vecpath(obj: &ProjectObject) -> Result<VecPath, String> {
-    object_to_world_vecpath(obj).ok_or_else(|| "Object is not a vector type".to_string())
+    object_to_world_vecpath(obj)
+        .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())
 }
 
 fn vecpath_to_project_object(name: String, layer_id: LayerRef, path: VecPath) -> ProjectObject {
@@ -1398,7 +1399,7 @@ fn close_path_inner(svc: &ServiceContext, oid: ObjectId) -> Result<ProjectObject
         let project = guard.as_mut().ok_or("No project open")?;
         let source = project.find_object(oid).ok_or("Object not found")?.clone();
         let path = object_to_world_vecpath_resolved(&source, project)
-            .ok_or_else(|| "Object is not a vector type".to_string())?;
+            .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
         let source_svg = path.to_svg_d();
         let result_svg = beambench_core::vector::path_ops::close_paths_with_tolerance(
             std::slice::from_ref(&source_svg),
@@ -1670,7 +1671,7 @@ fn break_apart_inner(svc: &ServiceContext, oid: ObjectId) -> Result<Vec<ProjectO
         let project = guard.as_mut().ok_or("No project open")?;
         let source = project.find_object(oid).ok_or("Object not found")?.clone();
         let path = object_to_world_vecpath_resolved(&source, project)
-            .ok_or_else(|| "Object is not a vector type".to_string())?;
+            .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
         let parts = beambench_core::vector::path_ops::break_apart(&path.to_svg_d());
         if parts.len() <= 1 {
             return Ok(vec![]);
@@ -1720,7 +1721,7 @@ pub fn set_start_point(
         // Use clone's bounds/transform for correct world vertex positions
         let obj = project.find_object(oid).ok_or("Object not found")?;
         let world_vp = object_to_world_vecpath_resolved(obj, project)
-            .ok_or_else(|| "Object is not a vector type".to_string())?;
+            .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
         let world_verts = path_ops_core::get_path_vertices(&world_vp);
 
         // Find nearest closed-subpath vertex to click point
@@ -1921,7 +1922,7 @@ pub fn get_path_vertices(
     let obj = project.find_object(oid).ok_or("Object not found")?;
     // Use clone's bounds/transform (not source's) for correct world positions
     let vp = object_to_world_vecpath_resolved(obj, project)
-        .ok_or_else(|| "Object is not a vector type".to_string())?;
+        .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
     Ok(path_ops_core::get_path_vertices(&vp))
 }
 
@@ -2074,7 +2075,7 @@ pub fn get_fillet_candidates(
     }
     // Use clone's bounds for world-space positions
     let vp = object_to_world_vecpath_resolved(obj, project)
-        .ok_or_else(|| "Object is not a vector type".to_string())?;
+        .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
     Ok(beambench_core::vector::path_ops::get_fillet_candidates(&vp))
 }
 
@@ -4091,13 +4092,15 @@ fn place_tab_inner(
         let project = guard.as_mut().ok_or("No project open")?;
         let source = project.find_object(oid).ok_or("Object not found")?.clone();
         let vp = object_to_world_vecpath_resolved(&source, project)
-            .ok_or_else(|| "Object is not a vector type".to_string())?;
+            .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
         let click = Point2D::new(world_x, world_y);
         let (anchor, dist) = beambench_core::vector::tabs::project_point_to_tab_anchor(&vp, click)
             .ok_or("No closed subpath found")?;
         // Reject clicks that are too far from the path edge (5mm max)
         if dist > 5.0 {
-            return Err("Click is too far from the path edge".to_string());
+            return Err(
+                "[click_too_far_from_path] Click is too far from the path edge".to_string(),
+            );
         }
 
         // Reject duplicate or near-duplicate anchors (within 1% of perimeter on same subpath)
@@ -4181,7 +4184,7 @@ fn remove_tab_inner(
             return Ok(source);
         }
         let vp = object_to_world_vecpath_resolved(&source, project)
-            .ok_or_else(|| "Object is not a vector type".to_string())?;
+            .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
 
         // Resolve all tab positions to world space, then find closest to click
         let resolved = beambench_core::vector::tabs::resolve_tab_positions(&vp, &source.tabs);
@@ -6500,5 +6503,54 @@ mod tests {
         assert!(project.find_object(near).is_some());
         assert!(project.find_object(far).is_some());
         assert!(project.find_object(closed).is_some());
+    }
+
+    #[test]
+    fn tab_refusals_the_user_can_act_on_carry_stable_codes() {
+        use beambench_common::{Bounds, Point2D};
+
+        let svc = Arc::new(ServiceContext::new());
+        let mut project = Project::new("Tabs");
+        let layer = project.ensure_default_layer();
+        let bounds = Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(20.0, 20.0));
+        let shape = ProjectObject::new(
+            "Square",
+            layer,
+            bounds,
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 20.0,
+                height: 20.0,
+                corner_radius: 0.0,
+            },
+        );
+        let image = ProjectObject::new(
+            "Photo",
+            layer,
+            bounds,
+            ObjectData::RasterImage {
+                asset_key: "photo".to_string(),
+                original_width_px: 10,
+                original_height_px: 10,
+                adjustments: None,
+                masks: Vec::new(),
+            },
+        );
+        let (shape_id, image_id) = (shape.id.to_string(), image.id.to_string());
+        project.add_object(shape);
+        project.add_object(image);
+        *svc.project.lock().unwrap() = Some(project);
+
+        let far_click = place_tab(&svc, shape_id, 500.0, 500.0).unwrap_err();
+        assert!(
+            far_click.starts_with("[click_too_far_from_path] "),
+            "{far_click}"
+        );
+
+        let on_an_image = place_tab(&svc, image_id, 1.0, 1.0).unwrap_err();
+        assert!(
+            on_an_image.starts_with("[object_not_vector] "),
+            "{on_an_image}"
+        );
     }
 }

@@ -176,10 +176,10 @@ pub fn check_layer_content_invariant(
 
     match (is_raster, layer_is_image) {
         (true, false) => Err(ServiceError::invalid_state(
-            "Raster objects can only live on image layers",
+            "[images_need_image_layer] Raster objects can only live on image layers",
         )),
         (false, true) => Err(ServiceError::invalid_state(
-            "Image layers hold only raster objects; place vector content on a non-image layer",
+            "[image_layer_images_only] Image layers hold only raster objects; place vector content on a non-image layer",
         )),
         _ => Ok(()),
     }
@@ -448,5 +448,36 @@ mod tests {
         assert_eq!(normalize_color_tag("#ff0000"), "#ff0000");
         assert_eq!(normalize_color_tag("#FF0000"), "#ff0000");
         assert_eq!(normalize_color_tag("#00ff00ff"), "#00ff00");
+    }
+
+    #[test]
+    fn a_layer_of_the_wrong_kind_is_refused_with_a_stable_code() {
+        let project = Project::new("Layer kinds");
+
+        let shape_on_image_layer = check_layer_content_invariant(
+            &vector_data(),
+            &make_layer(OperationType::Image),
+            &project,
+        )
+        .unwrap_err();
+        assert!(
+            shape_on_image_layer
+                .message
+                .starts_with("[image_layer_images_only] "),
+            "{shape_on_image_layer}"
+        );
+
+        let image_on_line_layer = check_layer_content_invariant(
+            &raster_data(),
+            &make_layer(OperationType::Line),
+            &project,
+        )
+        .unwrap_err();
+        assert!(
+            image_on_line_layer
+                .message
+                .starts_with("[images_need_image_layer] "),
+            "{image_on_line_layer}"
+        );
     }
 }

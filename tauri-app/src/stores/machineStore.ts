@@ -1047,6 +1047,8 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         }
         const canUseAbsoluteCoordinates = projectStore.project?.start_from !== 'absolute_coords';
         useNotificationStore.getState().push(boundsError.message, 'error', {
+          // The artwork is outside the workspace. That is for the user to fix.
+          instruction: true,
           ...(canUseAbsoluteCoordinates
             ? {
                 actionLabel: i18n.t('panels.machine.laser.start_from.absolute_coords'),

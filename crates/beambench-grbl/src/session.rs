@@ -535,7 +535,7 @@ impl GrblSession {
     pub fn return_to_homed_xy(&mut self, feed: f64) -> Result<MachinePosition, GrblError> {
         let target = self.homed_position.ok_or_else(|| {
             GrblError::GcodeError(
-                "Home the machine again to establish a verified return position".into(),
+                "[machine_zero_requires_home] Home the machine again to establish a verified return position".into(),
             )
         })?;
         if !feed.is_finite() || feed < 1.0 {

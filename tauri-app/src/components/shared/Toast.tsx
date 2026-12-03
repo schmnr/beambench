@@ -57,7 +57,7 @@ export function Toast({
           {t('dialog.machine_profile.title')}
         </button>
       ) : null}
-      {notification.type === 'error' ? (
+      {notification.type === 'error' && notification.reportable !== false ? (
         <button
           onClick={() => {
             openFeedbackReport({
