@@ -77,8 +77,10 @@ jobs:
       - name: Test
         run: cargo nextest run --workspace --exclude pdf417
 
+      # Warnings fail the check. Vendored crates are built as dependencies
+      # and keep their own warnings.
       - name: Clippy
-        run: cargo clippy --workspace --exclude pdf417
+        run: cargo clippy --workspace --exclude pdf417 -- -D warnings
 
       - name: Format check
         run: cargo fmt --all -- --check

@@ -69,7 +69,8 @@ For disappearing USB ports on Linux, see [serial troubleshooting](docs/linux-ser
 
 ## Build from source
 
-Install stable Rust, Node.js 22.12 or newer, and the
+Install Rust with [rustup](https://rustup.rs) (the version pinned in
+`rust-toolchain.toml` is installed on first use), Node.js 22.12 or newer, and the
 [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/).
 The interface is built with React and Tauri; imports, geometry, planning,
 preview, and controller support live in the Rust workspace.

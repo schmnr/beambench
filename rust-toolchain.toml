@@ -1,0 +1,6 @@
+# The Rust version every build of this repository uses: local, CI and release.
+# rustup installs it on first use. A new Rust release can change lints and
+# behaviour, so move this on purpose, in its own change, after the checks pass.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
