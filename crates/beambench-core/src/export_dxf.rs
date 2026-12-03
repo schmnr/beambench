@@ -92,6 +92,27 @@ mod tests {
     }
 
     #[test]
+    fn export_dxf_of_a_selected_group_writes_its_members() {
+        let mut project = test_project();
+        let member_id = project.objects[0].id;
+        let layer_id = project.objects[0].layer_id;
+        let group = ProjectObject::new(
+            "group",
+            layer_id,
+            Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(100.0, 100.0)),
+            ObjectData::Group {
+                children: vec![member_id],
+            },
+        );
+        let group_id = group.id;
+        project.add_object(group);
+
+        let dxf = export_dxf(&project, true, &[group_id]);
+
+        assert_eq!(dxf.matches("\nLINE\n").count(), 4);
+    }
+
+    #[test]
     fn export_dxf_includes_line_entities() {
         let project = test_project();
         let dxf = export_dxf(&project, false, &[]);

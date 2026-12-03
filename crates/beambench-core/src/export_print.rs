@@ -10,6 +10,7 @@ use image::ImageEncoder;
 use crate::export_bitmap::processed_bitmap_png_for_object;
 use crate::layer::{Layer, OperationType};
 use crate::object::{ObjectData, ObjectId, ProjectObject};
+use crate::operations::collect_group_member_ids;
 use crate::project::Project;
 use crate::vector::convert::object_to_world_vecpath;
 
@@ -67,9 +68,17 @@ pub fn render_print_document_with_options(
     selected_ids: &[ObjectId],
     crop_to_content: bool,
 ) -> Result<PrintDocument, String> {
+    // A group has no geometry of its own: selecting one selects the artwork
+    // inside it, at any depth.
+    let mut selected = Vec::new();
+    if selection_only {
+        for id in selected_ids {
+            collect_group_member_ids(project, *id, &mut selected);
+        }
+    }
     let objects: Vec<_> = printable_objects(project)
         .into_iter()
-        .filter(|obj| !selection_only || selected_ids.contains(&obj.id))
+        .filter(|obj| !selection_only || selected.contains(&obj.id))
         .filter(|obj| obj.visible)
         .filter(|obj| {
             project
@@ -518,6 +527,30 @@ mod tests {
 
         assert_eq!(doc.width_mm, 22.0);
         assert_eq!(doc.height_mm, 22.0);
+        assert!(doc.svg.contains(r#"viewBox="9 9 22 22""#));
+    }
+
+    #[test]
+    fn selection_render_of_a_group_prints_its_members() {
+        let mut project = test_project();
+        let layer_id = project.ensure_default_layer();
+        let member_id = project.add_object(rect("member", layer_id, 10.0)).id;
+        project.add_object(rect("other", layer_id, 100.0));
+        let group = ProjectObject::new(
+            "group",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(30.0, 30.0)),
+            ObjectData::Group {
+                children: vec![member_id],
+            },
+        );
+        let group_id = project.add_object(group).id;
+
+        let doc =
+            render_print_document_with_selection(&project, PrintMode::Black, true, &[group_id])
+                .unwrap();
+
+        assert_eq!(doc.svg.matches("<path ").count(), 1);
         assert!(doc.svg.contains(r#"viewBox="9 9 22 22""#));
     }
 
