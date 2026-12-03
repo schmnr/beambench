@@ -106,10 +106,10 @@
   be acknowledged before sending the next. A long macro could overfill the
   controller's input buffer and lose lines without any sign. A macro now
   stops at the first line the controller rejects or does not answer and says
-  which line that was. Emergency Stop interrupts a running macro. Console
-  commands and a second macro are refused until the first one finishes. The
-  command-line `macros run` waits for the whole macro and reports the same
-  failures.
+  which line that was. Emergency Stop and Disconnect end a running macro.
+  Console commands, a second macro, Home, test fire, Start and Frame are
+  refused with a clear message until the macro finishes. The command-line
+  `macros run` waits for the whole macro and reports the same failures.
 
 ## 0.2.46
 
