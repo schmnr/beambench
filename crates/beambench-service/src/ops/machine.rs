@@ -4197,7 +4197,34 @@ fn refresh_idle_session_health_with_timeout(
     ))
 }
 
-fn refresh_idle_session_health(session: &mut MachineSessionHandle) -> ServiceResult<()> {
+/// A controller connection found dead by a routine check while no job of
+/// ours was running.
+#[derive(Debug)]
+struct IdleConnectionLoss {
+    error: ServiceError,
+    /// The machine reported motion or output before the connection failed.
+    machine_was_busy: bool,
+}
+
+/// Whether the machine reports motion or output although no job of ours is
+/// running: work started at the machine or by another program, homing, a jog,
+/// or a command typed in the console.
+fn machine_busy_without_a_job(session: &MachineSessionHandle) -> bool {
+    match session.machine_status().run_state {
+        MachineRunState::Run
+        | MachineRunState::Jog
+        | MachineRunState::Home
+        | MachineRunState::Hold => true,
+        // The xTool D1 reports an alarm while it cannot tell what the machine
+        // is doing. Other controllers in alarm have halted.
+        MachineRunState::Alarm => matches!(session, MachineSessionHandle::XToolD1(_)),
+        _ => false,
+    }
+}
+
+fn refresh_idle_session_health(
+    session: &mut MachineSessionHandle,
+) -> Result<(), IdleConnectionLoss> {
     // A job can start after the caller's job tick but before it locks the
     // session. Recheck under that lock so only the streamer consumes its replies.
     if let MachineSessionHandle::Grbl(grbl) = session
@@ -4208,19 +4235,42 @@ fn refresh_idle_session_health(session: &mut MachineSessionHandle) -> ServiceRes
     {
         return Ok(());
     }
-    refresh_idle_session_health_with_timeout(session, IDLE_STATUS_RESPONSE_TIMEOUT)
+    // Read before the check: a failed check can itself change the reported state.
+    let machine_was_busy = machine_busy_without_a_job(session);
+    refresh_idle_session_health_with_timeout(session, IDLE_STATUS_RESPONSE_TIMEOUT).map_err(
+        |error| IdleConnectionLoss {
+            error,
+            machine_was_busy,
+        },
+    )
 }
 
-fn handle_idle_connection_loss(ctx: &ServiceContext, error: &ServiceError) {
-    let message = error.to_string();
-    // The machine was idle, so a failed stop here carries no extra risk.
-    let _ = drop_stale_machine_session(ctx);
+fn handle_idle_connection_loss(ctx: &ServiceContext, loss: &IdleConnectionLoss) {
+    let message = loss.error.to_string();
+    // No job was running, but the machine may still have been moving or
+    // firing: work started at the machine, a jog, or a test fire.
+    let machine_was_active = loss.machine_was_busy
+        || ctx.active_jog.load(Ordering::Acquire)
+        || ctx
+            .active_laser_fire
+            .lock()
+            .is_ok_and(|fire| fire.is_some());
+    let stop_error = drop_stale_machine_session_reporting(ctx);
+    // With the machine idle a failed stop carries no risk and is not worth an
+    // alarm: an unplugged cable fails it every time. With the machine active
+    // it means the machine may still be running.
+    let stop_warning = stop_error.filter(|_| machine_was_active).map(|error| {
+        format!(
+            "[emergency_stop_unconfirmed] The connection was lost while the machine was working and Beam Bench could not confirm it stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
+        )
+    });
     ctx.push_error(message.clone());
     ctx.emit_event(
         "machine.disconnected",
         json!({
             "reason": "controller_connection_lost",
             "message": message,
+            "stop_warning": stop_warning,
         }),
     );
 }
@@ -4249,9 +4299,9 @@ pub fn runtime_state(ctx: &ServiceContext) -> ServiceResult<MachineRuntimeState>
     let mut session_guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     if !active_job && let Some(session) = session_guard.as_mut() {
         // Read pending data (including response from previous `?` query).
-        if let Err(error) = refresh_idle_session_health(session) {
+        if let Err(loss) = refresh_idle_session_health(session) {
             drop(session_guard);
-            handle_idle_connection_loss(ctx, &error);
+            handle_idle_connection_loss(ctx, &loss);
             return Ok(runtime_summary(None, None, false));
         }
         finalize_completed_grbl_homing(ctx, session);
@@ -4386,7 +4436,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
         if job_active
             && matches!(
                 session_lock.as_ref(),
-                Some(MachineSessionHandle::XToolD1(_) | MachineSessionHandle::XToolM1(_))
+                Some(MachineSessionHandle::XToolM1(_))
             )
         {
             // The M1 runs its uploaded file standalone; disconnecting does not
@@ -4396,6 +4446,13 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
                     .to_string(),
             );
         }
+        // The xTool D1 is stopped by its own disconnect below. When it was
+        // working, a stop that fails there means it may still be working.
+        let d1_was_working = matches!(
+            session_lock.as_ref(),
+            Some(session @ MachineSessionHandle::XToolD1(_))
+                if job_active || machine_busy_without_a_job(session)
+        );
         if let Some(Err(error)) = stop_result {
             disconnect_warning = Some(format!(
                 "[emergency_stop_unconfirmed] Beam Bench disconnected during an active job but could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
@@ -4420,7 +4477,13 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
             if let Err(error) = session.disconnect()
                 && disconnect_warning.is_none()
             {
-                disconnect_warning = Some(error);
+                disconnect_warning = Some(if d1_was_working {
+                    format!(
+                        "[emergency_stop_unconfirmed] Beam Bench disconnected while the machine was working but could not confirm it stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
+                    )
+                } else {
+                    error
+                });
             }
         }
         *session_lock = None;
@@ -4453,10 +4516,10 @@ pub fn machine_status(ctx: &ServiceContext) -> ServiceResult<MachineStatus> {
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     if !active_job {
-        if let Err(error) = refresh_idle_session_health(session) {
+        if let Err(loss) = refresh_idle_session_health(session) {
             drop(session_lock);
-            handle_idle_connection_loss(ctx, &error);
-            return Err(error);
+            handle_idle_connection_loss(ctx, &loss);
+            return Err(loss.error);
         }
         finalize_completed_grbl_homing(ctx, session);
     }
@@ -4479,9 +4542,9 @@ pub fn session_state(ctx: &ServiceContext) -> ServiceResult<SessionState> {
     match &mut *session_lock {
         Some(session) => {
             if !active_job {
-                if let Err(error) = refresh_idle_session_health(session) {
+                if let Err(loss) = refresh_idle_session_health(session) {
                     drop(session_lock);
-                    handle_idle_connection_loss(ctx, &error);
+                    handle_idle_connection_loss(ctx, &loss);
                     return Ok(SessionState::Disconnected);
                 }
                 finalize_completed_grbl_homing(ctx, session);
@@ -5695,6 +5758,15 @@ pub fn start_job_at_generation(
 /// still be running. (For controllers other than GRBL, `disconnect` is the
 /// stop attempt.)
 fn drop_stale_machine_session(ctx: &ServiceContext) -> Option<String> {
+    drop_stale_machine_session_reporting(ctx).map(|error| {
+        format!(
+            "[emergency_stop_unconfirmed] The job stopped with an error and Beam Bench could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
+        )
+    })
+}
+
+/// Stop and drop the session, returning why the stop attempt failed, if it did.
+fn drop_stale_machine_session_reporting(ctx: &ServiceContext) -> Option<String> {
     let mut stop_error = None;
     if let Ok(mut session_lock) = ctx.session.lock() {
         if let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() {
@@ -5715,11 +5787,7 @@ fn drop_stale_machine_session(ctx: &ServiceContext) -> Option<String> {
         .store(false, Ordering::Release);
     ctx.active_jog.store(false, Ordering::Release);
     let _ = clear_relative_frame_confirmation(ctx);
-    stop_error.map(|error| {
-        format!(
-            "[emergency_stop_unconfirmed] The job stopped with an error and Beam Bench could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
-        )
-    })
+    stop_error
 }
 
 fn handle_fatal_job_tick_error(ctx: &ServiceContext, message: String) {
@@ -15832,6 +15900,74 @@ mod tests {
                 .error
                 .unwrap()
                 .contains("injected OS write failure")
+        );
+    }
+
+    /// What the "machine disconnected" event told the user about the stop.
+    /// The outer `None` means no such event was sent.
+    fn disconnect_stop_warning(
+        events: &mut tokio::sync::broadcast::Receiver<String>,
+    ) -> Option<Option<String>> {
+        let mut warning = None;
+        while let Ok(raw) = events.try_recv() {
+            let event: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            if event["type"] == "machine.disconnected" {
+                warning = Some(event["payload"]["stop_warning"].as_str().map(str::to_owned));
+            }
+        }
+        warning
+    }
+
+    fn pull_the_cable(transport: &Arc<Mutex<RecordingTransportState>>) {
+        let mut state = transport.lock().unwrap();
+        state.fail_byte_writes = 100;
+        state.fail_line_writes = 100;
+        state.fail_reads = 100;
+    }
+
+    #[test]
+    fn a_cable_pulled_from_an_idle_machine_raises_no_stop_warning() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let mut events = ctx.events.subscribe();
+
+        pull_the_cable(&transport);
+
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Disconnected);
+        // The stop attempt failed too, but an idle machine has nothing to stop.
+        assert_eq!(disconnect_stop_warning(&mut events), Some(None));
+    }
+
+    #[test]
+    fn a_cable_pulled_while_the_machine_moves_without_a_job_reports_an_unconfirmed_stop() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        // Motion that is not a job of ours, such as a command typed in the console.
+        let start = Instant::now();
+        while machine_status(&ctx).unwrap().run_state != MachineRunState::Run {
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "the machine never reported motion"
+            );
+            transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .push_back("<Run|MPos:1,0,0|FS:500,0>".into());
+        }
+        let mut events = ctx.events.subscribe();
+
+        pull_the_cable(&transport);
+
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Disconnected);
+        let warning = disconnect_stop_warning(&mut events)
+            .flatten()
+            .expect("an unconfirmed stop must be reported");
+        assert!(
+            warning.starts_with("[emergency_stop_unconfirmed]"),
+            "{warning}"
+        );
+        assert!(
+            warning.contains("connection was lost while the machine was working"),
+            "{warning}"
         );
     }
 

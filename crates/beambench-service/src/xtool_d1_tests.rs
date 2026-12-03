@@ -485,3 +485,113 @@ fn d1_frame_refused_before_upload_does_not_stop_someone_elses_job() {
             .any(|path| path.starts_with("/cnc/data?action=") || path.starts_with("/cmd?"))
     );
 }
+
+/// What the "machine disconnected" event told the user about the stop.
+/// The outer `None` means no such event was sent.
+fn disconnect_stop_warning(
+    events: &mut tokio::sync::broadcast::Receiver<String>,
+) -> Option<Option<String>> {
+    let mut warning = None;
+    while let Ok(raw) = events.try_recv() {
+        let event: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        if event["type"] == "machine.disconnected" {
+            warning = Some(event["payload"]["stop_warning"].as_str().map(str::to_owned));
+        }
+    }
+    warning
+}
+
+fn context_with_a_running_job(emulator: &Emulator) -> ServiceContext {
+    let ctx = context(emulator);
+    machine::frame_job(&ctx, "rectangular", &[], false, None).unwrap();
+    emulator.running();
+    wait_state(&ctx, JobState::Running);
+    ctx
+}
+
+#[test]
+fn d1_disconnect_during_a_job_stops_the_machine_and_gives_no_warning() {
+    let emulator = Emulator::new();
+    let ctx = context_with_a_running_job(&emulator);
+    let mut events = ctx.events.subscribe();
+
+    machine::disconnect_machine(&ctx).unwrap();
+
+    assert_eq!(emulator.state.lock().unwrap().working, 0);
+    assert!(ctx.session.lock().unwrap().is_none());
+    // The D1 was stopped, so nothing tells the user it is still running.
+    assert_eq!(disconnect_stop_warning(&mut events), Some(None));
+}
+
+#[test]
+fn d1_disconnect_during_a_job_reports_a_stop_that_did_not_take() {
+    let emulator = Emulator::new();
+    let ctx = context_with_a_running_job(&emulator);
+    emulator.state.lock().unwrap().ignore_stop = true;
+    let mut events = ctx.events.subscribe();
+
+    machine::disconnect_machine(&ctx).unwrap();
+
+    // Disconnect still releases the session, and says the machine may be running.
+    assert!(ctx.session.lock().unwrap().is_none());
+    let warning = disconnect_stop_warning(&mut events)
+        .flatten()
+        .expect("an unconfirmed stop must be reported");
+    assert!(
+        warning.starts_with("[emergency_stop_unconfirmed]"),
+        "{warning}"
+    );
+    assert!(warning.contains("still active after stop"), "{warning}");
+    assert!(!warning.contains("M1"), "{warning}");
+}
+
+#[test]
+fn d1_connection_lost_while_the_machine_is_busy_reports_a_stop_that_did_not_take() {
+    let emulator = Emulator::new();
+    let ctx = context(&emulator);
+    // Work started at the machine, not by a job of ours.
+    emulator.running();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while machine::machine_status(&ctx).unwrap().run_state
+        != beambench_common::machine::MachineRunState::Run
+    {
+        assert!(Instant::now() < deadline, "the D1 never reported busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    {
+        let mut state = emulator.state.lock().unwrap();
+        state.close_status = true;
+        state.ignore_stop = true;
+    }
+    let mut events = ctx.events.subscribe();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while machine::session_state(&ctx).unwrap() != beambench_common::SessionState::Disconnected {
+        assert!(Instant::now() < deadline, "the lost link was never noticed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let warning = disconnect_stop_warning(&mut events)
+        .flatten()
+        .expect("an unconfirmed stop must be reported");
+    assert!(
+        warning.starts_with("[emergency_stop_unconfirmed]"),
+        "{warning}"
+    );
+    assert!(warning.contains("still active after stop"), "{warning}");
+}
+
+#[test]
+fn d1_connection_lost_while_idle_gives_no_stop_warning() {
+    let emulator = Emulator::new();
+    let ctx = context(&emulator);
+    machine::machine_status(&ctx).unwrap();
+    emulator.state.lock().unwrap().close_status = true;
+    let mut events = ctx.events.subscribe();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while machine::session_state(&ctx).unwrap() != beambench_common::SessionState::Disconnected {
+        assert!(Instant::now() < deadline, "the lost link was never noticed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    assert_eq!(disconnect_stop_warning(&mut events), Some(None));
+}

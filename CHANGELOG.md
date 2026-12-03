@@ -120,6 +120,17 @@
 - Explain once, in each additional laser window, that it started with a copy
   of the settings and machine profiles and does not share later changes,
   custom materials, macros or art libraries with the other windows.
+- Report an xTool D1 stop honestly when disconnecting. Disconnecting a D1
+  during a job showed the notice meant for the xTool M1 ("keeps running its
+  job") although the D1 is stopped on disconnect, and that notice hid a stop
+  that had failed. A D1 that stops gets no notice now. One that could not be
+  confirmed stopped gets the same "may still be running, use the physical
+  stop" warning as an unconfirmed Emergency Stop.
+- Warn when the connection to any controller is lost while the machine is
+  moving or firing without a job (work started at the machine, a jog, a test
+  fire or a console command) and the automatic stop could not be confirmed.
+  Before, only "connection lost" was shown. A cable pulled from an idle
+  machine still raises no stop warning.
 
 ## 0.2.46
 
