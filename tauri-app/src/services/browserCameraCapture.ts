@@ -15,8 +15,9 @@ const FALLBACK_WARMUP_MS = 180;
 const WARMUP_FRAME_COUNT = 2;
 const CAMERA_LABEL_STOP_WORDS = new Set(['camera', 'webcam', 'video', 'usb', 'hd']);
 const CAMERA_PERMISSION_DENIED_MESSAGE =
-  'Camera permission denied. Enable camera access for Beam Bench in your operating system privacy settings, then try again.';
-const CAMERA_NOT_FOUND_MESSAGE = 'Camera not found. Check that it is connected, then try again.';
+  '[camera_permission_denied] Camera permission denied. Enable camera access for Beam Bench in your operating system privacy settings, then try again.';
+const CAMERA_NOT_FOUND_MESSAGE =
+  '[camera_not_found] Camera not found. Check that it is connected, then try again.';
 const CAMERA_BUSY_MESSAGE = 'Camera is already in use by another app. Close the other app, then try again.';
 const CAMERA_STREAM_TIMEOUT_MESSAGE = 'Timed out waiting for camera access. Check the camera connection and try again.';
 

@@ -2,7 +2,7 @@ import { isStaleDocument } from './documentGeneration';
 import { create } from 'zustand';
 import type { FeedbackSourceContext } from '../types/feedback';
 import { invocationFailureContext } from '../services/invoke';
-import { wrapBackendError } from '../i18n/errors';
+import { isInstructionMessage, wrapBackendError } from '../i18n/errors';
 
 export type NotificationType = 'success' | 'error' | 'warning' | 'info';
 
@@ -14,6 +14,12 @@ export interface Notification {
   actionLabel?: string;
   onAction?: () => void;
   feedbackContext?: Partial<FeedbackSourceContext>;
+  /**
+   * Whether the toast offers the report button. Only an error that may be a
+   * fault does. An instruction ("move the object inside the workspace") is
+   * shown the same way without it.
+   */
+  reportable?: boolean;
 }
 
 const MAX_VISIBLE = 5;
@@ -48,6 +54,8 @@ interface NotificationStoreState {
       onAction?: () => void;
       autoDismissMs?: number | null;
       feedbackContext?: Partial<FeedbackSourceContext>;
+      /** The message tells the user what to do next. Nothing is broken. */
+      instruction?: boolean;
     },
   ) => string;
   dismiss: (id: string) => void;
@@ -104,6 +112,8 @@ export const useNotificationStore = create<NotificationStoreState>((set, get) =>
       actionLabel: options?.actionLabel,
       onAction: options?.onAction,
       feedbackContext,
+      reportable:
+        type === 'error' && options?.instruction !== true && !isInstructionMessage(message),
     };
 
     set((s) => {

@@ -57,7 +57,7 @@ export async function invoke<T>(
     }
     if (useRemoteHostStore.getState().enabled && localMachineCommands.has(command)) {
       throw new Error(
-        'Use the remote host controls in the Laser panel while remote mode is selected.',
+        '[remote_mode_local_control] Use the remote host controls in the Laser panel while remote mode is selected.',
       );
     }
     return await tauriInvoke<T>(command, ...args);

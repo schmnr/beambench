@@ -4,7 +4,6 @@ import { useAppStore } from '../stores/appStore';
 import { useProjectStore } from '../stores/projectStore';
 import { rasterMotionText } from './preflightText';
 
-const MACHINE_ZERO_REQUIRES_HOME = 'Machine-zero moves require homing in the current session first';
 const SERIAL_PORT_UNAVAILABLE = /\[serial_port_unavailable\]\s+Could not open ([^:]+):/u;
 const SERIAL_DEVICE_NOT_FUNCTIONING =
   /\[serial_device_not_functioning\]\s+Could not start ([^:]+):/u;
@@ -15,9 +14,6 @@ const GALVO_OUTPUT_MAY_BE_ACTIVE = '[galvo_output_may_be_active]';
 const JCZ_BOARD_NEEDS_FIRMWARE = '[jcz_board_needs_firmware]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
 const RUIDA_PROBE_INCONCLUSIVE = '[ruida_probe_inconclusive]';
-const USER_ORIGIN_NOT_SET = 'User Origin is selected, but no user origin has been set.';
-const CURRENT_POSITION_UNAVAILABLE =
-  'Current Position requires a connected machine with a reported work position.';
 const RASTER_PLAN_TOO_COMPLEX = '[raster_plan_too_complex]';
 const JOB_PREPARATION_STOPPED = '[job_preparation_stopped]';
 const SLEEP_PROTECTION_FAILED = '[sleep_protection_failed]';
@@ -51,13 +47,69 @@ const PDF_NO_READABLE_PAGES =
 const SERIAL_STATUS_WRITE_FAILED = /\[serial_status_write_failed\] Beam Bench opened (.+?) at \d+ baud /u;
 const SERIAL_OPEN_NO_RESPONSE = '[serial_open_no_response]';
 const SERIAL_PROTOCOL_UNRECOGNIZED = '[serial_protocol_unrecognized]';
-const NETWORK_GRBL_NO_STATUS = 'The network controller did not return a GRBL status report';
-const NO_ACTIVE_MACHINE_PROFILE = 'No active machine profile';
 const RASTER_MOTION_OFF_BED =
   /^\[raster_motion_off_bed\] Raster motion spans ([-\d.]+) to ([-\d.]+)mm on the 0 to ([\d.]+)mm ([XY]) axis \(([\d.]+)mm of overscan/u;
 const SAFETY_TAG = /^\[(controller_connection_lost|emergency_stop_unconfirmed)\]/u;
 /** Any leading `[code]` tag: meant for matching here, never for display. */
 const ERROR_CODE_TAG = /^\[[a-z_]+\]\s*/u;
+
+/**
+ * The messages users report most, found by the stable code the backend puts
+ * in the sentence. `instruction` marks one that tells the user what to do
+ * next: nothing is broken, so it offers no report button. When in doubt a
+ * message is not an instruction and stays reportable.
+ */
+const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
+  no_active_machine_profile: { instruction: true },
+  image_layer_images_only: { instruction: true },
+  images_need_image_layer: { instruction: true },
+  machine_zero_requires_home: { instruction: true },
+  user_origin_not_set: { instruction: true },
+  current_position_unavailable: { instruction: true },
+  machine_not_idle: { instruction: true },
+  machine_session_not_ready: { instruction: true },
+  object_not_vector: { instruction: true },
+  click_too_far_from_path: { instruction: true },
+  remote_mode_local_control: { instruction: true },
+  camera_permission_denied: { instruction: true },
+  // A camera that is plugged in and not found may be a detection fault.
+  camera_not_found: { instruction: false },
+  network_grbl_no_status: { instruction: false },
+  // PDF limits stay reportable: those reports show which files matter.
+  pdf_unsupported_operator: { instruction: false },
+  pdf_page_geometry_unsupported: { instruction: false },
+  pdf_encrypted: { instruction: false },
+};
+const MESSAGE_CODE = /\[([a-z0-9_]+)\]/u;
+const PDF_OPERATOR = /drawing operator '([^']+)'/u;
+
+/** Translated instructions shown this session, so a toast can recognize one. */
+const instructionTexts = new Set<string>();
+
+function asInstruction(text: string): string {
+  // Bounded: parameters such as an object name make the texts open-ended.
+  if (instructionTexts.size >= 256) instructionTexts.clear();
+  instructionTexts.add(text);
+  return text;
+}
+
+/**
+ * Whether a displayed message is an instruction, not a possible fault.
+ * True only for text this module produced for an instruction code.
+ */
+export function isInstructionMessage(message: string): boolean {
+  return instructionTexts.has(message);
+}
+
+function localizeReportedMessage(normalized: string): string | undefined {
+  const code = normalized.match(MESSAGE_CODE)?.[1];
+  const entry = code ? REPORTED_MESSAGES[code] : undefined;
+  if (!code || !entry) return undefined;
+  const text = i18n.t(`errors.${code}`, {
+    operator: normalized.match(PDF_OPERATOR)?.[1] ?? '',
+  });
+  return entry.instruction ? asInstruction(text) : text;
+}
 
 /**
  * Localize a raw backend error string for display to the user.
@@ -71,12 +123,8 @@ const ERROR_CODE_TAG = /^\[[a-z_]+\]\s*/u;
  */
 export function wrapBackendError(detail: string): string {
   const normalized = detail.replace(/^(?:Error:\s*|Operation failed:\s*)+/u, '');
-  if (normalized === 'Image layers hold only raster objects; place vector content on a non-image layer') {
-    return i18n.t('errors.image_layer_images_only');
-  }
-  if (normalized === 'Raster objects can only live on image layers') {
-    return i18n.t('errors.images_need_image_layer');
-  }
+  const reported = localizeReportedMessage(normalized);
+  if (reported) return reported;
   const failedStatusWrite = normalized.match(SERIAL_STATUS_WRITE_FAILED);
   if (failedStatusWrite) {
     return i18n.t('errors.serial_status_write_failed', { port: failedStatusWrite[1] });
@@ -87,19 +135,13 @@ export function wrapBackendError(detail: string): string {
   if (normalized.includes(SERIAL_PROTOCOL_UNRECOGNIZED)) {
     return i18n.t('errors.serial_protocol_unrecognized');
   }
-  if (normalized.startsWith(NETWORK_GRBL_NO_STATUS)) {
-    return i18n.t('errors.network_grbl_no_status');
-  }
   if (normalized.includes('[stale_document]')) {
     return i18n.t('connected_library.errors.stale_document');
-  }
-  if (normalized === NO_ACTIVE_MACHINE_PROFILE) {
-    return i18n.t('errors.no_active_machine_profile');
   }
   const rasterMotion = normalized.match(RASTER_MOTION_OFF_BED);
   if (rasterMotion) {
     const unit = useAppStore.getState().settings?.display_unit === 'inches' ? 'inches' : 'mm';
-    return rasterMotionText(
+    return asInstruction(rasterMotionText(
       {
         lo: Number(rasterMotion[1]),
         hi: Number(rasterMotion[2]),
@@ -109,13 +151,7 @@ export function wrapBackendError(detail: string): string {
       },
       unit,
       useProjectStore.getState().project?.start_from ?? 'absolute_coords',
-    );
-  }
-  if (
-    normalized === MACHINE_ZERO_REQUIRES_HOME ||
-    normalized === 'Home the machine again to establish a verified return position'
-  ) {
-    return i18n.t('errors.machine_zero_requires_home');
+    ));
   }
   const unavailablePort = normalized.match(SERIAL_PORT_UNAVAILABLE);
   if (unavailablePort) {
@@ -146,14 +182,8 @@ export function wrapBackendError(detail: string): string {
   if (normalized.includes(RUIDA_PROBE_INCONCLUSIVE)) {
     return i18n.t('errors.ruida_probe_inconclusive');
   }
-  if (normalized.startsWith(USER_ORIGIN_NOT_SET)) {
-    return i18n.t('errors.user_origin_not_set');
-  }
-  if (normalized.startsWith(CURRENT_POSITION_UNAVAILABLE)) {
-    return i18n.t('errors.current_position_unavailable');
-  }
   if (normalized.includes(RASTER_PLAN_TOO_COMPLEX)) {
-    return i18n.t('errors.raster_plan_too_complex');
+    return asInstruction(i18n.t('errors.raster_plan_too_complex'));
   }
   if (normalized.startsWith(JOB_PREPARATION_STOPPED)) {
     return i18n.t('errors.job_preparation_stopped');
@@ -283,6 +313,9 @@ export function localizeBackendMessage(detail: string): string {
 export function localizePdfImportError(detail: string): string | undefined {
   if (detail.replace(/^Error:\s*/u, '') === PDF_NO_READABLE_PAGES) {
     return i18n.t('import.pdf_page.no_readable_pages');
+  }
+  if (/\[pdf_[a-z_]+\]/u.test(detail)) {
+    return localizeReportedMessage(detail);
   }
 }
 

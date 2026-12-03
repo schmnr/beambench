@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useNotificationStore } from '../notificationStore';
+import { wrapBackendError } from '../../i18n/errors';
 
 describe('notificationStore', () => {
   beforeEach(() => {
@@ -100,6 +101,41 @@ describe('notificationStore', () => {
       const newId = useNotificationStore.getState().push('Same', 'info');
       expect(newId).not.toBe(id);
       expect(useNotificationStore.getState().notifications).toHaveLength(1);
+    });
+  });
+
+  describe('whether an error offers the report button', () => {
+    const only = () => useNotificationStore.getState().notifications[0];
+
+    it('offers it for an error nobody has classified', () => {
+      useNotificationStore.getState().push('Operation failed: boom', 'error');
+      expect(only().reportable).toBe(true);
+    });
+
+    it('does not offer it for a backend instruction', () => {
+      useNotificationStore
+        .getState()
+        .push(wrapBackendError('[object_not_vector] Object is not a vector type'), 'error');
+      expect(only().reportable).toBe(false);
+    });
+
+    it('does not offer it when the caller says the message is an instruction', () => {
+      useNotificationStore
+        .getState()
+        .push('Part of your artwork is outside the workspace', 'error', { instruction: true });
+      expect(only().reportable).toBe(false);
+    });
+
+    it('still offers it for a coded fault', () => {
+      useNotificationStore
+        .getState()
+        .push(wrapBackendError('[settings_save_failed] disk full'), 'error');
+      expect(only().reportable).toBe(true);
+    });
+
+    it('never offers it for a message that is not an error', () => {
+      useNotificationStore.getState().push('Saved', 'success');
+      expect(only().reportable).toBe(false);
     });
   });
 });

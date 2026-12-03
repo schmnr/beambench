@@ -147,6 +147,19 @@
   background streaming, so a frame started through it could stall on a host
   without the desktop window. Use `POST /api/v1/jobs/frame`, which the
   command line and the documented agent surface already use.
+- Translate the messages people report most, and stop offering Report on
+  plain instructions. Seventeen messages are now recognized by a stable code
+  instead of their English wording and shown in your language, among them
+  "the machine is still moving", "this tool works on shapes, lines and text",
+  "that click was too far from the outline", the camera permission message and
+  three PDF import limits. Messages that only tell you what to do next, such
+  as artwork outside the workspace or a shape on an image layer, no longer
+  show the Report button. Anything that may be a real fault still does. The
+  password-protected PDF message no longer asks you to contact the developers
+  of a library.
+- Local API and command-line error text for those messages now starts with
+  the code in square brackets, for example `[machine_not_idle]`. The sentence
+  after it is unchanged.
 
 ## 0.2.46
 
