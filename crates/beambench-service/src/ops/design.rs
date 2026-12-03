@@ -111,7 +111,7 @@ pub struct DesignTransactionSummary {
     pub refs: HashMap<String, Value>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 enum RefValue {
     Object(ObjectId),
     Objects(Vec<ObjectId>),
@@ -122,6 +122,7 @@ enum RefValue {
         entry_id: CutEntryId,
     },
     CutEntries(Vec<(LayerId, CutEntryId)>),
+    #[default]
     None,
 }
 
@@ -156,12 +157,6 @@ struct RefState {
     created_objects: Vec<ObjectId>,
 }
 
-impl Default for RefValue {
-    fn default() -> Self {
-        RefValue::None
-    }
-}
-
 #[derive(Debug, Default)]
 struct Tracking {
     created: Vec<ObjectId>,
@@ -193,12 +188,11 @@ pub fn describe(ctx: &ServiceContext) -> Value {
     }
 
     if let Some(project) = &project {
-        if let Some(snapshot) = &project.machine_profile_snapshot {
-            if (snapshot.bed_width_mm - project.workspace.bed_width_mm).abs() > 1e-6
-                || (snapshot.bed_height_mm - project.workspace.bed_height_mm).abs() > 1e-6
-            {
-                warnings.push("profile_project_bed_mismatch".to_string());
-            }
+        if let Some(snapshot) = &project.machine_profile_snapshot
+            && ((snapshot.bed_width_mm - project.workspace.bed_width_mm).abs() > 1e-6
+                || (snapshot.bed_height_mm - project.workspace.bed_height_mm).abs() > 1e-6)
+        {
+            warnings.push("profile_project_bed_mismatch".to_string());
         }
         let bed = bed_bounds(project);
         if project
@@ -2571,11 +2565,11 @@ fn normalize_design_roots(project: &Project, object_ids: &[ObjectId]) -> Vec<Obj
 
 fn collect_group_members(project: &Project, object_id: ObjectId, members: &mut Vec<ObjectId>) {
     members.push(object_id);
-    if let Some(object) = project.find_object(object_id) {
-        if let ObjectData::Group { children } = &object.data {
-            for child in children {
-                collect_group_members(project, *child, members);
-            }
+    if let Some(object) = project.find_object(object_id)
+        && let ObjectData::Group { children } = &object.data
+    {
+        for child in children {
+            collect_group_members(project, *child, members);
         }
     }
 }
@@ -2796,7 +2790,7 @@ fn boolean_op(
         name,
         op,
     )
-    .map_err(|e| boolean_error(e))?;
+    .map_err(boolean_error)?;
     tracking.deleted.extend([object_id_a, object_id_b]);
     tracking.created.push(object.id);
     Ok(RefValue::Object(object.id))
@@ -2815,7 +2809,7 @@ fn boolean_weld_op(
             object_ids: object_ids.clone(),
         },
     )
-    .map_err(|e| boolean_error(e))?;
+    .map_err(boolean_error)?;
     tracking.deleted.extend(object_ids);
     tracking.created.push(object.id);
     Ok(RefValue::Object(object.id))

@@ -452,7 +452,7 @@ fn extract_svg_text_elements(
 
     // Remove extracted text elements from SVG (in reverse order to preserve offsets)
     let mut modified = svg_str.to_string();
-    remove_ranges.sort_by(|a, b| b.start.cmp(&a.start));
+    remove_ranges.sort_by_key(|range| std::cmp::Reverse(range.start));
     for range in &remove_ranges {
         modified.replace_range(range.clone(), "");
     }
@@ -740,7 +740,7 @@ fn import_svg_impl(
             layer_id
         };
         let obj = ProjectObject::new(
-            &format!("Text: {}", text_el.content),
+            format!("Text: {}", text_el.content),
             destination,
             bounds,
             ObjectData::Text {
@@ -965,10 +965,10 @@ fn jpeg_dpi(bytes: &[u8]) -> Option<f64> {
             // Only a SANE JFIF density short-circuits the scan: a junk value
             // (e.g. 1 DPI from a sloppy encoder) must not shadow a valid
             // EXIF resolution later in the stream.
-            if let Some(dpi) = jfif {
-                if is_sane_dpi(dpi) {
-                    return Some(dpi);
-                }
+            if let Some(dpi) = jfif
+                && is_sane_dpi(dpi)
+            {
+                return Some(dpi);
             }
         } else if marker == 0xE1 && payload.len() > 6 && payload.starts_with(b"Exif\0\0") {
             // EXIF offsets are relative to the embedded TIFF header.

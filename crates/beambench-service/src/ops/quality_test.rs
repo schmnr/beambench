@@ -1104,12 +1104,12 @@ fn translate_project_objects(objects: &mut [ProjectObject], dx: f64, dy: f64) {
 }
 
 fn place_synthetic_project_on_canvas(synthetic: &mut Project, request: &QualityTestRequest) {
-    if let Some((x, y)) = material_center(request) {
-        if let Some(bounds) = union_bounds(&synthetic.objects) {
-            let center_x = bounds.min.x + bounds.width() * 0.5;
-            let center_y = bounds.min.y + bounds.height() * 0.5;
-            translate_project_objects(&mut synthetic.objects, x - center_x, y - center_y);
-        }
+    if let Some((x, y)) = material_center(request)
+        && let Some(bounds) = union_bounds(&synthetic.objects)
+    {
+        let center_x = bounds.min.x + bounds.width() * 0.5;
+        let center_y = bounds.min.y + bounds.height() * 0.5;
+        translate_project_objects(&mut synthetic.objects, x - center_x, y - center_y);
     }
 }
 

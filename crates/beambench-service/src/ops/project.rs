@@ -198,10 +198,10 @@ fn lookup_guide_path_for_text(
         } else {
             *layout_mode
         };
-        if effective == TextLayoutMode::Path {
-            if let Some(guide_obj) = project.find_object(*guide_id) {
-                return object_to_world_vecpath_resolved(guide_obj, project);
-            }
+        if effective == TextLayoutMode::Path
+            && let Some(guide_obj) = project.find_object(*guide_id)
+        {
+            return object_to_world_vecpath_resolved(guide_obj, project);
         }
     }
     None
@@ -220,10 +220,11 @@ fn refresh_dependent_text_objects(project: &mut Project, guide_id: ObjectId) {
             .objects
             .iter()
             .filter_map(|o| {
-                if let ObjectData::VirtualClone { source_id } = &o.data {
-                    if affected_ids.contains(source_id) && !affected_ids.contains(&o.id) {
-                        return Some(o.id);
-                    }
+                if let ObjectData::VirtualClone { source_id } = &o.data
+                    && affected_ids.contains(source_id)
+                    && !affected_ids.contains(&o.id)
+                {
+                    return Some(o.id);
                 }
                 None
             })
@@ -247,10 +248,9 @@ fn refresh_dependent_text_objects(project: &mut Project, guide_id: ObjectId) {
                     guide_path_id: Some(gid),
                     ..
                 } = &obj.data
+                    && *gid == aid
                 {
-                    if *gid == aid {
-                        return Some(obj.id);
-                    }
+                    return Some(obj.id);
                 }
                 None
             })
@@ -352,12 +352,11 @@ pub(crate) fn refresh_project_text_caches(project: &mut Project) {
             } else {
                 *layout_mode
             };
-            if effective == TextLayoutMode::Path {
-                if let Some(guide_obj) = project.find_object(*guide_id) {
-                    if let Some(vecpath) = object_to_world_vecpath_resolved(guide_obj, project) {
-                        guide_paths.insert(obj.id, vecpath);
-                    }
-                }
+            if effective == TextLayoutMode::Path
+                && let Some(guide_obj) = project.find_object(*guide_id)
+                && let Some(vecpath) = object_to_world_vecpath_resolved(guide_obj, project)
+            {
+                guide_paths.insert(obj.id, vecpath);
             }
         }
     }
@@ -512,11 +511,11 @@ fn normalize_arrangement_roots(project: &Project, object_ids: &[ObjectId]) -> Ve
 
 fn collect_group_members(project: &Project, object_id: ObjectId, members: &mut Vec<ObjectId>) {
     members.push(object_id);
-    if let Some(object) = project.find_object(object_id) {
-        if let ObjectData::Group { children } = &object.data {
-            for child in children {
-                collect_group_members(project, *child, members);
-            }
+    if let Some(object) = project.find_object(object_id)
+        && let ObjectData::Group { children } = &object.data
+    {
+        for child in children {
+            collect_group_members(project, *child, members);
         }
     }
 }
@@ -1714,10 +1713,10 @@ fn apply_layer_batch_toggle(
         // action or direct IPC call with a bogus id would silently turn EVERY layer off/hidden
         // instead of erroring out — the row action's intent ("disable all but THIS") becomes
         // "disable all" once `keep` matches no layer, which is not what the user asked for.
-        if let LayerBatchToggle::OnlyThisOn { keep } = &mode {
-            if !project.layers.iter().any(|l| l.id == *keep) {
-                return Err(ServiceError::not_found("Layer not found"));
-            }
+        if let LayerBatchToggle::OnlyThisOn { keep } = &mode
+            && !project.layers.iter().any(|l| l.id == *keep)
+        {
+            return Err(ServiceError::not_found("Layer not found"));
         }
 
         // Decide and short-circuit before snapshotting undo.
@@ -2855,14 +2854,13 @@ pub fn apply_adjust_image_dialog(
             .map_err(ServiceError::internal)?;
 
         // 1. Apply object-side adjustments.
-        if let Some(obj) = project.find_object_mut(object_id) {
-            if let ObjectData::RasterImage {
+        if let Some(obj) = project.find_object_mut(object_id)
+            && let ObjectData::RasterImage {
                 adjustments: ref mut adj_slot,
                 ..
             } = obj.data
-            {
-                *adj_slot = adjustments;
-            }
+        {
+            *adj_slot = adjustments;
         }
 
         // 2. Apply layer-side raster settings.
@@ -2988,14 +2986,12 @@ fn unlink_guide_path_references(project: &mut Project, removed_ids: &[ObjectId])
             on_path,
             ..
         } = &mut obj.data
+            && let Some(gid) = guide_path_id
+            && removed_ids.contains(gid)
         {
-            if let Some(gid) = guide_path_id {
-                if removed_ids.contains(gid) {
-                    *guide_path_id = None;
-                    *layout_mode = TextLayoutMode::Straight;
-                    *on_path = false;
-                }
-            }
+            *guide_path_id = None;
+            *layout_mode = TextLayoutMode::Straight;
+            *on_path = false;
         }
     }
 }
@@ -3247,10 +3243,10 @@ fn remap_object_refs(data: &mut ObjectData, id_map: &HashMap<ObjectId, ObjectId>
             }
         }
         ObjectData::Text { guide_path_id, .. } => {
-            if let Some(id) = guide_path_id {
-                if let Some(mapped) = id_map.get(id) {
-                    *id = *mapped;
-                }
+            if let Some(id) = guide_path_id
+                && let Some(mapped) = id_map.get(id)
+            {
+                *id = *mapped;
             }
         }
         ObjectData::Group { children } => {
@@ -3584,25 +3580,24 @@ pub fn generate_variable_text_batch(
         // Advance (or initialize) the original object's variable_text source state.
         // This ensures the first batch run on a fresh object also persists the config
         // in the same undo step — no separate updateObjectData needed on the frontend.
-        if let Some(orig) = project.find_object_mut(object_id) {
-            if let ObjectData::Text {
+        if let Some(orig) = project.find_object_mut(object_id)
+            && let ObjectData::Text {
                 ref mut content,
                 ref mut variable_text,
                 ..
             } = orig.data
-            {
-                *variable_text = Some(copies[0].variable_text_config.clone());
-                let config = variable_text.as_mut().expect("initialized above");
-                config.source.field_defaults.remove("_date_timestamp");
-                *content = config.template.clone();
-                let delta = config.source.advance_by * copy_count as i64;
-                config.source.current = advance_sequence_value(
-                    config.source.current,
-                    config.source.start,
-                    config.source.end,
-                    delta,
-                );
-            }
+        {
+            *variable_text = Some(copies[0].variable_text_config.clone());
+            let config = variable_text.as_mut().expect("initialized above");
+            config.source.field_defaults.remove("_date_timestamp");
+            *content = config.template.clone();
+            let delta = config.source.advance_by * copy_count as i64;
+            config.source.current = advance_sequence_value(
+                config.source.current,
+                config.source.start,
+                config.source.end,
+                delta,
+            );
         }
 
         let snapshot = project.clone();

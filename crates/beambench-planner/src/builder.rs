@@ -1651,7 +1651,7 @@ fn build_offset_fill_tracks_with_controls(
                     let candidate_parity = iteration_parities
                         .get(idx)
                         .copied()
-                        .unwrap_or_else(|| if analysis.signed_area >= 0.0 { 0 } else { 1 });
+                        .unwrap_or(if analysis.signed_area >= 0.0 { 0 } else { 1 });
                     (candidate_parity == parity).then_some(idx)
                 })
                 .collect();
@@ -3002,7 +3002,7 @@ fn build_plan_inner(
                                     };
                                     &owned_processed
                                 } else {
-                                    &*processed_arc
+                                    &processed_arc
                                 };
 
                             let masked_processed = apply_image_masks(

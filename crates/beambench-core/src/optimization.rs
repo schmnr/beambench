@@ -258,11 +258,11 @@ impl ProjectOptimization {
         }
 
         apply!(enabled);
-        if let Some(v) = &patch.ordering {
-            if self.ordering != *v {
-                self.ordering = v.clone();
-                changed = true;
-            }
+        if let Some(v) = &patch.ordering
+            && self.ordering != *v
+        {
+            self.ordering = v.clone();
+            changed = true;
         }
         apply!(inner_first);
         apply!(direction_order);
@@ -277,29 +277,29 @@ impl ProjectOptimization {
         apply!(finish_position);
 
         // Nullable fields: outer Some means "patch carries this field", inner Option is the new value.
-        if let Some(v) = patch.start_point_x {
-            if self.start_point_x != v {
-                self.start_point_x = v;
-                changed = true;
-            }
+        if let Some(v) = patch.start_point_x
+            && self.start_point_x != v
+        {
+            self.start_point_x = v;
+            changed = true;
         }
-        if let Some(v) = patch.start_point_y {
-            if self.start_point_y != v {
-                self.start_point_y = v;
-                changed = true;
-            }
+        if let Some(v) = patch.start_point_y
+            && self.start_point_y != v
+        {
+            self.start_point_y = v;
+            changed = true;
         }
-        if let Some(v) = patch.finish_x {
-            if self.finish_x != v {
-                self.finish_x = v;
-                changed = true;
-            }
+        if let Some(v) = patch.finish_x
+            && self.finish_x != v
+        {
+            self.finish_x = v;
+            changed = true;
         }
-        if let Some(v) = patch.finish_y {
-            if self.finish_y != v {
-                self.finish_y = v;
-                changed = true;
-            }
+        if let Some(v) = patch.finish_y
+            && self.finish_y != v
+        {
+            self.finish_y = v;
+            changed = true;
         }
 
         changed

@@ -2510,6 +2510,7 @@ fn apply_transformed_source_to_existing(
 /// The array dialogs' limit, enforced here too for API, CLI and agent callers.
 const ARRAY_MAX_PER_AXIS: u32 = 100;
 
+#[allow(clippy::too_many_arguments)]
 pub fn grid_array(
     svc: &Arc<ServiceContext>,
     object_ids: Vec<String>,
@@ -2685,6 +2686,7 @@ pub fn grid_array(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn circular_array(
     svc: &Arc<ServiceContext>,
     object_ids: Vec<String>,

@@ -44,22 +44,22 @@ pub fn smooth(curve: &mut InternalCurve, alphamax: f64) {
         let p4 = interval(0.5, &curve.segments[k].vertex, &curve.segments[j].vertex);
 
         let denom = ddenom(&curve.segments[i].vertex, &curve.segments[k].vertex);
-        let alpha;
-        if denom != 0.0 {
+
+        let alpha = if denom != 0.0 {
             let dd = dpara(
                 &curve.segments[i].vertex,
                 &curve.segments[j].vertex,
                 &curve.segments[k].vertex,
             ) / denom;
             let dd = dd.abs();
-            alpha = if dd > 1.0 {
+            if dd > 1.0 {
                 (1.0 - 1.0 / dd) / 0.75
             } else {
                 0.0 / 0.75
-            };
+            }
         } else {
-            alpha = 4.0 / 3.0;
-        }
+            4.0 / 3.0
+        };
 
         curve.segments[j].alpha0 = alpha;
 
@@ -68,13 +68,7 @@ pub fn smooth(curve: &mut InternalCurve, alphamax: f64) {
             curve.segments[j].c[1] = curve.segments[j].vertex;
             curve.segments[j].c[2] = p4;
         } else {
-            let a = if alpha < 0.55 {
-                0.55
-            } else if alpha > 1.0 {
-                1.0
-            } else {
-                alpha
-            };
+            let a = alpha.clamp(0.55, 1.0);
             let p2 = interval(
                 0.5 + 0.5 * a,
                 &curve.segments[i].vertex,

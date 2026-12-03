@@ -193,10 +193,9 @@ pub fn fingerprint_device(
                 )
             } else if let Some(path) = usb_path {
                 ("usb_path", path, DeviceFingerprintStrength::Weak)
-            } else if let Some(serial) = serial_number {
-                ("serial_number", serial, DeviceFingerprintStrength::Weak)
             } else {
-                return None;
+                let serial = serial_number?;
+                ("serial_number", serial, DeviceFingerprintStrength::Weak)
             }
         }
     };

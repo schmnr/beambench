@@ -648,10 +648,10 @@ fn effective_transform(
     overlay: &CameraOverlayState,
     runtime: &CameraOverlayRuntimeState,
 ) -> Option<SimilarityTransform> {
-    if runtime.draft_dirty || runtime.overlay_adjust_mode {
-        if let Some(transform) = runtime.draft_overlay_transform.clone() {
-            return Some(transform);
-        }
+    if (runtime.draft_dirty || runtime.overlay_adjust_mode)
+        && let Some(transform) = runtime.draft_overlay_transform.clone()
+    {
+        return Some(transform);
     }
     overlay
         .alignment

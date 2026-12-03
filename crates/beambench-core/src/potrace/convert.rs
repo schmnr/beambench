@@ -109,11 +109,11 @@ pub fn paths_to_compound_vecpaths(paths: &[InternalPath]) -> Vec<VecPath> {
 
     // Unmatched inner contours become standalone paths
     for &ii in &inners {
-        if !used_inners[ii] {
-            if let Some(ref fc) = paths[ii].fcurve {
-                let sp = curve_to_subpath(fc);
-                results.push(VecPath { subpaths: vec![sp] });
-            }
+        if !used_inners[ii]
+            && let Some(ref fc) = paths[ii].fcurve
+        {
+            let sp = curve_to_subpath(fc);
+            results.push(VecPath { subpaths: vec![sp] });
         }
     }
 

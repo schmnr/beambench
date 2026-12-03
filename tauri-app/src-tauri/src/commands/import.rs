@@ -228,10 +228,11 @@ pub fn read_clipboard_artwork() -> Result<Option<ClipboardArtworkPayload>, Strin
         // Windows/Linux file copies often surface as a path string. When the
         // text is exactly an existing artwork file path, import that file.
         let candidate = std::path::Path::new(text.trim());
-        if candidate.is_absolute() && candidate.is_file() {
-            if let Some(payload) = artwork_payload_from_file(candidate) {
-                return Ok(Some(payload));
-            }
+        if candidate.is_absolute()
+            && candidate.is_file()
+            && let Some(payload) = artwork_payload_from_file(candidate)
+        {
+            return Ok(Some(payload));
         }
     }
 
@@ -568,6 +569,7 @@ pub fn import_gcode_file(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn trace_image_preview(
     svc: State<'_, Arc<ServiceContext>>,
     object_id: String,
@@ -613,6 +615,7 @@ pub fn cancel_trace_image_preview(svc: State<'_, Arc<ServiceContext>>, request_i
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn trace_image(
     svc: State<'_, Arc<ServiceContext>>,
     object_id: String,
@@ -682,7 +685,7 @@ fn refresh_image_inner(
         .clone()
         .ok_or("Image source path not available")?;
     drop(guard);
-    replace_image_inner(&svc, object_id, source_path, false)
+    replace_image_inner(svc, object_id, source_path, false)
 }
 
 #[tauri::command]
@@ -763,26 +766,25 @@ fn replace_image_inner(
         object.layer_id
     };
     beambench_service::ops::project::sync_passthrough_layer_objects(project, layer_id);
-    if preserve_bounds {
-        if let Some(object) = project.find_object_mut(object_id) {
-            object.bounds = existing_bounds;
-        }
+    if preserve_bounds && let Some(object) = project.find_object_mut(object_id) {
+        object.bounds = existing_bounds;
     }
-    if let Some(old_asset_id) = old_asset_id {
-        if !project_references_asset_key(project, &old_asset_key) {
-            project.remove_asset(old_asset_id);
-        }
+    if let Some(old_asset_id) = old_asset_id
+        && !project_references_asset_key(project, &old_asset_key)
+    {
+        project.remove_asset(old_asset_id);
     }
     let updated = project
         .find_object(object_id)
         .ok_or("Object not found")?
         .clone();
     drop(guard);
-    beambench_service::ops::planning::invalidate_plan_cache(&svc).map_err(String::from)?;
+    beambench_service::ops::planning::invalidate_plan_cache(svc).map_err(String::from)?;
     Ok(updated)
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn adjust_image_preview(
     svc: State<'_, Arc<ServiceContext>>,
     object_id: String,

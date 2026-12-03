@@ -303,7 +303,7 @@ async fn connect_controller_network(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<NetworkControllerConnectBody>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let port = body.port.unwrap_or_else(|| match &body.selection {
+    let port = body.port.unwrap_or(match &body.selection {
         ControllerSelection::KnownDriver {
             driver: ControllerDriverId::Ruida,
         } => 50200,

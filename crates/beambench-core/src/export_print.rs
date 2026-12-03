@@ -147,7 +147,7 @@ pub fn render_print_document_with_options(
 
         match &obj.data {
             ObjectData::RasterImage { .. } => {
-                if let Some(image) = raster_image_svg(project, &obj)? {
+                if let Some(image) = raster_image_svg(project, obj)? {
                     svg.push_str(&image);
                 }
             }

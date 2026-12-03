@@ -113,6 +113,7 @@ pub struct ImageMaskRef {
 /// Tagged union of object-specific data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum ObjectData {
     RasterImage {
         asset_key: String,

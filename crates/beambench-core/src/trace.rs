@@ -930,9 +930,7 @@ fn scale_vector(point: Point2D, scale: f64) -> Point2D {
 }
 
 fn effective_supersample_factor(width: u32, height: u32, configured: u32) -> u32 {
-    if configured <= 1 {
-        1
-    } else if width.max(height) > 1400 {
+    if configured <= 1 || width.max(height) > 1400 {
         1
     } else {
         configured

@@ -377,11 +377,11 @@ fn normalize_arrangement_roots(project: &Project, object_ids: &[ObjectId]) -> Ve
 
 fn collect_group_members(project: &Project, object_id: ObjectId, members: &mut Vec<ObjectId>) {
     members.push(object_id);
-    if let Some(object) = project.find_object(object_id) {
-        if let ObjectData::Group { children } = &object.data {
-            for child in children {
-                collect_group_members(project, *child, members);
-            }
+    if let Some(object) = project.find_object(object_id)
+        && let ObjectData::Group { children } = &object.data
+    {
+        for child in children {
+            collect_group_members(project, *child, members);
         }
     }
 }
@@ -695,6 +695,7 @@ fn merge_inner_parts(parts: Vec<NestPart>) -> Vec<NestPart> {
     merged
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compute_valid_layout(
     project: &Project,
     container: &ContainerRegion,
@@ -1118,6 +1119,7 @@ fn normalize_engine_ring(ring: &Ring, origin: Point2D, hole: bool) -> Option<Vec
     Some(points)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn find_part_placement(
     container: &ContainerRegion,
     container_bounds: Bounds,

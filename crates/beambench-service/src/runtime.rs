@@ -1215,6 +1215,7 @@ impl MachineSessionHandle {
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum ActiveJobHandle {
     Grbl(JobController),
     Marlin(MarlinRuntimeJob),

@@ -634,52 +634,51 @@ fn apply_text_auto_increment(
         ref mut variable_text,
         ..
     } = obj.data
+        && let Some(vt_config) = variable_text.as_ref()
     {
-        if let Some(vt_config) = variable_text.as_ref() {
-            let mut updated_source = vt_config.source.clone();
+        let mut updated_source = vt_config.source.clone();
 
-            // Bump serial start
-            if let Some(start_str) = updated_source.field_defaults.get("_serial_start") {
-                if let Ok(start) = start_str.parse::<i64>() {
-                    let new_start = start + copy_index as i64 * text_increment;
-                    updated_source
-                        .field_defaults
-                        .insert("_serial_start".to_string(), new_start.to_string());
-                }
-            }
-
-            // Advance CSV row / sequence cursor
-            let csv_row_count = if updated_source.csv_data.len() > 1 {
-                updated_source.csv_data.len() - 1 // exclude header
-            } else {
-                0
-            };
-            if csv_row_count > 0 {
-                updated_source.current =
-                    ((updated_source.current as usize + copy_index) % csv_row_count) as i64;
-            } else {
-                updated_source.current += copy_index as i64 * text_increment;
-            }
-
-            // Pass copy_index as row — drives {Serial:params} progression.
-            // CSV resolution reads from updated_source.current/currentRow (set above).
-            let resolved = resolve_variable_text_for_copy(
-                project,
-                &object_snapshot,
-                vt_config,
-                &updated_source,
-                copy_index,
-            );
-            *content = resolved;
-
-            // Preserve updated config on copy
-            *variable_text = Some(VariableTextConfig {
-                template: vt_config.template.clone(),
-                mode: vt_config.mode,
-                offset: vt_config.offset,
-                source: updated_source,
-            });
+        // Bump serial start
+        if let Some(start_str) = updated_source.field_defaults.get("_serial_start")
+            && let Ok(start) = start_str.parse::<i64>()
+        {
+            let new_start = start + copy_index as i64 * text_increment;
+            updated_source
+                .field_defaults
+                .insert("_serial_start".to_string(), new_start.to_string());
         }
+
+        // Advance CSV row / sequence cursor
+        let csv_row_count = if updated_source.csv_data.len() > 1 {
+            updated_source.csv_data.len() - 1 // exclude header
+        } else {
+            0
+        };
+        if csv_row_count > 0 {
+            updated_source.current =
+                ((updated_source.current as usize + copy_index) % csv_row_count) as i64;
+        } else {
+            updated_source.current += copy_index as i64 * text_increment;
+        }
+
+        // Pass copy_index as row — drives {Serial:params} progression.
+        // CSV resolution reads from updated_source.current/currentRow (set above).
+        let resolved = resolve_variable_text_for_copy(
+            project,
+            &object_snapshot,
+            vt_config,
+            &updated_source,
+            copy_index,
+        );
+        *content = resolved;
+
+        // Preserve updated config on copy
+        *variable_text = Some(VariableTextConfig {
+            template: vt_config.template.clone(),
+            mode: vt_config.mode,
+            offset: vt_config.offset,
+            source: updated_source,
+        });
     }
 }
 

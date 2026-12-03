@@ -178,25 +178,20 @@ pub fn findpath(
 
 /// Find next set pixel, scanning top-to-bottom, left-to-right.
 pub fn findnext(bm: &[Vec<bool>]) -> Option<(usize, usize)> {
-    for y in 0..bm.len() {
-        for x in 0..bm[y].len() {
-            if bm[y][x] {
-                return Some((y, x));
-            }
-        }
-    }
-    None
+    bm.iter()
+        .enumerate()
+        .find_map(|(y, row)| row.iter().position(|&set| set).map(|x| (y, x)))
 }
 
 /// Main decomposition loop: trace all boundary contours from the bitmap.
 /// Mutates `bm` by XOR-ing traced path interiors. Returns paths whose
 /// absolute area exceeds `turdsize`.
 pub fn bm_to_pathlist(
-    bm: &mut Vec<Vec<bool>>,
+    bm: &mut [Vec<bool>],
     turdsize: i64,
     turnpolicy: TurnPolicy,
 ) -> Vec<InternalPath> {
-    let original = bm.clone();
+    let original = bm.to_owned();
     let mut plist = Vec::new();
 
     loop {

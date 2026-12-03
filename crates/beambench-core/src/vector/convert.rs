@@ -880,6 +880,7 @@ fn cubic_closest_point_to_target(
 /// Compute a quadratic control point for a bulged star edge.
 /// The control point stays on the radial line through the edge midpoint so the
 /// anchor angles stay fixed and only the flank curvature changes.
+#[allow(clippy::too_many_arguments)]
 fn bulge_control_point(
     cx: f64,
     cy: f64,

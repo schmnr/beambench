@@ -430,8 +430,7 @@ impl JczUsbIo for VirtualLmcBoard {
             }
             PACKET_SIZE => {
                 self.packets_received += 1;
-                for chunk in data.chunks_exact(COMMAND_SIZE) {
-                    let bytes: &[u8; COMMAND_SIZE] = chunk.try_into().expect("chunk size");
+                for bytes in data.as_chunks::<COMMAND_SIZE>().0 {
                     let (opcode, arguments) = decode_words(bytes);
                     if opcode < 0x8000 {
                         return Err(io::Error::new(

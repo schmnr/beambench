@@ -1,3 +1,7 @@
+// The menu bar is built for macOS only. Other platforms compile this module
+// for its commands and tests and leave the rest of it unused.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code, unused_variables))]
+
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 

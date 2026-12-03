@@ -84,21 +84,16 @@ impl InternalCurve {
 }
 
 /// Turn policy for resolving ambiguous pixel boundaries.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TurnPolicy {
     Black,
     White,
     Left,
     Right,
+    #[default]
     Minority,
     Majority,
     Random,
-}
-
-impl Default for TurnPolicy {
-    fn default() -> Self {
-        TurnPolicy::Minority
-    }
 }
 
 /// A traced path from bitmap decomposition.
@@ -143,6 +138,8 @@ impl InternalPath {
         }
     }
 
+    // A traced path always has points, so there is no empty case to ask about.
+    #[allow(clippy::len_without_is_empty)]
     pub fn len(&self) -> usize {
         self.pt.len()
     }

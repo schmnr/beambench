@@ -367,6 +367,7 @@ fn normalize_text_path(mut path: VecPath) -> VecPath {
     path
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn layout_text_on_path(
     content: &str,
     font_family: &str,
@@ -400,6 +401,7 @@ pub fn layout_text_on_path(
 
 /// Like [`layout_text_on_path`] but also returns the actual font resolution metadata
 /// (source, key, missing_font) so callers can propagate truthful information.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text_on_path_resolved(
     content: &str,
     font_family: &str,
@@ -432,6 +434,7 @@ pub(crate) fn layout_text_on_path_resolved(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text_on_path_resolved_with_options(
     content: &str,
     font_family: &str,
@@ -467,6 +470,7 @@ pub(crate) fn layout_text_on_path_resolved_with_options(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_text_on_path_resolved_with_options_and_normal_offset(
     content: &str,
     font_family: &str,
@@ -560,26 +564,24 @@ pub(crate) fn layout_text_on_path_resolved_with_options_and_normal_offset(
     // RTL: mirror glyph positions so text reads right-to-left along the path.
     // We reflect all x-coordinates around the text center so the first glyph
     // ends up at the rightmost position and the last glyph at the leftmost.
-    if rtl {
-        if let Some(bounds) = text_path.bounds() {
-            let center_x = (bounds.min.x + bounds.max.x) / 2.0;
-            for subpath in &mut text_path.subpaths {
-                for cmd in &mut subpath.commands {
-                    match cmd {
-                        PathCommand::MoveTo { x, .. } | PathCommand::LineTo { x, .. } => {
-                            *x = 2.0 * center_x - *x;
-                        }
-                        PathCommand::QuadTo { cx, x, .. } => {
-                            *cx = 2.0 * center_x - *cx;
-                            *x = 2.0 * center_x - *x;
-                        }
-                        PathCommand::CubicTo { c1x, c2x, x, .. } => {
-                            *c1x = 2.0 * center_x - *c1x;
-                            *c2x = 2.0 * center_x - *c2x;
-                            *x = 2.0 * center_x - *x;
-                        }
-                        PathCommand::Close => {}
+    if rtl && let Some(bounds) = text_path.bounds() {
+        let center_x = (bounds.min.x + bounds.max.x) / 2.0;
+        for subpath in &mut text_path.subpaths {
+            for cmd in &mut subpath.commands {
+                match cmd {
+                    PathCommand::MoveTo { x, .. } | PathCommand::LineTo { x, .. } => {
+                        *x = 2.0 * center_x - *x;
                     }
+                    PathCommand::QuadTo { cx, x, .. } => {
+                        *cx = 2.0 * center_x - *cx;
+                        *x = 2.0 * center_x - *x;
+                    }
+                    PathCommand::CubicTo { c1x, c2x, x, .. } => {
+                        *c1x = 2.0 * center_x - *c1x;
+                        *c2x = 2.0 * center_x - *c2x;
+                        *x = 2.0 * center_x - *x;
+                    }
+                    PathCommand::Close => {}
                 }
             }
         }
@@ -670,7 +672,7 @@ pub(crate) fn layout_text_on_path_resolved_with_options_and_normal_offset(
 
     let make_result = |path: VecPath| PathTextResult {
         path,
-        resolved_font_source: font_source.clone(),
+        resolved_font_source: font_source,
         resolved_font_key: font_key.clone(),
         missing_font,
         missing_glyphs: missing_glyphs.clone(),

@@ -1154,14 +1154,13 @@ pub async fn connected_library_files(
         listing
             .validate_for_provider(provider, &auth.account_id)
             .map_err(error)?;
-        if let Some(collection) = &collection {
-            if listing
+        if let Some(collection) = &collection
+            && listing
                 .files
                 .iter()
                 .any(|file| file.collection.as_ref().map(|value| &value.id) != Some(collection))
-            {
-                return Err(error("invalid_library_collection"));
-            }
+        {
+            return Err(error("invalid_library_collection"));
         }
         Ok(listing)
     }
@@ -1286,6 +1285,7 @@ pub fn connected_library_prepare_insert(
     imports::connected_library_document_epoch(&svc, &project_id).map_err(Into::into)
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn connected_library_insert(
     window: tauri::WebviewWindow,
     provider: LibraryProvider,
@@ -1377,10 +1377,10 @@ pub async fn connected_library_insert(
     .await;
     {
         let mut guard = manager.connection.lock().await;
-        if manager.check(generation).is_ok() {
-            if let Some(connection) = guard.as_mut() {
-                connection.inflight_inserts.remove(&request_id);
-            }
+        if manager.check(generation).is_ok()
+            && let Some(connection) = guard.as_mut()
+        {
+            connection.inflight_inserts.remove(&request_id);
         }
     }
     finish_request(manager, generation, result).await

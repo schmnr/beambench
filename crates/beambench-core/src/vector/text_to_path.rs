@@ -546,6 +546,7 @@ fn outline_resolved_glyph(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_text_with_system_fallback(
     db: &Database,
     primary_id: ID,
@@ -667,6 +668,7 @@ fn render_text_with_system_fallback(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_text_with_face(
     face: &Face<'_>,
     content: &str,
@@ -783,6 +785,7 @@ fn render_text_with_face(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn resolve_with_system_font(
     content: &str,
     font_family: &str,
@@ -867,6 +870,7 @@ fn resolve_with_system_font(
     })?
 }
 
+#[allow(clippy::too_many_arguments)]
 fn resolve_with_fallback_font(
     content: &str,
     font_size_mm: f64,
@@ -1135,6 +1139,7 @@ pub fn available_font_families() -> Vec<String> {
     families.into_iter().collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_text_in_box_with_options(
     content: &str,
     font_family: &str,
@@ -1189,6 +1194,7 @@ pub(crate) fn resolve_text_in_box_with_options(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_text_in_box(
     content: &str,
     font_family: &str,
