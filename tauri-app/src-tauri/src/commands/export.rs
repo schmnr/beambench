@@ -221,7 +221,9 @@ fn visible_export_file_stem(file_name: &str, formats: &[ArtworkExportPickerForma
 
 /// Export the current execution plan as a G-code file.
 /// Validates the cached plan against the current project, regenerating if stale.
-#[tauri::command]
+///
+/// Off the main thread: building the plan for a large job takes seconds.
+#[tauri::command(async)]
 pub fn export_gcode(
     app: tauri::AppHandle,
     svc: State<'_, Arc<ServiceContext>>,

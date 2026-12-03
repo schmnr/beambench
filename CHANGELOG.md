@@ -78,6 +78,11 @@
 - Start Beam Bench when its settings folder is read-only, full or on a drive
   that does not allow file locks. It used to exit without a window. It now
   starts as a single window and says that settings may not be saved.
+- Keep the window responsive while a large job is being prepared. Status
+  checks used to wait for the job to finish planning, which froze the window
+  and held Emergency Stop behind them. They now answer at once from the last
+  known progress. Exporting G-code for a large job no longer freezes the
+  window either.
 
 ## 0.2.46
 

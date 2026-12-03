@@ -294,7 +294,10 @@ pub fn get_machine_status(svc: State<'_, Arc<ServiceContext>>) -> Result<Machine
     machine::machine_status(&svc).map_err(Into::into)
 }
 
-#[tauri::command]
+// The status reads below are polled several times a second. They run off the
+// main thread so that no machine lock, however briefly held, can freeze the
+// window or delay a command queued behind them.
+#[tauri::command(async)]
 pub fn get_machine_runtime_state(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<machine::MachineRuntimeState, String> {
@@ -306,7 +309,7 @@ pub fn get_machine_coordinates_valid(svc: State<'_, Arc<ServiceContext>>) -> boo
     machine::machine_coordinates_valid(&svc)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_session_state(svc: State<'_, Arc<ServiceContext>>) -> Result<SessionState, String> {
     machine::session_state(&svc).map_err(Into::into)
 }
@@ -379,11 +382,11 @@ pub async fn start_job(
     Ok(progress)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_job_progress(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<JobProgress>, String> {
-    machine::tick_job(&svc).map_err(Into::into)
+    machine::job_progress(&svc).map_err(Into::into)
 }
 
 #[tauri::command]

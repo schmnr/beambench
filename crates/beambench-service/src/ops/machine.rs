@@ -4238,14 +4238,14 @@ fn finalize_completed_grbl_homing(ctx: &ServiceContext, session: &mut MachineSes
 }
 
 pub fn runtime_state(ctx: &ServiceContext) -> ServiceResult<MachineRuntimeState> {
-    let (job_progress, job_tick_error) = match tick_job(ctx) {
-        Ok(p) => (p, None),
+    let (job_progress, job_busy, job_tick_error) = match read_job_status(ctx) {
+        Ok(read) => (read.progress, read.busy, None),
         Err(e) => {
             tracing::warn!(error = %e, "tick_job failed");
-            (None, Some(e.to_string()))
+            (None, false, Some(e.to_string()))
         }
     };
-    let active_job = job_is_active(job_progress.as_ref());
+    let active_job = job_busy || job_is_active(job_progress.as_ref());
     let mut session_guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     if !active_job && let Some(session) = session_guard.as_mut() {
         // Read pending data (including response from previous `?` query).
@@ -4442,8 +4442,8 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
 }
 
 pub fn machine_status(ctx: &ServiceContext) -> ServiceResult<MachineStatus> {
-    let job_progress = tick_job(ctx)?;
-    let active_job = job_is_active(job_progress.as_ref());
+    let job = read_job_status(ctx)?;
+    let active_job = job.busy || job_is_active(job.progress.as_ref());
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let session = session_lock
         .as_mut()
@@ -4469,8 +4469,8 @@ pub fn machine_coordinates_valid(ctx: &ServiceContext) -> bool {
 }
 
 pub fn session_state(ctx: &ServiceContext) -> ServiceResult<SessionState> {
-    let job_progress = tick_job(ctx)?;
-    let active_job = job_is_active(job_progress.as_ref());
+    let job = read_job_status(ctx)?;
+    let active_job = job.busy || job_is_active(job.progress.as_ref());
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     match &mut *session_lock {
         Some(session) => {
@@ -5748,14 +5748,66 @@ fn disconnect_failed_active_job(ctx: &ServiceContext, message: String) {
     );
 }
 
+/// What a status read learned about the job without waiting for it.
+struct JobStatusRead {
+    progress: Option<JobProgress>,
+    /// The job lock was held elsewhere: Start or Frame is preparing a job, or
+    /// the tick loop is mid-step. The machine must not be polled as idle.
+    busy: bool,
+}
+
+/// Job progress for a status read, advancing the job when that is possible
+/// without waiting.
+///
+/// Start and Frame hold the job lock while they plan, which takes seconds on
+/// a large job. A status read that waited for it would freeze whatever asked:
+/// the window when the question came from its main thread, and with it every
+/// command queued behind, Emergency Stop included. So a busy lock is answered
+/// from the last progress the job reported.
+fn read_job_status(ctx: &ServiceContext) -> ServiceResult<JobStatusRead> {
+    match ctx.job.try_lock() {
+        Ok(job_lock) => Ok(JobStatusRead {
+            progress: tick_job_holding(ctx, job_lock)?,
+            busy: false,
+        }),
+        Err(std::sync::TryLockError::WouldBlock) => Ok(JobStatusRead {
+            progress: ctx
+                .last_job_progress
+                .lock()
+                .map_err(|e| lock_err("last_job_progress", e))?
+                .clone(),
+            busy: true,
+        }),
+        Err(std::sync::TryLockError::Poisoned(error)) => Err(lock_err("job", error)),
+    }
+}
+
+/// Job progress for a status read. Never waits for a job being prepared.
+pub fn job_progress(ctx: &ServiceContext) -> ServiceResult<Option<JobProgress>> {
+    Ok(read_job_status(ctx)?.progress)
+}
+
 /// Advance the active job by one step.
+pub fn tick_job(ctx: &ServiceContext) -> ServiceResult<Option<JobProgress>> {
+    let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    tick_job_holding(ctx, job_lock)
+}
+
+/// Advance the active job by one step, given the job lock.
 ///
 /// A panic inside a step must not unwind into the caller: it would kill the
 /// tick thread with the job still marked running and the machine locks
 /// poisoned. It is treated as a fatal tick error instead: the machine is
 /// stopped, the session is dropped and the job fails.
-pub fn tick_job(ctx: &ServiceContext) -> ServiceResult<Option<JobProgress>> {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tick_job_step(ctx))) {
+fn tick_job_holding(
+    ctx: &ServiceContext,
+    job_lock: std::sync::MutexGuard<'_, Option<ActiveJobHandle>>,
+) -> ServiceResult<Option<JobProgress>> {
+    // The guard moves into the step so it is released before the failure
+    // path below needs the lock.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        tick_job_step(ctx, job_lock)
+    })) {
         Ok(result) => result,
         Err(panic) => Err(fail_job_after_tick_panic(ctx, panic.as_ref())),
     }
@@ -5798,10 +5850,15 @@ fn fail_job_after_tick_panic(
     ServiceError::machine(message)
 }
 
-fn tick_job_step(ctx: &ServiceContext) -> ServiceResult<Option<JobProgress>> {
+fn tick_job_step(
+    ctx: &ServiceContext,
+    job_lock: std::sync::MutexGuard<'_, Option<ActiveJobHandle>>,
+) -> ServiceResult<Option<JobProgress>> {
     // Declared first so it runs last, after every lock below is released.
+    // The job guard is rebound after it for the same reason: a parameter
+    // would outlive every local.
     let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
-    let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let mut job_lock = job_lock;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
 
     let mut progress = match (&mut *job_lock, &mut *session_lock) {
@@ -12085,6 +12142,96 @@ mod tests {
         assert!(sent_soft_resets(&transport) >= 1);
         assert!(ctx.job.lock().unwrap().is_none());
         assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    /// Run a status read while the job lock is held the way Start and Frame
+    /// hold it while they plan a large job. The read must come back without
+    /// waiting for that lock.
+    fn read_while_a_job_is_being_prepared<T: Send + 'static>(
+        ctx: &Arc<ServiceContext>,
+        read: impl FnOnce(&ServiceContext) -> T + Send + 'static,
+    ) -> T {
+        let preparing = ctx.job.lock().unwrap();
+        let reader_ctx = Arc::clone(ctx);
+        let (done, result) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            let _ = done.send(read(&reader_ctx));
+        });
+        let result = result
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the status read waited for job preparation to finish");
+        drop(preparing);
+        reader.join().unwrap();
+        result
+    }
+
+    fn status_queries(transport: &Arc<Mutex<RecordingTransportState>>) -> usize {
+        sent_bytes(transport)
+            .iter()
+            .filter(|bytes| bytes.as_slice() == grbl_commands::status_query())
+            .count()
+    }
+
+    fn last_known_progress(ctx: &ServiceContext) -> JobProgress {
+        let progress = JobController::prepare(&dummy_plan(), &GcodeConfig::default())
+            .unwrap()
+            .progress();
+        remember_job_progress(ctx, Some(progress.clone())).unwrap();
+        progress
+    }
+
+    #[test]
+    fn session_state_does_not_wait_for_job_preparation() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let queries_before = status_queries(&transport);
+
+        let state = read_while_a_job_is_being_prepared(&ctx, |ctx| session_state(ctx).unwrap());
+
+        assert_eq!(state, SessionState::Ready);
+        // A machine about to start a job is not polled as if it were idle.
+        assert_eq!(status_queries(&transport), queries_before);
+    }
+
+    #[test]
+    fn runtime_state_reports_the_last_known_progress_during_job_preparation() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let known = last_known_progress(&ctx);
+        let queries_before = status_queries(&transport);
+
+        let state = read_while_a_job_is_being_prepared(&ctx, |ctx| runtime_state(ctx).unwrap());
+
+        assert_eq!(state.job_progress, Some(known));
+        assert_eq!(status_queries(&transport), queries_before);
+    }
+
+    #[test]
+    fn machine_status_does_not_wait_for_job_preparation() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let queries_before = status_queries(&transport);
+
+        read_while_a_job_is_being_prepared(&ctx, |ctx| machine_status(ctx).unwrap());
+
+        assert_eq!(status_queries(&transport), queries_before);
+    }
+
+    #[test]
+    fn job_progress_reads_the_last_known_progress_during_job_preparation() {
+        let (ctx, _transport) = ready_grbl_context(MachineProfile::default());
+        let known = last_known_progress(&ctx);
+
+        let progress = read_while_a_job_is_being_prepared(&ctx, |ctx| job_progress(ctx).unwrap());
+
+        assert_eq!(progress, Some(known));
+    }
+
+    #[test]
+    fn a_status_read_still_advances_the_job_when_nothing_is_preparing() {
+        let (ctx, _transport) = grbl_context_with_running_job();
+
+        let progress = job_progress(&ctx).unwrap().unwrap();
+
+        assert_eq!(progress.state, JobState::Running);
+        assert_eq!(*ctx.last_job_progress.lock().unwrap(), Some(progress));
     }
 
     fn sent_lines(state: &Arc<Mutex<RecordingTransportState>>) -> Vec<String> {
