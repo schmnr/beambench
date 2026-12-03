@@ -12,6 +12,7 @@ import { useMachineStore } from './stores/machineStore';
 import { useNotificationStore } from './stores/notificationStore';
 import { usePreviewStore } from './stores/previewStore';
 import { useWelcomeStore } from './stores/welcomeStore';
+import { useUnsavedGuardStore } from './stores/unsavedGuardStore';
 import { useConnectedLibraryStore, usePrintcutcarveLibraryStore } from './stores/connectedLibraryStore';
 import { suppressProfileEvent } from './stores/machineStore';
 import { previewService } from './services/previewService';
@@ -1737,5 +1738,111 @@ describe('Keyboard shortcuts', () => {
     expect(removeObjects).toHaveBeenCalledWith(['cut-source']);
     expect(getClipboard()?.map((stored) => stored.id)).toEqual(['cut-source']);
     expect(useUiStore.getState().hasClipboard).toBe(true);
+  });
+});
+
+describe('Closing the window with unsaved changes', () => {
+  const defaultInvoke = vi.mocked(invoke).getMockImplementation();
+  const closeCalls = () =>
+    vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'confirm_window_close');
+
+  beforeEach(() => {
+    mockListen.mockReset();
+    mockListen.mockResolvedValue(() => {});
+    useAppStore.setState({ fetchStatus: vi.fn(), fetchSettings: vi.fn() });
+    useMachineStore.setState({
+      refreshPorts: vi.fn(),
+      loadProfiles: vi.fn(),
+      hydrateSession: vi.fn().mockResolvedValue(undefined),
+      refreshStatus: vi.fn().mockResolvedValue(undefined),
+      refreshSessionState: vi.fn().mockResolvedValue(undefined),
+      refreshJobProgress: vi.fn().mockResolvedValue(undefined),
+    });
+    useProjectStore.setState({
+      loadProject: vi.fn().mockResolvedValue(undefined),
+      createProject: vi.fn(),
+    });
+    vi.spyOn(persistenceService, 'checkRecovery').mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.mocked(invoke).mockImplementation(defaultInvoke!);
+    useUnsavedGuardStore.getState().clear();
+  });
+
+  /**
+   * The backend held the window open because the project has unsaved changes,
+   * and the user answers the prompt with Save.
+   */
+  async function chooseSaveWhileClosing(save: () => Promise<string>): Promise<void> {
+    let saved = false;
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'save_project_cmd') {
+        return save().then((path) => {
+          saved = true;
+          return path;
+        });
+      }
+      if (cmd === 'get_project' && saved) {
+        return Promise.resolve(makeProject({ dirty: false }));
+      }
+      return defaultInvoke!(cmd);
+    });
+    await renderApp();
+    await act(async () => {
+      useProjectStore.setState({
+        project: makeProject({ dirty: true }),
+        projectPath: 'shared.lzrproj',
+      });
+      await getAppEventListener()({ payload: makeAppEvent('app.close_requested', {}) });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('unsaved-changes-save'));
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('save_project_cmd', { path: 'shared.lzrproj' }),
+    );
+  }
+
+  it('stays open with the changes when the save is refused because the file changed elsewhere', async () => {
+    await chooseSaveWhileClosing(() =>
+      Promise.reject(
+        '[project_changed_on_disk] shared.lzrproj was changed outside this window after it was opened or saved here, so it was not overwritten. Use Save As with a new name to keep this version.',
+      ),
+    );
+
+    // The prompt is back, ready for another answer.
+    await waitFor(() =>
+      expect((screen.getByTestId('unsaved-changes-cancel') as HTMLButtonElement).disabled).toBe(
+        false,
+      ),
+    );
+    expect(closeCalls()).toHaveLength(0);
+    expect(screen.getByTestId('unsaved-changes-dialog')).toBeDefined();
+    expect(useProjectStore.getState().project?.dirty).toBe(true);
+    expect(
+      useNotificationStore
+        .getState()
+        .notifications.filter((notice) => notice.type === 'error')
+        .map((notice) => notice.message),
+    ).toContain(
+      'This project file was changed outside this window after it was opened or saved here, so it was not overwritten. Use Save As with a new name to keep this version.',
+    );
+
+    // Cancel keeps the window and the unsaved work.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('unsaved-changes-cancel'));
+    });
+    expect(screen.queryByTestId('unsaved-changes-dialog')).toBeNull();
+    expect(closeCalls()).toHaveLength(0);
+    expect(useProjectStore.getState().project?.dirty).toBe(true);
+  });
+
+  it('closes once the save has gone through', async () => {
+    await chooseSaveWhileClosing(() => Promise.resolve('shared.lzrproj'));
+
+    await waitFor(() => expect(closeCalls()).toHaveLength(1));
+    expect(screen.queryByTestId('unsaved-changes-dialog')).toBeNull();
+    expect(useProjectStore.getState().project?.dirty).toBe(false);
   });
 });
