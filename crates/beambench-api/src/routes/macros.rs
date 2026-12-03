@@ -121,14 +121,19 @@ async fn run_macro(
         return Err(confirmation_required(&["confirm_laser_on"]));
     }
 
-    // Execute each command in the macro
-    for command in &macro_def.commands {
-        ctx.send_gcode_line(command).map_err(bad_request)?;
-    }
+    // Each line waits for the controller's acknowledgement, which can take
+    // as long as homing does, so the macro runs off the async runtime.
+    let commands = macro_def.commands.clone();
+    let commands_sent = tokio::task::spawn_blocking(move || {
+        beambench_service::ops::machine::run_macro_commands(&ctx, &commands)
+    })
+    .await
+    .map_err(|e| bad_request(format!("Macro worker failed: {e}")))?
+    .map_err(|e| bad_request(e.message))?;
 
     Ok(Json(serde_json::json!({
         "success": true,
-        "commands_sent": macro_def.commands.len(),
+        "commands_sent": commands_sent,
     })))
 }
 

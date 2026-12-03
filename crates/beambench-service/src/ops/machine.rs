@@ -5756,6 +5756,139 @@ struct JobStatusRead {
     busy: bool,
 }
 
+/// How long one macro line may go unanswered before the macro gives up.
+/// Homing is the slow case: the controller answers only when it has finished.
+const MACRO_LINE_TIMEOUT: Duration = Duration::from_secs(120);
+const MACRO_REPLY_POLL_INTERVAL: Duration = Duration::from_millis(5);
+
+/// Stable codes the frontend localizes for macro failures.
+pub const MACRO_RUNNING_CODE: &str = "macro_running";
+pub const MACRO_LINE_FAILED_CODE: &str = "macro_line_failed";
+pub const MACRO_NO_REPLY_CODE: &str = "macro_no_reply";
+pub const MACRO_INTERRUPTED_CODE: &str = "macro_interrupted";
+
+/// Send a macro to the controller one line at a time, waiting for each line
+/// to be acknowledged before sending the next. Returns how many lines were
+/// sent and acknowledged.
+///
+/// Writing every line at once overruns the controller's small receive
+/// buffer, and lines are then lost without any error. Waiting for each `ok`
+/// is the one way of sending that is safe for every kind of line, including
+/// homing and settings writes.
+pub fn run_macro_commands(ctx: &ServiceContext, commands: &[String]) -> ServiceResult<usize> {
+    run_macro_commands_within(ctx, commands, MACRO_LINE_TIMEOUT)
+}
+
+/// Clears the "macro running" mark when the macro ends, however it ends.
+struct MacroRunning<'a>(&'a ServiceContext);
+
+impl Drop for MacroRunning<'_> {
+    fn drop(&mut self) {
+        self.0.macro_running.store(false, Ordering::Release);
+    }
+}
+
+fn macro_running_error() -> ServiceError {
+    ServiceError::invalid_state(format!(
+        "[{MACRO_RUNNING_CODE}] A macro is running. Wait for it to finish, or stop it with Emergency Stop."
+    ))
+}
+
+fn run_macro_commands_within(
+    ctx: &ServiceContext,
+    commands: &[String],
+    line_timeout: Duration,
+) -> ServiceResult<usize> {
+    if ctx.macro_running.swap(true, Ordering::AcqRel) {
+        return Err(macro_running_error());
+    }
+    let running = MacroRunning(ctx);
+    // The job lock is held for the whole macro. No job can start part way
+    // through, and status reads see the machine as busy, so their idle
+    // polling does not take the replies this loop is waiting for.
+    let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    if job_lock.is_some() {
+        return Err(ServiceError::invalid_state(
+            "Cannot run a macro while a job is active. Cancel the job or wait for it to finish first.",
+        ));
+    }
+    let stop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let interrupted = |line: usize| {
+        (ctx.emergency_stop_generation.load(Ordering::Acquire) != stop_generation
+            || ctx.session_epoch.load(Ordering::Acquire) != session_epoch
+            || ctx.shutting_down.load(Ordering::Acquire))
+        .then(|| {
+            ServiceError::invalid_state(format!(
+                "[{MACRO_INTERRUPTED_CODE}] The macro was interrupted before line {line} was acknowledged. Later lines were not sent."
+            ))
+        })
+    };
+    // The session lock is taken only for one write or one read at a time, so
+    // Emergency Stop never waits behind a slow line.
+    let with_grbl = |action: &mut dyn FnMut(
+        &mut GrblRuntimeSession,
+    ) -> Result<Vec<GrblResponse>, GrblError>| {
+        let mut session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        match session.as_mut() {
+            Some(MachineSessionHandle::Grbl(grbl)) => {
+                action(grbl).map_err(|e| ServiceError::machine(e.to_string()))
+            }
+            Some(_) => Err(ServiceError::invalid_state(
+                "Only GRBL sessions support sending arbitrary G-code",
+            )),
+            None => Err(ServiceError::invalid_state("No active machine session")),
+        }
+    };
+    // Replies to anything sent earlier must not be counted for this macro.
+    with_grbl(&mut |grbl| grbl.poll())?;
+
+    let mut acknowledged = 0;
+    for (index, command) in commands.iter().enumerate() {
+        let line = index + 1;
+        if let Some(error) = interrupted(line) {
+            return Err(error);
+        }
+        with_grbl(&mut |grbl| grbl.send_command(command).map(|()| Vec::new()))?;
+        let failed = |reason: String| {
+            ServiceError::machine(format!(
+                "[{MACRO_LINE_FAILED_CODE}] The macro stopped at line {line} ({}): the controller answered {reason}. Later lines were not sent.",
+                command.trim()
+            ))
+        };
+        let deadline = Instant::now() + line_timeout;
+        'reply: loop {
+            if let Some(error) = interrupted(line) {
+                return Err(error);
+            }
+            for response in with_grbl(&mut |grbl| grbl.poll())? {
+                match response {
+                    GrblResponse::Ok => break 'reply,
+                    GrblResponse::Error(code) => return Err(failed(format!("error:{code}"))),
+                    GrblResponse::ErrorText(text) => return Err(failed(format!("error: {text}"))),
+                    GrblResponse::Alarm(code) => return Err(failed(format!("ALARM:{code}"))),
+                    GrblResponse::AlarmText(text) => return Err(failed(format!("ALARM: {text}"))),
+                    _ => {}
+                }
+            }
+            if Instant::now() >= deadline {
+                return Err(ServiceError::machine(format!(
+                    "[{MACRO_NO_REPLY_CODE}] The controller did not answer line {line} ({}) of the macro within {} seconds. Later lines were not sent.",
+                    command.trim(),
+                    line_timeout.as_secs().max(1)
+                )));
+            }
+            std::thread::sleep(MACRO_REPLY_POLL_INTERVAL);
+        }
+        acknowledged += 1;
+    }
+    drop(job_lock);
+    drop(running);
+    // Show the exchange in the console. A failure here loses nothing sent.
+    let _ = ctx.get_console_log(0);
+    Ok(acknowledged)
+}
+
 /// Job progress for a status read, advancing the job when that is possible
 /// without waiting.
 ///
@@ -12236,6 +12369,190 @@ mod tests {
 
         assert_eq!(progress.state, JobState::Running);
         assert_eq!(*ctx.last_job_progress.lock().unwrap(), Some(progress));
+    }
+
+    fn macro_lines(lines: &[&str]) -> Vec<String> {
+        lines.iter().map(|line| (*line).to_string()).collect()
+    }
+
+    /// Run a macro on its own thread, as a command from the interface does.
+    fn run_macro_in_background(
+        ctx: &Arc<ServiceContext>,
+        lines: &[&str],
+    ) -> std::thread::JoinHandle<ServiceResult<usize>> {
+        let ctx = Arc::clone(ctx);
+        let lines = macro_lines(lines);
+        std::thread::spawn(move || run_macro_commands(&ctx, &lines))
+    }
+
+    fn wait_until_lines_sent(
+        transport: &Arc<Mutex<RecordingTransportState>>,
+        count: usize,
+    ) -> Vec<String> {
+        let start = Instant::now();
+        loop {
+            let lines = sent_lines(transport);
+            if lines.len() >= count {
+                return lines;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "expected {count} sent lines, got {lines:?}"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn controller_replies(transport: &Arc<Mutex<RecordingTransportState>>, reply: &str) {
+        transport.lock().unwrap().rx.push_back(reply.to_string());
+    }
+
+    #[test]
+    fn a_macro_sends_each_line_only_after_the_one_before_is_acknowledged() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let running = run_macro_in_background(&ctx, &["M8", "G4 P0.5", "M9"]);
+
+        for expected in ["M8", "G4 P0.5", "M9"] {
+            let lines = wait_until_lines_sent(&transport, lines_before + 1);
+            assert_eq!(lines.last().map(String::as_str), Some(expected));
+            // Nothing more goes out until the controller answers this line.
+            std::thread::sleep(Duration::from_millis(40));
+            assert_eq!(
+                sent_lines(&transport).last().map(String::as_str),
+                Some(expected)
+            );
+            assert_eq!(
+                sent_lines(&transport)
+                    .iter()
+                    .filter(|line| ["M8", "G4 P0.5", "M9"].contains(&line.as_str()))
+                    .count(),
+                ["M8", "G4 P0.5", "M9"]
+                    .iter()
+                    .position(|line| *line == expected)
+                    .unwrap()
+                    + 1
+            );
+            controller_replies(&transport, "ok");
+            if expected != "M9" {
+                let next = lines.len() + 1;
+                wait_until_lines_sent(&transport, next);
+            }
+        }
+
+        assert_eq!(running.join().unwrap().unwrap(), 3);
+    }
+
+    #[test]
+    fn a_macro_stops_at_the_line_the_controller_rejects() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let running = run_macro_in_background(&ctx, &["M8", "G999", "M9"]);
+
+        wait_until_lines_sent(&transport, lines_before + 1);
+        controller_replies(&transport, "ok");
+        wait_until_lines_sent(&transport, lines_before + 2);
+        controller_replies(&transport, "error:20");
+
+        let error = running.join().unwrap().unwrap_err();
+        assert!(error.message.starts_with("[macro_line_failed]"), "{error}");
+        assert!(error.message.contains("line 2"), "{error}");
+        assert!(error.message.contains("G999"), "{error}");
+        assert!(error.message.contains("error:20"), "{error}");
+        // The line after the rejected one was never sent.
+        assert!(!sent_lines(&transport).iter().any(|line| line == "M9"));
+    }
+
+    #[test]
+    fn a_macro_reports_a_controller_that_never_answers() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+
+        let error =
+            run_macro_commands_within(&ctx, &macro_lines(&["M8", "M9"]), Duration::from_millis(60))
+                .unwrap_err();
+
+        assert!(error.message.starts_with("[macro_no_reply]"), "{error}");
+        assert!(error.message.contains("line 1"), "{error}");
+        assert!(!sent_lines(&transport).iter().any(|line| line == "M9"));
+        // The machine is free again afterwards.
+        assert!(!ctx.macro_running.load(Ordering::Acquire));
+        assert!(ctx.job.try_lock().is_ok());
+    }
+
+    #[test]
+    fn emergency_stop_interrupts_a_macro_that_is_waiting() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let running = run_macro_in_background(&ctx, &["G4 P30", "M9"]);
+        wait_until_lines_sent(&transport, lines_before + 1);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+
+        emergency_stop(&ctx).unwrap();
+
+        assert_eq!(sent_soft_resets(&transport), 1);
+        let error = running.join().unwrap().unwrap_err();
+        assert!(error.message.starts_with("[macro_interrupted]"), "{error}");
+        assert!(!sent_lines(&transport).iter().any(|line| line == "M9"));
+    }
+
+    #[test]
+    fn status_checks_leave_a_running_macro_s_replies_alone() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let queries_before = sent_bytes(&transport)
+            .iter()
+            .filter(|bytes| bytes.as_slice() == grbl_commands::status_query())
+            .count();
+        let running = run_macro_in_background(&ctx, &["M8", "M9"]);
+        wait_until_lines_sent(&transport, lines_before + 1);
+
+        // The interface keeps asking for status while the macro waits.
+        for _ in 0..5 {
+            runtime_state(&ctx).unwrap();
+            session_state(&ctx).unwrap();
+            ctx.get_console_log(10).unwrap();
+        }
+        assert_eq!(
+            sent_bytes(&transport)
+                .iter()
+                .filter(|bytes| bytes.as_slice() == grbl_commands::status_query())
+                .count(),
+            queries_before,
+            "the machine was polled as idle during a macro"
+        );
+
+        controller_replies(&transport, "ok");
+        wait_until_lines_sent(&transport, lines_before + 2);
+        controller_replies(&transport, "ok");
+        assert_eq!(running.join().unwrap().unwrap(), 2);
+    }
+
+    #[test]
+    fn a_macro_is_refused_while_a_job_is_active_and_console_lines_while_a_macro_runs() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        let error = run_macro_commands(&ctx, &macro_lines(&["M8"])).unwrap_err();
+        assert!(error.message.contains("job is active"), "{error}");
+        assert!(!sent_lines(&transport).iter().any(|line| line == "M8"));
+
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let running = run_macro_in_background(&ctx, &["M8"]);
+        wait_until_lines_sent(&transport, lines_before + 1);
+        let error = ctx.send_gcode_line("M5").unwrap_err();
+        assert!(error.starts_with("[macro_running]"), "{error}");
+        let second = run_macro_commands(&ctx, &macro_lines(&["M9"])).unwrap_err();
+        assert!(second.message.starts_with("[macro_running]"), "{second}");
+        controller_replies(&transport, "ok");
+        assert_eq!(running.join().unwrap().unwrap(), 1);
+        assert!(
+            !sent_lines(&transport)
+                .iter()
+                .any(|line| line == "M5" || line == "M9")
+        );
     }
 
     fn sent_lines(state: &Arc<Mutex<RecordingTransportState>>) -> Vec<String> {
