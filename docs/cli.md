@@ -89,8 +89,13 @@ The CLI does not expose every desktop feature. See the [feature coverage check](
 ## API access
 
 The API defaults to disabled and binds to loopback when enabled. Requests in
-loopback mode must use `localhost:<port>` or `127.0.0.1:<port>` as their Host.
-Browser Origin headers are rejected in both binding modes.
+loopback mode must use `localhost` or `127.0.0.1` as their Host, with the
+API's own port. Browser Origin headers are rejected in both binding modes.
+
+If `BEAMBENCH_API_TOKEN` is set, loopback requests need
+`Authorization: Bearer <token>` as well, and may then name a different port,
+as a client behind an SSH tunnel does. A token that is set but shorter than 32
+characters stops the API from starting, so it is never silently ignored.
 
 To allow network devices, set `BEAMBENCH_API_TOKEN` in the app's environment
 before starting it, then enable network access in Settings. Use a randomly

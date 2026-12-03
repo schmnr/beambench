@@ -179,6 +179,55 @@ fn headless_host_shuts_down_cleanly_when_its_terminal_hangs_up() {
     }
 }
 
+/// The documented SSH tunnel setup: a host on its loopback listener with a
+/// token, reached through a forwarded port on the laptop.
+#[test]
+fn local_host_with_a_token_requires_it_and_accepts_a_forwarded_port() {
+    const TOKEN: &str = "tunnel-test-token-at-least-32-characters";
+    let directory = tempfile::tempdir().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let _host = Host(
+        Command::new(env!("CARGO_BIN_EXE_beambench-cli"))
+            .env_remove("NEXTEST_EXECUTION_MODE")
+            .args(["host", "serve", "--port", &port.to_string()])
+            .env("BEAMBENCH_CONFIG_DIR", directory.path())
+            .env("BEAMBENCH_API_TOKEN", TOKEN)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .unwrap();
+    let url = format!("http://127.0.0.1:{port}/api/v1/remote/status");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let without_token = loop {
+        if let Ok(response) = client.get(&url).send() {
+            break response;
+        }
+        assert!(Instant::now() < deadline, "Headless host did not start");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    // Another program on the host computer, without the token.
+    assert_eq!(without_token.status().as_u16(), 401);
+    // The laptop's request through the tunnel names the forwarded port.
+    let through_tunnel = client
+        .get(&url)
+        .header("Host", "127.0.0.1:5901")
+        .bearer_auth(TOKEN);
+    assert!(through_tunnel.send().unwrap().status().is_success());
+    // The forwarded port alone, without the token, is not enough.
+    let forwarded_without_token = client.get(&url).header("Host", "127.0.0.1:5901");
+    assert_eq!(
+        forwarded_without_token.send().unwrap().status().as_u16(),
+        401
+    );
+}
+
 #[test]
 fn network_host_refuses_to_start_without_authentication() {
     let directory = tempfile::tempdir().unwrap();
