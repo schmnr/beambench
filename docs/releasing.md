@@ -125,3 +125,12 @@ npm run update:validate-manifest -- latest.json --check-urls
 
 If a release must be corrected after publication, publish a higher-version
 hotfix; the updater only moves forward.
+
+A release whose interface fails to load can still receive that hotfix. About
+20 seconds after startup the native "could not start" dialog checks for a
+newer version and offers to install it. It installs nothing without the
+user's choice, uses the same signed manifest and endpoint as the normal
+update, and does not check at all when the user has turned off update checks
+at startup. This needs the native program itself to start. A package that
+fails earlier, such as the 0.2.31 loader error on Linux, cannot update itself
+and must still be replaced by hand.

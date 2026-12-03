@@ -134,6 +134,14 @@
 - Include the artwork inside a selected group when exporting or printing a
   selection. Export Selection to SVG, DXF, PDF, EPS or AI and Print Selection
   left grouped artwork out, so a selected group produced an empty file.
+- Offer a newer version when Beam Bench opens but its window fails to load.
+  The update check used to live only in the window, so a version that could
+  not show its window could never receive the fix. The "Beam Bench Could Not
+  Start" dialog now looks for a newer version and offers to install it.
+  Nothing is installed unless you choose Install Update. If the update cannot
+  be installed from that window, the dialog names the version and the
+  download page. No check is made when "check for updates at startup" is
+  turned off.
 
 ## 0.2.46
 

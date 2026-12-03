@@ -6,6 +6,7 @@ mod host_opener;
 mod logging;
 mod native_menu;
 mod panic_reports;
+mod startup_recovery;
 mod state;
 mod theme;
 
@@ -773,67 +774,15 @@ fn main() {
             // Webview-boot watchdog. If the system WebKit is too old to run
             // the bundled JS, the window stays dark and every menu item is
             // dead (menu events emit into the webview). Reported on macOS
-            // 10.14. The dialog is native, so it works without the webview.
-            // English-only by necessity: the i18n layer lives in the dead
-            // frontend.
-            let handle = app.handle().clone();
-            let startup_diagnostics_path = startup_diagnostics_path.clone();
+            // 10.14. The dialogs are native, so they work without the
+            // webview, and offer a newer version when there is one.
+            let host = startup_recovery::DesktopHost::new(
+                app.handle().clone(),
+                startup_diagnostics_path.clone(),
+            );
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-                let ready = handle
-                    .state::<FrontendReady>()
-                    .0
-                    .load(std::sync::atomic::Ordering::Acquire);
-                if ready {
-                    return;
-                }
-                tracing::error!(
-                    "Frontend never signalled ready; the webview likely failed to boot"
-                );
-                use tauri_plugin_dialog::{
-                    DialogExt, MessageDialogButtons, MessageDialogKind,
-                };
-                let diagnostics_note = startup_diagnostics_path
-                    .as_ref()
-                    .map(|path| {
-                        format!(
-                            "Startup diagnostics were saved to:\n{}\n\n\
-                             Please attach that file to the bug report or Facebook post.",
-                            path.display()
-                        )
-                    })
-                    .unwrap_or_else(|| {
-                        "Please send the terminal output from launching Beam Bench in the \
-                         Beam Bench Facebook group: facebook.com/groups/beambench"
-                            .to_owned()
-                    });
-                let dialog = handle
-                    .dialog()
-                    .message(format!(
-                        "Beam Bench opened, but its interface failed to load.\n\n\
-                         This usually means the operating system or graphics stack could \
-                         not start the embedded webview. On Linux, this can be caused by \
-                         WebKitGTK, Wayland, EGL, or AppImage library compatibility.\n\n\
-                         {diagnostics_note}",
-                    ))
-                    .title("Beam Bench Could Not Start")
-                    .kind(MessageDialogKind::Warning);
-                if let Some(path) = startup_diagnostics_path {
-                    use tauri_plugin_opener::OpenerExt;
-                    let reveal_handle = handle.clone();
-                    dialog
-                        .buttons(MessageDialogButtons::OkCancelCustom(
-                            "Open Diagnostics Folder".to_owned(),
-                            "Close".to_owned(),
-                        ))
-                        .show(move |open| {
-                            if open {
-                                let _ = reveal_handle.opener().reveal_item_in_dir(path);
-                            }
-                        });
-                } else {
-                    dialog.show(|_| {});
-                }
+                startup_recovery::recover_failed_start(&host).await;
             });
             Ok(())
         })
