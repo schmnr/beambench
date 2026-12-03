@@ -83,6 +83,13 @@
   and held Emergency Stop behind them. They now answer at once from the last
   known progress. Exporting G-code for a large job no longer freezes the
   window either.
+- JCZ galvo (Experimental): a connection that has asked to be reconnected,
+  for example after a lost reply, now keeps asking after a confirmed stop
+  instead of returning to ready. Jobs are fed to the board at the fast rate
+  used for other streaming controllers. The waits for the board to accept
+  more data and to confirm a stop are now lengths of time (25 seconds and 2
+  seconds) instead of numbers of status checks. This driver has still never
+  been run on a physical machine by the project.
 
 ## 0.2.46
 

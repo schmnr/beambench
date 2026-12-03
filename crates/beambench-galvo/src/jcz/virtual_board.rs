@@ -76,6 +76,7 @@ pub struct VirtualLmcBoard {
     fail_write_at: Option<usize>,
     lose_reply_at: Option<usize>,
     stuck_busy: bool,
+    busy_polls_left: usize,
     never_ready: bool,
     unplugged: bool,
 }
@@ -115,6 +116,7 @@ impl VirtualLmcBoard {
             fail_write_at: None,
             lose_reply_at: None,
             stuck_busy: false,
+            busy_polls_left: 0,
             never_ready: false,
             unplugged: false,
         }
@@ -231,6 +233,12 @@ impl VirtualLmcBoard {
         self.stuck_busy = stuck;
     }
 
+    /// Report busy for the next `polls` status reads, like a board that takes
+    /// a while to wind down after a stop.
+    pub fn stay_busy_for(&mut self, polls: usize) {
+        self.busy_polls_left = polls;
+    }
+
     pub fn set_never_ready(&mut self, never: bool) {
         self.never_ready = never;
     }
@@ -240,12 +248,14 @@ impl VirtualLmcBoard {
         self.unplugged = true;
     }
 
-    fn status(&self) -> u16 {
+    fn status(&mut self) -> u16 {
         let mut status = 0;
         if !self.never_ready && self.list.len() < LIST_CAPACITY {
             status |= STATUS_READY;
         }
-        if self.executing || self.stuck_busy {
+        let winding_down = self.busy_polls_left > 0;
+        self.busy_polls_left = self.busy_polls_left.saturating_sub(1);
+        if self.executing || self.stuck_busy || winding_down {
             status |= STATUS_BUSY;
         }
         status
@@ -373,8 +383,9 @@ impl VirtualLmcBoard {
             | SingleCommand::GetMarkTime => {}
         }
         if command.has_reply() {
+            let status = self.status();
             self.replies
-                .push_back(JczReply([reply[0], reply[1], reply[2], self.status()]).to_bytes());
+                .push_back(JczReply([reply[0], reply[1], reply[2], status]).to_bytes());
         }
     }
 

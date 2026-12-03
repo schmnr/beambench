@@ -288,9 +288,22 @@ Other limits of this first version: a job must use Absolute Coordinates;
 grayscale images, perforation and offset fills are refused; material and
 quality tests are not available; layers added while the board is connected
 start at 10% power and 500 mm/s, and existing layers keep their settings.
-Stop sends the full stop sequence and ends with the source closed. If the
-board does not confirm it, Beam Bench says the laser may still be active and
-points to the machine's own stop.
+Stop sends the full stop sequence and ends with the source closed. It waits up
+to two seconds for the board to confirm. If the board does not, Beam Bench
+says the laser may still be active and points to the machine's own stop. A
+connection that has asked to be reconnected, for example after a lost reply,
+keeps asking after a confirmed stop: disconnect and connect again before the
+next job.
+
+Two things can only be settled on a physical machine and have not been:
+
+- whether a fiber source is dark while a job is paused. Pause holds the
+  board's list and leaves the source as it was.
+- whether the board's idle report always means the job has finished on a CO2
+  source.
+
+Until owners report on these, do not leave a paused job unattended, and
+watch the first jobs through to the end.
 
 The USB backend uses IOKit on macOS, usbfs on Linux, and WinUSB on Windows.
 Beam Bench does not install or replace USB drivers. If the board is listed

@@ -14,7 +14,7 @@
 //!   may still be active and refuses further work until reconnected.
 
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use thiserror::Error;
 
@@ -68,11 +68,13 @@ pub struct JczSessionConfig {
     pub source: JczSourceMode,
     pub command_timeout: Duration,
     pub packet_timeout: Duration,
-    /// How many status polls to wait for the board to accept another packet
-    /// before giving up.
-    pub ready_poll_limit: usize,
-    /// How many status polls a stop waits for the board to report idle.
-    pub stop_poll_limit: usize,
+    /// How long to wait for the board to accept another packet before giving
+    /// up. A length of time, not a number of polls, so the wait does not
+    /// change with how often the caller advances the job.
+    pub ready_timeout: Duration,
+    /// How long a stop waits for the board to accept its closing list and
+    /// then report idle.
+    pub stop_timeout: Duration,
     pub init: JczInitParams,
 }
 
@@ -82,8 +84,8 @@ impl JczSessionConfig {
             source,
             command_timeout: Duration::from_millis(500),
             packet_timeout: Duration::from_secs(2),
-            ready_poll_limit: 500,
-            stop_poll_limit: 200,
+            ready_timeout: Duration::from_secs(25),
+            stop_timeout: Duration::from_secs(2),
             init: JczInitParams::default(),
         }
     }
@@ -193,7 +195,8 @@ struct Run {
     packets: Vec<Vec<u8>>,
     steps: Vec<Step>,
     cursor: usize,
-    polls: usize,
+    /// When the current wait for the board began, while one is in progress.
+    waiting_since: Option<Instant>,
     packets_sent: usize,
     final_position: FieldPoint,
 }
@@ -343,7 +346,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
             packets: job.packets,
             steps,
             cursor: 0,
-            polls: 0,
+            waiting_since: None,
             packets_sent: 0,
             final_position: job.final_position,
         });
@@ -392,7 +395,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
     fn advance_inner(&mut self) -> Result<(), JczError> {
         let timeout = self.config.command_timeout;
         let packet_timeout = self.config.packet_timeout;
-        let ready_poll_limit = self.config.ready_poll_limit;
+        let ready_timeout = self.config.ready_timeout;
         let Some(run) = self.run.as_mut() else {
             return Ok(());
         };
@@ -411,13 +414,12 @@ impl<Io: JczUsbIo> JczSession<Io> {
                 let reply = exchange(&mut self.io, SingleCommand::GetVersion, &[], timeout)?
                     .expect("version has a reply");
                 if reply.is_ready() {
-                    run.polls = 0;
+                    run.waiting_since = None;
                     run.cursor += 1;
-                } else {
-                    run.polls += 1;
-                    if run.polls >= ready_poll_limit {
-                        return Err(JczError::NotReady);
-                    }
+                } else if run.waiting_since.get_or_insert_with(Instant::now).elapsed()
+                    >= ready_timeout
+                {
+                    return Err(JczError::NotReady);
                 }
             }
             Step::Packet(index) => {
@@ -487,11 +489,17 @@ impl<Io: JczUsbIo> JczSession<Io> {
             // Nothing but identity questions has been sent to this board.
             return JczStopOutcome::NothingToStop;
         }
+        // A session that already asked for a reconnect keeps asking for one.
+        // The stop confirms the outputs are off; it does not restore trust in
+        // what the board has queued or in the replies still in flight.
+        let needs_reconnect = matches!(self.phase, JczPhase::Recovery(_));
         let clean = self.shut_off(true);
         self.run = None;
         self.executing = false;
         if clean {
-            self.phase = JczPhase::Ready;
+            if !needs_reconnect {
+                self.phase = JczPhase::Ready;
+            }
             JczStopOutcome::Stopped
         } else {
             self.phase = JczPhase::Recovery(JczRecoveryReason::StopUnverified);
@@ -509,10 +517,13 @@ impl<Io: JczUsbIo> JczSession<Io> {
             clean &= self.single(SingleCommand::FiberSetMo, &[0]).is_ok();
         }
         clean &= self.single(SingleCommand::ResetList, &[]).is_ok();
+        // One deadline covers every wait in the stop, so a stop never takes
+        // longer than `stop_timeout` to give its answer.
+        let deadline = Instant::now() + self.config.stop_timeout;
         if clean {
             // As the reference does, push one empty list through so the
             // board is left with a finished list rather than a cut one.
-            clean = self.flush_empty_list(was_executing).is_ok();
+            clean = self.flush_empty_list(was_executing, deadline).is_ok();
         }
         // Whatever happened above, close the source and clear the port.
         if fiber {
@@ -520,24 +531,23 @@ impl<Io: JczUsbIo> JczSession<Io> {
         }
         clean &= self.single(SingleCommand::WritePort, &[0]).is_ok();
         if clean && verify {
-            clean = self.wait_idle_bounded();
+            clean = self.wait_idle_until(deadline);
         }
         clean
     }
 
-    fn flush_empty_list(&mut self, was_executing: bool) -> Result<(), JczError> {
-        let mut ready = false;
-        for _ in 0..self.config.ready_poll_limit.max(1) {
+    fn flush_empty_list(&mut self, was_executing: bool, deadline: Instant) -> Result<(), JczError> {
+        // Always ask at least once, even with the deadline already passed.
+        loop {
             let reply = self
                 .single(SingleCommand::GetVersion, &[])?
                 .expect("version has a reply");
             if reply.is_ready() {
-                ready = true;
                 break;
             }
-        }
-        if !ready {
-            return Err(JczError::NotReady);
+            if Instant::now() >= deadline {
+                return Err(JczError::NotReady);
+            }
         }
         self.io
             .write(&empty_packet(), self.config.packet_timeout)
@@ -552,15 +562,20 @@ impl<Io: JczUsbIo> JczSession<Io> {
         Ok(())
     }
 
-    fn wait_idle_bounded(&mut self) -> bool {
-        for _ in 0..self.config.stop_poll_limit.max(1) {
+    /// Ask the board for its status until it reports idle or the deadline
+    /// passes. Each question is a full exchange with the board, so the loop
+    /// needs no pause of its own.
+    fn wait_idle_until(&mut self, deadline: Instant) -> bool {
+        loop {
             match self.single(SingleCommand::GetVersion, &[]) {
                 Ok(Some(reply)) if !reply.is_busy() => return true,
                 Ok(_) => {}
                 Err(_) => return false,
             }
+            if Instant::now() >= deadline {
+                return false;
+            }
         }
-        false
     }
 
     /// Something failed in a way that leaves the outputs in doubt. Send the
@@ -1154,28 +1169,6 @@ mod tests {
     }
 
     #[test]
-    fn a_board_that_never_becomes_ready_leads_to_recovery() {
-        let mut session = ready_session(JczSourceMode::Fiber);
-        session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();
-        session.io_mut().set_never_ready(true);
-        let mut result = Ok(());
-        for _ in 0..1000 {
-            if let Err(error) = session.advance() {
-                result = Err(error);
-                break;
-            }
-        }
-        assert!(matches!(result, Err(JczError::NotReady)));
-        assert_eq!(
-            session.phase(),
-            JczPhase::Recovery(JczRecoveryReason::NotReady)
-        );
-        assert!(!session.io().mo_open());
-        assert_eq!(session.io().port_bits(), 0);
-        assert!(session.io().marks().is_empty());
-    }
-
-    #[test]
     fn stop_still_closes_the_source_when_replies_fail() {
         let mut session = ready_session(JczSourceMode::Fiber);
         session.io_mut().set_commands_per_poll(30);
@@ -1197,20 +1190,6 @@ mod tests {
     }
 
     #[test]
-    fn stop_reports_doubt_when_the_board_stays_busy() {
-        let mut session = ready_session(JczSourceMode::Fiber);
-        session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();
-        for _ in 0..3 {
-            session.advance().unwrap();
-        }
-        session.io_mut().set_stuck_busy(true);
-        assert_eq!(session.stop(), JczStopOutcome::OutputMayBeActive);
-        assert!(matches!(session.phase(), JczPhase::Recovery(_)));
-        assert!(!session.io().mo_open());
-        assert_eq!(session.io().port_bits(), 0);
-    }
-
-    #[test]
     fn stop_with_the_cable_pulled_reports_doubt_without_hanging() {
         let mut session = ready_session(JczSourceMode::Fiber);
         session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();
@@ -1223,6 +1202,120 @@ mod tests {
             session.phase(),
             JczPhase::Recovery(JczRecoveryReason::StopUnverified)
         );
+    }
+
+    #[test]
+    fn a_session_that_needs_a_reconnect_still_needs_one_after_a_confirmed_stop() {
+        let mut session = ready_session(JczSourceMode::Fiber);
+        session.io_mut().set_commands_per_poll(30);
+        session.start(mark_job(100, JczSourceMode::Fiber)).unwrap();
+        while session.io().marks().is_empty() {
+            session.advance().unwrap();
+        }
+        // One reply is lost mid-job. The session can no longer trust what
+        // the board has queued, so it asks for a reconnect.
+        session.io_mut().lose_reply_after(0);
+        let mut failed = false;
+        for _ in 0..10 {
+            if session.advance().is_err() {
+                failed = true;
+                break;
+            }
+        }
+        assert!(failed);
+        let needs_reconnect = session.phase();
+        assert!(matches!(needs_reconnect, JczPhase::Recovery(_)));
+
+        // The board answers again, so the stop itself is confirmed.
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+
+        assert!(session.io().is_dark());
+        assert_eq!(session.phase(), needs_reconnect);
+        assert!(matches!(
+            session.start(mark_job(1, JczSourceMode::Fiber)),
+            Err(JczError::InvalidPhase { .. })
+        ));
+    }
+
+    #[test]
+    fn a_board_is_given_time_rather_than_a_number_of_polls_to_accept_more_data() {
+        let mut session = ready_session(JczSourceMode::Fiber);
+        session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();
+        session.io_mut().set_never_ready(true);
+        // However fast the caller polls, the wait is the same length.
+        for _ in 0..5_000 {
+            session.advance().unwrap();
+        }
+        assert_eq!(session.phase(), JczPhase::Running);
+    }
+
+    #[test]
+    fn a_board_that_never_accepts_more_data_is_given_up_on_after_the_wait() {
+        let mut config = JczSessionConfig::new(JczSourceMode::Fiber);
+        config.ready_timeout = Duration::from_millis(30);
+        // Shutting the outputs off afterwards waits on the same board.
+        config.stop_timeout = Duration::from_millis(30);
+        let mut session = JczSession::connect(VirtualLmcBoard::new(), config).unwrap();
+        session.initialize(None).unwrap();
+        session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();
+        session.io_mut().set_never_ready(true);
+        let started = std::time::Instant::now();
+        let error = loop {
+            if let Err(error) = session.advance() {
+                break error;
+            }
+            assert!(started.elapsed() < Duration::from_secs(5), "never gave up");
+        };
+        assert!(matches!(error, JczError::NotReady));
+        assert!(started.elapsed() >= Duration::from_millis(30));
+        assert_eq!(
+            session.phase(),
+            JczPhase::Recovery(JczRecoveryReason::NotReady)
+        );
+        assert!(!session.io().mo_open());
+        assert_eq!(session.io().port_bits(), 0);
+        assert!(session.io().marks().is_empty());
+    }
+
+    #[test]
+    fn stop_waits_for_a_board_that_is_slow_to_go_idle() {
+        let mut session = ready_session(JczSourceMode::Fiber);
+        session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();
+        for _ in 0..3 {
+            session.advance().unwrap();
+        }
+        // Far more status reads than a fixed poll count allowed.
+        session.io_mut().stay_busy_for(2_000);
+
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+
+        assert_eq!(session.phase(), JczPhase::Ready);
+        assert!(session.io().is_dark());
+    }
+
+    #[test]
+    fn stop_reports_doubt_when_the_board_stays_busy_past_the_wait() {
+        let mut config = JczSessionConfig::new(JczSourceMode::Fiber);
+        config.stop_timeout = Duration::from_millis(30);
+        let mut session = JczSession::connect(VirtualLmcBoard::new(), config).unwrap();
+        session.initialize(None).unwrap();
+        session.start(mark_job(3, JczSourceMode::Fiber)).unwrap();
+        for _ in 0..3 {
+            session.advance().unwrap();
+        }
+        session.io_mut().set_stuck_busy(true);
+        let started = std::time::Instant::now();
+
+        assert_eq!(session.stop(), JczStopOutcome::OutputMayBeActive);
+
+        assert!(started.elapsed() >= Duration::from_millis(30));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(
+            session.phase(),
+            JczPhase::Recovery(JczRecoveryReason::StopUnverified)
+        );
+        assert!(!session.io().mo_open());
+        assert_eq!(session.io().port_bits(), 0);
     }
 
     #[test]
