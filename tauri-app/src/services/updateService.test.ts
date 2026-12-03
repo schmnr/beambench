@@ -98,6 +98,55 @@ describe('updateService', () => {
     expect(relaunch).not.toHaveBeenCalled();
   });
 
+  it('refuses before downloading when the update cannot be installed from this window', async () => {
+    const update = makeUpdate();
+    vi.mocked(check).mockResolvedValue(update as never);
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === 'check_instance_update') {
+        throw new Error(
+          '[update_close_other_windows] Close the other Beam Bench windows before installing the update.',
+        );
+      }
+      return undefined;
+    });
+
+    const failure = await downloadAndInstallUpdate().catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(UpdateInstallBlockedError);
+    expect((failure as Error).message).toBe(
+      'Close the other Beam Bench windows before installing the update.',
+    );
+    // Nothing was downloaded for an update that could not be installed.
+    expect(update.download).not.toHaveBeenCalled();
+    expect(update.install).not.toHaveBeenCalled();
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue(undefined);
+  });
+
+  it('asks whether the update can be installed before the download and reserves after it', async () => {
+    const update = makeUpdate();
+    vi.mocked(check).mockResolvedValue(update as never);
+    const order: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      order.push(command);
+      return undefined;
+    });
+    update.download.mockImplementation(async () => {
+      order.push('download');
+    });
+
+    await downloadAndInstallUpdate();
+
+    expect(order).toEqual([
+      'check_instance_update',
+      'download',
+      'begin_instance_update',
+      'end_instance_update',
+    ]);
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue(undefined);
+  });
+
   it('downloads, installs, and relaunches when the machine is idle', async () => {
     const update = makeUpdate();
     vi.mocked(check).mockResolvedValue(update as never);

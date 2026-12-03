@@ -2,6 +2,7 @@ import i18n from '../i18n';
 import { check, type DownloadEvent, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { invoke } from './invoke';
+import { wrapBackendError } from '../i18n/errors';
 import { useProjectStore } from '../stores/projectStore';
 import { useUnsavedGuardStore } from '../stores/unsavedGuardStore';
 import { useMachineStore } from '../stores/machineStore';
@@ -114,6 +115,17 @@ export function clearPendingUpdate(): void {
   pendingUpdate = null;
 }
 
+/** Run an update gate command, turning a refusal into a readable blocker. */
+async function reserveInstall(
+  command: 'check_instance_update' | 'begin_instance_update',
+): Promise<void> {
+  try {
+    await invoke<void>(command);
+  } catch (error) {
+    throw new UpdateInstallBlockedError(wrapBackendError(String(error)));
+  }
+}
+
 export async function downloadAndInstallUpdate(
   onProgress?: (progress: UpdateProgress) => void,
 ): Promise<void> {
@@ -143,6 +155,11 @@ export async function downloadAndInstallUpdate(
   if (beforeDownloadBlocker) {
     throw new UpdateInstallBlockedError(beforeDownloadBlocker);
   }
+
+  // Ask before the download whether this window can install at all. The
+  // reservation itself is taken only after the download, so other windows
+  // are not held up while it runs.
+  await reserveInstall('check_instance_update');
 
   let downloadedBytes = 0;
   let totalBytes: number | null = null;
@@ -184,7 +201,7 @@ export async function downloadAndInstallUpdate(
     throw new UpdateInstallBlockedError(beforeInstallBlocker);
   }
 
-  await invoke<void>('begin_instance_update');
+  await reserveInstall('begin_instance_update');
   try {
     await update.install();
 

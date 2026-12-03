@@ -50,6 +50,7 @@ import { useAutosave } from './hooks/useAutosave';
 import { useMachinePolling } from './hooks/useMachinePolling';
 import { useRemoteHostPolling } from './hooks/useRemoteHostPolling';
 import { persistenceService } from './services/persistenceService';
+import { showAdditionalLaserWindowNoticeOnce } from './services/laserWindowNotice';
 import { reportSettingsSaveFailure } from './services/settingsSaveFailure';
 import { cameraService } from './services/cameraService';
 import { captureBrowserCameraFrame } from './services/browserCameraCapture';
@@ -992,6 +993,7 @@ function App() {
       });
     }
 
+    void showAdditionalLaserWindowNoticeOnce();
     void appService.takePendingNotices().then((notices) => {
       for (const notice of notices) {
         useNotificationStore.getState().push(wrapBackendError(notice), 'warning');

@@ -30,6 +30,9 @@ const MACRO_LINE_FAILED =
 const MACRO_NO_REPLY =
   /\[macro_no_reply\] The controller did not answer line (\d+) \((.*)\) of the macro within (\d+) seconds/u;
 const MACRO_INTERRUPTED = /\[macro_interrupted\] The macro was interrupted before line (\d+) /u;
+const PROJECT_CHANGED_ON_DISK = '[project_changed_on_disk]';
+const UPDATE_NEEDS_FIRST_WINDOW = '[update_needs_first_window]';
+const UPDATE_CLOSE_OTHER_WINDOWS = '[update_close_other_windows]';
 const SETTINGS_FOLDER_UNUSABLE = '[settings_folder_unusable]';
 const PROJECT_FILE_DAMAGED = '[project_file_damaged]';
 const MACHINE_PROFILES_REPAIRED = /\[machine_profiles_repaired\][^]*?defaults: (.+)\. Check them/u;
@@ -193,6 +196,15 @@ export function wrapBackendError(detail: string): string {
   const macroInterrupted = normalized.match(MACRO_INTERRUPTED);
   if (macroInterrupted) {
     return i18n.t('errors.macro_interrupted', { line: macroInterrupted[1] });
+  }
+  if (normalized.includes(PROJECT_CHANGED_ON_DISK)) {
+    return i18n.t('errors.project_changed_on_disk');
+  }
+  if (normalized.includes(UPDATE_NEEDS_FIRST_WINDOW)) {
+    return i18n.t('errors.update_needs_first_window');
+  }
+  if (normalized.includes(UPDATE_CLOSE_OTHER_WINDOWS)) {
+    return i18n.t('errors.update_close_other_windows');
   }
   if (normalized.includes(SETTINGS_FOLDER_UNUSABLE)) {
     return i18n.t('errors.settings_folder_unusable');
