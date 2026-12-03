@@ -54,7 +54,7 @@ Offline output has no live machine position. Current Position and rotary output 
 
 Commands that move the machine, enable the laser, send raw G-code, or enable air assist require the corresponding global confirmation flags. Inspect a command's help and the [agent work surface](./AI_AGENT_WORK_SURFACE.md) for its requirements.
 
-Macro execution requires `--confirm-raw-gcode`. A macro containing a laser-enabling command also requires `--confirm-laser-on`. The API checks every command in the macro for these requirements before sending the first one.
+Macro execution requires `--confirm-raw-gcode`. A macro containing a laser-enabling command also requires `--confirm-laser-on`. The API checks every command in the macro for these requirements before sending the first one. Each line is sent only after the controller has acknowledged the one before, so the command returns when the whole macro has run, or with the line the controller rejected or did not answer within two minutes. Emergency Stop interrupts a macro that is waiting.
 
 `job run` is a serial connect/open/preflight/start/wait workflow. It requires a port, `--confirm-motion`, and `--confirm-laser-on`. Any connection failure stops the workflow. If the app is already connected, disconnect deliberately before using this command; it will not reuse that connection on an “already connected” error.
 
