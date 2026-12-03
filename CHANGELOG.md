@@ -98,6 +98,10 @@
   host guide now works as written. A token that is set but too short stops
   the API from starting instead of being ignored. The host says at startup
   whether it requires a token. The network path is still plain HTTP.
+- Use the artwork as it is drawn when moving the laser to a selection, moving
+  a selection to a page corner or to the laser, and zooming to a selection.
+  A rotated or scaled object was measured before its rotation and scale, so
+  the laser head or the artwork could end up away from the visible corner.
 
 ## 0.2.46
 
