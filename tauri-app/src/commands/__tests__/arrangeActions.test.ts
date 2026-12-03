@@ -36,6 +36,7 @@ function project() {
       id: 'object-1',
       layer_id: 'layer-1',
       bounds: { min: { x: 10, y: 20 }, max: { x: 20, y: 30 } },
+      transform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
       transform_locks: {
         move_enabled: true,
         size_enabled: true,

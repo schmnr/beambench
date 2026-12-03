@@ -32,6 +32,7 @@ import {
   type TransformLockKind,
 } from '../utils/transformLocks';
 import {
+  getSelectionBounds as getDrawnSelectionBounds,
   jogLaser,
   moveLaserToSelection,
   moveSelectedToLaserPosition,
@@ -310,24 +311,11 @@ function selectedDefaultName(): string | null {
 
 function getSelectionBounds() {
   const ps = useProjectStore.getState();
-  const project = ps.project;
-  if (!project || ps.selectedObjectIds.length === 0) return null;
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const id of ps.selectedObjectIds) {
-    const object = project.objects.find((candidate) => candidate.id === id);
-    if (!object) continue;
-    minX = Math.min(minX, object.bounds.min.x);
-    minY = Math.min(minY, object.bounds.min.y);
-    maxX = Math.max(maxX, object.bounds.max.x);
-    maxY = Math.max(maxY, object.bounds.max.y);
-  }
-  if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {
+  const bounds = getDrawnSelectionBounds(ps.project, ps.selectedObjectIds);
+  if (!bounds || ![bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].every(Number.isFinite)) {
     return null;
   }
-  return { min: { x: minX, y: minY }, max: { x: maxX, y: maxY } };
+  return { min: { x: bounds.minX, y: bounds.minY }, max: { x: bounds.maxX, y: bounds.maxY } };
 }
 
 function zoomToBounds(bounds: NonNullable<ReturnType<typeof getSelectionBounds>>): void {

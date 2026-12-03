@@ -83,7 +83,12 @@ import {
   notifyTransformLocked,
 } from '../utils/transformLocks';
 import { parsePathData, computePathBBox, mapPathCoordToBounds } from '../canvas/drawObjects';
-import { applyAroundCenter, getCombinedBounds, resolveCloneForGeometry } from '../canvas/alignment';
+import {
+  applyAroundCenter,
+  computeTransformedBoundsWorld,
+  getCombinedBounds,
+  resolveCloneForGeometry,
+} from '../canvas/alignment';
 
 const invalidatePreview = () => usePreviewStore.getState().invalidate();
 // Replies to a document that has since been replaced are dropped, not shown.
@@ -2737,8 +2742,13 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
         .map((id) => currentProject.objects.find((object) => object.id === id))
         .filter(Boolean) as ProjectObject[];
       if (targetObjects.length === 0) return;
-      const minX = Math.min(...targetObjects.map((object) => object.bounds.min.x));
-      const minY = Math.min(...targetObjects.map((object) => object.bounds.min.y));
+      // The target is where the drawn top-left corner should land, so the
+      // distance is measured from the objects as drawn, after rotation and
+      // scale. Shifting an object's own bounds by that distance moves the
+      // drawn shape by the same amount.
+      const drawn = targetObjects.map(computeTransformedBoundsWorld);
+      const minX = Math.min(...drawn.map((bounds) => bounds.min.x));
+      const minY = Math.min(...drawn.map((bounds) => bounds.min.y));
       const dx = x - minX;
       const dy = y - minY;
       requireCurrentDocument(generation, await projectService.updateObjectBoundsBatch(

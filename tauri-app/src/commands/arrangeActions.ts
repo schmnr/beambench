@@ -12,6 +12,7 @@ import {
   notifyTransformLocked,
 } from '../utils/transformLocks';
 import { machineToCanvasPoint } from '../utils/workspaceCoordinates';
+import { computeTransformedBoundsWorld } from '../canvas/alignment';
 
 export type SelectionAnchor =
   | 'center'
@@ -35,17 +36,26 @@ export interface SelectionBounds {
   h: number;
 }
 
+/**
+ * The box around the selection as it is drawn on the canvas.
+ *
+ * An object's own `bounds` describe it before its rotation and scale. Laser
+ * moves and page alignment act on what the user sees, so they need the box
+ * after the transform.
+ */
 export function getSelectionBounds(
   project: Pick<Project, 'objects'> | null,
   selectedObjectIds: string[],
 ): SelectionBounds | null {
   if (!project || selectedObjectIds.length === 0) return null;
-  const selected = project.objects.filter((object) => selectedObjectIds.includes(object.id));
+  const selected = project.objects
+    .filter((object) => selectedObjectIds.includes(object.id))
+    .map(computeTransformedBoundsWorld);
   if (selected.length === 0) return null;
-  const minX = Math.min(...selected.map((object) => object.bounds.min.x));
-  const minY = Math.min(...selected.map((object) => object.bounds.min.y));
-  const maxX = Math.max(...selected.map((object) => object.bounds.max.x));
-  const maxY = Math.max(...selected.map((object) => object.bounds.max.y));
+  const minX = Math.min(...selected.map((bounds) => bounds.min.x));
+  const minY = Math.min(...selected.map((bounds) => bounds.min.y));
+  const maxX = Math.max(...selected.map((bounds) => bounds.max.x));
+  const maxY = Math.max(...selected.map((bounds) => bounds.max.y));
   return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
 }
 
