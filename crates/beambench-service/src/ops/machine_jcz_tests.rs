@@ -290,6 +290,44 @@ fn emergency_stop_while_framing_counts_and_leaves_the_board_dark() {
 }
 
 #[test]
+fn a_galvo_job_is_advanced_at_the_fast_tick_rate() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+
+    frame(&ctx);
+
+    // Each step is one exchange with the board, so the tick rate is the rate
+    // the board is fed at. The slow rate is for controllers that are polled.
+    assert_eq!(job_tick_interval(&ctx), Duration::from_millis(5));
+}
+
+#[test]
+fn a_confirmed_emergency_stop_does_not_clear_a_reconnect_requirement() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+    frame(&ctx);
+    tick_job(&ctx).unwrap();
+
+    // A reply goes missing mid-job: the job fails and asks for a reconnect.
+    board.with(|board| board.lose_reply_after(0));
+    assert_eq!(run_to_end(&ctx), JobState::Failed);
+    assert_eq!(session_state(&ctx).unwrap(), SessionState::Error);
+
+    // The board answers again, so the stop itself is confirmed.
+    emergency_stop(&ctx).unwrap();
+
+    assert!(board.with(|board| board.is_dark()));
+    assert_eq!(session_state(&ctx).unwrap(), SessionState::Error);
+    assert!(frame_job(&ctx, "rectangular", &[], false, None).is_err());
+}
+
+#[test]
 fn resetting_the_checks_while_connected_brings_all_three_back() {
     let _guard = PersistTestGuard::new();
     let ctx = ServiceContext::with_settings(settings_with_galvo_profile());

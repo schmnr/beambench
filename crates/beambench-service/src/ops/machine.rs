@@ -6060,10 +6060,14 @@ fn job_tick_interval(ctx: &ServiceContext) -> Duration {
     let fast_tick = ctx.job.lock().ok().is_some_and(|guard| {
         matches!(
             guard.as_ref(),
+            // Streaming controllers, and the JCZ galvo board, whose job
+            // advances by one exchange per tick: the tick rate is the rate
+            // the board is fed at.
             Some(
                 ActiveJobHandle::Grbl(_)
                     | ActiveJobHandle::Marlin(_)
                     | ActiveJobHandle::Smoothieware(_)
+                    | ActiveJobHandle::Jcz(_)
             )
         )
     }) || ctx.session.lock().ok().is_some_and(|guard| {
