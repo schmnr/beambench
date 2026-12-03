@@ -4593,9 +4593,12 @@ fn local_api_json_request_with_status(
     // Marlin and Smoothieware with bootloader sleeps and identity timeouts —
     // roughly 45s worst case. reqwest's default 30s total timeout made the
     // CLI report failure while the backend went on to connect anyway.
-    let timeout = if path.starts_with("/api/v1/workflows/") {
-        // Nesting can explicitly have no time limit. Do not abandon a native
-        // mutation while the app is still completing it.
+    let timeout = if path.starts_with("/api/v1/workflows/")
+        || (path.starts_with("/api/v1/macros/") && path.ends_with("/run"))
+    {
+        // Nesting can explicitly have no time limit, and a macro waits for
+        // the controller to acknowledge every line, however long homing or a
+        // dwell takes. Do not abandon either while the app is still at work.
         None
     } else if path.contains("/machine/connect") {
         Some(Duration::from_secs(120))

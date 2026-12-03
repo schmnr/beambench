@@ -125,6 +125,10 @@ impl TracePreviewSourceCache {
 pub struct ServiceContext {
     /// Prevent new connections after the desktop has begun a verified shutdown.
     pub shutting_down: AtomicBool,
+    /// A macro is being sent line by line and is waiting on the controller.
+    pub macro_running: AtomicBool,
+    /// Counts requests to end the running macro early. Disconnect raises it.
+    pub(crate) macro_interrupt_requests: AtomicU64,
     pub project: Mutex<Option<Project>>,
     /// Serializes document mutations and their history commit/rollback.
     project_edit_gate: Mutex<()>,
@@ -286,6 +290,8 @@ impl ServiceContext {
             job_resources: Mutex::new(Default::default()),
             job_tick_loop_running: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
+            macro_running: AtomicBool::new(false),
+            macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
             emergency_stop_generation: AtomicU64::new(0),
             session_epoch: AtomicU64::new(0),
@@ -353,6 +359,8 @@ impl ServiceContext {
             job_resources: Mutex::new(Default::default()),
             job_tick_loop_running: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
+            macro_running: AtomicBool::new(false),
+            macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
             emergency_stop_generation: AtomicU64::new(0),
             session_epoch: AtomicU64::new(0),
@@ -930,11 +938,16 @@ impl ServiceContext {
     }
 
     fn sync_session_console_log(&self) -> Result<(), String> {
-        let job_active = self
-            .job
-            .lock()
-            .map_err(|e| format!("Failed to lock job: {e}"))?
-            .is_some();
+        // A busy job lock means a job is being prepared or a macro is waiting
+        // on the controller. Either way this must neither wait for the lock
+        // nor read the controller's replies.
+        let job_active = match self.job.try_lock() {
+            Ok(job) => job.is_some(),
+            Err(std::sync::TryLockError::WouldBlock) => true,
+            Err(std::sync::TryLockError::Poisoned(e)) => {
+                return Err(format!("Failed to lock job: {e}"));
+            }
+        } || self.macro_running.load(Ordering::Acquire);
         let mut session = self
             .session
             .lock()
@@ -996,6 +1009,14 @@ impl ServiceContext {
     }
 
     pub fn send_gcode_line(&self, line: &str) -> Result<(), String> {
+        // A macro is waiting on the controller's replies line by line. A
+        // line sent in between would have its reply counted for the macro.
+        if self.macro_running.load(Ordering::Acquire) {
+            return Err(format!(
+                "[{}] A macro is running. Wait for it to finish, or stop it with Emergency Stop.",
+                crate::ops::machine::MACRO_RUNNING_CODE
+            ));
+        }
         // Raw G-code (console, macros, API) must never be injected while a job
         // is streaming: it bypasses the streamer's byte-budget accounting and
         // desyncs ack tracking against GRBL's 128-byte RX buffer.

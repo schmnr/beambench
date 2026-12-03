@@ -102,6 +102,14 @@
   a selection to a page corner or to the laser, and zooming to a selection.
   A rotated or scaled object was measured before its rotation and scale, so
   the laser head or the artwork could end up away from the visible corner.
+- Send macros to the controller one line at a time, waiting for each line to
+  be acknowledged before sending the next. A long macro could overfill the
+  controller's input buffer and lose lines without any sign. A macro now
+  stops at the first line the controller rejects or does not answer and says
+  which line that was. Emergency Stop and Disconnect end a running macro.
+  Console commands, a second macro, Home, test fire, Start and Frame are
+  refused with a clear message until the macro finishes. The command-line
+  `macros run` waits for the whole macro and reports the same failures.
 
 ## 0.2.46
 

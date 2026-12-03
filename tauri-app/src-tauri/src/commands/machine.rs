@@ -858,7 +858,9 @@ pub fn delete_macro(svc: State<'_, Arc<ServiceContext>>, macro_id: String) -> Re
     persist::save_macros(&macros).map_err(|e| format!("Failed to persist macros: {e}"))
 }
 
-#[tauri::command]
+// Off the main thread: the macro waits for the controller to acknowledge each
+// line, which takes as long as the slowest line does.
+#[tauri::command(async)]
 pub fn run_macro(svc: State<'_, Arc<ServiceContext>>, macro_id: String) -> Result<(), String> {
     let id = Uuid::parse_str(&macro_id).map_err(|e| format!("Invalid UUID: {e}"))?;
     let macros = svc.get_macros()?;
@@ -867,9 +869,7 @@ pub fn run_macro(svc: State<'_, Arc<ServiceContext>>, macro_id: String) -> Resul
         .find(|m| m.id == id)
         .ok_or_else(|| format!("Macro {id} not found"))?;
 
-    for cmd in &macro_def.commands {
-        svc.send_gcode_line(cmd)?;
-    }
+    machine::run_macro_commands(&svc, &macro_def.commands)?;
     Ok(())
 }
 

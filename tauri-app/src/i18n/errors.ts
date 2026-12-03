@@ -24,6 +24,12 @@ const SLEEP_PROTECTION_FAILED = '[sleep_protection_failed]';
 const PROJECT_FILE_MISSING = '[project_file_missing]';
 const SETTINGS_FILE_RECOVERED = '[settings_file_recovered]';
 const SETTINGS_SAVE_FAILED = '[settings_save_failed]';
+const MACRO_RUNNING = '[macro_running]';
+const MACRO_LINE_FAILED =
+  /\[macro_line_failed\] The macro stopped at line (\d+) \((.*)\): the controller answered (.+?)\. Later lines/u;
+const MACRO_NO_REPLY =
+  /\[macro_no_reply\] The controller did not answer line (\d+) \((.*)\) of the macro within (\d+) seconds/u;
+const MACRO_INTERRUPTED = /\[macro_interrupted\] The macro was interrupted before line (\d+) /u;
 const SETTINGS_FOLDER_UNUSABLE = '[settings_folder_unusable]';
 const PROJECT_FILE_DAMAGED = '[project_file_damaged]';
 const MACHINE_PROFILES_REPAIRED = /\[machine_profiles_repaired\][^]*?defaults: (.+)\. Check them/u;
@@ -164,6 +170,29 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.startsWith(SETTINGS_SAVE_FAILED)) {
     return i18n.t('errors.settings_save_failed');
+  }
+  if (normalized.includes(MACRO_RUNNING)) {
+    return i18n.t('errors.macro_running');
+  }
+  const macroLineFailed = normalized.match(MACRO_LINE_FAILED);
+  if (macroLineFailed) {
+    return i18n.t('errors.macro_line_failed', {
+      line: macroLineFailed[1],
+      command: macroLineFailed[2],
+      reason: macroLineFailed[3],
+    });
+  }
+  const macroNoReply = normalized.match(MACRO_NO_REPLY);
+  if (macroNoReply) {
+    return i18n.t('errors.macro_no_reply', {
+      line: macroNoReply[1],
+      command: macroNoReply[2],
+      seconds: macroNoReply[3],
+    });
+  }
+  const macroInterrupted = normalized.match(MACRO_INTERRUPTED);
+  if (macroInterrupted) {
+    return i18n.t('errors.macro_interrupted', { line: macroInterrupted[1] });
   }
   if (normalized.includes(SETTINGS_FOLDER_UNUSABLE)) {
     return i18n.t('errors.settings_folder_unusable');

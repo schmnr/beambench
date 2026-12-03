@@ -5,6 +5,42 @@ import { useAppStore } from '../stores/appStore';
 import type { AppSettings } from '../types/commands';
 
 describe('wrapBackendError', () => {
+  it.each(SUPPORTED_LOCALES)('explains where and why a macro stopped in %s', async (locale) => {
+    const previousLanguage = i18n.language;
+    try {
+      await i18n.changeLanguage(locale);
+      const cases: [string, string, Record<string, string>][] = [
+        [
+          '[macro_line_failed] The macro stopped at line 2 (G999 (test)): the controller answered error:20. Later lines were not sent.',
+          'errors.macro_line_failed',
+          { line: '2', command: 'G999 (test)', reason: 'error:20' },
+        ],
+        [
+          '[macro_no_reply] The controller did not answer line 3 ($H) of the macro within 120 seconds. Later lines were not sent.',
+          'errors.macro_no_reply',
+          { line: '3', command: '$H', seconds: '120' },
+        ],
+        [
+          '[macro_interrupted] The macro was interrupted before line 4 was acknowledged. Later lines were not sent.',
+          'errors.macro_interrupted',
+          { line: '4' },
+        ],
+      ];
+      for (const [raw, key, values] of cases) {
+        const translated = wrapBackendError(`Error: ${raw}`);
+        expect(translated).toBe(i18n.t(key, values));
+        for (const value of Object.values(values)) {
+          expect(translated).toContain(value);
+        }
+        if (locale !== 'en') {
+          expect(translated).not.toBe(i18n.t(key, { ...values, lng: 'en' }));
+        }
+      }
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
   it.each(SUPPORTED_LOCALES)('names the machine profiles that lost a value in %s', async (locale) => {
     const previousLanguage = i18n.language;
     try {
@@ -38,6 +74,7 @@ describe('wrapBackendError', () => {
         'settings_save_failed',
         'settings_folder_unusable',
         'project_file_damaged',
+        'macro_running',
         'layers_migrated_on_open',
         'edit_invalid_geometry',
         'edit_internal_error',
