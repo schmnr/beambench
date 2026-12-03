@@ -105,15 +105,23 @@ Alternatively, leave off `--network` and tunnel the loopback listener:
 
 ```sh
 # Linux host
+export BEAMBENCH_API_TOKEN="$(openssl rand -hex 32)"
 beambench host serve --port 5900
 # Laptop, in a separate terminal
 ssh -N -L 5901:127.0.0.1:5900 laser@laser-host
 ```
 
-Use `http://127.0.0.1:5901` as the desktop address. Loopback mode uses the API's
-local Host and browser-Origin guards; SSH supplies authentication and encryption.
-The desktop still asks for a 32-character token so the same saved connection can
-be used with authenticated network mode later.
+Use `http://127.0.0.1:5901` as the desktop address and enter the same token.
+SSH carries and encrypts the traffic between the two computers. The token is
+still required: a host started with `BEAMBENCH_API_TOKEN` set asks for it on
+its loopback listener as well, so other accounts and programs on the host
+computer cannot use the laser without it. With the token, the host accepts a
+request that names the forwarded port (5901 above) instead of its own.
+
+A host started without `BEAMBENCH_API_TOKEN` and without `--network` has no
+token. It answers any program on the host computer, on its own port only. Use
+that only on a computer where every account is trusted. The host says at
+startup whether it requires a token.
 
 The existing desktop application's network API also supports remote connections
 when configured with `BEAMBENCH_API_TOKEN`. The headless CLI avoids a dependency

@@ -90,6 +90,14 @@
   more data and to confirm a stop are now lengths of time (25 seconds and 2
   seconds) instead of numbers of status checks. This driver has still never
   been run on a physical machine by the project.
+- Remote host and local API: a token set in `BEAMBENCH_API_TOKEN` is now
+  required on the local-only listener too, not only in network mode. Before,
+  a host run behind an SSH tunnel ignored its token, so any program on the
+  host computer could use the laser. With the token, the host also accepts a
+  request that names a forwarded port, so the SSH tunnel setup in the remote
+  host guide now works as written. A token that is set but too short stops
+  the API from starting instead of being ignored. The host says at startup
+  whether it requires a token. The network path is still plain HTTP.
 
 ## 0.2.46
 

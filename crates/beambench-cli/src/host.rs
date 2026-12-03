@@ -30,11 +30,13 @@ impl HostCmd {
                 Ok(())
             }
             Self::Serve { port, network } => {
+                let token = std::env::var("BEAMBENCH_API_TOKEN").ok();
+                let token_required = token.as_deref().is_some_and(|token| !token.is_empty());
                 let server = ApiServer::new(
                     ApiConfig {
                         port,
                         localhost_only: !network,
-                        bearer_token: std::env::var("BEAMBENCH_API_TOKEN").ok(),
+                        bearer_token: token,
                     },
                     ctx.clone(),
                 );
@@ -55,6 +57,11 @@ impl HostCmd {
                         }
                     });
                     println!("Beam Bench host listening on {}. Keep this process running; no job resumes after a host restart.", server.listen_addr());
+                    println!("{}", if token_required {
+                        "Every request needs the token in BEAMBENCH_API_TOKEN."
+                    } else {
+                        "No token is set: any program on this computer can use this host. Set BEAMBENCH_API_TOKEN to require one."
+                    });
                     // Install stop handlers before the listener can accept requests.
                     let result = tokio::select! {
                         biased;
