@@ -173,7 +173,13 @@ fn collect_group_ids(project: &Project, id: ObjectId, output: &mut Vec<ObjectId>
     }
 }
 
-fn collect_group_member_ids(project: &Project, id: ObjectId, output: &mut Vec<ObjectId>) {
+/// Add `id` and, when it is a group, every object inside it at any depth.
+/// Ids already in `output` are skipped, so groups that refer to each other end.
+pub(crate) fn collect_group_member_ids(
+    project: &Project,
+    id: ObjectId,
+    output: &mut Vec<ObjectId>,
+) {
     if output.contains(&id) {
         return;
     }

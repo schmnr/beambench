@@ -131,6 +131,9 @@
   fire or a console command) and the automatic stop could not be confirmed.
   Before, only "connection lost" was shown. A cable pulled from an idle
   machine still raises no stop warning.
+- Include the artwork inside a selected group when exporting or printing a
+  selection. Export Selection to SVG, DXF, PDF, EPS or AI and Print Selection
+  left grouped artwork out, so a selected group produced an empty file.
 
 ## 0.2.46
 
