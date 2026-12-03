@@ -676,6 +676,31 @@ describe('projectStore — new actions', () => {
     ]);
   });
 
+  it('moveObjectsTo places the visible corner of a rotated object at the target', async () => {
+    // A 100 x 10 bar turned a quarter turn about its centre is drawn from
+    // (45, -45) to (55, 55).
+    const bar = makeProjectObject({
+      id: 'bar',
+      layer_id: 'layer1',
+      bounds: { min: { x: 0, y: 0 }, max: { x: 100, y: 10 } },
+      transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 },
+    });
+    const project = { ...makeProject(), objects: [bar] };
+    useProjectStore.setState({ project });
+    mockedProject.updateObjectBoundsBatch.mockResolvedValue(undefined);
+    mockedProject.getProject.mockResolvedValue(project);
+
+    await useProjectStore.getState().moveObjectsTo(['bar'], 0, 0);
+
+    // Moving by (-45, +45) puts the drawn corner at the origin.
+    expect(mockedProject.updateObjectBoundsBatch).toHaveBeenCalledWith([
+      {
+        id: 'bar',
+        bounds: { min: { x: -45, y: 45 }, max: { x: 55, y: 55 } },
+      },
+    ]);
+  });
+
   it('closeProject revokes cached raster blob URLs', async () => {
     const revokeObjectURL = vi.fn();
     const originalRevoke = URL.revokeObjectURL;

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nestSelected } from './arrangeActions';
+import {
+  getSelectionBounds,
+  moveLaserToSelection,
+  moveSelectedToPageAnchor,
+  nestSelected,
+} from './arrangeActions';
+import { machineService } from '../services/machineService';
 import { projectService } from '../services/projectService';
+import { makeProject, makeProjectObject } from '../test-utils/projectFixtures';
 import { useNotificationStore } from '../stores/notificationStore';
 import { useProjectStore } from '../stores/projectStore';
 import { useUiStore } from '../stores/uiStore';
@@ -8,6 +15,11 @@ import { useUiStore } from '../stores/uiStore';
 vi.mock('../services/projectService', () => ({
   projectService: {
     nestSelected: vi.fn(),
+  },
+}));
+vi.mock('../services/machineService', () => ({
+  machineService: {
+    moveLaserToProjectPoint: vi.fn(),
   },
 }));
 
@@ -178,5 +190,84 @@ describe('arrangeActions Nest Selected', () => {
     expect(projectService.nestSelected).not.toHaveBeenCalled();
     expect(useUiStore.getState().nestingInProgress).toBe(true);
     expect(useNotificationStore.getState().notifications).toEqual([]);
+  });
+});
+
+describe('selection bounds of rotated and scaled artwork', () => {
+  // A 100 x 10 bar turned a quarter turn about its centre: it is drawn
+  // 10 wide and 100 tall, from (45, -45) to (55, 55).
+  const turnedBar = makeProjectObject({
+    id: 'bar',
+    bounds: { min: { x: 0, y: 0 }, max: { x: 100, y: 10 } },
+    transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 },
+  });
+  // A 10 x 10 square drawn at twice its size about its centre.
+  const doubledSquare = makeProjectObject({
+    id: 'square',
+    bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
+    transform: { a: 2, b: 0, c: 0, d: 2, tx: 0, ty: 0 },
+  });
+
+  it('measures a rotated object where it is drawn', () => {
+    expect(getSelectionBounds({ objects: [turnedBar] }, ['bar'])).toEqual({
+      minX: 45,
+      minY: -45,
+      maxX: 55,
+      maxY: 55,
+      w: 10,
+      h: 100,
+    });
+  });
+
+  it('measures a scaled object where it is drawn', () => {
+    expect(getSelectionBounds({ objects: [doubledSquare] }, ['square'])).toEqual({
+      minX: -5,
+      minY: -5,
+      maxX: 15,
+      maxY: 15,
+      w: 20,
+      h: 20,
+    });
+  });
+
+  it('leaves an object without a transform as it is', () => {
+    const plain = makeProjectObject({ id: 'plain' });
+    expect(getSelectionBounds({ objects: [plain] }, ['plain'])).toEqual({
+      minX: 0,
+      minY: 0,
+      maxX: 10,
+      maxY: 10,
+      w: 10,
+      h: 10,
+    });
+  });
+
+  it('sends the laser to the visible corner of a rotated object', async () => {
+    useProjectStore.setState({
+      project: makeProject({ objects: [turnedBar] }),
+      selectedObjectIds: ['bar'],
+    });
+
+    await moveLaserToSelection('upper_left');
+
+    expect(machineService.moveLaserToProjectPoint).toHaveBeenCalledWith(
+      45,
+      -45,
+      useUiStore.getState().moveWindowJogFeedRateMmMin,
+    );
+  });
+
+  it('moves a rotated object by its visible corner to the page corner', async () => {
+    const moveObjectsTo = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({
+      project: makeProject({ objects: [turnedBar] }),
+      selectedObjectIds: ['bar'],
+      moveObjectsTo,
+    });
+
+    await moveSelectedToPageAnchor('upper_left');
+
+    // The target is where the visible top-left corner should end up.
+    expect(moveObjectsTo).toHaveBeenCalledWith(['bar'], 0, 0);
   });
 });
