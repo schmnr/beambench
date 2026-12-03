@@ -280,6 +280,89 @@ fn discard_current_project_recovery_from_dir(
     Ok(existed)
 }
 
+/// What a project file looked like when this window last read or wrote it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ProjectFileStamp {
+    path: PathBuf,
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+    digest: [u8; 32],
+}
+
+/// Stable code the frontend localizes when a save would overwrite changes
+/// made to the project file from outside this window.
+pub const PROJECT_CHANGED_ON_DISK_CODE: &str = "project_changed_on_disk";
+
+/// The path a save or open really touches, with links resolved.
+fn real_project_path(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn digest_file(path: &Path) -> std::io::Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(path)?, &mut hasher)?;
+    Ok(hasher.finalize().into())
+}
+
+/// Describe the file as it is now. `None` when it is missing or unreadable.
+fn stamp_project_file(path: &Path) -> Option<ProjectFileStamp> {
+    let path = real_project_path(path);
+    let metadata = std::fs::metadata(&path).ok()?;
+    Some(ProjectFileStamp {
+        len: metadata.len(),
+        modified: metadata.modified().ok(),
+        digest: digest_file(&path).ok()?,
+        path,
+    })
+}
+
+fn remember_project_file(ctx: &ServiceContext, stamp: Option<ProjectFileStamp>) {
+    if let Ok(mut remembered) = ctx.project_file_stamp.lock() {
+        *remembered = stamp;
+    }
+}
+
+/// Refuse to overwrite a project file that has changed since this window
+/// read or wrote it.
+///
+/// Each laser window is its own program, so two of them can have the same
+/// file open, and so can a sync tool or another computer. Without this check
+/// the last save silently replaces the other's work. The check applies only
+/// to a file this window has read or written: saving onto any other file is
+/// a deliberate replacement that the file dialog has already confirmed.
+///
+/// A changed time alone is not a change: backup and sync tools rewrite files
+/// with the same contents. Only different contents refuse the save.
+fn refuse_if_changed_on_disk(ctx: &ServiceContext, save_path: &Path) -> ServiceResult<()> {
+    let remembered = ctx
+        .project_file_stamp
+        .lock()
+        .map_err(|e| lock_err("project_file_stamp", e))?
+        .clone();
+    let Some(remembered) = remembered else {
+        return Ok(());
+    };
+    let path = real_project_path(save_path);
+    if remembered.path != path {
+        return Ok(());
+    }
+    // A file that is gone cannot be overwritten; saving writes it again.
+    let Ok(metadata) = std::fs::metadata(&path) else {
+        return Ok(());
+    };
+    if metadata.len() == remembered.len && metadata.modified().ok() == remembered.modified {
+        return Ok(());
+    }
+    if digest_file(&path).is_ok_and(|digest| digest == remembered.digest) {
+        return Ok(());
+    }
+    Err(ServiceError::conflict(format!(
+        "[{PROJECT_CHANGED_ON_DISK_CODE}] {} was changed outside this window after it was opened or saved here, so it was not overwritten. Use Save As with a new name to keep this version.",
+        path.display()
+    )))
+}
+
 pub fn save_project_to_path(ctx: &ServiceContext, save_path: &Path) -> ServiceResult<String> {
     save_project_to_path_impl(ctx, Some(save_path))
 }
@@ -312,6 +395,7 @@ fn save_project_to_path_impl(
         .ok_or_else(|| {
             ServiceError::invalid_state("No save path set (project has never been saved)")
         })?;
+    refuse_if_changed_on_disk(ctx, &save_path)?;
     let previous_metadata = project.metadata.clone();
     if let Some(name) = project_name_from_path(&save_path) {
         project.metadata.project_name = name;
@@ -321,6 +405,7 @@ fn save_project_to_path_impl(
         project.metadata = previous_metadata;
         return Err(ServiceError::persistence(format!("Save failed: {error}")));
     }
+    remember_project_file(ctx, stamp_project_file(&save_path));
     *path_guard = Some(save_path.clone());
     project.dirty = false;
     ctx.project_save_count
@@ -399,6 +484,9 @@ fn load_project_with_migrations(file_path: &str) -> ServiceResult<(Project, Vec<
 
 pub fn open_project_from_path(ctx: &ServiceContext, file_path: &str) -> ServiceResult<Project> {
     let open_path = PathBuf::from(file_path);
+    // Taken before reading: if the file changes in between, the stamp is the
+    // older of the two, and a later save is refused rather than allowed.
+    let opened_stamp = stamp_project_file(&open_path);
     let (project, migration_warnings) = match load_project_with_migrations(file_path) {
         Ok(loaded) => loaded,
         Err(error)
@@ -435,6 +523,7 @@ pub fn open_project_from_path(ctx: &ServiceContext, file_path: &str) -> ServiceR
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         *project_guard = Some(project.clone());
         *path_guard = Some(open_path.clone());
+        remember_project_file(ctx, opened_stamp);
         ctx.clear_project_history()
             .map_err(ServiceError::internal)?;
     }
@@ -571,6 +660,8 @@ pub fn restore_recovery_file(ctx: &ServiceContext, recovery_path: &str) -> Servi
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         *project_guard = Some(project.clone());
         *path_guard = source_path.clone();
+        // The restored work will be saved over this file as it is now.
+        remember_project_file(ctx, source_path.as_deref().and_then(stamp_project_file));
         ctx.clear_project_history()
             .map_err(ServiceError::internal)?;
     }
@@ -800,6 +891,116 @@ mod tests {
 
             assert_eq!(project.layers.len(), 1, "{tag}");
         }
+    }
+
+    /// A window: its own service, with `path` open in it.
+    fn window_with_project_open(path: &Path) -> ServiceContext {
+        let ctx = ServiceContext::new();
+        open_project_from_path(&ctx, &path.to_string_lossy()).unwrap();
+        ctx
+    }
+
+    fn rename_open_project(ctx: &ServiceContext, notes: &str) {
+        let mut project = ctx.project.lock().unwrap();
+        let project = project.as_mut().unwrap();
+        project.notes = notes.to_string();
+        project.dirty = true;
+    }
+
+    fn notes_on_disk(path: &Path) -> String {
+        beambench_project::load_project(path).unwrap().notes
+    }
+
+    fn saved_project_file(dir: &Path) -> PathBuf {
+        let path = dir.join("shared.lzrproj");
+        beambench_project::save_project(&Project::new("Shared"), &path).unwrap();
+        path
+    }
+
+    #[test]
+    fn saving_over_a_project_another_window_changed_is_refused() {
+        let dir = tempdir().unwrap();
+        let path = saved_project_file(dir.path());
+        let first = window_with_project_open(&path);
+        let second = window_with_project_open(&path);
+
+        rename_open_project(&second, "from the second window");
+        save_project_to_path(&second, &path).unwrap();
+        rename_open_project(&first, "from the first window");
+        let error = save_project_to_path(&first, &path).unwrap_err();
+
+        assert!(
+            error.message.starts_with("[project_changed_on_disk]"),
+            "{error}"
+        );
+        // The other window's work is still there, and this window's work is
+        // still open and unsaved.
+        assert_eq!(notes_on_disk(&path), "from the second window");
+        assert!(first.project.lock().unwrap().as_ref().unwrap().dirty);
+        // The same refusal applies to a plain Save on the current path.
+        assert!(save_project_current_path(&first).is_err());
+
+        // Saving under another name keeps both versions.
+        let copy = dir.path().join("mine.lzrproj");
+        save_project_to_path(&first, &copy).unwrap();
+        assert_eq!(notes_on_disk(&copy), "from the first window");
+        assert_eq!(notes_on_disk(&path), "from the second window");
+    }
+
+    #[test]
+    fn a_window_can_keep_saving_its_own_project() {
+        let dir = tempdir().unwrap();
+        let path = saved_project_file(dir.path());
+        let window = window_with_project_open(&path);
+
+        for notes in ["first save", "second save", "third save"] {
+            rename_open_project(&window, notes);
+            save_project_to_path(&window, &path).unwrap();
+            assert_eq!(notes_on_disk(&path), notes);
+        }
+    }
+
+    #[test]
+    fn a_project_file_that_was_only_touched_can_still_be_saved() {
+        let dir = tempdir().unwrap();
+        let path = saved_project_file(dir.path());
+        let window = window_with_project_open(&path);
+        // A backup or sync tool rewrites the same bytes with a new time.
+        let bytes = std::fs::read(&path).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&path, &bytes).unwrap();
+
+        rename_open_project(&window, "still mine");
+        save_project_to_path(&window, &path).unwrap();
+
+        assert_eq!(notes_on_disk(&path), "still mine");
+    }
+
+    #[test]
+    fn a_project_file_that_was_removed_is_written_again() {
+        let dir = tempdir().unwrap();
+        let path = saved_project_file(dir.path());
+        let window = window_with_project_open(&path);
+        std::fs::remove_file(&path).unwrap();
+
+        rename_open_project(&window, "back again");
+        save_project_to_path(&window, &path).unwrap();
+
+        assert_eq!(notes_on_disk(&path), "back again");
+    }
+
+    #[test]
+    fn a_new_project_saved_onto_a_file_this_window_never_opened_replaces_it() {
+        let dir = tempdir().unwrap();
+        let path = saved_project_file(dir.path());
+        let window = ServiceContext::new();
+        *window.project.lock().unwrap() = Some(Project::new("Fresh"));
+        rename_open_project(&window, "replacement");
+
+        // The file dialog has already asked about replacing the file.
+        save_project_to_path(&window, &path).unwrap();
+
+        assert_eq!(notes_on_disk(&path), "replacement");
     }
 
     #[test]

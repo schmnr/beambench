@@ -133,6 +133,9 @@ pub struct ServiceContext {
     /// Serializes document mutations and their history commit/rollback.
     project_edit_gate: Mutex<()>,
     pub project_path: Mutex<Option<PathBuf>>,
+    /// What the project file looked like when this window last read or wrote
+    /// it, so a save can tell that someone else has changed it since.
+    pub(crate) project_file_stamp: Mutex<Option<crate::ops::persistence::ProjectFileStamp>>,
     pub settings: Mutex<AppSettings>,
     /// Serialize settings activation, persistence and rollback across interfaces.
     pub(crate) settings_edit_gate: Mutex<()>,
@@ -279,6 +282,7 @@ impl ServiceContext {
             project: Mutex::new(None),
             project_edit_gate: Mutex::new(()),
             project_path: Mutex::new(None),
+            project_file_stamp: Mutex::new(None),
             settings: Mutex::new(settings),
             settings_edit_gate: Mutex::new(()),
             plan_cache: Mutex::new(None),
@@ -348,6 +352,7 @@ impl ServiceContext {
             project: Mutex::new(None),
             project_edit_gate: Mutex::new(()),
             project_path: Mutex::new(None),
+            project_file_stamp: Mutex::new(None),
             settings: Mutex::new(settings),
             settings_edit_gate: Mutex::new(()),
             plan_cache: Mutex::new(None),
