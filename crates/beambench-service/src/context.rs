@@ -127,6 +127,8 @@ pub struct ServiceContext {
     pub shutting_down: AtomicBool,
     /// A macro is being sent line by line and is waiting on the controller.
     pub macro_running: AtomicBool,
+    /// Counts requests to end the running macro early. Disconnect raises it.
+    pub(crate) macro_interrupt_requests: AtomicU64,
     pub project: Mutex<Option<Project>>,
     /// Serializes document mutations and their history commit/rollback.
     project_edit_gate: Mutex<()>,
@@ -289,6 +291,7 @@ impl ServiceContext {
             job_tick_loop_running: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             macro_running: AtomicBool::new(false),
+            macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
             emergency_stop_generation: AtomicU64::new(0),
             session_epoch: AtomicU64::new(0),
@@ -357,6 +360,7 @@ impl ServiceContext {
             job_tick_loop_running: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             macro_running: AtomicBool::new(false),
+            macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
             emergency_stop_generation: AtomicU64::new(0),
             session_epoch: AtomicU64::new(0),

@@ -4358,7 +4358,8 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     // Hold the job lock for the whole disconnect (job before session lock
     // order). Releasing it between clearing the session and the job let a
     // status tick see a job with no session and report a spurious failure.
-    let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    // A running macro is ended here, not waited for: it can take minutes.
+    let (mut job_lock, macro_interrupted) = lock_job_interrupting_macro(ctx)?;
     let job_active = job_lock.is_some();
     {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -4370,7 +4371,10 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
         // standalone.)
         let stop_result = match session_lock.as_mut() {
             Some(MachineSessionHandle::Grbl(grbl))
-                if job_active || ctx.active_jog.load(Ordering::Acquire) || fire_stop_failed =>
+                if job_active
+                    || macro_interrupted
+                    || ctx.active_jog.load(Ordering::Acquire)
+                    || fire_stop_failed =>
             {
                 Some(send_grbl_emergency_stop(grbl))
             }
@@ -4491,7 +4495,7 @@ pub fn session_state(ctx: &ServiceContext) -> ServiceResult<SessionState> {
 pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
     // Keep the job lock through dispatch, as Start and Frame do, so a job
     // cannot begin between the eligibility check and the homing command.
-    let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let job_lock = lock_job_unless_macro(ctx)?;
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state(
             "Cannot home while a job is active. Cancel the job or wait for it to finish.",
@@ -5399,7 +5403,7 @@ pub fn start_job_at_generation(
     // Acquired before any lock: the OS call can block for seconds, and status,
     // jog and E-stop must not wait on it.
     let sleep = crate::power::SleepGuard::acquire();
-    let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let mut job_lock = lock_job_unless_macro(ctx)?;
     if ctx.shutting_down.load(Ordering::Acquire) {
         return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
     }
@@ -5759,6 +5763,8 @@ struct JobStatusRead {
 /// How long one macro line may go unanswered before the macro gives up.
 /// Homing is the slow case: the controller answers only when it has finished.
 const MACRO_LINE_TIMEOUT: Duration = Duration::from_secs(120);
+/// How often a caller waiting for the job lock looks again.
+const JOB_LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(1);
 const MACRO_REPLY_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
 /// Stable codes the frontend localizes for macro failures.
@@ -5794,6 +5800,50 @@ fn macro_running_error() -> ServiceError {
     ))
 }
 
+type JobLock<'a> = std::sync::MutexGuard<'a, Option<ActiveJobHandle>>;
+
+/// The job lock for an action the user asked for, refused at once while a
+/// macro runs.
+///
+/// A macro holds the job lock until its last line is acknowledged, which can
+/// take minutes. Several actions run on the window's main thread, and waiting
+/// there would freeze the window with Emergency Stop out of reach. A lock
+/// that is busy for any other reason (a job being prepared) is waited for as
+/// before.
+fn lock_job_unless_macro(ctx: &ServiceContext) -> ServiceResult<JobLock<'_>> {
+    loop {
+        match ctx.job.try_lock() {
+            Ok(job_lock) => return Ok(job_lock),
+            Err(std::sync::TryLockError::Poisoned(error)) => return Err(lock_err("job", error)),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if ctx.macro_running.load(Ordering::Acquire) {
+                    return Err(macro_running_error());
+                }
+                std::thread::sleep(JOB_LOCK_RETRY_INTERVAL);
+            }
+        }
+    }
+}
+
+/// The job lock for Disconnect, which ends a running macro instead of waiting
+/// for it. Returns whether a macro was interrupted.
+fn lock_job_interrupting_macro(ctx: &ServiceContext) -> ServiceResult<(JobLock<'_>, bool)> {
+    let mut interrupted = false;
+    loop {
+        match ctx.job.try_lock() {
+            Ok(job_lock) => return Ok((job_lock, interrupted)),
+            Err(std::sync::TryLockError::Poisoned(error)) => return Err(lock_err("job", error)),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if ctx.macro_running.load(Ordering::Acquire) {
+                    ctx.macro_interrupt_requests.fetch_add(1, Ordering::AcqRel);
+                    interrupted = true;
+                }
+                std::thread::sleep(JOB_LOCK_RETRY_INTERVAL);
+            }
+        }
+    }
+}
+
 fn run_macro_commands_within(
     ctx: &ServiceContext,
     commands: &[String],
@@ -5803,6 +5853,7 @@ fn run_macro_commands_within(
         return Err(macro_running_error());
     }
     let running = MacroRunning(ctx);
+    let interrupt_requests = ctx.macro_interrupt_requests.load(Ordering::Acquire);
     // The job lock is held for the whole macro. No job can start part way
     // through, and status reads see the machine as busy, so their idle
     // polling does not take the replies this loop is waiting for.
@@ -5817,6 +5868,7 @@ fn run_macro_commands_within(
     let interrupted = |line: usize| {
         (ctx.emergency_stop_generation.load(Ordering::Acquire) != stop_generation
             || ctx.session_epoch.load(Ordering::Acquire) != session_epoch
+            || ctx.macro_interrupt_requests.load(Ordering::Acquire) != interrupt_requests
             || ctx.shutting_down.load(Ordering::Acquire))
         .then(|| {
             ServiceError::invalid_state(format!(
@@ -6261,7 +6313,7 @@ fn finish_job_tick_loop(ctx: Arc<ServiceContext>) {
 }
 
 pub fn pause_job(ctx: &ServiceContext) -> ServiceResult<()> {
-    let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let mut job_lock = lock_job_unless_macro(ctx)?;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let job = job_lock
         .as_mut()
@@ -6279,7 +6331,7 @@ pub fn pause_job(ctx: &ServiceContext) -> ServiceResult<()> {
 }
 
 pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
-    let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let mut job_lock = lock_job_unless_macro(ctx)?;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let job = job_lock
         .as_mut()
@@ -6301,7 +6353,7 @@ pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
     let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
-    let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let mut job_lock = lock_job_unless_macro(ctx)?;
     ctx.job_resources
         .lock()
         .map_err(|e| lock_err("job_resources", e))?
@@ -6821,7 +6873,7 @@ fn start_frame_with_policy(
     let frame_feed_rate = feed_rate.unwrap_or(DEFAULT_MOVE_FEED_RATE_MM_MIN);
     require_positive_finite(frame_feed_rate, "feed_rate")?;
     let sleep = crate::power::SleepGuard::acquire();
-    let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let mut job_lock = lock_job_unless_macro(ctx)?;
     if ctx.shutting_down.load(Ordering::Acquire) {
         return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
     }
@@ -7321,7 +7373,7 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
 /// Return to the measured post-homing endpoint without moving Z or using work offsets.
 pub fn return_to_homed_xy(ctx: &ServiceContext, feed_rate: f64) -> ServiceResult<()> {
     let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
-    let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let job_lock = lock_job_unless_macro(ctx)?;
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state(
             "Cannot return to homed XY while a job is active",
@@ -7533,7 +7585,7 @@ pub fn laser_fire_start(
     power_percent: Option<f64>,
 ) -> ServiceResult<LaserFireStartResult> {
     // Keep job eligibility stable through fire dispatch, using job -> fire -> session.
-    let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let job_lock = lock_job_unless_macro(&ctx)?;
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state("MACHINE_BUSY_JOB_RUNNING"));
     }
@@ -8248,7 +8300,7 @@ pub fn test_air_assist(
     ctx: &ServiceContext,
     duration_ms: u64,
 ) -> ServiceResult<TestAirAssistResult> {
-    let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    let job_lock = lock_job_unless_macro(ctx)?;
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state("MACHINE_BUSY_JOB_RUNNING"));
     }
@@ -12553,6 +12605,91 @@ mod tests {
                 .iter()
                 .any(|line| line == "M5" || line == "M9")
         );
+    }
+
+    #[test]
+    fn machine_actions_are_refused_at_once_while_a_macro_runs() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let running = run_macro_in_background(&ctx, &["G4 P30"]);
+        wait_until_lines_sent(&transport, lines_before + 1);
+
+        // Several of these run on the window's main thread. Waiting there for
+        // the macro to end would freeze the window, Emergency Stop included.
+        let (answered, answers) = std::sync::mpsc::channel();
+        let asking = Arc::clone(&ctx);
+        std::thread::spawn(move || {
+            let ctx = asking;
+            let refusals = vec![
+                ("home", home(&ctx).map(|_| ())),
+                (
+                    "fire",
+                    laser_fire_start(Arc::clone(&ctx), Some(1.0)).map(|_| ()),
+                ),
+                ("air assist", test_air_assist(&ctx, 100).map(|_| ())),
+                (
+                    "return to home",
+                    return_to_homed_xy(&ctx, 1000.0).map(|_| ()),
+                ),
+                ("start", start_job(&ctx).map(|_| ())),
+                (
+                    "frame",
+                    frame_job(&ctx, "rectangular", &[], false, None).map(|_| ()),
+                ),
+                ("pause", pause_job(&ctx)),
+                ("resume", resume_job(&ctx)),
+                ("cancel", cancel_job(&ctx)),
+            ];
+            let _ = answered.send(refusals);
+        });
+        let refusals = answers
+            .recv_timeout(Duration::from_secs(2))
+            .expect("a machine action waited for the macro to end");
+
+        for (action, result) in refusals {
+            let error = result.expect_err(action);
+            assert!(
+                error.message.starts_with("[macro_running]"),
+                "{action}: {error}"
+            );
+        }
+        assert_eq!(sent_lines(&transport).len(), lines_before + 1);
+        controller_replies(&transport, "ok");
+        assert_eq!(running.join().unwrap().unwrap(), 1);
+    }
+
+    #[test]
+    fn disconnect_interrupts_a_macro_and_stops_the_controller() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let lines_before = sent_lines(&transport).len();
+        let running = run_macro_in_background(&ctx, &["G4 P30", "M9"]);
+        wait_until_lines_sent(&transport, lines_before + 1);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+
+        let (finished, disconnected) = std::sync::mpsc::channel();
+        let disconnecting = Arc::clone(&ctx);
+        std::thread::spawn(move || {
+            let _ = finished.send(disconnect_machine(&disconnecting));
+        });
+        disconnected
+            .recv_timeout(Duration::from_secs(2))
+            .expect("Disconnect waited for the macro to end")
+            .unwrap();
+
+        // The line in flight may still be moving the machine.
+        assert_eq!(
+            sent_soft_resets(&transport),
+            1,
+            "no stop sent before closing"
+        );
+        let error = running.join().unwrap().unwrap_err();
+        assert!(error.message.starts_with("[macro_interrupted]"), "{error}");
+        assert!(!sent_lines(&transport).iter().any(|line| line == "M9"));
+        assert!(ctx.session.lock().unwrap().is_none());
     }
 
     fn sent_lines(state: &Arc<Mutex<RecordingTransportState>>) -> Vec<String> {
