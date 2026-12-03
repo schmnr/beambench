@@ -329,6 +329,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn framing_is_offered_only_as_a_job() {
+        // A frame is a job: it is prepared off the request thread and needs
+        // the job tick loop to move the machine. Only the jobs route does both.
+        let frame_request = |uri: &str| {
+            axum::http::Request::builder()
+                .method("POST")
+                .uri(uri)
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(r#"{"confirm_motion":true}"#))
+                .unwrap()
+        };
+        let router = || {
+            let ctx = Arc::new(ServiceContext::new());
+            ctx.project
+                .lock()
+                .unwrap()
+                .replace(beambench_core::Project::new("Empty"));
+            crate::routes::build_router(ctx)
+        };
+
+        let elsewhere = router()
+            .oneshot(frame_request("/api/v1/machine/frame"))
+            .await
+            .unwrap();
+        assert_eq!(elsewhere.status(), StatusCode::NOT_FOUND);
+
+        // Reached, and refused only because the project has nothing to frame.
+        let as_a_job = router()
+            .oneshot(frame_request("/api/v1/jobs/frame"))
+            .await
+            .unwrap();
+        assert_eq!(as_a_job.status(), StatusCode::PRECONDITION_FAILED);
+    }
+
+    #[tokio::test]
     async fn frame_job_uses_selected_object_ids_from_request_body() {
         use beambench_common::{Bounds, Point2D};
         use beambench_core::Project;
