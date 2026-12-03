@@ -3001,8 +3001,9 @@ pub fn trim_segment_to_intersection(
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
-        let world_path = object_to_world_vecpath(obj)
-            .ok_or_else(|| ServiceError::invalid_input("Object is not a vector type"))?;
+        let world_path = object_to_world_vecpath(obj).ok_or_else(|| {
+            ServiceError::invalid_input("[object_not_vector] Object is not a vector type")
+        })?;
         let ruler_guide_axis = get_vector_path_meta(obj)?;
         let cutters =
             collect_cutter_polylines(project, input.object_id, &world_path, input.subpath_idx);
@@ -3076,8 +3077,9 @@ pub fn extend_endpoint_to_intersection(
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
-        let mut vec_path = object_to_world_vecpath(obj)
-            .ok_or_else(|| ServiceError::invalid_input("Object is not a vector type"))?;
+        let mut vec_path = object_to_world_vecpath(obj).ok_or_else(|| {
+            ServiceError::invalid_input("[object_not_vector] Object is not a vector type")
+        })?;
         let ruler_guide_axis = get_vector_path_meta(obj)?;
         let (origin, direction) = endpoint_tangent(&vec_path, input.node_id).ok_or_else(|| {
             ServiceError::invalid_input("Extend to intersection requires an open-path endpoint")
@@ -3887,8 +3889,9 @@ pub fn close_and_join(
                 first_obj = Some(obj.clone());
             }
             max_z_index = max_z_index.max(obj.z_index);
-            let wp = object_to_world_vecpath(obj)
-                .ok_or_else(|| ServiceError::invalid_input("Object is not a vector type"))?;
+            let wp = object_to_world_vecpath(obj).ok_or_else(|| {
+                ServiceError::invalid_input("[object_not_vector] Object is not a vector type")
+            })?;
             world_paths.push(wp);
         }
 

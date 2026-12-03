@@ -1280,9 +1280,9 @@ pub fn bind_active_machine_profile(ctx: &ServiceContext) -> ServiceResult<Projec
     ctx.atomic_edit(|| {
         let (profile_id, snapshot, workspace) = {
             let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
-            let profile_id = settings
-                .active_profile_id
-                .ok_or_else(|| ServiceError::not_found("No active machine profile"))?;
+            let profile_id = settings.active_profile_id.ok_or_else(|| {
+                ServiceError::not_found("[no_active_machine_profile] No active machine profile")
+            })?;
             let profile = settings
                 .machine_profiles
                 .iter()
@@ -8077,5 +8077,20 @@ mod tests {
         let updated = advance_auto_variable_text(&ctx).unwrap();
         assert!(updated.is_empty());
         assert!(!ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn using_the_machine_profile_before_one_is_chosen_is_refused_with_a_stable_code() {
+        let ctx = ServiceContext::with_settings(beambench_core::AppSettings {
+            active_profile_id: None,
+            ..Default::default()
+        });
+
+        let error = bind_active_machine_profile(&ctx).unwrap_err();
+
+        assert!(
+            error.message.starts_with("[no_active_machine_profile] "),
+            "{error}"
+        );
     }
 }

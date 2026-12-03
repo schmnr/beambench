@@ -996,7 +996,7 @@ fn apply_project_transforms(
         StartFromMode::AbsoluteCoords => None,
         StartFromMode::UserOrigin => Some(synthetic.user_origin.ok_or_else(|| {
             ServiceError::invalid_state(
-                "User Origin is selected, but no user origin has been set. Move the laser to the intended origin and choose Set Here before framing.",
+                "[user_origin_not_set] User Origin is selected, but no user origin has been set. Move the laser to the intended origin and choose Set Here before framing.",
             )
             .with_details(serde_json::json!({ "kind": "user_origin_not_set" }))
         })?),
@@ -1009,7 +1009,7 @@ fn apply_project_transforms(
                 .current_position
                 .ok_or_else(|| {
                     ServiceError::invalid_state(
-                        "Current Position requires a connected machine with a reported work position.",
+                        "[current_position_unavailable] Current Position requires a connected machine with a reported work position.",
                     )
                     .with_details(serde_json::json!({ "kind": "current_position_unavailable" }))
                 })?,

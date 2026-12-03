@@ -361,7 +361,13 @@ pub fn parse_pdf_artwork_page(
         }),
         100_000,
     )
-    .map_err(|err| format!("Cannot read PDF: {err}"))?;
+    .map_err(|err| match err {
+        // The reader's own wording asks the user to contact its developers.
+        lopdf::Error::Unimplemented(reason) if reason.starts_with("Encrypted PDFs") => {
+            format!("[pdf_encrypted] {reason}")
+        }
+        err => format!("Cannot read PDF: {err}"),
+    })?;
     let mut remaining = PDF_CONTENT_LIMIT;
     objects::expand(&mut doc, &mut remaining)?;
     let pages = doc.get_pages();
@@ -415,7 +421,7 @@ pub fn parse_pdf_artwork_page(
                 .is_ok_and(|value| value.as_float().unwrap_or(0.0) != 1.0)
             || page.has(b"CropBox")
         {
-            return Err("PDF page rotation, custom units, or cropping cannot be preserved. Export an uncropped, unrotated vector page first.".into());
+            return Err("[pdf_page_geometry_unsupported] PDF page rotation, custom units, or cropping cannot be preserved. Export an uncropped, unrotated vector page first.".into());
         }
         ancestor = page
             .get(b"Parent")
@@ -1932,6 +1938,32 @@ mod document_regressions {
     }
 
     #[test]
+    fn refusals_the_user_can_act_on_carry_stable_codes() {
+        // A drawing operator that cannot be turned into paths.
+        let operator = parse_pdf_artwork(&document(b"/Shade1 sh")).unwrap_err();
+        assert!(
+            operator.starts_with("[pdf_unsupported_operator] "),
+            "{operator}"
+        );
+
+        // A cropped page.
+        let mut doc = Document::load_mem(&document(b"0 0 m 10 10 l S")).unwrap();
+        let page_id = *doc.get_pages().values().next().unwrap();
+        doc.get_object_mut(page_id)
+            .unwrap()
+            .as_dict_mut()
+            .unwrap()
+            .set("CropBox", vec![0.into(), 0.into(), 50.into(), 50.into()]);
+        let mut cropped = Vec::new();
+        doc.save_to(&mut cropped).unwrap();
+        let geometry = parse_pdf_artwork(&cropped).unwrap_err();
+        assert!(
+            geometry.starts_with("[pdf_page_geometry_unsupported] "),
+            "{geometry}"
+        );
+    }
+
+    #[test]
     fn real_encryption_is_rejected_even_with_an_empty_password() {
         for password in ["", "secret"] {
             let mut doc = Document::load_mem(&document(b"0 0 m 10 10 l S")).unwrap();
@@ -1961,11 +1993,8 @@ mod document_regressions {
                     let offset = find_bytes(&encoded, b"/Encrypt", 0).unwrap();
                     encoded.splice(offset..offset + 8, b"/Encr#79pt".iter().copied());
                 }
-                assert!(
-                    parse_pdf_painted_paths(&encoded)
-                        .unwrap_err()
-                        .contains("Encrypted PDFs")
-                );
+                let error = parse_pdf_painted_paths(&encoded).unwrap_err();
+                assert!(error.starts_with("[pdf_encrypted] "), "{error}");
             }
         }
     }
