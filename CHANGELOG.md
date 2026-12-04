@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.47
+
 - Apply changes made to a group to the artwork inside it. Resizing or scaling
   a group from the Transformation panel, hiding it, changing its layer, power
   scale or cut priority, and locking it from the menu now reach every member.
