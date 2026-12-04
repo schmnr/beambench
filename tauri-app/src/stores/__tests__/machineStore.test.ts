@@ -16,6 +16,7 @@ vi.mock('../../services/machineService', () => ({
     listSerialPorts: vi.fn(),
     connect: vi.fn(),
     beginControllerConnection: vi.fn(),
+    connectSerialManually: vi.fn(),
     beginNetworkControllerConnection: vi.fn(),
     listLihuiyuUsbDevices: vi.fn(),
     beginUsbControllerConnection: vi.fn(),
@@ -83,6 +84,7 @@ const mockedApp = appService as unknown as {
 };
 const mockedMachine = machineService as unknown as {
   beginControllerConnection: ReturnType<typeof vi.fn>;
+  connectSerialManually: ReturnType<typeof vi.fn>;
   beginNetworkControllerConnection: ReturnType<typeof vi.fn>;
   listLihuiyuUsbDevices: ReturnType<typeof vi.fn>;
   beginUsbControllerConnection: ReturnType<typeof vi.fn>;
@@ -425,6 +427,63 @@ describe('machineStore frame-selected toggle', () => {
       jobProgress: null,
       loading: false,
     });
+  });
+
+  it('a manual connection uses the chosen port, speed and confirmed power scale and is not remembered', async () => {
+    const status = makeMachineStatus({ run_state: 'idle' });
+    mockedMachine.connectSerialManually.mockResolvedValue({
+      status: 'connected',
+      session_state: 'ready',
+      endpoint: { type: 'serial', port_name: 'COM7', baud_rate: 57600 },
+      choice: {
+        selection: { mode: 'known_driver', driver: 'grbl' },
+        driver: 'grbl',
+        source: 'known_driver_selection',
+        detected_identity: null,
+        requires_experimental_mode: false,
+        mismatch: false,
+        override_scope: null,
+        requires_experimental_compatibility_handshake: false,
+      },
+    });
+    mockedMachine.getMachineStatus.mockResolvedValue(status);
+    const profile = makeProfile({ s_value_max: 255 });
+    useMachineStore.setState({
+      profiles: [profile],
+      activeProfileId: profile.id,
+      loading: false,
+      error: null,
+    });
+
+    await useMachineStore.getState().connectManually('COM7', 57600, 255);
+
+    expect(mockedMachine.connectSerialManually).toHaveBeenCalledWith('COM7', 57600, 'grbl', 255);
+    expect(mockedMachine.beginControllerConnection).not.toHaveBeenCalled();
+    // The normal connection's remembered settings stay as they were.
+    expect(mockedMachine.saveMachineProfile).not.toHaveBeenCalled();
+    expect(useMachineStore.getState()).toMatchObject({
+      sessionState: 'ready',
+      connectedPort: 'COM7',
+      machineStatus: status,
+      loading: false,
+      error: null,
+    });
+  });
+
+  it('a refused manual connection is reported and leaves the machine disconnected', async () => {
+    mockedMachine.connectSerialManually.mockRejectedValue(
+      '[manual_connect_no_status] COM7 opened at 57600 baud, but the controller did not send a GRBL status report.',
+    );
+    useMachineStore.setState({ sessionState: 'disconnected', loading: false, error: null });
+
+    await useMachineStore.getState().connectManually('COM7', 57600, 1000);
+
+    expect(useMachineStore.getState().sessionState).toBe('disconnected');
+    expect(useMachineStore.getState().loading).toBe(false);
+    const notifications = useNotificationStore.getState().notifications;
+    expect(notifications[notifications.length - 1]?.message).toBe(
+      i18n.t('errors.manual_connect_no_status', { port: 'COM7', baud: '57600' }),
+    );
   });
 
   it('connectNetwork preserves a TCP endpoint without inventing serial fields', async () => {

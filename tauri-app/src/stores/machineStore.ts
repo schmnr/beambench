@@ -271,6 +271,12 @@ interface MachineStoreState {
   resetGalvoFirstUseChecks: () => Promise<void>;
   connect: (portName: string, baudRate?: number, selection?: ControllerSelection) => Promise<void>;
   connectNetwork: (host: string, port: number, selection?: ControllerSelection) => Promise<void>;
+  /**
+   * Connect a GRBL controller at exactly this port and speed with no
+   * detection. The power scale is the active profile's maximum S value,
+   * which the user has confirmed.
+   */
+  connectManually: (portName: string, baudRate: number, confirmedSValueMax: number) => Promise<void>;
   connectUsb: (device: LihuiyuUsbDeviceInfo) => Promise<void>;
   setControllerSelection: (selection: ControllerSelection) => void;
   continueControllerConnection: (decision?: ControllerMismatchDecision) => Promise<void>;
@@ -448,6 +454,50 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         return;
       }
       set({ error: msg, loading: false });
+      notifyError(msg);
+    }
+  },
+
+  connectManually: async (portName, baudRate, confirmedSValueMax) => {
+    beginConnectionChange();
+    set({ loading: true, error: null });
+    try {
+      if (get().connectionPreview) {
+        set({ connectionPreview: false });
+      }
+      const result = await machineService.connectSerialManually(
+        portName,
+        baudRate,
+        'grbl',
+        confirmedSValueMax,
+      );
+      if (result.status !== 'connected') {
+        set({ sessionState: 'disconnected', connectedPort: null, loading: false });
+        return;
+      }
+      let status = null;
+      try {
+        status = await machineService.getMachineStatus();
+      } catch {
+        // The polling hook will retry; connection itself already succeeded.
+      }
+      const sessionState = status?.run_state === 'alarm' ? 'alarm' : result.session_state;
+      set({
+        sessionState,
+        connectedPort: controllerEndpointDisplayName(result.endpoint),
+        machineStatus: status,
+        machineCoordinatesValid: false,
+        jobProgress: null,
+        controllerConnectionChallenge: null,
+        loading: false,
+      });
+      void get().loadRuntimeCapabilities();
+      // Not remembered as the profile's connection: a manual connection is a
+      // way around a failing one, and the next normal Connect must not change.
+      notifySuccess(i18n.t('notifications.machine.connected_to', { name: controllerEndpointDisplayName(result.endpoint) }));
+    } catch (e) {
+      const msg = String(e);
+      set({ error: msg, loading: false, sessionState: 'disconnected', connectedPort: null });
       notifyError(msg);
     }
   },

@@ -68,3 +68,20 @@ describe('machine destination guard', () => {
     expect(tauriInvoke).toHaveBeenCalledExactlyOnceWith('set_start_from', { mode: 'absolute_coords' });
   });
 });
+
+describe('remote mode', () => {
+  afterEach(() => {
+    useRemoteHostStore.setState({ enabled: false });
+  });
+
+  it('refuses a manual serial connection on this computer while remote mode is selected', async () => {
+    vi.mocked(tauriInvoke).mockReset();
+    useRemoteHostStore.setState({ enabled: true });
+
+    await expect(
+      invoke('connect_serial_manually', { portName: 'COM7', baudRate: 115200 }),
+    ).rejects.toThrow('[remote_mode_local_control]');
+    expect(tauriInvoke).not.toHaveBeenCalled();
+  });
+});
+

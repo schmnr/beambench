@@ -47,6 +47,8 @@ const PDF_NO_READABLE_PAGES =
 const SERIAL_STATUS_WRITE_FAILED = /\[serial_status_write_failed\] Beam Bench opened (.+?) at \d+ baud /u;
 const SERIAL_OPEN_NO_RESPONSE = '[serial_open_no_response]';
 const SERIAL_PROTOCOL_UNRECOGNIZED = '[serial_protocol_unrecognized]';
+const MANUAL_CONNECT_NO_STATUS = /\[manual_connect_no_status\] (.+?) opened at (\d+) baud/u;
+const MANUAL_CONNECT_POWER_SCALE_UNCONFIRMED = '[manual_connect_power_scale_unconfirmed]';
 const RASTER_MOTION_OFF_BED =
   /^\[raster_motion_off_bed\] Raster motion spans ([-\d.]+) to ([-\d.]+)mm on the 0 to ([\d.]+)mm ([XY]) axis \(([\d.]+)mm of overscan/u;
 const SAFETY_TAG = /^\[(controller_connection_lost|emergency_stop_unconfirmed)\]/u;
@@ -128,6 +130,16 @@ export function wrapBackendError(detail: string): string {
   const failedStatusWrite = normalized.match(SERIAL_STATUS_WRITE_FAILED);
   if (failedStatusWrite) {
     return i18n.t('errors.serial_status_write_failed', { port: failedStatusWrite[1] });
+  }
+  const manualNoStatus = normalized.match(MANUAL_CONNECT_NO_STATUS);
+  if (manualNoStatus) {
+    return i18n.t('errors.manual_connect_no_status', {
+      port: manualNoStatus[1],
+      baud: manualNoStatus[2],
+    });
+  }
+  if (normalized.includes(MANUAL_CONNECT_POWER_SCALE_UNCONFIRMED)) {
+    return asInstruction(i18n.t('errors.manual_connect_power_scale_unconfirmed'));
   }
   if (normalized.includes(SERIAL_OPEN_NO_RESPONSE)) {
     return i18n.t('errors.serial_open_no_response');

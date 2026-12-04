@@ -17,6 +17,17 @@
     "off": "Vypnuto"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Ruční připojení",
+      "intro": "Použijte jen tehdy, když Připojit váš laser nenajde. Beam Bench otevře {port} rychlostí {baud} Bd a přeskočí detekci: nezkouší jiné rychlosti, neresetuje řadič a nečte jeho nastavení.",
+      "controller_label": "Typ řadiče",
+      "controller_grbl": "Kompatibilní s GRBL (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Výkon se bere z profilu stroje „{profile}“: úlohy posílají S0 až S{max} pro 0 až 100 %. Pokud je maximum řadiče ($30) nižší než S{max}, úlohy poběží s příliš vysokým výkonem.",
+      "power_confirm": "S{max} je maximální výkon mého řadiče ($30)",
+      "needs_profile": "Před ručním připojením vyberte výše profil stroje.",
+      "safety_note": "Stop, nouzové zastavení a ostatní bezpečnostní kontroly fungují stejně jako u běžného připojení.",
+      "connect": "Připojit ručně"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Sériové připojení (USB / port COM)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Toto PDF používá kreslicí funkci, kterou Beam Bench neumí importovat ({operator}). Ve svém grafickém programu převeďte text na křivky a slučte efekty, potom PDF exportujte znovu.",
     "pdf_page_geometry_unsupported": "Tato stránka PDF je otočená, oříznutá nebo používá vlastní jednotky, což Beam Bench zatím neumí importovat. Exportujte stránku bez otočení a oříznutí a zkuste to znovu.",
     "pdf_encrypted": "Toto PDF je chráněno heslem. Uložte kopii bez ochrany a importujte ji.",
+    "manual_connect_no_status": "{port} byl otevřen rychlostí {baud} Bd, ale laser neodpověděl. Zkontrolujte, zda je laser zapnutý a zda je {baud} jeho rychlost, nebo zkuste jinou rychlost.",
+    "manual_connect_power_scale_unconfirmed": "Hodnota maximálního výkonu v profilu stroje se po vašem potvrzení změnila. Zkontrolujte ji znovu a pak se připojte.",
     "settings_save_failed": "Aplikaci Beam Bench se nepodařilo uložit nastavení na disk. Změny provedené nyní se po zavření aplikace ztratí. Zkontrolujte, zda není disk plný a zda lze zapisovat do složky nastavení.",
     "layers_migrated_on_open": "Tento projekt měl obrázky a vektorové tvary ve stejné vrstvě. Byly přesunuty do samostatných vrstev se stejným nastavením.",
     "project_too_new": "Tento projekt byl vytvořen novější verzí Beam Bench ({version}). Pro otevření aktualizujte Beam Bench.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Snímek kamery se nepodařilo připravit."
     },
     "serial_status_write_failed": "Beam Bench otevřel port {port}, ale nepodařilo se odeslat dotaz na stav GRBL. Znovu připojte laser a zkontrolujte, který sériový port se objeví.",
-    "serial_open_no_response": "Port se otevřel, ale laser neodpověděl. Zkontrolujte, že je laser zapnutý, zkuste jiný kabel USB nebo port a ověřte, že je vybrán správný port. Některé desky potřebují ovladač USB CH340.",
+    "serial_open_no_response": "Port se otevřel, ale laser neodpověděl. Zkontrolujte, že je laser zapnutý, zkuste jiný kabel USB nebo port a ověřte, že je vybrán správný port. Některé desky potřebují ovladač USB CH340. Pokud to stále nejde, otevřete Ruční připojení pod tlačítkem Připojit a vyberte port a rychlost sami.",
     "serial_device_not_functioning": "Systém Windows nedokázal spustit sériový adaptér USB na portu {port}. Odpojte kabel USB laseru a znovu jej připojte, zkuste jiný port nebo kabel USB a akci opakujte. Pokud potíže přetrvávají, přeinstalujte sériový ovladač USB laseru (u většiny diodových laserů CH340).",
-    "serial_protocol_unrecognized": "Laser odpověděl, ale Beam Bench nerozpoznal jeho řadič. Zkontrolujte přenosovou rychlost v profilu stroje (většina laserů GRBL používá 115200) a zavřete jiný laserový software, který tento port používá.",
+    "serial_protocol_unrecognized": "Laser odpověděl, ale Beam Bench nerozpoznal jeho řadič. Zkontrolujte přenosovou rychlost v profilu stroje (většina laserů GRBL používá 115200) a zavřete jiný laserový software, který tento port používá. Pokud to stále nejde, otevřete Ruční připojení pod tlačítkem Připojit a vyberte port a rychlost sami.",
     "network_grbl_no_status": "Řadič na této adrese neodpověděl jako laser GRBL. Zkontrolujte IP adresu a port, zavřete jiné aplikace, které jsou k němu připojené (mnoho modulů Wi-Fi povoluje jen jedno připojení najednou), a zkuste to znovu.",
     "no_active_machine_profile": "Zatím není nastaven žádný stroj. Nejprve přidejte nebo vyberte profil stroje.",
     "emergency_stop_unconfirmed": "Beam Bench nemohl potvrdit, že se stroj zastavil. Ihned použijte fyzické nouzové zastavení stroje nebo odpojte napájení laseru. Podrobnosti: {detail}",

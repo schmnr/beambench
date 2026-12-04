@@ -82,6 +82,21 @@ export const machineService = {
     });
   },
 
+  /** Connect at exactly this port and speed, skipping all detection. */
+  async connectSerialManually(
+    portName: string,
+    baudRate: number,
+    controller: 'grbl',
+    confirmedSValueMax: number,
+  ): Promise<ControllerConnectionResult> {
+    return invoke<ControllerConnectionResult>('connect_serial_manually', {
+      portName,
+      baudRate,
+      controller,
+      confirmedSValueMax,
+    });
+  },
+
   async beginNetworkControllerConnection(
     host: string,
     port: number,

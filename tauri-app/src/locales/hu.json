@@ -17,6 +17,17 @@
     "off": "Ki"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Kézi csatlakozás",
+      "intro": "Csak akkor használja, ha a Csatlakozás nem találja a lézert. A Beam Bench {baud} baudon nyitja meg a(z) {port} portot, és kihagyja a felismerést: nem próbál más sebességet, nem indítja újra a vezérlőt, és nem olvassa be a beállításait.",
+      "controller_label": "Vezérlő típusa",
+      "controller_grbl": "GRBL-kompatibilis (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "A teljesítmény a(z) „{profile}” gépprofilból jön: a feladatok S0-S{max} értéket küldenek 0-100%-hoz. Ha a vezérlő maximuma ($30) kisebb, mint S{max}, a feladatok túl nagy teljesítménnyel futnak.",
+      "power_confirm": "S{max} a vezérlőm legnagyobb teljesítménye ($30)",
+      "needs_profile": "Kézi csatlakozás előtt válasszon fent egy gépprofilt.",
+      "safety_note": "A leállítás, a vészleállítás és a többi biztonsági ellenőrzés ugyanúgy működik, mint normál csatlakozásnál.",
+      "connect": "Kézi csatlakozás"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Soros (USB / COM-port)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Ez a PDF olyan rajzolási funkciót használ, amelyet a Beam Bench nem tud importálni ({operator}). A tervezőprogramban alakítsa a szöveget görbékké, és olvassza össze az effektusokat, majd exportálja újra a PDF-et.",
     "pdf_page_geometry_unsupported": "Ez a PDF-oldal el van forgatva, körül van vágva, vagy egyéni mértékegységet használ, amit a Beam Bench még nem tud importálni. Exportálja az oldalt forgatás és körülvágás nélkül, majd próbálja újra.",
     "pdf_encrypted": "Ez a PDF jelszóval védett. Mentsen egy védelem nélküli másolatot, és azt importálja.",
+    "manual_connect_no_status": "A(z) {port} megnyílt {baud} baudon, de a lézer nem válaszolt. Ellenőrizze, hogy a lézer be van-e kapcsolva, és hogy {baud}-e a sebessége, vagy próbáljon másik sebességet.",
+    "manual_connect_power_scale_unconfirmed": "A gépprofil legnagyobb teljesítményértéke megváltozott, miután megerősítette. Ellenőrizze újra, majd csatlakozzon.",
     "settings_save_failed": "A Beam Bench nem tudta lemezre menteni a beállításokat. A most végzett módosítások az alkalmazás bezárásakor elvesznek. Ellenőrizze, hogy a lemez nincs-e tele, és hogy a beállítások mappája írható-e.",
     "layers_migrated_on_open": "Ebben a projektben képek és vektoros alakzatok voltak ugyanazon a rétegen. Külön rétegekre kerültek ugyanazokkal a beállításokkal.",
     "project_too_new": "Ez a projekt a Beam Bench egy újabb verziójával készült ({version}). A megnyitáshoz frissítse a Beam Bench programot.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "A kameraképet nem sikerült előkészíteni."
     },
     "serial_status_write_failed": "A Beam Bench megnyitotta a(z) {port} portot, de nem tudta elküldeni a GRBL állapotlekérdezést. Csatlakoztassa újra a lézert, és ellenőrizze, melyik soros port jelenik meg.",
-    "serial_open_no_response": "A port megnyílt, de a lézer nem válaszolt. Ellenőrizze, hogy a lézer be van-e kapcsolva, próbáljon másik USB-kábelt vagy portot, és győződjön meg róla, hogy a megfelelő port van kiválasztva. Egyes panelekhez a CH340 USB-illesztőprogram szükséges.",
+    "serial_open_no_response": "A port megnyílt, de a lézer nem válaszolt. Ellenőrizze, hogy a lézer be van-e kapcsolva, próbáljon másik USB-kábelt vagy portot, és győződjön meg róla, hogy a megfelelő port van kiválasztva. Egyes panelekhez a CH340 USB-illesztőprogram szükséges. Ha továbbra sem sikerül, nyissa meg a Csatlakozás alatti Kézi csatlakozás részt, és válassza ki saját maga a portot és a sebességet.",
     "serial_device_not_functioning": "A Windows nem tudta elindítani az USB soros adaptert ezen a porton: {port}. Húzza ki, majd dugja vissza a lézer USB-kábelét, próbáljon másik USB-portot vagy kábelt, majd próbálja újra. Ha a hiba továbbra is fennáll, telepítse újra a lézer USB soros illesztőprogramját (a legtöbb diódalézernél CH340).",
-    "serial_protocol_unrecognized": "A lézer válaszolt, de a Beam Bench nem ismerte fel a vezérlőjét. Ellenőrizze az átviteli sebességet (baud) a gépprofilban (a legtöbb GRBL lézer 115200-at használ), és zárjon be minden más lézerszoftvert, amely ezt a portot használja.",
+    "serial_protocol_unrecognized": "A lézer válaszolt, de a Beam Bench nem ismerte fel a vezérlőjét. Ellenőrizze az átviteli sebességet (baud) a gépprofilban (a legtöbb GRBL lézer 115200-at használ), és zárjon be minden más lézerszoftvert, amely ezt a portot használja. Ha továbbra sem sikerül, nyissa meg a Csatlakozás alatti Kézi csatlakozás részt, és válassza ki saját maga a portot és a sebességet.",
     "network_grbl_no_status": "Az ezen a címen lévő vezérlő nem GRBL lézerként válaszolt. Ellenőrizze az IP-címet és a portot, zárja be a hozzá csatlakozó többi alkalmazást (sok Wi-Fi-modul egyszerre csak egy kapcsolatot enged), majd próbálja újra.",
     "no_active_machine_profile": "Még nincs beállítva gép. Először adjon hozzá vagy válasszon ki egy gépprofilt.",
     "emergency_stop_unconfirmed": "A Beam Bench nem tudta megerősíteni, hogy a gép leállt. Azonnal használja a gép fizikai vészleállítóját, vagy válassza le a lézer tápellátását. Részletek: {detail}",

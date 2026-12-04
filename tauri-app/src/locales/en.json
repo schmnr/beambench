@@ -17,6 +17,17 @@
     "off": "Off"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Manual connection",
+      "intro": "Use this only when Connect cannot find your laser. Beam Bench opens {port} at {baud} baud and skips detection: it does not try other speeds, reset the controller or read its settings.",
+      "controller_label": "Controller type",
+      "controller_grbl": "GRBL-compatible (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Power comes from the machine profile \"{profile}\": jobs send S0 to S{max} for 0 to 100%. If the controller maximum ($30) is lower than S{max}, jobs run at too much power.",
+      "power_confirm": "S{max} is the maximum power of my controller ($30)",
+      "needs_profile": "Choose a machine profile above before connecting manually.",
+      "safety_note": "Stop, Emergency Stop and the other safety checks work as with a normal connection.",
+      "connect": "Connect manually"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Serial (USB / COM port)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "This PDF uses a drawing feature Beam Bench cannot import ({operator}). In your design program, convert text to outlines and flatten effects, then export the PDF again.",
     "pdf_page_geometry_unsupported": "This PDF page is rotated, cropped or uses custom units, which Beam Bench cannot import yet. Export the page without rotation or cropping and try again.",
     "pdf_encrypted": "This PDF is password protected. Save a copy without protection and import that.",
+    "manual_connect_no_status": "{port} opened at {baud} baud, but the laser did not answer. Check that the laser is switched on and that {baud} is its speed, or try another speed.",
+    "manual_connect_power_scale_unconfirmed": "The maximum power value in the machine profile changed after you confirmed it. Check it again, then connect.",
     "settings_save_failed": "Beam Bench could not save your settings to disk. Changes you make now will be lost when the app closes. Check that the disk is not full and that the settings folder can be written.",
     "layers_migrated_on_open": "This project had images and vector shapes on the same layer. They were moved to separate layers with the same settings.",
     "project_too_new": "This project was made with a newer version of Beam Bench ({version}). Update Beam Bench to open it.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Could not prepare the camera image."
     },
     "serial_status_write_failed": "Beam Bench opened {port} but could not send the GRBL status query. Reconnect the laser and check which serial port appears.",
-    "serial_open_no_response": "The port opened, but the laser did not answer. Check that the laser is switched on, try another USB cable or port, and make sure the right port is selected. Some boards need the CH340 USB driver.",
+    "serial_open_no_response": "The port opened, but the laser did not answer. Check that the laser is switched on, try another USB cable or port, and make sure the right port is selected. Some boards need the CH340 USB driver. If it still fails, open Manual connection below Connect and choose the port and speed yourself.",
     "serial_device_not_functioning": "Windows could not start the USB serial adapter on {port}. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver (CH340 on most diode lasers).",
-    "serial_protocol_unrecognized": "The laser answered, but Beam Bench did not recognize its controller. Check the baud rate in the machine profile (most GRBL lasers use 115200) and close any other laser software using this port.",
+    "serial_protocol_unrecognized": "The laser answered, but Beam Bench did not recognize its controller. Check the baud rate in the machine profile (most GRBL lasers use 115200) and close any other laser software using this port. If it still fails, open Manual connection below Connect and choose the port and speed yourself.",
     "network_grbl_no_status": "The controller at this address did not answer as a GRBL laser. Check the IP address and port, close other apps connected to it (many Wi-Fi modules allow only one connection at a time), and try again.",
     "no_active_machine_profile": "No machine is set up yet. Add or select a machine profile first.",
     "emergency_stop_unconfirmed": "{detail}",

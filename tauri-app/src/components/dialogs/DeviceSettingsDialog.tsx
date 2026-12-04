@@ -27,6 +27,7 @@ import {
   GalvoConnectionSetup,
 } from '../machine/GalvoConnectionSetup';
 import { GalvoFirstUseWarning } from '../machine/GalvoFirstUseWarning';
+import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { SESSION_STATE_DOT_CLASSES } from '../machine/stateColors';
 import {
@@ -815,6 +816,14 @@ function ConnectionTab({ active }: { active: boolean }) {
         >
           {wrapBackendError(error)}
         </div>
+      )}
+
+      {transportKind === SERIAL_TRANSPORT && !isConnected && (
+        <ManualSerialConnection
+          portName={selectedPort}
+          baudRate={baudRate}
+          disabled={connectionPending}
+        />
       )}
     </div>
   );

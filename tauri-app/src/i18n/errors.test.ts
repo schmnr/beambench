@@ -440,3 +440,31 @@ describe('instructions and faults', () => {
     expect(isInstructionMessage('')).toBe(false);
   });
 });
+
+describe('manual serial connection messages', () => {
+  it.each(SUPPORTED_LOCALES)('are translated in %s', async (locale) => {
+    const previousLanguage = i18n.language;
+    try {
+      await i18n.changeLanguage(locale);
+      const silent = wrapBackendError(
+        '[manual_connect_no_status] COM7 opened at 57600 baud, but the controller did not send a GRBL status report.',
+      );
+      expect(silent).toBe(i18n.t('errors.manual_connect_no_status', { port: 'COM7', baud: '57600' }));
+      expect(silent).toContain('COM7');
+      expect(silent).toContain('57600');
+      // A silent controller may be a fault: it stays reportable.
+      expect(isInstructionMessage(silent)).toBe(false);
+
+      const unconfirmed = wrapBackendError(
+        '[manual_connect_power_scale_unconfirmed] The machine profile "Shop" sends power as S0 to S1000, but S255 was confirmed.',
+      );
+      expect(unconfirmed).toBe(i18n.t('errors.manual_connect_power_scale_unconfirmed'));
+      expect(isInstructionMessage(unconfirmed)).toBe(true);
+      if (locale !== 'en') {
+        expect(unconfirmed).not.toBe(i18n.t('errors.manual_connect_power_scale_unconfirmed', { lng: 'en' }));
+      }
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+});

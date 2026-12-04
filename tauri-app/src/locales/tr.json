@@ -17,6 +17,17 @@
     "off": "Kapalı"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Elle bağlantı",
+      "intro": "Bunu yalnızca Bağlan lazerinizi bulamadığında kullanın. Beam Bench {port} bağlantı noktasını {baud} baud hızında açar ve algılamayı atlar: başka hız denemez, denetleyiciyi sıfırlamaz ve ayarlarını okumaz.",
+      "controller_label": "Denetleyici türü",
+      "controller_grbl": "GRBL uyumlu (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Güç \"{profile}\" makine profilinden gelir: işler 0 ile %100 için S0 ile S{max} arası gönderir. Denetleyicinin üst sınırı ($30) S{max} değerinden düşükse işler fazla güçle çalışır.",
+      "power_confirm": "S{max}, denetleyicimin en yüksek gücüdür ($30)",
+      "needs_profile": "Elle bağlanmadan önce yukarıdan bir makine profili seçin.",
+      "safety_note": "Durdur, acil durdurma ve diğer güvenlik denetimleri normal bağlantıdaki gibi çalışır.",
+      "connect": "Elle bağlan"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Seri (USB / COM bağlantı noktası)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Bu PDF, Beam Bench’in içe aktaramadığı bir çizim özelliği kullanıyor ({operator}). Tasarım programınızda metni eğrilere çevirin ve efektleri düzleştirin, sonra PDF’yi yeniden dışa aktarın.",
     "pdf_page_geometry_unsupported": "Bu PDF sayfası döndürülmüş, kırpılmış veya özel birimler kullanıyor. Beam Bench bunu henüz içe aktaramıyor. Sayfayı döndürme ve kırpma olmadan dışa aktarıp yeniden deneyin.",
     "pdf_encrypted": "Bu PDF parola korumalı. Korumasız bir kopya kaydedin ve onu içe aktarın.",
+    "manual_connect_no_status": "{port} {baud} baud hızında açıldı, ancak lazer yanıt vermedi. Lazerin açık olduğunu ve hızının {baud} olduğunu kontrol edin ya da başka bir hız deneyin.",
+    "manual_connect_power_scale_unconfirmed": "Makine profilindeki en yüksek güç değeri siz onayladıktan sonra değişti. Yeniden kontrol edin, sonra bağlanın.",
     "settings_save_failed": "Beam Bench ayarlarınızı diske kaydedemedi. Şimdi yaptığınız değişiklikler uygulama kapatıldığında kaybolacak. Diskin dolu olmadığını ve ayarlar klasörüne yazılabildiğini kontrol edin.",
     "layers_migrated_on_open": "Bu projede görüntüler ve vektör şekiller aynı katmandaydı. Aynı ayarlarla ayrı katmanlara taşındılar.",
     "project_too_new": "Bu proje Beam Bench'in daha yeni bir sürümüyle ({version}) oluşturuldu. Açmak için Beam Bench'i güncelleyin.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Kamera görüntüsü hazırlanamadı."
     },
     "serial_status_write_failed": "Beam Bench {port} bağlantı noktasını açtı ancak GRBL durum sorgusunu gönderemedi. Lazeri yeniden bağlayıp hangi seri bağlantı noktasının göründüğünü kontrol edin.",
-    "serial_open_no_response": "Bağlantı noktası açıldı, ancak lazer yanıt vermedi. Lazerin açık olduğunu kontrol edin, başka bir USB kablosu veya bağlantı noktası deneyin ve doğru bağlantı noktasının seçildiğinden emin olun. Bazı kartlar CH340 USB sürücüsüne ihtiyaç duyar.",
+    "serial_open_no_response": "Bağlantı noktası açıldı, ancak lazer yanıt vermedi. Lazerin açık olduğunu kontrol edin, başka bir USB kablosu veya bağlantı noktası deneyin ve doğru bağlantı noktasının seçildiğinden emin olun. Bazı kartlar CH340 USB sürücüsüne ihtiyaç duyar. Hâlâ olmuyorsa Bağlan düğmesinin altındaki Elle bağlantı bölümünü açın ve bağlantı noktasını ve hızı kendiniz seçin.",
     "serial_device_not_functioning": "Windows, {port} üzerindeki USB seri bağdaştırıcısını başlatamadı. Lazerin USB kablosunu çıkarıp yeniden takın, başka bir USB bağlantı noktası veya kablosu deneyin ve ardından yeniden deneyin. Sorun devam ederse lazerin USB seri sürücüsünü yeniden yükleyin (çoğu diyot lazerde CH340).",
-    "serial_protocol_unrecognized": "Lazer yanıt verdi, ancak Beam Bench denetleyicisini tanımadı. Makine profilindeki baud hızını kontrol edin (çoğu GRBL lazer 115200 kullanır) ve bu bağlantı noktasını kullanan diğer lazer yazılımlarını kapatın.",
+    "serial_protocol_unrecognized": "Lazer yanıt verdi, ancak Beam Bench denetleyicisini tanımadı. Makine profilindeki baud hızını kontrol edin (çoğu GRBL lazer 115200 kullanır) ve bu bağlantı noktasını kullanan diğer lazer yazılımlarını kapatın. Hâlâ olmuyorsa Bağlan düğmesinin altındaki Elle bağlantı bölümünü açın ve bağlantı noktasını ve hızı kendiniz seçin.",
     "network_grbl_no_status": "Bu adresteki denetleyici bir GRBL lazer olarak yanıt vermedi. IP adresini ve bağlantı noktasını kontrol edin, ona bağlı diğer uygulamaları kapatın (birçok Wi-Fi modülü aynı anda yalnızca bir bağlantıya izin verir) ve yeniden deneyin.",
     "no_active_machine_profile": "Henüz bir makine ayarlanmadı. Önce bir makine profili ekleyin veya seçin.",
     "emergency_stop_unconfirmed": "Beam Bench makinenin durduğunu doğrulayamadı. Hemen makinenin fiziksel acil durdurma düğmesini kullanın veya lazerin gücünü kesin. Ayrıntılar: {detail}",

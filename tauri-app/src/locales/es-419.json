@@ -17,6 +17,17 @@
     "off": "Desactivado"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Conexión manual",
+      "intro": "Usa esta opción solo cuando Conectar no encuentre tu láser. Beam Bench abre {port} a {baud} baudios y omite la detección: no prueba otras velocidades, no reinicia el controlador ni lee su configuración.",
+      "controller_label": "Tipo de controlador",
+      "controller_grbl": "Compatible con GRBL (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "La potencia sale del perfil de máquina \"{profile}\": los trabajos envían de S0 a S{max} para 0 a 100 %. Si el máximo del controlador ($30) es menor que S{max}, los trabajos irán con demasiada potencia.",
+      "power_confirm": "S{max} es la potencia máxima de mi controlador ($30)",
+      "needs_profile": "Elige arriba un perfil de máquina antes de conectar manualmente.",
+      "safety_note": "Detener, el paro de emergencia y las demás verificaciones de seguridad funcionan igual que con una conexión normal.",
+      "connect": "Conectar manualmente"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Serial (USB / puerto COM)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Este PDF usa una función de dibujo que Beam Bench no puede importar ({operator}). En tu programa de diseño, convierte el texto en contornos, acopla los efectos y exporta el PDF otra vez.",
     "pdf_page_geometry_unsupported": "Esta página del PDF está rotada, recortada o usa unidades personalizadas, algo que Beam Bench todavía no puede importar. Exporta la página sin rotación ni recorte y vuelve a intentarlo.",
     "pdf_encrypted": "Este PDF está protegido con contraseña. Guarda una copia sin protección e importa esa copia.",
+    "manual_connect_no_status": "Se abrió {port} a {baud} baudios, pero el láser no respondió. Verifica que el láser esté encendido y que {baud} sea su velocidad, o prueba otra velocidad.",
+    "manual_connect_power_scale_unconfirmed": "El valor de potencia máxima del perfil de máquina cambió después de que lo confirmaste. Revísalo otra vez y luego conecta.",
     "settings_save_failed": "Beam Bench no pudo guardar tu configuración en el disco. Los cambios que hagas ahora se perderán al cerrar la aplicación. Verifica que el disco no esté lleno y que se pueda escribir en la carpeta de configuración.",
     "layers_migrated_on_open": "Este proyecto tenía imágenes y formas vectoriales en la misma capa. Se movieron a capas separadas con la misma configuración.",
     "project_too_new": "Este proyecto se creó con una versión más reciente de Beam Bench ({version}). Actualiza Beam Bench para abrirlo.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "No se pudo preparar la imagen de la cámara."
     },
     "serial_status_write_failed": "Beam Bench abrió {port}, pero no pudo enviar la consulta de estado de GRBL. Vuelva a conectar el láser y revise qué puerto serial aparece.",
-    "serial_open_no_response": "El puerto se abrió, pero el láser no respondió. Verifique que el láser esté encendido, pruebe otro cable o puerto USB y asegúrese de haber seleccionado el puerto correcto. Algunas placas necesitan el controlador USB CH340.",
+    "serial_open_no_response": "El puerto se abrió, pero el láser no respondió. Verifique que el láser esté encendido, pruebe otro cable o puerto USB y asegúrese de haber seleccionado el puerto correcto. Algunas placas necesitan el controlador USB CH340. Si sigue fallando, abre Conexión manual debajo de Conectar y elige tú el puerto y la velocidad.",
     "serial_device_not_functioning": "Windows no pudo iniciar el adaptador serie USB en {port}. Desconecte el cable USB del láser y vuelva a conectarlo, pruebe otro puerto o cable USB y vuelva a intentarlo. Si el problema continúa, reinstale el controlador serie USB del láser (CH340 en la mayoría de los láseres de diodo).",
-    "serial_protocol_unrecognized": "El láser respondió, pero Beam Bench no reconoció su controlador. Verifique la velocidad en baudios en el perfil de la máquina (la mayoría de los láseres GRBL usan 115200) y cierre cualquier otro software de láser que use este puerto.",
+    "serial_protocol_unrecognized": "El láser respondió, pero Beam Bench no reconoció su controlador. Verifique la velocidad en baudios en el perfil de la máquina (la mayoría de los láseres GRBL usan 115200) y cierre cualquier otro software de láser que use este puerto. Si sigue fallando, abre Conexión manual debajo de Conectar y elige tú el puerto y la velocidad.",
     "network_grbl_no_status": "El controlador en esta dirección no respondió como un láser GRBL. Verifique la dirección IP y el puerto, cierre otras aplicaciones conectadas a él (muchos módulos Wi-Fi permiten solo una conexión a la vez) e inténtelo de nuevo.",
     "no_active_machine_profile": "Todavía no hay ninguna máquina configurada. Primero agregue o seleccione un perfil de máquina.",
     "emergency_stop_unconfirmed": "Beam Bench no pudo confirmar que la máquina se detuvo. Use ahora el paro de emergencia físico de la máquina o desconecte la alimentación del láser. Detalles: {detail}",
