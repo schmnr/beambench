@@ -17,6 +17,17 @@
     "off": "Izklopljeno"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Ročna povezava",
+      "intro": "To uporabite samo, ko Poveži ne najde laserja. Beam Bench odpre {port} s hitrostjo {baud} baudov in preskoči zaznavanje: ne preizkuša drugih hitrosti, ne ponastavi krmilnika in ne bere njegovih nastavitev.",
+      "controller_label": "Vrsta krmilnika",
+      "controller_grbl": "Združljiv z GRBL (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Moč prihaja iz profila stroja »{profile}«: opravila pošiljajo S0 do S{max} za 0 do 100 %. Če je največja vrednost krmilnika ($30) manjša od S{max}, opravila tečejo s preveliko močjo.",
+      "power_confirm": "S{max} je največja moč mojega krmilnika ($30)",
+      "needs_profile": "Pred ročno povezavo zgoraj izberite profil stroja.",
+      "safety_note": "Ustavitev, zasilna ustavitev in druga varnostna preverjanja delujejo enako kot pri običajni povezavi.",
+      "connect": "Poveži ročno"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Serijska povezava (USB / vrata COM)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Ta PDF uporablja funkcijo risanja, ki je Beam Bench ne more uvoziti ({operator}). V programu za oblikovanje pretvorite besedilo v krivulje in sploščite učinke, nato PDF izvozite znova.",
     "pdf_page_geometry_unsupported": "Ta stran PDF je zasukana, obrezana ali uporablja enote po meri, česar Beam Bench še ne more uvoziti. Izvozite stran brez zasuka in obrezovanja ter poskusite znova.",
     "pdf_encrypted": "Ta PDF je zaščiten z geslom. Shranite kopijo brez zaščite in uvozite to kopijo.",
+    "manual_connect_no_status": "{port} je bil odprt s hitrostjo {baud} baudov, vendar laser ni odgovoril. Preverite, ali je laser vklopljen in ali je {baud} njegova hitrost, ali poskusite drugo hitrost.",
+    "manual_connect_power_scale_unconfirmed": "Največja vrednost moči v profilu stroja se je spremenila, potem ko ste jo potrdili. Preverite jo znova in se nato povežite.",
     "settings_save_failed": "Beam Bench ni mogel shraniti nastavitev na disk. Spremembe, ki jih naredite zdaj, bodo ob zaprtju aplikacije izgubljene. Preverite, da disk ni poln in da je v mapo z nastavitvami mogoče pisati.",
     "layers_migrated_on_open": "Ta projekt je imel slike in vektorske oblike na isti plasti. Premaknjene so bile na ločene plasti z enakimi nastavitvami.",
     "project_too_new": "Ta projekt je bil ustvarjen z novejšo različico programa Beam Bench ({version}). Za odpiranje posodobite Beam Bench.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Posnetka kamere ni bilo mogoče pripraviti."
     },
     "serial_status_write_failed": "Beam Bench je odprl vrata {port}, vendar ni mogel poslati poizvedbe o stanju GRBL. Znova priključite laser in preverite, katera serijska vrata se prikažejo.",
-    "serial_open_no_response": "Vrata so se odprla, vendar laser ni odgovoril. Preverite, ali je laser vklopljen, poskusite z drugim kablom ali vrati USB in se prepričajte, da so izbrana prava vrata. Nekatere plošče potrebujejo gonilnik USB CH340.",
+    "serial_open_no_response": "Vrata so se odprla, vendar laser ni odgovoril. Preverite, ali je laser vklopljen, poskusite z drugim kablom ali vrati USB in se prepričajte, da so izbrana prava vrata. Nekatere plošče potrebujejo gonilnik USB CH340. Če še vedno ne deluje, odprite Ročna povezava pod Poveži ter sami izberite vrata in hitrost.",
     "serial_device_not_functioning": "Windows ni mogel zagnati serijskega vmesnika USB na vratih {port}. Odklopite kabel USB laserja in ga znova priklopite, poskusite z drugimi vrati ali kablom USB in nato poskusite znova. Če se težava ponavlja, znova namestite serijski gonilnik USB laserja (CH340 pri večini diodnih laserjev).",
-    "serial_protocol_unrecognized": "Laser je odgovoril, vendar Beam Bench ni prepoznal njegovega krmilnika. Preverite hitrost prenosa (baud) v profilu stroja (večina laserjev GRBL uporablja 115200) in zaprite drugo lasersko programsko opremo, ki uporablja ta vrata.",
+    "serial_protocol_unrecognized": "Laser je odgovoril, vendar Beam Bench ni prepoznal njegovega krmilnika. Preverite hitrost prenosa (baud) v profilu stroja (večina laserjev GRBL uporablja 115200) in zaprite drugo lasersko programsko opremo, ki uporablja ta vrata. Če še vedno ne deluje, odprite Ročna povezava pod Poveži ter sami izberite vrata in hitrost.",
     "network_grbl_no_status": "Krmilnik na tem naslovu ni odgovoril kot laser GRBL. Preverite naslov IP in vrata, zaprite druge aplikacije, ki so povezane z njim (veliko modulov Wi-Fi dovoli le eno povezavo hkrati), in poskusite znova.",
     "no_active_machine_profile": "Noben stroj še ni nastavljen. Najprej dodajte ali izberite profil stroja.",
     "emergency_stop_unconfirmed": "Beam Bench ni mogel potrditi, da se je stroj ustavil. Takoj uporabite fizični zasilni izklop stroja ali odklopite napajanje laserja. Podrobnosti: {detail}",

@@ -17,6 +17,17 @@
     "off": "Pois"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Manuaalinen yhteys",
+      "intro": "Käytä tätä vain, kun Yhdistä ei löydä laseria. Beam Bench avaa portin {port} nopeudella {baud} baudia ja ohittaa tunnistuksen: muita nopeuksia ei kokeilla, ohjainta ei nollata eikä sen asetuksia lueta.",
+      "controller_label": "Ohjaimen tyyppi",
+      "controller_grbl": "GRBL-yhteensopiva (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Teho tulee koneprofiilista \"{profile}\": työt lähettävät S0-S{max} tehoille 0-100 %. Jos ohjaimen maksimi ($30) on pienempi kuin S{max}, työt ajetaan liian suurella teholla.",
+      "power_confirm": "S{max} on ohjaimeni suurin teho ($30)",
+      "needs_profile": "Valitse yllä koneprofiili ennen manuaalista yhdistämistä.",
+      "safety_note": "Pysäytys, hätäpysäytys ja muut turvatarkistukset toimivat kuten tavallisessa yhteydessä.",
+      "connect": "Yhdistä manuaalisesti"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Sarjaliitäntä (USB / COM-portti)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Tämä PDF käyttää piirtotoimintoa, jota Beam Bench ei osaa tuoda ({operator}). Muunna teksti ääriviivoiksi ja yhdistä tehosteet suunnitteluohjelmassasi ja vie PDF sitten uudelleen.",
     "pdf_page_geometry_unsupported": "Tämä PDF-sivu on kierretty, rajattu tai käyttää mukautettuja yksiköitä, eikä Beam Bench osaa vielä tuoda sitä. Vie sivu ilman kiertoa ja rajausta ja yritä uudelleen.",
     "pdf_encrypted": "Tämä PDF on suojattu salasanalla. Tallenna kopio ilman suojausta ja tuo se.",
+    "manual_connect_no_status": "Portti {port} avattiin nopeudella {baud} baudia, mutta laser ei vastannut. Tarkista, että laser on päällä ja että {baud} on sen nopeus, tai kokeile toista nopeutta.",
+    "manual_connect_power_scale_unconfirmed": "Koneprofiilin suurin tehoarvo muuttui vahvistuksesi jälkeen. Tarkista se uudelleen ja yhdistä sitten.",
     "settings_save_failed": "Beam Bench ei voinut tallentaa asetuksiasi levylle. Nyt tekemäsi muutokset menetetään, kun sovellus suljetaan. Tarkista, ettei levy ole täynnä ja että asetuskansioon voi kirjoittaa.",
     "layers_migrated_on_open": "Tässä projektissa oli kuvia ja vektorimuotoja samalla tasolla. Ne siirrettiin erillisille tasoille samoilla asetuksilla.",
     "project_too_new": "Tämä projekti on tehty Beam Benchin uudemmalla versiolla ({version}). Päivitä Beam Bench avataksesi sen.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Kamerakuvaa ei voitu valmistella."
     },
     "serial_status_write_failed": "Beam Bench avasi portin {port}, mutta GRBL-tilakyselyn lähetys epäonnistui. Kytke laser uudelleen ja tarkista, mikä sarjaportti tulee näkyviin.",
-    "serial_open_no_response": "Portti avautui, mutta laser ei vastannut. Tarkista, että laser on päällä, kokeile toista USB-kaapelia tai -porttia ja varmista, että oikea portti on valittuna. Jotkin piirilevyt tarvitsevat CH340-USB-ajurin.",
+    "serial_open_no_response": "Portti avautui, mutta laser ei vastannut. Tarkista, että laser on päällä, kokeile toista USB-kaapelia tai -porttia ja varmista, että oikea portti on valittuna. Jotkin piirilevyt tarvitsevat CH340-USB-ajurin. Jos se ei vieläkään onnistu, avaa Manuaalinen yhteys Yhdistä-painikkeen alta ja valitse portti ja nopeus itse.",
     "serial_device_not_functioning": "Windows ei voinut käynnistää USB-sarjasovitinta portissa {port}. Irrota laserin USB-kaapeli ja kytke se takaisin, kokeile toista USB-porttia tai -kaapelia ja yritä sitten uudelleen. Jos ongelma jatkuu, asenna laserin USB-sarja-ajuri uudelleen (useimmissa diodilasereissa CH340).",
-    "serial_protocol_unrecognized": "Laser vastasi, mutta Beam Bench ei tunnistanut sen ohjainta. Tarkista koneprofiilin baudinopeus (useimmat GRBL-laserit käyttävät arvoa 115200) ja sulje muut tätä porttia käyttävät laserohjelmat.",
+    "serial_protocol_unrecognized": "Laser vastasi, mutta Beam Bench ei tunnistanut sen ohjainta. Tarkista koneprofiilin baudinopeus (useimmat GRBL-laserit käyttävät arvoa 115200) ja sulje muut tätä porttia käyttävät laserohjelmat. Jos se ei vieläkään onnistu, avaa Manuaalinen yhteys Yhdistä-painikkeen alta ja valitse portti ja nopeus itse.",
     "network_grbl_no_status": "Tämän osoitteen ohjain ei vastannut GRBL-laserina. Tarkista IP-osoite ja portti, sulje muut siihen yhdistetyt sovellukset (monet Wi-Fi-moduulit sallivat vain yhden yhteyden kerrallaan) ja yritä uudelleen.",
     "no_active_machine_profile": "Konetta ei ole vielä määritetty. Lisää tai valitse ensin koneprofiili.",
     "emergency_stop_unconfirmed": "Beam Bench ei voinut vahvistaa, että kone pysähtyi. Käytä heti koneen fyysistä hätäpysäytintä tai katkaise laserin virta. Lisätiedot: {detail}",

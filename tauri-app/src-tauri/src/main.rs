@@ -574,6 +574,7 @@ fn main() {
             commands::machine::connect_machine,
             commands::machine::connect_machine_candidate,
             commands::machine::begin_controller_connection,
+            commands::machine::connect_serial_manually,
             commands::machine::begin_network_controller_connection,
             commands::machine::list_lihuiyu_usb_devices,
             commands::machine::list_jcz_usb_devices,

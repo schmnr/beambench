@@ -17,6 +17,17 @@
     "off": "Uit"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Handmatige verbinding",
+      "intro": "Gebruik dit alleen als Verbinden je laser niet vindt. Beam Bench opent {port} op {baud} baud en slaat de detectie over: er worden geen andere snelheden geprobeerd, de controller wordt niet gereset en de instellingen worden niet gelezen.",
+      "controller_label": "Type controller",
+      "controller_grbl": "GRBL-compatibel (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Het vermogen komt uit het machineprofiel \"{profile}\": opdrachten sturen S0 tot S{max} voor 0 tot 100%. Als het maximum van de controller ($30) lager is dan S{max}, lopen opdrachten met te veel vermogen.",
+      "power_confirm": "S{max} is het maximale vermogen van mijn controller ($30)",
+      "needs_profile": "Kies hierboven een machineprofiel voordat je handmatig verbindt.",
+      "safety_note": "Stop, noodstop en de andere veiligheidscontroles werken zoals bij een normale verbinding.",
+      "connect": "Handmatig verbinden"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Serieel (USB / COM-poort)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Deze pdf gebruikt een tekenfunctie die Beam Bench niet kan importeren ({operator}). Zet in je ontwerpprogramma tekst om naar contouren en voeg effecten samen, en exporteer de pdf opnieuw.",
     "pdf_page_geometry_unsupported": "Deze pdf-pagina is gedraaid, bijgesneden of gebruikt aangepaste eenheden. Dat kan Beam Bench nog niet importeren. Exporteer de pagina zonder draaiing of bijsnijden en probeer het opnieuw.",
     "pdf_encrypted": "Deze pdf is beveiligd met een wachtwoord. Sla een kopie zonder beveiliging op en importeer die.",
+    "manual_connect_no_status": "{port} is geopend op {baud} baud, maar de laser antwoordde niet. Controleer of de laser aan staat en of {baud} de juiste snelheid is, of probeer een andere snelheid.",
+    "manual_connect_power_scale_unconfirmed": "De maximale vermogenswaarde in het machineprofiel is gewijzigd nadat je die bevestigde. Controleer hem opnieuw en maak dan verbinding.",
     "settings_save_failed": "Beam Bench kon je instellingen niet op de schijf opslaan. Wijzigingen die je nu maakt, gaan verloren wanneer de app wordt gesloten. Controleer of de schijf niet vol is en of er naar de instellingenmap kan worden geschreven.",
     "layers_migrated_on_open": "Dit project had afbeeldingen en vectorvormen op dezelfde laag. Ze zijn verplaatst naar aparte lagen met dezelfde instellingen.",
     "project_too_new": "Dit project is gemaakt met een nieuwere versie van Beam Bench ({version}). Werk Beam Bench bij om het te openen.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Het camerabeeld kon niet worden voorbereid."
     },
     "serial_status_write_failed": "Beam Bench heeft {port} geopend, maar kon het GRBL-statusverzoek niet versturen. Sluit de laser opnieuw aan en kijk welke seriële poort verschijnt.",
-    "serial_open_no_response": "De poort is geopend, maar de laser antwoordde niet. Controleer of de laser is ingeschakeld, probeer een andere USB-kabel of -poort en controleer of de juiste poort is geselecteerd. Sommige borden hebben het USB-stuurprogramma CH340 nodig.",
+    "serial_open_no_response": "De poort is geopend, maar de laser antwoordde niet. Controleer of de laser is ingeschakeld, probeer een andere USB-kabel of -poort en controleer of de juiste poort is geselecteerd. Sommige borden hebben het USB-stuurprogramma CH340 nodig. Lukt het nog steeds niet, open dan Handmatige verbinding onder Verbinden en kies zelf de poort en snelheid.",
     "serial_device_not_functioning": "Windows kon de seriële USB-adapter op {port} niet starten. Koppel de USB-kabel van de laser los en sluit deze opnieuw aan, probeer een andere USB-poort of -kabel en probeer het daarna opnieuw. Als het probleem aanhoudt, installeer dan het seriële USB-stuurprogramma van de laser opnieuw (CH340 bij de meeste diodelasers).",
-    "serial_protocol_unrecognized": "De laser antwoordde, maar Beam Bench herkende de controller niet. Controleer de baudrate in het machineprofiel (de meeste GRBL-lasers gebruiken 115200) en sluit andere lasersoftware die deze poort gebruikt.",
+    "serial_protocol_unrecognized": "De laser antwoordde, maar Beam Bench herkende de controller niet. Controleer de baudrate in het machineprofiel (de meeste GRBL-lasers gebruiken 115200) en sluit andere lasersoftware die deze poort gebruikt. Lukt het nog steeds niet, open dan Handmatige verbinding onder Verbinden en kies zelf de poort en snelheid.",
     "network_grbl_no_status": "De controller op dit adres antwoordde niet als een GRBL-laser. Controleer het IP-adres en de poort, sluit andere apps die ermee verbonden zijn (veel wifi-modules staan maar één verbinding tegelijk toe) en probeer het opnieuw.",
     "no_active_machine_profile": "Er is nog geen machine ingesteld. Voeg eerst een machineprofiel toe of selecteer er een.",
     "emergency_stop_unconfirmed": "Beam Bench kon niet bevestigen dat de machine is gestopt. Gebruik nu de fysieke noodstop van de machine of schakel de stroom van de laser uit. Details: {detail}",

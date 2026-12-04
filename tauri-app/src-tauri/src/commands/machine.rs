@@ -146,6 +146,33 @@ pub fn connect_machine_candidate(
     .map_err(Into::into)
 }
 
+/// Connect at exactly the chosen port and speed, with no detection. Offered
+/// for when the normal connection fails.
+#[tauri::command]
+pub async fn connect_serial_manually(
+    port_name: String,
+    baud_rate: u32,
+    controller: machine::ManualSerialController,
+    confirmed_s_value_max: u32,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<ControllerConnectionResult, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::connect_serial_manually(
+            &svc,
+            machine::ManualSerialConnectionInput {
+                port_name,
+                baud_rate,
+                controller,
+                confirmed_s_value_max,
+            },
+        )
+        .map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("Controller connection task failed: {error}"))?
+}
+
 #[tauri::command]
 pub async fn begin_controller_connection(
     port_name: String,

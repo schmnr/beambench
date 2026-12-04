@@ -17,6 +17,17 @@
     "off": "Av"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Manuell anslutning",
+      "intro": "Använd detta bara när Anslut inte hittar din laser. Beam Bench öppnar {port} med {baud} baud och hoppar över identifieringen: inga andra hastigheter provas, styrkortet återställs inte och dess inställningar läses inte.",
+      "controller_label": "Typ av styrkort",
+      "controller_grbl": "GRBL-kompatibelt (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Effekten kommer från maskinprofilen \"{profile}\": jobb skickar S0 till S{max} för 0 till 100 %. Om styrkortets maximum ($30) är lägre än S{max} körs jobben med för hög effekt.",
+      "power_confirm": "S{max} är min styrkorts maximala effekt ($30)",
+      "needs_profile": "Välj en maskinprofil ovan innan du ansluter manuellt.",
+      "safety_note": "Stopp, nödstopp och de andra säkerhetskontrollerna fungerar som vid en vanlig anslutning.",
+      "connect": "Anslut manuellt"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Seriell (USB / COM-port)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Den här PDF-filen använder en ritfunktion som Beam Bench inte kan importera ({operator}). Gör om text till konturer och platta till effekter i ditt designprogram, och exportera sedan PDF-filen igen.",
     "pdf_page_geometry_unsupported": "Den här PDF-sidan är roterad, beskuren eller använder egna enheter, vilket Beam Bench inte kan importera än. Exportera sidan utan rotation och beskärning och försök igen.",
     "pdf_encrypted": "Den här PDF-filen är lösenordsskyddad. Spara en kopia utan skydd och importera den.",
+    "manual_connect_no_status": "{port} öppnades med {baud} baud, men lasern svarade inte. Kontrollera att lasern är påslagen och att {baud} är dess hastighet, eller prova en annan hastighet.",
+    "manual_connect_power_scale_unconfirmed": "Det maximala effektvärdet i maskinprofilen ändrades efter att du bekräftade det. Kontrollera det igen och anslut sedan.",
     "settings_save_failed": "Beam Bench kunde inte spara dina inställningar på disken. Ändringar du gör nu går förlorade när appen stängs. Kontrollera att disken inte är full och att det går att skriva till inställningsmappen.",
     "layers_migrated_on_open": "Projektet hade bilder och vektorformer på samma lager. De flyttades till separata lager med samma inställningar.",
     "project_too_new": "Projektet skapades med en nyare version av Beam Bench ({version}). Uppdatera Beam Bench för att öppna det.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Kamerabilden kunde inte förberedas."
     },
     "serial_status_write_failed": "Beam Bench öppnade {port} men kunde inte skicka statusfrågan till GRBL. Anslut lasern igen och kontrollera vilken serieport som visas.",
-    "serial_open_no_response": "Porten öppnades, men lasern svarade inte. Kontrollera att lasern är påslagen, prova en annan USB-kabel eller port och se till att rätt port är vald. Vissa kort behöver USB-drivrutinen CH340.",
+    "serial_open_no_response": "Porten öppnades, men lasern svarade inte. Kontrollera att lasern är påslagen, prova en annan USB-kabel eller port och se till att rätt port är vald. Vissa kort behöver USB-drivrutinen CH340. Om det fortfarande misslyckas öppnar du Manuell anslutning under Anslut och väljer port och hastighet själv.",
     "serial_device_not_functioning": "Windows kunde inte starta den seriella USB-adaptern på {port}. Koppla ur laserns USB-kabel och anslut den igen, prova en annan USB-port eller kabel och försök sedan igen. Om felet kvarstår installerar du om laserns seriella USB-drivrutin (CH340 på de flesta diodlasrar).",
-    "serial_protocol_unrecognized": "Lasern svarade, men Beam Bench kände inte igen dess styrenhet. Kontrollera överföringshastigheten (baud) i maskinprofilen (de flesta GRBL-lasrar använder 115200) och stäng annan laserprogramvara som använder den här porten.",
+    "serial_protocol_unrecognized": "Lasern svarade, men Beam Bench kände inte igen dess styrenhet. Kontrollera överföringshastigheten (baud) i maskinprofilen (de flesta GRBL-lasrar använder 115200) och stäng annan laserprogramvara som använder den här porten. Om det fortfarande misslyckas öppnar du Manuell anslutning under Anslut och väljer port och hastighet själv.",
     "network_grbl_no_status": "Styrenheten på den här adressen svarade inte som en GRBL-laser. Kontrollera IP-adressen och porten, stäng andra appar som är anslutna till den (många Wi-Fi-moduler tillåter bara en anslutning åt gången) och försök igen.",
     "no_active_machine_profile": "Ingen maskin har konfigurerats ännu. Lägg först till eller välj en maskinprofil.",
     "emergency_stop_unconfirmed": "Beam Bench kunde inte bekräfta att maskinen stannade. Använd maskinens fysiska nödstopp eller koppla bort strömmen till lasern nu. Detaljer: {detail}",

@@ -17,6 +17,17 @@
     "off": "Aus"
   },
   "controller_choice": {
+    "manual": {
+      "title": "Manuelle Verbindung",
+      "intro": "Verwenden Sie dies nur, wenn Verbinden Ihren Laser nicht findet. Beam Bench öffnet {port} mit {baud} Baud und überspringt die Erkennung: Es werden keine anderen Geschwindigkeiten probiert, der Controller wird nicht zurückgesetzt und seine Einstellungen werden nicht gelesen.",
+      "controller_label": "Controller-Typ",
+      "controller_grbl": "GRBL-kompatibel (GRBL, grblHAL, FluidNC)",
+      "power_explainer": "Die Leistung kommt aus dem Maschinenprofil „{profile}“: Aufträge senden S0 bis S{max} für 0 bis 100 %. Ist das Maximum des Controllers ($30) kleiner als S{max}, laufen Aufträge mit zu viel Leistung.",
+      "power_confirm": "S{max} ist die maximale Leistung meines Controllers ($30)",
+      "needs_profile": "Wählen Sie oben ein Maschinenprofil aus, bevor Sie manuell verbinden.",
+      "safety_note": "Stopp, Not-Aus und die anderen Sicherheitsprüfungen funktionieren wie bei einer normalen Verbindung.",
+      "connect": "Manuell verbinden"
+    },
     "controller": "Controller",
     "transport": "Connection",
     "transport_serial": "Seriell (USB / COM-Port)",
@@ -3373,6 +3384,8 @@
     "pdf_unsupported_operator": "Diese PDF verwendet eine Zeichenfunktion, die Beam Bench nicht importieren kann ({operator}). Wandeln Sie in Ihrem Designprogramm Text in Pfade um, reduzieren Sie Effekte und exportieren Sie die PDF erneut.",
     "pdf_page_geometry_unsupported": "Diese PDF-Seite ist gedreht, beschnitten oder verwendet benutzerdefinierte Einheiten. Das kann Beam Bench noch nicht importieren. Exportieren Sie die Seite ohne Drehung und Beschnitt und versuchen Sie es erneut.",
     "pdf_encrypted": "Diese PDF ist passwortgeschützt. Speichern Sie eine Kopie ohne Schutz und importieren Sie diese.",
+    "manual_connect_no_status": "{port} wurde mit {baud} Baud geöffnet, aber der Laser hat nicht geantwortet. Prüfen Sie, ob der Laser eingeschaltet ist und ob {baud} seine Geschwindigkeit ist, oder probieren Sie eine andere Geschwindigkeit.",
+    "manual_connect_power_scale_unconfirmed": "Der maximale Leistungswert im Maschinenprofil hat sich nach Ihrer Bestätigung geändert. Prüfen Sie ihn erneut und verbinden Sie dann.",
     "settings_save_failed": "Beam Bench konnte Ihre Einstellungen nicht auf dem Datenträger speichern. Änderungen, die Sie jetzt vornehmen, gehen beim Schließen der App verloren. Prüfen Sie, ob der Datenträger voll ist und ob in den Einstellungsordner geschrieben werden kann.",
     "layers_migrated_on_open": "Dieses Projekt hatte Bilder und Vektorformen auf derselben Ebene. Sie wurden auf getrennte Ebenen mit denselben Einstellungen verschoben.",
     "project_too_new": "Dieses Projekt wurde mit einer neueren Version von Beam Bench ({version}) erstellt. Aktualisieren Sie Beam Bench, um es zu öffnen.",
@@ -3417,9 +3430,9 @@
       "canvas_failed": "Das Kamerabild konnte nicht vorbereitet werden."
     },
     "serial_status_write_failed": "Beam Bench hat {port} geöffnet, konnte aber die GRBL-Statusabfrage nicht senden. Schließen Sie den Laser erneut an und prüfen Sie, welcher serielle Port erscheint.",
-    "serial_open_no_response": "Der Anschluss wurde geöffnet, aber der Laser hat nicht geantwortet. Prüfen Sie, ob der Laser eingeschaltet ist, versuchen Sie ein anderes USB-Kabel oder einen anderen Anschluss, und stellen Sie sicher, dass der richtige Anschluss ausgewählt ist. Manche Platinen benötigen den USB-Treiber CH340.",
+    "serial_open_no_response": "Der Anschluss wurde geöffnet, aber der Laser hat nicht geantwortet. Prüfen Sie, ob der Laser eingeschaltet ist, versuchen Sie ein anderes USB-Kabel oder einen anderen Anschluss, und stellen Sie sicher, dass der richtige Anschluss ausgewählt ist. Manche Platinen benötigen den USB-Treiber CH340. Wenn es weiterhin nicht klappt, öffnen Sie „Manuelle Verbindung“ unter Verbinden und wählen Sie Port und Geschwindigkeit selbst.",
     "serial_device_not_functioning": "Windows konnte den seriellen USB-Adapter an {port} nicht starten. Ziehen Sie das USB-Kabel des Lasers ab und stecken Sie es wieder ein, versuchen Sie einen anderen USB-Anschluss oder ein anderes Kabel, und versuchen Sie es dann erneut. Wenn der Fehler weiterhin auftritt, installieren Sie den seriellen USB-Treiber des Lasers neu (bei den meisten Diodenlasern CH340).",
-    "serial_protocol_unrecognized": "Der Laser hat geantwortet, aber Beam Bench hat seine Steuerung nicht erkannt. Prüfen Sie die Baudrate im Maschinenprofil (die meisten GRBL-Laser verwenden 115200) und schließen Sie andere Lasersoftware, die diesen Anschluss verwendet.",
+    "serial_protocol_unrecognized": "Der Laser hat geantwortet, aber Beam Bench hat seine Steuerung nicht erkannt. Prüfen Sie die Baudrate im Maschinenprofil (die meisten GRBL-Laser verwenden 115200) und schließen Sie andere Lasersoftware, die diesen Anschluss verwendet. Wenn es weiterhin nicht klappt, öffnen Sie „Manuelle Verbindung“ unter Verbinden und wählen Sie Port und Geschwindigkeit selbst.",
     "network_grbl_no_status": "Die Steuerung unter dieser Adresse hat nicht wie ein GRBL-Laser geantwortet. Prüfen Sie IP-Adresse und Port, schließen Sie andere Apps, die mit ihr verbunden sind (viele WLAN-Module erlauben nur eine Verbindung gleichzeitig), und versuchen Sie es erneut.",
     "no_active_machine_profile": "Es ist noch keine Maschine eingerichtet. Fügen Sie zuerst ein Maschinenprofil hinzu oder wählen Sie eines aus.",
     "emergency_stop_unconfirmed": "Beam Bench konnte nicht bestätigen, dass die Maschine angehalten hat. Verwenden Sie sofort den physischen Not-Aus der Maschine oder trennen Sie die Stromversorgung des Lasers. Details: {detail}",

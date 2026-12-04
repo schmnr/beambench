@@ -59,7 +59,7 @@ use beambench_streamer::{
     JobController, check_raster_motion_bounds, check_tool_layers, run_preflight,
 };
 use beambench_xtool::{M1CompileConfig, M1CompiledJob, compile_m1_job};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::context::{LaserFireState, ServiceContext};
@@ -203,6 +203,24 @@ pub struct BeginControllerConnectionInput {
     pub port_name: String,
     pub baud_rate: u32,
     pub selection: ControllerSelection,
+}
+
+/// The controller types a manual connection can open. Only the GRBL serial
+/// protocol is offered: it is the one the safety handling below relies on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ManualSerialController {
+    Grbl,
+}
+
+#[derive(Debug, Clone)]
+pub struct ManualSerialConnectionInput {
+    pub port_name: String,
+    pub baud_rate: u32,
+    pub controller: ManualSerialController,
+    /// The maximum power value (S) of the active machine profile, as the user
+    /// confirmed it. It must still match the profile when the connection opens.
+    pub confirmed_s_value_max: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -3542,6 +3560,164 @@ pub fn begin_controller_connection(
         }
         Err(error) => Err(error),
     }
+}
+
+pub fn connect_serial_manually(
+    ctx: &ServiceContext,
+    input: ManualSerialConnectionInput,
+) -> ServiceResult<ControllerConnectionResult> {
+    let transport = RealSerialTransport::new_without_dtr(&input.port_name, input.baud_rate)
+        .with_initial_write_timeout(GRBL_INITIAL_WRITE_TIMEOUT);
+    connect_serial_manually_with(ctx, input, transport)
+}
+
+/// Connect at exactly the port and speed the user chose, for when the normal
+/// connection's detection fails on their adapter.
+///
+/// Nothing is detected: one opening at one speed, no reset, no speed sweep,
+/// no identity or settings queries. What detection would have learned is
+/// supplied by explicit choices instead. The controller type is chosen, and
+/// the power scale is the active machine profile's maximum S value, which the
+/// user must have confirmed. One read-only status query remains: without a
+/// fresh status report the stop handling, the status watchdog and the job
+/// completion check would all be working blind, and a machine that is moving
+/// or firing must not be taken over.
+fn connect_serial_manually_with(
+    ctx: &ServiceContext,
+    input: ManualSerialConnectionInput,
+    transport: impl SerialTransport + 'static,
+) -> ServiceResult<ControllerConnectionResult> {
+    let ManualSerialConnectionInput {
+        port_name,
+        baud_rate,
+        controller: ManualSerialController::Grbl,
+        confirmed_s_value_max,
+    } = input;
+    if port_name.trim().is_empty() {
+        return Err(ServiceError::invalid_input("Serial port is required"));
+    }
+    if baud_rate == 0 {
+        return Err(ServiceError::invalid_input(
+            "Baud rate must be greater than zero",
+        ));
+    }
+    let profile = {
+        let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+        settings
+            .active_profile_id
+            .and_then(|id| settings.machine_profiles.iter().find(|p| p.id == id))
+            .cloned()
+    }
+    .ok_or_else(|| {
+        ServiceError::invalid_state("[no_active_machine_profile] No active machine profile")
+    })?;
+    // The controller's own maximum is not read, so a profile value that is
+    // higher than the controller's would run every job at full power.
+    if profile.s_value_max != confirmed_s_value_max {
+        return Err(ServiceError::invalid_input(format!(
+            "[manual_connect_power_scale_unconfirmed] The machine profile \"{}\" sends power as S0 to S{}, but S{confirmed_s_value_max} was confirmed. Check the maximum power value again before connecting.",
+            profile.name, profile.s_value_max
+        )));
+    }
+
+    let _connection_gate = ctx
+        .controller_connection_gate
+        .lock()
+        .map_err(|e| lock_err("controller_connection_gate", e))?;
+    if ctx
+        .session
+        .lock()
+        .map_err(|e| lock_err("session", e))?
+        .is_some()
+    {
+        return Err(ServiceError::conflict(
+            "Already connected. Disconnect first.",
+        ));
+    }
+    clear_pending_controller_connection(ctx)?;
+    reset_serial_traffic();
+    ctx.machine_coordinates_valid
+        .store(false, Ordering::Release);
+    ctx.active_jog.store(false, Ordering::Release);
+
+    let device_identity = serial_device_identity(&port_name);
+    ctx.push_connection_event(
+        "manual_connect",
+        Some(port_name.clone()),
+        Some(baud_rate),
+        Some(format!(
+            "Manual connection: GRBL at {baud_rate} baud, maximum power S{confirmed_s_value_max} from the machine profile, no detection"
+        )),
+        None,
+    );
+    let session = match try_grbl_status_handshake(ctx, baud_rate, transport)? {
+        GrblStatusAttempt::Connected(session) => session,
+        GrblStatusAttempt::NoResponse { .. } => {
+            let error = format!(
+                "[manual_connect_no_status] {port_name} opened at {baud_rate} baud, but the controller did not send a GRBL status report. Check that the laser is switched on and that {baud_rate} is its speed."
+            );
+            ctx.push_connection_event(
+                "manual_connect_failed",
+                Some(port_name),
+                Some(baud_rate),
+                None,
+                Some(error.clone()),
+            );
+            return Err(ServiceError::machine(error));
+        }
+    };
+
+    // One fresh status report proved the GRBL protocol. That is what an
+    // explicit GRBL selection needs; no identity claim is made.
+    let resolution = controller_choice::resolve_controller_choice(
+        &controller_choice::ResolveControllerChoiceInput {
+            selection: ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::Grbl,
+            },
+            detected_identity: None,
+            protocol_compatible: true,
+            transport_kind: TransportKind::Serial,
+            fingerprint: None,
+            remembered_override: None,
+            decision: None,
+        },
+    );
+    let ControllerChoiceOutcome::Resolved { choice } = resolution.outcome else {
+        let mut session = session;
+        let _ = session.disconnect();
+        return Err(ServiceError::internal(
+            "The manual GRBL selection did not resolve to the GRBL driver",
+        ));
+    };
+    // Skips the `$I` and `$$` queries but keeps the fresh-status check that
+    // refuses a machine that is moving or has its output on.
+    let session =
+        finish_grbl_connection(ctx, session, &port_name, Some(baud_rate), true, true, false)?;
+    let endpoint = ControllerConnectionEndpoint::Serial {
+        port_name,
+        baud_rate,
+    };
+    let state = register_machine_session(
+        ctx,
+        MachineSessionHandle::Grbl(GrblRuntimeSession::from_choice_with_transport(
+            *session,
+            &choice,
+            TransportKind::Serial,
+        )),
+        json!({
+            "target": endpoint,
+            "device": device_identity,
+            "selection": choice.selection,
+            "manual": true,
+        }),
+        Some(baud_rate),
+        Some(&choice),
+    )?;
+    Ok(ControllerConnectionResult::Connected {
+        session_state: state,
+        endpoint,
+        choice,
+    })
 }
 
 pub fn begin_network_controller_connection(
@@ -9732,6 +9908,230 @@ mod tests {
             assert!(ctx.recent_connection_events().is_empty());
             assert!(ctx.pending_controller_connection.lock().unwrap().is_none());
         }
+    }
+
+    const IDLE: &str = "<Idle|MPos:0.000,0.000,0.000|FS:0,0>";
+
+    fn profile_with_power_scale(s_value_max: u32) -> MachineProfile {
+        MachineProfile {
+            s_value_max,
+            ..MachineProfile::default()
+        }
+    }
+
+    fn context_with_active_profile(profile: MachineProfile) -> ServiceContext {
+        ServiceContext::with_settings(AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..AppSettings::default()
+        })
+    }
+
+    fn manual_input(baud_rate: u32, confirmed_s_value_max: u32) -> ManualSerialConnectionInput {
+        ManualSerialConnectionInput {
+            port_name: "COM7".to_string(),
+            baud_rate,
+            controller: ManualSerialController::Grbl,
+            confirmed_s_value_max,
+        }
+    }
+
+    fn controller_answering(statuses: &[&str]) -> Arc<Mutex<RecordingTransportState>> {
+        Arc::new(Mutex::new(RecordingTransportState {
+            status_on_query: statuses
+                .iter()
+                .map(|status| (*status).to_string())
+                .collect(),
+            ..RecordingTransportState::default()
+        }))
+    }
+
+    #[test]
+    fn a_manual_connection_opens_the_chosen_speed_once_and_sends_only_status_queries() {
+        let ctx = context_with_active_profile(profile_with_power_scale(255));
+        let controller = controller_answering(&[IDLE, IDLE]);
+
+        let result = connect_serial_manually_with(
+            &ctx,
+            manual_input(57_600, 255),
+            RecordingTransport::new(Arc::clone(&controller)),
+        )
+        .unwrap();
+
+        let ControllerConnectionResult::Connected {
+            endpoint, choice, ..
+        } = result
+        else {
+            panic!("expected a connection, got {result:?}");
+        };
+        assert_eq!(
+            endpoint,
+            ControllerConnectionEndpoint::Serial {
+                port_name: "COM7".to_string(),
+                baud_rate: 57_600
+            }
+        );
+        assert_eq!(choice.driver, ControllerDriverId::Grbl);
+        assert!(!choice.requires_experimental_mode);
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
+        let controller = controller.lock().unwrap();
+        // One port opening at one speed. No reset, no settings or identity
+        // queries: only the read-only status query.
+        assert_eq!(controller.open_count, 1);
+        assert!(
+            controller
+                .bytes
+                .iter()
+                .all(|bytes| bytes.as_slice() == grbl_commands::status_query()),
+            "{:?}",
+            controller.bytes
+        );
+        assert!(controller.lines.is_empty(), "{:?}", controller.lines);
+        // The power scale stays the confirmed one from the profile.
+        assert_eq!(active_profile(&ctx).unwrap().s_value_max, 255);
+    }
+
+    #[test]
+    fn a_manual_connection_needs_the_power_scale_confirmed_against_the_profile() {
+        let ctx = context_with_active_profile(profile_with_power_scale(1000));
+        let controller = controller_answering(&[IDLE, IDLE]);
+
+        let error = connect_serial_manually_with(
+            &ctx,
+            manual_input(115_200, 255),
+            RecordingTransport::new(Arc::clone(&controller)),
+        )
+        .unwrap_err();
+
+        assert!(
+            error
+                .message
+                .starts_with("[manual_connect_power_scale_unconfirmed] "),
+            "{error}"
+        );
+        assert_eq!(controller.lock().unwrap().open_count, 0);
+        assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_manual_connection_without_a_machine_profile_is_refused() {
+        let ctx = ServiceContext::new();
+        let controller = controller_answering(&[IDLE, IDLE]);
+
+        let error = connect_serial_manually_with(
+            &ctx,
+            manual_input(115_200, 1000),
+            RecordingTransport::new(Arc::clone(&controller)),
+        )
+        .unwrap_err();
+
+        assert!(
+            error.message.starts_with("[no_active_machine_profile] "),
+            "{error}"
+        );
+        assert_eq!(controller.lock().unwrap().open_count, 0);
+    }
+
+    #[test]
+    fn a_silent_controller_is_not_connected_manually_and_no_other_speed_is_tried() {
+        let ctx = context_with_active_profile(profile_with_power_scale(1000));
+        let controller = controller_answering(&[]);
+
+        let error = connect_serial_manually_with(
+            &ctx,
+            manual_input(115_200, 1000),
+            RecordingTransport::new(Arc::clone(&controller)),
+        )
+        .unwrap_err();
+
+        assert!(
+            error.message.starts_with("[manual_connect_no_status] "),
+            "{error}"
+        );
+        assert!(error.message.contains("115200"), "{error}");
+        let controller = controller.lock().unwrap();
+        assert_eq!(controller.open_count, 1);
+        assert_eq!(controller.close_count, 1);
+        assert!(controller.lines.is_empty());
+        drop(controller);
+        assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_machine_that_is_moving_or_firing_is_not_connected_manually() {
+        for status in [
+            "<Run|MPos:1.000,0.000,0.000|FS:500,0>",
+            "<Idle|MPos:0.000,0.000,0.000|FS:0,300>",
+        ] {
+            let ctx = context_with_active_profile(profile_with_power_scale(1000));
+            let controller = controller_answering(&[status, status]);
+
+            let error = connect_serial_manually_with(
+                &ctx,
+                manual_input(115_200, 1000),
+                RecordingTransport::new(Arc::clone(&controller)),
+            )
+            .unwrap_err();
+
+            assert!(error.message.contains("before connecting"), "{error}");
+            assert!(ctx.session.lock().unwrap().is_none());
+        }
+    }
+
+    #[test]
+    fn a_manual_connection_is_refused_while_another_connection_is_open() {
+        let (ctx, _transport) = ready_grbl_context(profile_with_power_scale(1000));
+        let controller = controller_answering(&[IDLE, IDLE]);
+
+        let error = connect_serial_manually_with(
+            &ctx,
+            manual_input(115_200, 1000),
+            RecordingTransport::new(Arc::clone(&controller)),
+        )
+        .unwrap_err();
+
+        assert!(error.message.contains("Disconnect first"), "{error}");
+        assert_eq!(controller.lock().unwrap().open_count, 0);
+    }
+
+    fn manually_connected(
+        statuses: &[&str],
+    ) -> (ServiceContext, Arc<Mutex<RecordingTransportState>>) {
+        let ctx = context_with_active_profile(profile_with_power_scale(1000));
+        let controller = controller_answering(statuses);
+        connect_serial_manually_with(
+            &ctx,
+            manual_input(115_200, 1000),
+            RecordingTransport::new(Arc::clone(&controller)),
+        )
+        .unwrap();
+        (ctx, controller)
+    }
+
+    #[test]
+    fn emergency_stop_resets_a_manually_connected_controller() {
+        let (ctx, controller) = manually_connected(&[IDLE, IDLE, IDLE]);
+
+        emergency_stop(&ctx).unwrap();
+
+        assert_eq!(sent_soft_resets(&controller), 1);
+    }
+
+    #[test]
+    fn a_manually_connected_controller_that_stops_answering_is_reported_lost() {
+        let (ctx, _controller) = manually_connected(&[IDLE, IDLE]);
+        let mut session = ctx.session.lock().unwrap();
+        let session = session.as_mut().expect("the manual connection is open");
+        session.query_status().unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+
+        let lost = refresh_idle_session_health_with_timeout(session, Duration::ZERO)
+            .expect_err("a silent controller must be reported");
+
+        assert!(
+            lost.message.starts_with("[controller_connection_lost]"),
+            "{lost}"
+        );
     }
 
     #[test]

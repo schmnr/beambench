@@ -160,6 +160,17 @@
 - Local API and command-line error text for those messages now starts with
   the code in square brackets, for example `[machine_not_idle]`. The sentence
   after it is unchanged.
+- Add a Manual connection option for USB serial lasers whose normal connection
+  fails during detection. Open it under Connect, choose the controller type
+  and confirm the maximum power value. Beam Bench then opens the chosen port
+  at the chosen speed only: it does not try other speeds, reset the
+  controller or read its settings. It still asks the controller for its
+  status once and refuses a machine that is moving or firing. Power comes from
+  the machine profile, which you confirm, because the controller is not
+  asked. Stop, Emergency Stop and the other safety checks work as with a
+  normal connection. Only GRBL-compatible controllers are offered. The normal
+  Connect is unchanged. The "laser did not answer" and "controller not
+  recognized" messages now point to this option.
 
 ## 0.2.46
 
