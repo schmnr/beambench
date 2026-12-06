@@ -564,7 +564,7 @@ fn run_ruida_preflight(
 
 /// A galvo head has no machine position to place a job against, so the job
 /// must sit where it is drawn in the field.
-fn require_absolute_coordinates_for_galvo(project: &Project) -> ServiceResult<()> {
+pub(super) fn require_absolute_coordinates_for_galvo(project: &Project) -> ServiceResult<()> {
     if project.start_from != StartFromMode::AbsoluteCoords {
         return Err(ServiceError::invalid_state(
             "A galvo machine marks the job where it is drawn in the field. Choose Absolute Coordinates before framing or starting.",

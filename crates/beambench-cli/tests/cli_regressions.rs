@@ -891,6 +891,110 @@ fn macro_passes_confirmation_flags_to_api() {
     );
 }
 
+fn export_test_galvo_profile(sandbox: &Sandbox, profile: &MachineProfile) {
+    let context = beambench_service::ServiceContext::with_settings(AppSettings {
+        active_profile_id: Some(profile.id),
+        machine_profiles: vec![profile.clone()],
+        ..Default::default()
+    });
+    beambench_service::ops::profiles::export_machine_profile_to_path(
+        &context,
+        profile.id,
+        &sandbox.0.path().join("offline.bbprofile"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn galvo_dry_run_counts_virtual_marks_per_named_source_without_installing_profile() {
+    use beambench_core::galvo::{
+        GalvoEntrySettings, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
+    };
+    let sandbox = Sandbox::new();
+    let (mut project, _) = sandbox.project();
+    let layer = project.layers.last_mut().unwrap();
+    layer.primary_entry_mut().galvo = Some(GalvoEntrySettings {
+        source_id: Some("fiber".into()),
+        ..Default::default()
+    });
+    let mut diode = beambench_core::layer::CutEntry::new(OperationType::Line);
+    diode.galvo = Some(GalvoEntrySettings {
+        source_id: Some("diode".into()),
+        ..Default::default()
+    });
+    diode.vector_settings.as_mut().unwrap().passes = 2;
+    diode.power_percent = 1.0;
+    layer.entries.push(diode);
+    sandbox.save_project(&project);
+    let mut profile = MachineProfile {
+        galvo: Some(GalvoProfileSettings {
+            field_width_mm: 400.0,
+            field_height_mm: 400.0,
+            sources: [
+                ("diode", GalvoSourceKind::Diode),
+                ("fiber", GalvoSourceKind::Fiber),
+            ]
+            .into_iter()
+            .map(|(id, kind)| GalvoSource {
+                id: id.into(),
+                kind,
+                ..Default::default()
+            })
+            .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    export_test_galvo_profile(&sandbox, &profile);
+    let settings_path = sandbox.0.path().join("settings.json");
+    std::fs::remove_file(&settings_path).unwrap();
+    let args = [
+        "job",
+        "dry-run",
+        "input.lzrproj",
+        "--galvo-profile",
+        "offline.bbprofile",
+        "--json",
+    ];
+    let result = json_output(&sandbox.run(&args), 0);
+    assert_eq!(result["mode"], "offline_galvo");
+    assert_eq!(result["sources"][0]["id"], "diode");
+    assert_eq!(result["sources"][0]["mark_segments"], 8);
+    assert_eq!(result["sources"][1]["id"], "fiber");
+    assert_eq!(result["sources"][1]["mark_segments"], 4);
+    assert_eq!(result["mark_segments"], 12);
+    assert!(result.get("gcode_lines").is_none());
+
+    profile.galvo.as_mut().unwrap().field_width_mm = 1.0;
+    export_test_galvo_profile(&sandbox, &profile);
+    let error = json_output(&sandbox.run(&args), 1);
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("outside")
+    );
+    let settings = profile.galvo.as_mut().unwrap();
+    settings.field_width_mm = 400.0;
+    settings.sources.remove(0);
+    export_test_galvo_profile(&sandbox, &profile);
+    let error = json_output(&sandbox.run(&args), 1);
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("diode")
+    );
+
+    for entry in &mut project.layers.last_mut().unwrap().entries {
+        entry.power_percent = 0.0;
+    }
+    sandbox.save_project(&project);
+    let result = json_output(&sandbox.run(&args), 0);
+    assert_eq!(result["mark_segments"], 0);
+    assert!(!settings_path.exists());
+}
+
 #[test]
 fn offline_export_uses_saved_profile_power_scaling_and_mode() {
     let sandbox = Sandbox::new();
@@ -1080,9 +1184,24 @@ fn incomplete_masked_image_plan_cannot_be_exported_or_reported_as_a_dry_run() {
         "fixture must expose a partial plan"
     );
     std::fs::write(sandbox.0.path().join("out.gcode"), "original").unwrap();
+    export_test_galvo_profile(
+        &sandbox,
+        &MachineProfile {
+            galvo: Some(Default::default()),
+            ..Default::default()
+        },
+    );
     for args in [
         vec!["export", "gcode", "input.lzrproj", "out.gcode", "--json"],
         vec!["job", "dry-run", "input.lzrproj", "--json"],
+        vec![
+            "job",
+            "dry-run",
+            "input.lzrproj",
+            "--galvo-profile",
+            "offline.bbprofile",
+            "--json",
+        ],
         vec!["preview", "stats", "input.lzrproj", "--json"],
     ] {
         let error = json_output(&sandbox.run(&args), 1);

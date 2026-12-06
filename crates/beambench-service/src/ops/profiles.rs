@@ -304,11 +304,12 @@ fn machine_profile_payload(profile: MachineProfile) -> MachineProfileFile {
     }
 }
 
-fn parse_machine_profile_payload(path: &Path) -> ServiceResult<MachineProfileFile> {
+/// Read and validate an exported profile without installing it in app settings.
+pub fn read_portable_machine_profile(path: &Path) -> ServiceResult<MachineProfileFile> {
     let data = fs::read_to_string(path).map_err(|e| {
         ServiceError::persistence(format!("Failed to read machine profile file: {e}"))
     })?;
-    let payload: MachineProfileFile = serde_json::from_str(&data).map_err(|e| {
+    let mut payload: MachineProfileFile = serde_json::from_str(&data).map_err(|e| {
         ServiceError::invalid_input(format!("Failed to parse machine profile file: {e}"))
     })?;
     if payload.format != MACHINE_PROFILE_FILE_FORMAT {
@@ -323,7 +324,8 @@ fn parse_machine_profile_payload(path: &Path) -> ServiceResult<MachineProfileFil
             payload.format_version
         )));
     }
-    validate_profile(&portable_profile(payload.profile.clone()))?;
+    payload.profile = portable_profile(payload.profile);
+    validate_profile(&payload.profile)?;
     Ok(payload)
 }
 
@@ -3035,8 +3037,8 @@ pub fn import_machine_profile_from_path(
 ) -> ServiceResult<MachineProfile> {
     // Parse and validate the complete untrusted payload before taking the
     // settings lock or changing application state.
-    let payload = parse_machine_profile_payload(path)?;
-    let mut imported = portable_profile(payload.profile);
+    let payload = read_portable_machine_profile(path)?;
+    let mut imported = payload.profile;
 
     let _settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;

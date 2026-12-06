@@ -11,7 +11,7 @@ Enable Local API in Beam Bench's General settings and leave the app running for 
 | Commands | State they use |
 | --- | --- |
 | `project create`, `project info`, `asset` | Local project files |
-| `export gcode`, `job dry-run` | Local project and saved machine profile; shared service output checks |
+| `export gcode`, `job dry-run` | Local project and saved machine profile for G-code, or an exported profile for an offline galvo dry run |
 | `preview generate`, `preview stats` | Local project and saved planning settings; no live machine position |
 | `agent guide --markdown`, `version`, `ports`, `diagnostics export` | Local build information, generated guide, or port enumeration |
 | `feedback save`, `feedback diagnostics` | Local diagnostic context and optional project file |
@@ -49,6 +49,14 @@ The project-assigned machine profile takes precedence over the saved active prof
 The saved profile supplies output settings such as maximum S value, constant-power mode, Z configuration, and custom headers/footers. Empty output, failed planning entries, invalid raster travel, and placement outside the configured workspace block G-code output before the destination is written. The CLI also rejects using the input project's resolved path as the G-code destination.
 
 Offline output has no live machine position. Current Position and rotary output require export through the connected app. User Origin requires an origin saved in the project. Preview generation can work without a profile when none is assigned, but preview statistics are not permission to run a job. Preview rejects incomplete plans; dry-run additionally performs the G-code output checks.
+
+## Offline galvo simulation
+
+```sh
+beambench-cli job dry-run "jobs/medal.lzrproj" --galvo-profile "profiles/marker.bbprofile" --json
+```
+
+When you check a flat job in Absolute Coordinates, an exported `.bbprofile` supplies the field dimensions and laser sources to the virtual galvo board, and the command counts simulated marking segments per source (a 0% entry contributes no marks). Running the check leaves your app settings alone and never opens a hardware connection.
 
 ## Jobs and confirmations
 
