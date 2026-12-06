@@ -980,7 +980,7 @@ function MachineTab({
           updateField('max_speed_mm_min', displaySpeedToMmMin(v, displayUnit, speedTimeUnit))
         }
         min={speedInputValue(100, displayUnit, speedTimeUnit)}
-        max={speedInputValue(50000, displayUnit, speedTimeUnit)}
+        max={editProfile.galvo ? undefined : speedInputValue(50000, displayUnit, speedTimeUnit)}
         step={speedStepForUnit(displayUnit, speedTimeUnit)}
       />
       <NumberInput
@@ -2185,7 +2185,7 @@ function ProfilesTab() {
                   )
                 }
                 min={speedInputValue(100, displayUnit, speedTimeUnit)}
-                max={speedInputValue(50000, displayUnit, speedTimeUnit)}
+                max={editingProfile.galvo ? undefined : speedInputValue(50000, displayUnit, speedTimeUnit)}
                 step={speedStepForUnit(displayUnit, speedTimeUnit)}
               />
               <NumberInput

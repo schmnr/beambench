@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { DeviceSettingsDialog } from '../DeviceSettingsDialog';
+import { MachineProfileDialog } from '../../machine/MachineProfileDialog';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { useAppStore } from '../../../stores/appStore';
@@ -8,6 +9,7 @@ import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import type { MachineProfile } from '../../../types/machine';
 import { xtoolM1DefaultHost } from '../../../utils/controllerConnection';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
+import { makeAppSettings } from '../../../test-utils/projectFixtures';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
 const mockOpen = vi.fn().mockResolvedValue(null);
@@ -89,6 +91,49 @@ afterEach(() => {
 });
 
 describe('DeviceSettingsDialog', () => {
+  it.each(['machine', 'profiles', 'standalone'] as const)(
+    'steps and saves a galvo profile speed above the gantry range in the %s editor',
+    async (editor) => {
+      const profile = makeProfile({
+        firmware_type: 'offline',
+        max_speed_mm_min: 60_000,
+        galvo: {
+          field_width_mm: 100, field_height_mm: 100, swap_xy: false, flip_x: false, flip_y: false,
+          sources: [{ id: 'fiber', kind: 'fiber' }],
+        },
+      });
+      const saveProfile = vi.fn().mockResolvedValue(undefined);
+      useMachineStore.setState({
+        profiles: [profile], activeProfileId: profile.id, saveProfile,
+        loadProfiles: vi.fn().mockResolvedValue(undefined),
+      });
+      useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm', speed_time_unit: 'seconds' }) });
+      if (editor === 'standalone') {
+        render(<MachineProfileDialog onClose={vi.fn()} />);
+      } else {
+        render(<DeviceSettingsDialog onClose={vi.fn()} />);
+        fireEvent.click(screen.getByTestId(`tab-${editor}`));
+      }
+      if (editor !== 'machine') fireEvent.click(screen.getByText(profile.name));
+
+      const speed = await screen.findByRole('spinbutton', { name: 'Max Speed (mm/sec)' }) as HTMLInputElement;
+      expect(speed.valueAsNumber).toBe(1000);
+      fireEvent.click(screen.getByRole('button', { name: 'Decrease Max Speed (mm/sec)' }));
+      expect(speed.valueAsNumber).toBe(999);
+      const increase = screen.getByRole('button', { name: 'Increase Max Speed (mm/sec)' });
+      fireEvent.click(increase);
+      fireEvent.click(increase);
+      expect(speed.valueAsNumber).toBe(1001);
+      const save = editor === 'machine'
+        ? screen.getByTestId('machine-save-btn')
+        : screen.getByRole('button', { name: 'Save' });
+      fireEvent.click(save);
+      await waitFor(() => {
+        expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ max_speed_mm_min: 60_060 }));
+      });
+    },
+  );
+
   it('replaces local connection controls in remote mode and permits an explicit local switch', async () => {
     useRemoteHostStore.setState({ enabled: true });
     await act(async () => { render(<DeviceSettingsDialog onClose={vi.fn()} />); });
