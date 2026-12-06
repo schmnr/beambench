@@ -114,6 +114,8 @@ mod tests {
         GalvoUsbIdentity {
             vendor_id: 0x9588,
             product_id: 0x9899,
+            usb_version: Some(0x0200),
+            device_version: Some(0x0102),
             hint: GalvoUsbBoardHint::JczLmc,
             manufacturer: Some("BJJCZ".to_owned()),
             product: Some("USBLMCV4".to_owned()),
@@ -152,6 +154,7 @@ mod tests {
         assert!(entries[0].message.starts_with(
             "Galvo board USB identity (read only, device not opened): 9588:9899 JCZ LMC board;"
         ));
+        assert!(entries[0].message.contains("bcdUSB=0200; bcdDevice=0102"));
         assert!(log_entries(&Ok(Vec::new()), "t").is_empty());
     }
 
