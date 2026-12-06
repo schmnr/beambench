@@ -72,6 +72,10 @@ pub struct GalvoUsbInterface {
 pub struct GalvoUsbIdentity {
     pub vendor_id: u16,
     pub product_id: u16,
+    /// USB specification and device release fields, as encoded in the descriptor.
+    /// Older saved identities omit both. Zero is a valid device release.
+    pub usb_version: Option<u16>,
+    pub device_version: Option<u16>,
     pub hint: GalvoUsbBoardHint,
     pub manufacturer: Option<String>,
     pub product: Option<String>,
@@ -101,6 +105,12 @@ impl GalvoUsbIdentity {
             self.device_subclass,
             self.device_protocol,
         );
+        if let Some(version) = self.usb_version {
+            line.push_str(&format!("; bcdUSB={version:04x}"));
+        }
+        if let Some(version) = self.device_version {
+            line.push_str(&format!("; bcdDevice={version:04x}"));
+        }
         if self.interfaces.is_empty() {
             line.push_str("; interfaces not reported");
         }
@@ -116,7 +126,7 @@ impl GalvoUsbIdentity {
         if self.interfaces.len() > MAX_REPORTED_INTERFACES {
             line.push_str("; more interfaces not shown");
         }
-        line.push_str(&format!(
+        let location = format!(
             "; driver={}; bus {} ports {}",
             quoted(self.driver.as_deref()),
             clean(&self.bus_id),
@@ -129,8 +139,15 @@ impl GalvoUsbIdentity {
                     .collect::<Vec<_>>()
                     .join(".")
             },
-        ));
-        line.chars().take(MAX_SUMMARY_CHARS).collect()
+        );
+        // Preserve the port so successive reports can still be compared when
+        // a board supplies many interfaces or long interface names.
+        let detail_budget = MAX_SUMMARY_CHARS.saturating_sub(location.chars().count());
+        line.chars()
+            .take(detail_budget)
+            .chain(location.chars())
+            .take(MAX_SUMMARY_CHARS)
+            .collect()
     }
 }
 
@@ -175,6 +192,8 @@ fn native_identity(info: &DeviceInfo, hint: GalvoUsbBoardHint) -> GalvoUsbIdenti
     GalvoUsbIdentity {
         vendor_id: info.vendor_id(),
         product_id: info.product_id(),
+        usb_version: Some(info.usb_version()),
+        device_version: Some(info.device_version()),
         hint,
         manufacturer: info.manufacturer_string().map(str::to_owned),
         product: info.product_string().map(str::to_owned),
@@ -235,6 +254,8 @@ mod tests {
         GalvoUsbIdentity {
             vendor_id: 0x04b4,
             product_id: 0x1004,
+            usb_version: Some(0x0200),
+            device_version: Some(0),
             hint: GalvoUsbBoardHint::Bsl,
             manufacturer: Some("SEATHINKING".to_owned()),
             product: Some("SEA-LASER".to_owned()),
@@ -293,7 +314,7 @@ mod tests {
         assert_eq!(
             line,
             "04b4:1004 BSL board; manufacturer=\"SEATHINKING\"; product=\"SEA-LASER\"; \
-             device class ff/ff/ff; interface 0 class ff/00/00; driver=not reported; \
+             device class ff/ff/ff; bcdUSB=0200; bcdDevice=0000; interface 0 class ff/00/00; driver=not reported; \
              bus 20 ports 1.4"
         );
 
@@ -311,6 +332,7 @@ mod tests {
             .collect();
         let line = crowded.summary_line();
         assert!(line.chars().count() <= 512);
+        assert!(line.ends_with("bus 20 ports 1.4"));
         assert!(!line.contains('\n'));
         assert!(line.contains(&"m".repeat(64)));
         assert!(!line.contains(&"m".repeat(65)));
@@ -330,6 +352,8 @@ mod tests {
     #[test]
     fn summary_line_says_when_details_are_not_reported() {
         let mut identity = bsl_identity();
+        identity.usb_version = None;
+        identity.device_version = None;
         identity.manufacturer = None;
         identity.product = None;
         identity.interfaces.clear();
@@ -337,6 +361,8 @@ mod tests {
         identity.driver = Some("CYUSB3".to_owned());
         let line = identity.summary_line();
         assert!(line.contains("manufacturer=not reported; product=not reported"));
+        assert!(!line.contains("bcdUSB"));
+        assert!(!line.contains("bcdDevice"));
         assert!(line.contains("interfaces not reported"));
         assert!(line.contains("driver=\"CYUSB3\""));
         assert!(line.ends_with("ports not reported"));
