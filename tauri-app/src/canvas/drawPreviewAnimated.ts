@@ -16,6 +16,7 @@ import type {
   TravelSegment,
   FrameSegment,
 } from './previewTimeline';
+import { sourceColors, type PreviewSource } from './previewSources';
 import type { PreviewBitmapCache } from './previewBitmapCache';
 import { computeRasterMotionProgress, type RasterTravelTrace } from './rasterPreviewMotion';
 
@@ -287,6 +288,7 @@ export function interpolateRasterRuns(
 }
 
 export interface AnimatedPreviewOptions {
+  focusedSource?: PreviewSource | null;
   showTravel: boolean;
   showBurnProgress: boolean;
   showOverscan: boolean;
@@ -312,6 +314,9 @@ export function drawAnimatedPreview(
       // Future segment — skip
       continue;
     }
+
+    if (options.focusedSource && (seg.type === 'vector' || seg.type === 'raster') &&
+        seg.source !== options.focusedSource) continue;
 
     switch (seg.type) {
       case 'vector':
@@ -503,7 +508,7 @@ function drawVectorSegment(
   const isComplete = seg.endTime <= currentTime;
   const isInProgress = !isComplete && seg.startTime <= currentTime;
 
-  const baseColor = options.invertView ? '#ffffff' : '#000000';
+  const baseColor = seg.source ? sourceColors[seg.source] : options.invertView ? '#ffffff' : '#000000';
   ctx.strokeStyle = baseColor;
   if (options.shadeByPower) {
     // power 0–100 maps to opacity 0.1–1.0
@@ -579,7 +584,7 @@ function drawRasterSegment(
   const rect = worldBoundsToScreenRect(seg.bounds, vp);
   const { x, y, w, h } = rect;
 
-  const burnColor = options.invertView ? '#ffffff' : seg.layerColor || '#000000';
+  const burnColor = seg.source ? sourceColors[seg.source] : options.invertView ? '#ffffff' : seg.layerColor || '#000000';
   const os = seg.overscanMm;
   const isVertical = seg.scanAxis === 'vertical';
 
@@ -663,7 +668,7 @@ function drawRasterSegment(
     runs.length > 0 &&
     sequence >= 0
   );
-  const preferTintedBitmapPreview = seg.preferRunPreview && canUseBitmap;
+  const preferTintedBitmapPreview = (seg.source || seg.preferRunPreview) && canUseBitmap;
   const useOutlinedRunPreview = !preferTintedBitmapPreview && hasOutlines && runs.length > 0;
 
   if (useOutlinedRunPreview) {
@@ -902,7 +907,7 @@ function drawRasterSegment(
         // power remains bright and low power remains dim. A white tint alone
         // cannot do this because multiplying by white leaves dark pixels dark.
         const displayMask =
-          preferTintedBitmapPreview && !options.invertView
+          preferTintedBitmapPreview && (seg.source || !options.invertView)
             ? tintBurnedMask(
                 bitmapCache,
                 sequence,
@@ -910,6 +915,7 @@ function drawRasterSegment(
                 bitmap!.width_px,
                 bitmap!.height_px,
                 burnColor,
+                Boolean(seg.source),
               )
             : mask;
 
@@ -929,7 +935,7 @@ function drawRasterSegment(
           localH,
           scale,
         );
-        if (options.invertView) {
+        if (options.invertView && !seg.source) {
           ctx.filter = 'invert(1)';
         }
         ctx.drawImage(displayMask, localOrigin!.x, localOrigin!.y, localW, localH);
@@ -1028,6 +1034,7 @@ function tintBurnedMask(
   widthPx: number,
   heightPx: number,
   burnColor: string,
+  solidSourceColor: boolean,
 ): HTMLCanvasElement {
   const tinted = bitmapCache.ensureTintedBurnedMask(sequence, widthPx, heightPx);
   const tintCtx = tinted.getContext('2d');
@@ -1037,7 +1044,7 @@ function tintBurnedMask(
   tintCtx.clearRect(0, 0, tinted.width, tinted.height);
   tintCtx.globalCompositeOperation = 'source-over';
   tintCtx.drawImage(mask, 0, 0);
-  tintCtx.globalCompositeOperation = 'multiply';
+  tintCtx.globalCompositeOperation = solidSourceColor ? 'source-in' : 'multiply';
   tintCtx.fillStyle = burnColor;
   tintCtx.fillRect(0, 0, tinted.width, tinted.height);
   tintCtx.globalCompositeOperation = 'destination-in';

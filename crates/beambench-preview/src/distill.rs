@@ -57,10 +57,12 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 power_percent,
                 speed_mm_min,
                 layer_id,
+                cut_entry_id,
                 ..
             } => {
                 let entry = layer_map.entry(layer_id.clone()).or_default();
                 entry.0.push(VectorPreview {
+                    cut_entry_id: cut_entry_id.clone(),
                     points: polyline.clone(),
                     closed: *closed,
                     power_percent: *power_percent,
@@ -77,6 +79,7 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 power_mode,
                 speed_mm_min,
                 layer_id,
+                cut_entry_id,
                 scan_angle_deg,
                 scan_origin,
                 overscan_mm,
@@ -376,6 +379,7 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 if min_x.is_finite() && max_x.is_finite() && min_y.is_finite() && max_y.is_finite()
                 {
                     entry.1.push(RasterPreview {
+                        cut_entry_id: cut_entry_id.clone(),
                         bounds: Bounds::new(Point2D::new(min_x, min_y), Point2D::new(max_x, max_y)),
                         line_count,
                         line_interval_mm: *line_interval_mm,
@@ -878,7 +882,7 @@ mod tests {
             power_percent: 80.0,
             speed_mm_min: 1000.0,
             layer_id: "layer1".to_string(),
-            cut_entry_id: String::new(),
+            cut_entry_id: "outline-pass".into(),
             perforation_enabled: false,
             perforation_on_ms: 0.0,
             perforation_off_ms: 0.0,
@@ -887,6 +891,10 @@ mod tests {
         }]);
         let preview = distill_preview(&plan);
 
+        assert_eq!(
+            preview.layers[0].vector_paths[0].cut_entry_id,
+            "outline-pass"
+        );
         assert_eq!(preview.layers.len(), 1);
         assert_eq!(preview.layers[0].layer_id, "layer1");
         assert_eq!(preview.layers[0].vector_paths.len(), 1);
@@ -927,7 +935,7 @@ mod tests {
             power_mode: PowerMode::Binary,
             speed_mm_min: 2000.0,
             layer_id: "layer1".to_string(),
-            cut_entry_id: String::new(),
+            cut_entry_id: "fill-pass".into(),
             scan_angle_deg: 0.0,
             scan_origin: Point2D::new(0.0, 0.0),
             overscan_mm: 0.0,
@@ -941,6 +949,10 @@ mod tests {
         }]);
         let preview = distill_preview(&plan);
 
+        assert_eq!(
+            preview.layers[0].raster_regions[0].cut_entry_id,
+            "fill-pass"
+        );
         assert_eq!(preview.layers.len(), 1);
         assert_eq!(preview.layers[0].raster_regions.len(), 1);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1400,6 +1412,7 @@ mod tests {
     #[test]
     fn serde_roundtrip_raster_preview() {
         let raster = RasterPreview {
+            cut_entry_id: String::new(),
             bounds: Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(50.0, 25.0)),
             line_count: 100,
             line_interval_mm: 0.1,
@@ -1808,6 +1821,7 @@ mod tests {
     #[test]
     fn avg_power_normalized_serde_roundtrip() {
         let raster = RasterPreview {
+            cut_entry_id: String::new(),
             bounds: Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(50.0, 25.0)),
             line_count: 10,
             line_interval_mm: 0.1,

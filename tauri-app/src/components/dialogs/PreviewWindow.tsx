@@ -27,6 +27,8 @@ import { zoomToFitBounds, worldBoundsToScreenRect } from '../../canvas/ViewportT
 import { previewViewportForWorkspace } from '../../canvas/previewViewport';
 import { PreviewBitmapCache } from '../../canvas/previewBitmapCache';
 import type { PreviewState } from '../../stores/previewStore';
+import { useMachineStore } from '../../stores/machineStore';
+import { previewSourceLookup, sourceColors, sourceLabels, type PreviewSource } from '../../canvas/previewSources';
 import { useAppStore } from '../../stores/appStore';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
@@ -142,6 +144,9 @@ export function PreviewWindow({
   const [showTravel, setShowTravel] = useState(true);
   const [showBurnProgress, setShowBurnProgress] = useState(true);
   const [showOverscan, setShowOverscan] = useState(true);
+  const [colorBySource, setColorBySource] = useState(false);
+  const [soloSource, setSoloSource] = useState<PreviewSource | null>(null);
+  const galvoProfile = useMachineStore(s => s.profiles.find(p => p.id === s.activeProfileId)?.galvo);
   const [shadeByPower, setShadeByPower] = useState(false);
   const [invertView, setInvertView] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 400 });
@@ -168,8 +173,18 @@ export function PreviewWindow({
   // hiding it must not change the job duration or remap the scrubber position.
   const timeline = useMemo<AnimationTimeline | null>(() => {
     if (!data) return null;
-    return buildTimeline(data, layerColors, DEFAULT_RAPID_SPEED_MM_MIN, false, layerOperations);
-  }, [data, layerColors, layerOperations]);
+    const sourceFor = colorBySource ? previewSourceLookup(layers, galvoProfile) : undefined;
+    return buildTimeline(data, layerColors, DEFAULT_RAPID_SPEED_MM_MIN, false, layerOperations, sourceFor);
+  }, [data, layerColors, layerOperations, layers, galvoProfile, colorBySource]);
+
+  const visibleSources = useMemo(() => {
+    const present = new Set<PreviewSource>();
+    for (const seg of timeline?.segments ?? []) {
+      if ((seg.type === 'vector' || seg.type === 'raster') && seg.source) present.add(seg.source);
+    }
+    return [...present];
+  }, [timeline]);
+  const focusedSource = soloSource && visibleSources.includes(soloSource) ? soloSource : null;
 
   const playbackDuration = timeline?.playbackDuration ?? 0;
 
@@ -265,6 +280,7 @@ export function PreviewWindow({
       currentTime,
       vp,
       {
+        focusedSource,
         showTravel,
         showBurnProgress,
         showOverscan,
@@ -277,6 +293,7 @@ export function PreviewWindow({
     timeline,
     currentTime,
     canvasSize,
+    focusedSource,
     showTravel,
     showBurnProgress,
     showOverscan,
@@ -508,11 +525,32 @@ export function PreviewWindow({
               label={t('dialog.preview.shade_by_power')}
             />
             <PreviewOption
+              checked={colorBySource}
+              onChange={(enabled) => { setColorBySource(enabled); setSoloSource(null); }}
+              label={t('dialog.preview.color_by_source')}
+            />
+            <PreviewOption
               checked={invertView}
               onChange={setInvertView}
               label={t('dialog.preview.invert')}
             />
           </div>
+          {colorBySource && visibleSources.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('controller_choice.galvo_source')}>
+              {visibleSources.map(source => (
+                <button
+                  key={source}
+                  type="button"
+                  aria-pressed={focusedSource === source}
+                  onClick={() => setSoloSource(focusedSource === source ? null : source)}
+                  className="flex items-center gap-1.5 rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover aria-pressed:border-bb-accent aria-pressed:bg-bb-accent/10"
+                >
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: sourceColors[source] }} />
+                  {t(sourceLabels[source])}
+                </button>
+              ))}
+            </div>
+          )}
           <div className={INSPECTOR_HELP_TEXT_CLASS} data-testid="preview-options-help">
             {t('dialog.preview.options_help', {
               defaultValue: 'Travel is laser-off motion. Progress shows completed burn. Overscan shows raster acceleration beyond the artwork. Shade by Power and Invert affect only this display.',
