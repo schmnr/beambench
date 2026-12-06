@@ -1245,6 +1245,9 @@ enum JobCmd {
     DryRun {
         /// Path to .lzrproj file
         input: String,
+        /// Simulate galvo marks with an exported .bbprofile and report totals by source
+        #[arg(long, value_name = "FILE")]
+        galvo_profile: Option<PathBuf>,
     },
     /// Pause the active job via the local HTTP API
     Pause,
@@ -4714,7 +4717,36 @@ fn handle_job(
             }
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        JobCmd::DryRun { input } => {
+        JobCmd::DryRun {
+            input,
+            galvo_profile: Some(path),
+        } => {
+            let profile =
+                beambench_service::ops::profiles::read_portable_machine_profile(&path)?.profile;
+            let project = beambench_service::ops::persistence::load_project_from_path(&input)?;
+            let result = beambench_service::ops::planning::dry_run_galvo(project, &profile)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "Offline galvo simulation: {} marking segments",
+                    result.mark_segments
+                );
+                for source in &result.sources {
+                    println!(
+                        "  {} ({:?}): {}",
+                        source.id, source.kind, source.mark_segments
+                    );
+                }
+                for warning in &result.warnings {
+                    println!("  Warning: {warning:?}");
+                }
+            }
+        }
+        JobCmd::DryRun {
+            input,
+            galvo_profile: None,
+        } => {
             let ctx = offline_project_context(&input, true)?;
             let (plan, gcode_lines) =
                 beambench_service::ops::planning::prepare_gcode_export(&ctx, &Default::default())?;
@@ -7118,7 +7150,11 @@ mod tests {
         let cli = Cli::try_parse_from(["beambench", "job", "dry-run", "project.lzrproj"]).unwrap();
         match cli.command {
             Commands::Job {
-                command: JobCmd::DryRun { input },
+                command:
+                    JobCmd::DryRun {
+                        input,
+                        galvo_profile: None,
+                    },
             } => {
                 assert_eq!(input, "project.lzrproj");
             }

@@ -659,6 +659,83 @@ pub fn write_gcode_export(
     Ok(())
 }
 
+#[derive(Debug, Serialize)]
+pub struct GalvoDryRun {
+    pub mode: &'static str,
+    pub mark_segments: usize,
+    pub sources: Vec<GalvoSourceMarks>,
+    pub warnings: Vec<beambench_planner::PlanWarning>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GalvoSourceMarks {
+    pub id: String,
+    pub kind: beambench_core::galvo::GalvoSourceKind,
+    pub mark_segments: usize,
+}
+
+/// Count the actual marking segments after field quantization on a virtual board.
+/// This takes just the offline project and profile, with no machine session.
+pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceResult<GalvoDryRun> {
+    use beambench_galvo::{GalvoCompileError, VirtualGalvoBoard, compile_galvo_program};
+
+    let settings = profile.galvo.as_ref().ok_or_else(|| {
+        ServiceError::invalid_input("The supplied machine profile has no galvo settings")
+    })?;
+    super::machine::require_absolute_coordinates_for_galvo(&project)?;
+    if profile.rotary_enabled {
+        return Err(ServiceError::invalid_input(
+            "The offline galvo dry run supports flat jobs only",
+        ));
+    }
+    project::refresh_project_text_caches(&mut project);
+    let input = PlannerInput::new(
+        project.optimization.clone(),
+        Default::default(),
+        output::build_planner_calibration(profile),
+    );
+    let plan = beambench_planner::build_plan_with_input(&project, &input)
+        .map_err(|err| ServiceError::invalid_state(format!("Plan generation failed: {err}")))?;
+    if !plan.failed_entries.is_empty() {
+        return Err(
+            ServiceError::invalid_state("One or more operations failed planning")
+                .with_details(json!({ "failed_entries": plan.failed_entries })),
+        );
+    }
+
+    let program = beambench_planner::lower_plan_to_galvo(&plan, &project.layers, settings)
+        .map_err(|err| ServiceError::invalid_state(err.to_string()))?;
+    let mut board = VirtualGalvoBoard::new(settings.sources.len());
+    match compile_galvo_program(&program, settings, &Default::default()) {
+        Ok(list) => {
+            board.load(list);
+            board
+                .run_to_end()
+                .map_err(|err| ServiceError::internal(err.to_string()))?;
+        }
+        Err(GalvoCompileError::EmptyJob) => {}
+        Err(err) => return Err(ServiceError::invalid_state(err.to_string())),
+    }
+    let mut sources: Vec<_> = settings
+        .sources
+        .iter()
+        .map(|source| GalvoSourceMarks {
+            id: source.id.clone(),
+            kind: source.kind,
+            mark_segments: 0,
+        })
+        .collect();
+    for mark in board.marks() {
+        sources[mark.source_index].mark_segments += 1;
+    }
+    Ok(GalvoDryRun {
+        mode: "offline_galvo",
+        mark_segments: board.marks().len(),
+        sources,
+        warnings: plan.warnings,
+    })
+}
+
 /// Generate checked output for the desktop and standalone CLI. No file is
 /// written until the complete plan, machine bounds and runtime requirements pass.
 pub fn prepare_gcode_export(
