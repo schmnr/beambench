@@ -512,7 +512,11 @@ pub struct CutEntryPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_enabled: Option<bool>,
     /// `Some(None)` clears the galvo settings; `None` leaves them alone.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::double_option::deserialize"
+    )]
     pub galvo: Option<Option<GalvoEntrySettings>>,
 }
 
@@ -887,26 +891,19 @@ mod tests {
 
         // A patch that does not mention galvo leaves it alone.
         let mut patched = entry.clone();
-        assert!(patched.apply_patch(&CutEntryPatch {
-            power_percent: Some(12.0),
-            ..CutEntryPatch::default()
-        }));
+        let power: CutEntryPatch = serde_json::from_str(r#"{"power_percent":12}"#).unwrap();
+        assert!(patched.apply_patch(&power));
         assert_eq!(patched.galvo, Some(galvo.clone()));
 
-        // `Some(None)` clears it, and the JSON form of that is `null`.
         let clear: CutEntryPatch = serde_json::from_str(r#"{"galvo":null}"#).unwrap();
-        assert_eq!(clear.galvo, None);
-        assert!(patched.apply_patch(&CutEntryPatch {
-            galvo: Some(None),
-            ..CutEntryPatch::default()
-        }));
+        assert!(patched.apply_patch(&clear));
         assert_eq!(patched.galvo, None);
+        assert_eq!(patched.power_percent, 12.0);
+        assert!(!patched.apply_patch(&clear));
 
-        let mut set = CutEntry::defaults_for(OperationType::Line);
-        assert!(set.apply_patch(&CutEntryPatch {
-            galvo: Some(Some(galvo.clone())),
-            ..CutEntryPatch::default()
-        }));
-        assert_eq!(set.galvo, Some(galvo));
+        let set: CutEntryPatch =
+            serde_json::from_value(serde_json::json!({ "galvo": galvo })).unwrap();
+        assert!(patched.apply_patch(&set));
+        assert_eq!(patched.galvo, Some(galvo));
     }
 }
