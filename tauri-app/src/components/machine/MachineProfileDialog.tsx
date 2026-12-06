@@ -470,7 +470,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                   value={speedInputValue(editingProfile.max_speed_mm_min, displayUnit, speedTimeUnit)}
                   onChange={(v) => updateField('max_speed_mm_min', displaySpeedToMmMin(v, displayUnit, speedTimeUnit))}
                   min={speedInputValue(100, displayUnit, speedTimeUnit)}
-                  max={speedInputValue(50000, displayUnit, speedTimeUnit)}
+                  max={editingProfile.galvo ? undefined : speedInputValue(50000, displayUnit, speedTimeUnit)}
                   step={speedStepForUnit(displayUnit, speedTimeUnit)}
                 />
                 <NumberInput
