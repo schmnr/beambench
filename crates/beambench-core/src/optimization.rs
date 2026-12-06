@@ -131,45 +131,6 @@ impl Default for ProjectOptimization {
     }
 }
 
-/// Custom serde helper for `Option<Option<T>>` fields that need to
-/// distinguish three wire states:
-///   - field absent          → outer `None` (no change)
-///   - field present + null  → outer `Some(None)` (explicit clear)
-///   - field present + value → outer `Some(Some(value))`
-///
-/// The stock `Deserialize` derive for `Option<Option<T>>` collapses
-/// JSON `null` to the outer `None`, which means a frontend sending
-/// `{"start_point_x": null}` to clear the field silently no-ops.
-/// `apply_patch` then leaves stale coordinates on disk.
-mod double_option {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
-
-    pub fn serialize<T, S>(value: &Option<Option<T>>, ser: S) -> Result<S::Ok, S::Error>
-    where
-        T: Serialize,
-        S: Serializer,
-    {
-        match value {
-            Some(inner) => inner.serialize(ser),
-            // Outer None → skip_serializing_if on the field catches this
-            // before we ever get called, but be defensive.
-            None => ser.serialize_none(),
-        }
-    }
-
-    pub fn deserialize<'de, T, D>(de: D) -> Result<Option<Option<T>>, D::Error>
-    where
-        T: Deserialize<'de>,
-        D: Deserializer<'de>,
-    {
-        // If the field is present in JSON, wrap the inner `Option<T>`
-        // (which correctly deserializes `null` as `None`) with an outer
-        // `Some`. `#[serde(default)]` on the field handles the
-        // field-absent case by returning `None`.
-        Option::<T>::deserialize(de).map(Some)
-    }
-}
-
 /// Partial/patch form of [`ProjectOptimization`] used by the frontend mutation API.
 ///
 /// Every field is optional; only set fields cross IPC and merge onto the current
@@ -210,13 +171,13 @@ pub struct ProjectOptimizationPatch {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        with = "double_option"
+        deserialize_with = "crate::double_option::deserialize"
     )]
     pub start_point_x: Option<Option<f64>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        with = "double_option"
+        deserialize_with = "crate::double_option::deserialize"
     )]
     pub start_point_y: Option<Option<f64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -224,13 +185,13 @@ pub struct ProjectOptimizationPatch {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        with = "double_option"
+        deserialize_with = "crate::double_option::deserialize"
     )]
     pub finish_x: Option<Option<f64>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        with = "double_option"
+        deserialize_with = "crate::double_option::deserialize"
     )]
     pub finish_y: Option<Option<f64>>,
 }

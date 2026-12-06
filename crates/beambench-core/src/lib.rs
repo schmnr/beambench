@@ -8,6 +8,7 @@ pub mod art_library;
 pub mod asset;
 pub mod barcode_gen;
 pub mod diagnostics;
+mod double_option;
 pub mod export_bitmap;
 mod export_common;
 pub mod export_dxf;
