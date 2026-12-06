@@ -35,6 +35,8 @@ pub struct PreviewLayer {
 /// A distilled vector path for preview rendering.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VectorPreview {
+    #[serde(default)]
+    pub cut_entry_id: String,
     pub points: Vec<Point2D>,
     pub closed: bool,
     pub power_percent: f64,
@@ -47,6 +49,8 @@ pub struct VectorPreview {
 /// A distilled raster region — bounding box with fill density instead of per-pixel data.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RasterPreview {
+    #[serde(default)]
+    pub cut_entry_id: String,
     pub bounds: Bounds,
     pub line_count: usize,
     pub line_interval_mm: f64,

@@ -1,3 +1,4 @@
+import { offlineSources, sourceLabels } from '../../canvas/previewSources';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
@@ -237,19 +238,21 @@ export function SubLayerModeControl({ layerId, entryId, className = '' }: SubLay
 }
 
 interface SubLayerStackProps {
+  showOfflineSources?: boolean;
   layerId: string;
   activeEntryId?: string | null;
   onActiveEntryChange?: (entryId: string | null) => void;
   showAirAssist?: boolean;
 }
 
-export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, showAirAssist = true }: SubLayerStackProps) {
+export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, showAirAssist = true, showOfflineSources = false }: SubLayerStackProps) {
   const { t } = useTranslation();
   const { orientation } = usePanelHost();
   const layer = useProjectStore((s) => s.project?.layers.find((candidate) => candidate.id === layerId) ?? null);
   const activeProfile = useMachineStore((s) =>
     (s.profiles ?? []).find((profile) => profile.id === s.activeProfileId) ?? null,
   );
+  const sources = activeProfile?.galvo?.sources ?? offlineSources;
   const addCutEntry = useProjectStore((s) => s.addCutEntry);
   const removeCutEntry = useProjectStore((s) => s.removeCutEntry);
   const reorderCutEntry = useProjectStore((s) => s.reorderCutEntry);
@@ -456,6 +459,28 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 <div data-cut-control="mode">
                   <SubLayerModeControl layerId={layer.id} entryId={entry.id} />
                 </div>
+                {(showOfflineSources || activeProfile?.galvo || entry.galvo?.source_id) && (
+                  <label className="flex items-center gap-2 text-xs text-bb-text-muted" data-cut-control="advanced">
+                    {t('dialog.preview.galvo_source')}
+                    <select
+                      className="rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text"
+                      value={entry.galvo?.source_id ?? ''}
+                      onChange={event => void updateCutEntry(layer.id, entry.id, {
+                        galvo: { ...entry.galvo, source_id: event.target.value || null },
+                      })}
+                    >
+                      <option value="">{t('dialog.preview.source_default')}</option>
+                      {entry.galvo?.source_id && !sources.some(s => s.id === entry.galvo?.source_id) && (
+                        <option value={entry.galvo.source_id}>{entry.galvo.source_id}</option>
+                      )}
+                      {sources.map(source => (
+                        <option key={source.id} value={source.id}>
+                          {t(sourceLabels[source.kind])}{source.id !== source.kind ? ` (${source.id})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <div data-cut-control="speed">
                   <RangeInput
                     label={t('panels.sub_layer_stack.speed_with_unit', { unit: speedLabel })}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { sourceColors } from '../../../canvas/previewSources';
 import { PreviewWindow } from '../PreviewWindow';
 import { makeLayer, makeWorkspace } from '../../../test-utils/projectFixtures';
 import type { PreviewData } from '../../../types/preview';
@@ -94,6 +95,30 @@ describe('PreviewWindow', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('colors overlapping strokes by cut entry and isolates either source offline', () => {
+    const layer = makeLayer();
+    const entry = layer.entries[0];
+    layer.entries = ['fiber', 'diode'].map(id => ({ ...entry, id, galvo: { source_id: id } }));
+    const data = buildPreviewData('mixed', 10);
+    const path = data.layers[0].vector_paths[0];
+    data.layers[0].vector_paths = layer.entries.map(({ id }, sequence) => ({
+      ...path, sequence, cut_entry_id: id,
+    }));
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const strokes: Array<typeof ctx.strokeStyle> = [];
+    vi.spyOn(ctx, 'stroke').mockImplementation(() => { strokes.push(ctx.strokeStyle); });
+    render(<PreviewWindow data={data} previewState="current" layers={[layer]} workspace={null} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Color by laser source'));
+    expect(strokes).toContain(sourceColors.fiber);
+    expect(strokes).toContain(sourceColors.diode);
+    strokes.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Diode' }));
+    expect(strokes).toContain(sourceColors.diode);
+    expect(strokes).not.toContain(sourceColors.fiber);
+    fireEvent.click(screen.getByRole('button', { name: 'Diode' }));
+    expect(strokes).toContain(sourceColors.fiber);
   });
 
   it('opens new preview data at the completed state', () => {

@@ -1,3 +1,4 @@
+import type { PreviewSource } from './previewSources';
 import type { Point2D, Bounds } from '../types/project';
 import type { DirectionMode } from '../types/plan';
 import type {
@@ -18,6 +19,7 @@ export interface VectorSegment {
   type: 'vector';
   layerIndex: number;
   layerColor: string;
+  source?: PreviewSource;
   points: Point2D[];
   closed: boolean;
   startTime: number;
@@ -30,6 +32,7 @@ export interface RasterSegment {
   type: 'raster';
   layerIndex: number;
   layerColor: string;
+  source?: PreviewSource;
   preferRunPreview?: boolean;
   bounds: Bounds;
   lineCount: number;
@@ -141,6 +144,7 @@ export function buildTimeline(
   rapidSpeedMmMin: number = DEFAULT_RAPID_SPEED_MM_MIN,
   skipTravelTime: boolean = false,
   layerOperations?: Record<string, string>,
+  sourceFor?: (layerId: string, entryId?: string) => PreviewSource,
 ): AnimationTimeline {
   const segments: AnimationSegment[] = [];
   let cursor = 0;
@@ -215,6 +219,7 @@ export function buildTimeline(
         type: 'vector',
         layerIndex: item.layerIndex,
         layerColor: item.color,
+        source: sourceFor?.(data.layers[item.layerIndex].layer_id, item.data.cut_entry_id),
         points: item.data.points,
         closed: item.data.closed,
         startTime: cursor,
@@ -235,6 +240,7 @@ export function buildTimeline(
         type: 'raster',
         layerIndex: item.layerIndex,
         layerColor: item.color,
+        source: sourceFor?.(data.layers[item.layerIndex].layer_id, item.data.cut_entry_id),
         preferRunPreview: hasFillOutlines && (
           layerOperation === 'fill' || layerOperation === 'offset_fill'
         ),

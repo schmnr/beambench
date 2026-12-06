@@ -1,0 +1,45 @@
+import type { GalvoProfileSettings } from '../types/machine';
+import type { Layer } from '../types/project';
+
+export type ProfileSource = GalvoProfileSettings['sources'][number];
+export type PreviewSource = ProfileSource['kind'] | 'unknown';
+
+// Project source IDs for preparing a two-source job before a profile exists.
+export const offlineSources: ProfileSource[] = [
+  { id: 'fiber', kind: 'fiber' },
+  { id: 'diode', kind: 'diode' },
+];
+
+export const sourceColors: Record<PreviewSource, string> = {
+  fiber: '#c56117',
+  diode: '#327fce',
+  co2: '#339471',
+  uv: '#a458c6',
+  unknown: '#808080',
+};
+
+export const sourceLabels = {
+  fiber: 'controller_choice.galvo_source_fiber',
+  diode: 'controller_choice.galvo_source_diode',
+  co2: 'controller_choice.galvo_source_co2',
+  uv: 'controller_choice.galvo_source_uv',
+  unknown: 'dialog.preview.source_unknown',
+} as const;
+
+export function previewSourceLookup(layers: Layer[], profile?: GalvoProfileSettings | null) {
+  const sources = profile?.sources ?? offlineSources;
+  const kinds = new Map(sources.map(source => [source.id, source.kind]));
+  const byLayer = new Map(layers.map(layer => {
+    const entries = new Map<string, PreviewSource>();
+    for (const entry of layer.entries) {
+      const id = entry.galvo?.source_id ?? profile?.sources[0]?.id;
+      entries.set(entry.id, (id && kinds.get(id)) || 'unknown');
+    }
+    // The planner uses the primary entry when a plan segment has an empty ID.
+    const primary = layer.entries[0];
+    if (primary) entries.set('', entries.get(primary.id)!);
+    return [layer.id, entries] as const;
+  }));
+  return (layerId: string, entryId?: string): PreviewSource =>
+    entryId === undefined ? 'unknown' : byLayer.get(layerId)?.get(entryId) ?? 'unknown';
+}

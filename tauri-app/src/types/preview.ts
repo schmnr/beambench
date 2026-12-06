@@ -22,6 +22,7 @@ export interface PreviewLayer {
 }
 
 export interface VectorPreview {
+  cut_entry_id?: string;
   points: Point2D[];
   closed: boolean;
   power_percent: number;
@@ -56,6 +57,7 @@ export interface RasterRunExtent {
 }
 
 export interface RasterPreview {
+  cut_entry_id?: string;
   bounds: Bounds;
   line_count: number;
   line_interval_mm: number;

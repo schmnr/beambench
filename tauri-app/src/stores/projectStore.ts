@@ -1125,6 +1125,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     if (!layer || layer.is_tool_layer) return;
     // Strip ids; the backend will mint fresh ones on every paste.
     const templates: CutEntryTemplate[] = layer.entries.map((e) => ({
+      galvo: e.galvo,
       operation: e.operation,
       speed_mm_min: e.speed_mm_min,
       power_percent: e.power_percent,

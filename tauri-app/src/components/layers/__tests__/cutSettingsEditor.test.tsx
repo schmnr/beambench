@@ -39,6 +39,19 @@ afterEach(() => {
 });
 
 describe('CutSettingsEditor', () => {
+  it('assigns a source offline and keeps the other galvo settings', () => {
+    const layer = makeLayer();
+    layer.entries[0].galvo = { frequency_khz: 35 };
+    const updateCutEntry = vi.fn();
+    useMachineStore.setState({ profiles: [], activeProfileId: null });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Galvo source' }), { target: { value: 'diode' } });
+    expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, {
+      galvo: { frequency_khz: 35, source_id: 'diode' },
+    });
+  });
+
   it.each([
     ['mm', 'minutes', 6000],
     ['mm', 'seconds', 100],

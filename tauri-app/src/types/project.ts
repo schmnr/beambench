@@ -148,6 +148,13 @@ export interface VectorSettings {
   offset_fill_grouping_mode?: OffsetFillGroupingMode;
 }
 
+export interface GalvoEntrySettings {
+  source_id?: string | null;
+  frequency_khz?: number | null;
+  pulse_width_ns?: number | null;
+  timing?: Record<string, number> | null;
+}
+
 /**
  * M4: clipboard payload shape for `paste_layer_entries` — mirrors `CutEntry` minus `id`.
  *
@@ -155,6 +162,7 @@ export interface VectorSettings {
  * can be pasted onto N target layers without aliasing.
  */
 export interface CutEntryTemplate {
+  galvo?: GalvoEntrySettings | null;
   operation: OperationType;
   speed_mm_min: number;
   power_percent: number;
@@ -179,6 +187,7 @@ export type LayerBatchToggle =
   | { kind: 'only_this_on'; keep: string };
 
 export interface CutEntry {
+  galvo?: GalvoEntrySettings | null;
   id: string;
   operation: OperationType;
   speed_mm_min: number;
@@ -194,6 +203,7 @@ export interface CutEntry {
 }
 
 export interface CutEntryPatch {
+  galvo?: GalvoEntrySettings | null;
   id?: string;
   operation?: OperationType;
   speed_mm_min?: number;

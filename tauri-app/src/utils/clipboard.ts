@@ -34,6 +34,7 @@ function cloneLayers(layers: Layer[]): Layer[] {
 
 function cutEntryTemplate(entry: CutEntry): CutEntryTemplate {
   return {
+    galvo: entry.galvo,
     operation: entry.operation,
     speed_mm_min: entry.speed_mm_min,
     power_percent: entry.power_percent,
