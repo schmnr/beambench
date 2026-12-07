@@ -27,6 +27,7 @@ import {
   GalvoConnectionSetup,
 } from '../machine/GalvoConnectionSetup';
 import { GalvoFirstUseWarning } from '../machine/GalvoFirstUseWarning';
+import { BslUsbInspection } from '../machine/BslUsbInspection';
 import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { SESSION_STATE_DOT_CLASSES } from '../machine/stateColors';
@@ -1754,6 +1755,9 @@ function DiscoveryTab() {
         </div>
       ) : (
         <div className="space-y-2">
+          {discoveryState.candidates.some(({ identity, transport_kind }) =>
+            transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004
+          ) && <BslUsbInspection key={discoveryState.completed_at} />}
           {discoveryState.candidates.map((candidate) => (
             <div key={candidate.id} className="rounded border border-bb-border p-2">
               <div className="flex items-start justify-between gap-2">

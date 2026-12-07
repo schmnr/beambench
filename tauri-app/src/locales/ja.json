@@ -1103,6 +1103,7 @@
       "refresh": "リフレッシュ",
       "scan": "スキャン",
       "discovery_counts": "シリアル {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "BSL USB デバイスを確認",
       "no_discovery_candidates": "まだ発見候補はありません。 「スキャン」をクリックしてデバイスを検索します。",
       "bootstrap_profile": "ブートストラッププロファイル",
       "new_profile": "新しいプロフィール",

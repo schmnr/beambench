@@ -5,6 +5,8 @@ use beambench_common::machine::{
 use beambench_common::{ControllerDriverId, ControllerSelection};
 use beambench_core::{MachineConnectionPreference, MachineProfile};
 use beambench_discovery::{DiscoveryRequest, completed_scan_state};
+pub use beambench_galvo::bsl::inspect_usb as inspect_bsl_usb;
+use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
 use beambench_serial::list_available_ports;
 use serde_json::json;
 
@@ -23,6 +25,33 @@ pub struct BootstrapProfileInput {
     pub candidate_id: String,
     pub profile_name: Option<String>,
     pub activate: bool,
+}
+
+fn bsl_usb_candidate(board: GalvoUsbIdentity) -> Option<DiscoveryCandidate> {
+    if board.hint != GalvoUsbBoardHint::Bsl {
+        return None;
+    }
+    let ports = board
+        .port_numbers
+        .iter()
+        .map(u8::to_string)
+        .collect::<Vec<_>>()
+        .join(".");
+    let status = board.summary_line();
+    let mut candidate = beambench_discovery::candidate_from_usb(&DiscoveryUsbTarget {
+        device_path: format!("{} / {}", board.bus_id, ports),
+        manufacturer: board.manufacturer,
+        product: board.product,
+    });
+    candidate.identity.display_name = "BSL-family USB device (04b4:1004)".into();
+    candidate.identity.vendor_id = Some(board.vendor_id);
+    candidate.identity.product_id = Some(board.product_id);
+    // The USB identifier is shared. It cannot identify a G3 model or
+    // supply machine settings for a physical profile.
+    candidate.status_text = status;
+    candidate.unsupported_reason =
+        Some("USB identification only. Live BSL control is unavailable.".into());
+    Some(candidate)
 }
 
 fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
@@ -112,11 +141,26 @@ pub fn start_discovery(
         }),
     );
 
+    let listing = super::usb_identity_diagnostics::current_listing();
+    let (observed_usb, usb_error) = match listing {
+        Ok(boards) => (
+            boards.into_iter().filter_map(bsl_usb_candidate).collect(),
+            None,
+        ),
+        Err(error) => (Vec::new(), Some(error)),
+    };
     let request = DiscoveryRequest {
         tcp_targets: input.tcp_targets,
         usb_targets: input.usb_targets,
+        observed_usb,
     };
-    let state = completed_scan_state(&ports, &request, Some(started_at));
+    let mut state = completed_scan_state(&ports, &request, Some(started_at));
+    if let Some(error) = usb_error {
+        ctx.push_connection_event("usb_scan_failed", None, None, None, Some(error.clone()));
+        state
+            .status_text
+            .push_str(&format!(" (USB scan failed: {error})"));
+    }
 
     for candidate in &state.candidates {
         ctx.emit_event(
@@ -377,6 +421,50 @@ pub fn bootstrap_profile(
 mod tests {
     use super::*;
     use beambench_common::machine::{ControllerFamily, MachineConnectionTarget, PortInfo};
+
+    #[test]
+    fn observed_bsl_usb_is_visible_without_enabling_machine_actions() {
+        let mut board = GalvoUsbIdentity {
+            vendor_id: 0x04b4,
+            product_id: 0x1004,
+            usb_version: None,
+            device_version: None,
+            hint: GalvoUsbBoardHint::Bsl,
+            manufacturer: None,
+            product: None,
+            device_class: 0,
+            device_subclass: 0,
+            device_protocol: 0,
+            interfaces: vec![],
+            bus_id: "test".into(),
+            port_numbers: vec![3, 2],
+            driver: Some("CYUSB3".into()),
+        };
+        let observed_usb = vec![bsl_usb_candidate(board.clone()).unwrap()];
+        let state = completed_scan_state(
+            &[],
+            &DiscoveryRequest {
+                observed_usb,
+                ..Default::default()
+            },
+            None,
+        );
+        assert_eq!(state.scanned_usb_count, 1);
+        let candidate = &state.candidates[0];
+        assert_eq!(candidate.identity.vendor_id, Some(0x04b4));
+        assert_eq!(candidate.identity.product_id, Some(0x1004));
+        assert_eq!(candidate.controller_model, ControllerModel::Unknown);
+        assert_eq!(
+            candidate.capabilities,
+            beambench_common::machine::DeviceCapabilities::disabled()
+        );
+        assert!(candidate.unsupported_reason.is_some());
+        assert!(connection_preference_for_candidate(candidate).is_none());
+        assert!(candidate.status_text.contains("CYUSB3"));
+        board.hint = GalvoUsbBoardHint::UnprogrammedFx2;
+        board.product_id = 0x8613;
+        assert!(bsl_usb_candidate(board).is_none());
+    }
 
     #[test]
     fn grbl_family_firmware_type_names_are_stable() {
