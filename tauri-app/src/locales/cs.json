@@ -2073,7 +2073,8 @@
         "remaining": "Zbývá: ~{time}",
         "finishing": "Dokončování, čekání na stroj...",
         "last_failure": "Poslední úloha se zastavila: {message}",
-        "depth_pass": "Průchod {pass} z {total}"
+        "depth_pass": "Průchod {pass} z {total}",
+        "depth_stopped": "Úloha se zastavila během průchodu {pass} z {total}. Chcete-li pokračovat, nastavte „Začít průchodem“ na {pass}."
       },
       "overrides": {
         "title": "Přepisy",

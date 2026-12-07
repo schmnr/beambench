@@ -2073,7 +2073,8 @@
         "remaining": "Осталось: ~{time}",
         "finishing": "Завершение, ожидание станка...",
         "last_failure": "Последнее задание остановлено: {message}",
-        "depth_pass": "Проход {pass} из {total}"
+        "depth_pass": "Проход {pass} из {total}",
+        "depth_stopped": "Задание остановилось на проходе {pass} из {total}. Чтобы продолжить, установите «Начать с прохода» на {pass}."
       },
       "overrides": {
         "title": "Коррекции",

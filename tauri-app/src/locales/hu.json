@@ -2073,7 +2073,8 @@
         "remaining": "Hátralévő: ~{time}",
         "finishing": "Befejezés, várakozás a gépre...",
         "last_failure": "Az utolsó feladat leállt: {message}",
-        "depth_pass": "{pass}. menet / {total}"
+        "depth_pass": "{pass}. menet / {total}",
+        "depth_stopped": "A munka a(z) {pass}. menet közben állt le ({total} menetből). A folytatáshoz állítsa a „Kezdés ettől a menettől” értékét {pass}-ra."
       },
       "overrides": {
         "title": "Felülírások",

@@ -2073,7 +2073,8 @@
         "remaining": "Återstår: ~{time}",
         "finishing": "Slutför, väntar på maskinen...",
         "last_failure": "Det senaste jobbet stoppades: {message}",
-        "depth_pass": "Pass {pass} av {total}"
+        "depth_pass": "Pass {pass} av {total}",
+        "depth_stopped": "Jobbet stoppades under pass {pass} av {total}. Ställ in \"Börja vid pass\" på {pass} för att fortsätta."
       },
       "overrides": {
         "title": "Overrides",

@@ -108,10 +108,15 @@ function profileUsesDspMinPower(profile: MachineProfile | null): boolean {
 }
 
 function buildOperationPatch(entry: CutEntry, operation: OperationType) {
-  const raster_settings =
+  let raster_settings =
     operation === OPERATION_IMAGE || operation === OPERATION_FILL || operation === OPERATION_OFFSET_FILL
       ? (entry.raster_settings ?? defaultRasterSettings())
       : null;
+  // Only an image entry shows the mode and the depth settings, so 3D Sliced
+  // does not follow the entry to an operation where it could not be seen.
+  if (raster_settings?.mode === RASTER_MODE_DEPTH_MAP && operation !== OPERATION_IMAGE) {
+    raster_settings = { ...raster_settings, mode: defaultRasterSettings().mode };
+  }
   const vector_settings =
     operation === OPERATION_LINE || operation === OPERATION_CUT || operation === OPERATION_SCORE || operation === OPERATION_OFFSET_FILL
       ? (entry.vector_settings ?? defaultVectorSettings())

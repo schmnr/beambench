@@ -2073,7 +2073,8 @@
         "remaining": "Tilbage: ~{time}",
         "finishing": "Afslutter, venter på maskinen...",
         "last_failure": "Det seneste job stoppede: {message}",
-        "depth_pass": "Passage {pass} af {total}"
+        "depth_pass": "Passage {pass} af {total}",
+        "depth_stopped": "Jobbet stoppede under passage {pass} af {total}. Sæt \"Start ved passage\" til {pass} for at fortsætte."
       },
       "overrides": {
         "title": "Overrides",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { LayerSettingsPanel } from '../LayerSettingsPanel';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -97,5 +97,17 @@ describe('3D Sliced in the layer settings', () => {
     expect(updateCutEntry).toHaveBeenCalledWith('l1', 'entry-1', {
       raster_settings: expect.objectContaining({ mode: 'depth_map', depth_layers: 300, line_interval_mm: 0.1 }),
     });
+  });
+  it('leaves 3D Sliced behind when the entry is switched to another operation', () => {
+    useGalvoProfile();
+    const updateCutEntry = showImageLayer('depth_map');
+    const operation = within(screen.getByTestId('sub-layer-mode-control')).getByRole('combobox');
+    fireEvent.change(operation, { target: { value: 'fill' } });
+
+    expect(updateCutEntry).toHaveBeenCalledTimes(1);
+    const patch = updateCutEntry.mock.calls[0][2];
+    expect(patch.operation).toBe('fill');
+    // Fill has no mode selector, so a kept 3D Sliced mode could not be seen or changed.
+    expect(patch.raster_settings.mode).toBe('floyd_steinberg');
   });
 });

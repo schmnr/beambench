@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { useMachineStore } from '../stores/machineStore';
+import { useNotificationStore } from '../stores/notificationStore';
 import { useMachinePolling } from './useMachinePolling';
 
 // Mock machineService
@@ -147,6 +148,75 @@ describe('useMachinePolling', () => {
     vi.advanceTimersByTime(250);
 
     expect(refreshJobProgress).toHaveBeenCalledTimes(2);
+  });
+
+  function progressAt(state: string, depth_pass?: { pass: number; total: number }) {
+    return {
+      state,
+      lines_sent: 0,
+      lines_acknowledged: 0,
+      lines_total: 0,
+      progress_percent: 12,
+      elapsed_secs: 0,
+      estimated_remaining_secs: null,
+      current_layer_id: null,
+      error_message: null,
+      buckets: [],
+      ...(depth_pass ? { depth_pass } : {}),
+    } as never;
+  }
+
+  it('keeps the pass of a stopped sliced job on screen after the progress bar clears', () => {
+    useNotificationStore.setState({ notifications: [] });
+    useMachineStore.setState({
+      sessionState: 'running',
+      jobProgress: progressAt('running', { pass: 37, total: 300 }),
+      refreshStatus: vi.fn(),
+      refreshSessionState: vi.fn(),
+      refreshJobProgress: vi.fn(),
+      hydrateSession: vi.fn().mockResolvedValue(undefined),
+    });
+    renderHook(() => useMachinePolling());
+    expect(useNotificationStore.getState().notifications).toEqual([]);
+
+    act(() => {
+      useMachineStore.setState({ jobProgress: progressAt('cancelled', { pass: 37, total: 300 }) });
+    });
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(useMachineStore.getState().jobProgress).toBeNull();
+    const messages = useNotificationStore.getState().notifications.map((n) => n.message);
+    expect(messages).toEqual([
+      'The job stopped during pass 37 of 300. To continue it, set Start at pass to 37.',
+    ]);
+  });
+
+  it('says nothing extra when a sliced job finishes or another job stops', () => {
+    useNotificationStore.setState({ notifications: [] });
+    useMachineStore.setState({
+      sessionState: 'running',
+      jobProgress: progressAt('running', { pass: 300, total: 300 }),
+      refreshStatus: vi.fn(),
+      refreshSessionState: vi.fn(),
+      refreshJobProgress: vi.fn(),
+      hydrateSession: vi.fn().mockResolvedValue(undefined),
+    });
+    renderHook(() => useMachinePolling());
+    act(() => {
+      useMachineStore.setState({ jobProgress: progressAt('completed', { pass: 300, total: 300 }) });
+    });
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
+    act(() => {
+      useMachineStore.setState({ jobProgress: progressAt('running') });
+    });
+    act(() => {
+      useMachineStore.setState({ jobProgress: progressAt('failed') });
+    });
+    expect(useNotificationStore.getState().notifications).toEqual([]);
   });
 
   it('does not poll job when job state is idle', () => {

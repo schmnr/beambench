@@ -2073,7 +2073,8 @@
         "remaining": "Verbleibend: ~{time}",
         "finishing": "Wird abgeschlossen, warte auf die Maschine...",
         "last_failure": "Der letzte Auftrag wurde gestoppt: {message}",
-        "depth_pass": "Durchgang {pass} von {total}"
+        "depth_pass": "Durchgang {pass} von {total}",
+        "depth_stopped": "Der Auftrag wurde in Durchgang {pass} von {total} gestoppt. Stellen Sie zum Fortsetzen „Start bei Durchgang“ auf {pass}."
       },
       "overrides": {
         "title": "Overrides",

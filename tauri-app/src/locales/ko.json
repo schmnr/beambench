@@ -2073,7 +2073,8 @@
         "remaining": "남음: ~{time}",
         "finishing": "마무리 중, 기계를 기다리는 중...",
         "last_failure": "마지막 작업이 중지되었습니다: {message}",
-        "depth_pass": "패스 {pass} / {total}"
+        "depth_pass": "패스 {pass} / {total}",
+        "depth_stopped": "작업이 패스 {pass} / {total} 도중에 멈췄습니다. 이어서 하려면 '시작 패스'를 {pass}(으)로 설정하세요."
       },
       "overrides": {
         "title": "오버라이드",

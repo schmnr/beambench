@@ -2073,7 +2073,8 @@
         "remaining": "Resterend: ~{time}",
         "finishing": "Afronden, wachten op de machine...",
         "last_failure": "De laatste taak is gestopt: {message}",
-        "depth_pass": "Passage {pass} van {total}"
+        "depth_pass": "Passage {pass} van {total}",
+        "depth_stopped": "De taak is gestopt tijdens passage {pass} van {total}. Stel 'Starten bij passage' in op {pass} om verder te gaan."
       },
       "overrides": {
         "title": "Overrides",

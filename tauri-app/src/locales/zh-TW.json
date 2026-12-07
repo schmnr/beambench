@@ -2073,7 +2073,8 @@
         "remaining": "剩餘：~{time}",
         "finishing": "正在完成，等待機器...",
         "last_failure": "上一個工作已停止：{message}",
-        "depth_pass": "第 {pass} 次，共 {total} 次"
+        "depth_pass": "第 {pass} 次，共 {total} 次",
+        "depth_stopped": "工作在第 {pass} 次通過（共 {total} 次）時停止。要繼續，請將「起始通過」設為 {pass}。"
       },
       "overrides": {
         "title": "倍率",

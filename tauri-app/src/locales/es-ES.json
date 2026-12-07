@@ -2073,7 +2073,8 @@
         "remaining": "Restante: ~{time}",
         "finishing": "Finalizando, esperando a la máquina...",
         "last_failure": "El último trabajo se detuvo: {message}",
-        "depth_pass": "Pasada {pass} de {total}"
+        "depth_pass": "Pasada {pass} de {total}",
+        "depth_stopped": "El trabajo se detuvo durante la pasada {pass} de {total}. Para continuarlo, pon «Empezar en la pasada» en {pass}."
       },
       "overrides": {
         "title": "Overrides",

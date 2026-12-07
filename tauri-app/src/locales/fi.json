@@ -2073,7 +2073,8 @@
         "remaining": "Jäljellä: ~{time}",
         "finishing": "Viimeistellään, odotetaan konetta...",
         "last_failure": "Viimeisin työ pysähtyi: {message}",
-        "depth_pass": "Ajo {pass} / {total}"
+        "depth_pass": "Ajo {pass} / {total}",
+        "depth_stopped": "Työ pysähtyi ajon {pass} / {total} aikana. Jatka asettamalla \"Aloita ajosta\" arvoon {pass}."
       },
       "overrides": {
         "title": "Ohitukset",

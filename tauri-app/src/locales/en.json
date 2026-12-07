@@ -2225,7 +2225,8 @@
         "elapsed": "Elapsed: {time}",
         "remaining": "Remaining: ~{time}",
         "finishing": "Finishing, waiting for the machine...",
-        "depth_pass": "Pass {pass} of {total}"
+        "depth_pass": "Pass {pass} of {total}",
+        "depth_stopped": "The job stopped during pass {pass} of {total}. To continue it, set Start at pass to {pass}."
       },
       "overrides": {
         "title": "Overrides",

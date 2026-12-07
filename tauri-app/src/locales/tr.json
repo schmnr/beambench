@@ -2073,7 +2073,8 @@
         "remaining": "Kalan: ~{time}",
         "finishing": "Bitiriliyor, makine bekleniyor...",
         "last_failure": "Son iş durdu: {message}",
-        "depth_pass": "Geçiş {pass} / {total}"
+        "depth_pass": "Geçiş {pass} / {total}",
+        "depth_stopped": "İş, {total} geçişin {pass}. geçişinde durdu. Devam etmek için \"Başlangıç geçişi\" değerini {pass} yapın."
       },
       "overrides": {
         "title": "Geçersiz kılmalar",

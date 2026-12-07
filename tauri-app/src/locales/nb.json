@@ -2073,7 +2073,8 @@
         "remaining": "Gjenstår: ~{time}",
         "finishing": "Fullfører, venter på maskinen...",
         "last_failure": "Den siste jobben stoppet: {message}",
-        "depth_pass": "Passering {pass} av {total}"
+        "depth_pass": "Passering {pass} av {total}",
+        "depth_stopped": "Jobben stoppet under passering {pass} av {total}. Sett «Start ved passering» til {pass} for å fortsette."
       },
       "overrides": {
         "title": "Overstyringer",

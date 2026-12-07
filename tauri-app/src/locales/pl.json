@@ -2073,7 +2073,8 @@
         "remaining": "Pozostało: ~{time}",
         "finishing": "Kończenie, oczekiwanie na maszynę...",
         "last_failure": "Ostatnie zadanie zatrzymało się: {message}",
-        "depth_pass": "Przebieg {pass} z {total}"
+        "depth_pass": "Przebieg {pass} z {total}",
+        "depth_stopped": "Zadanie zatrzymało się podczas przebiegu {pass} z {total}. Aby je kontynuować, ustaw „Zacznij od przebiegu” na {pass}."
       },
       "overrides": {
         "title": "Nadpisania",

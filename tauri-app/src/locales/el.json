@@ -2073,7 +2073,8 @@
         "remaining": "Απομένει: ~{time}",
         "finishing": "Ολοκλήρωση, αναμονή για το μηχάνημα...",
         "last_failure": "Η τελευταία εργασία σταμάτησε: {message}",
-        "depth_pass": "Πέρασμα {pass} από {total}"
+        "depth_pass": "Πέρασμα {pass} από {total}",
+        "depth_stopped": "Η εργασία σταμάτησε στο πέρασμα {pass} από {total}. Για να συνεχίσετε, ορίστε το «Έναρξη από πέρασμα» σε {pass}."
       },
       "overrides": {
         "title": "Υπερβάσεις",

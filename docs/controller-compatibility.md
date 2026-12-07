@@ -295,7 +295,10 @@ Height pictures are supported as **3D Sliced (Experimental)**: an image
 layer mode that engraves a grayscale height picture in up to 1000 passes,
 with optional cleanup passes. It has been checked on the virtual board only,
 never on a physical machine, so depth and finish are untested. Start with few
-passes on scrap.
+passes on scrap. A 16-bit picture keeps its full precision. Transparent areas
+count as white, as in every other image mode: they are left untouched unless
+Negative Image or a whole-image cleanup is switched on. If a job stops, a
+message keeps the pass it stopped in, for **Start at pass**.
 
 Other limits of this first version: a job must use Absolute Coordinates;
 grayscale images, perforation and offset fills are refused; material and

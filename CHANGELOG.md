@@ -5,6 +5,9 @@
 - Galvo machines: new Experimental "3D Sliced" image mode. It engraves a
   grayscale height picture in up to 1000 passes, with optional cleanup
   passes, a pass counter and "Start at pass" to continue a stopped job.
+- Keep 16-bit gray when a picture with more than 8 bits per channel is
+  imported. It was reduced to 8 bits before, which cost a height picture its
+  fine levels.
 - Choose a laser source for each cut entry on a galvo machine with more than
   one source, and color the job preview by source. Both controls appear only
   when the active machine is a galvo or the project already has galvo
