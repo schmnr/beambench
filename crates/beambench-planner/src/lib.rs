@@ -28,7 +28,7 @@ pub use extensions::{
     flip_bounds_y, job_anchor_point, translate_segments, z_offset_command,
 };
 pub use galvo::{
-    GalvoMarkParams, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,
+    GalvoMarkParams, GalvoPassMarker, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,
     estimate_galvo_duration_secs, lower_plan_to_galvo,
 };
 pub use image_params::build_image_raster_params;

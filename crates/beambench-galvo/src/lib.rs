@@ -99,6 +99,7 @@ impl GalvoJob {
                 error_message: None,
                 buckets: Vec::new(),
                 continuous_frame: None,
+                depth_pass: None,
             },
             started_at: Utc::now(),
             frame,
