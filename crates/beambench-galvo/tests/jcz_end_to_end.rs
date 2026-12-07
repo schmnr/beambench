@@ -161,6 +161,7 @@ fn framing_a_job_outline_never_fires() {
             .map(|(x, y)| Point2D::new(x, y))
             .to_vec(),
         }],
+        pass_markers: Vec::new(),
     };
     let list = compile_galvo_program(&outline, &settings, &GalvoCompileConfig::default()).unwrap();
     assert!(list.is_zero_output());

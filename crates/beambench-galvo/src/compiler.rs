@@ -335,6 +335,7 @@ mod tests {
         let program = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (150.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert!(matches!(
             compile(&program),
@@ -365,6 +366,7 @@ mod tests {
                 mark(1, &[(10.0, 30.0), (20.0, 30.0)]),
                 mark(0, &[(10.0, 40.0), (20.0, 40.0)]),
             ],
+            pass_markers: Vec::new(),
         };
         let list = compile(&program).unwrap();
         let powers = list
@@ -391,10 +393,12 @@ mod tests {
         let marking = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
+            pass_markers: Vec::new(),
         };
         let framing = GalvoProgram {
             params: Vec::new(),
             strokes: vec![trace(&[(10.0, 10.0), (20.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         for program in [marking, framing] {
             let list = compile(&program).unwrap();
@@ -419,6 +423,7 @@ mod tests {
                 (20.0, 20.0),
                 (10.0, 10.0),
             ])],
+            pass_markers: Vec::new(),
         };
         let list = compile(&program).unwrap();
         assert!(list.is_zero_output());
@@ -438,6 +443,7 @@ mod tests {
         let program = GalvoProgram {
             params: Vec::new(),
             strokes: vec![trace(&[(55.0, 90.0), (60.0, 90.0)])],
+            pass_markers: Vec::new(),
         };
         let list =
             compile_galvo_program(&program, &offset, &GalvoCompileConfig::default()).unwrap();
@@ -447,6 +453,7 @@ mod tests {
         let near_edge = GalvoProgram {
             params: Vec::new(),
             strokes: vec![trace(&[(2.0, 90.0), (60.0, 90.0)])],
+            pass_markers: Vec::new(),
         };
         assert!(matches!(
             compile_galvo_program(&near_edge, &offset, &GalvoCompileConfig::default()),
@@ -456,6 +463,7 @@ mod tests {
         let marking = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(50.0, 100.0), (60.0, 100.0)])],
+            pass_markers: Vec::new(),
         };
         let list =
             compile_galvo_program(&marking, &offset, &GalvoCompileConfig::default()).unwrap();
@@ -472,6 +480,7 @@ mod tests {
                 // The repeated middle point is marked once.
                 mark(0, &[(10.0, 20.0), (20.0, 20.0), (20.0, 20.0), (30.0, 20.0)]),
             ],
+            pass_markers: Vec::new(),
         };
         let list = compile(&program).unwrap();
         assert_eq!(list.jump_count(), 1);
@@ -480,6 +489,7 @@ mod tests {
         let only_dots = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (10.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&only_dots), Err(GalvoCompileError::EmptyJob));
     }
@@ -496,11 +506,13 @@ mod tests {
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
                 trace(&[(10.0, 10.0), (20.0, 10.0)]),
             ],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&mixed), Err(GalvoCompileError::MixedTraceAndMark));
         let dangling = GalvoProgram {
             params: Vec::new(),
             strokes: vec![mark(3, &[(10.0, 10.0), (20.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert_eq!(
             compile(&dangling),
@@ -511,6 +523,7 @@ mod tests {
         let unknown = GalvoProgram {
             params: vec![wrong_source],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&unknown), Err(GalvoCompileError::UnknownSource));
         let mut bad_field = settings();
@@ -526,6 +539,7 @@ mod tests {
         let program = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
+            pass_markers: Vec::new(),
         };
         // Parameters, jump, two marks and the end: five commands.
         assert!(
@@ -554,6 +568,7 @@ mod tests {
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
                 mark(1, &[(33.3, 77.7), (66.6, 133.3)]),
             ],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&program), compile(&program));
         assert_eq!(

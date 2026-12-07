@@ -18,7 +18,8 @@ use beambench_core::layer::Layer;
 use thiserror::Error;
 
 use crate::plan::{
-    ExecutionPlan, PlanSegment, PowerMode, ScanAxis, ScanDirection, Scanline, raster_local_to_world,
+    DepthPassTag, ExecutionPlan, PlanSegment, PowerMode, ScanAxis, ScanDirection, Scanline,
+    raster_local_to_world,
 };
 
 /// Laser parameters shared by one or more mark strokes.
@@ -49,10 +50,23 @@ pub struct GalvoStroke {
     pub points: Vec<Point2D>,
 }
 
+/// Where one pass of a sliced depth engraving starts, so a running job can
+/// report which pass it is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GalvoPassMarker {
+    pub pass: u32,
+    pub total: u32,
+    /// Index into `GalvoProgram::strokes` of the first stroke of the pass.
+    pub first_stroke: usize,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GalvoProgram {
     pub params: Vec<GalvoMarkParams>,
     pub strokes: Vec<GalvoStroke>,
+    /// One marker per sliced depth pass, in stroke order. Cleanup passes
+    /// belong to the pass they follow and add none.
+    pub pass_markers: Vec<GalvoPassMarker>,
 }
 
 impl GalvoProgram {
@@ -174,6 +188,7 @@ pub fn lower_plan_to_galvo(
                     cut_entry_id,
                     *power_percent,
                     *speed_mm_min,
+                    false,
                 )?;
                 let mut points = polyline.clone();
                 if *closed && points.last() != points.first() {
@@ -194,6 +209,7 @@ pub fn lower_plan_to_galvo(
                 scan_origin,
                 scan_axis,
                 power_max_percent,
+                depth_pass,
                 ..
             } => {
                 if *power_mode == PowerMode::Grayscale {
@@ -221,7 +237,27 @@ pub fn lower_plan_to_galvo(
                     cut_entry_id,
                     *power_max_percent,
                     *speed_mm_min,
+                    depth_pass.is_some_and(|tag| tag.cleanup),
                 )?;
+                if let Some(DepthPassTag {
+                    pass,
+                    total,
+                    cleanup: false,
+                    ..
+                }) = *depth_pass
+                {
+                    let already_marked = program
+                        .pass_markers
+                        .last()
+                        .is_some_and(|marker| marker.pass == pass && marker.total == total);
+                    if !already_marked {
+                        program.pass_markers.push(GalvoPassMarker {
+                            pass,
+                            total,
+                            first_stroke: program.strokes.len(),
+                        });
+                    }
+                }
                 program
                     .strokes
                     .extend(hatches.into_iter().map(|(start, end)| GalvoStroke {
@@ -365,7 +401,10 @@ fn hatch_lines(
 }
 
 /// Resolve and check the laser parameters for one plan segment, returning the
-/// index of the matching entry in `program.params`.
+/// index of the matching entry in `program.params`. A sliced depth cleanup
+/// pass (`depth_cleanup`) takes its frequency and pulse width from the
+/// entry's cleanup settings where those are set.
+#[allow(clippy::too_many_arguments)]
 fn mark_params(
     program: &mut GalvoProgram,
     layers: &[Layer],
@@ -374,6 +413,7 @@ fn mark_params(
     cut_entry_id: &str,
     power_percent: f64,
     speed_mm_min: f64,
+    depth_cleanup: bool,
 ) -> Result<usize, GalvoPlanError> {
     let layer = layers
         .iter()
@@ -395,6 +435,14 @@ fn mark_params(
     })?;
     let unset = GalvoEntrySettings::default();
     let entry_settings = entry.galvo.as_ref().unwrap_or(&unset);
+    let cleanup = depth_cleanup
+        .then(|| {
+            entry
+                .raster_settings
+                .as_ref()
+                .and_then(|raster| raster.depth_cleanup.as_ref())
+        })
+        .flatten();
 
     let (source_index, source) = match entry_settings.source_id.as_deref() {
         Some(source_id) => {
@@ -430,8 +478,9 @@ fn mark_params(
         });
     }
 
-    let frequency_khz = entry_settings
-        .frequency_khz
+    let frequency_khz = cleanup
+        .and_then(|cleanup| cleanup.frequency_khz)
+        .or(entry_settings.frequency_khz)
         .unwrap_or(source.default_frequency_khz);
     if !(frequency_khz >= source.frequency_khz_min && frequency_khz <= source.frequency_khz_max) {
         return Err(GalvoPlanError::FrequencyOutOfRange {
@@ -443,7 +492,10 @@ fn mark_params(
         });
     }
 
-    let pulse_width_ns = match entry_settings.pulse_width_ns {
+    let requested_pulse_width_ns = cleanup
+        .and_then(|cleanup| cleanup.pulse_width_ns)
+        .or(entry_settings.pulse_width_ns);
+    let pulse_width_ns = match requested_pulse_width_ns {
         Some(requested_ns) if !source.pulse_widths_ns.contains(&requested_ns) => {
             return Err(GalvoPlanError::PulseWidthNotAllowed {
                 layer_id: layer_id.to_owned(),
@@ -1166,6 +1218,7 @@ mod tests {
                 kind: GalvoStrokeKind::Trace,
                 points: vec![Point2D::new(0.0, 0.0), Point2D::new(20.0, 0.0)],
             }],
+            pass_markers: Vec::new(),
         };
         let seconds = estimate_galvo_duration_secs(&frame, &timing, Point2D::new(0.0, 0.0));
         assert!(
@@ -1176,6 +1229,214 @@ mod tests {
             estimate_galvo_duration_secs(&GalvoProgram::default(), &timing, Point2D::new(0.0, 0.0)),
             0.0
         );
+    }
+
+    // ---- Sliced depth engraving ----
+
+    fn depth_layer(cleanup: Option<beambench_core::DepthCleanup>) -> Layer {
+        let mut layer = Layer::new("Depth", OperationType::Image);
+        layer.primary_entry_mut().galvo = Some(GalvoEntrySettings {
+            source_id: Some("fiber".to_owned()),
+            frequency_khz: Some(50.0),
+            pulse_width_ns: Some(100),
+            ..GalvoEntrySettings::default()
+        });
+        layer
+            .primary_entry_mut()
+            .raster_settings
+            .as_mut()
+            .unwrap()
+            .depth_cleanup = cleanup;
+        layer
+    }
+
+    /// A binary depth pass with `rows` hatch lines.
+    fn depth_pass(layer: &Layer, pass: u32, total: u32, cleanup: bool, rows: usize) -> PlanSegment {
+        let scanlines = (0..rows)
+            .map(|index| {
+                row(
+                    10.0 + index as f64 * 0.1,
+                    &[(20.0, 30.0)],
+                    ScanDirection::LeftToRight,
+                )
+            })
+            .collect();
+        let mut segment = raster(layer, scanlines, PowerMode::Binary);
+        if let PlanSegment::Raster { depth_pass, .. } = &mut segment {
+            *depth_pass = Some(DepthPassTag {
+                stack: 0,
+                pass,
+                total,
+                cleanup,
+            });
+        }
+        segment
+    }
+
+    #[test]
+    fn a_depth_stack_lowers_to_hatch_strokes_with_one_marker_per_pass() {
+        let layer = depth_layer(None);
+        let program = lower_plan_to_galvo(
+            &plan(vec![
+                depth_pass(&layer, 1, 3, false, 4),
+                depth_pass(&layer, 2, 3, false, 3),
+                depth_pass(&layer, 3, 3, false, 2),
+            ]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(program.strokes.len(), 9);
+        assert_eq!(
+            program.pass_markers,
+            vec![
+                GalvoPassMarker {
+                    pass: 1,
+                    total: 3,
+                    first_stroke: 0
+                },
+                GalvoPassMarker {
+                    pass: 2,
+                    total: 3,
+                    first_stroke: 4
+                },
+                GalvoPassMarker {
+                    pass: 3,
+                    total: 3,
+                    first_stroke: 7
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn two_stacks_running_the_same_pass_share_one_marker() {
+        let layer = depth_layer(None);
+        let mut second = depth_pass(&layer, 1, 2, false, 2);
+        if let PlanSegment::Raster {
+            depth_pass: Some(tag),
+            ..
+        } = &mut second
+        {
+            tag.stack = 1;
+        }
+        let program = lower_plan_to_galvo(
+            &plan(vec![
+                depth_pass(&layer, 1, 2, false, 2),
+                second,
+                depth_pass(&layer, 2, 2, false, 1),
+            ]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        let passes: Vec<(u32, usize)> = program
+            .pass_markers
+            .iter()
+            .map(|marker| (marker.pass, marker.first_stroke))
+            .collect();
+        assert_eq!(passes, [(1, 0), (2, 4)]);
+    }
+
+    #[test]
+    fn cleanup_strokes_use_the_cleanup_frequency_and_pulse_width() {
+        let layer = depth_layer(Some(beambench_core::DepthCleanup {
+            frequency_khz: Some(60.0),
+            pulse_width_ns: Some(200),
+            ..Default::default()
+        }));
+        let program = lower_plan_to_galvo(
+            &plan(vec![
+                depth_pass(&layer, 1, 1, false, 2),
+                depth_pass(&layer, 1, 1, true, 2),
+            ]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(program.params.len(), 2);
+        assert_eq!(
+            (
+                program.params[0].frequency_khz,
+                program.params[0].pulse_width_ns
+            ),
+            (50.0, Some(100))
+        );
+        assert_eq!(
+            (
+                program.params[1].frequency_khz,
+                program.params[1].pulse_width_ns
+            ),
+            (60.0, Some(200))
+        );
+        assert_eq!(
+            program.strokes[3].kind,
+            GalvoStrokeKind::Mark { params_index: 1 }
+        );
+        assert_eq!(program.pass_markers.len(), 1, "a cleanup adds no marker");
+    }
+
+    #[test]
+    fn a_cleanup_without_its_own_frequency_uses_the_entry_frequency() {
+        let layer = depth_layer(Some(beambench_core::DepthCleanup::default()));
+        let program = lower_plan_to_galvo(
+            &plan(vec![depth_pass(&layer, 1, 1, true, 1)]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(program.params[0].frequency_khz, 50.0);
+        assert_eq!(program.params[0].pulse_width_ns, Some(100));
+    }
+
+    #[test]
+    fn a_cleanup_frequency_outside_the_source_range_is_refused() {
+        let layer = depth_layer(Some(beambench_core::DepthCleanup {
+            frequency_khz: Some(100.0),
+            ..Default::default()
+        }));
+        let error = lower_plan_to_galvo(
+            &plan(vec![depth_pass(&layer, 1, 1, true, 1)]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(error, GalvoPlanError::FrequencyOutOfRange { requested_khz, .. } if requested_khz == 100.0),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn a_plan_without_depth_tags_has_no_markers() {
+        let layer = line_layer();
+        let program = lower_plan_to_galvo(
+            &plan(vec![vector(&layer, &[(10.0, 10.0), (20.0, 10.0)], false)]),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert!(program.pass_markers.is_empty());
+    }
+
+    #[test]
+    fn the_duration_estimate_grows_with_every_pass() {
+        let layer = depth_layer(None);
+        let estimate = |passes: u32| {
+            let segments = (1..=passes)
+                .map(|pass| depth_pass(&layer, pass, passes, false, 5))
+                .collect();
+            let program =
+                lower_plan_to_galvo(&plan(segments), std::slice::from_ref(&layer), &settings())
+                    .unwrap();
+            // Start on the first hatch so the opening jump adds nothing.
+            estimate_galvo_duration_secs(
+                &program,
+                &GalvoTiming::default(),
+                Point2D::new(20.0, 10.0),
+            )
+        };
+        assert!(estimate(4) > estimate(2) * 1.9);
     }
 
     #[test]
