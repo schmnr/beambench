@@ -15,6 +15,21 @@ checkout on `main`, committed and pushed to `origin/main`.
 - Merging source changes does not authorize publishing a release. Follow the
   owner's release instructions and `docs/releasing.md` when a release is requested.
 
+## Public repository content
+
+This repository is public. Keep it minimal: commit only what users and
+contributors need.
+
+- Do not name other laser software. Name a machine or controller only where
+  users need it to identify their own hardware, such as presets and
+  compatibility tables.
+- Keep working material out of the repository: research notes, investigation
+  tools, review reports, raw test logs, probe scripts and dated notes. Use the
+  gitignored `docs/superpowers/` folder.
+- Never commit third-party firmware, drivers or calibration data.
+- Add a `CHANGELOG.md` entry under Unreleased for each user-visible change.
+- When unsure whether something belongs in public, ask the owner first.
+
 ## Linux packaging regressions
 
 - Read `docs/testing/linux-packaging-incidents.md` before changing Linux
