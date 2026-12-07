@@ -170,7 +170,9 @@ fn process_raster_inner(
 
     // 6. Convert to output format based on mode
     let (format, data) = match params.mode {
-        RasterMode::Grayscale => {
+        // A sliced depth image is shown on the canvas as the height picture
+        // itself. The planner slices it separately at full precision.
+        RasterMode::Grayscale | RasterMode::DepthMap => {
             let data = adjusted.as_raw().clone();
             (RasterPixelFormat::Grayscale8, data)
         }

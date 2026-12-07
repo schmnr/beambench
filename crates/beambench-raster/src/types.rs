@@ -104,6 +104,7 @@ impl RasterProcessingParams {
             beambench_common::RasterMode::Halftone => 8,
             beambench_common::RasterMode::Newsprint => 9,
             beambench_common::RasterMode::Sketch => 10,
+            beambench_common::RasterMode::DepthMap => 11,
         }]);
         // Per-object adjustments — every field explicitly
         h.update(self.adjustments.brightness.to_le_bytes());

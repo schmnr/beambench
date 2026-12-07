@@ -31,6 +31,9 @@ pub enum RasterMode {
     Newsprint,
     /// Sketch mode using edge detection and thresholding.
     Sketch,
+    /// Sliced depth engraving for galvo machines: the image is a height
+    /// picture engraved in many binary passes, darkest areas the most times.
+    DepthMap,
 }
 
 /// Image adjustment parameters for brightness, contrast, gamma, and threshold.
