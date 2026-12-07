@@ -22,6 +22,58 @@ const MAX_PREVIEW_BITMAP_PIXELS: u64 = 16_000_000;
 /// from being duplicated into multi-million-object JSON payloads.
 const MAX_PREVIEW_RUN_EXTENTS: usize = 4_000;
 const MAX_PREVIEW_SCANLINE_EXTENTS: usize = 10_000;
+/// A sliced depth stack can hold hundreds of passes. The preview draws this
+/// many of them, shaded by depth; the rest still count toward distance and
+/// time.
+const MAX_DEPTH_PREVIEW_PASSES: usize = 24;
+
+/// Whether the preview draws main pass `pass` of a depth stack that runs
+/// passes `first..=total`: always the first and the last, and evenly spaced
+/// passes between them.
+fn depth_pass_is_drawn(pass: u32, first: u32, total: u32) -> bool {
+    if pass < first || pass > total {
+        return false;
+    }
+    let span = u64::from(total - first);
+    let slots = MAX_DEPTH_PREVIEW_PASSES as u64 - 1;
+    if span <= slots {
+        return true;
+    }
+    let offset = u64::from(pass - first);
+    (0..=slots).any(|slot| (slot * span + slots / 2) / slots == offset)
+}
+
+/// Rapid travel of one image pass: the gaps inside each row, the overscan
+/// at both ends and the moves between rows. `row_burn_widths` holds the
+/// burned length of each row.
+fn raster_travel_mm(
+    scanlines: &[beambench_planner::Scanline],
+    row_burn_widths: &[f64],
+    overscan_mm: f64,
+) -> f64 {
+    let mut travel_mm = 0.0;
+    let mut prev_end: Option<(f64, f64)> = None;
+    for (row_index, sl) in scanlines.iter().enumerate() {
+        let Some((row_min, row_max)) = sl.runs.x_extent() else {
+            continue;
+        };
+        let row_burn_width = row_burn_widths.get(row_index).copied().unwrap_or(0.0);
+        let (start_pos, end_pos, direction) = match sl.direction {
+            ScanDirection::LeftToRight => (row_min, row_max, 1.0),
+            ScanDirection::RightToLeft => (row_max, row_min, -1.0),
+        };
+        let os_start = start_pos - direction * overscan_mm;
+        let os_end = end_pos + direction * overscan_mm;
+        if let Some((px, py)) = prev_end {
+            let dx = os_start - px;
+            let dy = sl.y_mm - py;
+            travel_mm += (dx * dx + dy * dy).sqrt();
+        }
+        travel_mm += (row_max - row_min - row_burn_width).max(0.0) + 2.0 * overscan_mm;
+        prev_end = Some((os_end, sl.y_mm));
+    }
+    travel_mm
+}
 
 /// Distill an ExecutionPlan into lightweight PreviewData.
 ///
@@ -38,6 +90,24 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
     let mut raster_line_count: usize = 0;
     let mut sequence: usize = 0;
     let mut distill_warnings: Vec<String> = Vec::new();
+
+    // First main pass of each sliced depth stack, which decides the passes
+    // the preview draws.
+    let mut depth_first_pass: BTreeMap<u32, u32> = BTreeMap::new();
+    for segment in &plan.segments {
+        if let PlanSegment::Raster {
+            depth_pass: Some(tag),
+            ..
+        } = segment
+            && !tag.cleanup
+        {
+            depth_first_pass
+                .entry(tag.stack)
+                .and_modify(|first| *first = (*first).min(tag.pass))
+                .or_insert(tag.pass);
+        }
+    }
+    let mut depth_summary_noted = false;
 
     for segment in &plan.segments {
         let seg_duration_secs = segment_duration(segment);
@@ -90,8 +160,40 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 dot_width_correction_mm: _,
                 ramp_length_mm,
                 x_pixel_mm,
-                ..
+                depth_pass,
             } => {
+                if let Some(tag) = depth_pass {
+                    let first = depth_first_pass.get(&tag.stack).copied().unwrap_or(1);
+                    if tag.cleanup || !depth_pass_is_drawn(tag.pass, first, tag.total) {
+                        // Not drawn, but it is still marked: count its
+                        // distance and lines.
+                        let row_burn_widths: Vec<f64> = scanlines
+                            .iter()
+                            .map(|scanline| {
+                                scanline
+                                    .runs
+                                    .iter()
+                                    .map(|run| (run.end_x_mm - run.start_x_mm).abs())
+                                    .sum()
+                            })
+                            .collect();
+                        burn_distance_mm += row_burn_widths.iter().sum::<f64>();
+                        travel_distance_mm +=
+                            raster_travel_mm(scanlines, &row_burn_widths, *overscan_mm);
+                        raster_line_count += scanlines.len();
+                        continue;
+                    }
+                }
+                // A drawn depth pass is shaded by how deep it is rather
+                // than by its laser power: later passes paint darker over
+                // the earlier ones.
+                let (power_min_percent, power_max_percent) = match depth_pass {
+                    Some(tag) => (
+                        0.0,
+                        100.0 * f64::from(tag.pass) / f64::from(tag.total.max(1)),
+                    ),
+                    None => (*power_min_percent, *power_max_percent),
+                };
                 let entry = layer_map.entry(layer_id.clone()).or_default();
 
                 // Compute local-space bounding box from scanline runs (same
@@ -185,15 +287,12 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                                 .round()
                                 .max(1.0) as usize;
                             let mapped_full =
-                                map_power_normalized(255, *power_min_percent, *power_max_percent);
+                                map_power_normalized(255, power_min_percent, power_max_percent);
                             let mut avg_power = 0.0;
                             for seg in &segments {
                                 let pv = (seg.power_fraction * 255.0).clamp(0.0, 255.0) as u8;
-                                let mapped = map_power_normalized(
-                                    pv,
-                                    *power_min_percent,
-                                    *power_max_percent,
-                                );
+                                let mapped =
+                                    map_power_normalized(pv, power_min_percent, power_max_percent);
                                 let seg_len = (seg.end_x_mm - seg.start_x_mm).abs();
                                 let run_len = (run.end_x_mm - run.start_x_mm).abs();
                                 if run_len > 0.0 {
@@ -207,11 +306,8 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                             power_count += n;
                         } else {
                             for &pv in &run.power_values {
-                                power_sum += map_power_normalized(
-                                    pv,
-                                    *power_min_percent,
-                                    *power_max_percent,
-                                );
+                                power_sum +=
+                                    map_power_normalized(pv, power_min_percent, power_max_percent);
                                 power_count += 1;
                             }
                         }
@@ -230,9 +326,14 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                     }
                 }
 
-                if total_run_count > MAX_PREVIEW_RUN_EXTENTS
-                    || scanlines.len() > MAX_PREVIEW_SCANLINE_EXTENTS
-                {
+                let summarized = total_run_count > MAX_PREVIEW_RUN_EXTENTS
+                    || scanlines.len() > MAX_PREVIEW_SCANLINE_EXTENTS;
+                // One note covers every pass of a depth stack.
+                let already_noted = depth_pass.is_some() && depth_summary_noted;
+                if summarized && depth_pass.is_some() {
+                    depth_summary_noted = true;
+                }
+                if summarized && !already_noted {
                     distill_warnings.push(format!(
                         "Raster preview detail was summarized for performance ({} burn runs across {} scanlines); the preview bitmap and generated output remain exact",
                         total_run_count,
@@ -256,8 +357,8 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                         *line_interval_mm,
                         *x_pixel_mm,
                         *ramp_length_mm,
-                        *power_min_percent,
-                        *power_max_percent,
+                        power_min_percent,
+                        power_max_percent,
                     );
 
                 // Work copies of the bounds for world-AABB derivation.
@@ -340,30 +441,7 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 // Compute raster travel using the same motion model as the
                 // G-code emitter: one continuous feed sweep and one overscan
                 // pair per non-empty row, plus inter-scanline rapids.
-                {
-                    let mut prev_end: Option<(f64, f64)> = None;
-
-                    for (row_index, sl) in scanlines.iter().enumerate() {
-                        let Some((row_min, row_max)) = sl.runs.x_extent() else {
-                            continue;
-                        };
-                        let row_burn_width = row_burn_widths.get(row_index).copied().unwrap_or(0.0);
-                        let (start_pos, end_pos, direction) = match sl.direction {
-                            ScanDirection::LeftToRight => (row_min, row_max, 1.0),
-                            ScanDirection::RightToLeft => (row_max, row_min, -1.0),
-                        };
-                        let os_start = start_pos - direction * overscan_mm;
-                        let os_end = end_pos + direction * overscan_mm;
-                        if let Some((px, py)) = prev_end {
-                            let dx = os_start - px;
-                            let dy = sl.y_mm - py;
-                            travel_distance_mm += (dx * dx + dy * dy).sqrt();
-                        }
-                        travel_distance_mm +=
-                            (row_max - row_min - row_burn_width).max(0.0) + 2.0 * overscan_mm;
-                        prev_end = Some((os_end, sl.y_mm));
-                    }
-                }
+                travel_distance_mm += raster_travel_mm(scanlines, &row_burn_widths, *overscan_mm);
 
                 let avg_power_normalized = if power_count > 0 {
                     (power_sum / power_count as f64).clamp(0.0, 1.0)
@@ -841,6 +919,155 @@ mod tests {
             warnings: vec![],
             failed_entries: vec![],
         }
+    }
+
+    // ---- Sliced depth passes ----
+
+    /// One pass of a sliced depth stack: `rows` hatch lines of 10 mm each.
+    fn depth_segment(pass: u32, total: u32, cleanup: bool, rows: usize) -> PlanSegment {
+        PlanSegment::Raster {
+            scanlines: (0..rows)
+                .map(|row| Scanline {
+                    y_mm: row as f64 * 0.1,
+                    runs: vec![ScanRun {
+                        start_x_mm: 0.0,
+                        end_x_mm: 10.0,
+                        power_values: vec![],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                })
+                .collect(),
+            line_interval_mm: 0.1,
+            direction_mode: DirectionMode::Bidirectional,
+            power_mode: PowerMode::Binary,
+            speed_mm_min: 120_000.0,
+            layer_id: "layer1".to_string(),
+            cut_entry_id: "depth".into(),
+            scan_angle_deg: 0.0,
+            scan_origin: Point2D::new(0.0, 0.0),
+            overscan_mm: 0.0,
+            outlines: vec![],
+            scan_axis: ScanAxis::default(),
+            power_max_percent: 60.0,
+            power_min_percent: 0.0,
+            dot_width_correction_mm: 0.0,
+            ramp_length_mm: 0.0,
+            x_pixel_mm: 0.1,
+            depth_pass: Some(DepthPassTag {
+                stack: 0,
+                pass,
+                total,
+                cleanup,
+            }),
+        }
+    }
+
+    /// Main passes `first..=total`, with a cleanup after every second one.
+    fn depth_stack(first: u32, total: u32) -> ExecutionPlan {
+        let mut segments = Vec::new();
+        for pass in first..=total {
+            segments.push(depth_segment(pass, total, false, 3));
+            if pass % 2 == 0 {
+                segments.push(depth_segment(pass, total, true, 3));
+            }
+        }
+        make_plan(segments)
+    }
+
+    fn opaque_luma(bitmap: &RasterPreviewBitmap) -> u8 {
+        let decoded = image::load_from_memory(&bitmap.png_bytes)
+            .expect("the preview bitmap decodes")
+            .to_luma_alpha8();
+        let pixel = decoded
+            .pixels()
+            .find(|pixel| pixel.0[1] == 255)
+            .expect("a painted pixel");
+        pixel.0[0]
+    }
+
+    #[test]
+    fn at_most_24_passes_of_a_stack_are_drawn() {
+        let preview = distill_preview(&depth_stack(1, 100));
+        assert_eq!(preview.layers[0].raster_regions.len(), 24);
+    }
+
+    #[test]
+    fn a_short_stack_draws_every_main_pass_and_no_cleanup() {
+        let preview = distill_preview(&depth_stack(1, 6));
+        assert_eq!(preview.layers[0].raster_regions.len(), 6);
+    }
+
+    #[test]
+    fn undrawn_and_cleanup_passes_still_count_toward_distance() {
+        let preview = distill_preview(&depth_stack(1, 100));
+        // 100 main passes and 50 cleanups, three 10 mm lines each.
+        assert!((preview.stats.burn_distance_mm - 150.0 * 30.0).abs() < 1e-6);
+        assert_eq!(preview.stats.raster_line_count, 450);
+        // Every pass also returns across its three rows.
+        let one_pass = distill_preview(&make_plan(vec![depth_segment(1, 1, false, 3)]));
+        assert!(one_pass.stats.travel_distance_mm > 0.0);
+        assert!(
+            (preview.stats.travel_distance_mm - 150.0 * one_pass.stats.travel_distance_mm).abs()
+                < 1e-6
+        );
+    }
+
+    #[test]
+    fn deeper_passes_are_drawn_darker() {
+        let preview = distill_preview(&depth_stack(1, 100));
+        let regions = &preview.layers[0].raster_regions;
+        let first = regions.first().unwrap();
+        let last = regions.last().unwrap();
+        assert!((first.avg_power_normalized - 0.01).abs() < 1e-9);
+        assert!((last.avg_power_normalized - 1.0).abs() < 1e-9);
+        assert_eq!(
+            opaque_luma(first.preview_bitmap.as_ref().unwrap()),
+            power_to_luma(0.01)
+        );
+        assert_eq!(opaque_luma(last.preview_bitmap.as_ref().unwrap()), 0);
+        let lumas: Vec<u8> = regions
+            .iter()
+            .map(|region| opaque_luma(region.preview_bitmap.as_ref().unwrap()))
+            .collect();
+        assert!(lumas.windows(2).all(|pair| pair[1] <= pair[0]), "{lumas:?}");
+    }
+
+    #[test]
+    fn first_and_last_passes_are_always_drawn() {
+        assert!(depth_pass_is_drawn(120, 120, 300) && depth_pass_is_drawn(300, 120, 300));
+        let drawn = (120..=300)
+            .filter(|pass| depth_pass_is_drawn(*pass, 120, 300))
+            .count();
+        assert_eq!(drawn, MAX_DEPTH_PREVIEW_PASSES);
+        assert!((1..=24).all(|pass| depth_pass_is_drawn(pass, 1, 24)));
+        assert!(depth_pass_is_drawn(1, 1, 1));
+    }
+
+    #[test]
+    fn a_long_stack_adds_one_summary_note_not_one_per_pass() {
+        // 4,500 runs per pass is past the run-extent limit.
+        let segments = (1..=30)
+            .map(|pass| depth_segment(pass, 30, false, 4_500))
+            .collect();
+        let preview = distill_preview(&make_plan(segments));
+        let notes = preview
+            .warnings
+            .iter()
+            .filter(|warning| warning.contains("summarized for performance"))
+            .count();
+        assert_eq!(notes, 1);
+    }
+
+    #[test]
+    fn an_untagged_image_pass_is_drawn_at_its_own_power() {
+        let mut segment = depth_segment(1, 100, false, 3);
+        if let PlanSegment::Raster { depth_pass, .. } = &mut segment {
+            *depth_pass = None;
+        }
+        let preview = distill_preview(&make_plan(vec![segment]));
+        let region = &preview.layers[0].raster_regions[0];
+        assert!((region.avg_power_normalized - 0.6).abs() < 1e-9);
     }
 
     #[test]
