@@ -17,19 +17,16 @@ checkout on `main`, committed and pushed to `origin/main`.
 
 ## Public repository content
 
-This repository is public. Everything committed here, and every pull request,
-issue and commit message, is read by people outside the project.
+This repository is public. Keep it minimal: commit only what users and
+contributors need.
 
-- Do not name other laser applications or laser makers in code, documents,
-  commit messages, pull requests or issues. Name a controller board family
-  only where a user needs it to identify their own hardware.
-- Keep research into a vendor's device or software private. Tools and
-  instructions for recording, comparing or analysing a vendor's traffic,
-  notes on an owner's own machine, and vendor correspondence belong in the
-  gitignored `docs/superpowers/` folder, not in the app, the CLI or `docs/`.
-- Never commit vendor files, firmware, drivers or calibration data.
-- Do not commit review reports, raw test logs, probe scripts or dated working
-  notes. Summarize results in the existing validation documents.
+- Do not name other laser software. Name a machine or controller only where
+  users need it to identify their own hardware, such as presets and
+  compatibility tables.
+- Keep working material out of the repository: research notes, investigation
+  tools, review reports, raw test logs, probe scripts and dated notes. Use the
+  gitignored `docs/superpowers/` folder.
+- Never commit third-party firmware, drivers or calibration data.
 - Add a `CHANGELOG.md` entry under Unreleased for each user-visible change.
 - When unsure whether something belongs in public, ask the owner first.
 
