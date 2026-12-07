@@ -91,7 +91,7 @@ export function CutSettingsEditor({ layerId, onClose, onSwitchLayer }: CutSettin
           </button>
         </div>
         <div className="overflow-y-auto p-4">
-          <SubLayerStack layerId={layer.id} showOfflineSources />
+          <SubLayerStack layerId={layer.id} />
         </div>
       </div>
     </div>,

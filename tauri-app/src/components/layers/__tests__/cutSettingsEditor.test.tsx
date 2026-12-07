@@ -52,6 +52,39 @@ describe('CutSettingsEditor', () => {
     });
   });
 
+  it('hides the galvo source selector when neither the machine nor the project uses galvo sources', () => {
+    const layer = makeLayer();
+    const profile = makeMachineProfile();
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    expect(screen.queryByRole('combobox', { name: 'Galvo source' })).toBeNull();
+  });
+
+  it('shows the galvo source selector when the active machine is a galvo', () => {
+    const layer = makeLayer();
+    const profile = makeMachineProfile({
+      galvo: {
+        field_width_mm: 100, field_height_mm: 100, swap_xy: false, flip_x: false, flip_y: false,
+        sources: [{ id: 'fiber', kind: 'fiber' }],
+      },
+    });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    expect(screen.getByRole('combobox', { name: 'Galvo source' })).toBeDefined();
+  });
+
+  it('shows the galvo source selector on a plain entry when another layer already has a source', () => {
+    const layer = makeLayer();
+    const other = makeLayer({ id: 'layer-2', name: 'Other' });
+    other.entries[0] = { ...other.entries[0], id: 'other-entry', galvo: { source_id: 'diode' } };
+    useMachineStore.setState({ profiles: [], activeProfileId: null });
+    useProjectStore.setState({ project: makeProject({ layers: [layer, other] }) });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    expect(screen.getByRole('combobox', { name: 'Galvo source' })).toBeDefined();
+  });
+
   it.each([
     ['mm', 'minutes', 6000],
     ['mm', 'seconds', 100],
