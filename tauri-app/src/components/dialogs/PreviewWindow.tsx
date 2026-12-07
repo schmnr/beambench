@@ -28,7 +28,7 @@ import { previewViewportForWorkspace } from '../../canvas/previewViewport';
 import { PreviewBitmapCache } from '../../canvas/previewBitmapCache';
 import type { PreviewState } from '../../stores/previewStore';
 import { useMachineStore } from '../../stores/machineStore';
-import { previewSourceLookup, sourceColors, sourceLabels, type PreviewSource } from '../../canvas/previewSources';
+import { previewSourceLookup, projectUsesGalvoSettings, sourceColors, sourceLabels, type PreviewSource } from '../../canvas/previewSources';
 import { useAppStore } from '../../stores/appStore';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
@@ -147,6 +147,10 @@ export function PreviewWindow({
   const [colorBySource, setColorBySource] = useState(false);
   const [soloSource, setSoloSource] = useState<PreviewSource | null>(null);
   const galvoProfile = useMachineStore(s => s.profiles.find(p => p.id === s.activeProfileId)?.galvo);
+  // The source view is for galvo jobs. Hiding it also turns it off, so a
+  // profile switch cannot leave the preview colored with no way to reset it.
+  const sourceViewAvailable = Boolean(galvoProfile) || projectUsesGalvoSettings(layers);
+  const colorBySourceActive = colorBySource && sourceViewAvailable;
   const [shadeByPower, setShadeByPower] = useState(false);
   const [invertView, setInvertView] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 400 });
@@ -173,9 +177,9 @@ export function PreviewWindow({
   // hiding it must not change the job duration or remap the scrubber position.
   const timeline = useMemo<AnimationTimeline | null>(() => {
     if (!data) return null;
-    const sourceFor = colorBySource ? previewSourceLookup(layers, galvoProfile) : undefined;
+    const sourceFor = colorBySourceActive ? previewSourceLookup(layers, galvoProfile) : undefined;
     return buildTimeline(data, layerColors, DEFAULT_RAPID_SPEED_MM_MIN, false, layerOperations, sourceFor);
-  }, [data, layerColors, layerOperations, layers, galvoProfile, colorBySource]);
+  }, [data, layerColors, layerOperations, layers, galvoProfile, colorBySourceActive]);
 
   const visibleSources = useMemo(() => {
     const present = new Set<PreviewSource>();
@@ -524,18 +528,20 @@ export function PreviewWindow({
               onChange={setShadeByPower}
               label={t('dialog.preview.shade_by_power')}
             />
-            <PreviewOption
-              checked={colorBySource}
-              onChange={(enabled) => { setColorBySource(enabled); setSoloSource(null); }}
-              label={t('dialog.preview.color_by_source')}
-            />
+            {sourceViewAvailable && (
+              <PreviewOption
+                checked={colorBySource}
+                onChange={(enabled) => { setColorBySource(enabled); setSoloSource(null); }}
+                label={t('dialog.preview.color_by_source')}
+              />
+            )}
             <PreviewOption
               checked={invertView}
               onChange={setInvertView}
               label={t('dialog.preview.invert')}
             />
           </div>
-          {colorBySource && visibleSources.length > 0 && (
+          {colorBySourceActive && visibleSources.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('controller_choice.galvo_source')}>
               {visibleSources.map(source => (
                 <button

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Choose a laser source for each cut entry on a galvo machine with more than
+  one source, and color the job preview by source. Both controls appear only
+  when the active machine is a galvo or the project already has galvo
+  settings.
+
 ## 0.2.47
 
 - Apply changes made to a group to the artwork inside it. Resizing or scaling
