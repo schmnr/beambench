@@ -12,8 +12,7 @@ they conflicted with newer host Mesa/WebKit libraries and caused
 `EGL_BAD_PARAMETER`. The original 0.2.14 package contained 29 incompatible
 libraries. The repair audit and dependency resolution passed on Ubuntu 22.04
 and 26.04, but the release record explicitly marked native Kubuntu launch as
-not run. See [PR 48](https://github.com/schmnr/beambench/pull/48) and
-[the release record](releases/0.2.15.md).
+not run. See [PR 48](https://github.com/schmnr/beambench/pull/48).
 
 ## 0.2.31 and 0.2.32, failure before native logging
 

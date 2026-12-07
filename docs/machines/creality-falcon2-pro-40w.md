@@ -47,7 +47,6 @@ a connected controller reporting `$30=255`, retaining 255 instead of replacing
 it with 1000. Catalog and suggestion tests reject ambiguous and other Falcon
 variants. Guidance is localized in all 23 supported languages.
 
-See [release validation](../testing/feedback-fixes-2026-10-11.md) for results.
 No physical machine was connected or operated. Connection, motion, framing,
 vector/raster output, pause/resume and cancellation remain unverified on this
 model. A future submitted machine report can expand the evidence level without
