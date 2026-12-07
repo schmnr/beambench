@@ -137,6 +137,16 @@ pub fn build_jcz_job(
     list: &GalvoCommandList,
     config: &JczListConfig,
 ) -> Result<JczJob, JczListError> {
+    build_jcz_job_with_marks(list, config, &[]).map(|(job, _)| job)
+}
+
+/// Build a job and say which packet each marked command lands in. `marks`
+/// are indices into `list.commands`, in rising order.
+pub fn build_jcz_job_with_marks(
+    list: &GalvoCommandList,
+    config: &JczListConfig,
+    marks: &[usize],
+) -> Result<(JczJob, Vec<usize>), JczListError> {
     if config.pointer_port_bit == PORT_BIT_MARKING || config.pointer_port_bit > 15 {
         return Err(JczListError::InvalidPointerBit);
     }
@@ -150,10 +160,17 @@ pub fn build_jcz_job(
     };
     let mut builder = Builder::new(config);
     builder.push(ListCommand::ReadyMark, &[]);
-    match kind {
-        JczJobKind::Mark => builder.mark_list(list)?,
-        JczJobKind::Frame => builder.frame_list(list)?,
-    }
+    let mark_packets = match kind {
+        JczJobKind::Mark => builder
+            .mark_list(list, marks)?
+            .into_iter()
+            .map(|word| word / COMMANDS_PER_PACKET)
+            .collect(),
+        JczJobKind::Frame => {
+            builder.frame_list(list)?;
+            Vec::new()
+        }
+    };
 
     let command_count = builder.words.len();
     let mut packets = Vec::with_capacity(command_count.div_ceil(COMMANDS_PER_PACKET));
@@ -168,13 +185,16 @@ pub fn build_jcz_job(
         }
         packets.push(packet);
     }
-    Ok(JczJob {
-        kind,
-        source: config.source,
-        packets,
-        command_count,
-        final_position: builder.position,
-    })
+    Ok((
+        JczJob {
+            kind,
+            source: config.source,
+            packets,
+            command_count,
+            final_position: builder.position,
+        },
+        mark_packets,
+    ))
 }
 
 struct Builder<'a> {
@@ -221,7 +241,13 @@ impl<'a> Builder<'a> {
         self.words.push(encode_list(command, arguments));
     }
 
-    fn mark_list(&mut self, list: &GalvoCommandList) -> Result<(), JczListError> {
+    /// Returns, for each of `marks`, how many list commands come before it.
+    fn mark_list(
+        &mut self,
+        list: &GalvoCommandList,
+        marks: &[usize],
+    ) -> Result<Vec<usize>, JczListError> {
+        let mut mark_words = Vec::with_capacity(marks.len());
         if self.config.source == JczSourceMode::Fiber {
             self.delay(self.config.open_mo_delay_us);
         }
@@ -237,7 +263,10 @@ impl<'a> Builder<'a> {
             self.set_jump_speed(&first.timing)?;
         }
 
-        for command in &list.commands {
+        for (index, command) in list.commands.iter().enumerate() {
+            while mark_words.len() < marks.len() && marks[mark_words.len()] <= index {
+                mark_words.push(self.words.len());
+            }
             match command {
                 GalvoCommand::SetParameters(params) => self.set_parameters(params)?,
                 GalvoCommand::Jump(to) => {
@@ -259,7 +288,8 @@ impl<'a> Builder<'a> {
                         self.delay(timing.mark_end_delay_us);
                     }
                     self.push(ListCommand::EndOfList, &[]);
-                    return Ok(());
+                    mark_words.resize(marks.len(), self.words.len() - 1);
+                    return Ok(mark_words);
                 }
             }
         }

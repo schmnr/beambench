@@ -16,7 +16,10 @@ pub mod usb_identity;
 pub mod virtual_board;
 
 pub use command::{FIELD_CENTRE, FieldPoint, GalvoCommand, GalvoCommandList, GalvoListParams};
-pub use compiler::{GalvoCompileConfig, GalvoCompileError, compile_galvo_program, field_point};
+pub use compiler::{
+    GalvoCompileConfig, GalvoCompileError, compile_galvo_program,
+    compile_galvo_program_with_pass_starts, field_point,
+};
 pub use virtual_board::{
     VirtualBoardError, VirtualBoardState, VirtualGalvoBoard, VirtualMark, VirtualStep,
 };
