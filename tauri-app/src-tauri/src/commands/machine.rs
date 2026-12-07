@@ -548,6 +548,21 @@ pub fn delete_machine_profile(
     profiles::delete_profile(&svc, profile_id).map_err(Into::into)
 }
 
+/// Runs off the main thread: it waits for the settings and session locks.
+#[tauri::command]
+pub async fn set_galvo_source_limits(
+    profile_id: MachineProfileId,
+    sources: Vec<profiles::GalvoSourceLimitsInput>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::set_galvo_source_limits(&svc, profile_id, sources).map_err(Into::into)
+    })
+    .await
+    .map_err(|error| format!("Saving laser source limits failed: {error}"))?
+}
+
 #[tauri::command]
 pub fn get_machine_profile_presets() -> Vec<profiles::MachineProfilePreset> {
     profiles::profile_presets()

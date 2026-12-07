@@ -21,6 +21,7 @@ import type {
   LihuiyuUsbDeviceInfo,
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
+  GalvoSourceLimitsInput,
   GalvoFirstUseStatus,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
@@ -115,6 +116,13 @@ export const machineService = {
 
   async listJczUsbDevices(): Promise<JczUsbDeviceInfo[]> {
     return invoke<JczUsbDeviceInfo[]>('list_jcz_usb_devices');
+  },
+
+  async setGalvoSourceLimits(
+    profileId: string,
+    sources: GalvoSourceLimitsInput[],
+  ): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_galvo_source_limits', { profileId, sources });
   },
 
   async inspectBslUsb(): Promise<string[]> {

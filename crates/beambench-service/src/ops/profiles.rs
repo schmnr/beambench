@@ -3171,6 +3171,106 @@ pub fn save_profile(
     Ok(result)
 }
 
+/// The limits of one galvo laser source, as the owner of the machine sets
+/// them. The source's identifier, name and kind are not part of it: layers
+/// refer to a source by its identifier.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct GalvoSourceLimitsInput {
+    pub id: String,
+    pub max_power_percent: f64,
+    pub frequency_khz_min: f64,
+    pub frequency_khz_max: f64,
+    pub default_frequency_khz: f64,
+    /// A MOPA fiber source lets a job choose its pulse width. Others do not.
+    pub adjustable_pulse_width: bool,
+}
+
+/// Store new limits for every laser source of a galvo profile. The profile
+/// must already have galvo settings, which a first connection creates. Limits
+/// are read when a connection starts, so they cannot change under one.
+pub fn set_galvo_source_limits(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    sources: Vec<GalvoSourceLimitsInput>,
+) -> ServiceResult<MachineProfile> {
+    use beambench_core::galvo::GalvoSourceKind;
+
+    let settings_edit = ctx.lock_settings_edits();
+    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let is_active = settings.active_profile_id == Some(profile_id);
+    let profile = settings
+        .machine_profiles
+        .iter_mut()
+        .find(|profile| profile.id == profile_id)
+        .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
+    let Some(current) = profile.galvo.as_ref() else {
+        return Err(ServiceError::invalid_state(
+            "This machine profile has no galvo settings yet. Connect to the galvo board once, then set its laser source limits.",
+        ));
+    };
+    if is_active
+        && ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "Disconnect from the machine before changing its laser source limits.",
+        ));
+    }
+
+    let mut galvo = current.clone();
+    let same_sources = sources.len() == galvo.sources.len()
+        && galvo
+            .sources
+            .iter()
+            .all(|source| sources.iter().filter(|input| input.id == source.id).count() == 1);
+    if !same_sources {
+        return Err(ServiceError::invalid_input(
+            "The limits must name each of the profile's laser sources exactly once. Laser sources cannot be added, removed or renamed here.",
+        ));
+    }
+    for source in &mut galvo.sources {
+        let Some(input) = sources.iter().find(|input| input.id == source.id) else {
+            continue;
+        };
+        if input.adjustable_pulse_width && source.kind != GalvoSourceKind::Fiber {
+            return Err(ServiceError::invalid_input(
+                "Only a fiber source has an adjustable pulse width.",
+            ));
+        }
+        source.max_power_percent = input.max_power_percent;
+        source.frequency_khz_min = input.frequency_khz_min;
+        source.frequency_khz_max = input.frequency_khz_max;
+        source.default_frequency_khz = input.default_frequency_khz;
+        source.pulse_widths_ns = if input.adjustable_pulse_width {
+            beambench_galvo::jcz::MOPA_PULSE_WIDTHS_NS.to_vec()
+        } else {
+            Vec::new()
+        };
+    }
+    galvo
+        .validate()
+        .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
+
+    profile.galvo = Some(galvo);
+    let result = profile.clone();
+    drop(settings);
+    drop(settings_edit);
+    if is_active {
+        super::planning::invalidate_plan_cache(ctx)?;
+    }
+    persist_settings_to_disk(ctx);
+    ctx.emit_event(
+        "profile.saved",
+        json!({
+            "profile": events::profile_summary(&result),
+        }),
+    );
+    Ok(result)
+}
+
 pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> ServiceResult<()> {
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
@@ -3976,6 +4076,191 @@ mod tests {
             .find(|profile| profile.id == created.id)
             .unwrap();
         assert_eq!(stored.galvo, Some(galvo));
+    }
+
+    fn galvo_profile(
+        ctx: &ServiceContext,
+        sources: Vec<beambench_core::galvo::GalvoSource>,
+    ) -> MachineProfile {
+        let created = save_profile(ctx, sample_input()).unwrap();
+        ctx.settings
+            .lock()
+            .unwrap()
+            .machine_profiles
+            .iter_mut()
+            .find(|profile| profile.id == created.id)
+            .unwrap()
+            .galvo = Some(beambench_core::galvo::GalvoProfileSettings {
+            sources,
+            ..Default::default()
+        });
+        created
+    }
+
+    fn fiber_source() -> beambench_core::galvo::GalvoSource {
+        beambench_core::galvo::GalvoSource {
+            id: "source-1".to_owned(),
+            name: "Fiber".to_owned(),
+            ..Default::default()
+        }
+    }
+
+    fn limits(id: &str) -> GalvoSourceLimitsInput {
+        GalvoSourceLimitsInput {
+            id: id.to_owned(),
+            max_power_percent: 80.0,
+            frequency_khz_min: 25.0,
+            frequency_khz_max: 60.0,
+            default_frequency_khz: 40.0,
+            adjustable_pulse_width: true,
+        }
+    }
+
+    #[test]
+    fn galvo_source_limits_are_saved_without_changing_identity_or_other_settings() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let created = galvo_profile(&ctx, vec![fiber_source()]);
+
+        let updated = set_galvo_source_limits(&ctx, created.id, vec![limits("source-1")]).unwrap();
+
+        let galvo = updated.galvo.unwrap();
+        let source = &galvo.sources[0];
+        assert_eq!(
+            (source.id.as_str(), source.name.as_str()),
+            ("source-1", "Fiber")
+        );
+        assert_eq!(source.kind, beambench_core::galvo::GalvoSourceKind::Fiber);
+        assert_eq!(source.max_power_percent, 80.0);
+        assert_eq!(
+            (
+                source.frequency_khz_min,
+                source.frequency_khz_max,
+                source.default_frequency_khz
+            ),
+            (25.0, 60.0, 40.0)
+        );
+        assert_eq!(
+            source.pulse_widths_ns,
+            beambench_galvo::jcz::MOPA_PULSE_WIDTHS_NS.to_vec()
+        );
+        assert_eq!(galvo.field_width_mm, 110.0);
+        assert_eq!(galvo.timing, beambench_core::galvo::GalvoTiming::default());
+
+        // Stored on the profile, and read back by a fresh settings load.
+        let reloaded = crate::persist::load_settings();
+        let stored = reloaded
+            .machine_profiles
+            .iter()
+            .find(|profile| profile.id == created.id)
+            .unwrap();
+        assert_eq!(
+            stored.galvo.as_ref().unwrap().sources[0].max_power_percent,
+            80.0
+        );
+
+        // Turning the adjustable pulse width off clears the list again.
+        let mut fixed = limits("source-1");
+        fixed.adjustable_pulse_width = false;
+        let updated = set_galvo_source_limits(&ctx, created.id, vec![fixed]).unwrap();
+        assert!(updated.galvo.unwrap().sources[0].pulse_widths_ns.is_empty());
+    }
+
+    #[test]
+    fn galvo_source_limits_reject_what_would_break_a_machine_or_its_layers() {
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        // A profile that was never connected as a galvo has nothing to edit.
+        let plain = save_profile(&ctx, sample_input()).unwrap();
+        let error = set_galvo_source_limits(&ctx, plain.id, vec![limits("source-1")]).unwrap_err();
+        assert!(
+            error.message.contains("no galvo settings"),
+            "{}",
+            error.message
+        );
+
+        let mut second = sample_input();
+        second.name = "Galvo".to_owned();
+        let created = save_profile(&ctx, second).unwrap();
+        let co2 = beambench_core::galvo::GalvoSource {
+            id: "co2".to_owned(),
+            kind: beambench_core::galvo::GalvoSourceKind::Co2,
+            ..Default::default()
+        };
+        ctx.settings
+            .lock()
+            .unwrap()
+            .machine_profiles
+            .iter_mut()
+            .find(|profile| profile.id == created.id)
+            .unwrap()
+            .galvo = Some(beambench_core::galvo::GalvoProfileSettings {
+            sources: vec![fiber_source(), co2],
+            ..Default::default()
+        });
+        let before = get_profile(&ctx, ProfileLookup::Id(created.id))
+            .unwrap()
+            .galvo;
+        let mut co2_limits = limits("co2");
+        co2_limits.adjustable_pulse_width = false;
+
+        // Sources cannot be added, dropped or renamed here: layers refer to them.
+        for sources in [
+            vec![limits("source-1")],
+            vec![limits("source-1"), co2_limits.clone(), limits("extra")],
+            vec![limits("source-1"), limits("renamed")],
+            vec![limits("source-1"), limits("source-1")],
+        ] {
+            let error = set_galvo_source_limits(&ctx, created.id, sources).unwrap_err();
+            assert!(error.message.contains("sources"), "{}", error.message);
+        }
+
+        // Only a fiber source has a pulse width to adjust.
+        let error =
+            set_galvo_source_limits(&ctx, created.id, vec![limits("source-1"), limits("co2")])
+                .unwrap_err();
+        assert!(error.message.contains("fiber"), "{}", error.message);
+
+        // Limits are checked by the same rules as every galvo profile.
+        let mut inverted = limits("source-1");
+        inverted.frequency_khz_min = 90.0;
+        let error = set_galvo_source_limits(&ctx, created.id, vec![inverted, co2_limits.clone()])
+            .unwrap_err();
+        assert!(error.message.contains("frequency"), "{}", error.message);
+        let mut too_strong = limits("source-1");
+        too_strong.max_power_percent = 120.0;
+        assert!(
+            set_galvo_source_limits(&ctx, created.id, vec![too_strong, co2_limits.clone()])
+                .is_err()
+        );
+
+        // Nothing was changed by any refused request.
+        assert_eq!(
+            get_profile(&ctx, ProfileLookup::Id(created.id))
+                .unwrap()
+                .galvo,
+            before
+        );
+
+        // An unknown profile is reported as such.
+        let error = set_galvo_source_limits(&ctx, MachineProfileId::new(), vec![]).unwrap_err();
+        assert!(error.message.contains("not found"), "{}", error.message);
+    }
+
+    #[test]
+    fn galvo_source_limits_cannot_change_under_a_connected_machine() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let created = galvo_profile(&ctx, vec![fiber_source()]);
+        set_active_profile(&ctx, Some(created.id)).unwrap();
+        install_grbl_session_with_info(&ctx, &["Grbl 1.1h ['$' for help]", "ok"]);
+
+        let error =
+            set_galvo_source_limits(&ctx, created.id, vec![limits("source-1")]).unwrap_err();
+
+        assert!(error.message.contains("Disconnect"), "{}", error.message);
+        let stored = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
+        assert_eq!(stored.galvo.unwrap().sources[0].max_power_percent, 100.0);
     }
 
     #[test]

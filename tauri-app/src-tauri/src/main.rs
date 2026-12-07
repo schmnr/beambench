@@ -581,6 +581,7 @@ fn main() {
             commands::machine::inspect_bsl_usb,
             commands::machine::get_galvo_first_use_status,
             commands::machine::reset_galvo_first_use_checks,
+            commands::machine::set_galvo_source_limits,
             commands::machine::begin_usb_controller_connection,
             commands::machine::continue_controller_connection,
             commands::machine::disconnect_machine,
