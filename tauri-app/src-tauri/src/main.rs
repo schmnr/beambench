@@ -125,6 +125,7 @@ fn main() {
         .init();
 
     tracing::info!("Beam Bench starting");
+    beambench_service::watch_for_system_sleep(&ctx);
     if let Some(problem) = instance.storage_problem() {
         tracing::error!(%problem, "Settings folder could not be reserved; running as a single window");
         if let Ok(mut notices) = ctx.pending_notices.lock() {

@@ -2327,6 +2327,50 @@ mod tests {
     }
 
     #[test]
+    fn a_sleep_noted_after_a_failed_connection_does_not_hide_the_failure() {
+        let ctx = ServiceContext::new();
+        let message = "transport error: [serial_device_not_functioning] Could not start COM4: SetCommState failed: A device attached to the system is not functioning. (Windows error 31).";
+        ctx.push_connection_event(
+            "open_attempt",
+            Some("COM4".to_owned()),
+            Some(115_200),
+            None,
+            None,
+        );
+        ctx.push_connection_event(
+            "open_failed",
+            Some("COM4".to_owned()),
+            Some(115_200),
+            None,
+            Some(message.to_owned()),
+        );
+        crate::power::record_sleep_gap(
+            &ctx,
+            &crate::power::SleepGap {
+                from: "2026-12-07T10:24:20Z".parse().unwrap(),
+                to: "2026-12-07T10:29:32Z".parse().unwrap(),
+            },
+        );
+
+        let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
+
+        assert_eq!(bundle.connection_events.len(), 3);
+        assert_eq!(bundle.connection_events[2].stage, "system_resumed");
+        assert_eq!(
+            bundle.machine.session_state,
+            DiagnosticSessionState::HandshakeFailed
+        );
+        assert_eq!(bundle.machine.port_name.as_deref(), Some("COM4"));
+        assert_eq!(bundle.machine.handshake_message.as_deref(), Some(message));
+        assert!(
+            bundle
+                .known_issues
+                .iter()
+                .any(|issue| issue.code == "serial_device_not_functioning")
+        );
+    }
+
+    #[test]
     fn preview_classifies_report98_device_failure_and_keeps_the_failing_step() {
         let ctx = ServiceContext::new();
         let message = "transport error: [serial_device_not_functioning] Could not start COM4: SetCommState (CH340 initialization at 9600 baud) failed: Um dispositivo conectado ao sistema não está funcionando. (Windows error 31). Windows reported that the USB serial adapter is not functioning. Unplug the laser's USB cable and plug it back in, try a different USB port or cable, then try again. If it keeps failing, reinstall the laser's USB serial driver.";
