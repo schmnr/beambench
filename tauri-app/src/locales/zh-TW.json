@@ -1103,6 +1103,7 @@
       "refresh": "重新整理",
       "scan": "掃描",
       "discovery_counts": "串列埠 {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "檢查 BSL USB 裝置",
       "no_discovery_candidates": "尚未發現候選者。按一下“掃描”以搜尋設備。",
       "bootstrap_profile": "引導程式設定檔",
       "new_profile": "新檔案",

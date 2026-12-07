@@ -1103,6 +1103,7 @@
       "refresh": "Atualizar",
       "scan": "Digitalizar",
       "discovery_counts": "Série {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "Inspecionar dispositivo USB BSL",
       "no_discovery_candidates": "Nenhum candidato à descoberta ainda. Clique em Digitalizar para procurar dispositivos.",
       "bootstrap_profile": "Perfil de inicialização",
       "new_profile": "Novo perfil",

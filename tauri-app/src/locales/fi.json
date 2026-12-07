@@ -1103,6 +1103,7 @@
       "refresh": "Päivitä",
       "scan": "Skannaa",
       "discovery_counts": "Sarjasarja {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "Tarkasta BSL-USB-laite",
       "no_discovery_candidates": "Ei vielä löytöehdokkaita. Etsi laitteita napsauttamalla Skannaa.",
       "bootstrap_profile": "Bootstrap-profiili",
       "new_profile": "Uusi profiili",

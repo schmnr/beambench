@@ -117,6 +117,10 @@ export const machineService = {
     return invoke<JczUsbDeviceInfo[]>('list_jcz_usb_devices');
   },
 
+  async inspectBslUsb(): Promise<string[]> {
+    return invoke<string[]>('inspect_bsl_usb');
+  },
+
   async beginUsbControllerConnection(
     device: Pick<LihuiyuUsbDeviceInfo, 'bus_id' | 'device_address' | 'port_numbers'>,
     selection: ControllerSelection,

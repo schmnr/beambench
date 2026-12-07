@@ -9,6 +9,8 @@ use chrono::Utc;
 pub struct DiscoveryRequest {
     pub tcp_targets: Vec<DiscoveryTcpTarget>,
     pub usb_targets: Vec<DiscoveryUsbTarget>,
+    /// Populated by the host's USB listing, independently of manual target labels.
+    pub observed_usb: Vec<DiscoveryCandidate>,
 }
 
 const UNVERIFIED_SERIAL_REASON: &str = "Beam Bench can't identify a controller from serial-port metadata alone. Connect using this port and choose Auto-detect or a controller type on the Connection tab.";
@@ -206,6 +208,7 @@ pub fn scan_candidates(
     candidates.extend(serial_ports.iter().map(candidate_from_serial));
     candidates.extend(request.tcp_targets.iter().map(candidate_from_tcp));
     candidates.extend(request.usb_targets.iter().map(candidate_from_usb));
+    candidates.extend_from_slice(&request.observed_usb);
     candidates
 }
 
@@ -227,7 +230,7 @@ pub fn completed_scan_state(
         candidates,
         scanned_serial_count: serial_ports.len(),
         scanned_tcp_count: request.tcp_targets.len(),
-        scanned_usb_count: request.usb_targets.len(),
+        scanned_usb_count: request.usb_targets.len() + request.observed_usb.len(),
         started_at: started_at.or_else(|| Some(completed_at.clone())),
         completed_at: Some(completed_at),
     }
@@ -257,6 +260,7 @@ mod tests {
                 manufacturer: Some("BJJCZ".to_string()),
                 product: Some("LMC2-Lite".to_string()),
             }],
+            ..Default::default()
         };
 
         let state = completed_scan_state(&serial, &request, None);

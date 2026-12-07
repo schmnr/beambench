@@ -1103,6 +1103,7 @@
       "refresh": "刷新",
       "scan": "扫描",
       "discovery_counts": "串口 {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "检查 BSL USB 设备",
       "no_discovery_candidates": "尚未发现候选者。单击“扫描”以搜索设备。",
       "bootstrap_profile": "引导程序配置文件",
       "new_profile": "新档案",

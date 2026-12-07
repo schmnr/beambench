@@ -1103,6 +1103,7 @@
       "refresh": "Ανανέωση",
       "scan": "Σάρωση",
       "discovery_counts": "Σειρά {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "Έλεγχος συσκευής BSL USB",
       "no_discovery_candidates": "Δεν υπάρχουν ακόμη υποψήφιοι για ανακάλυψη. Κάντε κλικ στην επιλογή Σάρωση για αναζήτηση συσκευών.",
       "bootstrap_profile": "Προφίλ Bootstrap",
       "new_profile": "Νέο Προφίλ",

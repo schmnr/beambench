@@ -1103,6 +1103,7 @@
       "refresh": "Vernieuwen",
       "scan": "Scannen",
       "discovery_counts": "Serieel {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "BSL-USB-apparaat inspecteren",
       "no_discovery_candidates": "Nog geen ontdekkingskandidaten. Klik op Scannen om naar apparaten te zoeken.",
       "bootstrap_profile": "Bootstrap-profiel",
       "new_profile": "Nieuw profiel",

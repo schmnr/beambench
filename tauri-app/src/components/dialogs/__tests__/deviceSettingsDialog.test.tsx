@@ -1760,8 +1760,13 @@ describe('DeviceSettingsDialog', () => {
     expect(bootstrapProfileFromCandidate).toHaveBeenCalledTimes(1);
   });
 
-  it('disables Connect for an unavailable discovery candidate but keeps draft profile bootstrap available', async () => {
-    const unsupportedReason =
+  it.each(['serial', 'usb_packet'] as const)('keeps %s discovery separate from live control', async (transport) => {
+    const isBsl = transport === 'usb_packet';
+    const candidateId = isBsl ? 'bsl-usb' : 'unknown-serial';
+    const identity = isBsl
+      ? { display_name: 'BSL-family USB device', vendor_id: 0x04b4, product_id: 0x1004 }
+      : { display_name: 'USB Serial Device', port_name: '/dev/ttyUSB0' };
+    const unsupportedReason = isBsl ? 'USB identification only. Live BSL control is unavailable.' :
       "Beam Bench can't identify a controller from serial-port metadata alone.";
     const connectCandidate = vi.fn().mockResolvedValue(undefined);
     const bootstrapProfileFromCandidate = vi.fn().mockResolvedValue(undefined);
@@ -1777,14 +1782,11 @@ describe('DeviceSettingsDialog', () => {
         completed_at: '2026-03-20T12:00:01Z',
         candidates: [
           {
-            id: 'unknown-serial',
+            id: candidateId,
             controller_family: 'unknown',
             controller_model: 'unknown',
-            transport_kind: 'serial',
-            identity: {
-              display_name: 'USB Serial Device',
-              port_name: '/dev/ttyUSB0',
-            },
+            transport_kind: transport,
+            identity,
             confidence: 0,
             capabilities: {
               can_home: false,
@@ -1843,10 +1845,20 @@ describe('DeviceSettingsDialog', () => {
     expect(connectCandidate).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(bootstrapProfileFromCandidate).toHaveBeenCalledWith(
-        'unknown-serial',
-        'USB Serial Device',
+        candidateId,
+        identity.display_name,
       );
     });
+    const inspect = screen.queryByRole('button', { name: /BSL USB/ });
+    if (isBsl) {
+      expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'inspect_bsl_usb')).toBe(false);
+      mockInvoke.mockImplementation(async (cmd) => cmd === 'inspect_bsl_usb' ? ['0x87 in bulk (512 bytes)'] : null);
+      fireEvent.click(inspect!);
+      expect(await screen.findByText('0x87 in bulk (512 bytes)')).toBeTruthy();
+      expect(connectCandidate).not.toHaveBeenCalled();
+    } else {
+      expect(inspect).toBeNull();
+    }
   });
   it('connects a galvo board only after a source is chosen and the first-use warning is accepted', async () => {
     const profile = makeProfile({ name: 'Galvo', bed_width_mm: 110, bed_height_mm: 110 });

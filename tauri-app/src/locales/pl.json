@@ -1103,6 +1103,7 @@
       "refresh": "Odśwież",
       "scan": "Skanuj",
       "discovery_counts": "Szeregowy {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "Sprawdź urządzenie USB BSL",
       "no_discovery_candidates": "Nie ma jeszcze kandydatów do odkrycia. Kliknij opcję Skanuj, aby wyszukać urządzenia.",
       "bootstrap_profile": "Profil Bootstrapa",
       "new_profile": "Nowy profil",
