@@ -85,6 +85,114 @@ describe('CutSettingsEditor', () => {
     expect(screen.getByRole('combobox', { name: 'Galvo source' })).toBeDefined();
   });
 
+  function galvoProfile(pulseWidths: number[]) {
+    return makeMachineProfile({
+      galvo: {
+        field_width_mm: 100, field_height_mm: 100, swap_xy: false, flip_x: false, flip_y: false,
+        sources: [{
+          id: 'source-1', kind: 'fiber', name: 'Fiber', max_power_percent: 100,
+          frequency_khz_min: 20, frequency_khz_max: 100, default_frequency_khz: 30,
+          pulse_widths_ns: pulseWidths,
+        }],
+      },
+    });
+  }
+
+  it('sets and clears a cut entry frequency within the source range', () => {
+    const layer = makeLayer();
+    layer.entries[0].galvo = { source_id: 'source-1' };
+    const updateCutEntry = vi.fn();
+    const profile = galvoProfile([]);
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+
+    const field = screen.getByRole('spinbutton', { name: 'Frequency (kHz)' }) as HTMLInputElement;
+    // An unset frequency shows the source default as a hint, not as a value.
+    expect(field.value).toBe('');
+    expect(field.placeholder).toBe('30');
+    expect([field.min, field.max]).toEqual(['20', '100']);
+
+    fireEvent.change(field, { target: { value: '45' } });
+    expect(updateCutEntry).not.toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
+      galvo: { source_id: 'source-1', frequency_khz: 45 },
+    });
+
+    // A value outside the source range is brought back inside it.
+    fireEvent.change(field, { target: { value: '500' } });
+    fireEvent.blur(field);
+    expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
+      galvo: { source_id: 'source-1', frequency_khz: 100 },
+    });
+
+    // No pulse width control for a source that does not offer one.
+    expect(screen.queryByRole('combobox', { name: 'Pulse width (ns)' })).toBeNull();
+  });
+
+  it('clears a saved cut entry frequency back to the source default', () => {
+    const layer = makeLayer();
+    layer.entries[0].galvo = { source_id: 'source-1', frequency_khz: 45 };
+    const updateCutEntry = vi.fn();
+    const profile = galvoProfile([]);
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+
+    const field = screen.getByRole('spinbutton', { name: 'Frequency (kHz)' }) as HTMLInputElement;
+    expect(field.value).toBe('45');
+    // Leaving the field unchanged saves nothing.
+    fireEvent.blur(field);
+    expect(updateCutEntry).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
+      galvo: { source_id: 'source-1', frequency_khz: null },
+    });
+  });
+
+  it('offers the pulse widths of a source that has them', () => {
+    const layer = makeLayer();
+    const updateCutEntry = vi.fn();
+    const profile = galvoProfile([4, 100, 200]);
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+
+    const select = screen.getByRole('combobox', { name: 'Pulse width (ns)' }) as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual(['', '4', '100', '200']);
+    fireEvent.change(select, { target: { value: '100' } });
+    expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
+      galvo: { pulse_width_ns: 100 },
+    });
+    fireEvent.change(select, { target: { value: '' } });
+    expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
+      galvo: { pulse_width_ns: null },
+    });
+  });
+
+  it('keeps a saved pulse width visible when the source no longer lists it', () => {
+    const layer = makeLayer();
+    layer.entries[0].galvo = { pulse_width_ns: 55 };
+    const profile = galvoProfile([]);
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    const select = screen.getByRole('combobox', { name: 'Pulse width (ns)' }) as HTMLSelectElement;
+    expect(select.value).toBe('55');
+  });
+
+  it('shows no galvo frequency or pulse width for a machine without galvo settings', () => {
+    const layer = makeLayer();
+    const profile = makeMachineProfile();
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    expect(screen.queryByRole('spinbutton', { name: 'Frequency (kHz)' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Pulse width (ns)' })).toBeNull();
+  });
+
   it.each([
     ['mm', 'minutes', 6000],
     ['mm', 'seconds', 100],

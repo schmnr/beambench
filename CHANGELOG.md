@@ -23,6 +23,13 @@
   `beambench-cli machine inspect-bsl-usb` read the device's USB interfaces
   and endpoints without sending controller commands. Beam Bench cannot
   connect to or control a BSL board.
+- Set the frequency and, on a source that offers it, the pulse width of each
+  cut entry on a galvo machine. An empty field uses the laser source's
+  default.
+- Add **Laser source limits** to the Machine tab of Device Settings for a
+  galvo machine profile: maximum power, frequency range and default, and
+  whether a fiber source is a MOPA with an adjustable pulse width. The limits
+  can be changed while disconnected and apply from the next connection.
 
 ## 0.2.47
 

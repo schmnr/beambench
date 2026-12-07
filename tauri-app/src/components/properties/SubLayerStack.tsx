@@ -1,5 +1,6 @@
 import { offlineSources, projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
 import { useMemo, useState } from 'react';
+import { GalvoCutFields } from './GalvoCutFields';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
 import { usePanelHost } from '../../panels';
@@ -484,6 +485,17 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       ))}
                     </select>
                   </label>
+                )}
+                {showGalvoSource && (
+                  <GalvoCutFields
+                    settings={entry.galvo}
+                    source={
+                      entry.galvo?.source_id
+                        ? sources.find((candidate) => candidate.id === entry.galvo?.source_id)
+                        : activeProfile?.galvo?.sources[0]
+                    }
+                    onChange={(galvo) => void updateCutEntry(layer.id, entry.id, { galvo })}
+                  />
                 )}
                 <div data-cut-control="speed">
                   <RangeInput

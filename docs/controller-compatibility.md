@@ -264,6 +264,13 @@ Connecting needs three choices. None of them is guessed:
 - optionally your own lens correction file (`.cor`) for the machine. Without
   one, marks may be distorted towards the edges of the field.
 
+After the first connection, the Machine tab of Device Settings shows **Laser
+source limits** for the profile: maximum power, the frequency range and
+default, and whether a fiber source is a MOPA with an adjustable pulse width.
+Enter them from the laser source's documentation. Beam Bench supplies starting
+values only. Each cut entry can then set its own frequency and, on a MOPA
+source, its pulse width.
+
 Three first-use checks apply to each board. They are kept in the settings
 file in the operating system's configuration folder, so they survive app
 updates, and they are keyed to the board (see below):

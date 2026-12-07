@@ -29,6 +29,7 @@ import {
 } from '../machine/GalvoConnectionSetup';
 import { GalvoFirstUseWarning } from '../machine/GalvoFirstUseWarning';
 import { BslUsbInspection } from '../machine/BslUsbInspection';
+import { GalvoSourceLimits } from '../machine/GalvoSourceLimits';
 import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { SESSION_STATE_DOT_CLASSES } from '../machine/stateColors';
@@ -1300,6 +1301,8 @@ function MachineTab({
           )}
         </div>
       </div>
+
+      {activeProfile?.galvo && <GalvoSourceLimits profile={activeProfile} />}
 
       <div className="flex justify-end mt-3">
         <button

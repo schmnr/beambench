@@ -317,6 +317,29 @@ export interface GalvoConnectionOptions {
   first_use_acknowledged: boolean;
 }
 
+/** One laser source of a galvo machine. Offline placeholders carry only the id and kind. */
+export interface GalvoProfileSource {
+  id: string;
+  kind: 'fiber' | 'diode' | 'co2' | 'uv';
+  name?: string;
+  max_power_percent?: number;
+  frequency_khz_min?: number;
+  frequency_khz_max?: number;
+  default_frequency_khz?: number;
+  /** Pulse widths in nanoseconds the source accepts. Empty when it cannot be changed. */
+  pulse_widths_ns?: number[];
+}
+
+/** New limits for one laser source. Its id, name and kind stay as they are. */
+export interface GalvoSourceLimitsInput {
+  id: string;
+  max_power_percent: number;
+  frequency_khz_min: number;
+  frequency_khz_max: number;
+  default_frequency_khz: number;
+  adjustable_pulse_width: boolean;
+}
+
 /** Galvo settings remembered on a machine profile. */
 export interface GalvoProfileSettings {
   field_width_mm: number;
@@ -324,7 +347,7 @@ export interface GalvoProfileSettings {
   swap_xy: boolean;
   flip_x: boolean;
   flip_y: boolean;
-  sources: Array<{ id: string; kind: 'fiber' | 'diode' | 'co2' | 'uv' }>;
+  sources: GalvoProfileSource[];
   correction_file?: string | null;
 }
 
