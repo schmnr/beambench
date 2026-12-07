@@ -1104,6 +1104,8 @@
       "scan": "掃描",
       "discovery_counts": "串列埠 {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "檢查 BSL USB 裝置",
+      "bsl_usb_device": "BSL 系列 USB 裝置",
+      "bsl_identification_only": "僅識別 USB。尚不支援直接控制 BSL。",
       "no_discovery_candidates": "尚未發現候選者。按一下“掃描”以搜尋設備。",
       "bootstrap_profile": "引導程式設定檔",
       "new_profile": "新檔案",

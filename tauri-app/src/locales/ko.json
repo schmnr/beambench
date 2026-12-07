@@ -1104,6 +1104,8 @@
       "scan": "스캔",
       "discovery_counts": "직렬 {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "BSL USB 장치 검사",
+      "bsl_usb_device": "BSL 계열 USB 장치",
+      "bsl_identification_only": "USB 식별만 가능합니다. BSL 직접 제어는 사용할 수 없습니다.",
       "no_discovery_candidates": "아직 검색 후보가 없습니다. 스캔을 클릭하여 장치를 검색하세요.",
       "bootstrap_profile": "부트스트랩 프로필",
       "new_profile": "새 프로필",

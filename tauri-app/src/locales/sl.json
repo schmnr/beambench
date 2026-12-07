@@ -1104,6 +1104,8 @@
       "scan": "Skeniraj",
       "discovery_counts": "Serijski {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "Preglej napravo BSL USB",
+      "bsl_usb_device": "Naprava USB družine BSL",
+      "bsl_identification_only": "Samo prepoznava USB. Neposredno upravljanje BSL ni na voljo.",
       "no_discovery_candidates": "Kandidatov za odkritje še ni. Kliknite Scan za iskanje naprav.",
       "bootstrap_profile": "Bootstrap profil",
       "new_profile": "Nov profil",

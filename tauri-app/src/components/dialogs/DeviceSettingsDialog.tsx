@@ -8,6 +8,7 @@ import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
 import type {
+  DiscoveryCandidate,
   GalvoConnectionOptions,
   MachineProfile,
   ScanningOffsetEntry,
@@ -1674,6 +1675,10 @@ function ControllerTab() {
   );
 }
 
+function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate, 'identity' | 'transport_kind'>): boolean {
+  return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
+}
+
 function DiscoveryTab() {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
@@ -1755,27 +1760,37 @@ function DiscoveryTab() {
         </div>
       ) : (
         <div className="space-y-2">
-          {discoveryState.candidates.some(({ identity, transport_kind }) =>
-            transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004
-          ) && <BslUsbInspection key={discoveryState.completed_at} />}
-          {discoveryState.candidates.map((candidate) => (
+          {discoveryState.candidates.some(isBslUsbCandidate) && (
+            <BslUsbInspection key={discoveryState.completed_at} />
+          )}
+          {discoveryState.candidates.map((candidate) => {
+            // The backend words this entry in English. Use the catalog so the
+            // name and the reason follow the app language.
+            const isBsl = isBslUsbCandidate(candidate);
+            const displayName = isBsl
+              ? `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`
+              : candidate.identity.display_name;
+            const unsupportedReason = isBsl && candidate.unsupported_reason
+              ? t('dialog.device_settings.bsl_identification_only')
+              : candidate.unsupported_reason;
+            return (
             <div key={candidate.id} className="rounded border border-bb-border p-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-bb-text truncate">
-                    {candidate.identity.display_name}
+                    {displayName}
                   </div>
                   <div className="text-xs text-bb-text-muted">
                     {candidate.controller_family} / {candidate.controller_model} /{' '}
                     {candidate.transport_kind}
                   </div>
                   <div className="text-xs text-bb-text-muted">{candidate.status_text}</div>
-                  {candidate.unsupported_reason && (
+                  {unsupportedReason && (
                     <div
                       id={`discovery-unsupported-${candidate.id}`}
                       className="text-xs text-bb-warning-fg"
                     >
-                      {candidate.unsupported_reason}
+                      {unsupportedReason}
                     </div>
                   )}
                 </div>
@@ -1810,7 +1825,7 @@ function DiscoveryTab() {
                       ? `discovery-unsupported-${candidate.id}`
                       : undefined
                   }
-                  title={candidate.unsupported_reason ?? undefined}
+                  title={unsupportedReason ?? undefined}
                   onClick={() =>
                     void runCandidateAction(candidate.id, () => connectCandidate(candidate.id))
                   }
@@ -1819,7 +1834,8 @@ function DiscoveryTab() {
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
