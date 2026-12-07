@@ -39,10 +39,11 @@ pub struct GalvoListParams {
     pub timing: GalvoTiming,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum GalvoCommand {
     /// Select the source and laser parameters for the marks that follow.
-    SetParameters(GalvoListParams),
+    /// Boxed so the far more common jumps and marks stay small.
+    SetParameters(Box<GalvoListParams>),
     /// Move the mirrors with the laser off.
     Jump(FieldPoint),
     /// Move the mirrors with the laser on.
@@ -53,6 +54,12 @@ pub enum GalvoCommand {
     Pointer { on: bool },
     /// End of the list. The laser is off and every source is closed after it.
     End,
+}
+
+impl GalvoCommand {
+    pub fn set_parameters(params: GalvoListParams) -> Self {
+        Self::SetParameters(Box::new(params))
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -144,11 +151,18 @@ impl GalvoCommandList {
 mod tests {
     use super::*;
 
+    /// A many-pass depth job holds millions of commands, so each one has to
+    /// stay small.
+    #[test]
+    fn galvo_commands_stay_small() {
+        assert!(std::mem::size_of::<GalvoCommand>() <= 16);
+    }
+
     #[test]
     fn text_form_is_one_stable_line_per_command() {
         let list = GalvoCommandList {
             commands: vec![
-                GalvoCommand::SetParameters(GalvoListParams {
+                GalvoCommand::set_parameters(GalvoListParams {
                     source_index: 1,
                     power_percent: 12.5,
                     mark_speed_mm_s: 1000.0,

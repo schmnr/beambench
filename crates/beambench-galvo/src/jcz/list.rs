@@ -230,7 +230,7 @@ impl<'a> Builder<'a> {
         // The jump speed of the first parameter set opens the list, as the
         // reference's default rapid speed does.
         let first = list.commands.iter().find_map(|command| match command {
-            GalvoCommand::SetParameters(params) => Some(*params),
+            GalvoCommand::SetParameters(params) => Some(**params),
             _ => None,
         });
         if let Some(first) = first {
@@ -514,7 +514,7 @@ mod tests {
 
     fn line() -> GalvoCommandList {
         marking(vec![
-            GalvoCommand::SetParameters(params()),
+            GalvoCommand::set_parameters(params()),
             GalvoCommand::Jump(point(0x4000, 0x4000)),
             GalvoCommand::Mark(point(0xC000, 0x4000)),
             GalvoCommand::End,
@@ -549,7 +549,7 @@ mod tests {
 
     #[test]
     fn a_long_list_spills_into_more_packets_in_order() {
-        let mut commands = vec![GalvoCommand::SetParameters(params())];
+        let mut commands = vec![GalvoCommand::set_parameters(params())];
         for row in 0..400_u16 {
             commands.push(GalvoCommand::Jump(point(0x4000, 0x4000 + row * 16)));
             commands.push(GalvoCommand::Mark(point(0xC000, 0x4000 + row * 16)));
@@ -580,10 +580,10 @@ mod tests {
         second.power_percent = 80.0;
         let job = build_jcz_job(
             &marking(vec![
-                GalvoCommand::SetParameters(params()),
+                GalvoCommand::set_parameters(params()),
                 GalvoCommand::Jump(point(0x4000, 0x4000)),
                 GalvoCommand::Mark(point(0xC000, 0x4000)),
-                GalvoCommand::SetParameters(second),
+                GalvoCommand::set_parameters(second),
                 GalvoCommand::Jump(point(0x4000, 0x5000)),
                 GalvoCommand::Mark(point(0xC000, 0x5000)),
                 GalvoCommand::End,
@@ -642,7 +642,7 @@ mod tests {
         early.timing.laser_on_delay_us = -50;
         let job = build_jcz_job(
             &marking(vec![
-                GalvoCommand::SetParameters(early),
+                GalvoCommand::set_parameters(early),
                 GalvoCommand::Jump(point(0x4000, 0x4000)),
                 GalvoCommand::Mark(point(0xC000, 0x4000)),
                 GalvoCommand::End,
@@ -661,7 +661,7 @@ mod tests {
     fn long_waits_are_split_and_zero_waits_are_dropped() {
         let job = build_jcz_job(
             &marking(vec![
-                GalvoCommand::SetParameters(params()),
+                GalvoCommand::set_parameters(params()),
                 GalvoCommand::Jump(point(0x4000, 0x4000)),
                 GalvoCommand::Delay { micros: 1_000_000 },
                 GalvoCommand::Delay { micros: 5 },
@@ -687,7 +687,7 @@ mod tests {
         let build = |commands: Vec<GalvoCommand>| build_jcz_job(&marking(commands), &fiber);
 
         assert_eq!(
-            build(vec![GalvoCommand::SetParameters(params())]),
+            build(vec![GalvoCommand::set_parameters(params())]),
             Err(JczListError::MissingEnd)
         );
         assert_eq!(
@@ -702,7 +702,7 @@ mod tests {
         other_source.source_index = 1;
         assert_eq!(
             build(vec![
-                GalvoCommand::SetParameters(other_source),
+                GalvoCommand::set_parameters(other_source),
                 GalvoCommand::End
             ]),
             Err(JczListError::UnknownSource { index: 1 })
@@ -711,7 +711,7 @@ mod tests {
         odd_width.pulse_width_ns = Some(101);
         assert_eq!(
             build(vec![
-                GalvoCommand::SetParameters(odd_width),
+                GalvoCommand::set_parameters(odd_width),
                 GalvoCommand::End
             ]),
             Err(JczListError::PulseWidthNotAllowed { requested_ns: 101 })
@@ -719,13 +719,13 @@ mod tests {
         let mut hot = params();
         hot.power_percent = 100.5;
         assert_eq!(
-            build(vec![GalvoCommand::SetParameters(hot), GalvoCommand::End]),
+            build(vec![GalvoCommand::set_parameters(hot), GalvoCommand::End]),
             Err(JczListError::InvalidParameter { field: "power" })
         );
         let mut still = params();
         still.mark_speed_mm_s = 0.0;
         assert_eq!(
-            build(vec![GalvoCommand::SetParameters(still), GalvoCommand::End]),
+            build(vec![GalvoCommand::set_parameters(still), GalvoCommand::End]),
             Err(JczListError::InvalidParameter {
                 field: "mark speed"
             })
@@ -733,12 +733,15 @@ mod tests {
         let mut silent = params();
         silent.frequency_khz = f64::NAN;
         assert_eq!(
-            build(vec![GalvoCommand::SetParameters(silent), GalvoCommand::End]),
+            build(vec![
+                GalvoCommand::set_parameters(silent),
+                GalvoCommand::End
+            ]),
             Err(JczListError::InvalidParameter { field: "frequency" })
         );
         assert_eq!(
             build(vec![
-                GalvoCommand::SetParameters(params()),
+                GalvoCommand::set_parameters(params()),
                 GalvoCommand::Pointer { on: true },
                 GalvoCommand::End
             ]),
@@ -749,7 +752,7 @@ mod tests {
         assert_eq!(
             build_jcz_job(
                 &marking(vec![
-                    GalvoCommand::SetParameters(width_on_co2),
+                    GalvoCommand::set_parameters(width_on_co2),
                     GalvoCommand::End
                 ]),
                 &config(JczSourceMode::Co2)

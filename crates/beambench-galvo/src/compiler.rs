@@ -28,7 +28,8 @@ pub struct GalvoCompileConfig {
 impl Default for GalvoCompileConfig {
     fn default() -> Self {
         Self {
-            max_commands: 2_000_000,
+            // Room for a sliced depth engraving of a few hundred passes.
+            max_commands: 10_000_000,
         }
     }
 }
@@ -174,7 +175,7 @@ pub fn compile_galvo_program(
                 if params.source_index >= settings.sources.len() {
                     return Err(GalvoCompileError::UnknownSource);
                 }
-                list.push(GalvoCommand::SetParameters(GalvoListParams {
+                list.push(GalvoCommand::set_parameters(GalvoListParams {
                     source_index: params.source_index,
                     power_percent: params.power_percent,
                     mark_speed_mm_s: params.speed_mm_min / 60.0,
@@ -382,9 +383,8 @@ mod tests {
         assert_eq!(list.jump_count(), 4);
         // Speed is carried in mm/s for the board.
         assert!(matches!(
-            list.commands[0],
-            GalvoCommand::SetParameters(GalvoListParams { mark_speed_mm_s, .. })
-                if mark_speed_mm_s == 1000.0
+            &list.commands[0],
+            GalvoCommand::SetParameters(params) if params.mark_speed_mm_s == 1000.0
         ));
     }
 
@@ -532,6 +532,11 @@ mod tests {
             compile_galvo_program(&mixed, &bad_field, &GalvoCompileConfig::default()),
             Err(GalvoCompileError::Settings(_))
         ));
+    }
+
+    #[test]
+    fn the_default_command_limit_allows_a_full_depth_stack() {
+        assert_eq!(GalvoCompileConfig::default().max_commands, 10_000_000);
     }
 
     #[test]

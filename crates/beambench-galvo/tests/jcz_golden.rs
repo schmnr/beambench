@@ -131,7 +131,7 @@ fn run(source: JczSourceMode, job: JczJob) -> Vec<String> {
 
 fn rectangle() -> Vec<GalvoCommand> {
     vec![
-        GalvoCommand::SetParameters(params(40.0, 1000.0, 30.0, None)),
+        GalvoCommand::set_parameters(params(40.0, 1000.0, 30.0, None)),
         GalvoCommand::Jump(point(0x4000, 0x4000)),
         GalvoCommand::Mark(point(0xC000, 0x4000)),
         GalvoCommand::Mark(point(0xC000, 0xC000)),
@@ -164,7 +164,7 @@ fn marked_rectangle_fiber() {
 
 #[test]
 fn hatch_fill_with_mopa_pulse_width() {
-    let mut commands = vec![GalvoCommand::SetParameters(params(
+    let mut commands = vec![GalvoCommand::set_parameters(params(
         30.0,
         2000.0,
         30.0,
@@ -188,10 +188,10 @@ fn hatch_fill_with_mopa_pulse_width() {
 #[test]
 fn two_parameter_sets_fiber() {
     let commands = vec![
-        GalvoCommand::SetParameters(params(40.0, 1000.0, 30.0, None)),
+        GalvoCommand::set_parameters(params(40.0, 1000.0, 30.0, None)),
         GalvoCommand::Jump(point(0x4000, 0x4000)),
         GalvoCommand::Mark(point(0xC000, 0x4000)),
-        GalvoCommand::SetParameters(params(80.0, 500.0, 60.0, None)),
+        GalvoCommand::set_parameters(params(80.0, 500.0, 60.0, None)),
         GalvoCommand::Jump(point(0x4000, 0x8000)),
         GalvoCommand::Mark(point(0xC000, 0x8000)),
         GalvoCommand::End,
@@ -207,7 +207,7 @@ fn two_parameter_sets_fiber() {
 #[test]
 fn marked_line_co2() {
     let commands = vec![
-        GalvoCommand::SetParameters(params(40.0, 1000.0, 20.0, None)),
+        GalvoCommand::set_parameters(params(40.0, 1000.0, 20.0, None)),
         GalvoCommand::Jump(point(0x4000, 0x4000)),
         GalvoCommand::Mark(point(0xC000, 0x4000)),
         GalvoCommand::End,
@@ -234,7 +234,7 @@ fn framed_rectangle() {
 
 #[test]
 fn a_fill_longer_than_three_packets() {
-    let mut commands = vec![GalvoCommand::SetParameters(params(
+    let mut commands = vec![GalvoCommand::set_parameters(params(
         40.0, 1000.0, 30.0, None,
     ))];
     for row in 0..400_u16 {

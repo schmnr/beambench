@@ -217,9 +217,13 @@ pub fn build_jcz_mark_job(
         estimate_galvo_duration_secs(&program, &inputs.settings.timing, start_point(inputs));
     let list = compile_galvo_program(&program, &inputs.settings, &GalvoCompileConfig::default())
         .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
+    // A many-pass job is large in every form. Let go of each one as soon as
+    // the next exists.
+    drop(program);
     let config = JczListConfig::from_profile(&inputs.settings, inputs.start)
         .map_err(|error| error.to_string())?;
     let job = build_jcz_job(&list, &config).map_err(|error| error.to_string())?;
+    drop(list);
     if job.kind != JczJobKind::Mark {
         return Err("The job has nothing to mark".to_string());
     }
