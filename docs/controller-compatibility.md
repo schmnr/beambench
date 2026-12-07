@@ -383,7 +383,7 @@ live controller choices in this release.
 
 For a BSL-family board, open **Device Settings → Discovery → Scan**. A matching
 USB ID appears as a candidate even while its machine model is unknown. Select
-**Scan · BSL USB** to read the local board's active USB configuration, or run
+**Inspect BSL USB** to read the local board's active USB configuration, or run
 `beambench-cli machine inspect-bsl-usb` (add `--json` for a structured report).
 The inspection lists each advertised interface, alternate setting, and endpoint
 with its transfer type, direction, and maximum packet size. It works without a

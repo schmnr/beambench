@@ -1103,6 +1103,7 @@
       "refresh": "Opdater",
       "scan": "Scan",
       "discovery_counts": "Seriel {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "Undersøg BSL USB",
       "no_discovery_candidates": "Ingen opdagelseskandidater endnu. Klik på Scan for at søge efter enheder.",
       "bootstrap_profile": "Bootstrap-profil",
       "new_profile": "Ny profil",

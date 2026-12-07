@@ -1103,6 +1103,7 @@
       "refresh": "Obnovit",
       "scan": "Skenujte",
       "discovery_counts": "Sériový {serial} / TCP {tcp} / USB {usb}",
+      "inspect_bsl_usb": "Zkontrolovat BSL USB",
       "no_discovery_candidates": "Zatím žádní kandidáti na objev. Klepnutím na Skenovat vyhledáte zařízení.",
       "bootstrap_profile": "Bootstrap Profile",
       "new_profile": "Nový profil",

@@ -30,7 +30,7 @@ export function BslUsbInspection() {
         disabled={busy}
         onClick={() => void inspect()}
       >
-        {busy ? t('common.loading') : t('dialog.device_settings.scan')} · BSL USB
+        {busy ? t('common.loading') : t('dialog.device_settings.inspect_bsl_usb')}
       </button>
       {report && <pre role="status" className="whitespace-pre-wrap break-all">{report}</pre>}
       {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}

@@ -1103,6 +1103,7 @@
       "refresh": "Обновить",
       "scan": "Сканировать",
       "discovery_counts": "Последовательный {serial}/TCP {tcp}/USB {usb}",
+      "inspect_bsl_usb": "Проверить USB-устройство BSL",
       "no_discovery_candidates": "Кандидатов на открытие пока нет. Нажмите «Сканировать», чтобы выполнить поиск устройств.",
       "bootstrap_profile": "Профиль начальной загрузки",
       "new_profile": "Новый профиль",
