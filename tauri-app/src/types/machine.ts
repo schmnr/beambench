@@ -74,6 +74,8 @@ export interface JobProgress {
   error_message?: string | null;
   buckets?: JobProgressBucket[];
   continuous_frame?: { id: string; finishing: boolean };
+  /** The pass a sliced depth engraving is on. Absent for every other job. */
+  depth_pass?: { pass: number; total: number };
 }
 
 export interface PortInfo {

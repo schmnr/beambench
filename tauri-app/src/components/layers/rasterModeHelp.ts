@@ -21,4 +21,5 @@ export const RASTER_MODE_HELP_KEYS: Record<RasterMode, string> = {
   halftone: 'panels.dither_sample.help.halftone',
   newsprint: 'panels.dither_sample.help.newsprint',
   sketch: 'panels.dither_sample.help.sketch',
+  depth_map: 'panels.dither_sample.help.depth_map',
 };

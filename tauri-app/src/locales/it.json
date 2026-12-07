@@ -839,7 +839,8 @@
       "enhance_radius": "Migliora il raggio",
       "enhance_amount": "Migliora importo",
       "enhance_denoise": "Migliora la riduzione del rumore",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Le regolazioni dell’immagine non si applicano alle immagini 3D a strati. Modifica l’immagine prima di importarla."
     },
     "feedback": {
       "draft_report": "Bozza di rapporto",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Aggiungi sottolivello",
       "sub_layer": "Sottolivello",
       "add_sub_layer": "+ Aggiungi sottolivello",
-      "order_hint": "I sottolivelli vengono eseguiti in ordine, dall’alto verso il basso."
+      "order_hint": "I sottolivelli vengono eseguiti in ordine, dall’alto verso il basso.",
+      "raster_mode_depth_map": "3D a strati (Experimental)",
+      "depth_hint": "Le aree chiare restano alte. Le aree scure vengono incise più volte. La profondità dipende dal materiale e dalle impostazioni: prova prima su uno scarto.",
+      "depth_passes": "Numero di passate",
+      "depth_start_pass": "Inizia dalla passata",
+      "depth_angle_increment": "Incremento angolo (°)",
+      "depth_cleanup_enable": "Attiva passata di pulizia",
+      "depth_cleanup_every": "Pulisci dopo n. passate",
+      "depth_cleanup_whole_image": "Pulisci tutta l’immagine",
+      "depth_cleanup_speed": "Velocità di pulizia",
+      "depth_cleanup_power": "Potenza di pulizia (%)",
+      "depth_cleanup_frequency": "Frequenza di pulizia (kHz)",
+      "depth_cleanup_pulse_width": "Larghezza dell’impulso di pulizia (ns)",
+      "depth_cleanup_line_interval": "Intervallo linee di pulizia",
+      "depth_cleanup_same_as_layer": "Come il livello"
     },
     "cut_settings": {
       "title": "Impostazioni di taglio",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson mantiene bordi netti e contrasto più alto.",
         "halftone": "Approssimazione ordinata di uno schermo mezzatinta da stampa.",
         "newsprint": "Approssimazione ordinata di una retinatura da giornale.",
-        "sketch": "Effetto sperimentale schizzo a matita; per le foto preferisci Floyd-Steinberg o Stucki."
+        "sketch": "Effetto sperimentale schizzo a matita; per le foto preferisci Floyd-Steinberg o Stucki.",
+        "depth_map": "Incide un’immagine di altezze in molte passate. Il bianco resta intatto e il nero viene inciso più in profondità. Solo per macchine galvo."
       }
     },
     "layers": {
@@ -2056,7 +2072,8 @@
         "elapsed": "Trascorso: {time}",
         "remaining": "Rimanente: ~{time}",
         "finishing": "Completamento, in attesa della macchina...",
-        "last_failure": "L'ultimo lavoro si è fermato: {message}"
+        "last_failure": "L'ultimo lavoro si è fermato: {message}",
+        "depth_pass": "Passata {pass} di {total}"
       },
       "overrides": {
         "title": "Override",
@@ -3457,7 +3474,8 @@
     "network_grbl_no_status": "Il controller a questo indirizzo non ha risposto come un laser GRBL. Verificare l’indirizzo IP e la porta, chiudere le altre app collegate (molti moduli Wi-Fi consentono una sola connessione alla volta) e riprovare.",
     "no_active_machine_profile": "Nessuna macchina è ancora configurata. Aggiungere o selezionare prima un profilo macchina.",
     "emergency_stop_unconfirmed": "Beam Bench non è riuscito a confermare che la macchina si sia fermata. Usare subito l’arresto di emergenza fisico della macchina o scollegare l’alimentazione del laser. Dettagli: {detail}",
-    "controller_connection_lost": "La connessione con il laser si è interrotta. Controllare il cavo e l’alimentazione, quindi riconnettersi. Dettagli: {detail}"
+    "controller_connection_lost": "La connessione con il laser si è interrotta. Controllare il cavo e l’alimentazione, quindi riconnettersi. Dettagli: {detail}",
+    "depth_map_too_large": "Questa immagine 3D a strati è troppo grande da preparare. Usa meno passate, un intervallo linee più ampio o una dimensione più piccola."
   },
   "import": {
     "drop_to_import": "Trascina i file da importare",

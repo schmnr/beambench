@@ -15,6 +15,7 @@ const JCZ_BOARD_NEEDS_FIRMWARE = '[jcz_board_needs_firmware]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
 const RUIDA_PROBE_INCONCLUSIVE = '[ruida_probe_inconclusive]';
 const RASTER_PLAN_TOO_COMPLEX = '[raster_plan_too_complex]';
+const DEPTH_MAP_TOO_LARGE = '[depth_map_too_large]';
 const JOB_PREPARATION_STOPPED = '[job_preparation_stopped]';
 const SLEEP_PROTECTION_FAILED = '[sleep_protection_failed]';
 const PROJECT_FILE_MISSING = '[project_file_missing]';
@@ -196,6 +197,9 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(RASTER_PLAN_TOO_COMPLEX)) {
     return asInstruction(i18n.t('errors.raster_plan_too_complex'));
+  }
+  if (normalized.includes(DEPTH_MAP_TOO_LARGE)) {
+    return asInstruction(i18n.t('errors.depth_map_too_large'));
   }
   if (normalized.startsWith(JOB_PREPARATION_STOPPED)) {
     return i18n.t('errors.job_preparation_stopped');

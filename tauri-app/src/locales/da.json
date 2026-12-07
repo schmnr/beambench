@@ -839,7 +839,8 @@
       "enhance_radius": "Forbedre radius",
       "enhance_amount": "Forbedre mængde",
       "enhance_denoise": "Forbedre Denoise",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Billedjusteringer gælder ikke for 3D i lag. Redigér billedet, før du importerer det."
     },
     "feedback": {
       "draft_report": "Udkast til rapport",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Tilføj underlag",
       "sub_layer": "Underlag",
       "add_sub_layer": "+ Tilføj underlag",
-      "order_hint": "Underlag køres i rækkefølge, oppefra og ned."
+      "order_hint": "Underlag køres i rækkefølge, oppefra og ned.",
+      "raster_mode_depth_map": "3D i lag (Experimental)",
+      "depth_hint": "Lysere områder forbliver høje. Mørkere områder graveres flere gange. Dybden afhænger af materiale og indstillinger, så test først på et reststykke.",
+      "depth_passes": "Antal passager",
+      "depth_start_pass": "Start ved passage",
+      "depth_angle_increment": "Vinkeltrin (°)",
+      "depth_cleanup_enable": "Aktivér rensepassage",
+      "depth_cleanup_every": "Rens efter antal passager",
+      "depth_cleanup_whole_image": "Rens hele billedet",
+      "depth_cleanup_speed": "Rensehastighed",
+      "depth_cleanup_power": "Renseeffekt (%)",
+      "depth_cleanup_frequency": "Rensefrekvens (kHz)",
+      "depth_cleanup_pulse_width": "Pulsbredde for rens (ns)",
+      "depth_cleanup_line_interval": "Linjeinterval for rens",
+      "depth_cleanup_same_as_layer": "Samme som laget"
     },
     "cut_settings": {
       "title": "Skæreindstillinger",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson giver skarpe kanter og højere kontrast.",
         "halftone": "Ordnet tilnærmelse af et printer-halvtoneraster.",
         "newsprint": "Ordnet tilnærmelse af et avisraster.",
-        "sketch": "Eksperimentel blyantskitse; brug normalt Floyd-Steinberg eller Stucki til fotos."
+        "sketch": "Eksperimentel blyantskitse; brug normalt Floyd-Steinberg eller Stucki til fotos.",
+        "depth_map": "Graverer et højdebillede i mange passager. Hvid forbliver urørt, og sort graveres dybest. Kun til galvomaskiner."
       }
     },
     "layers": {
@@ -2056,7 +2072,8 @@
         "elapsed": "Forløbet: {time}",
         "remaining": "Tilbage: ~{time}",
         "finishing": "Afslutter, venter på maskinen...",
-        "last_failure": "Det seneste job stoppede: {message}"
+        "last_failure": "Det seneste job stoppede: {message}",
+        "depth_pass": "Passage {pass} af {total}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3457,7 +3474,8 @@
     "network_grbl_no_status": "Controlleren på denne adresse svarede ikke som en GRBL-laser. Kontroller IP-adressen og porten, luk andre apps, der er forbundet til den (mange Wi-Fi-moduler tillader kun én forbindelse ad gangen), og prøv igen.",
     "no_active_machine_profile": "Der er endnu ikke opsat nogen maskine. Tilføj eller vælg først en maskinprofil.",
     "emergency_stop_unconfirmed": "Beam Bench kunne ikke bekræfte, at maskinen stoppede. Brug straks maskinens fysiske nødstop, eller afbryd strømmen til laseren. Detaljer: {detail}",
-    "controller_connection_lost": "Forbindelsen til laseren blev afbrudt. Kontroller kablet og strømmen, og opret derefter forbindelse igen. Detaljer: {detail}"
+    "controller_connection_lost": "Forbindelsen til laseren blev afbrudt. Kontroller kablet og strømmen, og opret derefter forbindelse igen. Detaljer: {detail}",
+    "depth_map_too_large": "Dette 3D i lag-billede er for stort til at forberede. Brug færre passager, et større linjeinterval eller en mindre størrelse."
   },
   "import": {
     "drop_to_import": "Slip filer for at importere",

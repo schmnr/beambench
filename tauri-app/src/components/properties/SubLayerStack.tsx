@@ -1,6 +1,7 @@
 import { offlineSources, projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
 import { useMemo, useState } from 'react';
 import { GalvoCutFields } from './GalvoCutFields';
+import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
 import { usePanelHost } from '../../panels';
@@ -58,6 +59,7 @@ const RASTER_MODE_ATKINSON = 'atkinson' as const;
 const RASTER_MODE_HALFTONE = 'halftone' as const;
 const RASTER_MODE_NEWSPRINT = 'newsprint' as const;
 const RASTER_MODE_SKETCH = 'sketch' as const;
+const RASTER_MODE_DEPTH_MAP = 'depth_map' as const;
 const EXPANDED_ICON = '▾';
 const COLLAPSED_ICON = '▸';
 const MOVE_UP_ICON = '▲';
@@ -341,6 +343,12 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         const linesPerInch = lineIntervalToLinesPerInch(lineInterval);
         const showsRasterSettings = entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL || entry.operation === OPERATION_OFFSET_FILL;
         const isOffsetFill = entry.operation === OPERATION_OFFSET_FILL;
+        // A sliced depth engraving has its own pass settings and no overscan.
+        const isDepthMap =
+          entry.operation === OPERATION_IMAGE && entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP;
+        const entrySource = entry.galvo?.source_id
+          ? sources.find((candidate) => candidate.id === entry.galvo?.source_id)
+          : activeProfile?.galvo?.sources[0];
         const isLineSurface = usesLineSurface(entry.operation);
         const canVector = isLineSurface || entry.operation === OPERATION_OFFSET_FILL;
         const showMinPower =
@@ -489,11 +497,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 {showGalvoSource && (
                   <GalvoCutFields
                     settings={entry.galvo}
-                    source={
-                      entry.galvo?.source_id
-                        ? sources.find((candidate) => candidate.id === entry.galvo?.source_id)
-                        : activeProfile?.galvo?.sources[0]
-                    }
+                    source={entrySource}
                     onChange={(galvo) => void updateCutEntry(layer.id, entry.id, { galvo })}
                   />
                 )}
@@ -545,6 +549,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     />
                   </div>
                 )}
+                {!isDepthMap && (
                 <div data-cut-control="passes">
                   <RangeInput
                     label={t('panels.sub_layer_stack.passes')}
@@ -558,6 +563,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     testId={`sub-layer-passes-slider-${entry.id}`}
                   />
                 </div>
+                )}
                 {showAirAssist && (
                 <div className="flex min-h-6 items-center justify-between text-xs" data-cut-control="air-assist">
                   <span className="text-bb-text-muted">{t('panels.sub_layer_stack.air_assist')}</span>
@@ -612,8 +618,22 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                           <option value={RASTER_MODE_HALFTONE}>{t('panels.sub_layer_stack.raster_mode_halftone')}</option>
                           <option value={RASTER_MODE_NEWSPRINT}>{t('panels.sub_layer_stack.raster_mode_newsprint')}</option>
                           <option value={RASTER_MODE_SKETCH}>{t('panels.sub_layer_stack.raster_mode_sketch')}</option>
+                          {(showGalvoSource || isDepthMap) && (
+                            <option value={RASTER_MODE_DEPTH_MAP}>{t('panels.sub_layer_stack.raster_mode_depth_map')}</option>
+                          )}
                         </select>
                       </div>
+                    )}
+                    {isDepthMap && (
+                      <DepthMapFields
+                        settings={entry.raster_settings ?? defaultRasterSettings()}
+                        source={entrySource}
+                        displayUnit={displayUnit}
+                        speedTimeUnit={speedTimeUnit}
+                        onChange={(raster_settings) =>
+                          void updateCutEntry(layer.id, entry.id, { raster_settings })
+                        }
+                      />
                     )}
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.line_interval_mm'), lengthUnitLabel(displayUnit))}
@@ -647,6 +667,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       max={360}
                       step={1}
                     />
+                    {!isDepthMap && (
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.overscan_mm'), lengthUnitLabel(displayUnit))}
                       value={roundDisplayLength(mmToDisplay(entry.raster_settings?.overscan_mm ?? 0, displayUnit), displayUnit)}
@@ -662,6 +683,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       max={mmToDisplay(20, displayUnit)}
                       step={lengthStep(displayUnit, 0.1, 0.005)}
                     />
+                    )}
                     <Toggle
                       label={t('panels.sub_layer_stack.bidirectional')}
                       checked={entry.raster_settings?.bidirectional ?? true}

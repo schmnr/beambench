@@ -149,6 +149,82 @@ describe('AdjustImageDialog', () => {
     });
   });
 
+  function useSlicedDepthLayer() {
+    const project = useProjectStore.getState().project!;
+    const layer = project.layers[0];
+    useProjectStore.setState({
+      project: {
+        ...project,
+        layers: [
+          {
+            ...layer,
+            entries: [
+              {
+                ...layer.entries[0],
+                raster_settings: makeRasterSettings({
+                  mode: 'depth_map',
+                  line_interval_mm: 0.03,
+                  dpi: 847,
+                  depth_layers: 300,
+                  depth_start_layer: 5,
+                  depth_cleanup: {
+                    every_n_passes: 2,
+                    whole_image: false,
+                    speed_mm_min: 180000,
+                    power_percent: 25,
+                    line_interval_mm: 0.03,
+                  },
+                }),
+              },
+            ],
+          },
+        ],
+      },
+    });
+  }
+
+  it('disables tone controls for a 3D Sliced image', async () => {
+    useSlicedDepthLayer();
+    render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
+    await act(async () => Promise.resolve());
+
+    for (const id of ['adjust-contrast', 'adjust-brightness', 'adjust-gamma', 'adjust-saturation', 'adjust-sharpen']) {
+      expect((screen.getByTestId(id) as HTMLInputElement).disabled, id).toBe(true);
+    }
+    expect((screen.getByRole('checkbox', { name: 'Invert' }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/Image adjustments do not apply to 3D Sliced images/)).toBeDefined();
+    // The layer's own settings stay editable.
+    expect((screen.getByRole('checkbox', { name: 'Negative Image' }) as HTMLInputElement).disabled).toBe(false);
+    expect(screen.getByRole('option', { name: '3D Sliced (Experimental)' })).toBeDefined();
+  });
+
+  it('keeps the depth settings of a 3D Sliced layer when applying', async () => {
+    useSlicedDepthLayer();
+    render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+    await waitFor(() => {
+      expect(mockedProjectService.applyAdjustImageDialog).toHaveBeenCalled();
+    });
+    expect(mockedProjectService.applyAdjustImageDialog).toHaveBeenCalledWith(
+      'img1',
+      expect.anything(),
+      'l1',
+      expect.objectContaining({
+        mode: 'depth_map',
+        depth_layers: 300,
+        depth_start_layer: 5,
+        depth_cleanup: expect.objectContaining({ every_n_passes: 2, power_percent: 25 }),
+      }),
+    );
+  });
+
+  it('does not offer 3D Sliced for other image layers', async () => {
+    render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
+    await act(async () => Promise.resolve());
+    expect(screen.queryByRole('option', { name: '3D Sliced (Experimental)' })).toBeNull();
+  });
+
   it('Reset All clears hidden image adjustments before save', async () => {
     const onClose = vi.fn();
     render(<AdjustImageDialog objectId="img1" onClose={onClose} />);

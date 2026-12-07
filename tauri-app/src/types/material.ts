@@ -1,4 +1,4 @@
-import type { CutEntryTemplate, OperationType } from './project';
+import type { CutEntryTemplate, OperationType, RasterMode } from './project';
 
 /** Material preset types for the material library — matches Rust MaterialPreset. */
 
@@ -14,7 +14,7 @@ export interface MaterialPreset {
   power_percent: number;
   passes: number;
   dpi?: number | null;
-  raster_mode?: 'grayscale' | 'threshold' | 'floyd_steinberg' | 'ordered_dither' | 'stucki' | 'jarvis' | 'sierra' | 'atkinson' | 'halftone' | 'newsprint' | 'sketch' | null;
+  raster_mode?: RasterMode | null;
   line_interval_mm?: number | null;
   scan_angle?: number | null;
   bidirectional?: boolean | null;

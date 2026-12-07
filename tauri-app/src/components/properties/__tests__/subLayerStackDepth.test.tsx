@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { LayerSettingsPanel } from '../LayerSettingsPanel';
+import { useProjectStore } from '../../../stores/projectStore';
+import { useMachineStore } from '../../../stores/machineStore';
+import {
+  makeLayer,
+  makeMachineProfile,
+  makeProject,
+  makeRasterSettings,
+} from '../../../test-utils/projectFixtures';
+import type { RasterMode } from '../../../types/project';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
+
+const initialProject = useProjectStore.getState();
+const initialMachine = useMachineStore.getState();
+
+afterEach(() => {
+  cleanup();
+  useProjectStore.setState(initialProject, true);
+  useMachineStore.setState(initialMachine, true);
+});
+
+function showImageLayer(mode: RasterMode, updateCutEntry = vi.fn()) {
+  const layer = makeLayer({
+    id: 'l1',
+    name: 'Relief',
+    operation: 'image',
+    raster_settings: makeRasterSettings({ mode }),
+  });
+  useProjectStore.setState({
+    project: makeProject({ layers: [layer], objects: [], assets: [] }),
+    selectedLayerId: 'l1',
+    updateCutEntry,
+  });
+  render(<LayerSettingsPanel />);
+  return updateCutEntry;
+}
+
+function useGalvoProfile() {
+  const profile = makeMachineProfile({
+    id: 'galvo-1',
+    galvo: { field_width_mm: 110, field_height_mm: 110, sources: [{ id: 'fiber', kind: 'fiber' }] },
+  } as Parameters<typeof makeMachineProfile>[0]);
+  useMachineStore.setState({ profiles: [profile], activeProfileId: 'galvo-1' });
+}
+
+function imageModeOptions(): Array<string | null> {
+  const select = screen
+    .getAllByRole('combobox')
+    .find((candidate) => candidate.querySelector('option[value="floyd_steinberg"]'));
+  return Array.from(select?.querySelectorAll('option') ?? []).map((option) => option.getAttribute('value'));
+}
+
+describe('3D Sliced in the layer settings', () => {
+  it('lists 3D Sliced only for a galvo profile', () => {
+    showImageLayer('floyd_steinberg');
+    expect(imageModeOptions()).not.toContain('depth_map');
+    cleanup();
+
+    useGalvoProfile();
+    showImageLayer('floyd_steinberg');
+    expect(imageModeOptions()).toContain('depth_map');
+    expect(screen.getByRole('option', { name: '3D Sliced (Experimental)' })).toBeDefined();
+  });
+
+  it('keeps the option visible when the entry already uses it', () => {
+    showImageLayer('depth_map');
+    expect(imageModeOptions()).toContain('depth_map');
+  });
+
+  it('hides pass and overscan controls in 3D Sliced mode', () => {
+    useGalvoProfile();
+    showImageLayer('floyd_steinberg');
+    expect(screen.getByTestId('sub-layer-passes-slider-entry-1')).toBeDefined();
+    expect(screen.getByLabelText('Overscan (mm)')).toBeDefined();
+    expect(screen.queryByLabelText('Number of Passes')).toBeNull();
+    cleanup();
+
+    showImageLayer('depth_map');
+    expect(screen.queryByTestId('sub-layer-passes-slider-entry-1')).toBeNull();
+    expect(screen.queryByLabelText('Overscan (mm)')).toBeNull();
+    expect(screen.getByLabelText('Number of Passes')).toBeDefined();
+    expect(screen.getByLabelText('Scan Angle (°)')).toBeDefined();
+    expect(screen.getByLabelText('Line Interval (mm)')).toBeDefined();
+    expect(screen.getByText(/Darker areas are engraved more times/)).toBeDefined();
+  });
+
+  it('saves a depth setting on the cut entry with the rest of its image settings', () => {
+    useGalvoProfile();
+    const updateCutEntry = showImageLayer('depth_map');
+    const passes = screen.getByLabelText('Number of Passes');
+    fireEvent.change(passes, { target: { value: '300' } });
+    fireEvent.blur(passes);
+    expect(updateCutEntry).toHaveBeenCalledWith('l1', 'entry-1', {
+      raster_settings: expect.objectContaining({ mode: 'depth_map', depth_layers: 300, line_interval_mm: 0.1 }),
+    });
+  });
+});

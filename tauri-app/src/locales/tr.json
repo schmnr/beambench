@@ -839,7 +839,8 @@
       "enhance_radius": "Yarıçapı Geliştir",
       "enhance_amount": "Tutarı Artır",
       "enhance_denoise": "Gürültüyü Artırın",
-      "auto": "Otomatik"
+      "auto": "Otomatik",
+      "depth_map_no_adjustments": "Resim ayarları 3D katmanlı resimlere uygulanmaz. Resmi içe aktarmadan önce düzenleyin."
     },
     "feedback": {
       "draft_report": "Taslak rapor",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Alt katman ekle",
       "sub_layer": "Alt katman",
       "add_sub_layer": "+ Alt katman ekle",
-      "order_hint": "Alt katmanlar yukarıdan aşağıya sırayla çalışır."
+      "order_hint": "Alt katmanlar yukarıdan aşağıya sırayla çalışır.",
+      "raster_mode_depth_map": "3D katmanlı (Experimental)",
+      "depth_hint": "Açık alanlar yüksek kalır. Koyu alanlar daha çok kez kazınır. Derinlik malzemeye ve ayarlara bağlıdır, bu yüzden önce artık bir parçada deneyin.",
+      "depth_passes": "Geçiş sayısı",
+      "depth_start_pass": "Başlangıç geçişi",
+      "depth_angle_increment": "Açı artışı (°)",
+      "depth_cleanup_enable": "Temizleme geçişini etkinleştir",
+      "depth_cleanup_every": "Şu kadar geçişten sonra temizle",
+      "depth_cleanup_whole_image": "Tüm resmi temizle",
+      "depth_cleanup_speed": "Temizleme hızı",
+      "depth_cleanup_power": "Temizleme gücü (%)",
+      "depth_cleanup_frequency": "Temizleme frekansı (kHz)",
+      "depth_cleanup_pulse_width": "Temizleme darbe genişliği (ns)",
+      "depth_cleanup_line_interval": "Temizleme çizgi aralığı",
+      "depth_cleanup_same_as_layer": "Katmanla aynı"
     },
     "cut_settings": {
       "title": "Kesim ayarları",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson keskin kenarlar ve daha yüksek kontrast sağlar.",
         "halftone": "Yazıcı yarı ton ekranının sıralı yaklaşık ditheringi.",
         "newsprint": "Gazete baskısı ekranının sıralı yaklaşık ditheringi.",
-        "sketch": "Deneysel kalem eskizi efekti; fotoğraflar için genelde Floyd-Steinberg veya Stucki kullanın."
+        "sketch": "Deneysel kalem eskizi efekti; fotoğraflar için genelde Floyd-Steinberg veya Stucki kullanın.",
+        "depth_map": "Bir yükseklik resmini çok sayıda geçişte kazır. Beyaz dokunulmadan kalır, siyah en derin kazınır. Yalnızca galvo makineler için."
       }
     },
     "layers": {
@@ -2056,7 +2072,8 @@
         "elapsed": "Geçen: {time}",
         "remaining": "Kalan: ~{time}",
         "finishing": "Bitiriliyor, makine bekleniyor...",
-        "last_failure": "Son iş durdu: {message}"
+        "last_failure": "Son iş durdu: {message}",
+        "depth_pass": "Geçiş {pass} / {total}"
       },
       "overrides": {
         "title": "Geçersiz kılmalar",
@@ -3457,7 +3474,8 @@
     "network_grbl_no_status": "Bu adresteki denetleyici bir GRBL lazer olarak yanıt vermedi. IP adresini ve bağlantı noktasını kontrol edin, ona bağlı diğer uygulamaları kapatın (birçok Wi-Fi modülü aynı anda yalnızca bir bağlantıya izin verir) ve yeniden deneyin.",
     "no_active_machine_profile": "Henüz bir makine ayarlanmadı. Önce bir makine profili ekleyin veya seçin.",
     "emergency_stop_unconfirmed": "Beam Bench makinenin durduğunu doğrulayamadı. Hemen makinenin fiziksel acil durdurma düğmesini kullanın veya lazerin gücünü kesin. Ayrıntılar: {detail}",
-    "controller_connection_lost": "Lazerle bağlantı kesildi. Kabloyu ve gücü kontrol edin, ardından yeniden bağlanın. Ayrıntılar: {detail}"
+    "controller_connection_lost": "Lazerle bağlantı kesildi. Kabloyu ve gücü kontrol edin, ardından yeniden bağlanın. Ayrıntılar: {detail}",
+    "depth_map_too_large": "Bu 3D katmanlı resim hazırlanamayacak kadar büyük. Daha az geçiş, daha geniş çizgi aralığı veya daha küçük boyut kullanın."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",

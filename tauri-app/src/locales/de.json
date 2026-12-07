@@ -839,7 +839,8 @@
       "enhance_radius": "Radius verbessern",
       "enhance_amount": "Betrag erhöhen",
       "enhance_denoise": "Denoise verbessern",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Bildanpassungen gelten nicht für 3D in Schichten. Bearbeiten Sie das Bild vor dem Import."
     },
     "feedback": {
       "draft_report": "Berichtsentwurf",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Unterebene hinzufügen",
       "sub_layer": "Unterebene",
       "add_sub_layer": "+ Unterebene hinzufügen",
-      "order_hint": "Unterebenen laufen der Reihe nach, von oben nach unten."
+      "order_hint": "Unterebenen laufen der Reihe nach, von oben nach unten.",
+      "raster_mode_depth_map": "3D in Schichten (Experimental)",
+      "depth_hint": "Hellere Bereiche bleiben hoch. Dunklere Bereiche werden öfter graviert. Die Tiefe hängt von Material und Einstellungen ab, testen Sie daher zuerst an einem Reststück.",
+      "depth_passes": "Anzahl der Durchgänge",
+      "depth_start_pass": "Start bei Durchgang",
+      "depth_angle_increment": "Winkelschritt (°)",
+      "depth_cleanup_enable": "Reinigungsdurchgang aktivieren",
+      "depth_cleanup_every": "Reinigen nach Anzahl Durchgängen",
+      "depth_cleanup_whole_image": "Ganzes Bild reinigen",
+      "depth_cleanup_speed": "Reinigungsgeschwindigkeit",
+      "depth_cleanup_power": "Reinigungsleistung (%)",
+      "depth_cleanup_frequency": "Reinigungsfrequenz (kHz)",
+      "depth_cleanup_pulse_width": "Pulsbreite der Reinigung (ns)",
+      "depth_cleanup_line_interval": "Linienabstand der Reinigung",
+      "depth_cleanup_same_as_layer": "Wie Ebene"
     },
     "cut_settings": {
       "title": "Schnitteinstellungen",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson-Dithering liefert klare Kanten und höheren Kontrast.",
         "halftone": "Geordnete Dither-Näherung eines Druckrasterbildschirms.",
         "newsprint": "Geordnete Dither-Näherung eines Zeitungsrasters.",
-        "sketch": "Experimenteller Bleistiftskizzen-Effekt; für Fotos meist Floyd-Steinberg oder Stucki verwenden."
+        "sketch": "Experimenteller Bleistiftskizzen-Effekt; für Fotos meist Floyd-Steinberg oder Stucki verwenden.",
+        "depth_map": "Graviert ein Höhenbild in vielen Durchgängen. Weiß bleibt unberührt, Schwarz wird am tiefsten graviert. Nur für Galvo-Maschinen."
       }
     },
     "layers": {
@@ -2056,7 +2072,8 @@
         "elapsed": "Verstrichen: {time}",
         "remaining": "Verbleibend: ~{time}",
         "finishing": "Wird abgeschlossen, warte auf die Maschine...",
-        "last_failure": "Der letzte Auftrag wurde gestoppt: {message}"
+        "last_failure": "Der letzte Auftrag wurde gestoppt: {message}",
+        "depth_pass": "Durchgang {pass} von {total}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3457,7 +3474,8 @@
     "network_grbl_no_status": "Die Steuerung unter dieser Adresse hat nicht wie ein GRBL-Laser geantwortet. Prüfen Sie IP-Adresse und Port, schließen Sie andere Apps, die mit ihr verbunden sind (viele WLAN-Module erlauben nur eine Verbindung gleichzeitig), und versuchen Sie es erneut.",
     "no_active_machine_profile": "Es ist noch keine Maschine eingerichtet. Fügen Sie zuerst ein Maschinenprofil hinzu oder wählen Sie eines aus.",
     "emergency_stop_unconfirmed": "Beam Bench konnte nicht bestätigen, dass die Maschine angehalten hat. Verwenden Sie sofort den physischen Not-Aus der Maschine oder trennen Sie die Stromversorgung des Lasers. Details: {detail}",
-    "controller_connection_lost": "Die Verbindung zum Laser wurde unterbrochen. Prüfen Sie Kabel und Stromversorgung und verbinden Sie sich dann erneut. Details: {detail}"
+    "controller_connection_lost": "Die Verbindung zum Laser wurde unterbrochen. Prüfen Sie Kabel und Stromversorgung und verbinden Sie sich dann erneut. Details: {detail}",
+    "depth_map_too_large": "Dieses Bild für 3D in Schichten ist zu groß für die Vorbereitung. Verwenden Sie weniger Durchgänge, einen größeren Linienabstand oder eine kleinere Größe."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",

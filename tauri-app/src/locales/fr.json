@@ -839,7 +839,8 @@
       "enhance_radius": "Améliorer le rayon",
       "enhance_amount": "Améliorer le montant",
       "enhance_denoise": "Améliorer le débruitage",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Les réglages d’image ne s’appliquent pas aux images 3D par couches. Modifiez l’image avant de l’importer."
     },
     "feedback": {
       "draft_report": "Projet de rapport",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Ajouter un sous-calque",
       "sub_layer": "Sous-calque",
       "add_sub_layer": "+ Ajouter un sous-calque",
-      "order_hint": "Les sous-calques s’exécutent dans l’ordre, de haut en bas."
+      "order_hint": "Les sous-calques s’exécutent dans l’ordre, de haut en bas.",
+      "raster_mode_depth_map": "3D par couches (Experimental)",
+      "depth_hint": "Les zones claires restent hautes. Les zones sombres sont gravées plus de fois. La profondeur dépend du matériau et des réglages : testez d’abord sur une chute.",
+      "depth_passes": "Nombre de passes",
+      "depth_start_pass": "Commencer à la passe",
+      "depth_angle_increment": "Incrément d’angle (°)",
+      "depth_cleanup_enable": "Activer la passe de nettoyage",
+      "depth_cleanup_every": "Nettoyer après n passes",
+      "depth_cleanup_whole_image": "Nettoyer toute l’image",
+      "depth_cleanup_speed": "Vitesse de nettoyage",
+      "depth_cleanup_power": "Puissance de nettoyage (%)",
+      "depth_cleanup_frequency": "Fréquence de nettoyage (kHz)",
+      "depth_cleanup_pulse_width": "Largeur d’impulsion de nettoyage (ns)",
+      "depth_cleanup_line_interval": "Intervalle de ligne de nettoyage",
+      "depth_cleanup_same_as_layer": "Comme le calque"
     },
     "cut_settings": {
       "title": "Paramètres de coupe",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson garde des bords nets et un contraste plus élevé.",
         "halftone": "Approximation ordonnée d’une trame de demi-teinte d’imprimante.",
         "newsprint": "Approximation ordonnée d’une trame de journal.",
-        "sketch": "Effet expérimental de croquis au crayon; préférez Floyd-Steinberg ou Stucki pour la plupart des photos."
+        "sketch": "Effet expérimental de croquis au crayon; préférez Floyd-Steinberg ou Stucki pour la plupart des photos.",
+        "depth_map": "Grave une image de hauteur en de nombreuses passes. Le blanc reste intact et le noir est gravé le plus profondément. Machines galvo uniquement."
       }
     },
     "layers": {
@@ -2056,7 +2072,8 @@
         "elapsed": "Écoulé: {time}",
         "remaining": "Restant: ~{time}",
         "finishing": "Finalisation, en attente de la machine...",
-        "last_failure": "Le dernier travail s'est arrêté : {message}"
+        "last_failure": "Le dernier travail s'est arrêté : {message}",
+        "depth_pass": "Passe {pass} sur {total}"
       },
       "overrides": {
         "title": "Corrections",
@@ -3457,7 +3474,8 @@
     "network_grbl_no_status": "Le contrôleur à cette adresse n’a pas répondu comme un laser GRBL. Vérifiez l’adresse IP et le port, fermez les autres applications qui y sont connectées (de nombreux modules Wi-Fi n’acceptent qu’une connexion à la fois), puis réessayez.",
     "no_active_machine_profile": "Aucune machine n’est encore configurée. Ajoutez ou sélectionnez d’abord un profil de machine.",
     "emergency_stop_unconfirmed": "Beam Bench n’a pas pu confirmer l’arrêt de la machine. Utilisez immédiatement l’arrêt d’urgence physique de la machine ou coupez l’alimentation du laser. Détails : {detail}",
-    "controller_connection_lost": "La connexion au laser a été perdue. Vérifiez le câble et l’alimentation, puis reconnectez-vous. Détails : {detail}"
+    "controller_connection_lost": "La connexion au laser a été perdue. Vérifiez le câble et l’alimentation, puis reconnectez-vous. Détails : {detail}",
+    "depth_map_too_large": "Cette image 3D par couches est trop grande pour être préparée. Utilisez moins de passes, un intervalle de ligne plus large ou une taille plus petite."
   },
   "import": {
     "drop_to_import": "Déposez des fichiers à importer",

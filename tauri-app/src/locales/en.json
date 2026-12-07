@@ -926,7 +926,8 @@
       "enhance_radius": "Enhance Radius",
       "enhance_amount": "Enhance Amount",
       "enhance_denoise": "Enhance Denoise",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Image adjustments do not apply to 3D Sliced images. Edit the picture before importing it."
     },
     "feedback": {
       "draft_report": "Draft report",
@@ -1995,7 +1996,21 @@
       "add_sub_layer_title": "Add sub-layer",
       "sub_layer": "Sub-layer",
       "add_sub_layer": "+ Add sub-layer",
-      "order_hint": "Sub-layers run in order, top to bottom."
+      "order_hint": "Sub-layers run in order, top to bottom.",
+      "raster_mode_depth_map": "3D Sliced (Experimental)",
+      "depth_hint": "Lighter areas stay high. Darker areas are engraved more times. Depth depends on your material and settings, so test on scrap first.",
+      "depth_passes": "Number of Passes",
+      "depth_start_pass": "Start at pass",
+      "depth_angle_increment": "Angle Increment (°)",
+      "depth_cleanup_enable": "Enable cleanup pass",
+      "depth_cleanup_every": "Clean after # of passes",
+      "depth_cleanup_whole_image": "Clean whole image",
+      "depth_cleanup_speed": "Cleanup speed",
+      "depth_cleanup_power": "Cleanup power (%)",
+      "depth_cleanup_frequency": "Cleanup frequency (kHz)",
+      "depth_cleanup_pulse_width": "Cleanup pulse width (ns)",
+      "depth_cleanup_line_interval": "Cleanup line interval",
+      "depth_cleanup_same_as_layer": "Same as layer"
     },
     "cut_settings": {
       "title": "Cut Settings",
@@ -2017,7 +2032,8 @@
         "atkinson": "Atkinson dithering keeps crisp edges and higher contrast.",
         "halftone": "Ordered-dither approximation of a printer halftone screen.",
         "newsprint": "Ordered-dither approximation of a newsprint screen.",
-        "sketch": "Experimental pencil-sketch effect; use Floyd-Steinberg or Stucki for most photos."
+        "sketch": "Experimental pencil-sketch effect; use Floyd-Steinberg or Stucki for most photos.",
+        "depth_map": "Engraves a height picture in many passes. White is left untouched and black is engraved deepest. Galvo machines only."
       }
     },
     "layers": {
@@ -2208,7 +2224,8 @@
         "lines": "{acknowledged} / {total} lines",
         "elapsed": "Elapsed: {time}",
         "remaining": "Remaining: ~{time}",
-        "finishing": "Finishing, waiting for the machine..."
+        "finishing": "Finishing, waiting for the machine...",
+        "depth_pass": "Pass {pass} of {total}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3457,7 +3474,8 @@
     "network_grbl_no_status": "The controller at this address did not answer as a GRBL laser. Check the IP address and port, close other apps connected to it (many Wi-Fi modules allow only one connection at a time), and try again.",
     "no_active_machine_profile": "No machine is set up yet. Add or select a machine profile first.",
     "emergency_stop_unconfirmed": "{detail}",
-    "controller_connection_lost": "{detail}"
+    "controller_connection_lost": "{detail}",
+    "depth_map_too_large": "This 3D Sliced image is too large to prepare. Use fewer passes, a wider line interval or a smaller size."
   },
   "import": {
     "drop_to_import": "Drop files to import",
