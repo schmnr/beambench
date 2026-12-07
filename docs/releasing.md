@@ -11,8 +11,9 @@ CLI archives, checksums, and corresponding source.
    and `tauri-app/src-tauri/tauri.conf.json`.
 3. Refresh both lockfiles and run the project quality checks.
 4. Copy `docs/testing/release-smoke-record.md`, complete the high-risk smoke
-   record, and commit it with the release source. Record unavailable hardware or
-   platforms as `Not run`; do not silently treat them as passed.
+   record, and keep it with the release's working files. Do not commit it.
+   Record unavailable hardware or platforms as `Not run`; do not silently treat
+   them as passed.
 5. Build the corresponding-source archives with
    `scripts/build-gpl-source-archives`.
 6. Commit the exact release source and create a matching `v<version>` tag.
