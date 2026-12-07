@@ -3,7 +3,7 @@
 use std::io::Cursor;
 
 use crate::error::RasterError;
-use image::{DynamicImage, GrayImage, ImageDecoder, ImageReader};
+use image::{DynamicImage, GrayImage, ImageBuffer, ImageDecoder, ImageReader, Luma};
 
 /// Decode image bytes (PNG, JPEG, etc.) with EXIF orientation applied.
 ///
@@ -56,6 +56,22 @@ pub fn to_engraving_gray(img: &DynamicImage) -> GrayImage {
         let alpha = u16::from(pixel[1]);
         let composited = (luma * alpha + 255 * (255 - alpha) + 127) / 255;
         image::Luma([composited as u8])
+    })
+}
+
+/// The 16-bit form of [`to_engraving_gray`], for height pictures: transparent
+/// pixels composite onto white and 8-bit sources are widened.
+pub fn to_engraving_gray16(img: &DynamicImage) -> ImageBuffer<Luma<u16>, Vec<u16>> {
+    if !img.color().has_alpha() {
+        return img.to_luma16();
+    }
+    let luma_alpha = img.to_luma_alpha16();
+    ImageBuffer::from_fn(img.width(), img.height(), |x, y| {
+        let pixel = luma_alpha.get_pixel(x, y).0;
+        let luma = u64::from(pixel[0]);
+        let alpha = u64::from(pixel[1]);
+        let composited = (luma * alpha + 65535 * (65535 - alpha) + 32767) / 65535;
+        Luma([composited as u16])
     })
 }
 

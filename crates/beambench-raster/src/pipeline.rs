@@ -43,11 +43,15 @@ pub fn process_raster(params: RasterProcessingParams) -> Result<ProcessedRaster,
     process_raster_inner(params, None)
 }
 
-fn process_raster_inner(
-    params: RasterProcessingParams,
-    scaled_cache: Option<&crate::cache::ScaledImageCache>,
-) -> Result<ProcessedRaster, RasterError> {
-    // 1. Validate parameters
+/// The pixel grid a request is scaled to.
+pub(crate) struct TargetGrid {
+    pub width_px: u32,
+    pub height_px: u32,
+    pub line_interval_mm: f64,
+}
+
+/// Refuse a request whose size or resolution cannot be processed.
+pub(crate) fn validate_request(params: &RasterProcessingParams) -> Result<(), RasterError> {
     let (width_mm, height_mm) = params.bounds_mm;
     if !width_mm.is_finite() || width_mm <= 0.0 {
         return Err(RasterError::InvalidDimensions(
@@ -64,6 +68,35 @@ fn process_raster_inner(
             "DPI must be greater than zero".to_string(),
         ));
     }
+    Ok(())
+}
+
+/// The grid a validated request scales to. Shared with the height map
+/// builder so both always agree on size.
+pub(crate) fn target_grid(params: &RasterProcessingParams) -> Result<TargetGrid, RasterError> {
+    let (width_mm, height_mm) = params.bounds_mm;
+    let width_px = (width_mm / 25.4 * params.dpi as f64).round() as u32;
+    let height_px = (height_mm / 25.4 * params.dpi as f64).round() as u32;
+    if u64::from(width_px) * u64::from(height_px) > 64 * 1024 * 1024 {
+        return Err(RasterError::InvalidDimensions(
+            "Raster exceeds the 64 megapixel processing limit. Reduce its physical size or DPI."
+                .into(),
+        ));
+    }
+    Ok(TargetGrid {
+        width_px,
+        height_px,
+        line_interval_mm: 25.4 / params.dpi as f64,
+    })
+}
+
+fn process_raster_inner(
+    params: RasterProcessingParams,
+    scaled_cache: Option<&crate::cache::ScaledImageCache>,
+) -> Result<ProcessedRaster, RasterError> {
+    // 1. Validate parameters
+    validate_request(&params)?;
+    let (width_mm, height_mm) = params.bounds_mm;
 
     // Pass-through mode: decode only, no rescale, no adjustments, no saturation, threshold to binary
     if params.pass_through {
@@ -92,15 +125,11 @@ fn process_raster_inner(
     }
 
     // 2-4. Decode + scale (cached when scaled_cache is provided)
-    let target_w_px = (width_mm / 25.4 * params.dpi as f64).round() as u32;
-    let target_h_px = (height_mm / 25.4 * params.dpi as f64).round() as u32;
-    if u64::from(target_w_px) * u64::from(target_h_px) > 64 * 1024 * 1024 {
-        return Err(RasterError::InvalidDimensions(
-            "Raster exceeds the 64 megapixel processing limit. Reduce its physical size or DPI."
-                .into(),
-        ));
-    }
-    let line_interval_mm = 25.4 / params.dpi as f64;
+    let TargetGrid {
+        width_px: target_w_px,
+        height_px: target_h_px,
+        line_interval_mm,
+    } = target_grid(&params)?;
 
     let scaled_key = scaled_cache.map(|_| crate::cache::scaled_image_key(&params));
     let cached_scaled = scaled_key
