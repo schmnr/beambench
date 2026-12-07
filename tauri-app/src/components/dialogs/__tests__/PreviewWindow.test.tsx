@@ -121,6 +121,22 @@ describe('PreviewWindow', () => {
     expect(strokes).toContain(sourceColors.fiber);
   });
 
+  it('offers the source color view only when the machine or the project uses galvo sources', () => {
+    const plain = makeLayer();
+    const { unmount } = render(
+      <PreviewWindow data={buildPreviewData('plain', 10)} previewState="current" layers={[plain]} workspace={null} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByLabelText('Color by laser source')).toBeNull();
+    unmount();
+
+    const assigned = makeLayer();
+    assigned.entries[0] = { ...assigned.entries[0], galvo: { source_id: 'fiber' } };
+    render(
+      <PreviewWindow data={buildPreviewData('assigned', 10)} previewState="current" layers={[assigned]} workspace={null} onClose={vi.fn()} />,
+    );
+    expect(screen.getByLabelText('Color by laser source')).toBeDefined();
+  });
+
   it('opens new preview data at the completed state', () => {
     const onClose = vi.fn();
     // use typed builders. `layers` needs the full Layer shape;

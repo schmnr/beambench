@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { makeLayer } from '../test-utils/projectFixtures';
-import { previewSourceLookup } from './previewSources';
+import { previewSourceLookup, projectUsesGalvoSettings } from './previewSources';
 
 it('resolves profile defaults and stable IDs by kind, including a legacy primary entry', () => {
   const layer = makeLayer();
@@ -15,4 +15,22 @@ it('resolves profile defaults and stable IDs by kind, including a legacy primary
   expect(lookup(layer.id, undefined)).toBe('unknown');
   expect(previewSourceLookup([layer])(layer.id, '')).toBe('unknown');
   expect(previewSourceLookup([layer])(layer.id, 'blue-pass')).toBe('unknown');
+});
+
+it('says a project uses galvo settings only when an entry carries one', () => {
+  const plain = makeLayer();
+  expect(projectUsesGalvoSettings([plain])).toBe(false);
+  expect(projectUsesGalvoSettings([])).toBe(false);
+
+  const cleared = makeLayer();
+  cleared.entries[0].galvo = { source_id: null, frequency_khz: null };
+  expect(projectUsesGalvoSettings([plain, cleared])).toBe(false);
+
+  const assigned = makeLayer();
+  assigned.entries.push({ ...assigned.entries[0], id: 'second', galvo: { source_id: 'fiber' } });
+  expect(projectUsesGalvoSettings([plain, assigned])).toBe(true);
+
+  const tuned = makeLayer();
+  tuned.entries[0].galvo = { frequency_khz: 35 };
+  expect(projectUsesGalvoSettings([tuned])).toBe(true);
 });
