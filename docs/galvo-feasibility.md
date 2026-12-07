@@ -3,8 +3,9 @@
 Status: **A JCZ LMC backend is built and selectable as Experimental. It has
 only been run against a virtual board, never on a physical machine, so that
 owners of those machines can test it. The Gweike G3 Ultra driver waits for
-the machine and for a licensing decision on BSL board authentication. No BSL
-work has been done.**
+the machine and a confirmed path through BSL board authentication. BSL-family
+USB discovery and standard descriptor inspection are implemented. The real
+machine's status and marking protocol are still unverified.**
 
 Update, 2026-12-02: Phases 0, 1 and 2 of the plan below are built. The owner
 kept all eight first-use safeguards. The user-facing description is in

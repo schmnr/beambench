@@ -6,6 +6,9 @@
 use beambench_common::feedback::DiagnosticLogEntry;
 use beambench_galvo::usb_identity::GalvoUsbIdentity;
 
+#[cfg(not(test))]
+pub(super) use beambench_galvo::usb_identity::list_galvo_usb_identities as current_listing;
+
 pub(super) const LOG_TARGET: &str = "usb_identity";
 const MAX_ENTRIES: usize = 8;
 /// The report intake accepts at most this many log entries.
@@ -90,10 +93,7 @@ pub(super) fn cached_listing() -> Result<Vec<GalvoUsbIdentity>, String> {
         .as_ref()
         .is_none_or(|(at, _)| at.elapsed() >= Duration::from_secs(5))
     {
-        *cache = Some((
-            Instant::now(),
-            beambench_galvo::usb_identity::list_galvo_usb_identities(),
-        ));
+        *cache = Some((Instant::now(), current_listing()));
     }
     cache.as_ref().expect("cache was just filled").1.clone()
 }
@@ -101,9 +101,12 @@ pub(super) fn cached_listing() -> Result<Vec<GalvoUsbIdentity>, String> {
 /// Service tests must not depend on what is plugged into the machine running
 /// them, so they never query real USB devices.
 #[cfg(test)]
-pub(super) fn cached_listing() -> Result<Vec<GalvoUsbIdentity>, String> {
+pub(super) fn current_listing() -> Result<Vec<GalvoUsbIdentity>, String> {
     Ok(Vec::new())
 }
+
+#[cfg(test)]
+pub(super) use current_listing as cached_listing;
 
 #[cfg(test)]
 mod tests {

@@ -8,6 +8,7 @@
 //! [`GalvoSession`] and [`GalvoJob`] below are an emulated session used as a
 //! test fixture. It has no transport: stop and jog only change local state.
 //! Beam Bench refuses to connect it as a machine.
+pub mod bsl;
 pub mod command;
 pub mod compiler;
 pub mod jcz;

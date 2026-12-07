@@ -188,7 +188,7 @@ pub fn list_galvo_usb_identities() -> Result<Vec<GalvoUsbIdentity>, String> {
     Ok(found)
 }
 
-fn native_identity(info: &DeviceInfo, hint: GalvoUsbBoardHint) -> GalvoUsbIdentity {
+pub(crate) fn native_identity(info: &DeviceInfo, hint: GalvoUsbBoardHint) -> GalvoUsbIdentity {
     GalvoUsbIdentity {
         vendor_id: info.vendor_id(),
         product_id: info.product_id(),

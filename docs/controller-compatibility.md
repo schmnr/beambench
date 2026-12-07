@@ -381,6 +381,17 @@ Trocen and TopWisdom controllers are deferred, and so are galvo boards other
 than JCZ LMC, including JCZ DLC and BSL boards. They are not presented as
 live controller choices in this release.
 
+For a BSL-family board, open **Device Settings → Discovery → Scan**. A matching
+USB ID appears as a candidate even while its machine model is unknown. Select
+**Scan · BSL USB** to read the local board's active USB configuration, or run
+`beambench-cli machine inspect-bsl-usb` (add `--json` for a structured report).
+The inspection lists each advertised interface, alternate setting, and endpoint
+with its transfer type, direction, and maximum packet size. It works without a
+running Beam Bench host. If a configuration read fails, the report retains the
+device identity and the error. Reading these descriptors does not claim an
+interface or send controller commands. Machine status and job execution still
+require a BSL protocol implementation and hardware validation.
+
 Detailed interoperability and licensing boundaries are recorded in the
 [Ruida feasibility decision](ruida-feasibility.md) and
 [Lihuiyu feasibility decision](lihuiyu-feasibility.md). The cross-controller

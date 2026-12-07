@@ -584,6 +584,8 @@ enum MachineCmd {
     },
     /// List JCZ LMC galvo boards (Experimental, never run on a physical machine)
     ListJczUsb,
+    /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
+    InspectBslUsb,
     /// Connect to a JCZ LMC galvo board over USB (Experimental)
     ConnectJcz {
         /// USB bus ID reported by list-jcz-usb
@@ -2179,6 +2181,18 @@ fn handle_machine(
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("Lihuiyu USB connection requested successfully");
+            }
+        }
+        MachineCmd::InspectBslUsb => {
+            let reports = beambench_service::ops::discovery::inspect_bsl_usb()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&reports)?);
+            } else if reports.is_empty() {
+                println!("No BSL-family USB devices (04b4:1004) found on this computer.");
+            } else {
+                for report in reports {
+                    println!("{report}");
+                }
             }
         }
         MachineCmd::ListJczUsb => {

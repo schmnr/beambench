@@ -237,6 +237,16 @@ pub async fn list_lihuiyu_usb_devices() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+pub async fn inspect_bsl_usb() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let boards = discovery::inspect_bsl_usb()?;
+        Ok(boards.iter().map(ToString::to_string).collect())
+    })
+    .await
+    .map_err(|error| format!("BSL USB inspection task failed: {error}"))?
+}
+
+#[tauri::command]
 pub async fn list_jcz_usb_devices() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let devices = machine::list_jcz_usb_devices().map_err(String::from)?;

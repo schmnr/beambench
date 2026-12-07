@@ -578,6 +578,7 @@ fn main() {
             commands::machine::begin_network_controller_connection,
             commands::machine::list_lihuiyu_usb_devices,
             commands::machine::list_jcz_usb_devices,
+            commands::machine::inspect_bsl_usb,
             commands::machine::get_galvo_first_use_status,
             commands::machine::reset_galvo_first_use_checks,
             commands::machine::begin_usb_controller_connection,
