@@ -392,6 +392,30 @@ device identity and the error. Reading these descriptors does not claim an
 interface or send controller commands. Machine status and job execution still
 require a BSL protocol implementation and hardware validation.
 
+### Comparing BSL status recordings
+
+Once GLASER connects, record two short Windows USBPcap files at full snapshot
+length. Capture the controller on a single interface and keep it connected
+throughout. Record it idle first, then open its read-only status view once
+during the second recording. Note what the screen showed. Use the bus ID and
+device address from the USB details in Wireshark for your recordings.
+
+With Wireshark's TShark installed, run the following command on the saved files.
+Replace the example bus and device numbers with the recorded values.
+
+```sh
+beambench-cli machine compare-bsl-captures idle.pcapng status.pcapng --bus 2 --device 5
+```
+
+The table groups successful bulk IN replies by endpoint and exact payload.
+It shows how often each appeared in each capture and the first Wireshark frame
+number. Add `--json` to save a structured report containing lengths and SHA-256
+hashes. The comparison runs locally and requires no connected hardware.
+Empty and failed completions have separate counts. An empty recording provides
+no baseline for that device. A reply seen only in the status recording is a
+candidate for investigation. Repeat the observation before assigning it a
+meaning. GLASER may also display cached information without any new USB reply.
+
 Detailed interoperability and licensing boundaries are recorded in the
 [Ruida feasibility decision](ruida-feasibility.md) and
 [Lihuiyu feasibility decision](lihuiyu-feasibility.md). The cross-controller

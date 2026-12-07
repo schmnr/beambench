@@ -11,6 +11,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+mod bsl_capture;
 mod host;
 mod workflows;
 
@@ -586,6 +587,19 @@ enum MachineCmd {
     ListJczUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
+    /// Compare incoming replies from two saved Windows USBPcap files on this computer
+    CompareBslCaptures {
+        /// Capture recorded while the connected machine was idle
+        idle: PathBuf,
+        /// Capture recorded while viewing machine status in the vendor application
+        status: PathBuf,
+        /// USB bus ID shown in Wireshark for the recorded controller
+        #[arg(long)]
+        bus: u16,
+        /// USB device address during both captures
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=127))]
+        device: u8,
+    },
     /// Connect to a JCZ LMC galvo board over USB (Experimental)
     ConnectJcz {
         /// USB bus ID reported by list-jcz-usb
@@ -2181,6 +2195,19 @@ fn handle_machine(
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("Lihuiyu USB connection requested successfully");
+            }
+        }
+        MachineCmd::CompareBslCaptures {
+            idle,
+            status,
+            bus,
+            device,
+        } => {
+            let report = bsl_capture::compare(&idle, &status, bus, device)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print!("{report}");
             }
         }
         MachineCmd::InspectBslUsb => {

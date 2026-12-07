@@ -16,7 +16,9 @@ Enable Local API in Beam Bench's General settings and leave the app running for 
 | `agent guide --markdown`, `version`, `ports`, `diagnostics export` | Local build information, generated guide, or port enumeration |
 | `feedback save`, `feedback diagnostics` | Local diagnostic context and optional project file |
 | `feedback submit` | Sends a report to the configured feedback endpoint |
-| Other `project` commands, `profile`, `import`, vector-format `export`, `machine`, `vector`, `design`, `job`, `console`, `material`, `macro`, other `agent` commands | Running app's local API and current project/session |
+| `machine inspect-bsl-usb` | USB descriptors from local BSL candidates |
+| `machine compare-bsl-captures` | Two saved Windows USB recordings and a local TShark installation. See [Comparing BSL status recordings](controller-compatibility.md#comparing-bsl-status-recordings). |
+| Other `project` and `machine` commands, `profile`, `import`, vector-format `export`, `vector`, `design`, `job`, `console`, `material`, `macro`, other `agent` commands | Running app's local API and current project/session |
 | `camera` | App API; capture and overlay rendering also need the app's frontend bridge |
 
 API project commands change the app's current project. `job preflight <file>` also opens that file in the app. Save your work before switching projects. Profile commands read and update the running app, so its in-memory profiles and saved settings stay in sync. Local feedback preparation does not update recent files or rewrite settings.

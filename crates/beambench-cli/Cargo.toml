@@ -17,6 +17,7 @@ beambench-streamer = { path = "../beambench-streamer" }
 beambench-project = { path = "../beambench-project" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = "0.10"
 base64 = { workspace = true }
 clap = { version = "4", features = ["derive", "string"] }
 chrono = { workspace = true }
