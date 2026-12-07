@@ -41,6 +41,7 @@ impl HostCmd {
                     ctx.clone(),
                 );
                 server.validate_config()?;
+                beambench_service::watch_for_system_sleep(&ctx);
                 let runtime = tokio::runtime::Builder::new_multi_thread()
                     .enable_all()
                     .build()?;

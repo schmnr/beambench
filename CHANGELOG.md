@@ -30,6 +30,9 @@
   galvo machine profile: maximum power, frequency range and default, and
   whether a fiber source is a MOPA with an adjustable pulse width. The limits
   can be changed while disconnected and apply from the next connection.
+- Note in bug reports when the computer slept while Beam Bench was open, with
+  the time and length of the sleep. A USB connection that fails after sleep
+  can then be told apart from a cable or driver fault.
 
 ## 0.2.47
 

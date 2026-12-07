@@ -30,6 +30,7 @@ pub use error::{ServiceError, ServiceErrorCode, ServiceResult};
 pub use events::{RuntimeSnapshot, ServiceEventEnvelope};
 pub use history::{ProjectHistory, UndoState};
 pub use material_apply::{MaterialApplyResponse, MaterialApplyWarning, MaterialApplyWarningCode};
+pub use power::watch_for_system_sleep;
 pub use validation::{
     RoutingTarget, check_layer_content_invariant, effective_is_raster, resolve_layer_for_object,
 };
