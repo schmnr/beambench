@@ -2951,18 +2951,17 @@ fn build_plan_inner(
             let raster_settings = layer.primary_entry().raster_settings.as_ref();
             let raster_passes = raster_settings.map(|s| s.passes).unwrap_or(1);
             // A sliced depth image runs its own pass schedule in place of the
-            // entry's pass count. `None` is an ordinary image pass.
-            let depth_settings = raster_settings.filter(|s| {
-                layer.primary_entry().operation == OperationType::Image
-                    && s.mode == RasterMode::DepthMap
-            });
+            // entry's pass count. `None` is an ordinary image pass. The mode
+            // decides on its own: a depth picture is never sent as one flat
+            // image, whichever operation its entry was switched to.
+            let depth_settings = raster_settings.filter(|s| s.mode == RasterMode::DepthMap);
             let image_passes: Vec<Option<DepthPassSpec>> = match depth_settings {
                 None => vec![None; raster_passes as usize],
                 Some(_) if !input.depth_map_output => {
                     failed_entries.push(PlanEntryFailure {
                         layer_id: layer.id.to_string(),
                         cut_entry_id: Some(layer.primary_entry().id.to_string()),
-                        operation: OperationType::Image,
+                        operation: layer.primary_entry().operation,
                         reason: PlanEntryFailureReason::DepthMapNeedsGalvo,
                     });
                     Vec::new()
@@ -3057,14 +3056,21 @@ fn build_plan_inner(
                                             depth_maps.insert(key, Arc::clone(&map));
                                             map
                                         }
+                                        // Every pass needs this picture, so a
+                                        // picture that cannot be read ends the
+                                        // plan once instead of skipping passes.
+                                        Err(beambench_raster::RasterError::InvalidDimensions(
+                                            _,
+                                        )) => {
+                                            return Err(PlannerError::InvalidSettings(
+                                                crate::depth::DEPTH_MAP_TOO_LARGE.into(),
+                                            ));
+                                        }
                                         Err(e) => {
-                                            warnings.push(PlanWarning {
-                                                message: format!(
-                                                    "Failed to process raster for object '{}': {}",
-                                                    obj.name, e
-                                                ),
-                                            });
-                                            continue;
+                                            return Err(PlannerError::InvalidSettings(format!(
+                                                "The 3D Sliced image '{}' could not be read: {e}",
+                                                obj.name
+                                            )));
                                         }
                                     },
                                 };
@@ -7250,6 +7256,154 @@ mod tests {
             assert!(inner.min.x >= outer.min.x - slack && inner.min.y >= outer.min.y - slack);
             assert!(inner.max.x <= outer.max.x + slack && inner.max.y <= outer.max.y + slack);
         }
+    }
+
+    #[test]
+    fn a_rotated_black_image_puts_every_pass_on_the_same_footprint() {
+        let project = {
+            let mut project = depth_project(create_test_png(16, 16, 0), (16, 16), |rs| {
+                rs.depth_layers = 6;
+                rs.angle_increment_deg = 45.0;
+            });
+            project.objects[0].transform = Transform2D::rotate(30.0_f64.to_radians());
+            project
+        };
+        let plan = depth_plan(&project).unwrap();
+        let footprints: Vec<Bounds> = plan
+            .segments
+            .iter()
+            .filter(|segment| matches!(segment, PlanSegment::Raster { .. }))
+            .map(|segment| calculate_plan_bounds(std::slice::from_ref(segment)))
+            .collect();
+        assert_eq!(footprints.len(), 6);
+        // Every pass covers the whole picture, so every footprint must be
+        // the first one again. Passes at other angles are resampled, which
+        // moves an edge by up to a pixel and a half.
+        let slack = 0.15;
+        let first = footprints[0];
+        for (index, footprint) in footprints.iter().enumerate() {
+            for (name, a, b) in [
+                ("left", footprint.min.x, first.min.x),
+                ("top", footprint.min.y, first.min.y),
+                ("right", footprint.max.x, first.max.x),
+                ("bottom", footprint.max.y, first.max.y),
+            ] {
+                assert!(
+                    (a - b).abs() <= slack,
+                    "pass {} {name} edge at {a}, pass 1 at {b}",
+                    index + 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_whole_image_cleanup_stays_inside_the_image_mask() {
+        let mut project = depth_project(create_test_png(16, 16, 0), (16, 16), |rs| {
+            rs.depth_layers = 2;
+            rs.angle_increment_deg = 0.0;
+            rs.depth_cleanup = Some(beambench_core::DepthCleanup {
+                every_n_passes: 1,
+                whole_image: true,
+                line_interval_mm: 0.1,
+                ..Default::default()
+            });
+        });
+        let mask_layer = Layer::new("Mask", OperationType::Line);
+        let mask_layer_id = mask_layer.id;
+        project.layers.push(mask_layer);
+        // The picture spans x 10.0 to 11.6. Keep its left half only.
+        let mask = ProjectObject::new(
+            "mask",
+            mask_layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(10.8, 11.6)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 0.8,
+                height: 1.6,
+                corner_radius: 0.0,
+            },
+        );
+        let mask_id = mask.id;
+        project.add_object(mask);
+        if let ObjectData::RasterImage { masks, .. } = &mut project.objects[0].data {
+            masks.push(ImageMaskRef {
+                object_id: mask_id,
+                polarity: ImageMaskPolarity::KeepInside,
+            });
+        }
+        let plan = depth_plan(&project).unwrap();
+        let mut cleanups = 0;
+        for segment in &plan.segments {
+            let PlanSegment::Raster {
+                scanlines,
+                depth_pass: Some(tag),
+                ..
+            } = segment
+            else {
+                continue;
+            };
+            cleanups += usize::from(tag.cleanup);
+            for run in scanlines.iter().flat_map(|line| line.runs.iter()) {
+                let right = run.start_x_mm.max(run.end_x_mm);
+                assert!(
+                    right <= 10.8 + 1e-6,
+                    "pass {} (cleanup: {}) marks to x = {right}, outside the mask",
+                    tag.pass,
+                    tag.cleanup
+                );
+            }
+        }
+        assert_eq!(cleanups, 2);
+    }
+
+    #[test]
+    fn a_depth_image_too_fine_to_read_is_refused_with_the_depth_message() {
+        // 90 mm at 0.01 mm per line is 81 megapixels, over the limit for one
+        // picture. The plan must say so once, not skip every pass.
+        let mut project = depth_project(create_test_png(8, 8, 0), (8, 8), |rs| {
+            rs.line_interval_mm = 0.01;
+            rs.dpi = 2540;
+        });
+        project.objects[0].bounds =
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(100.0, 100.0));
+        match depth_plan(&project) {
+            Err(PlannerError::InvalidSettings(message)) => {
+                assert!(message.contains("[depth_map_too_large]"), "{message}");
+            }
+            other => panic!(
+                "expected the depth size error, got {:?}",
+                other.map(|plan| (plan.segments.len(), plan.warnings.len()))
+            ),
+        }
+    }
+
+    #[test]
+    fn a_depth_image_on_a_fill_entry_is_never_engraved_flat() {
+        let mut project = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
+        project
+            .layers
+            .last_mut()
+            .unwrap()
+            .primary_entry_mut()
+            .operation = OperationType::Fill;
+        // Without a galvo the entry is refused, as it is for an image entry.
+        let plan = build_plan(&project).unwrap();
+        assert!(
+            !plan
+                .segments
+                .iter()
+                .any(|segment| matches!(segment, PlanSegment::Raster { .. }))
+        );
+        assert!(
+            plan.failed_entries.iter().any(|failure| matches!(
+                failure.reason,
+                PlanEntryFailureReason::DepthMapNeedsGalvo
+            ))
+        );
+        // With one it is sliced, never sent as one grayscale image.
+        let plan = depth_plan(&project).unwrap();
+        assert_eq!(depth_segments(&plan).len(), 4);
     }
 
     #[test]
