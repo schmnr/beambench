@@ -12,16 +12,12 @@ they conflicted with newer host Mesa/WebKit libraries and caused
 `EGL_BAD_PARAMETER`. The original 0.2.14 package contained 29 incompatible
 libraries. The repair audit and dependency resolution passed on Ubuntu 22.04
 and 26.04, but the release record explicitly marked native Kubuntu launch as
-not run. See [PR 48](https://github.com/schmnr/beambench/pull/48) and
-[the release record](releases/0.2.15.md).
+not run. See [PR 48](https://github.com/schmnr/beambench/pull/48).
 
 ## 0.2.31 and 0.2.32, failure before native logging
 
-A [public Kubuntu report](https://www.facebook.com/groups/beambench/permalink/1523283879541164/)
-said 0.2.30 started and subsequent releases did not. The owner identifies the
-reporter as the same person affected by an earlier startup problem. The retained
-0.2.15 release evidence confirms that earlier Kubuntu incident; it does not
-independently establish the reporter's identity or Kubuntu version.
+A Kubuntu user reported that 0.2.30 started and the releases after it did not.
+The earlier 0.2.15 incident above also involved Kubuntu.
 
 Commit `f51dd19f` added a desktop wrapper to restore GStreamer discovery after
 linuxdeploy's ELF launcher modified the environment. The wrapper's
@@ -73,7 +69,7 @@ with no execute bits when the rest of the runtime policy is already current.
   font, synthetic-frame and inherited update-relaunch tests separately.
 - For a new startup report, compare the last working and first failing
   published packages on the same host. Check packaging changes before asking
-  the reporter to reinstall runtime packages or edit environment variables.
+  the user to reinstall runtime packages or edit environment variables.
 - Capture terminal stderr even when `startup.log` is absent. Loader failures
   can occur before native logging starts. Keep the exact symbol error and
   inspect which bundled library overrides the host library.

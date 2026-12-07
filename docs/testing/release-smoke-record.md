@@ -1,7 +1,7 @@
 # Release Smoke Record
 
-Copy this file for each release candidate and commit the completed record with
-the release source. A result may be `Pass`, `Fail`, or `Not run`. `Not run` is
+Copy this file for each release candidate and keep the completed record with
+the release's working files. Do not commit it. A result may be `Pass`, `Fail`, or `Not run`. `Not run` is
 acceptable when hardware or a platform is unavailable, but it must be explicit.
 
 ## Build
