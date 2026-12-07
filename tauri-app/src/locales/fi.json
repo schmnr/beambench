@@ -839,7 +839,8 @@
       "enhance_radius": "Paranna sädettä",
       "enhance_amount": "Paranna määrää",
       "enhance_denoise": "Paranna Denoisea",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Kuvan säädöt eivät koske 3D kerroksittain -kuvia. Muokkaa kuvaa ennen tuontia."
     },
     "feedback": {
       "draft_report": "Raporttiluonnos",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Lisää alitaso",
       "sub_layer": "Alitaso",
       "add_sub_layer": "+ Lisää alitaso",
-      "order_hint": "Alitasot suoritetaan järjestyksessä ylhäältä alas."
+      "order_hint": "Alitasot suoritetaan järjestyksessä ylhäältä alas.",
+      "raster_mode_depth_map": "3D kerroksittain (Experimental)",
+      "depth_hint": "Vaaleat alueet jäävät korkeiksi. Tummia alueita kaiverretaan useammin. Syvyys riippuu materiaalista ja asetuksista, joten testaa ensin hukkapalaan.",
+      "depth_passes": "Ajojen määrä",
+      "depth_start_pass": "Aloita ajosta",
+      "depth_angle_increment": "Kulman lisäys (°)",
+      "depth_cleanup_enable": "Ota puhdistusajo käyttöön",
+      "depth_cleanup_every": "Puhdista ajojen määrän jälkeen",
+      "depth_cleanup_whole_image": "Puhdista koko kuva",
+      "depth_cleanup_speed": "Puhdistusnopeus",
+      "depth_cleanup_power": "Puhdistusteho (%)",
+      "depth_cleanup_frequency": "Puhdistustaajuus (kHz)",
+      "depth_cleanup_pulse_width": "Puhdistuksen pulssin leveys (ns)",
+      "depth_cleanup_line_interval": "Puhdistuksen viivaväli",
+      "depth_cleanup_same_as_layer": "Sama kuin tasolla"
     },
     "cut_settings": {
       "title": "Leikkausasetukset",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson tuottaa terävät reunat ja suuremman kontrastin.",
         "halftone": "Järjestetty likiarvo tulostimen rasteripuolisävyyn.",
         "newsprint": "Järjestetty likiarvo sanomalehtirasteriin.",
-        "sketch": "Kokeellinen lyijykynäluonnos; valokuville käytä yleensä Floyd-Steinbergiä tai Stuckia."
+        "sketch": "Kokeellinen lyijykynäluonnos; valokuville käytä yleensä Floyd-Steinbergiä tai Stuckia.",
+        "depth_map": "Kaivertaa korkeuskuvan monella ajolla. Valkoinen jää koskematta ja musta kaiverretaan syvimmälle. Vain galvokoneille."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Kulunut: {time}",
         "remaining": "Jäljellä: ~{time}",
         "finishing": "Viimeistellään, odotetaan konetta...",
-        "last_failure": "Viimeisin työ pysähtyi: {message}"
+        "last_failure": "Viimeisin työ pysähtyi: {message}",
+        "depth_pass": "Ajo {pass} / {total}",
+        "depth_stopped": "Työ pysähtyi ajon {pass} / {total} aikana. Jatka asettamalla \"Aloita ajosta\" arvoon {pass}."
       },
       "overrides": {
         "title": "Ohitukset",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "Tämän osoitteen ohjain ei vastannut GRBL-laserina. Tarkista IP-osoite ja portti, sulje muut siihen yhdistetyt sovellukset (monet Wi-Fi-moduulit sallivat vain yhden yhteyden kerrallaan) ja yritä uudelleen.",
     "no_active_machine_profile": "Konetta ei ole vielä määritetty. Lisää tai valitse ensin koneprofiili.",
     "emergency_stop_unconfirmed": "Beam Bench ei voinut vahvistaa, että kone pysähtyi. Käytä heti koneen fyysistä hätäpysäytintä tai katkaise laserin virta. Lisätiedot: {detail}",
-    "controller_connection_lost": "Yhteys laseriin katkesi. Tarkista kaapeli ja virta ja yhdistä sitten uudelleen. Lisätiedot: {detail}"
+    "controller_connection_lost": "Yhteys laseriin katkesi. Tarkista kaapeli ja virta ja yhdistä sitten uudelleen. Lisätiedot: {detail}",
+    "depth_map_too_large": "Tämä 3D kerroksittain -kuva on liian suuri valmisteltavaksi. Käytä vähemmän ajoja, suurempaa viivaväliä tai pienempää kokoa."
   },
   "import": {
     "drop_to_import": "Pudota tiedostot tuotavaksi",

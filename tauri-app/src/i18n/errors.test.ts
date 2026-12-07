@@ -75,6 +75,7 @@ describe('wrapBackendError', () => {
         'job_preparation_stopped',
         'sleep_protection_failed',
         'raster_plan_too_complex',
+        'depth_map_too_large',
         'settings_file_recovered',
         'settings_save_failed',
         'settings_folder_unusable',
@@ -251,6 +252,16 @@ describe('wrapBackendError', () => {
       ),
     ).toBe(
       'This image creates too many individual raster moves at its current size and DPI. Reduce the DPI or physical size, or choose a less fragmented image mode, then generate the preview again.',
+    );
+  });
+
+  it('turns an oversized sliced depth image into localized guidance', () => {
+    expect(
+      wrapBackendError(
+        'Plan generation failed: Invalid planner settings: [depth_map_too_large] This 3D Sliced image is too large to prepare. Use fewer passes, a wider line interval or a smaller size.',
+      ),
+    ).toBe(
+      'This 3D Sliced image is too large to prepare. Use fewer passes, a wider line interval or a smaller size.',
     );
   });
 

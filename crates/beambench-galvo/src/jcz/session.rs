@@ -746,7 +746,7 @@ mod tests {
     }
 
     fn mark_job(rows: u16, source: JczSourceMode) -> JczJob {
-        let mut commands = vec![GalvoCommand::SetParameters(params())];
+        let mut commands = vec![GalvoCommand::set_parameters(params())];
         for row in 0..rows {
             let y = 0x4000 + row * 16;
             commands.push(GalvoCommand::Jump(FieldPoint::new(0x4000, y)));

@@ -2,6 +2,8 @@ import { useRemoteHostStore } from '../stores/remoteHostStore';
 import { useEffect, useRef } from 'react';
 import { useMachineStore } from '../stores/machineStore';
 import { useVariableTextStore } from '../stores/variableTextStore';
+import { useNotificationStore } from '../stores/notificationStore';
+import i18n from '../i18n';
 
 /**
  * Polling hook for machine status and job progress.
@@ -82,6 +84,19 @@ export function useMachinePolling() {
     // Terminal states (completed, failed, cancelled): clear after 3s so user sees final status
     const terminalStates = ['completed', 'failed', 'cancelled'];
     if (terminalStates.includes(jobProgress.state)) {
+      // The pass a sliced job stopped in is what "Start at pass" needs to
+      // continue it, so it stays on screen after the progress bar clears.
+      const stopped = jobProgress.state === 'failed' || jobProgress.state === 'cancelled';
+      if (stopped && prevState !== currentState && jobProgress.depth_pass) {
+        useNotificationStore.getState().push(
+          i18n.t('panels.machine.job_progress.depth_stopped', {
+            pass: jobProgress.depth_pass.pass,
+            total: jobProgress.depth_pass.total,
+          }),
+          'info',
+          { autoDismissMs: null, instruction: true },
+        );
+      }
       const timeout = setTimeout(() => {
         useMachineStore.setState({ jobProgress: null });
         useVariableTextStore.getState().clearJobStartTime();

@@ -839,7 +839,8 @@
       "enhance_radius": "增強半徑",
       "enhance_amount": "增強量",
       "enhance_denoise": "增強降噪",
-      "auto": "自動"
+      "auto": "自動",
+      "depth_map_no_adjustments": "影像調整不適用於 3D 分層影像。請在匯入前編輯影像。"
     },
     "feedback": {
       "draft_report": "報告草稿",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "新增子圖層",
       "sub_layer": "子圖層",
       "add_sub_layer": "+ 新增子圖層",
-      "order_hint": "子圖層依由上而下的順序執行。"
+      "order_hint": "子圖層依由上而下的順序執行。",
+      "raster_mode_depth_map": "3D 分層 (Experimental)",
+      "depth_hint": "較亮的區域保持較高，較暗的區域會被雕刻更多次。深度取決於材料和設定，請先在廢料上測試。",
+      "depth_passes": "通過次數",
+      "depth_start_pass": "起始通過",
+      "depth_angle_increment": "角度增量 (°)",
+      "depth_cleanup_enable": "啟用清理通過",
+      "depth_cleanup_every": "每隔多少次通過清理",
+      "depth_cleanup_whole_image": "清理整張影像",
+      "depth_cleanup_speed": "清理速度",
+      "depth_cleanup_power": "清理功率 (%)",
+      "depth_cleanup_frequency": "清理頻率 (kHz)",
+      "depth_cleanup_pulse_width": "清理脈衝寬度 (ns)",
+      "depth_cleanup_line_interval": "清理線間距",
+      "depth_cleanup_same_as_layer": "與圖層相同"
     },
     "cut_settings": {
       "title": "切割設定",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson 保持銳利邊緣和較高對比。",
         "halftone": "列印半色調網屏的有序抖動近似。",
         "newsprint": "新聞印刷網屏的有序抖動近似。",
-        "sketch": "實驗性鉛筆素描效果；照片通常優先使用 Floyd-Steinberg 或 Stucki。"
+        "sketch": "實驗性鉛筆素描效果；照片通常優先使用 Floyd-Steinberg 或 Stucki。",
+        "depth_map": "分多次通過雕刻高度圖。白色不加工，黑色雕刻最深。僅適用於振鏡設備。"
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "已用：{time}",
         "remaining": "剩餘：~{time}",
         "finishing": "正在完成，等待機器...",
-        "last_failure": "上一個工作已停止：{message}"
+        "last_failure": "上一個工作已停止：{message}",
+        "depth_pass": "第 {pass} 次，共 {total} 次",
+        "depth_stopped": "工作在第 {pass} 次通過（共 {total} 次）時停止。要繼續，請將「起始通過」設為 {pass}。"
       },
       "overrides": {
         "title": "倍率",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "此位址的控制器沒有以 GRBL 雷射機的方式回應。請檢查 IP 位址和連接埠，關閉連線到它的其他應用程式（許多 Wi-Fi 模組一次只允許一個連線），然後重試。",
     "no_active_machine_profile": "尚未設定任何機器。請先新增或選擇一個機器設定檔。",
     "emergency_stop_unconfirmed": "Beam Bench 無法確認機器已停止。請立即使用機器的實體緊急停止按鈕或切斷雷射電源。詳細資訊：{detail}",
-    "controller_connection_lost": "與雷射機的連線已中斷。請檢查線材和電源，然後重新連線。詳細資訊：{detail}"
+    "controller_connection_lost": "與雷射機的連線已中斷。請檢查線材和電源，然後重新連線。詳細資訊：{detail}",
+    "depth_map_too_large": "此 3D 分層影像過大，無法準備。請減少通過次數、加大線間距或縮小尺寸。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",

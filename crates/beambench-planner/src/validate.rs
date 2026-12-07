@@ -368,6 +368,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
+            depth_pass: None,
         }
     }
 
@@ -594,6 +595,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let result = validate_bounds(&segments, 400.0, 300.0);
@@ -679,6 +681,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let result = validate_bounds(&segments, 400.0, 300.0);
@@ -722,6 +725,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let result = validate_bounds(&segments, 400.0, 300.0);
@@ -769,6 +773,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let result = validate_bounds(&segments, 400.0, 300.0);
@@ -807,6 +812,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let result = validate_bounds(&segments, 400.0, 300.0);
@@ -851,6 +857,7 @@ mod tests {
                 dot_width_correction_mm: 0.0,
                 ramp_length_mm: 0.0,
                 x_pixel_mm: 0.0,
+                depth_pass: None,
             },
             PlanSegment::Travel {
                 start: Point2D::new(405.0, 100.0),

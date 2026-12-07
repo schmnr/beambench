@@ -20,16 +20,19 @@ use std::time::{Duration, Instant};
 use beambench_common::geometry::Point2D;
 use beambench_common::{
     ControllerDriverId, ControllerEvidenceState, ControllerFamily, ControllerModel,
-    ControllerProductTier, DeviceCapabilities, JobProgress, JobState, MachineRunState,
-    MachineStatus, PositiveControllerIdentity, SessionState,
+    ControllerProductTier, DepthPassProgress, DeviceCapabilities, JobProgress, JobState,
+    MachineRunState, MachineStatus, PositiveControllerIdentity, SessionState,
 };
 use beambench_core::galvo::{GalvoFirstUseRecord, GalvoProfileSettings};
 use beambench_core::layer::Layer;
 use beambench_galvo::jcz::{
     JczCorrectionTable, JczIdentity, JczJob, JczJobKind, JczListConfig, JczPhase, JczSession,
     JczSessionConfig, JczSourceMode, JczStopOutcome, JczUsbDeviceInfo, JczUsbIo, build_jcz_job,
+    build_jcz_job_with_marks,
 };
-use beambench_galvo::{FieldPoint, GalvoCompileConfig, compile_galvo_program};
+use beambench_galvo::{
+    FieldPoint, GalvoCompileConfig, compile_galvo_program, compile_galvo_program_with_pass_starts,
+};
 use beambench_planner::{ExecutionPlan, estimate_galvo_duration_secs, lower_plan_to_galvo};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -177,6 +180,9 @@ pub struct JczBuiltJob {
     /// The power limit that was applied, when it lowered any power value.
     pub power_cap_applied: Option<f64>,
     pub estimated_secs: f64,
+    /// The packet in which each pass of a sliced depth engraving starts, in
+    /// order. Empty for every other job.
+    pub pass_starts: Vec<(usize, DepthPassProgress)>,
 }
 
 fn start_point(inputs: &JczJobInputs) -> Point2D {
@@ -215,11 +221,29 @@ pub fn build_jcz_mark_job(
     }
     let estimated_secs =
         estimate_galvo_duration_secs(&program, &inputs.settings.timing, start_point(inputs));
-    let list = compile_galvo_program(&program, &inputs.settings, &GalvoCompileConfig::default())
-        .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
+    let passes: Vec<DepthPassProgress> = program
+        .pass_markers
+        .iter()
+        .map(|marker| DepthPassProgress {
+            pass: marker.pass,
+            total: marker.total,
+        })
+        .collect();
+    let (list, pass_commands) = compile_galvo_program_with_pass_starts(
+        &program,
+        &inputs.settings,
+        &GalvoCompileConfig::default(),
+    )
+    .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
+    // A many-pass job is large in every form. Let go of each one as soon as
+    // the next exists.
+    drop(program);
     let config = JczListConfig::from_profile(&inputs.settings, inputs.start)
         .map_err(|error| error.to_string())?;
-    let job = build_jcz_job(&list, &config).map_err(|error| error.to_string())?;
+    let (job, pass_packets) = build_jcz_job_with_marks(&list, &config, &pass_commands)
+        .map_err(|error| error.to_string())?;
+    drop(list);
+    let pass_starts = pass_packets.into_iter().zip(passes).collect();
     if job.kind != JczJobKind::Mark {
         return Err("The job has nothing to mark".to_string());
     }
@@ -228,6 +252,7 @@ pub fn build_jcz_mark_job(
         first_use: inputs.first_use,
         power_cap_applied,
         estimated_secs,
+        pass_starts,
     })
 }
 
@@ -260,6 +285,7 @@ pub fn build_jcz_frame_job(
         first_use: inputs.first_use,
         power_cap_applied: None,
         estimated_secs,
+        pass_starts: Vec::new(),
     })
 }
 
@@ -474,6 +500,9 @@ impl JczRuntimeSession {
             paused_duration: Duration::ZERO,
             steps_done: 0,
             steps_total: 0,
+            packets_sent: 0,
+            packets_total: 0,
+            pass_starts: built.pass_starts,
             estimated_secs: built.estimated_secs,
             error_message: None,
         })
@@ -519,6 +548,9 @@ pub struct JczRuntimeJob {
     paused_duration: Duration,
     steps_done: usize,
     steps_total: usize,
+    packets_sent: usize,
+    packets_total: usize,
+    pass_starts: Vec<(usize, DepthPassProgress)>,
     estimated_secs: f64,
     error_message: Option<String>,
 }
@@ -541,7 +573,13 @@ impl JczRuntimeJob {
                     self.steps_done = progress.steps_done;
                     self.steps_total = progress.steps_total;
                 }
+                if progress.packets_total > 0 {
+                    // Never step back: the pass shown must not either.
+                    self.packets_sent = self.packets_sent.max(progress.packets_sent);
+                    self.packets_total = progress.packets_total;
+                }
                 if progress.completed {
+                    self.packets_sent = self.packets_total;
                     self.steps_done = self.steps_total;
                     self.state = JobState::Completed;
                     session.active = None;
@@ -627,7 +665,19 @@ impl JczRuntimeJob {
             error_message: self.error_message.clone(),
             buckets: Vec::new(),
             continuous_frame: None,
+            depth_pass: self.depth_pass(),
         }
+    }
+
+    /// The last depth pass whose first packet has been reached. Packets are
+    /// counted, not strokes, so outlines before or after a sliced image do
+    /// not shift the number.
+    fn depth_pass(&self) -> Option<DepthPassProgress> {
+        self.pass_starts
+            .iter()
+            .take_while(|(packet, _)| *packet <= self.packets_sent)
+            .last()
+            .map(|(_, pass)| *pass)
     }
 
     fn active_elapsed_secs(&self) -> f64 {
@@ -980,6 +1030,218 @@ mod tests {
                 .iter()
                 .all(|mark| mark.current == Some(fiber_current(80.0)))
         );
+    }
+
+    /// One pass of a sliced depth stack: 600 hatch lines across the field.
+    fn depth_pass_segment(layer: &Layer, pass: u32, total: u32, cleanup: bool) -> PlanSegment {
+        use beambench_planner::{
+            DepthPassTag, DirectionMode, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
+        };
+        PlanSegment::Raster {
+            scanlines: (0..600)
+                .map(|row| Scanline {
+                    y_mm: 20.0 + f64::from(row) * 0.1,
+                    runs: vec![ScanRun {
+                        start_x_mm: 30.0,
+                        end_x_mm: 40.0,
+                        power_values: vec![],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                })
+                .collect(),
+            line_interval_mm: 0.1,
+            direction_mode: DirectionMode::Unidirectional,
+            power_mode: PowerMode::Binary,
+            speed_mm_min: 120_000.0,
+            layer_id: layer.id.to_string(),
+            cut_entry_id: layer.primary_entry().id.to_string(),
+            scan_angle_deg: 0.0,
+            scan_origin: Point2D::new(0.0, 0.0),
+            overscan_mm: 0.0,
+            outlines: Vec::new(),
+            scan_axis: ScanAxis::default(),
+            power_max_percent: 8.0,
+            power_min_percent: 0.0,
+            dot_width_correction_mm: 0.0,
+            ramp_length_mm: 0.0,
+            x_pixel_mm: 0.1,
+            depth_pass: Some(DepthPassTag {
+                stack: 0,
+                pass,
+                total,
+                cleanup,
+            }),
+        }
+    }
+
+    fn ready_to_mark() -> GalvoFirstUseRecord {
+        GalvoFirstUseRecord {
+            acknowledged: true,
+            pointer_frame_completed: true,
+            stop_pressed_during_frame: true,
+            first_mark_completed: true,
+        }
+    }
+
+    /// Every pass the job reports from start to end, without repeats.
+    fn reported_passes(
+        session: &mut JczRuntimeSession,
+        job: &mut JczRuntimeJob,
+    ) -> Vec<beambench_common::DepthPassProgress> {
+        let mut seen = Vec::new();
+        for _ in 0..10_000 {
+            let progress = job.tick(session);
+            if let Some(pass) = progress.depth_pass
+                && seen.last() != Some(&pass)
+            {
+                seen.push(pass);
+            }
+            if progress.state != JobState::Running {
+                assert_eq!(progress.state, JobState::Completed);
+                return seen;
+            }
+        }
+        panic!("the job did not finish");
+    }
+
+    #[test]
+    fn a_depth_job_reports_its_pass_and_never_goes_backwards() {
+        let board = SharedBoard::new();
+        let mut session = connect(&board, ready_to_mark());
+        let layer = Layer::new("Depth", OperationType::Image);
+        let mut segments = Vec::new();
+        for pass in 1..=6 {
+            segments.push(depth_pass_segment(&layer, pass, 6, false));
+            if pass % 2 == 0 {
+                segments.push(depth_pass_segment(&layer, pass, 6, true));
+            }
+        }
+        let built = build_jcz_mark_job(
+            &session.job_inputs(),
+            &plan(segments),
+            std::slice::from_ref(&layer),
+        )
+        .unwrap();
+        let mut job = session.start_job(built).unwrap();
+        assert_eq!(
+            job.progress().depth_pass,
+            Some(beambench_common::DepthPassProgress { pass: 1, total: 6 })
+        );
+        let passes: Vec<u32> = reported_passes(&mut session, &mut job)
+            .iter()
+            .map(|progress| {
+                assert_eq!(progress.total, 6);
+                progress.pass
+            })
+            .collect();
+        assert_eq!(passes, [1, 2, 3, 4, 5, 6]);
+        assert_eq!(job.progress().depth_pass.map(|p| p.pass), Some(6));
+    }
+
+    #[test]
+    fn a_depth_pass_is_not_reported_while_an_earlier_outline_is_still_being_sent() {
+        let board = SharedBoard::new();
+        let mut session = connect(&board, ready_to_mark());
+        let outline = Layer::new("Outline", OperationType::Line);
+        let depth = Layer::new("Depth", OperationType::Image);
+        // One long curve is a single stroke of 20,000 commands. The two
+        // passes after it are 1,200 short strokes.
+        let curve = (0..20_000)
+            .map(|step| {
+                let angle = f64::from(step) * 0.001;
+                Point2D::new(50.0 + 20.0 * angle.cos(), 50.0 + 20.0 * angle.sin())
+            })
+            .collect();
+        let segments = vec![
+            PlanSegment::Vector {
+                polyline: curve,
+                closed: false,
+                power_percent: 10.0,
+                speed_mm_min: 60_000.0,
+                layer_id: outline.id.to_string(),
+                cut_entry_id: outline.primary_entry().id.to_string(),
+                perforation_enabled: false,
+                perforation_on_ms: 0.0,
+                perforation_off_ms: 0.0,
+                source_object_id: None,
+                source_subpath_index: None,
+            },
+            depth_pass_segment(&depth, 1, 2, false),
+            depth_pass_segment(&depth, 2, 2, false),
+        ];
+        let built = build_jcz_mark_job(
+            &session.job_inputs(),
+            &plan(segments),
+            &[outline.clone(), depth.clone()],
+        )
+        .unwrap();
+        let mut job = session.start_job(built).unwrap();
+        assert_eq!(job.progress().depth_pass, None);
+        let mut first = None;
+        for _ in 0..10_000 {
+            let progress = job.tick(&mut session);
+            if let Some(pass) = progress.depth_pass {
+                first = Some(pass.pass);
+                break;
+            }
+            assert_eq!(progress.state, JobState::Running);
+        }
+        assert_eq!(first, Some(1));
+        let commands_sent = job.packets_sent * beambench_galvo::jcz::protocol::COMMANDS_PER_PACKET;
+        assert!(
+            commands_sent >= 19_000,
+            "pass 1 was shown after {commands_sent} commands, while the outline was still running"
+        );
+        let passes: Vec<u32> = reported_passes(&mut session, &mut job)
+            .iter()
+            .map(|progress| progress.pass)
+            .collect();
+        assert_eq!(passes, [1, 2]);
+    }
+
+    #[test]
+    fn a_job_started_at_a_later_pass_reports_from_that_pass() {
+        let board = SharedBoard::new();
+        let mut session = connect(&board, ready_to_mark());
+        let layer = Layer::new("Depth", OperationType::Image);
+        let segments = (4..=6)
+            .map(|pass| depth_pass_segment(&layer, pass, 6, false))
+            .collect();
+        let built = build_jcz_mark_job(
+            &session.job_inputs(),
+            &plan(segments),
+            std::slice::from_ref(&layer),
+        )
+        .unwrap();
+        let mut job = session.start_job(built).unwrap();
+        let passes: Vec<u32> = reported_passes(&mut session, &mut job)
+            .iter()
+            .map(|progress| progress.pass)
+            .collect();
+        assert_eq!(passes, [4, 5, 6]);
+    }
+
+    #[test]
+    fn a_plain_job_reports_no_pass() {
+        let board = SharedBoard::new();
+        let mut session = connect(&board, ready_to_mark());
+        let layer = Layer::new("Outline", OperationType::Line);
+        let built = build_jcz_mark_job(
+            &session.job_inputs(),
+            &mark_plan(&layer, 10.0),
+            std::slice::from_ref(&layer),
+        )
+        .unwrap();
+        assert!(built.pass_starts.is_empty());
+        let mut job = session.start_job(built).unwrap();
+        assert!(reported_passes(&mut session, &mut job).is_empty());
+
+        let built = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
+        let mut job = session.start_job(built).unwrap();
+        assert!(job.progress().depth_pass.is_none());
+        run_to_end(&mut session, &mut job);
+        assert!(job.progress().depth_pass.is_none());
     }
 
     #[test]

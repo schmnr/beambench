@@ -839,7 +839,8 @@
       "enhance_radius": "Zwiększ promień",
       "enhance_amount": "Zwiększ kwotę",
       "enhance_denoise": "Ulepsz funkcję Denoise",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Korekty obrazu nie dotyczą obrazów 3D warstwami. Edytuj obraz przed importem."
     },
     "feedback": {
       "draft_report": "Projekt raportu",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Dodaj podwarstwę",
       "sub_layer": "Podwarstwa",
       "add_sub_layer": "+ Dodaj podwarstwę",
-      "order_hint": "Podwarstwy wykonywane są kolejno, od góry do dołu."
+      "order_hint": "Podwarstwy wykonywane są kolejno, od góry do dołu.",
+      "raster_mode_depth_map": "3D warstwami (Experimental)",
+      "depth_hint": "Jaśniejsze obszary pozostają wysoko. Ciemniejsze obszary są grawerowane więcej razy. Głębokość zależy od materiału i ustawień, dlatego najpierw wykonaj próbę na odpadzie.",
+      "depth_passes": "Liczba przebiegów",
+      "depth_start_pass": "Zacznij od przebiegu",
+      "depth_angle_increment": "Przyrost kąta (°)",
+      "depth_cleanup_enable": "Włącz przebieg czyszczący",
+      "depth_cleanup_every": "Czyść po liczbie przebiegów",
+      "depth_cleanup_whole_image": "Czyść cały obraz",
+      "depth_cleanup_speed": "Prędkość czyszczenia",
+      "depth_cleanup_power": "Moc czyszczenia (%)",
+      "depth_cleanup_frequency": "Częstotliwość czyszczenia (kHz)",
+      "depth_cleanup_pulse_width": "Szerokość impulsu czyszczenia (ns)",
+      "depth_cleanup_line_interval": "Interwał linii czyszczenia",
+      "depth_cleanup_same_as_layer": "Jak w warstwie"
     },
     "cut_settings": {
       "title": "Ustawienia cięcia",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson daje ostrzejsze krawędzie i wyższy kontrast.",
         "halftone": "Uporządkowane przybliżenie drukarskiego rastra półtonowego.",
         "newsprint": "Uporządkowane przybliżenie rastra gazetowego.",
-        "sketch": "Eksperymentalny efekt szkicu ołówkiem; do zdjęć zwykle lepszy jest Floyd-Steinberg lub Stucki."
+        "sketch": "Eksperymentalny efekt szkicu ołówkiem; do zdjęć zwykle lepszy jest Floyd-Steinberg lub Stucki.",
+        "depth_map": "Graweruje obraz wysokości w wielu przebiegach. Biel pozostaje nietknięta, a czerń jest grawerowana najgłębiej. Tylko dla maszyn galvo."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Upłynęło: {time}",
         "remaining": "Pozostało: ~{time}",
         "finishing": "Kończenie, oczekiwanie na maszynę...",
-        "last_failure": "Ostatnie zadanie zatrzymało się: {message}"
+        "last_failure": "Ostatnie zadanie zatrzymało się: {message}",
+        "depth_pass": "Przebieg {pass} z {total}",
+        "depth_stopped": "Zadanie zatrzymało się podczas przebiegu {pass} z {total}. Aby je kontynuować, ustaw „Zacznij od przebiegu” na {pass}."
       },
       "overrides": {
         "title": "Nadpisania",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "Kontroler pod tym adresem nie odpowiedział jak laser GRBL. Sprawdź adres IP i port, zamknij inne aplikacje połączone z kontrolerem (wiele modułów Wi-Fi pozwala tylko na jedno połączenie naraz) i spróbuj ponownie.",
     "no_active_machine_profile": "Nie skonfigurowano jeszcze żadnej maszyny. Najpierw dodaj lub wybierz profil maszyny.",
     "emergency_stop_unconfirmed": "Beam Bench nie mógł potwierdzić, że maszyna się zatrzymała. Natychmiast użyj fizycznego wyłącznika awaryjnego maszyny lub odłącz zasilanie lasera. Szczegóły: {detail}",
-    "controller_connection_lost": "Utracono połączenie z laserem. Sprawdź kabel i zasilanie, a następnie połącz się ponownie. Szczegóły: {detail}"
+    "controller_connection_lost": "Utracono połączenie z laserem. Sprawdź kabel i zasilanie, a następnie połącz się ponownie. Szczegóły: {detail}",
+    "depth_map_too_large": "Ten obraz 3D warstwami jest zbyt duży, aby go przygotować. Użyj mniejszej liczby przebiegów, większego interwału linii lub mniejszego rozmiaru."
   },
   "import": {
     "drop_to_import": "Upuść pliki, aby zaimportować",

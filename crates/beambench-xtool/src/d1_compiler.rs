@@ -284,6 +284,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let out = compile_d1_job(&plan, &GcodeConfig::default(), config(false)).unwrap();

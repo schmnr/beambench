@@ -17,7 +17,7 @@ pub use correction::{JczCorrectionError, JczCorrectionTable};
 pub use io::JczUsbIo;
 pub use list::{
     JczJob, JczJobKind, JczListConfig, JczListError, JczSourceMode, MOPA_PULSE_WIDTHS_NS,
-    build_jcz_job,
+    build_jcz_job, build_jcz_job_with_marks,
 };
 pub use session::{
     JczError, JczIdentity, JczInitParams, JczPhase, JczProgress, JczRecoveryReason, JczSession,

@@ -5549,6 +5549,9 @@ fn run_preflight_check_with_plan(
                     "Offset Fill entry was omitted after hitting the {}-iteration emergency limit",
                     iterations
                 ),
+                beambench_planner::PlanEntryFailureReason::DepthMapNeedsGalvo => {
+                    beambench_planner::depth::DEPTH_MAP_NEEDS_GALVO.to_string()
+                }
             };
             report.checks.push(PreflightCheck {
                 category: "planner".to_string(),
@@ -12415,6 +12418,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
+            depth_pass: None,
         }
     }
 

@@ -839,7 +839,8 @@
       "enhance_radius": "半径を強化する",
       "enhance_amount": "強化量",
       "enhance_denoise": "ノイズ除去を強化する",
-      "auto": "自動"
+      "auto": "自動",
+      "depth_map_no_adjustments": "3D スライス画像には画像調整は適用されません。読み込む前に画像を編集してください。"
     },
     "feedback": {
       "draft_report": "報告書草案",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "サブレイヤーを追加",
       "sub_layer": "サブレイヤー",
       "add_sub_layer": "+ サブレイヤーを追加",
-      "order_hint": "サブレイヤーは上から下の順に実行されます。"
+      "order_hint": "サブレイヤーは上から下の順に実行されます。",
+      "raster_mode_depth_map": "3D スライス (Experimental)",
+      "depth_hint": "明るい部分は高いまま残り、暗い部分ほど多くの回数彫刻されます。深さは素材と設定によって変わるため、まず端材でテストしてください。",
+      "depth_passes": "パス数",
+      "depth_start_pass": "開始パス",
+      "depth_angle_increment": "角度の増分 (°)",
+      "depth_cleanup_enable": "クリーニングパスを有効にする",
+      "depth_cleanup_every": "クリーニングまでのパス数",
+      "depth_cleanup_whole_image": "画像全体をクリーニング",
+      "depth_cleanup_speed": "クリーニング速度",
+      "depth_cleanup_power": "クリーニングパワー (%)",
+      "depth_cleanup_frequency": "クリーニング周波数 (kHz)",
+      "depth_cleanup_pulse_width": "クリーニングのパルス幅 (ns)",
+      "depth_cleanup_line_interval": "クリーニングのライン間隔",
+      "depth_cleanup_same_as_layer": "レイヤーと同じ"
     },
     "cut_settings": {
       "title": "カット設定",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson は輪郭をくっきりさせ、コントラストを高めます。",
         "halftone": "プリンタの網点スクリーンを順序ディザで近似します。",
         "newsprint": "新聞印刷スクリーンを順序ディザで近似します。",
-        "sketch": "実験的な鉛筆スケッチ効果です。写真には通常 Floyd-Steinberg または Stucki を使います。"
+        "sketch": "実験的な鉛筆スケッチ効果です。写真には通常 Floyd-Steinberg または Stucki を使います。",
+        "depth_map": "高さ画像を多数のパスで彫刻します。白は加工されず、黒が最も深く彫刻されます。ガルバノ機専用です。"
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "経過: {time}",
         "remaining": "残り: ~{time}",
         "finishing": "仕上げ中、マシンを待っています...",
-        "last_failure": "前回のジョブが停止しました: {message}"
+        "last_failure": "前回のジョブが停止しました: {message}",
+        "depth_pass": "パス {pass} / {total}",
+        "depth_stopped": "ジョブはパス {pass} / {total} の途中で停止しました。続けるには「開始パス」を {pass} に設定してください。"
       },
       "overrides": {
         "title": "オーバーライド",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "このアドレスのコントローラーは GRBL レーザーとして応答しませんでした。IP アドレスとポートを確認し、接続している他のアプリを閉じてから (多くの Wi-Fi モジュールは同時に 1 つの接続しか許可しません)、もう一度お試しください。",
     "no_active_machine_profile": "マシンがまだ設定されていません。先にマシンプロファイルを追加または選択してください。",
     "emergency_stop_unconfirmed": "Beam Bench はマシンが停止したことを確認できませんでした。今すぐマシンの物理的な非常停止を使用するか、レーザーの電源を切ってください。詳細: {detail}",
-    "controller_connection_lost": "レーザーとの接続が切断されました。ケーブルと電源を確認してから、再接続してください。詳細: {detail}"
+    "controller_connection_lost": "レーザーとの接続が切断されました。ケーブルと電源を確認してから、再接続してください。詳細: {detail}",
+    "depth_map_too_large": "この 3D スライス画像は大きすぎて準備できません。パス数を減らすか、ライン間隔を広げるか、サイズを小さくしてください。"
   },
   "import": {
     "drop_to_import": "ファイルをドロップしてインポート",

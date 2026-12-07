@@ -1059,22 +1059,21 @@ pub fn import_image(
     let width = img.width();
     let height = img.height();
 
-    // Convert to grayscale immediately on import — laser engravers only
-    // use luminance data. Storing grayscale avoids color artifacts in
-    // canvas preview and the Adjust Image dialog.
-    let gray = image_to_engraving_grayscale(&img);
+    // Convert to grayscale immediately on import. Laser engravers only use
+    // luminance data, and storing grayscale avoids color artifacts in the
+    // canvas preview and the Adjust Image dialog. A picture with more than
+    // 8 bits per channel keeps 16, so a height picture loses no levels.
+    let gray = if has_deep_channels(&img) {
+        image::DynamicImage::ImageLuma16(beambench_raster::decode::to_engraving_gray16(&img))
+    } else {
+        image::DynamicImage::ImageLuma8(image_to_engraving_grayscale(&img))
+    };
     let mut gray_png = Vec::new();
-    {
-        let encoder = image::codecs::png::PngEncoder::new(std::io::Cursor::new(&mut gray_png));
-        image::ImageEncoder::write_image(
-            encoder,
-            gray.as_raw(),
-            width,
-            height,
-            image::ExtendedColorType::L8,
-        )
-        .map_err(|e| ImportError::ImageDecodeError(format!("grayscale encode: {e}")))?;
-    }
+    gray.write_to(
+        &mut std::io::Cursor::new(&mut gray_png),
+        image::ImageFormat::Png,
+    )
+    .map_err(|e| ImportError::ImageDecodeError(format!("grayscale encode: {e}")))?;
 
     let asset = Asset::new(
         filename,
@@ -1121,6 +1120,12 @@ pub fn import_image(
 /// Convert color artwork to laser luminance while treating transparent pixels
 /// as white (no engraving). Shared with the engraving decoder so every path
 /// treats transparency the same way.
+/// Whether the picture carries more than 8 bits per channel.
+fn has_deep_channels(img: &image::DynamicImage) -> bool {
+    let color = img.color();
+    color.bits_per_pixel() > 8 * u16::from(color.channel_count())
+}
+
 fn image_to_engraving_grayscale(img: &image::DynamicImage) -> image::GrayImage {
     beambench_raster::decode::to_engraving_gray(img)
 }
@@ -2593,6 +2598,68 @@ mod tests {
         let decoded = image::load_from_memory(stored).unwrap().to_luma8();
         assert_eq!(decoded.get_pixel(0, 0).0[0], 255);
         assert_eq!(decoded.get_pixel(1, 0).0[0], 0);
+    }
+
+    #[test]
+    fn import_image_keeps_the_precision_of_a_16_bit_picture() {
+        // 300 gray levels that an 8-bit copy cannot tell apart.
+        let values: Vec<u16> = (0..300u16).map(|x| 20_000 + x * 7).collect();
+        let gray =
+            image::ImageBuffer::<image::Luma<u16>, _>::from_raw(300, 1, values.clone()).unwrap();
+        let mut png_bytes = Vec::new();
+        image::DynamicImage::ImageLuma16(gray)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png_bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let mut project = test_project();
+        let layer_id = first_layer_id(&mut project);
+
+        import_image(&png_bytes, "height.png", None, &mut project, layer_id).unwrap();
+
+        let stored = project.get_asset_data(project.assets[0].id).unwrap();
+        let decoded = image::load_from_memory(stored).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::L16);
+        assert_eq!(decoded.to_luma16().into_raw(), values);
+    }
+
+    #[test]
+    fn import_image_composites_16_bit_transparency_onto_white() {
+        let pixels: Vec<u16> = vec![0, 0, 1000, 65535];
+        let gray_alpha =
+            image::ImageBuffer::<image::LumaA<u16>, _>::from_raw(2, 1, pixels).unwrap();
+        let mut png_bytes = Vec::new();
+        image::DynamicImage::ImageLumaA16(gray_alpha)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png_bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let mut project = test_project();
+        let layer_id = first_layer_id(&mut project);
+
+        import_image(&png_bytes, "alpha16.png", None, &mut project, layer_id).unwrap();
+
+        let stored = project.get_asset_data(project.assets[0].id).unwrap();
+        let decoded = image::load_from_memory(stored).unwrap();
+        assert_eq!(decoded.color(), image::ColorType::L16);
+        assert_eq!(decoded.to_luma16().into_raw(), vec![65535, 1000]);
+    }
+
+    #[test]
+    fn import_image_still_stores_an_8_bit_picture_as_8_bit() {
+        let png_bytes = create_test_png(4, 3);
+        let mut project = test_project();
+        let layer_id = first_layer_id(&mut project);
+
+        import_image(&png_bytes, "small.png", None, &mut project, layer_id).unwrap();
+
+        let stored = project.get_asset_data(project.assets[0].id).unwrap();
+        assert_eq!(
+            image::load_from_memory(stored).unwrap().color(),
+            image::ColorType::L8
+        );
     }
 
     #[test]

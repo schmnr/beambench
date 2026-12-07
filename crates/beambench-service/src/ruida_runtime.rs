@@ -443,6 +443,7 @@ impl RuidaRuntimeJob {
             error_message: self.error_message.clone(),
             buckets: Vec::new(),
             continuous_frame: None,
+            depth_pass: None,
         }
     }
 

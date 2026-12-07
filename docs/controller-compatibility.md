@@ -58,7 +58,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6442S | Network (UDP port 50200) | Experimental | Exact Ethernet controller row with native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, and controller-file cleanup. |
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
-| JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. No grayscale images, no jogging or homing, no rotary. Three first-use checks apply per board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
+| JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. Three first-use checks apply per board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -290,6 +290,15 @@ instead, so moving it to another port asks again. **Reset first-use checks**
 in the connection form clears the record for every board. Use it before
 lending or selling a machine. Importing or resetting preferences does not
 change the record, and preference files and diagnostics do not contain it.
+
+Height pictures are supported as **3D Sliced (Experimental)**: an image
+layer mode that engraves a grayscale height picture in up to 1000 passes,
+with optional cleanup passes. It has been checked on the virtual board only,
+never on a physical machine, so depth and finish are untested. Start with few
+passes on scrap. A 16-bit picture keeps its full precision. Transparent areas
+count as white, as in every other image mode: they are left untouched unless
+Negative Image or a whole-image cleanup is switched on. If a job stops, a
+message keeps the pass it stopped in, for **Start at pass**.
 
 Other limits of this first version: a job must use Absolute Coordinates;
 grayscale images, perforation and offset fills are refused; material and

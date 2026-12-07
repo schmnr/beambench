@@ -24,6 +24,25 @@ describe('JobProgressBar', () => {
     expect(screen.getByText(/Press the machine's physical button to start or resume/)).toBeTruthy();
   });
 
+  it('shows Pass 37 of 300 while a sliced job runs', () => {
+    useMachineStore.setState({
+      jobProgress: makeJobProgress({
+        state: 'running',
+        total_lines: 1000,
+        acknowledged_lines: 120,
+        depth_pass: { pass: 37, total: 300 },
+      }),
+    });
+    render(<JobProgressBar />);
+    expect(screen.getByText('Pass 37 of 300')).toBeTruthy();
+  });
+
+  it('shows no pass line for other jobs', () => {
+    useMachineStore.setState({ jobProgress: makeJobProgress({ state: 'running', total_lines: 10 }) });
+    render(<JobProgressBar />);
+    expect(screen.queryByText(/^Pass \d+ of \d+$/)).toBeNull();
+  });
+
   it('renders nothing without job progress', () => {
     const { container } = render(<JobProgressBar />);
     expect(container.firstChild).toBeNull();

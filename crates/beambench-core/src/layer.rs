@@ -118,6 +118,68 @@ pub struct RasterSettings {
     pub dot_width_correction_mm: f64,
     #[serde(default)]
     pub ramp_length_mm: f64,
+    /// Number of passes a sliced depth image is engraved in.
+    #[serde(
+        default = "default_depth_layers",
+        skip_serializing_if = "is_default_depth_layers"
+    )]
+    pub depth_layers: u32,
+    /// First pass to run, so a stopped depth job can continue where it ended.
+    #[serde(default = "default_one", skip_serializing_if = "is_one")]
+    pub depth_start_layer: u32,
+    /// Cleanup pass for sliced depth engraving. `None` runs no cleanup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_cleanup: Option<DepthCleanup>,
+}
+
+/// Largest number of passes a sliced depth image can be engraved in.
+pub const DEPTH_LAYERS_MAX: u32 = 1000;
+
+fn default_depth_layers() -> u32 {
+    100
+}
+
+fn is_default_depth_layers(value: &u32) -> bool {
+    *value == default_depth_layers()
+}
+
+fn is_one(value: &u32) -> bool {
+    *value == 1
+}
+
+/// A fast, low power pass that clears debris between the main passes of a
+/// sliced depth engraving.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DepthCleanup {
+    /// Main passes between two cleanup passes.
+    pub every_n_passes: u32,
+    /// Clean the whole image instead of only what the passes since the last
+    /// cleanup engraved.
+    #[serde(default)]
+    pub whole_image: bool,
+    pub speed_mm_min: f64,
+    pub power_percent: f64,
+    /// `None` uses the cut entry's frequency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frequency_khz: Option<f64>,
+    /// `None` uses the cut entry's pulse width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pulse_width_ns: Option<u32>,
+    pub line_interval_mm: f64,
+}
+
+impl Default for DepthCleanup {
+    fn default() -> Self {
+        Self {
+            every_n_passes: 2,
+            whole_image: false,
+            speed_mm_min: 180_000.0,
+            power_percent: 25.0,
+            frequency_khz: None,
+            pulse_width_ns: None,
+            line_interval_mm: 0.03,
+        }
+    }
 }
 
 impl Default for RasterSettings {
@@ -142,11 +204,47 @@ impl Default for RasterSettings {
             invert: false,
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
+            depth_layers: default_depth_layers(),
+            depth_start_layer: 1,
+            depth_cleanup: None,
         }
     }
 }
 
 impl RasterSettings {
+    /// Number of passes for sliced depth engraving, kept within 1 to
+    /// [`DEPTH_LAYERS_MAX`].
+    pub fn depth_pass_total(&self) -> u32 {
+        self.depth_layers.clamp(1, DEPTH_LAYERS_MAX)
+    }
+
+    /// First pass to run, kept within 1 to [`Self::depth_pass_total`].
+    pub fn depth_first_pass(&self) -> u32 {
+        self.depth_start_layer.clamp(1, self.depth_pass_total())
+    }
+
+    /// Refuse sliced depth settings that cannot run.
+    pub fn validate_depth(&self) -> Result<(), String> {
+        let Some(cleanup) = &self.depth_cleanup else {
+            return Ok(());
+        };
+        if cleanup.every_n_passes == 0 {
+            return Err("The cleanup pass must run after at least 1 pass.".to_string());
+        }
+        if !(cleanup.speed_mm_min.is_finite() && cleanup.speed_mm_min > 0.0) {
+            return Err("The cleanup pass speed must be greater than zero.".to_string());
+        }
+        if !(cleanup.power_percent > 0.0 && cleanup.power_percent <= 100.0) {
+            return Err(
+                "The cleanup pass power must be above 0 and at most 100 percent.".to_string(),
+            );
+        }
+        if !(cleanup.line_interval_mm.is_finite() && cleanup.line_interval_mm > 0.0) {
+            return Err("The cleanup pass line interval must be greater than zero.".to_string());
+        }
+        Ok(())
+    }
+
     pub fn effective_dpi(&self) -> u32 {
         if self.line_interval_mm > 0.0 {
             (25.4 / self.line_interval_mm).round() as u32
@@ -668,6 +766,94 @@ mod tests {
         rs.dpi = 254;
         rs.line_interval_mm = 0.0;
         assert!((rs.effective_line_interval_mm() - 0.1).abs() < 1e-4);
+    }
+
+    #[test]
+    fn depth_settings_default_and_clamp() {
+        let mut rs = RasterSettings::default();
+        assert_eq!((rs.depth_layers, rs.depth_start_layer), (100, 1));
+        assert!(rs.depth_cleanup.is_none());
+        rs.depth_layers = 5000;
+        assert_eq!(rs.depth_pass_total(), 1000);
+        rs.depth_layers = 0;
+        assert_eq!(rs.depth_pass_total(), 1);
+        rs.depth_layers = 50;
+        rs.depth_start_layer = 80;
+        assert_eq!(rs.depth_first_pass(), 50);
+        rs.depth_start_layer = 0;
+        assert_eq!(rs.depth_first_pass(), 1);
+    }
+
+    #[test]
+    fn default_raster_settings_serialize_without_depth_fields() {
+        let json = serde_json::to_value(RasterSettings::default()).unwrap();
+        for key in ["depth_layers", "depth_start_layer", "depth_cleanup"] {
+            assert!(json.get(key).is_none(), "{key} must be omitted at defaults");
+        }
+    }
+
+    #[test]
+    fn raster_settings_saved_before_depth_fields_reload_unchanged() {
+        let saved = serde_json::json!({
+            "dpi": 254, "mode": "floyd_steinberg", "scan_angle": 0.0, "bidirectional": true,
+            "overscan_mm": 2.5, "passes": 1, "line_interval_mm": 0.1, "crosshatch": false,
+            "flood_fill": false, "angle_passes": 1, "angle_increment_deg": 90.0,
+            "pass_through": false, "halftone_cells_per_inch": 10, "halftone_angle_deg": 0.0,
+            "newsprint_angle_deg": 45.0, "newsprint_frequency": 10.0, "invert": false,
+            "dot_width_correction_mm": 0.0, "ramp_length_mm": 0.0
+        });
+        let loaded: RasterSettings = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(loaded, RasterSettings::default());
+        assert_eq!(serde_json::to_value(&loaded).unwrap(), saved);
+    }
+
+    #[test]
+    fn depth_settings_round_trip_when_set() {
+        let rs = RasterSettings {
+            mode: RasterMode::DepthMap,
+            depth_layers: 300,
+            depth_start_layer: 120,
+            depth_cleanup: Some(DepthCleanup {
+                every_n_passes: 3,
+                frequency_khz: Some(100.0),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&rs).unwrap();
+        assert!(json.contains("\"mode\":\"depth_map\""));
+        assert_eq!(serde_json::from_str::<RasterSettings>(&json).unwrap(), rs);
+    }
+
+    #[test]
+    fn depth_cleanup_that_cannot_run_is_rejected() {
+        let mut rs = RasterSettings {
+            depth_cleanup: Some(DepthCleanup {
+                every_n_passes: 0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(rs.validate_depth().is_err());
+        rs.depth_cleanup = Some(DepthCleanup {
+            power_percent: 0.0,
+            ..Default::default()
+        });
+        assert!(rs.validate_depth().is_err());
+        rs.depth_cleanup = Some(DepthCleanup {
+            speed_mm_min: f64::NAN,
+            ..Default::default()
+        });
+        assert!(rs.validate_depth().is_err());
+        rs.depth_cleanup = Some(DepthCleanup {
+            line_interval_mm: 0.0,
+            ..Default::default()
+        });
+        assert!(rs.validate_depth().is_err());
+        rs.depth_cleanup = Some(DepthCleanup::default());
+        assert!(rs.validate_depth().is_ok());
+        rs.depth_cleanup = None;
+        assert!(rs.validate_depth().is_ok());
     }
 
     #[test]

@@ -122,6 +122,7 @@ impl ProgressTracker {
             error_message: self.error_message.clone(),
             buckets: self.buckets.clone(),
             continuous_frame: None,
+            depth_pass: None,
         }
     }
 }

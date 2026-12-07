@@ -839,7 +839,8 @@
       "enhance_radius": "增强半径",
       "enhance_amount": "增强量",
       "enhance_denoise": "增强降噪",
-      "auto": "自动"
+      "auto": "自动",
+      "depth_map_no_adjustments": "图像调整不适用于 3D 分层图像。请在导入前编辑图像。"
     },
     "feedback": {
       "draft_report": "报告草稿",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "添加子图层",
       "sub_layer": "子图层",
       "add_sub_layer": "+ 添加子图层",
-      "order_hint": "子图层按从上到下的顺序执行。"
+      "order_hint": "子图层按从上到下的顺序执行。",
+      "raster_mode_depth_map": "3D 分层 (Experimental)",
+      "depth_hint": "较亮的区域保持较高，较暗的区域会被雕刻更多次。深度取决于材料和设置，请先在废料上测试。",
+      "depth_passes": "通过次数",
+      "depth_start_pass": "起始通过",
+      "depth_angle_increment": "角度增量 (°)",
+      "depth_cleanup_enable": "启用清理通过",
+      "depth_cleanup_every": "每隔多少次通过清理",
+      "depth_cleanup_whole_image": "清理整幅图像",
+      "depth_cleanup_speed": "清理速度",
+      "depth_cleanup_power": "清理功率 (%)",
+      "depth_cleanup_frequency": "清理频率 (kHz)",
+      "depth_cleanup_pulse_width": "清理脉冲宽度 (ns)",
+      "depth_cleanup_line_interval": "清理线间距",
+      "depth_cleanup_same_as_layer": "与图层相同"
     },
     "cut_settings": {
       "title": "切割设置",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson 保持锐利边缘和更高对比度。",
         "halftone": "打印半色调网屏的有序抖动近似。",
         "newsprint": "新闻印刷网屏的有序抖动近似。",
-        "sketch": "实验性铅笔素描效果；照片通常优先使用 Floyd-Steinberg 或 Stucki。"
+        "sketch": "实验性铅笔素描效果；照片通常优先使用 Floyd-Steinberg 或 Stucki。",
+        "depth_map": "分多次通过雕刻高度图。白色不加工，黑色雕刻最深。仅适用于振镜设备。"
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "已用：{time}",
         "remaining": "剩余：~{time}",
         "finishing": "正在完成，等待机器...",
-        "last_failure": "上一个作业已停止：{message}"
+        "last_failure": "上一个作业已停止：{message}",
+        "depth_pass": "第 {pass} 次，共 {total} 次",
+        "depth_stopped": "作业在第 {pass} 次通过（共 {total} 次）时停止。要继续，请将“起始通过”设为 {pass}。"
       },
       "overrides": {
         "title": "倍率",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "此地址的控制器没有以 GRBL 激光器的方式响应。请检查 IP 地址和端口，关闭连接到它的其他应用（许多 Wi-Fi 模块一次只允许一个连接），然后重试。",
     "no_active_machine_profile": "尚未设置任何机器。请先添加或选择一个机器配置文件。",
     "emergency_stop_unconfirmed": "Beam Bench 无法确认机器已停止。请立即使用机器的物理急停按钮或断开激光器电源。详细信息：{detail}",
-    "controller_connection_lost": "与激光器的连接已断开。请检查线缆和电源，然后重新连接。详细信息：{detail}"
+    "controller_connection_lost": "与激光器的连接已断开。请检查线缆和电源，然后重新连接。详细信息：{detail}",
+    "depth_map_too_large": "此 3D 分层图像过大，无法准备。请减少通过次数、加大线间距或缩小尺寸。"
   },
   "import": {
     "drop_to_import": "拖放文件以导入",

@@ -56,7 +56,9 @@ use clipper2::{EndType, FillRule, JoinType, Milli, Paths, PointScaler};
 use beambench_raster::types::RasterPixelFormat;
 use rayon::prelude::*;
 
+use crate::depth::{DepthCoverage, DepthPassSpec, depth_schedule};
 use crate::image_params::build_image_raster_params;
+use beambench_raster::HeightMap;
 use chrono::Utc;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -2255,23 +2257,55 @@ fn reverse_scan_order(mut scanlines: Vec<Scanline>, bidirectional: bool) -> Vec<
 /// prevents the allocation instead of merely reporting it afterwards. Bitmaps
 /// shared between angle passes are charged once, by pointer identity, so
 /// reusing one allocation never counts against the budget twice.
-#[derive(Default)]
 struct RasterPlanBudget {
     bytes: usize,
     runs: usize,
     charged: Vec<usize>,
+    max_bytes: usize,
+    max_runs: usize,
+    too_large: &'static str,
+}
+
+impl Default for RasterPlanBudget {
+    fn default() -> Self {
+        Self::with_limits(
+            RASTER_PLAN_MAX_BYTES,
+            RASTER_PLAN_MAX_RUNS,
+            "[raster_plan_too_complex] The combined image plan exceeds its 128 MiB pixel or 8 million burn-run budget. Reduce DPI, image size, or angle passes.",
+        )
+    }
 }
 
 const RASTER_PLAN_MAX_BYTES: usize = 128 * 1024 * 1024;
 const RASTER_PLAN_MAX_RUNS: usize = 8_000_000;
 
 impl RasterPlanBudget {
+    fn with_limits(max_bytes: usize, max_runs: usize, too_large: &'static str) -> Self {
+        Self {
+            bytes: 0,
+            runs: 0,
+            charged: Vec::new(),
+            max_bytes,
+            max_runs,
+            too_large,
+        }
+    }
+
+    /// The budget every sliced depth pass of a plan shares.
+    fn depth_stacks() -> Self {
+        Self::with_limits(
+            crate::depth::DEPTH_STACK_MAX_BYTES,
+            crate::depth::DEPTH_STACK_MAX_RUNS,
+            crate::depth::DEPTH_MAP_TOO_LARGE,
+        )
+    }
+
     /// Refuse a bitmap that cannot fit, before it is allocated.
     ///
     /// This does not accumulate: what a pass really retains is only known once
     /// its rows exist, and is charged by [`Self::include`].
     fn precheck_bitmap(&self, bytes: usize) -> Result<(), PlannerError> {
-        Self::check(self.bytes.saturating_add(bytes), self.runs)
+        self.check(self.bytes.saturating_add(bytes), self.runs)
     }
 
     /// Check the actual rotated grid before the rotator allocates or samples.
@@ -2315,12 +2349,12 @@ impl RasterPlanBudget {
         self.runs = self
             .runs
             .saturating_add(rows.iter().map(|row| row.runs.len()).sum::<usize>());
-        Self::check(self.bytes, self.runs)
+        self.check(self.bytes, self.runs)
     }
 
-    fn check(bytes: usize, runs: usize) -> Result<(), PlannerError> {
-        if bytes > RASTER_PLAN_MAX_BYTES || runs > RASTER_PLAN_MAX_RUNS {
-            return Err(PlannerError::InvalidSettings("[raster_plan_too_complex] The combined image plan exceeds its 128 MiB pixel or 8 million burn-run budget. Reduce DPI, image size, or angle passes.".into()));
+    fn check(&self, bytes: usize, runs: usize) -> Result<(), PlannerError> {
+        if bytes > self.max_bytes || runs > self.max_runs {
+            return Err(PlannerError::InvalidSettings(self.too_large.into()));
         }
         Ok(())
     }
@@ -2810,6 +2844,8 @@ fn build_plan_inner(
     // layer order (cut before engrave) or interleave passes.
     let mut order_boundaries: Vec<usize> = Vec::new();
     let mut raster_budget = RasterPlanBudget::default();
+    let mut depth_budget = RasterPlanBudget::depth_stacks();
+    let mut next_depth_stack: u32 = 0;
     let mut warnings = Vec::new();
     let mut failed_entries = Vec::new();
 
@@ -2914,11 +2950,40 @@ fn build_plan_inner(
             // Process raster objects
             let raster_settings = layer.primary_entry().raster_settings.as_ref();
             let raster_passes = raster_settings.map(|s| s.passes).unwrap_or(1);
+            // A sliced depth image runs its own pass schedule in place of the
+            // entry's pass count. `None` is an ordinary image pass. The mode
+            // decides on its own: a depth picture is never sent as one flat
+            // image, whichever operation its entry was switched to.
+            let depth_settings = raster_settings.filter(|s| s.mode == RasterMode::DepthMap);
+            let image_passes: Vec<Option<DepthPassSpec>> = match depth_settings {
+                None => vec![None; raster_passes as usize],
+                Some(_) if !input.depth_map_output => {
+                    failed_entries.push(PlanEntryFailure {
+                        layer_id: layer.id.to_string(),
+                        cut_entry_id: Some(layer.primary_entry().id.to_string()),
+                        operation: layer.primary_entry().operation,
+                        reason: PlanEntryFailureReason::DepthMapNeedsGalvo,
+                    });
+                    Vec::new()
+                }
+                Some(settings) => {
+                    settings
+                        .validate_depth()
+                        .map_err(PlannerError::InvalidSettings)?;
+                    depth_schedule(settings).into_iter().map(Some).collect()
+                }
+            };
+            let mut depth_maps: HashMap<(ObjectId, u32), Arc<HeightMap>> = HashMap::new();
+            let mut depth_stacks: HashMap<ObjectId, u32> = HashMap::new();
             if matches!(
                 layer.primary_entry().operation,
                 OperationType::Image | OperationType::Fill
             ) {
-                for _pass in 0..raster_passes {
+                for depth_spec in &image_passes {
+                    let depth_spec = depth_spec.as_ref();
+                    if depth_spec.is_some() && input.cancellation.should_cancel() {
+                        return Err(PlannerError::Cancelled);
+                    }
                     order_boundaries.push(all_segments.len());
                     for obj in &raster_objects {
                         if let ObjectData::RasterImage {
@@ -2945,9 +3010,24 @@ fn build_plan_inner(
                             let bidirectional =
                                 raster_settings.map(|s| s.bidirectional).unwrap_or(true)
                                     && !optimization.hide_backlash;
-                            let overscan_mm = raster_settings.map(|s| s.overscan_mm).unwrap_or(2.5);
-                            let flood_fill_enabled =
-                                raster_settings.map(|s| s.flood_fill).unwrap_or(false);
+                            // Galvo hatches are marked exactly where they lie, so a
+                            // depth pass has no overscan and no flood fill.
+                            let overscan_mm = if depth_spec.is_some() {
+                                0.0
+                            } else {
+                                raster_settings.map(|s| s.overscan_mm).unwrap_or(2.5)
+                            };
+                            let flood_fill_enabled = depth_spec.is_none()
+                                && raster_settings.map(|s| s.flood_fill).unwrap_or(false);
+                            let depth_cleanup =
+                                depth_spec.filter(|spec| spec.cleanup).and_then(|_| {
+                                    raster_settings.and_then(|s| s.depth_cleanup.as_ref())
+                                });
+                            let budget = if depth_spec.is_some() {
+                                &mut depth_budget
+                            } else {
+                                &mut raster_budget
+                            };
 
                             // Build RasterProcessingParams via the shared helper so
                             // the planner and the canvas preview always assemble the
@@ -2959,35 +3039,84 @@ fn build_plan_inner(
                                 (obj.bounds.width(), obj.bounds.height()),
                             );
 
-                            // Process the raster (with optional cache lookup)
-                            let cache_key = params.cache_key();
-                            let cached = cache.and_then(|c| c.get(&cache_key));
-
-                            let processed_arc = if let Some(arc) = cached {
-                                arc
-                            } else {
-                                // Use staged decode/scale cache so planner reuses
-                                // decoded images from preview sessions.
-                                let result = match beambench_raster::process_raster_with_cache(
-                                    params,
-                                    scaled_cache,
-                                ) {
-                                    Ok(p) => p,
-                                    Err(e) => {
-                                        warnings.push(PlanWarning {
-                                            message: format!(
-                                                "Failed to process raster for object '{}': {}",
-                                                obj.name, e
-                                            ),
-                                        });
-                                        continue;
+                            let processed_arc = if let Some(spec) = depth_spec {
+                                // Slice this pass out of the image's height map,
+                                // which is read once per line interval.
+                                let mut params = params;
+                                if let Some(cleanup) = depth_cleanup {
+                                    params.dpi =
+                                        (25.4 / cleanup.line_interval_mm).round().max(1.0) as u32;
+                                }
+                                let key = (obj.id, params.dpi);
+                                let map = match depth_maps.get(&key) {
+                                    Some(map) => Arc::clone(map),
+                                    None => match beambench_raster::build_height_map(&params) {
+                                        Ok(map) => {
+                                            let map = Arc::new(map);
+                                            depth_maps.insert(key, Arc::clone(&map));
+                                            map
+                                        }
+                                        // Every pass needs this picture, so a
+                                        // picture that cannot be read ends the
+                                        // plan once instead of skipping passes.
+                                        Err(beambench_raster::RasterError::InvalidDimensions(
+                                            _,
+                                        )) => {
+                                            return Err(PlannerError::InvalidSettings(
+                                                crate::depth::DEPTH_MAP_TOO_LARGE.into(),
+                                            ));
+                                        }
+                                        Err(e) => {
+                                            return Err(PlannerError::InvalidSettings(format!(
+                                                "The 3D Sliced image '{}' could not be read: {e}",
+                                                obj.name
+                                            )));
+                                        }
+                                    },
+                                };
+                                let slice = match spec.coverage {
+                                    DepthCoverage::Pass(pass) => {
+                                        beambench_raster::slice_depth_pass(&map, pass, spec.total)
+                                    }
+                                    DepthCoverage::WholeImage => {
+                                        beambench_raster::whole_image_pass(&map)
                                     }
                                 };
-                                let arc = std::sync::Arc::new(result);
-                                if let Some(c) = cache {
-                                    c.insert(cache_key, arc.clone());
+                                if beambench_raster::is_blank(&slice) {
+                                    continue;
                                 }
-                                arc
+                                Arc::new(slice)
+                            } else {
+                                // Process the raster (with optional cache lookup)
+                                let cache_key = params.cache_key();
+                                let cached = cache.and_then(|c| c.get(&cache_key));
+
+                                if let Some(arc) = cached {
+                                    arc
+                                } else {
+                                    // Use staged decode/scale cache so planner reuses
+                                    // decoded images from preview sessions.
+                                    let result = match beambench_raster::process_raster_with_cache(
+                                        params,
+                                        scaled_cache,
+                                    ) {
+                                        Ok(p) => p,
+                                        Err(e) => {
+                                            warnings.push(PlanWarning {
+                                                message: format!(
+                                                    "Failed to process raster for object '{}': {}",
+                                                    obj.name, e
+                                                ),
+                                            });
+                                            continue;
+                                        }
+                                    };
+                                    let arc = std::sync::Arc::new(result);
+                                    if let Some(c) = cache {
+                                        c.insert(cache_key, arc.clone());
+                                    }
+                                    arc
+                                }
                             };
 
                             // Flood fill needs a mutable copy; non-flood-fill path
@@ -3051,6 +3180,13 @@ fn build_plan_inner(
                             };
                             let power_scale = obj.power_scale.clamp(0.0, 1.0);
                             let entry = layer.primary_entry();
+                            // A cleanup pass runs at its own power and speed.
+                            let pass_power_percent = depth_cleanup
+                                .map(|cleanup| cleanup.power_percent)
+                                .unwrap_or(entry.power_percent);
+                            let pass_speed_mm_min = depth_cleanup
+                                .map(|cleanup| cleanup.speed_mm_min)
+                                .unwrap_or(entry.speed_mm_min);
                             // Grayscale scaling compresses the range above minimum power.
                             // Dithered images scale the layer's firing power directly.
                             let (power_min_percent, power_max_percent) = match power_mode {
@@ -3066,22 +3202,49 @@ fn build_plan_inner(
                                 ),
                                 PowerMode::Binary => (
                                     entry.power_min_percent * power_scale,
-                                    entry.power_percent * power_scale,
+                                    pass_power_percent * power_scale,
                                 ),
                             };
 
                             // Compute effective angle passes
-                            let scan_angle = raster_settings.map(|s| s.scan_angle).unwrap_or(0.0);
+                            let scan_angle =
+                                depth_spec.map(|spec| spec.angle_deg).unwrap_or_else(|| {
+                                    raster_settings.map(|s| s.scan_angle).unwrap_or(0.0)
+                                });
                             let raw_angle_passes =
                                 raster_settings.map(|s| s.angle_passes).unwrap_or(1);
                             let crosshatch = raster_settings.map(|s| s.crosshatch).unwrap_or(false);
                             let angle_increment = raster_settings
                                 .map(|s| s.angle_increment_deg)
                                 .unwrap_or(90.0);
-                            let effective_angle_passes = if crosshatch && raw_angle_passes <= 1 {
+                            // A depth pass is one hatch direction; its schedule
+                            // already carries the rotation.
+                            let effective_angle_passes = if depth_spec.is_some() {
+                                1
+                            } else if crosshatch && raw_angle_passes <= 1 {
                                 2
                             } else {
                                 raw_angle_passes
+                            };
+                            let depth_tag = depth_spec.map(|spec| DepthPassTag {
+                                stack: *depth_stacks.entry(obj.id).or_insert_with(|| {
+                                    let stack = next_depth_stack;
+                                    next_depth_stack += 1;
+                                    stack
+                                }),
+                                pass: spec.pass,
+                                total: spec.total,
+                                cleanup: spec.cleanup,
+                            });
+                            let dot_width_correction_mm = if depth_spec.is_some() {
+                                0.0
+                            } else {
+                                layer
+                                    .primary_entry()
+                                    .raster_settings
+                                    .as_ref()
+                                    .map(|rs| rs.dot_width_correction_mm)
+                                    .unwrap_or(0.0)
                             };
 
                             // Object center (rotation origin)
@@ -3093,7 +3256,7 @@ fn build_plan_inner(
                             // Share one allocation across every angle pass. The
                             // charge happens first so an image too large for the
                             // budget is rejected before its pixels are copied.
-                            raster_budget.precheck_bitmap(processed.data.len())?;
+                            budget.precheck_bitmap(processed.data.len())?;
                             // Unmodified cache hits reuse the cached allocation,
                             // so the plan does not hold a second copy.
                             let unmodified = !flood_fill_enabled
@@ -3126,19 +3289,19 @@ fn build_plan_inner(
                                             bidirectional,
                                             overscan_mm,
                                             Some(MAX_IMAGE_RASTER_RUNS),
-                                            &mut raster_budget,
+                                            &mut *budget,
                                         )?
                                         .map_err(
                                             |count| raster_complexity_error(&obj.name, count),
                                         )?;
 
-                                    raster_budget.include(&scanlines)?;
+                                    budget.include(&scanlines)?;
                                     all_segments.push(PlanSegment::Raster {
                                         scanlines,
                                         line_interval_mm: li,
                                         direction_mode,
                                         power_mode,
-                                        speed_mm_min: layer.primary_entry().speed_mm_min,
+                                        speed_mm_min: pass_speed_mm_min,
                                         layer_id: layer.id.to_string(),
                                         cut_entry_id: layer.primary_entry().id.to_string(),
                                         scan_angle_deg: 0.0,
@@ -3148,21 +3311,17 @@ fn build_plan_inner(
                                         scan_axis,
                                         power_max_percent,
                                         power_min_percent,
-                                        dot_width_correction_mm: layer
-                                            .primary_entry()
-                                            .raster_settings
-                                            .as_ref()
-                                            .map(|rs| rs.dot_width_correction_mm)
-                                            .unwrap_or(0.0),
+                                        dot_width_correction_mm,
                                         ramp_length_mm: effective_layer_ramp_length_mm(layer),
                                         x_pixel_mm: processed.effective_x_pixel_mm(),
+                                        depth_pass: depth_tag,
                                     });
                                 } else {
                                     // Non-cardinal angle: rotate bitmap, generate
                                     // scanlines in local space
                                     use beambench_raster::rotate_raster;
 
-                                    raster_budget.precheck_rotation(
+                                    budget.precheck_rotation(
                                         &shared_processed,
                                         -effective_angle,
                                         raster_bounds.width(),
@@ -3191,13 +3350,13 @@ fn build_plan_inner(
                                     )
                                     .map_err(|count| raster_complexity_error(&obj.name, count))?;
 
-                                    raster_budget.include(&local_scanlines)?;
+                                    budget.include(&local_scanlines)?;
                                     all_segments.push(PlanSegment::Raster {
                                         scanlines: local_scanlines,
                                         line_interval_mm: rotated_line_interval_mm,
                                         direction_mode,
                                         power_mode,
-                                        speed_mm_min: layer.primary_entry().speed_mm_min,
+                                        speed_mm_min: pass_speed_mm_min,
                                         layer_id: layer.id.to_string(),
                                         cut_entry_id: layer.primary_entry().id.to_string(),
                                         scan_angle_deg: effective_angle,
@@ -3207,14 +3366,10 @@ fn build_plan_inner(
                                         scan_axis: ScanAxis::Horizontal,
                                         power_max_percent,
                                         power_min_percent,
-                                        dot_width_correction_mm: layer
-                                            .primary_entry()
-                                            .raster_settings
-                                            .as_ref()
-                                            .map(|rs| rs.dot_width_correction_mm)
-                                            .unwrap_or(0.0),
+                                        dot_width_correction_mm,
                                         ramp_length_mm: effective_layer_ramp_length_mm(layer),
                                         x_pixel_mm: rotated_x_pixel_mm,
+                                        depth_pass: depth_tag,
                                     });
                                 }
                             }
@@ -3716,6 +3871,7 @@ fn build_plan_inner(
                                                 .unwrap_or(0.0),
                                             ramp_length_mm: effective_layer_ramp_length_mm(layer),
                                             x_pixel_mm: processed.effective_x_pixel_mm(),
+                                            depth_pass: None,
                                         });
                                     } else {
                                         use beambench_raster::rotate_raster;
@@ -3780,6 +3936,7 @@ fn build_plan_inner(
                                                 .unwrap_or(0.0),
                                             ramp_length_mm: effective_layer_ramp_length_mm(layer),
                                             x_pixel_mm: fill_x_pixel_mm,
+                                            depth_pass: None,
                                         });
                                     }
                                 }
@@ -6735,6 +6892,574 @@ mod tests {
         );
     }
 
+    // ---- Sliced depth engraving ----
+
+    /// An 8-bit PNG whose value rises left to right from black to white.
+    fn depth_ramp_png(width: u32, height: u32) -> Vec<u8> {
+        use image::{GrayImage, Luma};
+        let img = GrayImage::from_fn(width, height, |x, _| {
+            Luma([(x * 255 / (width - 1).max(1)) as u8])
+        });
+        let mut buf = Vec::new();
+        image::ImageEncoder::write_image(
+            image::codecs::png::PngEncoder::new(&mut buf),
+            img.as_raw(),
+            width,
+            height,
+            image::ExtendedColorType::L8,
+        )
+        .unwrap();
+        buf
+    }
+
+    /// A project with one depth image at 0.1 mm per pixel, one pixel per
+    /// scan step, placed at (10, 10).
+    fn depth_project(
+        png: Vec<u8>,
+        size_px: (u32, u32),
+        configure: impl FnOnce(&mut beambench_core::RasterSettings),
+    ) -> Project {
+        let mut project = create_test_project();
+        let mut layer = Layer::new("Depth", OperationType::Image);
+        {
+            let rs = layer.primary_entry_mut().raster_settings.as_mut().unwrap();
+            rs.mode = RasterMode::DepthMap;
+            rs.line_interval_mm = 0.1;
+            rs.dpi = 254;
+            rs.depth_layers = 4;
+            configure(rs);
+        }
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        add_depth_image(
+            &mut project,
+            layer_id,
+            png,
+            size_px,
+            Point2D::new(10.0, 10.0),
+        );
+        project
+    }
+
+    fn add_depth_image(
+        project: &mut Project,
+        layer_id: beambench_core::LayerId,
+        png: Vec<u8>,
+        size_px: (u32, u32),
+        at: Point2D,
+    ) -> beambench_core::ObjectId {
+        let asset = Asset::new(
+            "depth.png",
+            AssetMediaType::Png,
+            png.len() as u64,
+            Some(size_px.0),
+            Some(size_px.1),
+        );
+        let asset_id = asset.id;
+        project.add_asset(asset, png);
+        let object = ProjectObject::new(
+            "depth_img",
+            layer_id,
+            Bounds::new(
+                at,
+                Point2D::new(
+                    at.x + f64::from(size_px.0) * 0.1,
+                    at.y + f64::from(size_px.1) * 0.1,
+                ),
+            ),
+            ObjectData::RasterImage {
+                asset_key: asset_id.to_string(),
+                original_width_px: size_px.0,
+                original_height_px: size_px.1,
+                adjustments: None,
+                masks: Vec::new(),
+            },
+        );
+        let id = object.id;
+        project.add_object(object);
+        id
+    }
+
+    fn depth_plan(project: &Project) -> Result<ExecutionPlan, PlannerError> {
+        build_plan_with_input(project, &default_plan_input().with_depth_map_output(true))
+    }
+
+    /// (tag, burned length in mm, power, speed) of each raster segment.
+    fn depth_segments(plan: &ExecutionPlan) -> Vec<(DepthPassTag, f64, f64, f64)> {
+        plan.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Raster {
+                    scanlines,
+                    depth_pass: Some(tag),
+                    power_max_percent,
+                    speed_mm_min,
+                    ..
+                } => Some((
+                    *tag,
+                    scanlines
+                        .iter()
+                        .flat_map(|line| line.runs.iter())
+                        .map(|run| (run.end_x_mm - run.start_x_mm).abs())
+                        .sum(),
+                    *power_max_percent,
+                    *speed_mm_min,
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn depth_entry_emits_one_tagged_binary_segment_per_pass_in_order() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
+        let plan = depth_plan(&project).unwrap();
+        let segments = depth_segments(&plan);
+        let tags: Vec<DepthPassTag> = segments.iter().map(|segment| segment.0).collect();
+        assert_eq!(
+            tags,
+            (1..=4)
+                .map(|pass| DepthPassTag {
+                    stack: 0,
+                    pass,
+                    total: 4,
+                    cleanup: false
+                })
+                .collect::<Vec<_>>()
+        );
+        let burned: Vec<f64> = segments.iter().map(|segment| segment.1).collect();
+        assert!(
+            burned.windows(2).all(|pair| pair[0] > pair[1]),
+            "{burned:?}"
+        );
+        for segment in &plan.segments {
+            if let PlanSegment::Raster {
+                power_mode,
+                overscan_mm,
+                ramp_length_mm,
+                dot_width_correction_mm,
+                ..
+            } = segment
+            {
+                assert_eq!(*power_mode, PowerMode::Binary);
+                assert_eq!(
+                    (*overscan_mm, *ramp_length_mm, *dot_width_correction_mm),
+                    (0.0, 0.0, 0.0)
+                );
+            }
+        }
+        assert!(plan.failed_entries.is_empty());
+    }
+
+    #[test]
+    fn depth_entry_ignores_passes_and_angle_passes() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.passes = 3;
+            rs.angle_passes = 2;
+            rs.crosshatch = true;
+        });
+        assert_eq!(depth_segments(&depth_plan(&project).unwrap()).len(), 4);
+    }
+
+    #[test]
+    fn depth_entry_without_galvo_output_fails_the_entry_and_emits_nothing() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
+        let plan = build_plan(&project).unwrap();
+        assert!(
+            !plan
+                .segments
+                .iter()
+                .any(|segment| matches!(segment, PlanSegment::Raster { .. }))
+        );
+        assert!(
+            plan.failed_entries.iter().any(|failure| matches!(
+                failure.reason,
+                PlanEntryFailureReason::DepthMapNeedsGalvo
+            ))
+        );
+    }
+
+    #[test]
+    fn an_all_white_depth_image_emits_no_segments_and_no_error() {
+        let project = depth_project(create_test_png(8, 8, 255), (8, 8), |_| {});
+        let plan = depth_plan(&project).unwrap();
+        assert!(depth_segments(&plan).is_empty());
+        assert!(plan.failed_entries.is_empty());
+    }
+
+    #[test]
+    fn depth_start_pass_skips_earlier_passes() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.depth_start_layer = 3;
+        });
+        let passes: Vec<u32> = depth_segments(&depth_plan(&project).unwrap())
+            .iter()
+            .map(|segment| segment.0.pass)
+            .collect();
+        assert_eq!(passes, [3, 4]);
+    }
+
+    #[test]
+    fn cleanup_segments_carry_cleanup_power_speed_and_tag() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.depth_cleanup = Some(beambench_core::DepthCleanup {
+                every_n_passes: 2,
+                power_percent: 25.0,
+                speed_mm_min: 180_000.0,
+                line_interval_mm: 0.1,
+                ..Default::default()
+            });
+        });
+        let entry_power = project.layers[0].primary_entry().power_percent;
+        let entry_speed = project.layers[0].primary_entry().speed_mm_min;
+        let segments = depth_segments(&depth_plan(&project).unwrap());
+        let order: Vec<(u32, bool)> = segments
+            .iter()
+            .map(|segment| (segment.0.pass, segment.0.cleanup))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (1, false),
+                (2, false),
+                (2, true),
+                (3, false),
+                (4, false),
+                (4, true)
+            ]
+        );
+        for (tag, _, power, speed) in &segments {
+            if tag.cleanup {
+                assert_eq!((*power, *speed), (25.0, 180_000.0));
+            } else {
+                assert_eq!((*power, *speed), (entry_power, entry_speed));
+            }
+        }
+        // A cleanup covers what its block's first pass engraved.
+        assert!((segments[2].1 - segments[0].1).abs() < 1e-9);
+        assert!((segments[5].1 - segments[3].1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_cleanup_with_its_own_line_interval_is_planned_at_that_interval() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.depth_layers = 1;
+            rs.depth_cleanup = Some(beambench_core::DepthCleanup {
+                every_n_passes: 1,
+                line_interval_mm: 0.05,
+                ..Default::default()
+            });
+        });
+        let plan = depth_plan(&project).unwrap();
+        let intervals: Vec<f64> = plan
+            .segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Raster {
+                    line_interval_mm, ..
+                } => Some(*line_interval_mm),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(intervals.len(), 2);
+        assert!((intervals[0] - 0.1).abs() < 1e-9);
+        assert!((intervals[1] - 0.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_cleanup_that_cannot_run_fails_the_plan() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.depth_cleanup = Some(beambench_core::DepthCleanup {
+                every_n_passes: 0,
+                ..Default::default()
+            });
+        });
+        assert!(matches!(
+            depth_plan(&project),
+            Err(PlannerError::InvalidSettings(_))
+        ));
+    }
+
+    #[test]
+    fn two_images_on_one_entry_get_separate_stack_numbers() {
+        let mut project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.depth_layers = 2;
+        });
+        let layer_id = project.layers[0].id;
+        add_depth_image(
+            &mut project,
+            layer_id,
+            depth_ramp_png(8, 8),
+            (8, 8),
+            Point2D::new(30.0, 10.0),
+        );
+        let segments = depth_segments(&depth_plan(&project).unwrap());
+        assert_eq!(segments.len(), 4);
+        let mut stacks: Vec<u32> = segments.iter().map(|segment| segment.0.stack).collect();
+        stacks.sort_unstable();
+        assert_eq!(stacks, [0, 0, 1, 1]);
+        // Each stack still runs its passes in order.
+        for stack in [0, 1] {
+            let passes: Vec<u32> = segments
+                .iter()
+                .filter(|segment| segment.0.stack == stack)
+                .map(|segment| segment.0.pass)
+                .collect();
+            assert_eq!(passes, [1, 2]);
+        }
+    }
+
+    #[test]
+    fn depth_passes_rotate_by_the_angle_increment() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.depth_layers = 3;
+            rs.angle_increment_deg = 45.0;
+        });
+        let plan = depth_plan(&project).unwrap();
+        let angles: Vec<f64> = plan
+            .segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Raster {
+                    scan_angle_deg,
+                    scan_axis,
+                    ..
+                } => Some(match scan_axis {
+                    ScanAxis::Horizontal => *scan_angle_deg,
+                    ScanAxis::Vertical => 90.0,
+                }),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(angles, [0.0, 45.0, 90.0]);
+    }
+
+    #[test]
+    fn a_rotated_image_keeps_every_pass_on_one_footprint() {
+        let mut project = depth_project(depth_ramp_png(16, 16), (16, 16), |rs| {
+            rs.depth_layers = 6;
+            rs.angle_increment_deg = 45.0;
+        });
+        project.objects[0].transform = Transform2D::rotate(30.0_f64.to_radians());
+        let plan = depth_plan(&project).unwrap();
+        let footprints: Vec<Bounds> = plan
+            .segments
+            .iter()
+            .filter(|segment| matches!(segment, PlanSegment::Raster { .. }))
+            .map(|segment| calculate_plan_bounds(std::slice::from_ref(segment)))
+            .collect();
+        assert_eq!(footprints.len(), 6);
+        let outer = footprints[0];
+        // Rotated passes are resampled, so allow one pixel of slack.
+        let slack = 0.15;
+        for inner in &footprints[1..] {
+            assert!(inner.min.x >= outer.min.x - slack && inner.min.y >= outer.min.y - slack);
+            assert!(inner.max.x <= outer.max.x + slack && inner.max.y <= outer.max.y + slack);
+        }
+    }
+
+    #[test]
+    fn a_rotated_black_image_puts_every_pass_on_the_same_footprint() {
+        let project = {
+            let mut project = depth_project(create_test_png(16, 16, 0), (16, 16), |rs| {
+                rs.depth_layers = 6;
+                rs.angle_increment_deg = 45.0;
+            });
+            project.objects[0].transform = Transform2D::rotate(30.0_f64.to_radians());
+            project
+        };
+        let plan = depth_plan(&project).unwrap();
+        let footprints: Vec<Bounds> = plan
+            .segments
+            .iter()
+            .filter(|segment| matches!(segment, PlanSegment::Raster { .. }))
+            .map(|segment| calculate_plan_bounds(std::slice::from_ref(segment)))
+            .collect();
+        assert_eq!(footprints.len(), 6);
+        // Every pass covers the whole picture, so every footprint must be
+        // the first one again. Passes at other angles are resampled, which
+        // moves an edge by up to a pixel and a half.
+        let slack = 0.15;
+        let first = footprints[0];
+        for (index, footprint) in footprints.iter().enumerate() {
+            for (name, a, b) in [
+                ("left", footprint.min.x, first.min.x),
+                ("top", footprint.min.y, first.min.y),
+                ("right", footprint.max.x, first.max.x),
+                ("bottom", footprint.max.y, first.max.y),
+            ] {
+                assert!(
+                    (a - b).abs() <= slack,
+                    "pass {} {name} edge at {a}, pass 1 at {b}",
+                    index + 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_whole_image_cleanup_stays_inside_the_image_mask() {
+        let mut project = depth_project(create_test_png(16, 16, 0), (16, 16), |rs| {
+            rs.depth_layers = 2;
+            rs.angle_increment_deg = 0.0;
+            rs.depth_cleanup = Some(beambench_core::DepthCleanup {
+                every_n_passes: 1,
+                whole_image: true,
+                line_interval_mm: 0.1,
+                ..Default::default()
+            });
+        });
+        let mask_layer = Layer::new("Mask", OperationType::Line);
+        let mask_layer_id = mask_layer.id;
+        project.layers.push(mask_layer);
+        // The picture spans x 10.0 to 11.6. Keep its left half only.
+        let mask = ProjectObject::new(
+            "mask",
+            mask_layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(10.8, 11.6)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 0.8,
+                height: 1.6,
+                corner_radius: 0.0,
+            },
+        );
+        let mask_id = mask.id;
+        project.add_object(mask);
+        if let ObjectData::RasterImage { masks, .. } = &mut project.objects[0].data {
+            masks.push(ImageMaskRef {
+                object_id: mask_id,
+                polarity: ImageMaskPolarity::KeepInside,
+            });
+        }
+        let plan = depth_plan(&project).unwrap();
+        let mut cleanups = 0;
+        for segment in &plan.segments {
+            let PlanSegment::Raster {
+                scanlines,
+                depth_pass: Some(tag),
+                ..
+            } = segment
+            else {
+                continue;
+            };
+            cleanups += usize::from(tag.cleanup);
+            for run in scanlines.iter().flat_map(|line| line.runs.iter()) {
+                let right = run.start_x_mm.max(run.end_x_mm);
+                assert!(
+                    right <= 10.8 + 1e-6,
+                    "pass {} (cleanup: {}) marks to x = {right}, outside the mask",
+                    tag.pass,
+                    tag.cleanup
+                );
+            }
+        }
+        assert_eq!(cleanups, 2);
+    }
+
+    #[test]
+    fn a_depth_image_too_fine_to_read_is_refused_with_the_depth_message() {
+        // 90 mm at 0.01 mm per line is 81 megapixels, over the limit for one
+        // picture. The plan must say so once, not skip every pass.
+        let mut project = depth_project(create_test_png(8, 8, 0), (8, 8), |rs| {
+            rs.line_interval_mm = 0.01;
+            rs.dpi = 2540;
+        });
+        project.objects[0].bounds =
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(100.0, 100.0));
+        match depth_plan(&project) {
+            Err(PlannerError::InvalidSettings(message)) => {
+                assert!(message.contains("[depth_map_too_large]"), "{message}");
+            }
+            other => panic!(
+                "expected the depth size error, got {:?}",
+                other.map(|plan| (plan.segments.len(), plan.warnings.len()))
+            ),
+        }
+    }
+
+    #[test]
+    fn a_depth_image_on_a_fill_entry_is_never_engraved_flat() {
+        let mut project = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
+        project
+            .layers
+            .last_mut()
+            .unwrap()
+            .primary_entry_mut()
+            .operation = OperationType::Fill;
+        // Without a galvo the entry is refused, as it is for an image entry.
+        let plan = build_plan(&project).unwrap();
+        assert!(
+            !plan
+                .segments
+                .iter()
+                .any(|segment| matches!(segment, PlanSegment::Raster { .. }))
+        );
+        assert!(
+            plan.failed_entries.iter().any(|failure| matches!(
+                failure.reason,
+                PlanEntryFailureReason::DepthMapNeedsGalvo
+            ))
+        );
+        // With one it is sliced, never sent as one grayscale image.
+        let plan = depth_plan(&project).unwrap();
+        assert_eq!(depth_segments(&plan).len(), 4);
+    }
+
+    #[test]
+    fn a_stack_over_the_depth_budget_is_refused_with_the_depth_message() {
+        // A checkerboard in two grays: every row of every pass up to the
+        // lighter gray's depth is full of short runs.
+        use image::{GrayImage, Luma};
+        let size = 900;
+        let img = GrayImage::from_fn(size, size, |x, y| {
+            Luma([if (x + y) % 2 == 0 { 0 } else { 255 }])
+        });
+        let mut png = Vec::new();
+        image::ImageEncoder::write_image(
+            image::codecs::png::PngEncoder::new(&mut png),
+            img.as_raw(),
+            size,
+            size,
+            image::ExtendedColorType::L8,
+        )
+        .unwrap();
+        let project = depth_project(png, (size, size), |rs| {
+            rs.depth_layers = 1000;
+            rs.angle_increment_deg = 0.0;
+        });
+        match depth_plan(&project) {
+            Err(PlannerError::InvalidSettings(message)) => {
+                assert!(message.contains("[depth_map_too_large]"), "{message}");
+            }
+            other => panic!(
+                "expected the depth budget error, got {:?}",
+                other.map(|_| ())
+            ),
+        }
+    }
+
+    #[test]
+    fn an_image_in_another_mode_carries_no_depth_tag() {
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.mode = RasterMode::Threshold;
+        });
+        let plan = depth_plan(&project).unwrap();
+        let rasters: Vec<_> = plan
+            .segments
+            .iter()
+            .filter(|segment| matches!(segment, PlanSegment::Raster { .. }))
+            .collect();
+        assert_eq!(rasters.len(), 1);
+        assert!(matches!(
+            rasters[0],
+            PlanSegment::Raster {
+                depth_pass: None,
+                ..
+            }
+        ));
+    }
+
     #[test]
     fn raster_passes_creates_multiple_raster_segments() {
         let mut project = create_test_project();
@@ -6925,6 +7650,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let bounds = calculate_plan_bounds(&segments);
@@ -6983,6 +7709,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let bounds = calculate_plan_bounds(&segments);
@@ -7024,6 +7751,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let bounds = calculate_plan_bounds(&segments);
@@ -8105,6 +8833,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         apply_dot_width_correction(
@@ -8152,6 +8881,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         apply_dot_width_correction(
@@ -8262,6 +8992,7 @@ mod tests {
             dot_width_correction_mm: layer_dwc,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }
     }
 

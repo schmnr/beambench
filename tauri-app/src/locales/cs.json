@@ -839,7 +839,8 @@
       "enhance_radius": "Vylepšení poloměru",
       "enhance_amount": "Zvýšit částku",
       "enhance_denoise": "Vylepšete Denoise",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Úpravy obrázku se na obrázky 3D po vrstvách nepoužijí. Upravte obrázek před importem."
     },
     "feedback": {
       "draft_report": "Návrh zprávy",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Přidat podvrstvu",
       "sub_layer": "Podvrstva",
       "add_sub_layer": "+ Přidat podvrstvu",
-      "order_hint": "Podvrstvy se provádějí v pořadí shora dolů."
+      "order_hint": "Podvrstvy se provádějí v pořadí shora dolů.",
+      "raster_mode_depth_map": "3D po vrstvách (Experimental)",
+      "depth_hint": "Světlejší oblasti zůstanou vysoko. Tmavší oblasti se gravírují vícekrát. Hloubka závisí na materiálu a nastavení, proto nejprve zkoušejte na odpadu.",
+      "depth_passes": "Počet průchodů",
+      "depth_start_pass": "Začít průchodem",
+      "depth_angle_increment": "Přírůstek úhlu (°)",
+      "depth_cleanup_enable": "Povolit čisticí průchod",
+      "depth_cleanup_every": "Čistit po počtu průchodů",
+      "depth_cleanup_whole_image": "Čistit celý obrázek",
+      "depth_cleanup_speed": "Rychlost čištění",
+      "depth_cleanup_power": "Výkon čištění (%)",
+      "depth_cleanup_frequency": "Frekvence čištění (kHz)",
+      "depth_cleanup_pulse_width": "Šířka pulzu čištění (ns)",
+      "depth_cleanup_line_interval": "Interval čar čištění",
+      "depth_cleanup_same_as_layer": "Stejné jako vrstva"
     },
     "cut_settings": {
       "title": "Nastavení řezu",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson zachovává ostré hrany a vyšší kontrast.",
         "halftone": "Uspořádané přiblížení tiskového půltónového rastru.",
         "newsprint": "Uspořádané přiblížení novinového rastru.",
-        "sketch": "Experimentální efekt tužkové skici; pro fotografie většinou použijte Floyd-Steinberg nebo Stucki."
+        "sketch": "Experimentální efekt tužkové skici; pro fotografie většinou použijte Floyd-Steinberg nebo Stucki.",
+        "depth_map": "Gravíruje výškový obrázek v mnoha průchodech. Bílá zůstane nedotčená a černá se gravíruje nejhlouběji. Pouze pro galvo stroje."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Uplynulo: {time}",
         "remaining": "Zbývá: ~{time}",
         "finishing": "Dokončování, čekání na stroj...",
-        "last_failure": "Poslední úloha se zastavila: {message}"
+        "last_failure": "Poslední úloha se zastavila: {message}",
+        "depth_pass": "Průchod {pass} z {total}",
+        "depth_stopped": "Úloha se zastavila během průchodu {pass} z {total}. Chcete-li pokračovat, nastavte „Začít průchodem“ na {pass}."
       },
       "overrides": {
         "title": "Přepisy",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "Řadič na této adrese neodpověděl jako laser GRBL. Zkontrolujte IP adresu a port, zavřete jiné aplikace, které jsou k němu připojené (mnoho modulů Wi-Fi povoluje jen jedno připojení najednou), a zkuste to znovu.",
     "no_active_machine_profile": "Zatím není nastaven žádný stroj. Nejprve přidejte nebo vyberte profil stroje.",
     "emergency_stop_unconfirmed": "Beam Bench nemohl potvrdit, že se stroj zastavil. Ihned použijte fyzické nouzové zastavení stroje nebo odpojte napájení laseru. Podrobnosti: {detail}",
-    "controller_connection_lost": "Spojení s laserem bylo ztraceno. Zkontrolujte kabel a napájení a poté se znovu připojte. Podrobnosti: {detail}"
+    "controller_connection_lost": "Spojení s laserem bylo ztraceno. Zkontrolujte kabel a napájení a poté se znovu připojte. Podrobnosti: {detail}",
+    "depth_map_too_large": "Tento obrázek 3D po vrstvách je příliš velký na přípravu. Použijte méně průchodů, větší interval čar nebo menší rozměr."
   },
   "import": {
     "drop_to_import": "Přetáhněte soubory k importu",

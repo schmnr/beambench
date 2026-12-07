@@ -839,7 +839,8 @@
       "enhance_radius": "A sugár növelése",
       "enhance_amount": "Mennyiség növelése",
       "enhance_denoise": "Növelje a Denoise-t",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "A képbeállítások nem vonatkoznak a 3D rétegenként képekre. Importálás előtt szerkessze a képet."
     },
     "feedback": {
       "draft_report": "Jelentéstervezet",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Alréteg hozzáadása",
       "sub_layer": "Alréteg",
       "add_sub_layer": "+ Alréteg hozzáadása",
-      "order_hint": "Az alrétegek sorrendben futnak, fentről lefelé."
+      "order_hint": "Az alrétegek sorrendben futnak, fentről lefelé.",
+      "raster_mode_depth_map": "3D rétegenként (Experimental)",
+      "depth_hint": "A világosabb területek magasan maradnak. A sötétebb területek többször lesznek gravírozva. A mélység az anyagtól és a beállításoktól függ, ezért először hulladékdarabon próbálja ki.",
+      "depth_passes": "Menetek száma",
+      "depth_start_pass": "Kezdés ettől a menettől",
+      "depth_angle_increment": "Szöglépés (°)",
+      "depth_cleanup_enable": "Tisztító menet engedélyezése",
+      "depth_cleanup_every": "Tisztítás ennyi menet után",
+      "depth_cleanup_whole_image": "Teljes kép tisztítása",
+      "depth_cleanup_speed": "Tisztítás sebessége",
+      "depth_cleanup_power": "Tisztítás teljesítménye (%)",
+      "depth_cleanup_frequency": "Tisztítás frekvenciája (kHz)",
+      "depth_cleanup_pulse_width": "Tisztítás impulzusszélessége (ns)",
+      "depth_cleanup_line_interval": "Tisztítás vonalköze",
+      "depth_cleanup_same_as_layer": "Ugyanaz, mint a rétegé"
     },
     "cut_settings": {
       "title": "Vágási beállítások",
@@ -1865,7 +1880,8 @@
         "atkinson": "Az Atkinson éles széleket és nagyobb kontrasztot ad.",
         "halftone": "Rendezett közelítés nyomtatási féltónusraszterhez.",
         "newsprint": "Rendezett közelítés újságnyomtatási raszterhez.",
-        "sketch": "Kísérleti ceruzavázlat hatás; fotókhoz általában Floyd-Steinberg vagy Stucki ajánlott."
+        "sketch": "Kísérleti ceruzavázlat hatás; fotókhoz általában Floyd-Steinberg vagy Stucki ajánlott.",
+        "depth_map": "Magasságképet gravíroz sok menetben. A fehér érintetlen marad, a fekete lesz a legmélyebb. Csak galvo gépekhez."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Eltelt: {time}",
         "remaining": "Hátralévő: ~{time}",
         "finishing": "Befejezés, várakozás a gépre...",
-        "last_failure": "Az utolsó feladat leállt: {message}"
+        "last_failure": "Az utolsó feladat leállt: {message}",
+        "depth_pass": "{pass}. menet / {total}",
+        "depth_stopped": "A munka a(z) {pass}. menet közben állt le ({total} menetből). A folytatáshoz állítsa a „Kezdés ettől a menettől” értékét {pass}-ra."
       },
       "overrides": {
         "title": "Felülírások",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "Az ezen a címen lévő vezérlő nem GRBL lézerként válaszolt. Ellenőrizze az IP-címet és a portot, zárja be a hozzá csatlakozó többi alkalmazást (sok Wi-Fi-modul egyszerre csak egy kapcsolatot enged), majd próbálja újra.",
     "no_active_machine_profile": "Még nincs beállítva gép. Először adjon hozzá vagy válasszon ki egy gépprofilt.",
     "emergency_stop_unconfirmed": "A Beam Bench nem tudta megerősíteni, hogy a gép leállt. Azonnal használja a gép fizikai vészleállítóját, vagy válassza le a lézer tápellátását. Részletek: {detail}",
-    "controller_connection_lost": "Megszakadt a kapcsolat a lézerrel. Ellenőrizze a kábelt és a tápellátást, majd csatlakozzon újra. Részletek: {detail}"
+    "controller_connection_lost": "Megszakadt a kapcsolat a lézerrel. Ellenőrizze a kábelt és a tápellátást, majd csatlakozzon újra. Részletek: {detail}",
+    "depth_map_too_large": "Ez a 3D rétegenként kép túl nagy az előkészítéshez. Használjon kevesebb menetet, nagyobb vonalközt vagy kisebb méretet."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",

@@ -103,7 +103,22 @@ export type RasterMode =
   | 'atkinson'
   | 'halftone'
   | 'newsprint'
-  | 'sketch';
+  | 'sketch'
+  /** Sliced depth engraving of a height picture. Galvo machines only. */
+  | 'depth_map';
+
+/** The cleanup pass a sliced depth engraving runs between its main passes. */
+export interface DepthCleanup {
+  every_n_passes: number;
+  whole_image: boolean;
+  speed_mm_min: number;
+  power_percent: number;
+  /** Unset uses the layer's own frequency. */
+  frequency_khz?: number | null;
+  /** Unset uses the layer's own pulse width. */
+  pulse_width_ns?: number | null;
+  line_interval_mm: number;
+}
 
 export type OffsetFillGroupingMode =
   | 'all_shapes_at_once'
@@ -133,6 +148,11 @@ export interface RasterSettings {
   dot_width_correction_mm: number;
   /** Ramp length in mm. Applied by emitter/preview as power ramp-in/ramp-out. */
   ramp_length_mm: number;
+  /** Number of passes of a sliced depth engraving. Unset means 100. */
+  depth_layers?: number;
+  /** The pass a sliced depth engraving starts at. Unset means 1. */
+  depth_start_layer?: number;
+  depth_cleanup?: DepthCleanup | null;
 }
 
 export interface VectorSettings {

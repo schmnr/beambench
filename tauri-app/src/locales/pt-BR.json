@@ -839,7 +839,8 @@
       "enhance_radius": "Melhorar Raio",
       "enhance_amount": "Aumentar quantidade",
       "enhance_denoise": "Melhorar a redução de ruído",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Os ajustes de imagem não se aplicam a imagens 3D em camadas. Edite a imagem antes de importá-la."
     },
     "feedback": {
       "draft_report": "Rascunho de relatório",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Adicionar subcamada",
       "sub_layer": "Subcamada",
       "add_sub_layer": "+ Adicionar subcamada",
-      "order_hint": "As subcamadas são executadas em ordem, de cima para baixo."
+      "order_hint": "As subcamadas são executadas em ordem, de cima para baixo.",
+      "raster_mode_depth_map": "3D em camadas (Experimental)",
+      "depth_hint": "As áreas claras ficam altas. As áreas escuras são gravadas mais vezes. A profundidade depende do material e das configurações, então teste primeiro em uma sobra.",
+      "depth_passes": "Número de passadas",
+      "depth_start_pass": "Começar na passada",
+      "depth_angle_increment": "Incremento de ângulo (°)",
+      "depth_cleanup_enable": "Ativar passada de limpeza",
+      "depth_cleanup_every": "Limpar após n.º de passadas",
+      "depth_cleanup_whole_image": "Limpar a imagem inteira",
+      "depth_cleanup_speed": "Velocidade de limpeza",
+      "depth_cleanup_power": "Potência de limpeza (%)",
+      "depth_cleanup_frequency": "Frequência de limpeza (kHz)",
+      "depth_cleanup_pulse_width": "Largura de pulso de limpeza (ns)",
+      "depth_cleanup_line_interval": "Intervalo de linha de limpeza",
+      "depth_cleanup_same_as_layer": "Igual à camada"
     },
     "cut_settings": {
       "title": "Configurações de corte",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson mantém bordas nítidas e maior contraste.",
         "halftone": "Aproximação ordenada de uma tela de meio-tom de impressora.",
         "newsprint": "Aproximação ordenada de uma tela de jornal.",
-        "sketch": "Efeito experimental de esboço a lápis; para fotos use Floyd-Steinberg ou Stucki."
+        "sketch": "Efeito experimental de esboço a lápis; para fotos use Floyd-Steinberg ou Stucki.",
+        "depth_map": "Grava uma imagem de alturas em muitas passadas. O branco fica intacto e o preto é gravado mais fundo. Somente para máquinas galvo."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Decorrido: {time}",
         "remaining": "Restante: ~{time}",
         "finishing": "Finalizando, aguardando a máquina...",
-        "last_failure": "O último trabalho parou: {message}"
+        "last_failure": "O último trabalho parou: {message}",
+        "depth_pass": "Passada {pass} de {total}",
+        "depth_stopped": "O trabalho parou durante a passada {pass} de {total}. Para continuar, defina \"Começar na passada\" como {pass}."
       },
       "overrides": {
         "title": "Overrides",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "O controlador neste endereço não respondeu como um laser GRBL. Verifique o endereço IP e a porta, feche outros aplicativos conectados a ele (muitos módulos Wi-Fi permitem apenas uma conexão por vez) e tente novamente.",
     "no_active_machine_profile": "Nenhuma máquina foi configurada ainda. Adicione ou selecione primeiro um perfil de máquina.",
     "emergency_stop_unconfirmed": "O Beam Bench não conseguiu confirmar que a máquina parou. Use agora a parada de emergência física da máquina ou desligue a alimentação do laser. Detalhes: {detail}",
-    "controller_connection_lost": "A conexão com o laser foi perdida. Verifique o cabo e a alimentação e conecte novamente. Detalhes: {detail}"
+    "controller_connection_lost": "A conexão com o laser foi perdida. Verifique o cabo e a alimentação e conecte novamente. Detalhes: {detail}",
+    "depth_map_too_large": "Esta imagem 3D em camadas é grande demais para preparar. Use menos passadas, um intervalo de linha maior ou um tamanho menor."
   },
   "import": {
     "drop_to_import": "Solte arquivos para importar",

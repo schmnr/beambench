@@ -395,6 +395,16 @@ pub struct JobProgress {
     pub buckets: Vec<JobProgressBucket>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continuous_frame: Option<ContinuousFrameProgress>,
+    /// The pass a sliced depth engraving is on. Absent for every other job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth_pass: Option<DepthPassProgress>,
+}
+
+/// Which pass of a sliced depth engraving is being marked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DepthPassProgress {
+    pub pass: u32,
+    pub total: u32,
 }
 
 /// Per-layer / per-cut-entry progress bucket metadata for multi-entry jobs.
@@ -757,6 +767,7 @@ mod tests {
                 id: Uuid::nil(),
                 finishing: true,
             }),
+            depth_pass: None,
         };
         let json = serde_json::to_string(&progress).unwrap();
         let restored: JobProgress = serde_json::from_str(&json).unwrap();

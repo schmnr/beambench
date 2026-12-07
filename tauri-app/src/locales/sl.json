@@ -839,7 +839,8 @@
       "enhance_radius": "Povečaj radij",
       "enhance_amount": "Izboljšajte količino",
       "enhance_denoise": "Izboljšajte Denoise",
-      "auto": "Samodejno"
+      "auto": "Samodejno",
+      "depth_map_no_adjustments": "Prilagoditve slike ne veljajo za slike 3D po plasteh. Sliko uredite pred uvozom."
     },
     "feedback": {
       "draft_report": "Osnutek poročila",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Dodaj podplast",
       "sub_layer": "Podplast",
       "add_sub_layer": "+ Dodaj podplast",
-      "order_hint": "Podplasti se izvajajo po vrsti, od zgoraj navzdol."
+      "order_hint": "Podplasti se izvajajo po vrsti, od zgoraj navzdol.",
+      "raster_mode_depth_map": "3D po plasteh (Experimental)",
+      "depth_hint": "Svetlejša območja ostanejo visoko. Temnejša območja se gravirajo večkrat. Globina je odvisna od materiala in nastavitev, zato najprej preizkusite na ostanku.",
+      "depth_passes": "Število prehodov",
+      "depth_start_pass": "Začni pri prehodu",
+      "depth_angle_increment": "Korak kota (°)",
+      "depth_cleanup_enable": "Omogoči čistilni prehod",
+      "depth_cleanup_every": "Čisti po številu prehodov",
+      "depth_cleanup_whole_image": "Čisti celotno sliko",
+      "depth_cleanup_speed": "Hitrost čiščenja",
+      "depth_cleanup_power": "Moč čiščenja (%)",
+      "depth_cleanup_frequency": "Frekvenca čiščenja (kHz)",
+      "depth_cleanup_pulse_width": "Širina impulza čiščenja (ns)",
+      "depth_cleanup_line_interval": "Interval črt čiščenja",
+      "depth_cleanup_same_as_layer": "Enako kot plast"
     },
     "cut_settings": {
       "title": "Nastavitve reza",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson ohrani ostre robove in večji kontrast.",
         "halftone": "Urejena aproksimacija tiskarskega poltonskega rastra.",
         "newsprint": "Urejena aproksimacija časopisnega rastra.",
-        "sketch": "Eksperimentalni učinek svinčnika; za fotografije običajno uporabite Floyd-Steinberg ali Stucki."
+        "sketch": "Eksperimentalni učinek svinčnika; za fotografije običajno uporabite Floyd-Steinberg ali Stucki.",
+        "depth_map": "Gravira višinsko sliko v več prehodih. Bela ostane nedotaknjena, črna se gravira najgloblje. Samo za galvo stroje."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Preteklo: {time}",
         "remaining": "Preostalo: ~{time}",
         "finishing": "Zaključevanje, čakanje na stroj...",
-        "last_failure": "Zadnje opravilo se je ustavilo: {message}"
+        "last_failure": "Zadnje opravilo se je ustavilo: {message}",
+        "depth_pass": "Prehod {pass} od {total}",
+        "depth_stopped": "Opravilo se je ustavilo med prehodom {pass} od {total}. Za nadaljevanje nastavite »Začni pri prehodu« na {pass}."
       },
       "overrides": {
         "title": "Prekoračitve",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "Krmilnik na tem naslovu ni odgovoril kot laser GRBL. Preverite naslov IP in vrata, zaprite druge aplikacije, ki so povezane z njim (veliko modulov Wi-Fi dovoli le eno povezavo hkrati), in poskusite znova.",
     "no_active_machine_profile": "Noben stroj še ni nastavljen. Najprej dodajte ali izberite profil stroja.",
     "emergency_stop_unconfirmed": "Beam Bench ni mogel potrditi, da se je stroj ustavil. Takoj uporabite fizični zasilni izklop stroja ali odklopite napajanje laserja. Podrobnosti: {detail}",
-    "controller_connection_lost": "Povezava z laserjem je bila prekinjena. Preverite kabel in napajanje ter se znova povežite. Podrobnosti: {detail}"
+    "controller_connection_lost": "Povezava z laserjem je bila prekinjena. Preverite kabel in napajanje ter se znova povežite. Podrobnosti: {detail}",
+    "depth_map_too_large": "Ta slika 3D po plasteh je prevelika za pripravo. Uporabite manj prehodov, večji interval črt ali manjšo velikost."
   },
   "import": {
     "drop_to_import": "Spustite datoteke za uvoz",

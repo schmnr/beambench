@@ -839,7 +839,8 @@
       "enhance_radius": "Mejorar radio",
       "enhance_amount": "Mejorar cantidad",
       "enhance_denoise": "Mejorar la eliminación de ruido",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Los ajustes de imagen no se aplican a las imágenes 3D por capas. Edita la imagen antes de importarla."
     },
     "feedback": {
       "draft_report": "Borrador de informe",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Añadir subcapa",
       "sub_layer": "Subcapa",
       "add_sub_layer": "+ Añadir subcapa",
-      "order_hint": "Las subcapas se ejecutan en orden, de arriba abajo."
+      "order_hint": "Las subcapas se ejecutan en orden, de arriba abajo.",
+      "raster_mode_depth_map": "3D por capas (Experimental)",
+      "depth_hint": "Las zonas claras quedan altas. Las zonas oscuras se graban más veces. La profundidad depende del material y de los ajustes, así que prueba primero en un retal.",
+      "depth_passes": "Número de pasadas",
+      "depth_start_pass": "Empezar en la pasada",
+      "depth_angle_increment": "Incremento de ángulo (°)",
+      "depth_cleanup_enable": "Activar pasada de limpieza",
+      "depth_cleanup_every": "Limpiar después de n.º de pasadas",
+      "depth_cleanup_whole_image": "Limpiar toda la imagen",
+      "depth_cleanup_speed": "Velocidad de limpieza",
+      "depth_cleanup_power": "Potencia de limpieza (%)",
+      "depth_cleanup_frequency": "Frecuencia de limpieza (kHz)",
+      "depth_cleanup_pulse_width": "Ancho de pulso de limpieza (ns)",
+      "depth_cleanup_line_interval": "Intervalo de líneas de limpieza",
+      "depth_cleanup_same_as_layer": "Igual que la capa"
     },
     "cut_settings": {
       "title": "Ajustes de corte",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson mantiene bordes nítidos y mayor contraste.",
         "halftone": "Aproximación con tramado ordenado de una trama de semitonos de impresora.",
         "newsprint": "Aproximación con tramado ordenado de una trama de periódico.",
-        "sketch": "Efecto experimental de boceto a lápiz; para fotos suele ir mejor Floyd-Steinberg o Stucki."
+        "sketch": "Efecto experimental de boceto a lápiz; para fotos suele ir mejor Floyd-Steinberg o Stucki.",
+        "depth_map": "Graba una imagen de alturas en muchas pasadas. El blanco queda intacto y el negro se graba más profundo. Solo para máquinas galvo."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Transcurrido: {time}",
         "remaining": "Restante: ~{time}",
         "finishing": "Finalizando, esperando a la máquina...",
-        "last_failure": "El último trabajo se detuvo: {message}"
+        "last_failure": "El último trabajo se detuvo: {message}",
+        "depth_pass": "Pasada {pass} de {total}",
+        "depth_stopped": "El trabajo se detuvo durante la pasada {pass} de {total}. Para continuarlo, pon «Empezar en la pasada» en {pass}."
       },
       "overrides": {
         "title": "Overrides",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "El controlador de esta dirección no ha respondido como un láser GRBL. Compruebe la dirección IP y el puerto, cierre otras aplicaciones conectadas a él (muchos módulos Wi-Fi solo permiten una conexión a la vez) y vuelva a intentarlo.",
     "no_active_machine_profile": "Todavía no hay ninguna máquina configurada. Añada o seleccione primero un perfil de máquina.",
     "emergency_stop_unconfirmed": "Beam Bench no ha podido confirmar que la máquina se haya detenido. Use ahora la parada de emergencia física de la máquina o desconecte la alimentación del láser. Detalles: {detail}",
-    "controller_connection_lost": "Se ha perdido la conexión con el láser. Compruebe el cable y la alimentación y vuelva a conectarse. Detalles: {detail}"
+    "controller_connection_lost": "Se ha perdido la conexión con el láser. Compruebe el cable y la alimentación y vuelva a conectarse. Detalles: {detail}",
+    "depth_map_too_large": "Esta imagen 3D por capas es demasiado grande para prepararla. Usa menos pasadas, un intervalo de líneas mayor o un tamaño menor."
   },
   "import": {
     "drop_to_import": "Suelta archivos para importar",

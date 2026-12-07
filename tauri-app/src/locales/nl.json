@@ -839,7 +839,8 @@
       "enhance_radius": "Verbeter de straal",
       "enhance_amount": "Verbeter het bedrag",
       "enhance_denoise": "Verbeter de ruis",
-      "auto": "Auto"
+      "auto": "Auto",
+      "depth_map_no_adjustments": "Beeldaanpassingen gelden niet voor 3D in lagen. Bewerk de afbeelding voordat u deze importeert."
     },
     "feedback": {
       "draft_report": "Conceptrapport",
@@ -1843,7 +1844,21 @@
       "add_sub_layer_title": "Sublaag toevoegen",
       "sub_layer": "Sublaag",
       "add_sub_layer": "+ Sublaag toevoegen",
-      "order_hint": "Sublagen worden op volgorde uitgevoerd, van boven naar beneden."
+      "order_hint": "Sublagen worden op volgorde uitgevoerd, van boven naar beneden.",
+      "raster_mode_depth_map": "3D in lagen (Experimental)",
+      "depth_hint": "Lichtere delen blijven hoog. Donkerdere delen worden vaker gegraveerd. De diepte hangt af van materiaal en instellingen, dus test eerst op een reststuk.",
+      "depth_passes": "Aantal passages",
+      "depth_start_pass": "Starten bij passage",
+      "depth_angle_increment": "Hoekstap (°)",
+      "depth_cleanup_enable": "Reinigingspassage inschakelen",
+      "depth_cleanup_every": "Reinigen na aantal passages",
+      "depth_cleanup_whole_image": "Hele afbeelding reinigen",
+      "depth_cleanup_speed": "Reinigingssnelheid",
+      "depth_cleanup_power": "Reinigingsvermogen (%)",
+      "depth_cleanup_frequency": "Reinigingsfrequentie (kHz)",
+      "depth_cleanup_pulse_width": "Pulsbreedte reiniging (ns)",
+      "depth_cleanup_line_interval": "Lijninterval reiniging",
+      "depth_cleanup_same_as_layer": "Zelfde als laag"
     },
     "cut_settings": {
       "title": "Snij-instellingen",
@@ -1865,7 +1880,8 @@
         "atkinson": "Atkinson geeft scherpe randen en hoger contrast.",
         "halftone": "Geordende benadering van een printerhalftoonraster.",
         "newsprint": "Geordende benadering van een krantenraster.",
-        "sketch": "Experimenteel potloodschetseffect; gebruik voor foto’s meestal Floyd-Steinberg of Stucki."
+        "sketch": "Experimenteel potloodschetseffect; gebruik voor foto’s meestal Floyd-Steinberg of Stucki.",
+        "depth_map": "Graveert een hoogtebeeld in veel passages. Wit blijft onaangeroerd en zwart wordt het diepst gegraveerd. Alleen voor galvomachines."
       }
     },
     "layers": {
@@ -2056,7 +2072,9 @@
         "elapsed": "Verstreken: {time}",
         "remaining": "Resterend: ~{time}",
         "finishing": "Afronden, wachten op de machine...",
-        "last_failure": "De laatste taak is gestopt: {message}"
+        "last_failure": "De laatste taak is gestopt: {message}",
+        "depth_pass": "Passage {pass} van {total}",
+        "depth_stopped": "De taak is gestopt tijdens passage {pass} van {total}. Stel 'Starten bij passage' in op {pass} om verder te gaan."
       },
       "overrides": {
         "title": "Overrides",
@@ -3457,7 +3475,8 @@
     "network_grbl_no_status": "De controller op dit adres antwoordde niet als een GRBL-laser. Controleer het IP-adres en de poort, sluit andere apps die ermee verbonden zijn (veel wifi-modules staan maar één verbinding tegelijk toe) en probeer het opnieuw.",
     "no_active_machine_profile": "Er is nog geen machine ingesteld. Voeg eerst een machineprofiel toe of selecteer er een.",
     "emergency_stop_unconfirmed": "Beam Bench kon niet bevestigen dat de machine is gestopt. Gebruik nu de fysieke noodstop van de machine of schakel de stroom van de laser uit. Details: {detail}",
-    "controller_connection_lost": "De verbinding met de laser is verbroken. Controleer de kabel en de stroomvoorziening en maak daarna opnieuw verbinding. Details: {detail}"
+    "controller_connection_lost": "De verbinding met de laser is verbroken. Controleer de kabel en de stroomvoorziening en maak daarna opnieuw verbinding. Details: {detail}",
+    "depth_map_too_large": "Deze afbeelding voor 3D in lagen is te groot om voor te bereiden. Gebruik minder passages, een groter lijninterval of een kleiner formaat."
   },
   "import": {
     "drop_to_import": "Sleep bestanden om te importeren",

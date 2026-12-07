@@ -32,7 +32,7 @@ pub struct VirtualMark {
     pub pulse_width_ns: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum VirtualStep {
     Executed(GalvoCommand),
     /// The list reached its end earlier. Nothing was executed.
@@ -130,13 +130,13 @@ impl VirtualGalvoBoard {
         if self.state.finished {
             return Ok(VirtualStep::Finished);
         }
-        let Some(command) = self.commands.get(self.next).copied() else {
+        let Some(command) = self.commands.get(self.next).cloned() else {
             self.shut_off();
             self.state.finished = true;
             return Err(VirtualBoardError::ListDidNotEnd);
         };
         match command {
-            GalvoCommand::SetParameters(params) => {
+            GalvoCommand::SetParameters(ref params) => {
                 self.state.gate_on = false;
                 if params.source_index >= self.source_count {
                     self.shut_off();
@@ -145,7 +145,7 @@ impl VirtualGalvoBoard {
                         count: self.source_count,
                     });
                 }
-                self.params = Some(params);
+                self.params = Some(**params);
                 self.state.open_source = Some(params.source_index);
             }
             GalvoCommand::Jump(to) => {
@@ -234,7 +234,7 @@ mod tests {
     fn marking_list() -> GalvoCommandList {
         GalvoCommandList {
             commands: vec![
-                GalvoCommand::SetParameters(params(1)),
+                GalvoCommand::set_parameters(params(1)),
                 GalvoCommand::Jump(point(100, 100)),
                 GalvoCommand::Mark(point(200, 100)),
                 GalvoCommand::Mark(point(200, 200)),
@@ -407,7 +407,7 @@ mod tests {
         let mut board = VirtualGalvoBoard::new(1);
         board.load(GalvoCommandList {
             commands: vec![
-                GalvoCommand::SetParameters(params(0)),
+                GalvoCommand::set_parameters(params(0)),
                 GalvoCommand::Pointer { on: true },
                 GalvoCommand::Jump(point(100, 100)),
                 GalvoCommand::Mark(point(200, 100)),
@@ -426,7 +426,7 @@ mod tests {
         let mut board = VirtualGalvoBoard::new(1);
         board.load(GalvoCommandList {
             commands: vec![
-                GalvoCommand::SetParameters(params(0)),
+                GalvoCommand::set_parameters(params(0)),
                 GalvoCommand::Jump(point(100, 100)),
                 GalvoCommand::Mark(point(200, 100)),
             ],

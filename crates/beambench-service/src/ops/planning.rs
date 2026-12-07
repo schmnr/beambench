@@ -219,10 +219,13 @@ fn build_plan_for_snapshot(
         .map_err(|e| lock_err("settings", e))?
         .display_unit;
     let request_id = request_counter.fetch_add(1, Ordering::AcqRel) + 1;
-    let input =
-        PlannerInput::new(project.optimization.clone(), runtime, calibration).with_cancellation(
-            PlannerCancellation::new(Arc::clone(request_counter), request_id),
-        );
+    let input = PlannerInput::new(project.optimization.clone(), runtime, calibration)
+        .with_cancellation(PlannerCancellation::new(
+            Arc::clone(request_counter),
+            request_id,
+        ))
+        // Sliced depth engraving is planned for galvo machines only.
+        .with_depth_map_output(profile.galvo.is_some());
     let input = if let Some(bounds) = selection_origin_bounds {
         input.with_job_origin_bounds(bounds)
     } else {
@@ -693,7 +696,8 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
         project.optimization.clone(),
         Default::default(),
         output::build_planner_calibration(profile),
-    );
+    )
+    .with_depth_map_output(true);
     let plan = beambench_planner::build_plan_with_input(&project, &input)
         .map_err(|err| ServiceError::invalid_state(format!("Plan generation failed: {err}")))?;
     if !plan.failed_entries.is_empty() {
@@ -749,6 +753,18 @@ pub fn prepare_gcode_export(
         ));
     }
 
+    // Say why before the general messages below: this one has a clear cause.
+    if plan.failed_entries.iter().any(|failure| {
+        matches!(
+            failure.reason,
+            beambench_planner::PlanEntryFailureReason::DepthMapNeedsGalvo
+        )
+    }) {
+        return Err(
+            ServiceError::invalid_state(beambench_planner::depth::DEPTH_MAP_NEEDS_GALVO)
+                .with_details(json!({ "failed_entries": plan.failed_entries })),
+        );
+    }
     if plan.segments.is_empty() {
         return Err(ServiceError::invalid_state(
             "Cannot export G-code because the job contains no output paths",

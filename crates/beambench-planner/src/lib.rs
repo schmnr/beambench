@@ -2,6 +2,7 @@
 //! Generates optimized laser paths from design objects.
 
 pub mod builder;
+pub mod depth;
 pub mod error;
 pub mod extensions;
 pub mod fill_raster;
@@ -27,13 +28,13 @@ pub use extensions::{
     flip_bounds_y, job_anchor_point, translate_segments, z_offset_command,
 };
 pub use galvo::{
-    GalvoMarkParams, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,
+    GalvoMarkParams, GalvoPassMarker, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,
     estimate_galvo_duration_secs, lower_plan_to_galvo,
 };
 pub use image_params::build_image_raster_params;
 pub use optimize::{OptimizationRuntime, PlannerCancellation, PlannerInput};
 pub use plan::{
-    DirectionMode, ExecutionPlan, PlanEntryFailure, PlanEntryFailureReason, PlanSegment, PlanStats,
-    PlanWarning, PlannerCalibration, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
-    raster_local_to_world, raster_scanline_motion_points,
+    DepthPassTag, DirectionMode, ExecutionPlan, PlanEntryFailure, PlanEntryFailureReason,
+    PlanSegment, PlanStats, PlanWarning, PlannerCalibration, PowerMode, ScanAxis, ScanDirection,
+    ScanRun, Scanline, raster_local_to_world, raster_scanline_motion_points,
 };

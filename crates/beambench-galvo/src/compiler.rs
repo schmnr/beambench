@@ -28,7 +28,8 @@ pub struct GalvoCompileConfig {
 impl Default for GalvoCompileConfig {
     fn default() -> Self {
         Self {
-            max_commands: 2_000_000,
+            // Room for a sliced depth engraving of a few hundred passes.
+            max_commands: 10_000_000,
         }
     }
 }
@@ -106,22 +107,34 @@ pub fn compile_galvo_program(
     settings: &GalvoProfileSettings,
     config: &GalvoCompileConfig,
 ) -> Result<GalvoCommandList, GalvoCompileError> {
+    compile_galvo_program_with_pass_starts(program, settings, config).map(|(list, _)| list)
+}
+
+/// Compile a program and say where each of its depth passes begins: for
+/// every entry of `program.pass_markers`, in order, the index of the first
+/// command of that pass.
+pub fn compile_galvo_program_with_pass_starts(
+    program: &GalvoProgram,
+    settings: &GalvoProfileSettings,
+    config: &GalvoCompileConfig,
+) -> Result<(GalvoCommandList, Vec<usize>), GalvoCompileError> {
     settings.validate()?;
     let strokes = program
         .strokes
         .iter()
-        .filter(|stroke| stroke.points.len() >= 2)
+        .enumerate()
+        .filter(|(_, stroke)| stroke.points.len() >= 2)
         .collect::<Vec<_>>();
     if strokes.is_empty() {
         return Err(GalvoCompileError::EmptyJob);
     }
     let tracing = strokes
         .iter()
-        .any(|stroke| stroke.kind == GalvoStrokeKind::Trace);
+        .any(|(_, stroke)| stroke.kind == GalvoStrokeKind::Trace);
     if tracing
         && strokes
             .iter()
-            .any(|stroke| stroke.kind != GalvoStrokeKind::Trace)
+            .any(|(_, stroke)| stroke.kind != GalvoStrokeKind::Trace)
     {
         return Err(GalvoCompileError::MixedTraceAndMark);
     }
@@ -130,9 +143,10 @@ pub fn compile_galvo_program(
         commands: Vec::new(),
         limit: config.max_commands,
     };
+    let mut pass_starts = Vec::with_capacity(program.pass_markers.len());
     if tracing {
         list.push(GalvoCommand::Pointer { on: true })?;
-        for stroke in &strokes {
+        for (_, stroke) in &strokes {
             let mut last = None;
             for point in &stroke.points {
                 // The pointer sits beside the beam. Shift the mirrors so the
@@ -151,7 +165,13 @@ pub fn compile_galvo_program(
         list.push(GalvoCommand::Pointer { on: false })?;
     } else {
         let mut active = None;
-        for stroke in &strokes {
+        for (stroke_index, stroke) in &strokes {
+            // A pass begins at the first command made for its first stroke.
+            while let Some(marker) = program.pass_markers.get(pass_starts.len())
+                && marker.first_stroke <= *stroke_index
+            {
+                pass_starts.push(list.commands.len());
+            }
             let GalvoStrokeKind::Mark { params_index } = stroke.kind else {
                 continue;
             };
@@ -174,7 +194,7 @@ pub fn compile_galvo_program(
                 if params.source_index >= settings.sources.len() {
                     return Err(GalvoCompileError::UnknownSource);
                 }
-                list.push(GalvoCommand::SetParameters(GalvoListParams {
+                list.push(GalvoCommand::set_parameters(GalvoListParams {
                     source_index: params.source_index,
                     power_percent: params.power_percent,
                     mark_speed_mm_s: params.speed_mm_min / 60.0,
@@ -193,10 +213,15 @@ pub fn compile_galvo_program(
             return Err(GalvoCompileError::EmptyJob);
         }
     }
+    // A pass whose strokes all came out empty begins where the job ends.
+    pass_starts.resize(program.pass_markers.len(), list.commands.len());
     list.push(GalvoCommand::End)?;
-    Ok(GalvoCommandList {
-        commands: list.commands,
-    })
+    Ok((
+        GalvoCommandList {
+            commands: list.commands,
+        },
+        pass_starts,
+    ))
 }
 
 struct Builder {
@@ -256,6 +281,56 @@ mod tests {
 
     fn compile(program: &GalvoProgram) -> Result<GalvoCommandList, GalvoCompileError> {
         compile_galvo_program(program, &settings(), &GalvoCompileConfig::default())
+    }
+
+    #[test]
+    fn pass_starts_point_at_the_first_command_of_each_pass() {
+        let program = GalvoProgram {
+            params: vec![params(10.0)],
+            strokes: vec![
+                // An outline: one set of parameters, one jump, four marks.
+                mark(
+                    0,
+                    &[
+                        (10.0, 10.0),
+                        (20.0, 10.0),
+                        (20.0, 20.0),
+                        (10.0, 20.0),
+                        (10.0, 10.0),
+                    ],
+                ),
+                mark(0, &[(10.0, 30.0), (20.0, 30.0)]),
+                // A stroke with nothing to mark makes no command.
+                mark(0, &[(10.0, 31.0), (10.0, 31.0)]),
+                mark(0, &[(10.0, 32.0), (20.0, 32.0)]),
+            ],
+            pass_markers: vec![
+                beambench_planner::GalvoPassMarker {
+                    pass: 1,
+                    total: 3,
+                    first_stroke: 1,
+                },
+                beambench_planner::GalvoPassMarker {
+                    pass: 2,
+                    total: 3,
+                    first_stroke: 2,
+                },
+                beambench_planner::GalvoPassMarker {
+                    pass: 3,
+                    total: 3,
+                    first_stroke: 4,
+                },
+            ],
+        };
+        let (list, starts) = compile_galvo_program_with_pass_starts(
+            &program,
+            &settings(),
+            &GalvoCompileConfig::default(),
+        )
+        .unwrap();
+        // 6 outline commands, then 2 per hatch, then the end.
+        assert_eq!(list.commands.len(), 11);
+        assert_eq!(starts, [6, 8, 10]);
     }
 
     #[test]
@@ -335,6 +410,7 @@ mod tests {
         let program = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (150.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert!(matches!(
             compile(&program),
@@ -365,6 +441,7 @@ mod tests {
                 mark(1, &[(10.0, 30.0), (20.0, 30.0)]),
                 mark(0, &[(10.0, 40.0), (20.0, 40.0)]),
             ],
+            pass_markers: Vec::new(),
         };
         let list = compile(&program).unwrap();
         let powers = list
@@ -380,9 +457,8 @@ mod tests {
         assert_eq!(list.jump_count(), 4);
         // Speed is carried in mm/s for the board.
         assert!(matches!(
-            list.commands[0],
-            GalvoCommand::SetParameters(GalvoListParams { mark_speed_mm_s, .. })
-                if mark_speed_mm_s == 1000.0
+            &list.commands[0],
+            GalvoCommand::SetParameters(params) if params.mark_speed_mm_s == 1000.0
         ));
     }
 
@@ -391,10 +467,12 @@ mod tests {
         let marking = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
+            pass_markers: Vec::new(),
         };
         let framing = GalvoProgram {
             params: Vec::new(),
             strokes: vec![trace(&[(10.0, 10.0), (20.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         for program in [marking, framing] {
             let list = compile(&program).unwrap();
@@ -419,6 +497,7 @@ mod tests {
                 (20.0, 20.0),
                 (10.0, 10.0),
             ])],
+            pass_markers: Vec::new(),
         };
         let list = compile(&program).unwrap();
         assert!(list.is_zero_output());
@@ -438,6 +517,7 @@ mod tests {
         let program = GalvoProgram {
             params: Vec::new(),
             strokes: vec![trace(&[(55.0, 90.0), (60.0, 90.0)])],
+            pass_markers: Vec::new(),
         };
         let list =
             compile_galvo_program(&program, &offset, &GalvoCompileConfig::default()).unwrap();
@@ -447,6 +527,7 @@ mod tests {
         let near_edge = GalvoProgram {
             params: Vec::new(),
             strokes: vec![trace(&[(2.0, 90.0), (60.0, 90.0)])],
+            pass_markers: Vec::new(),
         };
         assert!(matches!(
             compile_galvo_program(&near_edge, &offset, &GalvoCompileConfig::default()),
@@ -456,6 +537,7 @@ mod tests {
         let marking = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(50.0, 100.0), (60.0, 100.0)])],
+            pass_markers: Vec::new(),
         };
         let list =
             compile_galvo_program(&marking, &offset, &GalvoCompileConfig::default()).unwrap();
@@ -472,6 +554,7 @@ mod tests {
                 // The repeated middle point is marked once.
                 mark(0, &[(10.0, 20.0), (20.0, 20.0), (20.0, 20.0), (30.0, 20.0)]),
             ],
+            pass_markers: Vec::new(),
         };
         let list = compile(&program).unwrap();
         assert_eq!(list.jump_count(), 1);
@@ -480,6 +563,7 @@ mod tests {
         let only_dots = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (10.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&only_dots), Err(GalvoCompileError::EmptyJob));
     }
@@ -496,11 +580,13 @@ mod tests {
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
                 trace(&[(10.0, 10.0), (20.0, 10.0)]),
             ],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&mixed), Err(GalvoCompileError::MixedTraceAndMark));
         let dangling = GalvoProgram {
             params: Vec::new(),
             strokes: vec![mark(3, &[(10.0, 10.0), (20.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert_eq!(
             compile(&dangling),
@@ -511,6 +597,7 @@ mod tests {
         let unknown = GalvoProgram {
             params: vec![wrong_source],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0)])],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&unknown), Err(GalvoCompileError::UnknownSource));
         let mut bad_field = settings();
@@ -522,10 +609,16 @@ mod tests {
     }
 
     #[test]
+    fn the_default_command_limit_allows_a_full_depth_stack() {
+        assert_eq!(GalvoCompileConfig::default().max_commands, 10_000_000);
+    }
+
+    #[test]
     fn command_limit_is_enforced() {
         let program = GalvoProgram {
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
+            pass_markers: Vec::new(),
         };
         // Parameters, jump, two marks and the end: five commands.
         assert!(
@@ -554,6 +647,7 @@ mod tests {
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
                 mark(1, &[(33.3, 77.7), (66.6, 133.3)]),
             ],
+            pass_markers: Vec::new(),
         };
         assert_eq!(compile(&program), compile(&program));
         assert_eq!(

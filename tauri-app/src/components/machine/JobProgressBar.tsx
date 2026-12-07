@@ -54,6 +54,15 @@ export function JobProgressBar() {
         />
       </div>
 
+      {jobProgress.depth_pass && (
+        <div className="text-xs text-bb-text-muted">
+          {t('panels.machine.job_progress.depth_pass', {
+            pass: jobProgress.depth_pass.pass,
+            total: jobProgress.depth_pass.total,
+          })}
+        </div>
+      )}
+
       {jobProgress.state === 'ready_to_run' && (
         <div className="text-xs text-bb-text-muted">
           {t('panels.machine.job_progress.physical_start')}

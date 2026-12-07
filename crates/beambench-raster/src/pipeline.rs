@@ -43,11 +43,15 @@ pub fn process_raster(params: RasterProcessingParams) -> Result<ProcessedRaster,
     process_raster_inner(params, None)
 }
 
-fn process_raster_inner(
-    params: RasterProcessingParams,
-    scaled_cache: Option<&crate::cache::ScaledImageCache>,
-) -> Result<ProcessedRaster, RasterError> {
-    // 1. Validate parameters
+/// The pixel grid a request is scaled to.
+pub(crate) struct TargetGrid {
+    pub width_px: u32,
+    pub height_px: u32,
+    pub line_interval_mm: f64,
+}
+
+/// Refuse a request whose size or resolution cannot be processed.
+pub(crate) fn validate_request(params: &RasterProcessingParams) -> Result<(), RasterError> {
     let (width_mm, height_mm) = params.bounds_mm;
     if !width_mm.is_finite() || width_mm <= 0.0 {
         return Err(RasterError::InvalidDimensions(
@@ -64,6 +68,42 @@ fn process_raster_inner(
             "DPI must be greater than zero".to_string(),
         ));
     }
+    Ok(())
+}
+
+/// The grid a validated request scales to. Shared with the height map
+/// builder so both always agree on size.
+pub(crate) fn target_grid(params: &RasterProcessingParams) -> Result<TargetGrid, RasterError> {
+    let (width_mm, height_mm) = params.bounds_mm;
+    let width_px = (width_mm / 25.4 * params.dpi as f64).round() as u32;
+    let height_px = (height_mm / 25.4 * params.dpi as f64).round() as u32;
+    if u64::from(width_px) * u64::from(height_px) > 64 * 1024 * 1024 {
+        return Err(RasterError::InvalidDimensions(
+            "Raster exceeds the 64 megapixel processing limit. Reduce its physical size or DPI."
+                .into(),
+        ));
+    }
+    Ok(TargetGrid {
+        width_px,
+        height_px,
+        line_interval_mm: 25.4 / params.dpi as f64,
+    })
+}
+
+fn process_raster_inner(
+    params: RasterProcessingParams,
+    scaled_cache: Option<&crate::cache::ScaledImageCache>,
+) -> Result<ProcessedRaster, RasterError> {
+    // 1. Validate parameters
+    validate_request(&params)?;
+    // A sliced depth image is engraved from the height picture as it is,
+    // with only the two inverts applied. Show exactly that picture.
+    let mut params = params;
+    if params.mode == RasterMode::DepthMap {
+        params.invert = params.invert != params.adjustments.invert;
+        params.adjustments = beambench_common::RasterAdjustments::default();
+    }
+    let (width_mm, height_mm) = params.bounds_mm;
 
     // Pass-through mode: decode only, no rescale, no adjustments, no saturation, threshold to binary
     if params.pass_through {
@@ -92,15 +132,11 @@ fn process_raster_inner(
     }
 
     // 2-4. Decode + scale (cached when scaled_cache is provided)
-    let target_w_px = (width_mm / 25.4 * params.dpi as f64).round() as u32;
-    let target_h_px = (height_mm / 25.4 * params.dpi as f64).round() as u32;
-    if u64::from(target_w_px) * u64::from(target_h_px) > 64 * 1024 * 1024 {
-        return Err(RasterError::InvalidDimensions(
-            "Raster exceeds the 64 megapixel processing limit. Reduce its physical size or DPI."
-                .into(),
-        ));
-    }
-    let line_interval_mm = 25.4 / params.dpi as f64;
+    let TargetGrid {
+        width_px: target_w_px,
+        height_px: target_h_px,
+        line_interval_mm,
+    } = target_grid(&params)?;
 
     let scaled_key = scaled_cache.map(|_| crate::cache::scaled_image_key(&params));
     let cached_scaled = scaled_key
@@ -170,7 +206,9 @@ fn process_raster_inner(
 
     // 6. Convert to output format based on mode
     let (format, data) = match params.mode {
-        RasterMode::Grayscale => {
+        // A sliced depth image is shown on the canvas as the height picture
+        // itself. The planner slices it separately at full precision.
+        RasterMode::Grayscale | RasterMode::DepthMap => {
             let data = adjusted.as_raw().clone();
             (RasterPixelFormat::Grayscale8, data)
         }
@@ -340,6 +378,51 @@ mod tests {
                 Err(RasterError::InvalidDimensions(_))
             ));
         }
+    }
+
+    #[test]
+    fn a_depth_image_is_shown_without_tone_adjustments() {
+        let source = GrayImage::from_fn(4, 1, |x, _| Luma([40 + 50 * x as u8]));
+        let shown = |adjustments: RasterAdjustments, invert: bool| {
+            process_raster(RasterProcessingParams {
+                source_bytes: encode_png(&source),
+                bounds_mm: (25.4, 6.35),
+                dpi: 4,
+                mode: RasterMode::DepthMap,
+                adjustments,
+                pass_through: false,
+                halftone_cells_per_inch: 10,
+                halftone_angle_deg: 0.0,
+                newsprint_angle_deg: 45.0,
+                newsprint_frequency: 10.0,
+                invert,
+            })
+            .unwrap()
+            .data
+        };
+        let plain = shown(RasterAdjustments::default(), false);
+        assert_eq!(plain, vec![40, 90, 140, 190]);
+        // Adjustments left over from another mode are not part of the
+        // engraving, so the canvas must not show them either.
+        let leftover = RasterAdjustments {
+            brightness: 0.4,
+            contrast: 0.5,
+            gamma: 1.8,
+            sharpen: 1.0,
+            saturation: 0.5,
+            edge_enhance: true,
+            ..RasterAdjustments::default()
+        };
+        assert_eq!(shown(leftover, false), plain);
+        // The two inverts still cancel, as they do when the picture is sliced.
+        let negative: Vec<u8> = plain.iter().map(|value| 255 - value).collect();
+        assert_eq!(shown(RasterAdjustments::default(), true), negative);
+        let both = RasterAdjustments {
+            invert: true,
+            ..RasterAdjustments::default()
+        };
+        assert_eq!(shown(both.clone(), true), plain);
+        assert_eq!(shown(both, false), negative);
     }
 
     #[test]

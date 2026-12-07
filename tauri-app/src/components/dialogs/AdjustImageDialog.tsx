@@ -570,6 +570,11 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
       invert: negative,
       dot_width_correction_mm: rasterSettings?.dot_width_correction_mm ?? 0,
       ramp_length_mm: rasterSettings?.ramp_length_mm ?? 0,
+      ...(rasterSettings?.depth_layers !== undefined && { depth_layers: rasterSettings.depth_layers }),
+      ...(rasterSettings?.depth_start_layer !== undefined && {
+        depth_start_layer: rasterSettings.depth_start_layer,
+      }),
+      ...(rasterSettings?.depth_cleanup != null && { depth_cleanup: rasterSettings.depth_cleanup }),
     };
 
     setApplying(true);
@@ -624,6 +629,14 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
     { value: 'newsprint', label: t('dialog.adjust_image.mode_newsprint') },
     { value: 'sketch', label: t('dialog.adjust_image.mode_sketch') },
   ];
+  // Sliced depth engraving is chosen in the layer settings, where its pass
+  // settings live. A layer that already uses it keeps it here.
+  const isDepthMap = mode === 'depth_map';
+  if (rasterSettings?.mode === 'depth_map') {
+    rasterModeOptions.push({ value: 'depth_map', label: t('panels.sub_layer_stack.raster_mode_depth_map') });
+  }
+  // A sliced depth image is read as it is: the tone controls do nothing.
+  const toneDisabled = busy || isDepthMap;
   const previewPaneClass = `relative min-h-0 flex-1 overflow-hidden rounded-xl border border-bb-accent/35 bg-bb-bg shadow-inner ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`;
 
   return createPortal(
@@ -857,7 +870,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                 type="button"
                 data-testid="adjust-auto"
                 onClick={() => void handleAutoAdjust()}
-                disabled={busy}
+                disabled={toneDisabled}
                 className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs text-bb-text-muted transition-colors hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {autoAdjusting ? (
@@ -965,16 +978,21 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                 {t('dialog.adjust_image.image_settings')}
               </div>
               <div className="flex flex-col gap-3">
-                <RangeInput label={t('dialog.adjust_image.contrast')} value={contrast} onChange={setContrast} min={-1} max={1} step={0.01} disabled={busy} testId="adjust-contrast" />
-                <RangeInput label={t('dialog.adjust_image.brightness')} value={brightness} onChange={setBrightness} min={-1} max={1} step={0.01} disabled={busy} testId="adjust-brightness" />
-                <RangeInput label={t('dialog.adjust_image.gamma')} value={gamma} onChange={setGamma} min={0.1} max={3} step={0.01} disabled={busy} testId="adjust-gamma" />
+                {isDepthMap && (
+                  <div className="rounded-md border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-xs text-bb-warning-fg">
+                    {t('dialog.adjust_image.depth_map_no_adjustments')}
+                  </div>
+                )}
+                <RangeInput label={t('dialog.adjust_image.contrast')} value={contrast} onChange={setContrast} min={-1} max={1} step={0.01} disabled={toneDisabled} testId="adjust-contrast" />
+                <RangeInput label={t('dialog.adjust_image.brightness')} value={brightness} onChange={setBrightness} min={-1} max={1} step={0.01} disabled={toneDisabled} testId="adjust-brightness" />
+                <RangeInput label={t('dialog.adjust_image.gamma')} value={gamma} onChange={setGamma} min={0.1} max={3} step={0.01} disabled={toneDisabled} testId="adjust-gamma" />
                 {(mode === 'threshold' || rasterSettings?.pass_through) && (
-                  <RangeInput label={t('dialog.adjust_image.threshold')} value={threshold} onChange={(value) => setThreshold(Math.round(value))} min={0} max={255} step={1} disabled={busy} testId="adjust-threshold" />
+                  <RangeInput label={t('dialog.adjust_image.threshold')} value={threshold} onChange={(value) => setThreshold(Math.round(value))} min={0} max={255} step={1} disabled={toneDisabled} testId="adjust-threshold" />
                 )}
                 {!rasterSettings?.pass_through && (
                   <>
-                    <RangeInput label={t('dialog.adjust_image.saturation')} value={saturation} onChange={setSaturation} min={0} max={2} step={0.01} disabled={busy} testId="adjust-saturation" />
-                    <RangeInput label={t('dialog.adjust_image.sharpen')} value={sharpen} onChange={setSharpen} min={0} max={2} step={0.01} disabled={busy} testId="adjust-sharpen" />
+                    <RangeInput label={t('dialog.adjust_image.saturation')} value={saturation} onChange={setSaturation} min={0} max={2} step={0.01} disabled={toneDisabled} testId="adjust-saturation" />
+                    <RangeInput label={t('dialog.adjust_image.sharpen')} value={sharpen} onChange={setSharpen} min={0} max={2} step={0.01} disabled={toneDisabled} testId="adjust-sharpen" />
                     <div className="grid grid-cols-2 gap-1.5">
                       <OptionChip
                         label={t('dialog.adjust_image.invert')}
@@ -983,10 +1001,10 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                           setInvertAdjust(checked);
                           if (checked) setNegative(false);
                         }}
-                        disabled={busy}
+                        disabled={toneDisabled}
                         fullWidth
                       />
-                      <OptionChip label={t('dialog.adjust_image.edge_enhance')} checked={edgeEnhance} onChange={setEdgeEnhance} disabled={busy} fullWidth />
+                      <OptionChip label={t('dialog.adjust_image.edge_enhance')} checked={edgeEnhance} onChange={setEdgeEnhance} disabled={toneDisabled} fullWidth />
                     </div>
                     <div className={INSPECTOR_HELP_TEXT_CLASS}>
                       {t('dialog.adjust_image.invert_adjustment_help', {
@@ -995,9 +1013,9 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                     </div>
                   </>
                 )}
-                <RangeInput label={t('dialog.adjust_image.enhance_radius')} value={enhanceRadius} onChange={setEnhanceRadius} min={0} max={10} step={0.1} disabled={busy} testId="adjust-enhance-radius" />
-                <RangeInput label={t('dialog.adjust_image.enhance_amount')} value={enhanceAmount} onChange={setEnhanceAmount} min={0} max={3} step={0.1} disabled={busy} testId="adjust-enhance-amount" />
-                <RangeInput label={t('dialog.adjust_image.enhance_denoise')} value={enhanceDenoise} onChange={setEnhanceDenoise} min={0} max={3} step={0.1} disabled={busy} testId="adjust-enhance-denoise" />
+                <RangeInput label={t('dialog.adjust_image.enhance_radius')} value={enhanceRadius} onChange={setEnhanceRadius} min={0} max={10} step={0.1} disabled={toneDisabled} testId="adjust-enhance-radius" />
+                <RangeInput label={t('dialog.adjust_image.enhance_amount')} value={enhanceAmount} onChange={setEnhanceAmount} min={0} max={3} step={0.1} disabled={toneDisabled} testId="adjust-enhance-amount" />
+                <RangeInput label={t('dialog.adjust_image.enhance_denoise')} value={enhanceDenoise} onChange={setEnhanceDenoise} min={0} max={3} step={0.1} disabled={toneDisabled} testId="adjust-enhance-denoise" />
               </div>
             </div>
 

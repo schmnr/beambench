@@ -1743,6 +1743,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         };
 
         translate_segment(&mut segment, 5.0, 7.0);

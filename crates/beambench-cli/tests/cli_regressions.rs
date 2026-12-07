@@ -995,6 +995,111 @@ fn galvo_dry_run_counts_virtual_marks_per_named_source_without_installing_profil
     assert!(!settings_path.exists());
 }
 
+/// The regression project plus a 20 mm black picture set to four sliced
+/// depth passes at 0.1 mm.
+fn save_sliced_depth_project(sandbox: &Sandbox) {
+    use beambench_common::raster_types::RasterMode;
+    use beambench_core::{Asset, AssetMediaType};
+    let (mut project, _) = sandbox.project();
+    // A 10 x 10 px picture that is black all over.
+    let png = vec![
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 10, 0, 0, 0, 10, 8,
+        0, 0, 0, 0, 168, 89, 144, 97, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 96, 160, 39, 0, 0,
+        0, 110, 0, 1, 72, 93, 122, 99, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+    let asset = Asset::new(
+        "relief.png",
+        AssetMediaType::Png,
+        png.len() as u64,
+        Some(10),
+        Some(10),
+    );
+    let asset_key = asset.id.to_string();
+    project.add_asset(asset, png);
+    let mut layer = Layer::new("Relief", OperationType::Image);
+    {
+        let entry = layer.primary_entry_mut();
+        entry.power_percent = 5.0;
+        let raster = entry.raster_settings.as_mut().unwrap();
+        raster.mode = RasterMode::DepthMap;
+        raster.line_interval_mm = 0.1;
+        raster.dpi = 254;
+        raster.depth_layers = 4;
+    }
+    project.add_object(ProjectObject::new(
+        "relief",
+        layer.id,
+        Bounds::new(Point2D::new(40.0, 40.0), Point2D::new(60.0, 60.0)),
+        ObjectData::RasterImage {
+            asset_key,
+            original_width_px: 10,
+            original_height_px: 10,
+            adjustments: None,
+            masks: Vec::new(),
+        },
+    ));
+    project.layers.push(layer);
+    sandbox.save_project(&project);
+}
+
+#[test]
+fn galvo_dry_run_marks_a_sliced_depth_image() {
+    use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
+    let sandbox = Sandbox::new();
+    save_sliced_depth_project(&sandbox);
+    export_test_galvo_profile(
+        &sandbox,
+        &MachineProfile {
+            galvo: Some(GalvoProfileSettings {
+                field_width_mm: 400.0,
+                field_height_mm: 400.0,
+                sources: vec![GalvoSource {
+                    id: "fiber".into(),
+                    kind: GalvoSourceKind::Fiber,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    let result = json_output(
+        &sandbox.run(&[
+            "job",
+            "dry-run",
+            "input.lzrproj",
+            "--galvo-profile",
+            "offline.bbprofile",
+            "--json",
+        ]),
+        0,
+    );
+    assert_eq!(result["mode"], "offline_galvo");
+    // The rectangle's four sides, then four passes of 200 hatch lines.
+    assert_eq!(result["mark_segments"], 4 + 4 * 200);
+}
+
+#[test]
+fn a_sliced_depth_image_is_refused_without_a_galvo_machine() {
+    let sandbox = Sandbox::new();
+    save_sliced_depth_project(&sandbox);
+    std::fs::write(sandbox.0.path().join("out.gcode"), "original").unwrap();
+    for args in [
+        vec!["job", "dry-run", "input.lzrproj", "--json"],
+        vec!["export", "gcode", "input.lzrproj", "out.gcode", "--json"],
+    ] {
+        let error = json_output(&sandbox.run(&args), 1);
+        assert_eq!(
+            error["error"]["message"], "3D Sliced engraving needs a galvo machine.",
+            "{args:?}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(sandbox.0.path().join("out.gcode")).unwrap(),
+        "original"
+    );
+}
+
 #[test]
 fn offline_export_uses_saved_profile_power_scaling_and_mode() {
     let sandbox = Sandbox::new();

@@ -1431,6 +1431,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 1.0,
+            depth_pass: None,
         }
     }
 
@@ -2085,6 +2086,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         assert!(has_inline_power(&gcode, 1000));
@@ -2258,6 +2260,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let raster_gcode = generate_gcode(&raster_plan, &config).unwrap();
         assert!(
@@ -2295,6 +2298,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         assert!(has_inline_power(&gcode, 800));
@@ -2330,6 +2334,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 2.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
 
@@ -2395,6 +2400,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         assert!(gcode.contains(&"G1 X20.000 F2000 S1000".to_string()));
@@ -2439,6 +2445,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // 128/255 * 1000 ≈ 502
@@ -2477,6 +2484,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         let gcode_str = gcode.join("\n");
@@ -2550,6 +2558,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // RTL: start_pos = end_x_mm = 20, end_pos = start_x_mm = 0
@@ -2607,6 +2616,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
+            depth_pass: None,
         }]);
 
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
@@ -2652,6 +2662,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // Empty power_values → max_s = 800
@@ -2688,6 +2699,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // pixel_width = 10/5 = 2mm
@@ -2726,6 +2738,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // Vertical: y_mm=15 → X, start_x=5 → Y start
@@ -2790,6 +2803,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         assert!(has_inline_power(&gcode, 451));
@@ -2825,6 +2839,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         assert!(has_inline_power(&gcode, 1000));
@@ -3244,6 +3259,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // Vertical: y_mm=15 becomes X, start_x=5 becomes Y
@@ -3293,6 +3309,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // Same as existing behavior
@@ -3367,6 +3384,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // Should use direct coordinates (orthogonal fast path)
@@ -3404,6 +3422,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         let gcode_str = gcode.join("\n");
@@ -3460,6 +3479,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         let gcode_str = gcode.join("\n");
@@ -3518,6 +3538,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         let gcode_str = gcode.join("\n");
@@ -3570,6 +3591,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
 
@@ -3613,6 +3635,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
 
@@ -3662,6 +3685,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         // 90deg should take the orthogonal fast path (no rotation applied)
@@ -3761,6 +3785,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         let subrun_count = gcode
@@ -3814,6 +3839,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         let s0_moves = inline_power_count(&gcode, 0);
@@ -3853,6 +3879,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
 
@@ -3891,6 +3918,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let config = GcodeConfig {
             use_g0_for_overscan: false,
@@ -3981,6 +4009,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let config = GcodeConfig {
             use_constant_power: true,
@@ -4075,6 +4104,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         // Raster power is always inline so dense grayscale output does not
         // need a redundant M3/M4 command before every pixel group.
@@ -4166,6 +4196,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let gcode = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
         assert!(gcode.iter().any(|l| l.starts_with("G0 X3.000")));
@@ -4200,6 +4231,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let config = GcodeConfig {
             use_g0_for_overscan: false,
@@ -4245,6 +4277,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let config = GcodeConfig {
             enable_scanning_offset: true,
@@ -4297,6 +4330,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let config = GcodeConfig {
             enable_scanning_offset: true,
@@ -4341,6 +4375,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let config = GcodeConfig {
             enable_scanning_offset: true,
@@ -4429,6 +4464,7 @@ mod tests {
             scan_origin: Point2D::new(10.0, 10.0),
             outlines: vec![],
             x_pixel_mm: 0.0,
+            depth_pass: None,
         };
         let config = GcodeConfig {
             use_g0_for_overscan: true,
@@ -4510,6 +4546,7 @@ mod tests {
             scan_origin: Point2D::new(10.0, 10.0),
             outlines: vec![],
             x_pixel_mm: 0.0,
+            depth_pass: None,
         };
         let config = GcodeConfig {
             use_g0_for_overscan: false,

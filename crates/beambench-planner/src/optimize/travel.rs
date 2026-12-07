@@ -470,6 +470,7 @@ mod tests {
                 dot_width_correction_mm: 0.0,
                 ramp_length_mm: 0.0,
                 x_pixel_mm: 0.0,
+                depth_pass: None,
             },
             PlanSegment::Vector {
                 polyline: vec![Point2D::new(50.0, 50.0), Point2D::new(60.0, 60.0)],
@@ -577,6 +578,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         // Get the end point — last scanline is RTL, so head exits at start_x_mm (left edge)
@@ -619,6 +621,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         // RTL: start is at end_x_mm (rightmost), end is at start_x_mm (leftmost)
@@ -663,6 +666,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let start = segment_start(&segments[0]).unwrap();
@@ -810,6 +814,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let start = segment_start(&segments[0]).unwrap();
@@ -858,6 +863,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }];
 
         let start = segment_start(&segments[0]).unwrap();
@@ -920,6 +926,7 @@ mod tests {
                 dot_width_correction_mm: 0.0,
                 ramp_length_mm: 0.0,
                 x_pixel_mm: 0.0,
+                depth_pass: None,
             },
         ];
 
