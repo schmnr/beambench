@@ -6,6 +6,23 @@
   one source, and color the job preview by source. Both controls appear only
   when the active machine is a galvo or the project already has galvo
   settings.
+- Add `beambench-cli job dry-run --galvo-profile FILE` to simulate a flat
+  galvo job on the virtual board and count marking segments for each laser
+  source. It needs no machine and installs no profile.
+- Let a galvo machine profile's maximum speed go above 50,000 mm/min in the
+  profile editors. The step buttons lowered a faster galvo speed to that
+  limit before.
+- Clear a cut entry's saved galvo source, frequency and pulse width when the
+  local API sends `"galvo": null`. The old values came back after saving and
+  reopening the project before.
+- Include the USB specification and device release numbers of an attached
+  galvo controller board in bug reports, so boards that share a USB ID can be
+  told apart.
+- List USB devices that carry the BSL controller family's USB ID in Device
+  Settings under Discovery, for identification only. **Inspect BSL USB** and
+  `beambench-cli machine inspect-bsl-usb` read the device's USB interfaces
+  and endpoints without sending controller commands. Beam Bench cannot
+  connect to or control a BSL board.
 
 ## 0.2.47
 

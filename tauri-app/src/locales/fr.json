@@ -1104,6 +1104,8 @@
       "scan": "Numériser",
       "discovery_counts": "Série {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "Inspecter le périphérique USB BSL",
+      "bsl_usb_device": "Périphérique USB de la famille BSL",
+      "bsl_identification_only": "Identification USB uniquement. Le pilotage direct BSL n’est pas disponible.",
       "no_discovery_candidates": "Aucun candidat découverte pour l'instant. Cliquez sur Analyser pour rechercher des appareils.",
       "bootstrap_profile": "Profil d'amorçage",
       "new_profile": "Nouveau profil",

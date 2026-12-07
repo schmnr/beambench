@@ -1764,9 +1764,9 @@ describe('DeviceSettingsDialog', () => {
     const isBsl = transport === 'usb_packet';
     const candidateId = isBsl ? 'bsl-usb' : 'unknown-serial';
     const identity = isBsl
-      ? { display_name: 'BSL-family USB device', vendor_id: 0x04b4, product_id: 0x1004 }
+      ? { display_name: 'name from the backend', vendor_id: 0x04b4, product_id: 0x1004 }
       : { display_name: 'USB Serial Device', port_name: '/dev/ttyUSB0' };
-    const unsupportedReason = isBsl ? 'USB identification only. Live BSL control is unavailable.' :
+    const unsupportedReason = isBsl ? 'reason from the backend' :
       "Beam Bench can't identify a controller from serial-port metadata alone.";
     const connectCandidate = vi.fn().mockResolvedValue(undefined);
     const bootstrapProfileFromCandidate = vi.fn().mockResolvedValue(undefined);
@@ -1832,7 +1832,16 @@ describe('DeviceSettingsDialog', () => {
     const bootstrapButton = screen.getByRole('button', {
       name: 'Bootstrap Profile',
     }) as HTMLButtonElement;
-    const reason = screen.getByText(unsupportedReason);
+    // The BSL entry is worded by the interface so it follows the app language.
+    const reason = screen.getByText(
+      isBsl ? 'USB identification only. Live BSL control is not available.' : unsupportedReason,
+    );
+    if (isBsl) {
+      expect(screen.getByText('BSL-family USB device (04b4:1004)')).toBeTruthy();
+      expect(screen.queryByText('name from the backend')).toBeNull();
+      expect(screen.queryByText('reason from the backend')).toBeNull();
+      expect(connectButton.title).toBe('USB identification only. Live BSL control is not available.');
+    }
 
     expect(connectButton.disabled).toBe(true);
     expect(connectButton.getAttribute('aria-describedby')).toBe(reason.id);

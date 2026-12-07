@@ -1104,6 +1104,8 @@
       "scan": "Skanna",
       "discovery_counts": "Seriell {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "Inspektera BSL-USB-enhet",
+      "bsl_usb_device": "USB-enhet i BSL-familjen",
+      "bsl_identification_only": "Endast USB-identifiering. Direkt BSL-styrning är inte tillgänglig.",
       "no_discovery_candidates": "Inga upptäcktskandidater ännu. Klicka på Skanna för att söka efter enheter.",
       "bootstrap_profile": "Bootstrap-profil",
       "new_profile": "Ny profil",

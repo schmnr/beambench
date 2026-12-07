@@ -1104,6 +1104,8 @@
       "scan": "Scannen",
       "discovery_counts": "Seriell {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "BSL-USB-Gerät prüfen",
+      "bsl_usb_device": "USB-Gerät der BSL-Familie",
+      "bsl_identification_only": "Nur USB-Erkennung. Eine direkte BSL-Steuerung ist nicht verfügbar.",
       "no_discovery_candidates": "Noch keine Discovery-Kandidaten. Klicken Sie auf „Scannen“, um nach Geräten zu suchen.",
       "bootstrap_profile": "Bootstrap-Profil",
       "new_profile": "Neues Profil",

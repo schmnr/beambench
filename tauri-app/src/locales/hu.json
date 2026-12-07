@@ -1104,6 +1104,8 @@
       "scan": "Scan",
       "discovery_counts": "Soros {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "BSL USB-eszköz vizsgálata",
+      "bsl_usb_device": "BSL-családba tartozó USB-eszköz",
+      "bsl_identification_only": "Csak USB-azonosítás. A közvetlen BSL-vezérlés nem érhető el.",
       "no_discovery_candidates": "Még nincsenek felfedezőjelöltek. Kattintson a Beolvasás gombra az eszközök kereséséhez.",
       "bootstrap_profile": "Bootstrap profil",
       "new_profile": "Új profil",
