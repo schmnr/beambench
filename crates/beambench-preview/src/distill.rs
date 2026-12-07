@@ -508,6 +508,9 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                     failure.cut_entry_id.as_deref().unwrap_or("unknown"),
                     iterations
                 ),
+                beambench_planner::PlanEntryFailureReason::DepthMapNeedsGalvo => {
+                    beambench_planner::depth::DEPTH_MAP_NEEDS_GALVO.to_string()
+                }
             })
             .collect(),
     }
@@ -946,6 +949,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
 
@@ -1014,6 +1018,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
 
         let preview = distill_preview(&plan);
@@ -1071,6 +1076,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
 
@@ -1192,6 +1198,7 @@ mod tests {
                 dot_width_correction_mm: 0.0,
                 ramp_length_mm: 0.0,
                 x_pixel_mm: 0.0,
+                depth_pass: None,
             },
             PlanSegment::Frame {
                 path: vec![Point2D::new(0.0, 0.0), Point2D::new(100.0, 0.0)],
@@ -1250,6 +1257,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1371,6 +1379,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
 
@@ -1560,6 +1569,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
 
@@ -1601,6 +1611,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
 
@@ -1654,6 +1665,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1703,6 +1715,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1741,6 +1754,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1776,6 +1790,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1812,6 +1827,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1917,6 +1933,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1960,6 +1977,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -1999,6 +2017,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2045,6 +2064,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2095,6 +2115,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2157,6 +2178,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2233,6 +2255,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2273,6 +2296,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 2.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2317,6 +2341,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2382,6 +2407,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2434,6 +2460,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
+            depth_pass: None,
         }]);
 
         let preview = distill_preview(&plan);
@@ -2477,6 +2504,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2550,6 +2578,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2600,6 +2629,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
         let preview = distill_preview(&plan);
         let raster = &preview.layers[0].raster_regions[0];
@@ -2690,6 +2720,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]);
 
         let preview = distill_preview(&plan);

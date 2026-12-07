@@ -118,6 +118,10 @@ pub enum PlanSegment {
         /// that have no source ProcessedRaster.
         #[serde(default)]
         x_pixel_mm: f64,
+        /// Set on the passes of a sliced depth engraving so the preview,
+        /// the galvo lowering and job progress can tell them apart.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        depth_pass: Option<DepthPassTag>,
     },
     Frame {
         path: Vec<Point2D>,
@@ -130,6 +134,20 @@ pub enum PlanSegment {
         offset_mm: f64,
         angle_deg: f64,
     },
+}
+
+/// Which pass of a sliced depth engraving a raster segment is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DepthPassTag {
+    /// Numbers each depth image of the plan from 0, in plan order.
+    pub stack: u32,
+    /// The pass, counted from 1. For a cleanup, the main pass it follows.
+    pub pass: u32,
+    /// Number of main passes the image is engraved in.
+    pub total: u32,
+    /// True for a cleanup pass.
+    #[serde(default)]
+    pub cleanup: bool,
 }
 
 /// A single scanline in a raster operation.
@@ -319,9 +337,19 @@ pub struct PlanEntryFailure {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PlanEntryFailureReason {
-    ImageMaskSkipped { object_id: String, message: String },
-    OffsetFillEmergencyCeiling { iterations: usize },
-    OffsetFillTimedOut { iterations: usize, elapsed_ms: u64 },
+    ImageMaskSkipped {
+        object_id: String,
+        message: String,
+    },
+    /// A sliced depth image was planned for a machine that is not a galvo.
+    DepthMapNeedsGalvo,
+    OffsetFillEmergencyCeiling {
+        iterations: usize,
+    },
+    OffsetFillTimedOut {
+        iterations: usize,
+        elapsed_ms: u64,
+    },
 }
 
 /// Stats summary for quick queries.
@@ -462,6 +490,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         };
 
         let json = serde_json::to_string(&segment).unwrap();
@@ -797,6 +826,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         };
 
         let json = serde_json::to_string(&segment).unwrap();

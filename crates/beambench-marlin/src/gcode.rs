@@ -311,6 +311,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 1.0,
+            depth_pass: None,
         };
         let config = MarlinGcodeConfig {
             laser_mode: MarlinLaserMode::DynamicInline,

@@ -178,6 +178,7 @@ fn hatch_fill() {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 1.0,
             x_pixel_mm: 0.0,
+            depth_pass: None,
         }]),
         std::slice::from_ref(&layer),
     );

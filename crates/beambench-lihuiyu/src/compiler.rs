@@ -1145,6 +1145,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 1.0,
+            depth_pass: None,
         };
         let job = compile_lihuiyu_job(&plan(vec![raster]), &Default::default()).unwrap();
         let stream = String::from_utf8(job.controller_bytes.clone()).unwrap();

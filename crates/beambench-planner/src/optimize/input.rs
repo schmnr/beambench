@@ -115,6 +115,10 @@ pub struct PlannerInput {
     /// content bounds. Session job options use this for "Use Selection Origin"
     /// without writing anything into the project file.
     pub job_origin_bounds_override: Option<Bounds>,
+    /// True when the plan is for a galvo machine, the only kind that can run
+    /// sliced depth engraving. Elsewhere such entries fail instead of
+    /// engraving flat.
+    pub depth_map_output: bool,
 }
 
 impl PlannerInput {
@@ -130,6 +134,7 @@ impl PlannerInput {
             cancellation: PlannerCancellation::default(),
             ordering: QualityTestOrdering::Normal,
             job_origin_bounds_override: None,
+            depth_map_output: false,
         }
     }
 
@@ -144,6 +149,7 @@ impl PlannerInput {
             cancellation: PlannerCancellation::default(),
             ordering: QualityTestOrdering::Normal,
             job_origin_bounds_override: None,
+            depth_map_output: false,
         }
     }
 
@@ -160,6 +166,12 @@ impl PlannerInput {
 
     pub fn with_job_origin_bounds(mut self, bounds: Bounds) -> Self {
         self.job_origin_bounds_override = Some(bounds);
+        self
+    }
+
+    /// Allow sliced depth engraving. Set for galvo machines only.
+    pub fn with_depth_map_output(mut self, enabled: bool) -> Self {
+        self.depth_map_output = enabled;
         self
     }
 }

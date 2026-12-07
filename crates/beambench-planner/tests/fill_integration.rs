@@ -474,6 +474,7 @@ fn dense_logo_offset_fill_characterization() {
                 failure.cut_entry_id.as_deref().unwrap_or("unknown"),
                 iterations
             ),
+            PlanEntryFailureReason::DepthMapNeedsGalvo => "depth-needs-galvo".to_string(),
         })
         .collect();
 
@@ -813,6 +814,7 @@ fn analyze_interviewer_offset_fill(line_interval_mm: f64) -> InterviewerOffsetFi
                 failure.cut_entry_id.as_deref().unwrap_or("unknown"),
                 iterations
             ),
+            PlanEntryFailureReason::DepthMapNeedsGalvo => "depth-needs-galvo".to_string(),
         })
         .collect();
 

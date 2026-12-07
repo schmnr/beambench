@@ -2,6 +2,7 @@
 //! Generates optimized laser paths from design objects.
 
 pub mod builder;
+pub mod depth;
 pub mod error;
 pub mod extensions;
 pub mod fill_raster;
@@ -33,7 +34,7 @@ pub use galvo::{
 pub use image_params::build_image_raster_params;
 pub use optimize::{OptimizationRuntime, PlannerCancellation, PlannerInput};
 pub use plan::{
-    DirectionMode, ExecutionPlan, PlanEntryFailure, PlanEntryFailureReason, PlanSegment, PlanStats,
-    PlanWarning, PlannerCalibration, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
-    raster_local_to_world, raster_scanline_motion_points,
+    DepthPassTag, DirectionMode, ExecutionPlan, PlanEntryFailure, PlanEntryFailureReason,
+    PlanSegment, PlanStats, PlanWarning, PlannerCalibration, PowerMode, ScanAxis, ScanDirection,
+    ScanRun, Scanline, raster_local_to_world, raster_scanline_motion_points,
 };

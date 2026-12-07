@@ -1499,6 +1499,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 1.0,
+            depth_pass: None,
         }
     }
 
@@ -1830,6 +1831,7 @@ mod tests {
             dot_width_correction_mm: 0.0,
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
+            depth_pass: None,
         }]);
         assert!(matches!(
             compile_ruida_job(&empty_raster_plan, &RuidaCompilationConfig::default()),
