@@ -96,6 +96,13 @@ fn process_raster_inner(
 ) -> Result<ProcessedRaster, RasterError> {
     // 1. Validate parameters
     validate_request(&params)?;
+    // A sliced depth image is engraved from the height picture as it is,
+    // with only the two inverts applied. Show exactly that picture.
+    let mut params = params;
+    if params.mode == RasterMode::DepthMap {
+        params.invert = params.invert != params.adjustments.invert;
+        params.adjustments = beambench_common::RasterAdjustments::default();
+    }
     let (width_mm, height_mm) = params.bounds_mm;
 
     // Pass-through mode: decode only, no rescale, no adjustments, no saturation, threshold to binary
@@ -371,6 +378,51 @@ mod tests {
                 Err(RasterError::InvalidDimensions(_))
             ));
         }
+    }
+
+    #[test]
+    fn a_depth_image_is_shown_without_tone_adjustments() {
+        let source = GrayImage::from_fn(4, 1, |x, _| Luma([40 + 50 * x as u8]));
+        let shown = |adjustments: RasterAdjustments, invert: bool| {
+            process_raster(RasterProcessingParams {
+                source_bytes: encode_png(&source),
+                bounds_mm: (25.4, 6.35),
+                dpi: 4,
+                mode: RasterMode::DepthMap,
+                adjustments,
+                pass_through: false,
+                halftone_cells_per_inch: 10,
+                halftone_angle_deg: 0.0,
+                newsprint_angle_deg: 45.0,
+                newsprint_frequency: 10.0,
+                invert,
+            })
+            .unwrap()
+            .data
+        };
+        let plain = shown(RasterAdjustments::default(), false);
+        assert_eq!(plain, vec![40, 90, 140, 190]);
+        // Adjustments left over from another mode are not part of the
+        // engraving, so the canvas must not show them either.
+        let leftover = RasterAdjustments {
+            brightness: 0.4,
+            contrast: 0.5,
+            gamma: 1.8,
+            sharpen: 1.0,
+            saturation: 0.5,
+            edge_enhance: true,
+            ..RasterAdjustments::default()
+        };
+        assert_eq!(shown(leftover, false), plain);
+        // The two inverts still cancel, as they do when the picture is sliced.
+        let negative: Vec<u8> = plain.iter().map(|value| 255 - value).collect();
+        assert_eq!(shown(RasterAdjustments::default(), true), negative);
+        let both = RasterAdjustments {
+            invert: true,
+            ..RasterAdjustments::default()
+        };
+        assert_eq!(shown(both.clone(), true), plain);
+        assert_eq!(shown(both, false), negative);
     }
 
     #[test]
