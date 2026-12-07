@@ -26,6 +26,17 @@ export const sourceLabels = {
   unknown: 'dialog.preview.source_unknown',
 } as const;
 
+/** True when any cut entry carries a galvo source, frequency, pulse width or timing. */
+export function projectUsesGalvoSettings(layers: Layer[]): boolean {
+  return layers.some(layer => layer.entries.some(entry => {
+    const galvo = entry.galvo;
+    return Boolean(galvo) && (
+      galvo!.source_id != null || galvo!.frequency_khz != null ||
+      galvo!.pulse_width_ns != null || galvo!.timing != null
+    );
+  }));
+}
+
 export function previewSourceLookup(layers: Layer[], profile?: GalvoProfileSettings | null) {
   const sources = profile?.sources ?? offlineSources;
   const kinds = new Map(sources.map(source => [source.id, source.kind]));

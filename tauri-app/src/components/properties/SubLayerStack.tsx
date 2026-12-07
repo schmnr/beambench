@@ -1,4 +1,4 @@
-import { offlineSources, sourceLabels } from '../../canvas/previewSources';
+import { offlineSources, projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
@@ -238,14 +238,13 @@ export function SubLayerModeControl({ layerId, entryId, className = '' }: SubLay
 }
 
 interface SubLayerStackProps {
-  showOfflineSources?: boolean;
   layerId: string;
   activeEntryId?: string | null;
   onActiveEntryChange?: (entryId: string | null) => void;
   showAirAssist?: boolean;
 }
 
-export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, showAirAssist = true, showOfflineSources = false }: SubLayerStackProps) {
+export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, showAirAssist = true }: SubLayerStackProps) {
   const { t } = useTranslation();
   const { orientation } = usePanelHost();
   const layer = useProjectStore((s) => s.project?.layers.find((candidate) => candidate.id === layerId) ?? null);
@@ -253,6 +252,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
     (s.profiles ?? []).find((profile) => profile.id === s.activeProfileId) ?? null,
   );
   const sources = activeProfile?.galvo?.sources ?? offlineSources;
+  // Laser sources belong to galvo machines. Other users see the selector only
+  // in a project that already carries galvo settings.
+  const showGalvoSource = useProjectStore((s) =>
+    Boolean(activeProfile?.galvo) || projectUsesGalvoSettings(s.project?.layers ?? []),
+  );
   const addCutEntry = useProjectStore((s) => s.addCutEntry);
   const removeCutEntry = useProjectStore((s) => s.removeCutEntry);
   const reorderCutEntry = useProjectStore((s) => s.reorderCutEntry);
@@ -459,7 +463,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 <div data-cut-control="mode">
                   <SubLayerModeControl layerId={layer.id} entryId={entry.id} />
                 </div>
-                {(showOfflineSources || activeProfile?.galvo || entry.galvo?.source_id) && (
+                {showGalvoSource && (
                   <label className="flex items-center gap-2 text-xs text-bb-text-muted" data-cut-control="advanced">
                     {t('dialog.preview.galvo_source')}
                     <select
