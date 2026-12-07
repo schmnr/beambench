@@ -1191,6 +1191,8 @@
       "scan": "Scan",
       "discovery_counts": "Serial {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "Inspect BSL USB",
+      "bsl_usb_device": "BSL-family USB device",
+      "bsl_identification_only": "USB identification only. Live BSL control is not available.",
       "no_discovery_candidates": "No discovery candidates yet. Click Scan to search for devices.",
       "bootstrap_profile": "Bootstrap Profile",
       "new_profile": "New Profile",

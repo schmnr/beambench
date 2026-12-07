@@ -1104,6 +1104,8 @@
       "scan": "Skenujte",
       "discovery_counts": "Sériový {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "Zkontrolovat BSL USB",
+      "bsl_usb_device": "USB zařízení řady BSL",
+      "bsl_identification_only": "Pouze identifikace USB. Živé ovládání BSL není k dispozici.",
       "no_discovery_candidates": "Zatím žádní kandidáti na objev. Klepnutím na Skenovat vyhledáte zařízení.",
       "bootstrap_profile": "Bootstrap Profile",
       "new_profile": "Nový profil",

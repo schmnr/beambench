@@ -1104,6 +1104,8 @@
       "scan": "Scan",
       "discovery_counts": "Seriel {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "Undersøg BSL USB",
+      "bsl_usb_device": "USB-enhed i BSL-familien",
+      "bsl_identification_only": "Kun USB-identifikation. Direkte BSL-styring er ikke tilgængelig.",
       "no_discovery_candidates": "Ingen opdagelseskandidater endnu. Klik på Scan for at søge efter enheder.",
       "bootstrap_profile": "Bootstrap-profil",
       "new_profile": "Ny profil",

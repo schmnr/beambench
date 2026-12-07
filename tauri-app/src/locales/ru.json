@@ -1104,6 +1104,8 @@
       "scan": "Сканировать",
       "discovery_counts": "Последовательный {serial}/TCP {tcp}/USB {usb}",
       "inspect_bsl_usb": "Проверить USB-устройство BSL",
+      "bsl_usb_device": "USB-устройство семейства BSL",
+      "bsl_identification_only": "Только определение по USB. Прямое управление BSL недоступно.",
       "no_discovery_candidates": "Кандидатов на открытие пока нет. Нажмите «Сканировать», чтобы выполнить поиск устройств.",
       "bootstrap_profile": "Профиль начальной загрузки",
       "new_profile": "Новый профиль",

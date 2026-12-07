@@ -1104,6 +1104,8 @@
       "scan": "Tara",
       "discovery_counts": "Seri {serial} / TCP {tcp} / USB {usb}",
       "inspect_bsl_usb": "BSL USB aygıtını incele",
+      "bsl_usb_device": "BSL ailesi USB aygıtı",
+      "bsl_identification_only": "Yalnızca USB tanımlama. Doğrudan BSL denetimi kullanılamıyor.",
       "no_discovery_candidates": "Henüz keşif adayı yok. Cihazları aramak için Tara'yı tıklayın.",
       "bootstrap_profile": "Önyükleme Profili",
       "new_profile": "Yeni Profil",
