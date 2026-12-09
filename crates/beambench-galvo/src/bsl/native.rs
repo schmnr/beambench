@@ -33,7 +33,8 @@ struct StatusReply {
     /// 1 while the controller can accept a job, 0 while a list runs or is paused.
     ready: bool,
     activity: u8,
-    /// Only 255 has been observed. It matched the library's count each time.
+    /// Free 4 KiB buffer blocks. Compared with the library's count while lists
+    /// were loading, down to 162 free.
     free_4k_blocks: u8,
     inputs: u32,
     outputs: u32,
@@ -54,7 +55,8 @@ impl StatusReply {
         Some(Self {
             ready: frame[18] == 1,
             activity: frame[10],
-            free_4k_blocks: frame[21],
+            // Ten bits, of which the library reports the upper eight.
+            free_4k_blocks: u8::try_from(u16::from_be_bytes([frame[20], frame[21]]) >> 2).ok()?,
             inputs: word(22),
             outputs: word(26),
         })
@@ -351,6 +353,25 @@ mod tests {
                 status_with(&mut FakePipe::answering([reply(ready, activity)])).unwrap_err();
             assert!(error.contains(&format!("activity {activity}")), "{error}");
         }
+    }
+
+    #[test]
+    fn counts_free_buffer_blocks_from_both_bytes() {
+        for (high, low, blocks) in [
+            (0x03, 0xff, 255),
+            (0x03, 0x4d, 211),
+            (0x02, 0x89, 162),
+            (0, 0, 0),
+        ] {
+            let mut frame = IDLE;
+            (frame[20], frame[21]) = (high, low);
+            let board = status_with(&mut FakePipe::answering([frame.to_vec()])).unwrap();
+            assert_eq!(board.free_4k_blocks, blocks);
+        }
+        // More than ten bits is not a count this reply can hold.
+        let mut frame = IDLE;
+        frame[20] = 0x04;
+        assert_eq!(StatusReply::parse(&frame), None);
     }
 
     #[test]
