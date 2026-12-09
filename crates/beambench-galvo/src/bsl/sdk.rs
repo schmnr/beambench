@@ -110,6 +110,8 @@ pub struct WaitJobResult {
     pub wait_ms: u32,
     pub first_busy_ms: u128,
     pub finished_ms: u128,
+    /// The controller library's list position. Where the list is sent
+    /// directly over USB, the number of wait records it held.
     pub executed_through: u32,
 }
 
@@ -555,7 +557,41 @@ pub fn run_wait_job() -> Result<WaitJobResult, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        match native_wait(650, super::native::run_wait_once(650)?) {
+            WaitOutcome::Finished { job } => Ok(job),
+            WaitOutcome::Stopped { .. } => Err("The G3 wait job was interrupted.".into()),
+        }
+    }
+}
+
+/// A wait that was sent directly over USB, in the terms of one that ran
+/// through the controller library.
+#[cfg(not(all(windows, target_arch = "x86_64")))]
+fn native_wait(wait_ms: u32, run: super::native::WaitRun) -> WaitOutcome {
+    use super::native::WaitRun;
+    match run {
+        WaitRun::Finished {
+            first_busy_ms,
+            finished_ms,
+            records,
+        } => WaitOutcome::Finished {
+            job: WaitJobResult {
+                slot: 1,
+                wait_ms,
+                first_busy_ms,
+                finished_ms,
+                executed_through: records,
+            },
+        },
+        WaitRun::Stopped {
+            first_busy_ms,
+            elapsed_ms,
+            stop_to_idle_ms,
+        } => WaitOutcome::Stopped {
+            first_busy_ms,
+            elapsed_ms,
+            stop_to_idle_ms,
+        },
     }
 }
 
@@ -728,8 +764,8 @@ pub fn check_stop_at(
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (port_path, cancelled, on_busy);
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::run_wait_session(port_path, 12_000, &cancelled, &on_busy)
+            .map(|run| native_wait(12_000, run))
     }
 }
 

@@ -503,9 +503,9 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.queryByTestId('pause-button')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /12-second wait/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
-    // Reading is what does work: board status, the inputs, and the offline job check.
+    // What does work: board status, the inputs, the offline job check and the Stop test.
+    expect(screen.getByRole('button', { name: /12-second wait/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Read G3 board status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check job' })).toBeTruthy();
     // Stop is the one command that reaches the G3 from this computer, whatever the G3 reports.
