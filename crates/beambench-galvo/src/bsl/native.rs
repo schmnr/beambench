@@ -1,11 +1,13 @@
 //! Read the G3's status over USB with the controller's own frames, with no
 //! vendor library. This is what macOS and Linux use.
 //!
-//! Only reads are implemented, as one-off reads and as the status poll of a
-//! desktop connection. One 20-byte request on the control pipe gets one
-//! 40-byte reply. Every field decoded here was compared with what the
-//! Windows controller library reported for the same reply on one Gweike G3
-//! Ultra, in the idle, running, paused and stopped states.
+//! Reads are implemented as one-off reads and as the status poll of a desktop
+//! connection. One 20-byte request on the control pipe gets one 40-byte
+//! reply. Every field decoded here was compared with what the Windows
+//! controller library reported for the same reply on one Gweike G3 Ultra, in
+//! the idle, running, paused and stopped states.
+//!
+//! The only command that changes anything is Stop.
 // Windows reaches the controller through its library, so the reader is unused there.
 #![cfg_attr(windows, allow(dead_code))]
 
@@ -16,6 +18,17 @@ const FRAME: usize = 20;
 const STATUS_REQUEST: [u8; FRAME] = [
     0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xaf,
 ];
+/// Stops the list that is running and switches laser output off. The Windows
+/// controller library sends this same frame for its stop call and for its
+/// output-off call, on an idle controller and on one that runs a list.
+const STOP_REQUEST: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xba,
+];
+const STOP_ACK: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xba,
+];
+/// Status reads after a stop, a short pause apart: about one second.
+const IDLE_READS: usize = 50;
 const STATUS_REPLY: usize = 40;
 const STATUS_REPLY_HEADER: [u8; 8] = [0xfe, 0xff, 0, 40, 0x80, 1, 0xaa, 0x05];
 /// A controller that has just been powered answers the first request with one
@@ -88,16 +101,20 @@ impl StatusReply {
     }
 }
 
-fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
-    // A reply left over from an earlier request that timed out must not be
-    // taken for the answer to this one.
+/// A reply left over from an earlier request that timed out must not be taken
+/// for the answer to the next one.
+fn discard_old_replies(pipe: &mut impl ControlPipe) -> Result<(), String> {
     loop {
         match pipe.receive() {
             Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::TimedOut => break,
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => return Ok(()),
             Err(error) => return Err(format!("Reading the G3 over USB failed: {error}")),
         }
     }
+}
+
+fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
+    discard_old_replies(pipe)?;
     pipe.send(&STATUS_REQUEST)
         .map_err(|error| format!("Sending the G3 status request failed: {error}"))?;
     for _ in 0..REPLY_ATTEMPTS {
@@ -109,6 +126,41 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
         }
     }
     Err("The G3 answered, but not with a status reply.".into())
+}
+
+/// Send Stop and require the controller's acknowledgement.
+fn stop_with(pipe: &mut impl ControlPipe) -> Result<(), String> {
+    // A fault while clearing old replies must not keep the stop from going out.
+    let _ = discard_old_replies(pipe);
+    pipe.send(&STOP_REQUEST)
+        .map_err(|error| format!("Sending Stop to the G3 failed: {error}"))?;
+    for _ in 0..REPLY_ATTEMPTS {
+        let frame = pipe
+            .receive()
+            .map_err(|error| format!("The G3 did not acknowledge Stop: {error}"))?;
+        if frame == STOP_ACK {
+            return Ok(());
+        }
+    }
+    Err("The G3 answered, but did not acknowledge Stop.".into())
+}
+
+/// After an acknowledged stop the controller must report that it is idle and
+/// ready. A read that fails ends the wait: the stop is then unconfirmed.
+fn confirm_idle(
+    mut read: impl FnMut() -> Result<StatusReply, String>,
+    pause: impl Fn(),
+) -> Result<BoardStatus, String> {
+    for attempt in 0..IDLE_READS {
+        if attempt > 0 {
+            pause();
+        }
+        let reply = read()?;
+        if reply.ready && reply.list_state() == Ok(ListState::Idle) {
+            return reply.board();
+        }
+    }
+    Err("The G3 did not confirm idle after stop.".into())
 }
 
 fn status_with(pipe: &mut impl ControlPipe) -> Result<BoardStatus, String> {
@@ -141,6 +193,7 @@ pub const fn supported() -> bool {
 
 pub use usb::{
     begin_session, end_session, poll_session, read_port_levels, read_session_ports, read_status,
+    stop_session,
 };
 
 #[cfg(windows)]
@@ -165,11 +218,17 @@ mod usb {
     pub fn read_session_ports(_port: &str) -> Result<PortLevels, String> {
         Err(UNAVAILABLE.into())
     }
+    pub fn stop_session(_port: &str) -> Result<BoardStatus, String> {
+        Err("Beam Bench cannot stop the G3 from this computer.".into())
+    }
 }
 
 #[cfg(not(windows))]
 mod usb {
-    use super::{ControlPipe, FRAME, idle_ports_with, ports_with, status_with};
+    use super::{
+        ControlPipe, FRAME, confirm_idle, idle_ports_with, ports_with, query_status, status_with,
+        stop_with,
+    };
     use crate::bsl::sdk::{BoardStatus, PortLevels};
     use crate::usb_identity::{GalvoUsbBoardHint, native_identity};
     use nusb::{
@@ -408,6 +467,26 @@ mod usb {
     pub fn read_session_ports(port: &str) -> Result<PortLevels, String> {
         in_session(port, idle_ports_with)?.ok_or_else(|| BUSY.into())
     }
+
+    /// Stop the controller of the desktop's connection and wait for it to
+    /// report idle. A stop waits for a read in progress, it is never refused
+    /// as busy.
+    pub fn stop_session(port: &str) -> Result<BoardStatus, String> {
+        let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
+        let session = controller
+            .as_mut()
+            .filter(|session| session.port == port)
+            .ok_or("The G3 connection is closed.")?;
+        // A stop that was sent twice is still a stop. The second try reopens
+        // the controller when the first one lost it.
+        session
+            .exchange(stop_with)
+            .or_else(|_| session.exchange(stop_with))?;
+        confirm_idle(
+            || session.exchange(query_status),
+            || std::thread::sleep(Duration::from_millis(20)),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -575,6 +654,101 @@ mod tests {
         ]))
         .unwrap_err();
         assert_eq!(error, "The G3 answered, but not with a status reply.");
+    }
+
+    #[test]
+    fn stop_sends_the_one_stop_frame_and_needs_its_acknowledgement() {
+        let mut pipe = FakePipe::answering([POWER_ON_FRAME.to_vec(), STOP_ACK.to_vec()]);
+        // An acknowledgement of an earlier stop does not count for this one.
+        pipe.stale.push_back(Ok(STOP_ACK.to_vec()));
+        stop_with(&mut pipe).unwrap();
+        assert_eq!(pipe.sent, [STOP_REQUEST]);
+        assert!(pipe.answers.is_empty());
+
+        let mut refused = STOP_ACK;
+        refused[9] = 1;
+        for answer in [
+            refused.to_vec(),
+            IDLE.to_vec(),
+            STOP_REQUEST.to_vec(),
+            STOP_ACK[..19].to_vec(),
+        ] {
+            let error = stop_with(&mut FakePipe::answering([
+                answer.clone(),
+                answer.clone(),
+                answer,
+            ]))
+            .unwrap_err();
+            assert_eq!(error, "The G3 answered, but did not acknowledge Stop.");
+        }
+        let error = stop_with(&mut FakePipe::default()).unwrap_err();
+        assert!(
+            error.starts_with("The G3 did not acknowledge Stop"),
+            "{error}"
+        );
+        let mut unplugged = FakePipe {
+            fail_send: true,
+            ..FakePipe::default()
+        };
+        let error = stop_with(&mut unplugged).unwrap_err();
+        assert!(
+            error.starts_with("Sending Stop to the G3 failed"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn stop_goes_out_even_when_old_replies_cannot_be_cleared() {
+        let mut pipe = FakePipe::answering([STOP_ACK.to_vec()]);
+        pipe.stale.push_back(Err(io::Error::other("pipe stalled")));
+        stop_with(&mut pipe).unwrap();
+        assert_eq!(pipe.sent, [STOP_REQUEST]);
+    }
+
+    fn status(ready: u8, activity: u8) -> Result<StatusReply, String> {
+        Ok(StatusReply::parse(&reply(ready, activity)).unwrap())
+    }
+
+    #[test]
+    fn a_stop_is_confirmed_only_by_an_idle_and_ready_controller() {
+        use std::cell::Cell;
+        // Still running, then a state that is not known, then idle.
+        let mut replies = VecDeque::from([status(0, 3), status(0, 1), status(1, 1)]);
+        let pauses = Cell::new(0);
+        let board = confirm_idle(
+            || replies.pop_front().unwrap(),
+            || pauses.set(pauses.get() + 1),
+        )
+        .unwrap();
+        assert_eq!(
+            (board.cache_ready, board.list_state),
+            (true, Some(ListState::Idle))
+        );
+        assert_eq!(pauses.get(), 2);
+
+        let reads = Cell::new(0);
+        let error = confirm_idle(
+            || {
+                reads.set(reads.get() + 1);
+                status(0, 6)
+            },
+            || {},
+        )
+        .unwrap_err();
+        assert_eq!(error, "The G3 did not confirm idle after stop.");
+        assert_eq!(reads.get(), IDLE_READS);
+
+        // A read that fails is not waited out.
+        let reads = Cell::new(0);
+        let error = confirm_idle(
+            || {
+                reads.set(reads.get() + 1);
+                Err("unplugged".into())
+            },
+            || {},
+        )
+        .unwrap_err();
+        assert_eq!((error.as_str(), reads.get()), ("unplugged", 1));
     }
 
     #[test]

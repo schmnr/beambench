@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "A szimulált körvonal {width} × {height} mm, a tükörmozgások száma {moves}. Visszatérés középre kikapcsolt mutatóval és jelölőforrásokkal.",
       "bsl_sdk_status_only": "A G3 vezérlő aktuális állapota ezen a számítógépen olvasható. A feladatvezérlés kísérleti.",
       "bsl_status_read_only": "A G3 vezérlő aktuális állapota ezen a számítógépen olvasható. Feladatok még nem futtathatók róla.",
-      "g3_status_only": "Ezen a számítógépen csak állapot érhető el. A keretezés, a fókusz, a munkák és a Leállítás itt még nem működik.",
+      "g3_status_only": "Ezen a számítógépen csak az állapot és a Leállítás érhető el. A keretezés, a fókusz és a munkák itt még nem működnek.",
       "g3_setup": "Gweike G3 beállítása",
       "g3_setup_looking": "Keresés ezen a számítógépen...",
       "g3_setup_reading": "A lézer beállításainak beolvasása...",

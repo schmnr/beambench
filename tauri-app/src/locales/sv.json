@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "Simulerade {width} × {height} mm med {moves} spegelrörelser. Återgick till mitten med pekaren och märkningskällorna avstängda.",
       "bsl_sdk_status_only": "Den här datorn kan läsa G3-styrenhetens status i realtid. Jobbstyrning är experimentell.",
       "bsl_status_read_only": "Den här datorn kan läsa G3-styrenhetens status i realtid. Jobb kan inte köras härifrån ännu.",
-      "g3_status_only": "Endast status på den här datorn. Inramning, fokus, jobb och Stopp fungerar inte här ännu.",
+      "g3_status_only": "Endast status och Stopp på den här datorn. Inramning, fokus och jobb fungerar inte här ännu.",
       "g3_setup": "Ställ in Gweike G3",
       "g3_setup_looking": "Söker på den här datorn...",
       "g3_setup_reading": "Läser din lasers inställningar...",

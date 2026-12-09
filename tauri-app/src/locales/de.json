@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "{width} × {height} mm mit {moves} Spiegelbewegungen simuliert. Rückkehr zur Mitte bei ausgeschaltetem Zeiger und ausgeschalteten Markierquellen.",
       "bsl_sdk_status_only": "Der G3-Controllerstatus ist auf diesem PC abrufbar. Die Auftragssteuerung ist experimentell.",
       "bsl_status_read_only": "Der G3-Controllerstatus ist auf diesem Computer abrufbar. Aufträge können von hier noch nicht ausgeführt werden.",
-      "g3_status_only": "Auf diesem Computer nur Status. Rahmen, Fokus, Aufträge und Stopp funktionieren hier noch nicht.",
+      "g3_status_only": "Auf diesem Computer nur Status und Stopp. Rahmen, Fokus und Aufträge funktionieren hier noch nicht.",
       "g3_setup": "Gweike G3 einrichten",
       "g3_setup_looking": "Suche auf diesem Computer...",
       "g3_setup_reading": "Einstellungen Ihres Lasers werden gelesen...",

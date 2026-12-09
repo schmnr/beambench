@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "Simuloitiin {width} × {height} mm käyttäen {moves} peililiikettä. Palattiin keskelle osoitin ja merkintälähteet sammutettuina.",
       "bsl_sdk_status_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa. Töiden ohjaus on kokeellinen.",
       "bsl_status_read_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa. Töitä ei voi vielä ajaa tältä tietokoneelta.",
-      "g3_status_only": "Vain tila tällä tietokoneella. Kehystys, tarkennus, työt ja Pysäytä eivät vielä toimi täällä.",
+      "g3_status_only": "Vain tila ja Pysäytä tällä tietokoneella. Kehystys, tarkennus ja työt eivät vielä toimi täällä.",
       "g3_setup": "Määritä Gweike G3",
       "g3_setup_looking": "Etsitään tältä tietokoneelta...",
       "g3_setup_reading": "Luetaan laserisi asetuksia...",

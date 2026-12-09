@@ -24,12 +24,17 @@
   you choose the controller library folder, which is then saved with the
   machine. A G3's lens settings and library folder are now read from its
   machine profile.
+- G3 (Experimental): **Stop** now works on macOS and Linux. It sends the
+  controller's stop command directly over USB, which also switches laser
+  output off, and waits for the controller to report idle. Run from a Mac on
+  one idle G3. Stopping a running job from a Mac has not been run, because
+  jobs cannot be started there yet.
 - G3 (Experimental): connect to the G3 on macOS and Linux for status only.
   Beam Bench finds the controller, connects directly over USB with no
   controller library, and shows whether it is idle, running or paused.
   **Read G3 board status** and **Read G3 inputs** work there, as do
-  `machine read-bsl-board-status` and `machine read-bsl-ports`. Framing, focus,
-  jobs and Stop still need Windows, and the Laser panel says so. Run on one G3
+  `machine read-bsl-board-status` and `machine read-bsl-ports`. Framing, focus
+  and jobs still need Windows, and the Laser panel says so. Run on one G3
   from a Mac, not yet on Linux.
 - G3 (Experimental): rearrange the Laser panel for the G3. Job controls stay
   at the top. Below them are the work light and door check, a **Lens field**
