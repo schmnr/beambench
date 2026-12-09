@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "Lokala linskorrigeringsfiler och konturens gränser har kontrollerats för båda arbetsområdena (röd {red} mm, blå {blue} mm).",
       "g3_outline_center": "Konturens mittpunkt relativt fältets mittpunkt",
       "g3_rehearsed_frame": "Simulerade {width} × {height} mm med {moves} spegelrörelser. Återgick till mitten med pekaren och märkningskällorna avstängda.",
-      "bsl_sdk_status_only": "Den här datorn kan läsa G3-styrenhetens status i realtid. Jobbstyrning är under utveckling.",
+      "bsl_sdk_status_only": "Den här datorn kan läsa G3-styrenhetens status i realtid. Jobbstyrning är experimentell.",
       "bsl_buffer_ready": "G3 ansluten via USB. Styrenhetens buffert är redo ({blocks} lediga block på 4 KiB).",
       "bsl_buffer_wait": "G3 ansluten via USB. Styrenhetens buffert är upptagen ({blocks} lediga block på 4 KiB).",
       "bsl_disconnected": "Styrenheten rapporterar att G3 är frånkopplad.",

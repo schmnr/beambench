@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "Sprawdzono lokalne pliki korekcji soczewki i granice obrysu dla obu pól roboczych (czerwone {red} mm, niebieskie {blue} mm).",
       "g3_outline_center": "Środek obrysu względem środka pola",
       "g3_rehearsed_frame": "Zasymulowano obrys {width} × {height} mm. Liczba ruchów luster {moves}. Powrót do środka z wyłączonym wskaźnikiem i źródłami znakowania.",
-      "bsl_sdk_status_only": "Na tym komputerze można odczytać bieżący stan kontrolera G3. Sterowanie zadaniami jest w trakcie opracowywania.",
+      "bsl_sdk_status_only": "Na tym komputerze można odczytać bieżący stan kontrolera G3. Sterowanie zadaniami jest eksperymentalne.",
       "bsl_buffer_ready": "G3 połączony przez USB. Bufor kontrolera gotowy (wolne bloki po 4 KiB: {blocks}).",
       "bsl_buffer_wait": "G3 połączony przez USB. Bufor kontrolera zajęty (wolne bloki po 4 KiB: {blocks}).",
       "bsl_disconnected": "Kontroler zgłasza odłączenie G3.",

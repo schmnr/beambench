@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "Yerel mercek düzeltme dosyaları ve dış hat sınırları her iki çalışma alanı için doğrulandı (kırmızı {red} mm, mavi {blue} mm).",
       "g3_outline_center": "Alan merkezine göre kontur merkezi",
       "g3_rehearsed_frame": "{width} × {height} mm dış hat {moves} ayna hareketiyle benzetildi. İşaretçi ve markalama kaynakları kapalıyken merkeze dönüldü.",
-      "bsl_sdk_status_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir. İş denetimi geliştirme aşamasında.",
+      "bsl_sdk_status_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir. İş denetimi deneyseldir.",
       "bsl_buffer_ready": "G3 USB üzerinden bağlı. Denetleyici tamponu hazır (4 KiB boyutunda {blocks} boş blok).",
       "bsl_buffer_wait": "G3 USB üzerinden bağlı. Denetleyici tamponu meşgul (4 KiB boyutunda {blocks} boş blok).",
       "bsl_disconnected": "Denetleyici G3 bağlantısının kesildiğini bildiriyor.",

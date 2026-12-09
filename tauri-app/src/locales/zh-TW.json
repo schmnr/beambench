@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "已驗證兩個工作區域（紅色 {red} mm，藍色 {blue} mm）的本機鏡頭校正檔案和外框邊界。",
       "g3_outline_center": "輪廓中心相對於掃描區域中心的位置",
       "g3_rehearsed_frame": "已透過 {moves} 次振鏡移動模擬 {width} × {height} mm 的外框。已在指示光和雷雕光源關閉的情況下返回中心。",
-      "bsl_sdk_status_only": "此電腦可讀取 G3 控制器的即時狀態。工作控制功能仍在開發中。",
+      "bsl_sdk_status_only": "此電腦可讀取 G3 控制器的即時狀態。工作控制為實驗性功能。",
       "bsl_buffer_ready": "G3 已透過 USB 連線。控制器緩衝區已就緒（剩餘 {blocks} 個 4 KiB 區塊）。",
       "bsl_buffer_wait": "G3 已透過 USB 連線。控制器緩衝區忙碌中（剩餘 {blocks} 個 4 KiB 區塊）。",
       "bsl_disconnected": "控制器回報 G3 已中斷連線。",

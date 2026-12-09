@@ -679,13 +679,6 @@ enum MachineCmd {
         #[arg(long)]
         sequence: bool,
     },
-    /// Read one DBK2JP-format status from the Beam Bench UNO Q test fixture (Windows)
-    ReadBslFixtureStatus,
-    /// Interpret one saved 12-byte bulk IN payload using the DBK2JP status layout (offline)
-    DecodeBslStatusFrame {
-        /// File containing the binary reply payload only, without USB headers
-        file: PathBuf,
-    },
     /// Connect to a JCZ LMC galvo board over USB (Experimental)
     ConnectJcz {
         /// USB bus ID reported by list-jcz-usb
@@ -2617,39 +2610,6 @@ fn handle_machine(
                 if let Some(list_state) = state.list_state {
                     println!("Controller job lists: {list_state:?}");
                 }
-            }
-        }
-        MachineCmd::ReadBslFixtureStatus => {
-            let status = beambench_service::ops::discovery::read_fixture_status()?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&status)?);
-            } else {
-                println!(
-                    "UNO Q fixture: {} free queue slots, input levels {:?}, repeat input high {}, skipped {} unrelated replies",
-                    status.fields.free_slots,
-                    status.fields.inputs_high,
-                    status.fields.repeat_input_high,
-                    status.skipped_replies
-                );
-            }
-        }
-        MachineCmd::DecodeBslStatusFrame { file } => {
-            use std::io::Read;
-            let mut bytes = Vec::new();
-            std::fs::File::open(file)?
-                .take(13)
-                .read_to_end(&mut bytes)?;
-            let fields = beambench_service::ops::discovery::decode_status_frame(&bytes)?;
-            if json {
-                println!(
-                    "{}",
-                    serde_json::json!({"interpretation":"dbk2jp", "fields": fields})
-                );
-            } else {
-                println!(
-                    "DBK2JP interpretation: {} free queue slots, input levels {:?}, repeat input high {}",
-                    fields.free_slots, fields.inputs_high, fields.repeat_input_high
-                );
             }
         }
         MachineCmd::InspectBslUsb => {

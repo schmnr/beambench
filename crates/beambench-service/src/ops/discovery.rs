@@ -23,7 +23,6 @@ pub use beambench_galvo::bsl::sdk::{
     read_status as read_bsl_board_status, run_wait_job as run_bsl_wait_job,
     run_wait_sequence as run_bsl_wait_sequence,
 };
-pub use beambench_galvo::bsl::status::{decode_status_frame, read_fixture_status};
 pub use beambench_galvo::bsl::work_light::{G3WorkLight, set_g3_work_light};
 use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
 use beambench_serial::list_available_ports;

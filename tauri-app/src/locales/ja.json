@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "両作業領域（赤 {red} mm、青 {blue} mm）のローカルレンズ補正ファイルと外枠の範囲を確認しました。",
       "g3_outline_center": "フィールド中心を基準とした輪郭の中心",
       "g3_rehearsed_frame": "{width} × {height} mm の外枠を {moves} 回のミラー移動でシミュレートしました。ポインターとマーキング光源を切った状態で中央に戻りました。",
-      "bsl_sdk_status_only": "この PC で G3 コントローラーの現在の状態を確認できます。ジョブ制御は開発中です。",
+      "bsl_sdk_status_only": "この PC で G3 コントローラーの現在の状態を確認できます。ジョブ制御は試験的な機能です。",
       "bsl_buffer_ready": "G3 は USB 接続されています。コントローラーのバッファは準備完了です（4 KiB の空きブロック数 {blocks}）。",
       "bsl_buffer_wait": "G3 は USB 接続されています。コントローラーのバッファは使用中です（4 KiB の空きブロック数 {blocks}）。",
       "bsl_disconnected": "コントローラーは G3 の切断を報告しています。",

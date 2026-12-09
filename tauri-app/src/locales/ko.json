@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "두 작업 영역(빨강 {red} mm, 파랑 {blue} mm)의 로컬 렌즈 보정 파일과 외곽선 범위를 확인했습니다.",
       "g3_outline_center": "필드 중심을 기준으로 한 윤곽 중심",
       "g3_rehearsed_frame": "{width} × {height} mm 외곽선을 미러 이동 {moves}회로 시뮬레이션했습니다. 포인터와 마킹 광원을 끈 채 중앙으로 돌아왔습니다.",
-      "bsl_sdk_status_only": "이 PC에서 G3 컨트롤러의 실시간 상태를 읽을 수 있습니다. 작업 제어 기능은 개발 중입니다.",
+      "bsl_sdk_status_only": "이 PC에서 G3 컨트롤러의 실시간 상태를 읽을 수 있습니다. 작업 제어 기능은 실험적 기능입니다.",
       "bsl_buffer_ready": "G3가 USB로 연결되었습니다. 컨트롤러 버퍼가 준비되었습니다(4 KiB 블록 {blocks}개 사용 가능).",
       "bsl_buffer_wait": "G3가 USB로 연결되었습니다. 컨트롤러 버퍼가 사용 중입니다(4 KiB 블록 {blocks}개 사용 가능).",
       "bsl_disconnected": "컨트롤러가 G3 연결이 끊겼다고 보고합니다.",

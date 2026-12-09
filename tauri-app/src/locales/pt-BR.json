@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "Arquivos locais de correção da lente e limites do contorno verificados nas duas áreas de trabalho (vermelha {red} mm, azul {blue} mm).",
       "g3_outline_center": "Centro do contorno em relação ao centro do campo",
       "g3_rehearsed_frame": "Simulação de {width} × {height} mm em {moves} movimentos dos espelhos. Retorno ao centro com o ponteiro e as fontes de marcação desligados.",
-      "bsl_sdk_status_only": "Este PC pode ler o estado do controlador G3 em tempo real. O controle de trabalhos está em desenvolvimento.",
+      "bsl_sdk_status_only": "Este PC pode ler o estado do controlador G3 em tempo real. O controle de trabalhos é experimental.",
       "bsl_buffer_ready": "G3 conectado por USB. Buffer do controlador pronto ({blocks} blocos livres de 4 KiB).",
       "bsl_buffer_wait": "G3 conectado por USB. Buffer do controlador ocupado ({blocks} blocos livres de 4 KiB).",
       "bsl_disconnected": "O controlador informa que o G3 está desconectado.",

@@ -20,7 +20,6 @@ pub mod pulses;
 pub mod sdk;
 pub mod source;
 pub mod staging;
-pub mod status;
 pub mod work_light;
 
 #[derive(Debug, Serialize)]

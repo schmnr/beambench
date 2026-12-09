@@ -128,31 +128,6 @@ fn bsl_frame_rehearsal_uses_workspace_origin_and_ends_at_center_offline() {
     assert!(!sandbox.run(&args).status.success());
 }
 
-#[test]
-fn offline_bsl_status_requires_one_complete_matching_payload() {
-    let sandbox = Sandbox::new();
-    let path = sandbox.0.path().join("reply.bin");
-    let args = ["machine", "decode-bsl-status-frame", "reply.bin", "--json"];
-    let frame = [1, 1, 0, 0, 0, 0x0a, 37, 0, 0, 0, 0, 0];
-    std::fs::write(&path, frame).unwrap();
-    let decoded = sandbox.run(&args);
-    assert!(decoded.status.success());
-    let report: Value = serde_json::from_slice(&decoded.stdout).unwrap();
-    assert_eq!(
-        report,
-        json!({"interpretation": "dbk2jp", "fields": {
-            "free_slots": 37, "inputs_high": [false, true, false], "repeat_input_high": true
-        }})
-    );
-    for invalid in [&frame[..7], &[0xee; 12][..], &[1; 13][..]] {
-        std::fs::write(&path, invalid).unwrap();
-        let result = sandbox.run(&args);
-        assert!(!result.status.success());
-        let error: Value = serde_json::from_slice(&result.stdout).unwrap();
-        assert!(error["error"]["message"].is_string());
-    }
-}
-
 impl Sandbox {
     fn new() -> Self {
         Self(tempfile::tempdir().unwrap())

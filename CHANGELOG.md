@@ -2,9 +2,12 @@
 
 ## Unreleased
 
-- Add Windows USB support for the Gweike G3, including board status, job start
-  and stop, source-specific framing, calibrated lift and autofocus controls,
-  camera positioning, and the work light.
+- Add Experimental Windows USB support for the Gweike G3: board status, job
+  start and stop, framing, lift and autofocus controls, camera positioning and
+  the work light. It has marked with both the fiber and diode sources on one
+  G3. For now it needs a manually prepared Windows PC, so it is not ready for
+  general use. A setup that any G3 owner can follow is being built.
+- Camera panel: add a live view of the selected local camera.
 
 - Galvo machines: new Experimental "3D Sliced" image mode. It engraves a
   grayscale height picture in up to 1000 passes, with optional cleanup

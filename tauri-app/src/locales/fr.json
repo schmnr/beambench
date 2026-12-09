@@ -1150,7 +1150,7 @@
       "g3_grid_verified": "Fichiers locaux de correction de l’objectif et limites du contour vérifiés pour les deux zones de travail (rouge {red} mm, bleue {blue} mm).",
       "g3_outline_center": "Centre du contour par rapport au centre du champ",
       "g3_rehearsed_frame": "Simulation de {width} × {height} mm en {moves} mouvements des miroirs. Retour au centre avec le pointeur et les sources de marquage éteints.",
-      "bsl_sdk_status_only": "Ce PC peut lire l’état du contrôleur G3 en direct. La commande des tâches est en développement.",
+      "bsl_sdk_status_only": "Ce PC peut lire l’état du contrôleur G3 en direct. La commande des tâches est expérimentale.",
       "bsl_buffer_ready": "G3 connecté par USB. Tampon du contrôleur prêt ({blocks} blocs de 4 Kio libres).",
       "bsl_buffer_wait": "G3 connecté par USB. Tampon du contrôleur occupé ({blocks} blocs de 4 Kio libres).",
       "bsl_disconnected": "Le contrôleur indique que le G3 est déconnecté.",
