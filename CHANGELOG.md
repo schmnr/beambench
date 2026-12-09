@@ -26,9 +26,11 @@
   machine profile.
 - G3 (Experimental): **Stop** now works on macOS and Linux. It sends the
   controller's stop command directly over USB, which also switches laser
-  output off, and waits for the controller to report idle. Run from a Mac on
-  one idle G3. Stopping a running job from a Mac has not been run, because
-  jobs cannot be started there yet.
+  output off, and waits for the controller to report idle. **Test Stop with a
+  12-second wait** works there too. It runs a list that only waits, so nothing
+  moves and nothing fires. Run from a Mac on one G3, idle and during such a
+  wait. Stopping a job that marks has not been run from a Mac, because jobs
+  cannot be started there yet.
 - G3 (Experimental): connect to the G3 on macOS and Linux for status only.
   Beam Bench finds the controller, connects directly over USB with no
   controller library, and shows whether it is idle, running or paused.

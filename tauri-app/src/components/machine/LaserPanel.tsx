@@ -587,7 +587,7 @@ function LocalLaserPanel() {
           <G3BoardPanel key={activeProfileId} hasBslProfile={!!g3Profile?.galvo}
             coverInputBit={g3Profile?.galvo?.cover_input_bit}
             connected={bslSession && effectiveSessionState === 'ready'}
-            stopCheck={bslSession && !g3StatusOnly && effectiveSessionState === 'ready'} />
+            stopCheck={bslSession && effectiveSessionState === 'ready'} />
         )}
 
         {lastJobFailure && !hasJob && (
