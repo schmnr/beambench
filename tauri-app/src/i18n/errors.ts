@@ -9,7 +9,6 @@ const SERIAL_DEVICE_NOT_FUNCTIONING =
   /\[serial_device_not_functioning\]\s+Could not start ([^:]+):/u;
 const LIHUIYU_INCOMPATIBLE_WINDOWS_DRIVER = '[lihuiyu_incompatible_windows_driver]';
 const GALVO_FIRST_USE_ACKNOWLEDGEMENT_REQUIRED = '[galvo_first_use_acknowledgement_required]';
-const GALVO_DRY_RUN_REQUIRED = '[galvo_dry_run_required]';
 const GALVO_OUTPUT_MAY_BE_ACTIVE = '[galvo_output_may_be_active]';
 const JCZ_BOARD_NEEDS_FIRMWARE = '[jcz_board_needs_firmware]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
@@ -179,9 +178,6 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GALVO_FIRST_USE_ACKNOWLEDGEMENT_REQUIRED)) {
     return i18n.t('errors.galvo_first_use_acknowledgement_required');
-  }
-  if (normalized.includes(GALVO_DRY_RUN_REQUIRED)) {
-    return i18n.t('errors.galvo_dry_run_required');
   }
   if (normalized.includes(GALVO_OUTPUT_MAY_BE_ACTIVE)) {
     return i18n.t('errors.galvo_output_may_be_active');

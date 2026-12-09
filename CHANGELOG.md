@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- JCZ galvo (Experimental): replace the three first-use steps with one
+  notice. Before the first connection to a board, Beam Bench says that we do
+  not own every machine, that this driver has not been run on a real one, and
+  that it is used at your own risk. Start is no longer locked until a pointer
+  dry run, and the first mark is no longer limited to 30% power. The **Reset
+  first-use checks** button and the matching command-line and Local API
+  commands are removed. A board whose notice was already accepted is not
+  asked again.
 - Add Experimental Windows USB support for the Gweike G3: board status, job
   start and stop, framing, lift and autofocus controls, camera positioning and
   the work light. On one G3 it has cut paper with the diode source and marked

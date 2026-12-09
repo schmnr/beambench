@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { usePreviewStore } from '../../stores/previewStore';
-import { GalvoFirstUseChecks } from './GalvoFirstUseChecks';
 
 interface JobControlPanelProps {
   onShowPreflight: () => void;
@@ -23,11 +22,6 @@ export function JobControlPanel({ onShowPreflight }: JobControlPanelProps) {
   const cancelJob = useMachineStore((s) => s.cancelJob);
   const previewState = usePreviewStore((s) => s.state);
   const generatePreview = usePreviewStore((s) => s.generatePreview);
-  // A galvo board keeps Start locked until its pointer dry run is done. The
-  // backend enforces this too; the button only reflects it.
-  const galvoDryRunPending = useMachineStore(
-    (s) => s.galvoFirstUseStatus?.board_connected === true && !s.galvoFirstUseStatus.dry_run_complete,
-  );
 
   const jobActive =
     jobProgress?.state === 'preparing' ||
@@ -41,8 +35,7 @@ export function JobControlPanel({ onShowPreflight }: JobControlPanelProps) {
     !loading &&
     previewState !== 'generating' &&
     !startInFlight &&
-    !jobActive &&
-    !galvoDryRunPending;
+    !jobActive;
 
   const canPause = jobProgress?.state === 'running';
   const canResume = jobProgress?.state === 'paused';
@@ -78,38 +71,35 @@ export function JobControlPanel({ onShowPreflight }: JobControlPanelProps) {
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <GalvoFirstUseChecks />
-      <div className="flex flex-row gap-2 flex-wrap">
-        <button
-          className="text-xs px-3 py-1.5 rounded bg-bb-success text-bb-on-success hover:bg-bb-success-hover disabled:opacity-60 disabled:cursor-not-allowed"
-          disabled={!canStart}
-          onClick={handleStart}
-        >
-          {t('panels.machine.job_control.start')}
-        </button>
-        <button
-          className="text-xs px-3 py-1.5 rounded bg-bb-warning text-bb-on-warning hover:bg-bb-warning-hover disabled:opacity-60 disabled:cursor-not-allowed"
-          disabled={!canPause}
-          onClick={pauseJob}
-        >
-          {t('panels.machine.job_control.pause')}
-        </button>
-        <button
-          className="text-xs px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60 disabled:cursor-not-allowed"
-          disabled={!canResume}
-          onClick={resumeJob}
-        >
-          {t('panels.machine.job_control.resume')}
-        </button>
-        <button
-          className="text-xs px-3 py-1.5 rounded bg-bb-error text-bb-on-error hover:bg-bb-error-hover disabled:opacity-60 disabled:cursor-not-allowed"
-          disabled={!canCancel}
-          onClick={cancelJob}
-        >
-          {t('panels.machine.job_control.cancel')}
-        </button>
-      </div>
+    <div className="flex flex-row gap-2 flex-wrap">
+      <button
+        className="text-xs px-3 py-1.5 rounded bg-bb-success text-bb-on-success hover:bg-bb-success-hover disabled:opacity-60 disabled:cursor-not-allowed"
+        disabled={!canStart}
+        onClick={handleStart}
+      >
+        {t('panels.machine.job_control.start')}
+      </button>
+      <button
+        className="text-xs px-3 py-1.5 rounded bg-bb-warning text-bb-on-warning hover:bg-bb-warning-hover disabled:opacity-60 disabled:cursor-not-allowed"
+        disabled={!canPause}
+        onClick={pauseJob}
+      >
+        {t('panels.machine.job_control.pause')}
+      </button>
+      <button
+        className="text-xs px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60 disabled:cursor-not-allowed"
+        disabled={!canResume}
+        onClick={resumeJob}
+      >
+        {t('panels.machine.job_control.resume')}
+      </button>
+      <button
+        className="text-xs px-3 py-1.5 rounded bg-bb-error text-bb-on-error hover:bg-bb-error-hover disabled:opacity-60 disabled:cursor-not-allowed"
+        disabled={!canCancel}
+        onClick={cancelJob}
+      >
+        {t('panels.machine.job_control.cancel')}
+      </button>
     </div>
   );
 }

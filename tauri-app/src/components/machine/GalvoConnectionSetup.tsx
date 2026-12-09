@@ -1,7 +1,6 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/appStore';
-import { useMachineStore } from '../../stores/machineStore';
 import type { GalvoConnectionOptions, GalvoSourceKind } from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { Select } from '../shared/Select';
@@ -25,8 +24,7 @@ export const EMPTY_GALVO_CONNECTION_OPTIONS: GalvoConnectionOptions = {
 
 /**
  * The few choices a galvo connection needs: the laser source, how the field
- * is oriented, and an optional lens correction file. Also the control that
- * resets the first-use checks.
+ * is oriented, and an optional lens correction file.
  */
 export function GalvoConnectionSetup({
   options,
@@ -45,8 +43,6 @@ export function GalvoConnectionSetup({
 }) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((state) => state.settings?.display_unit ?? 'mm');
-  const jobActive = useMachineStore((state) => state.jobProgress !== null);
-  const resetChecks = useMachineStore((state) => state.resetGalvoFirstUseChecks);
 
   const chooseCorrectionFile = async () => {
     const path = await open({
@@ -137,18 +133,6 @@ export function GalvoConnectionSetup({
             </button>
           )}
         </div>
-      </div>
-      <div className="space-y-1 border-t border-bb-border pt-2 text-xs">
-        <button
-          type="button"
-          className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-60"
-          disabled={jobActive}
-          onClick={() => void resetChecks()}
-          data-testid="galvo-reset-first-use"
-        >
-          {t('controller_choice.galvo_reset_checks')}
-        </button>
-        <p className="text-bb-text-muted">{t('controller_choice.galvo_reset_checks_hint')}</p>
       </div>
     </div>
   );

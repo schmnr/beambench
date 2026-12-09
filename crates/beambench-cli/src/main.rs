@@ -471,39 +471,7 @@ impl GalvoSourceArg {
     }
 }
 
-const GALVO_FIRST_USE_WARNING: &str = "JCZ galvo (Experimental): this driver has never been run on a physical machine by the project. Wear eyewear rated for your laser source and keep the machine's own stop in reach. The first connection to a board needs --accept-first-use-warning. Before the first mark, frame once with the pointer and stop once while framing. The first mark is limited to 30% power.";
-
-fn print_galvo_first_use(status: &serde_json::Value) {
-    if !status["board_connected"].as_bool().unwrap_or(false) {
-        println!("No galvo board is connected");
-        println!(
-            "Boards remembered on this computer: {}",
-            status["remembered_boards"].as_u64().unwrap_or(0)
-        );
-        return;
-    }
-    let done = |key: &str| {
-        if status[key].as_bool().unwrap_or(false) {
-            "done"
-        } else {
-            "to do"
-        }
-    };
-    println!("First-use warning accepted: {}", done("acknowledged"));
-    println!(
-        "Pointer frame completed: {}",
-        done("pointer_frame_completed")
-    );
-    println!(
-        "Stop used while framing: {}",
-        done("stop_pressed_during_frame")
-    );
-    println!("First mark completed: {}", done("first_mark_completed"));
-    match status["power_cap_percent"].as_f64() {
-        Some(cap) => println!("Job power is limited to {cap:.0}% until one mark has completed"),
-        None => println!("No power limit applies"),
-    }
-}
+const GALVO_FIRST_USE_WARNING: &str = "JCZ galvo (Experimental): we do not own every machine, so the project has not run this driver on a real one. Use it at your own risk: wear eyewear rated for your laser and keep the machine's own stop within reach. The first connection to a board needs --accept-first-use-warning.";
 
 #[derive(Subcommand)]
 enum MachineCmd {
@@ -705,14 +673,10 @@ enum MachineCmd {
         /// Your own lens correction file for this machine
         #[arg(long)]
         correction_file: Option<String>,
-        /// Accept the first-use warning. Needed once per board.
+        /// Accept the Experimental driver notice. Needed once per board.
         #[arg(long)]
         accept_first_use_warning: bool,
     },
-    /// Show the first-use checks for the connected galvo board
-    GalvoFirstUse,
-    /// Forget the first-use checks for every galvo board
-    ResetGalvoFirstUse,
     /// Discover available machines
     Discover {
         /// Manual TCP discovery target in host:port format
@@ -2696,27 +2660,6 @@ fn handle_machine(
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("JCZ galvo USB connection requested successfully");
-            }
-        }
-        MachineCmd::GalvoFirstUse => {
-            let response =
-                local_api_json_request(Method::GET, "/api/v1/machine/galvo/first-use", None)?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&response)?);
-            } else {
-                print_galvo_first_use(&response);
-            }
-        }
-        MachineCmd::ResetGalvoFirstUse => {
-            let response = local_api_json_request(
-                Method::POST,
-                "/api/v1/machine/galvo/first-use/reset",
-                None,
-            )?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&response)?);
-            } else {
-                println!("First-use checks reset. Every galvo board will ask again.");
             }
         }
         MachineCmd::Discover {
@@ -6252,14 +6195,9 @@ mod tests {
                 command: MachineCmd::ListJczUsb
             }
         ));
-        assert!(matches!(
-            Cli::try_parse_from(["beambench", "machine", "reset-galvo-first-use"])
-                .unwrap()
-                .command,
-            Commands::Machine {
-                command: MachineCmd::ResetGalvoFirstUse
-            }
-        ));
+        // The commands for the removed first-use steps are gone.
+        assert!(Cli::try_parse_from(["beambench", "machine", "reset-galvo-first-use"]).is_err());
+        assert!(Cli::try_parse_from(["beambench", "machine", "galvo-first-use"]).is_err());
         // The laser source has no default.
         assert!(
             Cli::try_parse_from([

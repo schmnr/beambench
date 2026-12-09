@@ -559,18 +559,52 @@ mod tests {
         "display_language": "de"
     }"#;
 
+    /// A settings file as 0.2.47 wrote it, when a board carried three further
+    /// first-use steps next to the accepted notice.
+    const SETTINGS_WITH_REMOVED_FIRST_USE_STEPS: &str = r#"{
+        "settings_schema_version": 1,
+        "display_unit": "mm",
+        "autosave_enabled": true,
+        "autosave_interval_secs": 120,
+        "machine_profiles": [],
+        "galvo_first_use": { "boards": {
+            "board-a": {
+                "acknowledged": true,
+                "pointer_frame_completed": true,
+                "stop_pressed_during_frame": false,
+                "first_mark_completed": false
+            },
+            "board-b": {
+                "acknowledged": false,
+                "pointer_frame_completed": true,
+                "stop_pressed_during_frame": true,
+                "first_mark_completed": true
+            }
+        } }
+    }"#;
+
     #[test]
-    fn settings_from_before_galvo_first_use_load_with_every_check_still_to_do() {
+    fn settings_from_before_the_galvo_notice_load_with_nothing_accepted() {
         let settings: AppSettings = serde_json::from_str(SETTINGS_BEFORE_GALVO_FIRST_USE).unwrap();
         assert_eq!(settings.display_language, "de");
         assert!(settings.galvo_first_use.is_empty());
-        let record = settings.galvo_first_use.record("any-board");
-        assert!(!record.acknowledged);
-        assert!(!record.dry_run_complete());
-        assert!(!record.first_mark_completed);
+        assert!(!settings.galvo_first_use.record("any-board").acknowledged);
+    }
+
+    #[test]
+    fn settings_with_the_removed_first_use_steps_keep_the_accepted_notice() {
+        let settings: AppSettings =
+            serde_json::from_str(SETTINGS_WITH_REMOVED_FIRST_USE_STEPS).unwrap();
+        // A board whose notice was accepted is not asked again after the update.
+        assert!(settings.galvo_first_use.record("board-a").acknowledged);
+        // The removed steps never stand in for accepting the notice.
+        assert!(!settings.galvo_first_use.record("board-b").acknowledged);
+
+        // Saving writes only what is still used.
+        let saved = serde_json::to_value(&settings).unwrap();
         assert_eq!(
-            record.power_cap_percent(),
-            Some(crate::galvo::GALVO_FIRST_MARK_POWER_CAP_PERCENT)
+            saved["galvo_first_use"]["boards"]["board-a"],
+            serde_json::json!({ "acknowledged": true })
         );
     }
 
@@ -581,24 +615,10 @@ mod tests {
     }
 
     #[test]
-    fn galvo_first_use_state_survives_save_and_load() {
+    fn an_accepted_galvo_notice_survives_save_and_load() {
+        let accepted = crate::galvo::GalvoFirstUseRecord { acknowledged: true };
         let mut settings = AppSettings::default();
-        settings.galvo_first_use.set(
-            "board-a",
-            crate::galvo::GalvoFirstUseRecord {
-                acknowledged: true,
-                pointer_frame_completed: true,
-                stop_pressed_during_frame: true,
-                first_mark_completed: true,
-            },
-        );
-        settings.galvo_first_use.set(
-            "board-b",
-            crate::galvo::GalvoFirstUseRecord {
-                acknowledged: true,
-                ..Default::default()
-            },
-        );
+        settings.galvo_first_use.set("board-a", accepted);
 
         let json = serde_json::to_string_pretty(&settings).unwrap();
         let mut loaded: AppSettings = serde_json::from_str(&json).unwrap();
@@ -608,29 +628,17 @@ mod tests {
         // whatever version wrote the file.
         loaded.settings_schema_version = 0;
         migrate_settings(&mut loaded);
-        assert_eq!(loaded.galvo_first_use, settings.galvo_first_use);
-
-        let done = loaded.galvo_first_use.record("board-a");
-        assert!(done.acknowledged && done.dry_run_complete());
-        assert_eq!(done.power_cap_percent(), None);
-        let started = loaded.galvo_first_use.record("board-b");
-        assert!(started.acknowledged && !started.dry_run_complete());
-        // A board that was never seen still has everything to do.
-        assert_eq!(
-            loaded.galvo_first_use.record("board-c"),
-            crate::galvo::GalvoFirstUseRecord::default()
-        );
+        assert_eq!(loaded.galvo_first_use.record("board-a"), accepted);
+        // A board that was never seen still gets the notice.
+        assert!(!loaded.galvo_first_use.record("board-c").acknowledged);
     }
 
     #[test]
-    fn clearing_galvo_first_use_state_makes_every_board_ask_again() {
+    fn clearing_galvo_notice_state_makes_every_board_ask_again() {
         let mut settings = AppSettings::default();
         settings.galvo_first_use.set(
             "board-a",
-            crate::galvo::GalvoFirstUseRecord {
-                acknowledged: true,
-                ..Default::default()
-            },
+            crate::galvo::GalvoFirstUseRecord { acknowledged: true },
         );
         settings.galvo_first_use.clear();
         assert!(settings.galvo_first_use.is_empty());

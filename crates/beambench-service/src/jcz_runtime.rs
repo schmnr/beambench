@@ -1,18 +1,10 @@
 //! Service session for a JCZ LMC galvo board.
 //!
 //! The backend has only been run against the virtual board. It has never
-//! been run on a physical machine. The first-use checks in this file exist
-//! because of that:
-//!
-//! - nothing but two identity questions is sent until the user has accepted
-//!   the first-use warning for this board;
-//! - marking stays refused until the pointer has traced one frame and Stop
-//!   has been used once while framing;
-//! - job power is limited until one mark has completed.
-//!
-//! The record of those checks is kept per board in the settings file. This
-//! session holds a copy and reports changes through
-//! [`JczRuntimeSession::take_first_use_update`].
+//! been run on a physical machine. Because of that, the user is shown one
+//! notice before the first connection to a board: nothing but two identity
+//! questions is sent until it has been accepted. Whether it was accepted is
+//! kept per board in the settings file.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -23,7 +15,7 @@ use beambench_common::{
     ControllerProductTier, DepthPassProgress, DeviceCapabilities, JobProgress, JobState,
     MachineRunState, MachineStatus, PositiveControllerIdentity, SessionState,
 };
-use beambench_core::galvo::{GalvoFirstUseRecord, GalvoProfileSettings};
+use beambench_core::galvo::GalvoProfileSettings;
 use beambench_core::layer::Layer;
 use beambench_galvo::jcz::{
     JczCorrectionTable, JczIdentity, JczJob, JczJobKind, JczListConfig, JczPhase, JczSession,
@@ -39,12 +31,11 @@ use sha2::{Digest, Sha256};
 
 /// Error codes the desktop turns into translated messages.
 pub const FIRST_USE_ACKNOWLEDGEMENT_REQUIRED: &str = "[galvo_first_use_acknowledgement_required]";
-pub const DRY_RUN_REQUIRED: &str = "[galvo_dry_run_required]";
 pub const OUTPUT_MAY_BE_ACTIVE: &str = "[galvo_output_may_be_active]";
 
 type RuntimeIo = Box<dyn JczUsbIo + Send>;
 
-/// What the per-board first-use record is keyed on.
+/// What the per-board notice record is keyed on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JczBoardKeySource {
@@ -133,15 +124,15 @@ impl JczIdentifiedBoard {
     }
 
     /// Initialize the board and make the session usable. Refused unless the
-    /// first-use warning has been accepted for this board.
+    /// notice has been accepted for this board.
     pub fn into_session(
         mut self,
-        first_use: GalvoFirstUseRecord,
+        notice_accepted: bool,
         correction: Option<&JczCorrectionTable>,
     ) -> Result<JczRuntimeSession, String> {
-        if !first_use.acknowledged {
+        if !notice_accepted {
             return Err(format!(
-                "{FIRST_USE_ACKNOWLEDGEMENT_REQUIRED} The first-use warning for this galvo board has not been accepted. Nothing was sent to the board beyond reading its identity."
+                "{FIRST_USE_ACKNOWLEDGEMENT_REQUIRED} The notice for this galvo board has not been accepted. Nothing was sent to the board beyond reading its identity."
             ));
         }
         self.session
@@ -153,8 +144,6 @@ impl JczIdentifiedBoard {
             settings: self.settings,
             board_key: self.board_key,
             board_key_source: self.board_key_source,
-            first_use,
-            first_use_changed: false,
             active: None,
             correction_loaded: correction.is_some(),
             connected: true,
@@ -168,17 +157,12 @@ impl JczIdentifiedBoard {
 pub struct JczJobInputs {
     pub settings: GalvoProfileSettings,
     pub start: FieldPoint,
-    pub first_use: GalvoFirstUseRecord,
 }
 
 /// A job ready to hand to the session.
 #[derive(Debug, Clone)]
 pub struct JczBuiltJob {
     pub job: JczJob,
-    /// The first-use record the job was built under.
-    pub first_use: GalvoFirstUseRecord,
-    /// The power limit that was applied, when it lowered any power value.
-    pub power_cap_applied: Option<f64>,
     pub estimated_secs: f64,
     /// The packet in which each pass of a sliced depth engraving starts, in
     /// order. Empty for every other job.
@@ -193,31 +177,16 @@ fn start_point(inputs: &JczJobInputs) -> Point2D {
     )
 }
 
-/// Build a marking job. Refused until the dry run is done for this board,
-/// and limited in power until the board has completed one mark.
+/// Build a marking job.
 pub fn build_jcz_mark_job(
     inputs: &JczJobInputs,
     plan: &ExecutionPlan,
     layers: &[Layer],
 ) -> Result<JczBuiltJob, String> {
-    if !inputs.first_use.dry_run_complete() {
-        return Err(format!(
-            "{DRY_RUN_REQUIRED} Before the first mark on this board, frame once with the pointer and press Stop once while framing."
-        ));
-    }
-    let mut program = lower_plan_to_galvo(plan, layers, &inputs.settings)
+    let program = lower_plan_to_galvo(plan, layers, &inputs.settings)
         .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
     if !program.has_marks() {
         return Err("The job has nothing to mark".to_string());
-    }
-    let mut power_cap_applied = None;
-    if let Some(cap) = inputs.first_use.power_cap_percent() {
-        for params in &mut program.params {
-            if params.power_percent > cap {
-                params.power_percent = cap;
-                power_cap_applied = Some(cap);
-            }
-        }
     }
     let estimated_secs =
         estimate_galvo_duration_secs(&program, &inputs.settings.timing, start_point(inputs));
@@ -249,8 +218,6 @@ pub fn build_jcz_mark_job(
     }
     Ok(JczBuiltJob {
         job,
-        first_use: inputs.first_use,
-        power_cap_applied,
         estimated_secs,
         pass_starts,
     })
@@ -282,8 +249,6 @@ pub fn build_jcz_frame_job(
     }
     Ok(JczBuiltJob {
         job,
-        first_use: inputs.first_use,
-        power_cap_applied: None,
         estimated_secs,
         pass_starts: Vec::new(),
     })
@@ -295,8 +260,6 @@ pub struct JczRuntimeSession {
     settings: GalvoProfileSettings,
     board_key: String,
     board_key_source: JczBoardKeySource,
-    first_use: GalvoFirstUseRecord,
-    first_use_changed: bool,
     /// The kind of job this session started and has not seen end.
     active: Option<JczJobKind>,
     correction_loaded: bool,
@@ -333,33 +296,8 @@ impl JczRuntimeSession {
         self.board_key_source
     }
 
-    pub const fn first_use(&self) -> GalvoFirstUseRecord {
-        self.first_use
-    }
-
     pub fn settings(&self) -> &GalvoProfileSettings {
         &self.settings
-    }
-
-    /// A change to the first-use record that has not been stored yet.
-    pub fn take_first_use_update(&mut self) -> Option<(String, GalvoFirstUseRecord)> {
-        std::mem::take(&mut self.first_use_changed)
-            .then(|| (self.board_key.clone(), self.first_use))
-    }
-
-    /// Forget every first-use check for this board. The caller clears the
-    /// stored record.
-    pub fn reset_first_use(&mut self) {
-        self.first_use = GalvoFirstUseRecord::default();
-        self.first_use_changed = false;
-    }
-
-    fn note(&mut self, change: impl FnOnce(&mut GalvoFirstUseRecord)) {
-        let before = self.first_use;
-        change(&mut self.first_use);
-        if self.first_use != before {
-            self.first_use_changed = true;
-        }
     }
 
     pub fn detected_identity(&self) -> PositiveControllerIdentity {
@@ -469,25 +407,13 @@ impl JczRuntimeSession {
         JczJobInputs {
             settings: self.settings.clone(),
             start: self.session.position(),
-            first_use: self.first_use,
         }
     }
 
     /// Accept a built job. Nothing is sent here: the job tick loop sends one
     /// small piece per tick, so Stop stays reachable between pieces.
     pub fn start_job(&mut self, built: JczBuiltJob) -> Result<JczRuntimeJob, String> {
-        if built.first_use != self.first_use {
-            return Err(
-                "The first-use checks for this board changed while the job was being prepared. Start again."
-                    .to_string(),
-            );
-        }
         let kind = built.job.kind;
-        if kind == JczJobKind::Mark && !self.first_use.dry_run_complete() {
-            return Err(format!(
-                "{DRY_RUN_REQUIRED} Before the first mark on this board, frame once with the pointer and press Stop once while framing."
-            ));
-        }
         self.session
             .start(built.job)
             .map_err(|error| error.to_string())?;
@@ -509,17 +435,10 @@ impl JczRuntimeSession {
     }
 
     fn stop_outputs(&mut self) -> Result<(), String> {
-        let framing = self.active == Some(JczJobKind::Frame);
         let outcome = self.session.stop();
         self.active = None;
         match outcome {
-            JczStopOutcome::Stopped => {
-                if framing {
-                    self.note(|record| record.stop_pressed_during_frame = true);
-                }
-                Ok(())
-            }
-            JczStopOutcome::NothingToStop => Ok(()),
+            JczStopOutcome::Stopped | JczStopOutcome::NothingToStop => Ok(()),
             JczStopOutcome::OutputMayBeActive => Err(format!(
                 "{OUTPUT_MAY_BE_ACTIVE} The board did not confirm the stop. The laser may still be active. Use the machine's own stop, then reconnect."
             )),
@@ -583,14 +502,6 @@ impl JczRuntimeJob {
                     self.steps_done = self.steps_total;
                     self.state = JobState::Completed;
                     session.active = None;
-                    match self.kind {
-                        JczJobKind::Frame => {
-                            session.note(|record| record.pointer_frame_completed = true);
-                        }
-                        JczJobKind::Mark => {
-                            session.note(|record| record.first_mark_completed = true);
-                        }
-                    }
                 } else {
                     match progress.phase {
                         JczPhase::Running => self.state = JobState::Running,
@@ -743,7 +654,7 @@ pub(crate) mod test_support {
 #[cfg(test)]
 mod tests {
     use beambench_common::geometry::{Bounds, Point2D};
-    use beambench_core::galvo::{GALVO_FIRST_MARK_POWER_CAP_PERCENT, GalvoSource};
+    use beambench_core::galvo::GalvoSource;
     use beambench_core::layer::OperationType;
     use beambench_galvo::jcz::protocol::{SingleCommand, fiber_current};
     use beambench_planner::PlanSegment;
@@ -809,17 +720,10 @@ mod tests {
         }])
     }
 
-    fn acknowledged() -> GalvoFirstUseRecord {
-        GalvoFirstUseRecord {
-            acknowledged: true,
-            ..GalvoFirstUseRecord::default()
-        }
-    }
-
-    fn connect(board: &SharedBoard, first_use: GalvoFirstUseRecord) -> JczRuntimeSession {
+    fn connect(board: &SharedBoard) -> JczRuntimeSession {
         JczIdentifiedBoard::identify(board.clone(), virtual_device(), settings())
             .unwrap()
-            .into_session(first_use, None)
+            .into_session(true, None)
             .unwrap()
     }
 
@@ -856,14 +760,11 @@ mod tests {
     }
 
     #[test]
-    fn a_board_that_was_not_acknowledged_is_never_initialized() {
+    fn a_board_whose_notice_was_not_accepted_is_never_initialized() {
         let board = SharedBoard::new();
         let identified =
             JczIdentifiedBoard::identify(board.clone(), virtual_device(), settings()).unwrap();
-        let error = identified
-            .into_session(GalvoFirstUseRecord::default(), None)
-            .err()
-            .unwrap();
+        let error = identified.into_session(false, None).err().unwrap();
         assert!(
             error.contains(FIRST_USE_ACKNOWLEDGEMENT_REQUIRED),
             "{error}"
@@ -920,118 +821,6 @@ mod tests {
         assert_eq!(key, jcz_board_key(&identity, &readdressed).0);
     }
 
-    #[test]
-    fn marking_is_refused_until_the_dry_run_is_done() {
-        let board = SharedBoard::new();
-        let mut session = connect(&board, acknowledged());
-        let layer = Layer::new("Outline", OperationType::Line);
-        let layers = [layer.clone()];
-
-        let refused = build_jcz_mark_job(&session.job_inputs(), &mark_plan(&layer, 20.0), &layers)
-            .unwrap_err();
-        assert!(refused.contains(DRY_RUN_REQUIRED), "{refused}");
-
-        // One frame to the end is half of the dry run.
-        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
-        let mut job = session.start_job(frame).unwrap();
-        assert_eq!(
-            run_to_end(&mut session, &mut job).state,
-            JobState::Completed
-        );
-        assert!(session.first_use().pointer_frame_completed);
-        assert!(!session.first_use().dry_run_complete());
-        assert!(
-            build_jcz_mark_job(&session.job_inputs(), &mark_plan(&layer, 20.0), &layers).is_err()
-        );
-
-        // Stop while framing is the other half.
-        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
-        let mut job = session.start_job(frame).unwrap();
-        job.tick(&mut session);
-        assert_eq!(job.cancel(&mut session).unwrap().state, JobState::Cancelled);
-        assert!(session.first_use().dry_run_complete());
-        assert!(board.with(|board| board.is_dark()));
-        assert!(board.with(|board| board.marks().is_empty()));
-
-        let (key, record) = session.take_first_use_update().unwrap();
-        assert_eq!(key, session.board_key());
-        assert!(record.dry_run_complete());
-        assert_eq!(session.take_first_use_update(), None);
-
-        assert!(
-            build_jcz_mark_job(&session.job_inputs(), &mark_plan(&layer, 20.0), &layers).is_ok()
-        );
-    }
-
-    #[test]
-    fn a_stop_outside_framing_does_not_count_as_the_dry_run_stop() {
-        let board = SharedBoard::new();
-        let mut session = connect(&board, acknowledged());
-        session.emergency_stop().unwrap();
-        assert!(!session.first_use().stop_pressed_during_frame);
-        assert_eq!(session.take_first_use_update(), None);
-    }
-
-    #[test]
-    fn the_first_mark_is_limited_and_the_limit_lifts_after_one_completed_mark() {
-        let board = SharedBoard::new();
-        let mut session = connect(
-            &board,
-            GalvoFirstUseRecord {
-                acknowledged: true,
-                pointer_frame_completed: true,
-                stop_pressed_during_frame: true,
-                first_mark_completed: false,
-            },
-        );
-        let layer = Layer::new("Outline", OperationType::Line);
-        let layers = [layer.clone()];
-
-        let built =
-            build_jcz_mark_job(&session.job_inputs(), &mark_plan(&layer, 80.0), &layers).unwrap();
-        assert_eq!(
-            built.power_cap_applied,
-            Some(GALVO_FIRST_MARK_POWER_CAP_PERCENT)
-        );
-        let mut job = session.start_job(built).unwrap();
-        assert_eq!(
-            run_to_end(&mut session, &mut job).state,
-            JobState::Completed
-        );
-        let currents = board.with(|board| {
-            board
-                .marks()
-                .iter()
-                .map(|mark| mark.current)
-                .collect::<Vec<_>>()
-        });
-        assert!(!currents.is_empty());
-        assert!(
-            currents
-                .iter()
-                .all(|current| *current == Some(fiber_current(GALVO_FIRST_MARK_POWER_CAP_PERCENT)))
-        );
-        assert!(board.with(|board| board.is_dark()));
-        assert!(session.first_use().first_mark_completed);
-
-        // The same job again now runs at the power the layer asks for.
-        let built =
-            build_jcz_mark_job(&session.job_inputs(), &mark_plan(&layer, 80.0), &layers).unwrap();
-        assert_eq!(built.power_cap_applied, None);
-        let before = board.with(|board| board.marks().len());
-        let mut job = session.start_job(built).unwrap();
-        assert_eq!(
-            run_to_end(&mut session, &mut job).state,
-            JobState::Completed
-        );
-        let after = board.with(|board| board.marks()[before..].to_vec());
-        assert!(
-            after
-                .iter()
-                .all(|mark| mark.current == Some(fiber_current(80.0)))
-        );
-    }
-
     /// One pass of a sliced depth stack: 600 hatch lines across the field.
     fn depth_pass_segment(layer: &Layer, pass: u32, total: u32, cleanup: bool) -> PlanSegment {
         use beambench_planner::{
@@ -1075,15 +864,6 @@ mod tests {
         }
     }
 
-    fn ready_to_mark() -> GalvoFirstUseRecord {
-        GalvoFirstUseRecord {
-            acknowledged: true,
-            pointer_frame_completed: true,
-            stop_pressed_during_frame: true,
-            first_mark_completed: true,
-        }
-    }
-
     /// Every pass the job reports from start to end, without repeats.
     fn reported_passes(
         session: &mut JczRuntimeSession,
@@ -1108,7 +888,7 @@ mod tests {
     #[test]
     fn a_depth_job_reports_its_pass_and_never_goes_backwards() {
         let board = SharedBoard::new();
-        let mut session = connect(&board, ready_to_mark());
+        let mut session = connect(&board);
         let layer = Layer::new("Depth", OperationType::Image);
         let mut segments = Vec::new();
         for pass in 1..=6 {
@@ -1142,7 +922,7 @@ mod tests {
     #[test]
     fn a_depth_pass_is_not_reported_while_an_earlier_outline_is_still_being_sent() {
         let board = SharedBoard::new();
-        let mut session = connect(&board, ready_to_mark());
+        let mut session = connect(&board);
         let outline = Layer::new("Outline", OperationType::Line);
         let depth = Layer::new("Depth", OperationType::Image);
         // One long curve is a single stroke of 20,000 commands. The two
@@ -1203,7 +983,7 @@ mod tests {
     #[test]
     fn a_job_started_at_a_later_pass_reports_from_that_pass() {
         let board = SharedBoard::new();
-        let mut session = connect(&board, ready_to_mark());
+        let mut session = connect(&board);
         let layer = Layer::new("Depth", OperationType::Image);
         let segments = (4..=6)
             .map(|pass| depth_pass_segment(&layer, pass, 6, false))
@@ -1225,7 +1005,7 @@ mod tests {
     #[test]
     fn a_plain_job_reports_no_pass() {
         let board = SharedBoard::new();
-        let mut session = connect(&board, ready_to_mark());
+        let mut session = connect(&board);
         let layer = Layer::new("Outline", OperationType::Line);
         let built = build_jcz_mark_job(
             &session.job_inputs(),
@@ -1245,40 +1025,11 @@ mod tests {
     }
 
     #[test]
-    fn a_job_below_the_limit_is_left_alone() {
+    fn the_first_mark_starts_at_once_and_at_the_power_the_layer_asks_for() {
         let board = SharedBoard::new();
-        let session = connect(
-            &board,
-            GalvoFirstUseRecord {
-                acknowledged: true,
-                pointer_frame_completed: true,
-                stop_pressed_during_frame: true,
-                first_mark_completed: false,
-            },
-        );
+        let mut session = connect(&board);
         let layer = Layer::new("Outline", OperationType::Line);
-        let built = build_jcz_mark_job(
-            &session.job_inputs(),
-            &mark_plan(&layer, 10.0),
-            std::slice::from_ref(&layer),
-        )
-        .unwrap();
-        assert_eq!(built.power_cap_applied, None);
-    }
-
-    #[test]
-    fn a_stopped_mark_does_not_lift_the_limit() {
-        let board = SharedBoard::new();
-        let mut session = connect(
-            &board,
-            GalvoFirstUseRecord {
-                acknowledged: true,
-                pointer_frame_completed: true,
-                stop_pressed_during_frame: true,
-                first_mark_completed: false,
-            },
-        );
-        let layer = Layer::new("Outline", OperationType::Line);
+        // No frame and no Stop came first, and nothing limits the power.
         let built = build_jcz_mark_job(
             &session.job_inputs(),
             &mark_plan(&layer, 80.0),
@@ -1286,16 +1037,24 @@ mod tests {
         )
         .unwrap();
         let mut job = session.start_job(built).unwrap();
-        job.tick(&mut session);
-        job.cancel(&mut session).unwrap();
-        assert!(!session.first_use().first_mark_completed);
+        assert_eq!(
+            run_to_end(&mut session, &mut job).state,
+            JobState::Completed
+        );
+        let marks = board.with(|board| board.marks().to_vec());
+        assert!(!marks.is_empty());
+        assert!(
+            marks
+                .iter()
+                .all(|mark| mark.current == Some(fiber_current(80.0)))
+        );
         assert!(board.with(|board| board.is_dark()));
     }
 
     #[test]
     fn a_frame_plan_that_would_mark_is_refused() {
         let board = SharedBoard::new();
-        let session = connect(&board, acknowledged());
+        let session = connect(&board);
         let layer = Layer::new("Outline", OperationType::Line);
         assert!(build_jcz_frame_job(&session.job_inputs(), &mark_plan(&layer, 20.0)).is_err());
     }
@@ -1303,22 +1062,20 @@ mod tests {
     #[test]
     fn an_unconfirmed_stop_says_the_laser_may_still_be_active() {
         let board = SharedBoard::new();
-        let mut session = connect(&board, acknowledged());
+        let mut session = connect(&board);
         let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
         let mut job = session.start_job(frame).unwrap();
         job.tick(&mut session);
         board.with(|board| board.unplug());
         let error = job.cancel(&mut session).unwrap_err();
         assert!(error.contains(OUTPUT_MAY_BE_ACTIVE), "{error}");
-        // A stop that was not confirmed proves nothing about the stop path.
-        assert!(!session.first_use().stop_pressed_during_frame);
         assert_eq!(session.session_state(), SessionState::Error);
     }
 
     #[test]
     fn a_job_stopped_by_emergency_stop_ends_cancelled_without_a_false_alarm() {
         let board = SharedBoard::new();
-        let mut session = connect(&board, acknowledged());
+        let mut session = connect(&board);
         let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
         let mut job = session.start_job(frame).unwrap();
         job.tick(&mut session);
@@ -1333,7 +1090,7 @@ mod tests {
     #[test]
     fn a_job_whose_stop_was_not_confirmed_reports_the_laser_may_be_active() {
         let board = SharedBoard::new();
-        let mut session = connect(&board, acknowledged());
+        let mut session = connect(&board);
         let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
         let mut job = session.start_job(frame).unwrap();
         job.tick(&mut session);
@@ -1347,29 +1104,5 @@ mod tests {
                 .unwrap()
                 .contains(OUTPUT_MAY_BE_ACTIVE)
         );
-    }
-
-    #[test]
-    fn a_job_built_under_an_older_record_is_refused() {
-        let board = SharedBoard::new();
-        let mut session = connect(
-            &board,
-            GalvoFirstUseRecord {
-                acknowledged: true,
-                pointer_frame_completed: true,
-                stop_pressed_during_frame: true,
-                first_mark_completed: true,
-            },
-        );
-        let layer = Layer::new("Outline", OperationType::Line);
-        let built = build_jcz_mark_job(
-            &session.job_inputs(),
-            &mark_plan(&layer, 80.0),
-            std::slice::from_ref(&layer),
-        )
-        .unwrap();
-        session.reset_first_use();
-        assert!(session.start_job(built).is_err());
-        assert!(board.with(|board| board.marks().is_empty()));
     }
 }

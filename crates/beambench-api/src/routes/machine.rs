@@ -9,7 +9,6 @@ use beambench_common::controller_choice::{
 };
 use beambench_common::machine::{DiscoveryTcpTarget, DiscoveryUsbTarget, MachineConnectionTarget};
 use beambench_service::ops::discovery::{self, StartDiscoveryInput};
-use beambench_service::ops::galvo_first_use;
 use beambench_service::ops::machine::{self, ConnectMachineInput, JogMachineInput};
 use beambench_service::{ServiceContext, agent};
 use serde::Deserialize;
@@ -41,8 +40,6 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/usb/lihuiyu", get(list_lihuiyu_usb_devices))
         .route("/usb/jcz", get(list_jcz_usb_devices))
         .route("/g3/cover-observation", post(observe_g3_cover))
-        .route("/galvo/first-use", get(galvo_first_use_status))
-        .route("/galvo/first-use/reset", post(reset_galvo_first_use))
         .route("/disconnect", post(disconnect))
         .route("/home", post(home))
         .route("/unlock", post(unlock))
@@ -99,7 +96,7 @@ struct UsbConnectBody {
     #[serde(default)]
     driver: Option<ControllerDriverId>,
     /// Required for `jcz_galvo`: the laser source and, the first time a
-    /// board is connected, acceptance of the first-use warning.
+    /// board is connected, acceptance of the Experimental driver notice.
     #[serde(default)]
     galvo: Option<machine::GalvoConnectionOptions>,
 }
@@ -434,20 +431,6 @@ async fn list_jcz_usb_devices() -> Result<Json<serde_json::Value>, ApiError> {
         })?
         .map_err(map_service_error)?;
     Ok(Json(serde_json::to_value(devices).unwrap_or_default()))
-}
-
-async fn galvo_first_use_status(
-    State(ctx): State<Arc<ServiceContext>>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let status = galvo_first_use::get_galvo_first_use_status(&ctx).map_err(map_service_error)?;
-    Ok(Json(serde_json::to_value(status).unwrap_or_default()))
-}
-
-async fn reset_galvo_first_use(
-    State(ctx): State<Arc<ServiceContext>>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    let status = galvo_first_use::reset_galvo_first_use_checks(&ctx).map_err(map_service_error)?;
-    Ok(Json(serde_json::to_value(status).unwrap_or_default()))
 }
 
 async fn disconnect(

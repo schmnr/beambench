@@ -1933,7 +1933,6 @@ describe('DeviceSettingsDialog', () => {
       }
       if (command === 'get_machine_status') return { run_state: 'idle' };
       if (command === 'get_machine_profiles') return [profile];
-      if (command === 'get_galvo_first_use_status') return null;
       return null;
     });
 
@@ -1966,7 +1965,7 @@ describe('DeviceSettingsDialog', () => {
       source_kind: 'fiber', swap_xy: false, flip_x: false, flip_y: true,
       correction_file: null, first_use_acknowledged: false,
     });
-    expect(warning.textContent).toContain('30%');
+    expect(warning.textContent).toContain('at your own risk');
     expect(useMachineStore.getState().sessionState).toBe('disconnected');
 
     fireEvent.click(screen.getByTestId('galvo-first-use-accept'));

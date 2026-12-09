@@ -3,7 +3,7 @@
 Beam Bench offers **JCZ galvo (Experimental)** for JCZ LMC boards
 (`9588:9899`) with a fiber or CO2 source. The project has tested the
 driver against a virtual board. Physical testing is pending.
-For connection settings, first-use checks and known limitations, see
+For connection settings, the one-time notice and known limitations, see
 [JCZ Galvo Notes](controller-compatibility.md#jcz-galvo-notes).
 
 ## USB identity
@@ -26,15 +26,14 @@ compare the bytes sent for fixed jobs against the pinned reference. These
 tests cannot establish a physical machine's geometry, pointer alignment or
 behavior if the USB connection is lost.
 
-## First-Use Safeguards For A Fiber Source
+## The One-Time Notice
 
-On the first connection to a board, Beam Bench requires acknowledgement
-before initialization. Before the first mark, a pointer frame must finish
-and the operator must have pressed Stop during framing. Power is capped at
-30% until the first mark completes. Beam Bench stores these checks per
-board so they survive app updates. See
+On the first connection to a board, Beam Bench shows one notice and requires
+it to be accepted before initialization. Beam Bench stores this per board so
+it survives app updates. Version 0.2.47 also required a pointer dry run and
+capped the first mark at 30% power. Both were removed. See
 [JCZ Galvo Notes](controller-compatibility.md#jcz-galvo-notes) for board
-identification, reset behavior and the limits of software stop.
+identification and the limits of software stop.
 
 ## Reporting a physical machine test
 

@@ -22,7 +22,6 @@ import type {
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
   GalvoSourceLimitsInput,
-  GalvoFirstUseStatus,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
@@ -248,13 +247,6 @@ export const machineService = {
     });
   },
 
-  async getGalvoFirstUseStatus(): Promise<GalvoFirstUseStatus> {
-    return invoke<GalvoFirstUseStatus>('get_galvo_first_use_status');
-  },
-
-  async resetGalvoFirstUseChecks(): Promise<GalvoFirstUseStatus> {
-    return invoke<GalvoFirstUseStatus>('reset_galvo_first_use_checks');
-  },
 
   async continueControllerConnection(
     attemptId: string,

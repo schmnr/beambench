@@ -19,7 +19,6 @@ import type {
   LihuiyuUsbDeviceInfo,
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
-  GalvoFirstUseStatus,
 } from '../types/machine';
 import type { Project } from '../types/project';
 import { machineService } from '../services/machineService';
@@ -228,8 +227,6 @@ interface MachineStoreState {
   availableJczUsbDevices: JczUsbDeviceInfo[];
   /** A galvo connection waiting for the user to accept the first-use warning. */
   galvoFirstUsePrompt: { device: JczUsbDeviceInfo; options: GalvoConnectionOptions } | null;
-  /** First-use checks for the connected galvo board, when one is connected. */
-  galvoFirstUseStatus: GalvoFirstUseStatus | null;
   connectedPort: string | null;
   connectionPreview: boolean;
   controllerSelection: ControllerSelection;
@@ -269,8 +266,6 @@ interface MachineStoreState {
   connectJczGalvo: (device: JczUsbDeviceInfo, options: GalvoConnectionOptions) => Promise<void>;
   acceptGalvoFirstUse: () => Promise<void>;
   dismissGalvoFirstUse: () => void;
-  refreshGalvoFirstUseStatus: () => Promise<void>;
-  resetGalvoFirstUseChecks: () => Promise<void>;
   connect: (portName: string, baudRate?: number, selection?: ControllerSelection) => Promise<void>;
   connectNetwork: (host: string, port: number, selection?: ControllerSelection) => Promise<void>;
   /**
@@ -334,7 +329,6 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   availableLihuiyuUsbDevices: [],
   availableJczUsbDevices: [],
   galvoFirstUsePrompt: null,
-  galvoFirstUseStatus: null,
   connectedPort: null,
   connectionPreview: false,
   controllerSelection: { mode: 'known_driver', driver: 'grbl' },
@@ -673,7 +667,6 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         loading: false,
       });
       void get().loadRuntimeCapabilities();
-      void get().refreshGalvoFirstUseStatus();
       // The connection stores the galvo setup on the active profile.
       void get().loadProfiles();
       notifySuccess(i18n.t('notifications.machine.connected_to', { name: endpointName }));
@@ -707,30 +700,6 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   },
 
   dismissGalvoFirstUse: () => set({ galvoFirstUsePrompt: null }),
-
-  refreshGalvoFirstUseStatus: async () => {
-    if (get().connectionPreview) {
-      set({ galvoFirstUseStatus: null });
-      return;
-    }
-    try {
-      const status = await machineService.getGalvoFirstUseStatus();
-      set({ galvoFirstUseStatus: status });
-    } catch {
-      // Unknown status never unlocks anything: the backend enforces the checks.
-      set({ galvoFirstUseStatus: null });
-    }
-  },
-
-  resetGalvoFirstUseChecks: async () => {
-    try {
-      const status = await machineService.resetGalvoFirstUseChecks();
-      set({ galvoFirstUseStatus: status });
-      notifySuccess(i18n.t('controller_choice.galvo_reset_checks_done'));
-    } catch (e) {
-      notifyError(String(e));
-    }
-  },
 
   setControllerSelection: (controllerSelection) => set({ controllerSelection }),
 
@@ -822,7 +791,6 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         capabilities: null,
         runtimeControllerModel: null,
         jobProgress: null,
-        galvoFirstUseStatus: null,
         error: null,
       });
       notifySuccess(i18n.t('notifications.machine.disconnected'));

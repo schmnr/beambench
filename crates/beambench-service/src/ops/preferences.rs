@@ -629,12 +629,7 @@ mod tests {
 
     #[test]
     fn importing_preferences_keeps_this_computers_galvo_first_use_checks() {
-        let record = beambench_core::galvo::GalvoFirstUseRecord {
-            acknowledged: true,
-            pointer_frame_completed: true,
-            stop_pressed_during_frame: true,
-            first_mark_completed: false,
-        };
+        let record = beambench_core::galvo::GalvoFirstUseRecord { acknowledged: true };
         let mut current = AppSettings::default();
         current.galvo_first_use.set("board-a", record);
         // A file from another computer claims a different board is done.

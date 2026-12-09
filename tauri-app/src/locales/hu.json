@@ -82,29 +82,13 @@
     "galvo_correction_file": "Lencsekorrekciós fájl (nem kötelező)",
     "galvo_correction_none": "Nincs kiválasztva. A jelölés a mező szélei felé torzulhat.",
     "galvo_correction_choose": "Fájl kiválasztása",
-    "galvo_correction_clear": "Eltávolítás",
-    "galvo_reset_checks": "Első használati ellenőrzések visszaállítása",
-    "galvo_reset_checks_hint": "Használja ezt, mielőtt kölcsönad vagy elad egy gépet. Utána minden galvo kártya újra rákérdez.",
-    "galvo_reset_checks_done": "Az első használati ellenőrzések visszaállítva. Minden galvo kártya újra rákérdez."
+    "galvo_correction_clear": "Eltávolítás"
   },
   "galvo_first_use": {
     "title": "Mielőtt csatlakoztatja ezt a galvo kártyát",
-    "untested": "A Beam Bench projekt ezt az illesztőprogramot még soha nem futtatta valódi gépen. Csak szoftveres teszteken ment át.",
-    "eyewear": "Viseljen a lézerforrásához való védőszemüveget. A szálas lézer sugara láthatatlan.",
-    "stop": "Tartsa kéznél a gép saját leállítóját. Ha a Beam Bench azt jelzi, hogy a lézer még aktív lehet, használja azt.",
-    "dry_run": "Az első jelölés előtt futtasson egy keretet a mutatóval, és a keret közben nyomja meg egyszer a(z) „Állj” gombot.",
-    "power_cap": "Az első jelölés {percent}% teljesítményre van korlátozva. A korlát egy befejezett jelölés után megszűnik.",
+    "notice": "Nincs meg nekünk minden gép, ezért ezt nem tudtuk magunk kipróbálni. A projektben még senki sem futtatta ezt az illesztőprogramot valódi gépen. Saját felelősségére használja: viseljen a lézeréhez való védőszemüveget, és tartsa kéznél a gép saját leállítóját.",
     "once": "Ezt kártyánként egyszer látja.",
     "accept": "Megértettem, csatlakozás"
-  },
-  "galvo_checks": {
-    "title": "A galvo kártya első használati ellenőrzései",
-    "frame_step": "Futtassa egyszer a(z) „Keret” műveletet a mutatóval",
-    "stop_step": "A keret közben nyomja meg egyszer a(z) „Állj” gombot",
-    "start_locked": "A(z) „Indítsa el” zárolva marad, amíg mindkét lépés el nem készül.",
-    "power_capped": "Az első jelölés {percent}% teljesítményre van korlátozva.",
-    "step_done": "Kész",
-    "step_todo": "Hátravan"
   },
   "menus": {
     "file": {
@@ -463,7 +447,6 @@
         "plan_generation": "Munka előkészítése",
         "ruida_compiles": "A munka átalakítható a Ruida vezérlőhöz",
         "lihuiyu_compiles": "A munka átalakítható a Lihuiyu M2 vezérlőhöz",
-        "galvo_dry_run": "A mutatós szárazpróba elkészült ehhez a galvo kártyához",
         "jcz_compiles": "A munka átalakítható a JCZ galvo kártyához"
       },
       "messages": {
@@ -481,8 +464,7 @@
         "raster_motion_exceeds": "A rasztermozgás a(z) {axis} tengelyen {lo} és {hi} {unit} között halad, miközben a tengely tartománya 0–{limit} {unit}. A túlpásztázás és a pásztázási eltolás {margin} {unit}-rel növeli a gravírozási területet. {startFrom, select, current_position {Csökkentse a túlpásztázást, vagy vigye a lézert távolabb a munkaterület szélétől.} user_origin {Csökkentse a túlpásztázást, vagy helyezze át vagy állítsa be újra a Felhasználói origót távolabb a munkaterület szélétől.} other {Csökkentse a túlpásztázást, vagy vigye a tervet távolabb a munkaterület szélétől.}}",
         "session_state": "Kapcsolat: {state}",
         "machine_state": "Gép állapota: {state}",
-        "plan_bounds_fit": "A tervezett határok ({minX}, {minY} – {maxX}, {maxY}) elférnek a gép {width} × {height} {unit} méretű munkaterületén.",
-        "galvo_dry_run_done": "Egy keret futott a mutatóval, és egy leállítás történt a keret közben"
+        "plan_bounds_fit": "A tervezett határok ({minX}, {minY} – {maxX}, {maxY}) elférnek a gép {width} × {height} {unit} méretű munkaterületén."
       },
       "advisories": {
         "raster_overscan": {
@@ -3507,7 +3489,6 @@
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
     "galvo_first_use_acknowledgement_required": "Csatlakozás előtt olvassa el és fogadja el a galvo kártya első használati figyelmeztetését.",
-    "galvo_dry_run_required": "Az első jelölés előtt ezen a kártyán futtasson egy keretet a mutatóval, és a keret közben nyomja meg egyszer a(z) „Állj” gombot.",
     "galvo_output_may_be_active": "A kártya nem erősítette meg a leállítást. A lézer még aktív lehet. Használja a gép saját leállítóját, majd csatlakozzon újra.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",

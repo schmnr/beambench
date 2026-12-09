@@ -82,29 +82,13 @@
     "galvo_correction_file": "Linsekorrektionsfil (valgfri)",
     "galvo_correction_none": "Ingen valgt. Mærkningen kan blive forvrænget mod feltets kanter.",
     "galvo_correction_choose": "Vælg fil",
-    "galvo_correction_clear": "Fjern",
-    "galvo_reset_checks": "Nulstil kontroller for første brug",
-    "galvo_reset_checks_hint": "Brug dette, før du udlåner eller sælger en maskine. Derefter spørger hvert galvokort igen.",
-    "galvo_reset_checks_done": "Kontroller for første brug er nulstillet. Hvert galvokort spørger igen."
+    "galvo_correction_clear": "Fjern"
   },
   "galvo_first_use": {
     "title": "Før du forbinder dette galvokort",
-    "untested": "Beam Bench-projektet har aldrig kørt denne driver på en rigtig maskine. Den har kun bestået softwaretest.",
-    "eyewear": "Brug briller, der er beregnet til din laserkilde. Strålen fra en fiberlaser er usynlig.",
-    "stop": "Hav maskinens eget stop inden for rækkevidde. Hvis Beam Bench siger, at laseren stadig kan være aktiv, så brug det.",
-    "dry_run": "Før den første mærkning kører du en ramme med pointeren og trykker \"Stop\" en gang, mens rammen kører.",
-    "power_cap": "Den første mærkning er begrænset til {percent} % effekt. Grænsen forsvinder efter en fuldført mærkning.",
+    "notice": "Vi ejer ikke alle maskiner, så vi har ikke selv kunnet teste denne. Ingen i projektet har endnu kørt denne driver på en rigtig maskine. Brug den på eget ansvar: brug briller, der er beregnet til din laser, og hav maskinens eget stop inden for rækkevidde.",
     "once": "Du ser dette en gang pr. kort.",
     "accept": "Forstået, forbind"
-  },
-  "galvo_checks": {
-    "title": "Kontroller for første brug af dette galvokort",
-    "frame_step": "Kør \"Ramme\" en gang med pointeren",
-    "stop_step": "Tryk \"Stop\" en gang, mens rammen kører",
-    "start_locked": "\"Start\" forbliver låst, indtil begge trin er udført.",
-    "power_capped": "Den første mærkning er begrænset til {percent} % effekt.",
-    "step_done": "Udført",
-    "step_todo": "Mangler"
   },
   "menus": {
     "file": {
@@ -463,7 +447,6 @@
         "plan_generation": "Forberedelse af job",
         "ruida_compiles": "Jobbet kan konverteres til Ruida-controlleren",
         "lihuiyu_compiles": "Jobbet kan konverteres til Lihuiyu M2-controlleren",
-        "galvo_dry_run": "Tørkørslen med pointeren er udført for dette galvokort",
         "jcz_compiles": "Jobbet kan konverteres til JCZ-galvokortet"
       },
       "messages": {
@@ -481,8 +464,7 @@
         "raster_motion_exceeds": "Rasterbevægelsen går fra {lo} til {hi} {unit} på {axis}-aksen, hvis område er 0 til {limit} {unit}. Overscanning og scanningsforskydning tilføjer {margin} {unit} uden for graveringsområdet. {startFrom, select, current_position {Reducer overscanning, eller flyt laseren længere fra kanten.} user_origin {Reducer overscanning, eller flyt eller nulstil Brugeroprindelse længere fra kanten.} other {Reducer overscanning, eller flyt motivet længere fra kanten.}}",
         "session_state": "Forbindelse: {state}",
         "machine_state": "Maskintilstand: {state}",
-        "plan_bounds_fit": "De planlagte grænser ({minX}, {minY} til {maxX}, {maxY}) passer på maskinens arbejdsflade på {width} × {height} {unit}.",
-        "galvo_dry_run_done": "En ramme kørt med pointeren og et stop, mens rammen kørte"
+        "plan_bounds_fit": "De planlagte grænser ({minX}, {minY} til {maxX}, {maxY}) passer på maskinens arbejdsflade på {width} × {height} {unit}."
       },
       "advisories": {
         "raster_overscan": {
@@ -3507,7 +3489,6 @@
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
     "galvo_first_use_acknowledgement_required": "Læs og accepter advarslen for første brug af dette galvokort, før du forbinder.",
-    "galvo_dry_run_required": "Før den første mærkning med dette kort kører du en ramme med pointeren og trykker \"Stop\" en gang, mens rammen kører.",
     "galvo_output_may_be_active": "Kortet bekræftede ikke stoppet. Laseren kan stadig være aktiv. Brug maskinens eget stop, og forbind derefter igen.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",
