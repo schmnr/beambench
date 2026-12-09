@@ -467,8 +467,9 @@ fn stop_selected(port_path: &str, inhibit: bool) -> Result<BoardStatus, String> 
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (port_path, inhibit);
-        Err("Beam Bench cannot stop the G3 from this computer.".into())
+        // Over USB one frame stops the list and switches laser output off.
+        let _ = inhibit;
+        super::native::stop_session(port_path)
     }
 }
 

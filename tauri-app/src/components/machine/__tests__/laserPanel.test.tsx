@@ -483,7 +483,7 @@ describe('LaserPanel', () => {
     await waitFor(() => expect(machineService.emergencyStop).toHaveBeenCalled());
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
-  it('shows a status-only G3 connection without controls that cannot work on this computer', async () => {
+  it('shows a status-only G3 connection with Stop and without controls that cannot work on this computer', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     setConnectedWithProject();
     useMachineStore.setState({
@@ -498,14 +498,23 @@ describe('LaserPanel', () => {
       })),
     }));
     render(<LaserPanel />);
-    expect((await screen.findByTestId('g3-status-only')).textContent).toMatch(/Status only on this computer/);
+    expect((await screen.findByTestId('g3-status-only')).textContent).toMatch(/Status and Stop only on this computer/);
     expect(screen.queryByTestId('job-buttons')).toBeNull();
+    expect(screen.queryByTestId('start-button')).toBeNull();
+    expect(screen.queryByTestId('pause-button')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
     expect(screen.queryByRole('button', { name: /12-second wait/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
     // Reading is what does work: board status, the inputs, and the offline job check.
     expect(screen.getByRole('button', { name: 'Read G3 board status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check job' })).toBeTruthy();
+    // Stop is the one command that reaches the G3 from this computer, whatever the G3 reports.
+    for (const state of ['validating', 'running', 'paused', 'ready'] as const) {
+      act(() => useMachineStore.setState({ sessionState: state }));
+      expect((screen.getByTestId('stop-button') as HTMLButtonElement).disabled).toBe(false);
+    }
+    await act(async () => { fireEvent.click(screen.getByTestId('stop-button')); });
+    expect(machineService.emergencyStop).toHaveBeenCalled();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
   it('keeps the reason the last job stopped until it is dismissed', () => {

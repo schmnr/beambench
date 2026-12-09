@@ -59,7 +59,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
-| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), 64-bit Windows for jobs, status-only connection on macOS and Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows. Jobs also need the controller library, which Beam Bench does not include, so the driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), 64-bit Windows for jobs, status and Stop only on macOS and Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows. Jobs also need the controller library, which Beam Bench does not include, so the driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -397,14 +397,21 @@ On macOS and Linux, Beam Bench can read the board's status directly over USB,
 with no controller library: whether the board is ready, whether a job list is
 running or paused, and its input and output levels. You can connect to the G3
 there, and the Laser panel then shows its state and marks the connection as
-status only. **Read G3 board status** and **Read G3 inputs** work, and so do
-`machine read-bsl-board-status` and `machine read-bsl-ports` on the command
-line. This has been run on one G3 from a Mac. It has not been run on Linux,
-where USB access may also need a permission rule.
+status and Stop only. **Read G3 board status** and **Read G3 inputs** work, and
+so do `machine read-bsl-board-status` and `machine read-bsl-ports` on the
+command line. This has been run on one G3 from a Mac. It has not been run on
+Linux, where USB access may also need a permission rule.
 
-Framing, focus, the lift, the work light, running jobs and **Stop** do not work
-on macOS or Linux yet. Beam Bench cannot stop the G3 from those computers, so
-use the controls on the machine.
+**Stop** works there too. It sends the controller's stop command, which also
+switches laser output off, then waits up to a second for the controller to
+report idle. If the controller does not acknowledge it, Beam Bench says the
+stop is unconfirmed and disconnects. From a Mac this has only been run on an
+idle G3, which acknowledged it and stayed idle. Stopping a running job from a
+Mac has not been run, because jobs cannot be started there yet. Keep the
+controls on the machine within reach.
+
+Framing, focus, the lift, the work light and running jobs do not work on macOS
+or Linux yet.
 
 **Set up Gweike G3** adds the G3 as a named machine. It is in Device Settings,
 on the G3's row under Discovery and on the Profiles tab. The machine it adds

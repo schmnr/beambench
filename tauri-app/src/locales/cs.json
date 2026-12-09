@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "Simulace obrysu {width} × {height} mm na {moves} pohybů zrcadel. Návrat do středu s vypnutým ukazovátkem a zdroji značení.",
       "bsl_sdk_status_only": "Tento počítač může číst aktuální stav řídicí desky G3. Řízení úloh je experimentální.",
       "bsl_status_read_only": "Tento počítač může číst aktuální stav řídicí desky G3. Úlohy z něj zatím spouštět nelze.",
-      "g3_status_only": "Na tomto počítači pouze stav. Rámování, ostření, úlohy a Stop zde zatím nefungují.",
+      "g3_status_only": "Na tomto počítači pouze stav a Stop. Rámování, ostření a úlohy zde zatím nefungují.",
       "g3_setup": "Nastavit Gweike G3",
       "g3_setup_looking": "Hledání na tomto počítači...",
       "g3_setup_reading": "Načítání nastavení vašeho laseru...",

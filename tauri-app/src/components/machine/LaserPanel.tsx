@@ -318,10 +318,20 @@ function LocalLaserPanel() {
   const canPause = jobProgress?.state === 'running';
   const canResume = jobProgress?.state === 'paused';
   // A G3 can still report idle while the desktop writes a list.
-  // Where the G3 can only be read, there is nothing here to frame, focus, run or stop.
+  // Where the G3 can only be read, there is nothing here to frame, focus or run. Stop still works.
   const g3StatusOnly = bslSession && g3Access.statusOnly;
-  const bslCanStop = bslSession && !g3StatusOnly && (isConnected || sessionState === 'validating');
+  const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
   const canStop = isJobActive || bslCanStop;
+  const stopButton = (
+    <button
+      data-testid="stop-button"
+      className="py-2.5 text-sm font-medium rounded bg-bb-error text-bb-on-error disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-error-hover"
+      disabled={!canStop}
+      onClick={() => void emergencyStop()}
+    >
+      {STOP_ICON} {t('panels.machine.laser.stop')}
+    </button>
+  );
 
   useEffect(() => {
     if (hiddenSelectionJobOptionsActive) {
@@ -511,6 +521,7 @@ function LocalLaserPanel() {
             {t('dialog.device_settings.g3_status_only')}
           </p>
         )}
+        {g3StatusOnly && bslCanStop && stopButton}
         {(isConnected || bslCanStop) && !g3StatusOnly && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
             <button
@@ -521,14 +532,7 @@ function LocalLaserPanel() {
             >
               {PAUSE_ICON} {t('panels.machine.laser.pause')}
             </button>
-            <button
-              data-testid="stop-button"
-              className="py-2.5 text-sm font-medium rounded bg-bb-error text-bb-on-error disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-error-hover"
-              disabled={!canStop}
-              onClick={() => void emergencyStop()}
-            >
-              {STOP_ICON} {t('panels.machine.laser.stop')}
-            </button>
+            {stopButton}
             {canResume ? (
               <button
                 data-testid="resume-button"

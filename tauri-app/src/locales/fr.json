@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "Simulation de {width} × {height} mm en {moves} mouvements des miroirs. Retour au centre avec le pointeur et les sources de marquage éteints.",
       "bsl_sdk_status_only": "Ce PC peut lire l’état du contrôleur G3 en direct. La commande des tâches est expérimentale.",
       "bsl_status_read_only": "Cet ordinateur peut lire l’état du contrôleur G3 en direct. Il ne peut pas encore lancer de tâches.",
-      "g3_status_only": "État uniquement sur cet ordinateur. Le cadrage, la mise au point, les tâches et Arrêter ne fonctionnent pas encore ici.",
+      "g3_status_only": "État et Arrêter uniquement sur cet ordinateur. Le cadrage, la mise au point et les tâches ne fonctionnent pas encore ici.",
       "g3_setup": "Configurer le Gweike G3",
       "g3_setup_looking": "Recherche sur cet ordinateur...",
       "g3_setup_reading": "Lecture des réglages de votre laser...",

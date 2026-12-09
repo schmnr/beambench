@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "Simulerede {width} × {height} mm med {moves} spejlbevægelser. Vendte tilbage til midten med markør og mærkekilder slukket.",
       "bsl_sdk_status_only": "Denne pc kan læse G3-controllerens status direkte. Jobstyring er eksperimentel.",
       "bsl_status_read_only": "Denne computer kan læse G3-controllerens status direkte. Job kan endnu ikke køres herfra.",
-      "g3_status_only": "Kun status på denne computer. Indramning, fokus, job og Stop virker ikke her endnu.",
+      "g3_status_only": "Kun status og Stop på denne computer. Indramning, fokus og job virker ikke her endnu.",
       "g3_setup": "Opsæt Gweike G3",
       "g3_setup_looking": "Søger på denne computer...",
       "g3_setup_reading": "Læser din lasers indstillinger...",

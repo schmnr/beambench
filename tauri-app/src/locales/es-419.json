@@ -1154,7 +1154,7 @@
       "g3_rehearsed_frame": "Se simularon {width} × {height} mm con {moves} movimientos de los espejos. Se volvió al centro con el puntero y las fuentes de marcado apagados.",
       "bsl_sdk_status_only": "Este equipo puede leer el estado del controlador G3 en tiempo real. El control de trabajos es experimental.",
       "bsl_status_read_only": "Este equipo puede leer el estado del controlador G3 en tiempo real. Todavía no se pueden ejecutar trabajos desde él.",
-      "g3_status_only": "Solo estado en esta computadora. El encuadre, el enfoque, los trabajos y Detener aún no funcionan aquí.",
+      "g3_status_only": "Solo estado y Detener en esta computadora. El encuadre, el enfoque y los trabajos aún no funcionan aquí.",
       "g3_setup": "Configurar Gweike G3",
       "g3_setup_looking": "Buscando en esta computadora...",
       "g3_setup_reading": "Leyendo la configuración de tu láser...",
