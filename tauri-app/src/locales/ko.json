@@ -1113,7 +1113,7 @@
       "g3_job_center": "작업 중심",
       "g3_check_job": "작업 확인",
       "g3_focus": "초점",
-      "g3_lift_position": "리프트 위치",
+      "g3_lift_position": "리프트 위치 (상대)",
       "g3_lift_not_read": "아직 읽지 않음",
       "g3_read_lift": "리프트 위치 읽기",
       "g3_lift_up": "리프트 올리기",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "사용자 출처 지우기",
         "confirm_frame": "프레임 확인",
         "finish_framing": "프레이밍 마치기",
+        "framing_stopped": "프레이밍 중지됨",
         "finishing_frame": "프레이밍 마무리 중…",
         "confirm_laser_frame": "레이저 프레임 확인",
         "connection": {

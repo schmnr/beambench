@@ -14,7 +14,7 @@ it('frames the open project and keeps Finish available while the controller is b
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
   ui.rerender(<G3FramePreview ready={false} projectId="paper" stop={stop} />);
   fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
-  expect(stop).toHaveBeenCalledOnce();
+  expect(stop).toHaveBeenCalledExactlyOnceWith('Framing stopped');
   expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper');
   expect((await screen.findByRole('button', { name: 'Frame' }) as HTMLButtonElement).disabled).toBe(true);
 });

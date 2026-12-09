@@ -10,7 +10,7 @@ interface G3FramePreviewProps {
   ready: boolean;
   // A method signature: an arrow type before the return type reads as
   // untranslated text to the translation guard.
-  stop(): Promise<void>;
+  stop(sentMessage?: string): Promise<void>;
 }
 
 export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) {
@@ -35,7 +35,7 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
   }
   return <>
     <button type="button" disabled={!ready && !framing} className={`${G3_PRIMARY_BTN} flex-1`}
-      onClick={() => { if (framing) void stop().catch(fail); else void preview(); }}>
+      onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else void preview(); }}>
       {framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
       {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
     </button>

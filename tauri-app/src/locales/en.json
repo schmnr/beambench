@@ -1203,7 +1203,7 @@
       "g3_job_center": "Job center",
       "g3_check_job": "Check job",
       "g3_focus": "Focus",
-      "g3_lift_position": "Lift position",
+      "g3_lift_position": "Lift position (relative)",
       "g3_lift_not_read": "Not read yet",
       "g3_read_lift": "Read lift position",
       "g3_lift_up": "Raise the lift",
@@ -2360,6 +2360,7 @@
         "clear_user_origin": "Clear User Origin",
         "confirm_frame": "Confirm Frame",
         "finish_framing": "Finish Framing",
+        "framing_stopped": "Framing stopped",
         "finishing_frame": "Finishing Framing…",
         "confirm_laser_frame": "Confirm Laser Frame",
         "connection": {

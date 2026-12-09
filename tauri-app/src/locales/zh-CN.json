@@ -1113,7 +1113,7 @@
       "g3_job_center": "作业中心",
       "g3_check_job": "检查作业",
       "g3_focus": "对焦",
-      "g3_lift_position": "升降位置",
+      "g3_lift_position": "升降位置 (相对)",
       "g3_lift_not_read": "尚未读取",
       "g3_read_lift": "读取升降位置",
       "g3_lift_up": "升高升降台",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "清晰的用户来源",
         "confirm_frame": "确认帧",
         "finish_framing": "结束边框预览",
+        "framing_stopped": "边框预览已停止",
         "finishing_frame": "正在完成边框预览…",
         "confirm_laser_frame": "确认激光框",
         "connection": {

@@ -235,6 +235,17 @@ describe('machineStore frame-selected toggle', () => {
     }
   });
 
+  it('ends framing with its own notice and ignores a click event passed as the notice', async () => {
+    mockedMachine.emergencyStop.mockResolvedValue(undefined);
+    mockedMachine.getSessionState.mockResolvedValue('ready');
+    const last = () => useNotificationStore.getState().notifications.at(-1);
+    await useMachineStore.getState().emergencyStop('Framing stopped');
+    expect(last()).toMatchObject({ type: 'success', message: 'Framing stopped' });
+    await useMachineStore.getState().emergencyStop({ type: 'click' } as never);
+    expect(last()).toMatchObject({ type: 'success', message: i18n.t('notifications.machine.estop_sent') });
+    expect(mockedMachine.emergencyStop).toHaveBeenCalledTimes(2);
+  });
+
   it('emergency stop reflects an automatic reopen recovery as disconnected', async () => {
     mockedMachine.emergencyStop.mockResolvedValue(undefined);
     mockedMachine.getSessionState.mockResolvedValue('disconnected');

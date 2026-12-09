@@ -1113,7 +1113,7 @@
       "g3_job_center": "Središče opravila",
       "g3_check_job": "Preveri opravilo",
       "g3_focus": "Ostrenje",
-      "g3_lift_position": "Položaj dvigala",
+      "g3_lift_position": "Položaj dvigala (relativni)",
       "g3_lift_not_read": "Še ni prebrano",
       "g3_read_lift": "Preberi položaj dvigala",
       "g3_lift_up": "Dvigni dvigalo",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Počisti izvor uporabnika",
         "confirm_frame": "Potrdite okvir",
         "finish_framing": "Dokončaj okvirjanje",
+        "framing_stopped": "Okvirjanje ustavljeno",
         "finishing_frame": "Dokončevanje okvirjanja…",
         "confirm_laser_frame": "Potrdite laserski okvir",
         "connection": {

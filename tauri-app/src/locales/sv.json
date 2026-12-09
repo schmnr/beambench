@@ -1113,7 +1113,7 @@
       "g3_job_center": "Jobbets mitt",
       "g3_check_job": "Kontrollera jobb",
       "g3_focus": "Fokus",
-      "g3_lift_position": "Lyftposition",
+      "g3_lift_position": "Lyftposition (relativ)",
       "g3_lift_not_read": "Inte avläst ännu",
       "g3_read_lift": "Läs av lyftposition",
       "g3_lift_up": "Höj lyften",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Rensa användarens ursprung",
         "confirm_frame": "Bekräfta ram",
         "finish_framing": "Avsluta inramning",
+        "framing_stopped": "Inramning stoppad",
         "finishing_frame": "Avslutar inramning…",
         "confirm_laser_frame": "Bekräfta laserram",
         "connection": {

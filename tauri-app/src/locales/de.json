@@ -1113,7 +1113,7 @@
       "g3_job_center": "Auftragsmitte",
       "g3_check_job": "Auftrag prüfen",
       "g3_focus": "Fokus",
-      "g3_lift_position": "Hubposition",
+      "g3_lift_position": "Hubposition (relativ)",
       "g3_lift_not_read": "Noch nicht gelesen",
       "g3_read_lift": "Hubposition lesen",
       "g3_lift_up": "Hub anheben",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Benutzerherkunft löschen",
         "confirm_frame": "Rahmen bestätigen",
         "finish_framing": "Rahmenfahrt beenden",
+        "framing_stopped": "Rahmenfahrt beendet",
         "finishing_frame": "Rahmenfahrt wird beendet…",
         "confirm_laser_frame": "Bestätigen Sie den Laserrahmen",
         "connection": {

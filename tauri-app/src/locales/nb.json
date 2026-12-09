@@ -1113,7 +1113,7 @@
       "g3_job_center": "Jobbsenter",
       "g3_check_job": "Kontroller jobb",
       "g3_focus": "Fokus",
-      "g3_lift_position": "Løfteposisjon",
+      "g3_lift_position": "Løfteposisjon (relativ)",
       "g3_lift_not_read": "Ikke lest ennå",
       "g3_read_lift": "Les løfteposisjon",
       "g3_lift_up": "Hev løftet",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Fjern brukeropprinnelse",
         "confirm_frame": "Bekreft ramme",
         "finish_framing": "Avslutt innramming",
+        "framing_stopped": "Innramming stoppet",
         "finishing_frame": "Avslutter innramming…",
         "confirm_laser_frame": "Bekreft laserramme",
         "connection": {

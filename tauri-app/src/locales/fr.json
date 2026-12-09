@@ -1113,7 +1113,7 @@
       "g3_job_center": "Centre de la tâche",
       "g3_check_job": "Vérifier la tâche",
       "g3_focus": "Mise au point",
-      "g3_lift_position": "Position de l’élévateur",
+      "g3_lift_position": "Position de l’élévateur (relative)",
       "g3_lift_not_read": "Pas encore lue",
       "g3_read_lift": "Lire la position de l’élévateur",
       "g3_lift_up": "Monter l’élévateur",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Effacer l'origine de l'utilisateur",
         "confirm_frame": "Confirmer le cadre",
         "finish_framing": "Terminer le cadrage",
+        "framing_stopped": "Cadrage arrêté",
         "finishing_frame": "Cadrage en cours de finition…",
         "confirm_laser_frame": "Confirmer le cadre laser",
         "connection": {

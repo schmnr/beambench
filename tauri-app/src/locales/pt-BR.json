@@ -1113,7 +1113,7 @@
       "g3_job_center": "Centro do trabalho",
       "g3_check_job": "Verificar trabalho",
       "g3_focus": "Foco",
-      "g3_lift_position": "Posição do elevador",
+      "g3_lift_position": "Posição do elevador (relativa)",
       "g3_lift_not_read": "Ainda não lida",
       "g3_read_lift": "Ler posição do elevador",
       "g3_lift_up": "Subir o elevador",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Limpar origem do usuário",
         "confirm_frame": "Confirmar quadro",
         "finish_framing": "Finalizar enquadramento",
+        "framing_stopped": "Enquadramento interrompido",
         "finishing_frame": "Finalizando enquadramento…",
         "confirm_laser_frame": "Confirme a moldura do laser",
         "connection": {

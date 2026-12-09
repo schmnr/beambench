@@ -1113,7 +1113,7 @@
       "g3_job_center": "ジョブの中心",
       "g3_check_job": "ジョブを確認",
       "g3_focus": "フォーカス",
-      "g3_lift_position": "リフト位置",
+      "g3_lift_position": "リフト位置 (相対)",
       "g3_lift_not_read": "未読み取り",
       "g3_read_lift": "リフト位置を読み取る",
       "g3_lift_up": "リフトを上げる",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "ユーザーの原点をクリアする",
         "confirm_frame": "フレームの確認",
         "finish_framing": "フレーミングを終了",
+        "framing_stopped": "フレーミングを停止しました",
         "finishing_frame": "フレーミングを終了中…",
         "confirm_laser_frame": "レーザーフレームの確認",
         "connection": {

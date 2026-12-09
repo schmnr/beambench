@@ -1113,7 +1113,7 @@
       "g3_job_center": "Střed úlohy",
       "g3_check_job": "Zkontrolovat úlohu",
       "g3_focus": "Zaostření",
-      "g3_lift_position": "Poloha zdvihu",
+      "g3_lift_position": "Poloha zdvihu (relativní)",
       "g3_lift_not_read": "Zatím nenačteno",
       "g3_read_lift": "Načíst polohu zdvihu",
       "g3_lift_up": "Zvednout zdvih",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Vymazat původ uživatele",
         "confirm_frame": "Potvrďte snímek",
         "finish_framing": "Dokončit obrys",
+        "framing_stopped": "Obrys zastaven",
         "finishing_frame": "Dokončování obrysu…",
         "confirm_laser_frame": "Potvrďte laserový rámeček",
         "connection": {

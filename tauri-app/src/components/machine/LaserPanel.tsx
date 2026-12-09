@@ -517,7 +517,7 @@ function LocalLaserPanel() {
               data-testid="stop-button"
               className="py-2.5 text-sm font-medium rounded bg-bb-error text-bb-on-error disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-error-hover"
               disabled={!canStop}
-              onClick={emergencyStop}
+              onClick={() => void emergencyStop()}
             >
               {STOP_ICON} {t('panels.machine.laser.stop')}
             </button>

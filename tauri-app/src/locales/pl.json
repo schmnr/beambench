@@ -1113,7 +1113,7 @@
       "g3_job_center": "Środek zadania",
       "g3_check_job": "Sprawdź zadanie",
       "g3_focus": "Ostrość",
-      "g3_lift_position": "Pozycja podnośnika",
+      "g3_lift_position": "Pozycja podnośnika (względna)",
       "g3_lift_not_read": "Jeszcze nie odczytano",
       "g3_read_lift": "Odczytaj pozycję podnośnika",
       "g3_lift_up": "Podnieś podnośnik",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Wyczyść pochodzenie użytkownika",
         "confirm_frame": "Potwierdź ramkę",
         "finish_framing": "Zakończ obrys",
+        "framing_stopped": "Obrys zatrzymany",
         "finishing_frame": "Kończenie obrysu…",
         "confirm_laser_frame": "Potwierdź ramę laserową",
         "connection": {

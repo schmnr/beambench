@@ -1113,7 +1113,7 @@
       "g3_job_center": "Munka közepe",
       "g3_check_job": "Munka ellenőrzése",
       "g3_focus": "Fókusz",
-      "g3_lift_position": "Emelő helyzete",
+      "g3_lift_position": "Emelő helyzete (relatív)",
       "g3_lift_not_read": "Még nincs beolvasva",
       "g3_read_lift": "Emelő helyzetének beolvasása",
       "g3_lift_up": "Emelő fel",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Felhasználói eredet törlése",
         "confirm_frame": "Erősítse meg a keretet",
         "finish_framing": "Keretezés befejezése",
+        "framing_stopped": "Keretezés leállítva",
         "finishing_frame": "Keretezés befejezése folyamatban…",
         "confirm_laser_frame": "Erősítse meg a lézerkeretet",
         "connection": {

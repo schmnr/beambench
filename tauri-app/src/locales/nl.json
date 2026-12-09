@@ -1113,7 +1113,7 @@
       "g3_job_center": "Taakmidden",
       "g3_check_job": "Taak controleren",
       "g3_focus": "Focus",
-      "g3_lift_position": "Liftpositie",
+      "g3_lift_position": "Liftpositie (relatief)",
       "g3_lift_not_read": "Nog niet uitgelezen",
       "g3_read_lift": "Liftpositie uitlezen",
       "g3_lift_up": "Lift omhoog",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Wis de oorsprong van de gebruiker",
         "confirm_frame": "Bevestig Kader",
         "finish_framing": "Kaderen afronden",
+        "framing_stopped": "Kaderen gestopt",
         "finishing_frame": "Kaderen wordt afgerond…",
         "confirm_laser_frame": "Bevestig laserframe",
         "connection": {

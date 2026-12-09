@@ -1113,7 +1113,7 @@
       "g3_job_center": "Työn keskipiste",
       "g3_check_job": "Tarkista työ",
       "g3_focus": "Tarkennus",
-      "g3_lift_position": "Noston asento",
+      "g3_lift_position": "Noston asento (suhteellinen)",
       "g3_lift_not_read": "Ei vielä luettu",
       "g3_read_lift": "Lue noston asento",
       "g3_lift_up": "Nosta",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Tyhjennä käyttäjän alkuperä",
         "confirm_frame": "Vahvista kehys",
         "finish_framing": "Viimeistele rajaus",
+        "framing_stopped": "Rajaus pysäytetty",
         "finishing_frame": "Viimeistellään rajausta…",
         "confirm_laser_frame": "Vahvista laserkehys",
         "connection": {

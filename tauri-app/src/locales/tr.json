@@ -1113,7 +1113,7 @@
       "g3_job_center": "İş merkezi",
       "g3_check_job": "İşi denetle",
       "g3_focus": "Odak",
-      "g3_lift_position": "Kaldırıcı konumu",
+      "g3_lift_position": "Kaldırıcı konumu (göreli)",
       "g3_lift_not_read": "Henüz okunmadı",
       "g3_read_lift": "Kaldırıcı konumunu oku",
       "g3_lift_up": "Kaldırıcıyı yükselt",
@@ -2208,6 +2208,7 @@
         "clear_user_origin": "Kullanıcı Kaynağını Temizle",
         "confirm_frame": "Çerçeveyi Onayla",
         "finish_framing": "Çerçevelemeyi bitir",
+        "framing_stopped": "Çerçeveleme durduruldu",
         "finishing_frame": "Çerçeveleme tamamlanıyor…",
         "confirm_laser_frame": "Lazer Çerçeveyi Onayla",
         "connection": {
