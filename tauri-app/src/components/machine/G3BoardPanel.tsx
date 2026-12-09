@@ -8,6 +8,9 @@ import { speedMmMinToDisplay, speedUnitLabel } from '../../utils/speedUnits';
 import { G3InputCheck } from './G3InputCheck';
 import { BslUsbInspection } from './BslUsbInspection';
 
+const liftDirections = ['up', 'down'] as const;
+const lightLevels = ['on', 'off'] as const;
+
 type FrameAction = 'frame' | 'artwork' | 'stage';
 
 export function G3StopCheck({ ready }: { ready: boolean }) {
@@ -69,8 +72,8 @@ function G3AxisReadback({ canStep }: { canStep: boolean }) {
       {t('dialog.device_settings.g3_read_axes')}
     </button>
     {canStep && <fieldset disabled={pending} className="flex gap-2">
-      <legend>Z · {(0.5).toLocaleString(i18n.language)} mm</legend>
-      {(['up', 'down'] as const).map(direction => <button key={direction} type="button"
+      <legend>{`Z · ${(0.5).toLocaleString(i18n.language)} mm`}</legend>
+      {liftDirections.map(direction => <button key={direction} type="button"
         onClick={() => void read(direction)}
         className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover">
         {t(direction === 'up' ? 'panels.layers.move_up' : 'panels.layers.move_down')}
@@ -189,7 +192,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
     {connected && <G3AxisReadback canStep={canStepLift} />}
     {available && lightConfigured && <fieldset disabled={!!pending} className="flex items-center gap-2">
       <legend>{t('dialog.device_settings.g3_work_light')}</legend>
-      {(['on', 'off'] as const).map(level => <button key={level} type="button"
+      {lightLevels.map(level => <button key={level} type="button"
         aria-pressed={light === level} onClick={() => void changeLight(level)}
         className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover aria-pressed:bg-bb-hover">
         {t(level === 'on' ? 'common.on' : 'common.off')}
@@ -281,7 +284,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
     {reading?.error && <p role="alert" className="text-bb-warning-fg">{reading.error}</p>}
     {frame && <dl className="grid grid-cols-[auto_1fr] gap-x-2">
       <dt>{t('dialog.device_settings.g3_outline_center')}</dt>
-      <dd>X {formatOffset(frame.outline_center_mm.x)}, Y {formatOffset(frame.outline_center_mm.y)} {lengthUnitLabel(displayUnit)}</dd>
+      <dd>{`X ${formatOffset(frame.outline_center_mm.x)}, Y ${formatOffset(frame.outline_center_mm.y)} ${lengthUnitLabel(displayUnit)}`}</dd>
       <dt>{t('panels.machine.laser.frame_speed')}</dt>
       <dd>{number.format(speedMmMinToDisplay(frame.speed_mm_min, displayUnit, speedTimeUnit))} {speedUnitLabel(displayUnit, speedTimeUnit)}</dd>
     </dl>}

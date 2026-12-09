@@ -613,6 +613,10 @@ pub unsafe fn run_diode_job_with_progress_at(
 /// # Safety
 /// The operating requirements of [run_diode_job_at] apply here as well.
 #[cfg(all(windows, target_arch = "x86_64"))]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the controller settings and execution callbacks explicit at the SDK boundary."
+)]
 pub unsafe fn run_marking_job_with_progress_at(
     port_path: &str,
     groups: &[super::staging::CalibratedList<'_>],

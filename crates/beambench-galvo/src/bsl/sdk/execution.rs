@@ -85,6 +85,10 @@ impl<'a> SlotExecutor<'a> {
     /// and checked idle under uninterrupted ownership. A failed execute may have
     /// reached the controller. Stop and check idle before returning that error.
     /// Verify group-specific conditions before dispatch and on every status poll.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the controller settings and execution callbacks explicit at the SDK boundary."
+    )]
     pub(in crate::bsl) fn run(
         &self,
         end: u32,

@@ -6,6 +6,10 @@ use libloading::os::windows::Library;
 /// # Safety
 /// The library must implement the LCS2 Windows x64 ABI. The closure may only
 /// run with exclusive access to initialized, acquired card zero.
+#[expect(
+    clippy::type_complexity,
+    reason = "The bound callbacks retain the lifetime of the loaded SDK."
+)]
 pub(in crate::bsl) unsafe fn prepare_grid<'a>(
     lib: &'a Library,
     grid: &GridCorrection,

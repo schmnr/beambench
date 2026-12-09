@@ -29,6 +29,10 @@ pub(in crate::bsl) enum ListBoundary {
 
 /// Bind and validate the entire writer before any controller setup is applied.
 /// Safety requirements are the same as for write_list.
+#[expect(
+    clippy::type_complexity,
+    reason = "The bound callbacks retain the lifetime of the loaded SDK."
+)]
 pub(in crate::bsl) unsafe fn bind_writer<'a>(
     library: &'a Library,
     card: u32,

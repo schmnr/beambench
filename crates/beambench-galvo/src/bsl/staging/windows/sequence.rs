@@ -104,6 +104,10 @@ pub unsafe fn run_diode_marking_groups(
 /// # Safety
 /// The card, profile, work area and operator authorization requirements of
 /// [run_diode_marking_groups] also apply to fiber jobs.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the controller settings and execution callbacks explicit at the SDK boundary."
+)]
 pub unsafe fn run_marking_with_progress(
     lib: &Library,
     groups: &[CalibratedList<'_>],
@@ -133,6 +137,10 @@ pub unsafe fn run_marking_with_progress(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the controller settings and execution callbacks explicit at the SDK boundary."
+)]
 unsafe fn run_groups(
     lib: &Library,
     groups: &[CalibratedList<'_>],

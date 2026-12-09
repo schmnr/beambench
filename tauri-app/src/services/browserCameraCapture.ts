@@ -300,7 +300,7 @@ const requestCameraStream = async (browserDeviceId?: string, size?: CameraCaptur
     return await Promise.race([streamPromise, timeoutPromise]);
   } catch (error) {
     if (size && cameraErrorName(error) === 'OverconstrainedError') {
-      throw new Error(i18n.t('errors.camera.size_unavailable', { width: size.width, height: size.height }));
+      throw new Error(i18n.t('errors.camera.size_unavailable', { width: size.width, height: size.height }), { cause: error });
     }
     const translated = translateCameraError(error);
     if (translated) {

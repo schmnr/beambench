@@ -72,6 +72,9 @@ const GROUPING_OPTIONS = [
   { value: SHAPES_INDIVIDUALLY, labelKey: 'panels.sub_layer_stack.group_shapes_individually' },
 ] as const;
 
+const commitOnBlur = 'blur';
+const commitOnChange = 'change';
+
 function modeLabel(operation: OperationType, t: (key: string) => string): string {
   switch (operation) {
     case OPERATION_TOOL:
@@ -359,6 +362,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
           ? activeProfile?.galvo?.sources.find(candidate => candidate.id === entry.galvo?.source_id)
           : activeProfile?.galvo?.sources[0];
         const isBslGalvo = activeProfile?.firmware_type?.toLowerCase() === 'bsl' && !!activeProfile.galvo;
+        const numberCommit = isBslGalvo ? commitOnBlur : commitOnChange;
         const showZOffset = activeProfile?.supports_z_moves === true || isBslGalvo;
         const groupingMode = entry.vector_settings?.offset_fill_grouping_mode ?? GROUP_ALL_SHAPES;
 
@@ -518,7 +522,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     min={0}
                     max={100}
                     step={isBslGalvo ? 0.01 : 1}
-                    numberCommit={isBslGalvo ? 'blur' : 'change'}
+                    numberCommit={numberCommit}
                     testId={`sub-layer-power-slider-${entry.id}`}
                   />
                 </div>

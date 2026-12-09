@@ -97,10 +97,10 @@ pub fn locate_spot(table: &str, img: &RgbImage) -> Result<FocusSpot, String> {
             continue;
         }
         let (x, y) = (x_sum as f64 / count as f64, y_sum as f64 / count as f64);
-        let Some(calibration) = inspect_text(&table, Some(y))?.row_lookup else {
+        let Some(calibration) = inspect_text(table, Some(y))?.row_lookup else {
             continue;
         };
-        if (calibration.reference_x_px - x).abs() > 16.0 || !has_blue_halo(&img, x0, x1, y0, y1) {
+        if (calibration.reference_x_px - x).abs() > 16.0 || !has_blue_halo(img, x0, x1, y0, y1) {
             continue;
         }
         if result.is_some() {

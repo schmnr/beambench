@@ -350,15 +350,17 @@ fn compare_saved(
             format!("{raw} The three-position cover comparison is incomplete."),
         );
     }
-    if let [closed, open, reclosed] = record.masks.as_slice() {
-        if same_input && closed == open && open == reclosed {
-            return result(
-                None,
-                format!(
-                    "{raw} All 32 input levels were identical with the cover closed, open and closed again. Beam Bench could not verify a cover signal on IN{port}."
-                ),
-            );
-        }
+    if let [closed, open, reclosed] = record.masks.as_slice()
+        && same_input
+        && closed == open
+        && open == reclosed
+    {
+        return result(
+            None,
+            format!(
+                "{raw} All 32 input levels were identical with the cover closed, open and closed again. Beam Bench could not verify a cover signal on IN{port}."
+            ),
+        );
     }
     let Some(observed) = same_input.then(|| record.observed_cover()).flatten() else {
         return result(
