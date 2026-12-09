@@ -283,17 +283,13 @@ fn walk<'a>(
                 let [Object::Name(name)] = op.operands.as_slice() else {
                     return Err("Invalid PDF color space".into());
                 };
-                let space =
-                    parse_device_color_space(&format!("/{}", String::from_utf8_lossy(name)))
-                        .ok_or(
-                            "PDF non-device color spaces cannot be preserved; convert to RGB first",
-                        )?;
+                let space = colors::named(doc, resources, name)?;
                 if operator == "CS" {
-                    state.graphics.stroke_space = space;
-                    state.graphics.stroke_color = default_color_for_space(space);
+                    state.graphics.stroke_space = space.device;
+                    state.graphics.stroke_color = space.initial;
                 } else {
-                    state.graphics.fill_space = space;
-                    state.graphics.fill_color = default_color_for_space(space);
+                    state.graphics.fill_space = space.device;
+                    state.graphics.fill_color = space.initial;
                 }
             }
             "gs" => validate_pdf_graphics_state(doc, resources, &op)?,
@@ -415,6 +411,13 @@ fn walk<'a>(
                                 .map_err(|e| e.to_string())?,
                             4,
                         )?;
+                        // A box is any two opposite corners, in either order.
+                        let bbox = [
+                            bbox[0].min(bbox[2]),
+                            bbox[1].min(bbox[3]),
+                            bbox[0].max(bbox[2]),
+                            bbox[1].max(bbox[3]),
+                        ];
                         if bbox[2] <= bbox[0] || bbox[3] <= bbox[1] {
                             return Err("Invalid PDF form bounding box".into());
                         }
@@ -452,7 +455,7 @@ fn walk<'a>(
                         shared.active.remove(&id);
                     }
                     b"Image" => {
-                        if let Some(image) = decode_image(stream, &state, budget)? {
+                        if let Some(image) = decode_image(doc, stream, &state, budget)? {
                             output.images.push(image);
                         }
                     }
@@ -463,6 +466,30 @@ fn walk<'a>(
                 {}
             "w" | "J" | "j" | "M" => {
                 numbers(&op.operands, 1)?;
+            }
+            // Hints for a renderer: how finely to flatten curves and how to
+            // convert colours. Neither changes the shapes.
+            "i" => {
+                if !(0.0..=100.0).contains(&numbers(&op.operands, 1)?[0]) {
+                    return Err("Invalid PDF flatness tolerance".into());
+                }
+            }
+            "ri" => {
+                if !matches!(
+                    op.operands.as_slice(),
+                    [Object::Name(intent)] if matches!(
+                        intent.as_slice(),
+                        b"AbsoluteColorimetric" | b"RelativeColorimetric" | b"Perceptual" | b"Saturation"
+                    )
+                ) {
+                    return Err("Invalid PDF rendering intent".into());
+                }
+            }
+            // A compatibility section lets a viewer skip operators it does
+            // not know. Skipping could drop artwork, so they are still
+            // refused below; only the markers themselves are accepted.
+            "BX" | "EX" => {
+                numbers(&op.operands, 0)?;
             }
             "BMC" | "MP" | "BDC" | "DP" => {
                 // Marked content labels what artwork is (a paragraph, an
@@ -765,6 +792,7 @@ fn cubic(
     Ok(())
 }
 
+mod colors;
 mod fonts;
 mod images;
 mod text;

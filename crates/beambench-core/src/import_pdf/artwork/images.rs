@@ -3,6 +3,7 @@ use image::{ImageEncoder, ImageFormat, ImageReader, Rgba, RgbaImage};
 use std::io::Cursor;
 
 pub(super) fn decode_image(
+    doc: &Document,
     stream: &Stream,
     state: &State,
     budget: &mut Budget,
@@ -43,20 +44,12 @@ pub(super) fn decode_image(
         .get(b"BitsPerComponent")
         .and_then(Object::as_i64)
         .map_err(|e| e.to_string())?;
-    let channels = match dict
+    let space = dict
         .get(b"ColorSpace")
-        .and_then(Object::as_name)
-        .map_err(|_| "PDF image requires a DeviceGray, DeviceRGB or DeviceCMYK color space")?
-    {
-        b"DeviceGray" => 1,
-        b"DeviceRGB" => 3,
-        b"DeviceCMYK" => 4,
-        _ => {
-            return Err(
-                "PDF image color space cannot be preserved; convert the image to RGB first".into(),
-            );
-        }
-    };
+        .map_err(|_| "PDF image requires a color space")?;
+    let channels = colors::described(doc, space)
+        .map_err(|_| "PDF image color space cannot be preserved; convert the image to RGB first")?
+        .channels();
     if bits != 8 && !(bits == 1 && channels == 1) {
         return Err("PDF images support 8-bit device colors or 1-bit grayscale".into());
     }

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- PDF import now accepts files that use colour profiles. Before, a PDF whose
+  colours or pictures were tagged with a colour profile was refused, which
+  included every PDF saved through the Mac print dialog. Profiled and
+  calibrated gray, RGB and CMYK colours are read as the plain colour with the
+  same numbers. Lab, palette, spot and pattern colours are still refused.
+- PDF import no longer refuses a file over settings that do not change its
+  shapes: curve smoothness and colour conversion hints, overprint, a crop
+  box that shows the whole page, and a form box written with its corners in
+  reverse order. A crop box that hides part of the page is still refused.
 - PDF import now converts text to outlines by itself when the PDF contains
   its fonts. Before, any PDF with live text was refused with a message asking
   you to convert the text to paths first. This works for TrueType and CFF
