@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- G3 (Experimental): add **Set up Gweike G3** to Device Settings, on the G3's
+  row under Discovery and on the Profiles tab. It adds the G3 as a named
+  machine with a standard 110 mm field and its fiber and diode sources, so a
+  connected G3 shows up by name with its panel. On Windows it is also where
+  you choose the controller library folder, which is then saved with the
+  machine. Importing a G3's own factory values is not available yet: framing,
+  focus, the lift and jobs still need values entered by hand. A G3's lens
+  settings and library folder are now read from its machine profile.
 - G3 (Experimental): connect to the G3 on macOS and Linux for status only.
   Beam Bench finds the controller, connects directly over USB with no
   controller library, and shows whether it is idle, running or paused.

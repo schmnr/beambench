@@ -1829,9 +1829,11 @@ describe('DeviceSettingsDialog', () => {
     const connectButton = (await screen.findByRole('button', {
       name: 'Connect',
     })) as HTMLButtonElement;
+    // A G3 row offers its own setup in place of a bare profile.
     const bootstrapButton = screen.getByRole('button', {
-      name: 'Bootstrap Profile',
+      name: isBsl ? 'Set up Gweike G3' : 'Bootstrap Profile',
     }) as HTMLButtonElement;
+    expect(screen.queryAllByRole('button', { name: 'Bootstrap Profile' })).toHaveLength(isBsl ? 0 : 1);
     // The BSL entry is worded by the interface so it follows the app language.
     const reason = screen.getByText(
       isBsl ? 'USB identification only. Live BSL control is not available.' : unsupportedReason,
@@ -1848,16 +1850,28 @@ describe('DeviceSettingsDialog', () => {
     expect(bootstrapButton.disabled).toBe(false);
     expect(screen.queryByText('0%')).toBeNull();
 
+    if (isBsl) {
+      mockInvoke.mockImplementation(async (cmd) => cmd === 'discover_g3_setup'
+        ? { import_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] } : null);
+    }
     fireEvent.click(connectButton);
     fireEvent.click(bootstrapButton);
 
     expect(connectCandidate).not.toHaveBeenCalled();
-    await waitFor(() => {
-      expect(bootstrapProfileFromCandidate).toHaveBeenCalledWith(
-        candidateId,
-        identity.display_name,
-      );
-    });
+    if (isBsl) {
+      // Setup opens in place. Nothing is saved until the owner adds the machine.
+      expect(await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' })).toBeTruthy();
+      expect(bootstrapProfileFromCandidate).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByTestId('g3-setup')).toBeNull();
+    } else {
+      await waitFor(() => {
+        expect(bootstrapProfileFromCandidate).toHaveBeenCalledWith(
+          candidateId,
+          identity.display_name,
+        );
+      });
+    }
     const inspect = screen.queryByRole('button', { name: /BSL USB/ });
     if (isBsl) {
       expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'inspect_bsl_usb')).toBe(false);

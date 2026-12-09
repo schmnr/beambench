@@ -59,7 +59,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
-| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), 64-bit Windows for jobs, status-only connection on macOS and Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup is manual for now and is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), 64-bit Windows for jobs, status-only connection on macOS and Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup adds the machine in one step, but it cannot import a G3's own factory values yet, so the driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -406,11 +406,19 @@ Framing, focus, the lift, the work light, running jobs and **Stop** do not work
 on macOS or Linux yet. Beam Bench cannot stop the G3 from those computers, so
 use the controls on the machine.
 
-**Setup is manual for now.** Each G3 has its own factory values: field size,
-lens correction, power curves, door input, lift steps and the output that
-selects the source. Today these have to be entered by hand, and the app has no
-screen for it yet. A setup that any G3 owner can follow is being built. Until
-it exists, the driver is not ready for general use.
+**Set up Gweike G3** adds the G3 as a named machine. It is in Device Settings,
+on the G3's row under Discovery and on the Profiles tab. The machine it adds
+has a standard 110 mm field and the fiber and diode sources, which is enough to
+connect and read status. On Windows the same step is where you choose the
+folder that holds the controller library.
+
+**Setup cannot import a G3's own factory values yet.** Each G3 has its own:
+field size, lens correction, power curves, door input, lift steps and the
+output that selects the source. Framing, focus, the lift and jobs need them.
+Setup is built to read them from the settings the laser's own software saves
+on your PC, and to show where each value came from, but that reader is not
+included yet. Until it is, these values have to be entered by hand, and the
+driver is not ready for general use.
 
 What is in place for a prepared PC:
 
