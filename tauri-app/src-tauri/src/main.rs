@@ -595,8 +595,6 @@ fn main() {
             commands::machine::stage_bsl_frame,
             commands::machine::rehearse_bsl_artwork,
             commands::machine::stage_bsl_artwork,
-            commands::machine::get_galvo_first_use_status,
-            commands::machine::reset_galvo_first_use_checks,
             commands::machine::set_galvo_source_limits,
             commands::machine::begin_usb_controller_connection,
             commands::machine::continue_controller_connection,

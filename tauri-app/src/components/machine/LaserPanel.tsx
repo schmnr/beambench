@@ -1,4 +1,3 @@
-import { GalvoFirstUseChecks } from './GalvoFirstUseChecks';
 import { G3BoardPanel, G3StopCheck } from './G3BoardPanel';
 import { G3FramePreview } from './G3FramePreview';
 import { G3Autofocus } from './G3Autofocus';
@@ -162,12 +161,6 @@ function LocalLaserPanel() {
     s.controllerSelection.mode === 'known_driver' &&
     (s.controllerSelection.driver === 'xtool_d1' || s.controllerSelection.driver === 'jcz_galvo'),
   );
-  // A galvo board keeps Start locked until its pointer dry run is done. The
-  // backend enforces this too; the button only reflects it.
-  const galvoDryRunPending = useMachineStore(
-    (s) =>
-      s.galvoFirstUseStatus?.board_connected === true && !s.galvoFirstUseStatus.dry_run_complete,
-  );
   const profiles = useMachineStore((s) => s.profiles) ?? [];
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const jobProgress = useMachineStore((s) => s.jobProgress);
@@ -311,8 +304,7 @@ function LocalLaserPanel() {
     previewState !== 'generating' &&
     !startInFlight &&
     !isJobActive &&
-    positioningReady &&
-    !galvoDryRunPending;
+    positioningReady;
   const canConfigureFrame = capabilities?.can_frame === true && canUseMotionControls;
   const showFrameControls = isConnected && !isJobActive && (!bslSession || capabilities?.can_frame === true);
   const canFrame = canConfigureFrame && positioningReady && !loading;
@@ -517,8 +509,6 @@ function LocalLaserPanel() {
             connected={bslSession && effectiveSessionState === 'ready'} />
         )}
         {bslSession && sessionState !== 'disconnected' && <G3StopCheck ready={effectiveSessionState === 'ready'} />}
-        {isConnected && <GalvoFirstUseChecks />}
-
         {/* 3. Large Pause / Stop / Start buttons (when connected) */}
         {(isConnected || bslCanStop) && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">

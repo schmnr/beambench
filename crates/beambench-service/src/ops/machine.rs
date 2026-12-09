@@ -627,30 +627,8 @@ fn run_jcz_preflight(
     // Mirrors have no run-up, so overscan travel is dropped and never leaves
     // the field. The gantry check for it does not apply.
     checks.retain(|check| check.category != "raster_motion");
-    let first_use = session.first_use();
-    let dry_run_done = first_use.dry_run_complete();
-    checks.push(PreflightCheck {
-        category: "controller".to_string(),
-        description: "Pointer dry run is done for this galvo board".to_string(),
-        passed: dry_run_done,
-        message: if dry_run_done {
-            "Framed once with the pointer and stopped once while framing".to_string()
-        } else {
-            format!(
-                "{} Frame once with the pointer and press Stop once while framing. Pointer frame completed: {}. Stop used while framing: {}.",
-                crate::jcz_runtime::DRY_RUN_REQUIRED,
-                first_use.pointer_frame_completed,
-                first_use.stop_pressed_during_frame
-            )
-        },
-        detail: None,
-    });
     let absolute = require_absolute_coordinates_for_galvo(project);
-    // The compile check runs as if the dry run were done, so the user sees
-    // every problem at once rather than one per attempt.
-    let mut inputs = session.job_inputs();
-    inputs.first_use.pointer_frame_completed = true;
-    inputs.first_use.stop_pressed_during_frame = true;
+    let inputs = session.job_inputs();
     let compilation = absolute
         .map_err(|error| error.message)
         .and_then(|()| build_jcz_mark_job(&inputs, plan, &project.layers));
@@ -660,15 +638,7 @@ fn run_jcz_preflight(
         description: "Plan compiles for the JCZ galvo board".to_string(),
         passed: compilation_ok,
         message: compilation
-            .map(|built| {
-                let packets = built.job.packets.len();
-                match built.power_cap_applied {
-                    Some(cap) => format!(
-                        "Compiled {packets} list packets. Power is limited to {cap:.0}% until one mark has completed on this board"
-                    ),
-                    None => format!("Compiled {packets} list packets"),
-                }
-            })
+            .map(|built| format!("Compiled {} list packets", built.job.packets.len()))
             .unwrap_or_else(|error| error),
         detail: None,
     });
@@ -2316,22 +2286,20 @@ fn finish_jcz_usb_connection(
         device_identity.product_id.unwrap_or_default(),
         None,
         Some(format!(
-            "Board identity read. First-use checks are keyed on {:?}",
+            "Board identity read. The notice record is keyed on {:?}",
             identified.board_key_source()
         )),
         None,
         None,
     );
-    let mut first_use = super::galvo_first_use::stored_record(ctx, &board_key)?;
-    if !first_use.acknowledged {
+    if !super::galvo_first_use::notice_accepted(ctx, &board_key)? {
         if !options.first_use_acknowledged {
             // Dropping the board here closes the USB connection.
             return Err(ServiceError::invalid_state(format!(
-                "{FIRST_USE_ACKNOWLEDGEMENT_REQUIRED} Read and accept the first-use warning for this galvo board before connecting. Only its identity has been read."
+                "{FIRST_USE_ACKNOWLEDGEMENT_REQUIRED} Read and accept the notice for this galvo board before connecting. Only its identity has been read."
             )));
         }
-        first_use.acknowledged = true;
-        super::galvo_first_use::store_record(ctx, &board_key, first_use)?;
+        super::galvo_first_use::accept_notice(ctx, &board_key)?;
     }
     let correction = match galvo.correction_file.as_deref() {
         Some(path) => {
@@ -2349,7 +2317,7 @@ fn finish_jcz_usb_connection(
         None => None,
     };
     let session = identified
-        .into_session(first_use, correction.as_ref())
+        .into_session(true, correction.as_ref())
         .map_err(ServiceError::machine)?;
     let detected_identity = session.detected_identity();
     let choice = ResolvedControllerChoice {
@@ -4579,8 +4547,6 @@ pub fn connect_machine(
 pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
-    // The session is about to go away. Store what it learned first.
-    super::galvo_first_use::flush_session_first_use(ctx);
     interrupt_d1_serial(ctx);
     let _connection_gate = ctx
         .controller_connection_gate
@@ -6403,10 +6369,6 @@ fn tick_job_step(
     ctx: &ServiceContext,
     job_lock: std::sync::MutexGuard<'_, Option<ActiveJobHandle>>,
 ) -> ServiceResult<Option<JobProgress>> {
-    // Declared first so it runs last, after every lock below is released.
-    // The job guard is rebound after it for the same reason: a parameter
-    // would outlive every local.
-    let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     let mut job_lock = job_lock;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
 
@@ -6712,8 +6674,6 @@ pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
 }
 
 pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
-    // Declared first so it runs last, after every lock below is released.
-    let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
     let mut job_lock = lock_job_unless_macro(ctx)?;
@@ -7004,16 +6964,10 @@ impl PreparedFrame {
                 .start_job(compiled, true)
                 .map(ActiveJobHandle::Lihuiyu)
                 .map_err(|e| ServiceError::machine(e).into()),
-            (Self::Jcz(built), MachineSessionHandle::Jcz(session)) => {
-                // A repeated frame starts from where the last pass ended and
-                // under the current first-use record, so rebuild the header.
-                let mut next = (**built).clone();
-                next.first_use = session.first_use();
-                session
-                    .start_job(next)
-                    .map(ActiveJobHandle::Jcz)
-                    .map_err(|e| ServiceError::invalid_state(e).into())
-            }
+            (Self::Jcz(built), MachineSessionHandle::Jcz(session)) => session
+                .start_job((**built).clone())
+                .map(ActiveJobHandle::Jcz)
+                .map_err(|e| ServiceError::invalid_state(e).into()),
             (Self::Dsp, MachineSessionHandle::Dsp(session)) => {
                 Ok(ActiveJobHandle::Dsp(session.frame_job()))
             }
@@ -8420,8 +8374,6 @@ fn interrupt_d1_serial(ctx: &ServiceContext) -> bool {
 }
 
 pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
-    // Declared first so it runs last, after every lock below is released.
-    let _first_use = super::galvo_first_use::FlushFirstUseOnExit(ctx);
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
     // Signal cancellation before any helper can wait for a controller lock.

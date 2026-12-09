@@ -204,13 +204,6 @@ describe('wrapBackendError', () => {
 
   it('uses the stable galvo codes instead of exposing backend text', () => {
     expect(
-      wrapBackendError(
-        '[galvo_dry_run_required] Before the first mark on this board, frame once with the pointer and press Stop once while framing.',
-      ),
-    ).toBe(
-      'Before the first mark on this board, frame once with the pointer and press Stop once while framing.',
-    );
-    expect(
       wrapBackendError('[galvo_output_may_be_active] The galvo job failed: the board did not answer.'),
     ).toBe(
       "The board did not confirm the stop. The laser may still be active. Use the machine's own stop, then reconnect.",

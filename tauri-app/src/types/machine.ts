@@ -363,19 +363,6 @@ export interface GalvoProfileSettings {
   correction_file?: string | null;
 }
 
-/** Where the first-use checks stand for the connected galvo board. */
-export interface GalvoFirstUseStatus {
-  board_connected: boolean;
-  acknowledged: boolean;
-  pointer_frame_completed: boolean;
-  stop_pressed_during_frame: boolean;
-  first_mark_completed: boolean;
-  dry_run_complete: boolean;
-  power_cap_percent: number | null;
-  board_key_source: 'board_serial' | 'usb_port' | null;
-  remembered_boards: number;
-}
-
 export type ControllerConnectionResult =
   | {
       status: 'connected';

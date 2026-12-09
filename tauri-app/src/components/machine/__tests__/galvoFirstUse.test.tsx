@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { machineService } from '../../../services/machineService';
 import type {
   ControllerConnectionResult,
   GalvoConnectionOptions,
-  GalvoFirstUseStatus,
   JczUsbDeviceInfo,
 } from '../../../types/machine';
 import { EMPTY_GALVO_CONNECTION_OPTIONS, GalvoConnectionSetup } from '../GalvoConnectionSetup';
-import { GalvoFirstUseChecks } from '../GalvoFirstUseChecks';
 import { GalvoFirstUseWarning } from '../GalvoFirstUseWarning';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
@@ -19,8 +17,6 @@ vi.mock('../../../services/machineService', () => ({
   machineService: {
     beginUsbControllerConnection: vi.fn(),
     getMachineStatus: vi.fn(),
-    getGalvoFirstUseStatus: vi.fn(),
-    resetGalvoFirstUseChecks: vi.fn(),
     getRuntimeState: vi.fn(),
     getMachineProfiles: vi.fn(),
     getActiveProfileId: vi.fn(),
@@ -45,21 +41,6 @@ const device: JczUsbDeviceInfo = {
 
 const fiber: GalvoConnectionOptions = { ...EMPTY_GALVO_CONNECTION_OPTIONS, source_kind: 'fiber' };
 
-function status(overrides: Partial<GalvoFirstUseStatus> = {}): GalvoFirstUseStatus {
-  return {
-    board_connected: true,
-    acknowledged: true,
-    pointer_frame_completed: false,
-    stop_pressed_during_frame: false,
-    first_mark_completed: false,
-    dry_run_complete: false,
-    power_cap_percent: 30,
-    board_key_source: 'board_serial',
-    remembered_boards: 1,
-    ...overrides,
-  };
-}
-
 const connected: ControllerConnectionResult = {
   status: 'connected',
   session_state: 'ready',
@@ -79,7 +60,6 @@ const connected: ControllerConnectionResult = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocked.getMachineStatus.mockRejectedValue(new Error('not needed'));
-  mocked.getGalvoFirstUseStatus.mockResolvedValue(status());
   mocked.getMachineProfiles.mockResolvedValue([]);
 });
 
@@ -89,7 +69,7 @@ afterEach(() => {
   useNotificationStore.setState({ notifications: [] });
 });
 
-describe('galvo first-use warning', () => {
+describe('galvo experimental notice', () => {
   it('asks once instead of failing when the board has not been accepted yet', async () => {
     mocked.beginUsbControllerConnection.mockRejectedValueOnce(
       '[galvo_first_use_acknowledgement_required] Read and accept the first-use warning.',
@@ -107,10 +87,11 @@ describe('galvo first-use warning', () => {
     expect(useNotificationStore.getState().notifications).toHaveLength(0);
 
     render(<GalvoFirstUseWarning />);
-    expect(screen.getByTestId('galvo-first-use-warning').textContent).toContain(
-      'never been run on a physical machine',
-    );
-    expect(screen.getByTestId('galvo-first-use-warning').textContent).toContain('30%');
+    const notice = screen.getByTestId('galvo-first-use-warning').textContent ?? '';
+    expect(notice).toContain("We don't own every machine");
+    expect(notice).toContain('at your own risk');
+    // One plain notice: no dry run and no power limit are mentioned any more.
+    expect(notice).not.toMatch(/dry run|frame once|30%|limited/i);
 
     mocked.beginUsbControllerConnection.mockResolvedValueOnce(connected);
     fireEvent.click(screen.getByTestId('galvo-first-use-accept'));
@@ -138,51 +119,6 @@ describe('galvo first-use warning', () => {
   it('renders nothing when no board is waiting', () => {
     render(<GalvoFirstUseWarning />);
     expect(screen.queryByTestId('galvo-first-use-warning')).toBeNull();
-  });
-});
-
-describe('galvo first-use checks', () => {
-  it('shows what is still needed before Start unlocks', async () => {
-    mocked.getGalvoFirstUseStatus.mockResolvedValue(status({ pointer_frame_completed: true }));
-    render(<GalvoFirstUseChecks />);
-    await waitFor(() => expect(screen.getByTestId('galvo-first-use-checks')).toBeTruthy());
-    expect(screen.getByTestId('galvo-check-frame').dataset.done).toBe('true');
-    expect(screen.getByTestId('galvo-check-stop').dataset.done).toBe('false');
-    expect(screen.getByTestId('galvo-check-power-cap').textContent).toContain('30%');
-  });
-
-  it('keeps showing the power limit after the dry run and disappears when all is done', async () => {
-    mocked.getGalvoFirstUseStatus.mockResolvedValue(
-      status({
-        pointer_frame_completed: true,
-        stop_pressed_during_frame: true,
-        dry_run_complete: true,
-      }),
-    );
-    render(<GalvoFirstUseChecks />);
-    await waitFor(() => expect(screen.getByTestId('galvo-check-power-cap')).toBeTruthy());
-    expect(screen.queryByTestId('galvo-check-frame')).toBeNull();
-
-    mocked.getGalvoFirstUseStatus.mockResolvedValue(
-      status({
-        pointer_frame_completed: true,
-        stop_pressed_during_frame: true,
-        dry_run_complete: true,
-        first_mark_completed: true,
-        power_cap_percent: null,
-      }),
-    );
-    await act(async () => {
-      await useMachineStore.getState().refreshGalvoFirstUseStatus();
-    });
-    await waitFor(() => expect(screen.queryByTestId('galvo-first-use-checks')).toBeNull());
-  });
-
-  it('shows nothing for a machine that is not a galvo board', async () => {
-    mocked.getGalvoFirstUseStatus.mockResolvedValue(status({ board_connected: false }));
-    render(<GalvoFirstUseChecks />);
-    await waitFor(() => expect(mocked.getGalvoFirstUseStatus).toHaveBeenCalled());
-    expect(screen.queryByTestId('galvo-first-use-checks')).toBeNull();
   });
 });
 
@@ -218,26 +154,6 @@ describe('galvo connection setup', () => {
     );
     expect(screen.getByTestId('galvo-needs-firmware').textContent).toContain(
       'does not load firmware',
-    );
-  });
-
-  it('resets the first-use checks on request', async () => {
-    mocked.resetGalvoFirstUseChecks.mockResolvedValue(
-      status({ board_connected: false, acknowledged: false, remembered_boards: 0 }),
-    );
-    render(
-      <GalvoConnectionSetup
-        options={fiber}
-        onChange={vi.fn()}
-        fieldWidthMm={110}
-        fieldHeightMm={110}
-        needsFirmware={false}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('galvo-reset-first-use'));
-    await waitFor(() => expect(mocked.resetGalvoFirstUseChecks).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(useMachineStore.getState().galvoFirstUseStatus?.remembered_boards).toBe(0),
     );
   });
 });

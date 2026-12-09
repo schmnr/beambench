@@ -82,29 +82,13 @@
     "galvo_correction_file": "レンズ補正ファイル（任意）",
     "galvo_correction_none": "未選択です。フィールドの端に向かってマーキングが歪むことがあります。",
     "galvo_correction_choose": "ファイルを選択",
-    "galvo_correction_clear": "解除",
-    "galvo_reset_checks": "初回使用チェックをリセット",
-    "galvo_reset_checks_hint": "マシンを貸す、または売る前に使用してください。その後はすべてのガルボボードで再度確認されます。",
-    "galvo_reset_checks_done": "初回使用チェックをリセットしました。すべてのガルボボードで再度確認されます。"
+    "galvo_correction_clear": "解除"
   },
   "galvo_first_use": {
     "title": "このガルボボードを接続する前に",
-    "untested": "Beam Bench プロジェクトは、このドライバーを実機で動かしたことがありません。ソフトウェアテストに合格しただけです。",
-    "eyewear": "お使いのレーザー光源に対応した保護メガネを着用してください。ファイバーレーザーのビームは見えません。",
-    "stop": "マシン本体の停止スイッチに手が届くようにしてください。Beam Bench がレーザーがまだ動作中の可能性を表示したら、それを使ってください。",
-    "dry_run": "最初のマーキングの前に、ポインターでフレームを 1 回実行し、フレーム中に「停止」を 1 回押します。",
-    "power_cap": "最初のマーキングは出力 {percent}% に制限されます。マーキングが 1 回完了すると制限は解除されます。",
+    "notice": "私たちはすべてのマシンを持っているわけではないため、このマシンを自分たちでテストできていません。プロジェクトでは、まだ誰もこのドライバーを実機で動かしていません。ご自身の責任でお使いください。お使いのレーザーに対応した保護メガネを着用し、マシン本体の停止スイッチに手が届くようにしてください。",
     "once": "これはボードごとに 1 回表示されます。",
     "accept": "理解しました。接続する"
-  },
-  "galvo_checks": {
-    "title": "このガルボボードの初回使用チェック",
-    "frame_step": "ポインターで「フレーム」を 1 回実行する",
-    "stop_step": "フレーム中に「停止」を 1 回押す",
-    "start_locked": "両方の手順が終わるまで「スタート」はロックされます。",
-    "power_capped": "最初のマーキングは出力 {percent}% に制限されます。",
-    "step_done": "完了",
-    "step_todo": "未完了"
   },
   "menus": {
     "file": {
@@ -463,7 +447,6 @@
         "plan_generation": "ジョブの準備",
         "ruida_compiles": "ジョブを Ruida コントローラー用に変換できる",
         "lihuiyu_compiles": "ジョブを Lihuiyu M2 コントローラー用に変換できる",
-        "galvo_dry_run": "このガルボボードのポインターによる空運転は完了しています",
         "jcz_compiles": "ジョブを JCZ ガルボボード用に変換できます"
       },
       "messages": {
@@ -481,8 +464,7 @@
         "raster_motion_exceeds": "ラスター移動は {axis} 軸上の {lo} から {hi} {unit} に及びます。この軸の範囲は 0 から {limit} {unit} です。オーバースキャンとスキャンオフセットにより、彫刻領域の外側に {margin} {unit} が追加されます。{startFrom, select, current_position {オーバースキャンを減らすか、レーザーを作業領域の端から遠ざけてください。} user_origin {オーバースキャンを減らすか、ユーザー原点を作業領域の端から遠い位置へ移動または再設定してください。} other {オーバースキャンを減らすか、デザインを作業領域の端から遠ざけてください。}}",
         "session_state": "接続: {state}",
         "machine_state": "マシンの状態: {state}",
-        "plan_bounds_fit": "計画された範囲 ({minX}, {minY} ～ {maxX}, {maxY}) は {width} × {height} {unit} のマシンベッドに収まります。",
-        "galvo_dry_run_done": "ポインターでフレームを 1 回実行し、フレーム中に 1 回停止しました"
+        "plan_bounds_fit": "計画された範囲 ({minX}, {minY} ～ {maxX}, {maxY}) は {width} × {height} {unit} のマシンベッドに収まります。"
       },
       "advisories": {
         "raster_overscan": {
@@ -3507,7 +3489,6 @@
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
     "galvo_first_use_acknowledgement_required": "接続する前に、このガルボボードの初回使用の警告を読んで同意してください。",
-    "galvo_dry_run_required": "このボードで最初にマーキングする前に、ポインターでフレームを 1 回実行し、フレーム中に「停止」を 1 回押してください。",
     "galvo_output_may_be_active": "ボードが停止を確認しませんでした。レーザーがまだ動作している可能性があります。マシン本体の停止スイッチを使い、その後で再接続してください。",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",

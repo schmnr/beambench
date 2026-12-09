@@ -82,29 +82,13 @@
     "galvo_correction_file": "Datoteka za popravek leče (neobvezno)",
     "galvo_correction_none": "Ni izbrana. Označevanje je lahko proti robovom polja popačeno.",
     "galvo_correction_choose": "Izberi datoteko",
-    "galvo_correction_clear": "Odstrani",
-    "galvo_reset_checks": "Ponastavi preverjanja prve uporabe",
-    "galvo_reset_checks_hint": "Uporabite to, preden stroj posodite ali prodate. Nato bo vsaka galvo plošča vprašala znova.",
-    "galvo_reset_checks_done": "Preverjanja prve uporabe so ponastavljena. Vsaka galvo plošča bo vprašala znova."
+    "galvo_correction_clear": "Odstrani"
   },
   "galvo_first_use": {
     "title": "Preden povežete to galvo ploščo",
-    "untested": "Projekt Beam Bench tega gonilnika še nikoli ni zagnal na pravem stroju. Opravil je samo programske preizkuse.",
-    "eyewear": "Nosite očala, primerna za vaš laserski vir. Žarek vlakenskega laserja ni viden.",
-    "stop": "Imejte pri roki lastno zaustavitev stroja. Če Beam Bench sporoči, da je laser morda še dejaven, jo uporabite.",
-    "dry_run": "Pred prvim označevanjem zaženite en okvir s kazalnikom in med okvirjem enkrat pritisnite »Stop«.",
-    "power_cap": "Prvo označevanje je omejeno na {percent} % moči. Omejitev izgine po enem dokončanem označevanju.",
+    "notice": "Nimamo vsakega stroja, zato tega nismo mogli preizkusiti sami. V projektu tega gonilnika še nihče ni zagnal na pravem stroju. Uporabljate ga na lastno odgovornost: nosite očala, primerna za vaš laser, in imejte pri roki lastno zaustavitev stroja.",
     "once": "To vidite enkrat za vsako ploščo.",
     "accept": "Razumem, poveži"
-  },
-  "galvo_checks": {
-    "title": "Preverjanja prve uporabe za to galvo ploščo",
-    "frame_step": "Enkrat zaženite »Okvir« s kazalnikom",
-    "stop_step": "Med okvirjem enkrat pritisnite »Stop«",
-    "start_locked": "»Začetek« ostane zaklenjen, dokler nista opravljena oba koraka.",
-    "power_capped": "Prvo označevanje je omejeno na {percent} % moči.",
-    "step_done": "Opravljeno",
-    "step_todo": "Še treba"
   },
   "menus": {
     "file": {
@@ -463,7 +447,6 @@
         "plan_generation": "Priprava opravila",
         "ruida_compiles": "Opravilo je mogoče pretvoriti za krmilnik Ruida",
         "lihuiyu_compiles": "Opravilo je mogoče pretvoriti za krmilnik Lihuiyu M2",
-        "galvo_dry_run": "Suhi preizkus s kazalnikom je za to galvo ploščo opravljen",
         "jcz_compiles": "Opravilo je mogoče pretvoriti za galvo ploščo JCZ"
       },
       "messages": {
@@ -481,8 +464,7 @@
         "raster_motion_exceeds": "Rastrsko gibanje sega od {lo} do {hi} {unit} na osi {axis}, katere območje je od 0 do {limit} {unit}. Prekoračitev in zamik skeniranja dodata {margin} {unit} zunaj območja graviranja. {startFrom, select, current_position {Zmanjšajte prekoračitev ali premaknite laser dlje od roba delovnega območja.} user_origin {Zmanjšajte prekoračitev ali premaknite oziroma znova nastavite Uporabniško izhodišče dlje od roba delovnega območja.} other {Zmanjšajte prekoračitev ali premaknite motiv dlje od roba delovnega območja.}}",
         "session_state": "Povezava: {state}",
         "machine_state": "Stanje stroja: {state}",
-        "plan_bounds_fit": "Načrtovane meje ({minX}, {minY} do {maxX}, {maxY}) se prilegajo delovni površini stroja {width} × {height} {unit}.",
-        "galvo_dry_run_done": "En okvir s kazalnikom in ena zaustavitev med okvirjem"
+        "plan_bounds_fit": "Načrtovane meje ({minX}, {minY} do {maxX}, {maxY}) se prilegajo delovni površini stroja {width} × {height} {unit}."
       },
       "advisories": {
         "raster_overscan": {
@@ -3507,7 +3489,6 @@
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
     "galvo_first_use_acknowledgement_required": "Pred povezavo preberite in sprejmite opozorilo prve uporabe za to galvo ploščo.",
-    "galvo_dry_run_required": "Pred prvim označevanjem s to ploščo zaženite en okvir s kazalnikom in med okvirjem enkrat pritisnite »Stop«.",
     "galvo_output_may_be_active": "Plošča ni potrdila zaustavitve. Laser je morda še dejaven. Uporabite lastno zaustavitev stroja in se nato znova povežite.",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",

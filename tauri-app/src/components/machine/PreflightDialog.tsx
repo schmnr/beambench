@@ -73,7 +73,6 @@ export function PreflightDialog({
       'Plan generation': 'plan_generation',
       'Plan compiles for the connected Ruida target': 'ruida_compiles',
       'Plan compiles for Lihuiyu M2-compatible mode': 'lihuiyu_compiles',
-      'Pointer dry run is done for this galvo board': 'galvo_dry_run',
       'Plan compiles for the JCZ galvo board': 'jcz_compiles',
     };
     const key = keyByDescription[description];
@@ -87,12 +86,10 @@ export function PreflightDialog({
       'Raster motion within bed': 'raster_motion_within_bed',
       'Laser mode enabled': 'laser_mode_enabled',
       'Homing enabled': 'homing_enabled',
-      'Framed once with the pointer and stopped once while framing': 'galvo_dry_run_done',
       'Frame completed for this exact project and placement': 'frame_completed',
       'This controller is not homed, so Beam Bench cannot verify physical bed edges. Frame the job after positioning the laser, then recheck before starting.':
         'frame_required',
     };
-    if (message.includes('[galvo_dry_run_required]')) return t('errors.galvo_dry_run_required');
     const key = keyByMessage[message];
     return key ? t(`dialog.preflight.messages.${key}`, { defaultValue: message }) : message;
   };

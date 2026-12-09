@@ -10,8 +10,8 @@ passed its software, protocol, and virtual-controller tests, but its real-world
 compatibility is still being built from user reports. The app labels these
 choices once in the controller selector and does not require an additional
 Experimental confirmation. The one exception is the JCZ galvo driver, which
-has never been run on a physical machine and asks for a first-use
-acknowledgement once per board.
+has never been run on a physical machine and shows one notice to accept, once
+per board.
 
 ## Current Compatibility
 
@@ -58,7 +58,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6442S | Network (UDP port 50200) | Experimental | Exact Ethernet controller row with native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, and controller-file cleanup. |
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
-| JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. Three first-use checks apply per board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
+| JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), 64-bit Windows only | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup is manual for now and is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
 
 Auto-detect is also available for Serial and Network connections. Serial
@@ -163,8 +163,6 @@ beambench-cli machine connect-network --host 192.168.1.100 --controller ruida
 beambench-cli machine list-lihuiyu-usb
 beambench-cli machine list-jcz-usb
 beambench-cli machine connect-jcz --bus-id 20 --device-address 7 --port-numbers 1,3 --source fiber
-beambench-cli machine galvo-first-use
-beambench-cli machine reset-galvo-first-use
 ```
 
 Serial controller values are `auto-detect`, `grbl`, `fluid-nc`, `grbl-hal`,
@@ -186,8 +184,6 @@ The corresponding Local API routes are:
 - `GET /api/v1/machine/usb/lihuiyu`
 - `GET /api/v1/machine/usb/jcz`
 - `POST /api/v1/machine/connect/usb`
-- `GET /api/v1/machine/galvo/first-use`
-- `POST /api/v1/machine/galvo/first-use/reset`
 
 Serial and Network calls may return a backend-owned `challenge` when Auto-detect
 needs a controller choice or when detected identity disagrees with the selected
@@ -272,25 +268,25 @@ Enter them from the laser source's documentation. Beam Bench supplies starting
 values only. Each cut entry can then set its own frequency and, on a MOPA
 source, its pulse width.
 
-Three first-use checks apply to each board. They are kept in the settings
-file in the operating system's configuration folder, so they survive app
-updates, and they are keyed to the board (see below):
+Before the first connection to a board, Beam Bench shows one notice: we do
+not own every machine, so this driver has not been run on a real one, and it
+is used at your own risk. Until the notice is accepted, only the board's
+identity is read. Nothing that can move a mirror or enable a source is sent.
+After that there are no further steps: Start is not locked and power is not
+limited. Frame with the pointer first and begin at low power by your own
+choice.
 
-1. **A warning before the first connection.** Until it is accepted, only the
-   board's identity is read. Nothing that can move a mirror or enable a
-   source is sent.
-2. **A pointer dry run before the first mark.** Start stays locked until one
-   pointer frame has completed and Stop has been pressed once while framing.
-   Framing never opens the source.
-3. **A power limit on the first mark.** Job power is limited to 30% until one
-   mark has completed on that board. The limit then lifts by itself.
+The notice is shown once per board. That it was accepted is kept in the
+settings file in the operating system's configuration folder, so it survives
+app updates. The record is keyed on the serial number the board reports,
+stored as a hash. If a board reports no serial number, the USB port it is
+plugged into is used instead, so moving it to another port shows the notice
+again. Importing or resetting preferences does not change the record, and
+preference files and diagnostics do not contain it.
 
-The record is keyed on the serial number the board reports, stored as a hash.
-If a board reports no serial number, the USB port it is plugged into is used
-instead, so moving it to another port asks again. **Reset first-use checks**
-in the connection form clears the record for every board. Use it before
-lending or selling a machine. Importing or resetting preferences does not
-change the record, and preference files and diagnostics do not contain it.
+Version 0.2.47 also required a pointer dry run before the first mark and
+limited the first mark to 30% power. Both were removed because they were
+confusing. A board whose notice was accepted in 0.2.47 is not asked again.
 
 Height pictures are supported as **3D Sliced (Experimental)**: an image
 layer mode that engraves a grayscale height picture in up to 1000 passes,

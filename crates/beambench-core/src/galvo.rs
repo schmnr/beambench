@@ -369,41 +369,21 @@ pub const GALVO_NEW_LAYER_POWER_PERCENT: f64 = 10.0;
 /// Starting speed for such a layer: 500 mm/s.
 pub const GALVO_NEW_LAYER_SPEED_MM_MIN: f64 = 30_000.0;
 
-/// Power limit for a job on a board that has not completed a mark yet.
-pub const GALVO_FIRST_MARK_POWER_CAP_PERCENT: f64 = 30.0;
-
-/// The first-use checks one galvo board has been through.
+/// Whether the one-time notice for an Experimental galvo driver was accepted
+/// for one board.
 ///
-/// Every field starts false. A field missing from a stored record reads as
-/// false, so anything unknown counts as not done yet.
+/// Releases up to 0.2.47 also stored three further steps here (a pointer dry
+/// run and a first-mark power limit). Those were removed. Their fields are
+/// ignored when an older settings file is read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GalvoFirstUseRecord {
-    /// The user accepted the warning shown before the first connection.
+    /// The user accepted the notice shown before the first connection.
     pub acknowledged: bool,
-    /// One pointer-only frame ran to its end.
-    pub pointer_frame_completed: bool,
-    /// Stop was pressed during a pointer-only frame and the board confirmed it.
-    pub stop_pressed_during_frame: bool,
-    /// One marking job ran to its end.
-    pub first_mark_completed: bool,
 }
 
-impl GalvoFirstUseRecord {
-    /// Marking is allowed once the pointer has traced a frame and Stop has
-    /// been used once while framing. Both happen with every source off.
-    pub fn dry_run_complete(&self) -> bool {
-        self.pointer_frame_completed && self.stop_pressed_during_frame
-    }
-
-    /// The power limit that still applies to a marking job, if any.
-    pub fn power_cap_percent(&self) -> Option<f64> {
-        (!self.first_mark_completed).then_some(GALVO_FIRST_MARK_POWER_CAP_PERCENT)
-    }
-}
-
-/// First-use records for every galvo board this computer has connected to,
-/// by an opaque board key.
+/// Notice records for every galvo board this computer has connected to, by an
+/// opaque board key.
 ///
 /// This is local state. It lives in the settings file in the operating
 /// system's configuration folder, so it survives app updates. It does not
@@ -419,7 +399,7 @@ impl GalvoFirstUseState {
         self.boards.is_empty()
     }
 
-    /// The record for a board. A board that was never seen has done nothing.
+    /// The record for a board. A board that was never seen has accepted nothing.
     pub fn record(&self, board_key: &str) -> GalvoFirstUseRecord {
         self.boards.get(board_key).copied().unwrap_or_default()
     }

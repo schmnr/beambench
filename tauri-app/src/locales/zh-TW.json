@@ -82,29 +82,13 @@
     "galvo_correction_file": "鏡頭校正檔（選用）",
     "galvo_correction_none": "未選擇。靠近幅面邊緣的打標可能會變形。",
     "galvo_correction_choose": "選擇檔案",
-    "galvo_correction_clear": "移除",
-    "galvo_reset_checks": "重設首次使用檢查",
-    "galvo_reset_checks_hint": "在出借或出售機器之前使用。之後每張振鏡控制卡都會重新詢問。",
-    "galvo_reset_checks_done": "首次使用檢查已重設。每張振鏡控制卡都會重新詢問。"
+    "galvo_correction_clear": "移除"
   },
   "galvo_first_use": {
     "title": "連接此振鏡控制卡之前",
-    "untested": "Beam Bench 專案從未在真實機器上執行過此驅動程式。它只通過了軟體測試。",
-    "eyewear": "請配戴適用於您雷射源的防護眼鏡。光纖雷射的光束不可見。",
-    "stop": "請讓機器本身的停止開關伸手可及。如果 Beam Bench 提示雷射可能仍在運作，請使用它。",
-    "dry_run": "首次打標之前，先用指示光走一次邊框，並在走邊框時按一次「停止」。",
-    "power_cap": "首次打標的功率限制為 {percent}%。完成一次打標後限制會自動解除。",
+    "notice": "我們沒有每一種機器，因此無法親自測試這一台。專案中還沒有人在真實機器上執行過此驅動程式。使用風險由您自行承擔：請配戴適用於您雷射的防護眼鏡，並讓機器本身的停止開關伸手可及。",
     "once": "每張控制卡只顯示一次。",
     "accept": "我已了解，連接"
-  },
-  "galvo_checks": {
-    "title": "此振鏡控制卡的首次使用檢查",
-    "frame_step": "用指示光執行一次「框架」",
-    "stop_step": "走邊框時按一次「停止」",
-    "start_locked": "兩個步驟都完成之前，「開始」保持鎖定。",
-    "power_capped": "首次打標的功率限制為 {percent}%。",
-    "step_done": "已完成",
-    "step_todo": "待完成"
   },
   "menus": {
     "file": {
@@ -463,7 +447,6 @@
         "plan_generation": "工作準備",
         "ruida_compiles": "工作可轉換為 Ruida 控制器格式",
         "lihuiyu_compiles": "工作可轉換為 Lihuiyu M2 控制器格式",
-        "galvo_dry_run": "此振鏡控制卡的指示光空跑已完成",
         "jcz_compiles": "工作可以轉換為 JCZ 振鏡控制卡格式"
       },
       "messages": {
@@ -481,8 +464,7 @@
         "raster_motion_exceeds": "光柵移動在 {axis} 軸上從 {lo} 延伸到 {hi} {unit}，該軸的範圍為 0 到 {limit} {unit}。過掃描和掃描偏移在雕刻區域之外增加了 {margin} {unit}。{startFrom, select, current_position {請減少過掃描或將雷射頭移離工作區域邊緣。} user_origin {請減少過掃描，或將使用者原點移到離工作區域邊緣更遠的位置並重新設定。} other {請減少過掃描或將設計移離工作區域邊緣。}}",
         "session_state": "連線：{state}",
         "machine_state": "機器狀態：{state}",
-        "plan_bounds_fit": "計畫範圍（{minX}, {minY} 到 {maxX}, {maxY}）在 {width} × {height} {unit} 的機器工作台之內。",
-        "galvo_dry_run_done": "已用指示光走過一次邊框，並在走邊框時停止過一次"
+        "plan_bounds_fit": "計畫範圍（{minX}, {minY} 到 {maxX}, {maxY}）在 {width} × {height} {unit} 的機器工作台之內。"
       },
       "advisories": {
         "raster_overscan": {
@@ -3507,7 +3489,6 @@
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",
     "galvo_first_use_acknowledgement_required": "連接之前，請閱讀並接受此振鏡控制卡的首次使用警告。",
-    "galvo_dry_run_required": "在此控制卡上首次打標之前，請先用指示光走一次邊框，並在走邊框時按一次「停止」。",
     "galvo_output_may_be_active": "控制卡未確認停止。雷射可能仍在運作。請使用機器本身的停止開關，然後重新連接。",
     "ruida_unknown_variant": "Beam Bench found a Ruida controller it does not yet recognize. No file or motion command was sent. Submit a bug report and include the controller model and firmware shown on its panel.",
     "ruida_probe_inconclusive": "Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.",

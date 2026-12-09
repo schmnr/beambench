@@ -15,7 +15,6 @@ use beambench_common::machine::{
 };
 use beambench_core::{CutEntry, MachineProfile, MachineProfileId, MacroDefinition, MaterialPreset};
 use beambench_grbl::GrblSettingId;
-use beambench_service::ops::galvo_first_use::{self, GalvoFirstUseStatus};
 use beambench_service::ops::planning::SessionJobOptions;
 use beambench_service::ops::{discovery, machine, profiles};
 use beambench_service::persist;
@@ -471,20 +470,6 @@ pub async fn list_jcz_usb_devices() -> Result<serde_json::Value, String> {
     })
     .await
     .map_err(|error| format!("USB controller enumeration task failed: {error}"))?
-}
-
-#[tauri::command]
-pub fn get_galvo_first_use_status(
-    svc: State<'_, Arc<ServiceContext>>,
-) -> Result<GalvoFirstUseStatus, String> {
-    galvo_first_use::get_galvo_first_use_status(svc.inner()).map_err(String::from)
-}
-
-#[tauri::command]
-pub fn reset_galvo_first_use_checks(
-    svc: State<'_, Arc<ServiceContext>>,
-) -> Result<GalvoFirstUseStatus, String> {
-    galvo_first_use::reset_galvo_first_use_checks(svc.inner()).map_err(String::from)
 }
 
 #[tauri::command]

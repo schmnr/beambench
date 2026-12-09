@@ -1,12 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 
-/** Matches the backend's limit for the first mark on a board. */
-export const GALVO_FIRST_MARK_POWER_CAP_PERCENT = 30;
-
 /**
- * Shown once per galvo board, before anything but its identity has been
- * read. Accepting connects; cancelling leaves the board untouched.
+ * The one notice for an Experimental galvo driver. Shown once per board,
+ * before anything but its identity has been read. Accepting connects;
+ * cancelling leaves the board untouched.
  */
 export function GalvoFirstUseWarning() {
   const { t } = useTranslation();
@@ -27,15 +25,7 @@ export function GalvoFirstUseWarning() {
       <div id="galvo-first-use-title" className="text-sm font-semibold">
         {t('galvo_first_use.title')}
       </div>
-      <ul id="galvo-first-use-body" className="list-disc space-y-1 pl-4">
-        <li>{t('galvo_first_use.untested')}</li>
-        <li>{t('galvo_first_use.eyewear')}</li>
-        <li>{t('galvo_first_use.stop')}</li>
-        <li>{t('galvo_first_use.dry_run')}</li>
-        <li>
-          {t('galvo_first_use.power_cap', { percent: GALVO_FIRST_MARK_POWER_CAP_PERCENT })}
-        </li>
-      </ul>
+      <p id="galvo-first-use-body">{t('galvo_first_use.notice')}</p>
       <p>{t('galvo_first_use.once')}</p>
       <div className="flex flex-wrap gap-1">
         <button

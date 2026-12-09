@@ -6,7 +6,6 @@ use beambench_common::{
     ControllerDriverId, ControllerEvidenceState, ControllerModel, ControllerProductTier, JobState,
     TransportKind,
 };
-use beambench_core::galvo::{GALVO_FIRST_MARK_POWER_CAP_PERCENT, GalvoFirstUseRecord};
 use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
 use beambench_core::project::Project;
 use beambench_core::{AppSettings, MachineProfile};
@@ -14,11 +13,8 @@ use beambench_galvo::jcz::VirtualLmcBoard;
 use beambench_galvo::jcz::protocol::{SingleCommand, fiber_current};
 
 use super::*;
+use crate::jcz_runtime::FIRST_USE_ACKNOWLEDGEMENT_REQUIRED;
 use crate::jcz_runtime::test_support::{SharedBoard, virtual_device};
-use crate::jcz_runtime::{DRY_RUN_REQUIRED, FIRST_USE_ACKNOWLEDGEMENT_REQUIRED};
-use crate::ops::galvo_first_use::{
-    get_galvo_first_use_status, reset_galvo_first_use_checks, stored_record,
-};
 use crate::test_support::PersistTestGuard;
 
 const LAYER_POWER_PERCENT: f64 = 80.0;
@@ -100,7 +96,7 @@ fn frame(ctx: &ServiceContext) -> JobProgress {
 }
 
 #[test]
-fn a_board_asks_for_the_first_use_warning_once_and_other_boards_ask_again() {
+fn a_board_shows_the_notice_once_and_other_boards_show_it_again() {
     let _guard = PersistTestGuard::new();
     let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
 
@@ -177,69 +173,39 @@ fn the_source_is_never_assumed() {
 }
 
 #[test]
-fn the_dry_run_gates_start_and_the_first_mark_is_limited() {
+fn a_mark_starts_without_a_dry_run_and_at_the_power_the_layer_asks_for() {
     let _guard = PersistTestGuard::new();
     let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
     let board = SharedBoard::new();
     connect(&ctx, &board, true).unwrap();
     load_rectangle_project(&ctx);
 
-    // Start is refused before the dry run, and nothing is marked.
-    let refused = start_job(&ctx).unwrap_err();
-    let details = refused.details.clone().unwrap_or_default().to_string();
-    assert!(details.contains(DRY_RUN_REQUIRED), "{details}");
-    assert!(board.with(|board| board.marks().is_empty()));
-
-    // One pointer frame to its end.
-    frame(&ctx);
-    assert_eq!(run_to_end(&ctx), JobState::Completed);
-    let status = get_galvo_first_use_status(&ctx).unwrap();
-    assert!(status.board_connected && status.pointer_frame_completed);
-    assert!(!status.dry_run_complete);
-    assert!(start_job(&ctx).is_err());
-
-    // One Stop while framing.
-    frame(&ctx);
-    tick_job(&ctx).unwrap();
-    cancel_job(&ctx).unwrap();
-    let status = get_galvo_first_use_status(&ctx).unwrap();
-    assert!(status.dry_run_complete);
-    assert_eq!(
-        status.power_cap_percent,
-        Some(GALVO_FIRST_MARK_POWER_CAP_PERCENT)
-    );
-    // Framing never opened the source or marked anything.
-    assert!(board.with(|board| board.marks().is_empty()));
-    assert!(board.with(|board| board.is_dark()));
-
-    // The first mark runs with its power limited.
+    // The very first job on a board: no frame and no Stop came first.
     assert_eq!(start_job(&ctx).unwrap().state, JobState::Running);
     assert_eq!(run_to_end(&ctx), JobState::Completed);
-    let first = board.with(|board| board.marks().to_vec());
-    assert!(!first.is_empty());
+    let marks = board.with(|board| board.marks().to_vec());
+    assert!(!marks.is_empty());
+    // Nothing limits the power: it is what the layer asks for.
     assert!(
-        first
-            .iter()
-            .all(|mark| mark.current == Some(fiber_current(GALVO_FIRST_MARK_POWER_CAP_PERCENT)))
-    );
-    assert!(board.with(|board| board.is_dark()));
-    let status = get_galvo_first_use_status(&ctx).unwrap();
-    assert!(status.first_mark_completed);
-    assert_eq!(status.power_cap_percent, None);
-
-    // The limit has lifted by itself.
-    start_job(&ctx).unwrap();
-    assert_eq!(run_to_end(&ctx), JobState::Completed);
-    let second = board.with(|board| board.marks()[first.len()..].to_vec());
-    assert!(!second.is_empty());
-    assert!(
-        second
+        marks
             .iter()
             .all(|mark| mark.current == Some(fiber_current(LAYER_POWER_PERCENT)))
     );
     assert!(board.with(|board| board.is_dark()));
 
-    // All of it is on disk under this board's key, and a restart keeps it.
+    // Framing still never opens the source or marks anything.
+    frame(&ctx);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(board.with(|board| board.marks().len()), marks.len());
+    assert!(board.with(|board| board.is_dark()));
+}
+
+#[test]
+fn a_settings_file_from_the_release_with_three_steps_needs_no_new_acceptance() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
     let board_key = {
         let session = ctx.session.lock().unwrap();
         let Some(MachineSessionHandle::Jcz(session)) = session.as_ref() else {
@@ -248,45 +214,48 @@ fn the_dry_run_gates_start_and_the_first_mark_is_limited() {
         session.board_key().to_owned()
     };
     disconnect_machine(&ctx).unwrap();
-    let restarted = ServiceContext::new();
-    assert_eq!(
-        stored_record(&restarted, &board_key).unwrap(),
-        GalvoFirstUseRecord {
-            acknowledged: true,
-            pointer_frame_completed: true,
-            stop_pressed_during_frame: true,
-            first_mark_completed: true,
-        }
-    );
-    connect(&restarted, &SharedBoard::new(), false).unwrap();
-    load_rectangle_project(&restarted);
-    assert_eq!(start_job(&restarted).unwrap().state, JobState::Running);
-    cancel_job(&restarted).unwrap();
+
+    // Rewrite the saved record the way 0.2.47 stored it: notice accepted,
+    // dry run and first mark still to do.
+    let path = crate::persist::settings_path().unwrap();
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    saved["galvo_first_use"]["boards"][&board_key] = json!({
+        "acknowledged": true,
+        "pointer_frame_completed": false,
+        "stop_pressed_during_frame": false,
+        "first_mark_completed": false
+    });
+    std::fs::write(&path, serde_json::to_string_pretty(&saved).unwrap()).unwrap();
+
+    // After the update the board connects without asking and marks at once.
+    let updated = ServiceContext::new();
+    let board = SharedBoard::new();
+    connect(&updated, &board, false).unwrap();
+    load_rectangle_project(&updated);
+    assert_eq!(start_job(&updated).unwrap().state, JobState::Running);
+    assert_eq!(run_to_end(&updated), JobState::Completed);
+    assert!(board.with(|board| {
+        board
+            .marks()
+            .iter()
+            .all(|mark| mark.current == Some(fiber_current(LAYER_POWER_PERCENT)))
+    }));
 }
 
 #[test]
-fn emergency_stop_while_framing_counts_and_leaves_the_board_dark() {
+fn emergency_stop_while_framing_leaves_the_board_dark() {
     let _guard = PersistTestGuard::new();
     let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
     let board = SharedBoard::new();
     connect(&ctx, &board, true).unwrap();
     load_rectangle_project(&ctx);
 
-    // An emergency stop with nothing running proves nothing.
-    emergency_stop(&ctx).unwrap();
-    assert!(
-        !get_galvo_first_use_status(&ctx)
-            .unwrap()
-            .stop_pressed_during_frame
-    );
-
     frame(&ctx);
     tick_job(&ctx).unwrap();
     emergency_stop(&ctx).unwrap();
     assert!(board.with(|board| board.is_dark()));
-    let status = get_galvo_first_use_status(&ctx).unwrap();
-    assert!(status.stop_pressed_during_frame);
-    assert!(!status.pointer_frame_completed);
+    assert!(board.with(|board| board.marks().is_empty()));
 }
 
 #[test]
@@ -325,52 +294,6 @@ fn a_confirmed_emergency_stop_does_not_clear_a_reconnect_requirement() {
     assert!(board.with(|board| board.is_dark()));
     assert_eq!(session_state(&ctx).unwrap(), SessionState::Error);
     assert!(frame_job(&ctx, "rectangular", &[], false, None).is_err());
-}
-
-#[test]
-fn resetting_the_checks_while_connected_brings_all_three_back() {
-    let _guard = PersistTestGuard::new();
-    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
-    let board = SharedBoard::new();
-    connect(&ctx, &board, true).unwrap();
-    load_rectangle_project(&ctx);
-    frame(&ctx);
-    assert_eq!(run_to_end(&ctx), JobState::Completed);
-    frame(&ctx);
-    tick_job(&ctx).unwrap();
-    cancel_job(&ctx).unwrap();
-    assert!(get_galvo_first_use_status(&ctx).unwrap().dry_run_complete);
-
-    let status = reset_galvo_first_use_checks(&ctx).unwrap();
-    assert!(!status.acknowledged && !status.dry_run_complete);
-    assert_eq!(status.remembered_boards, 0);
-    assert_eq!(
-        status.power_cap_percent,
-        Some(GALVO_FIRST_MARK_POWER_CAP_PERCENT)
-    );
-    // Start is refused again on the board that is still connected.
-    assert!(start_job(&ctx).is_err());
-    assert!(board.with(|board| board.marks().is_empty()));
-
-    // And the next connection asks for the warning again.
-    disconnect_machine(&ctx).unwrap();
-    let refused = connect(&ctx, &SharedBoard::new(), false).unwrap_err();
-    assert!(
-        refused.message.contains(FIRST_USE_ACKNOWLEDGEMENT_REQUIRED),
-        "{}",
-        refused.message
-    );
-}
-
-#[test]
-fn the_checks_cannot_be_reset_under_a_running_job() {
-    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
-    let board = SharedBoard::new();
-    connect(&ctx, &board, true).unwrap();
-    load_rectangle_project(&ctx);
-    frame(&ctx);
-    assert!(reset_galvo_first_use_checks(&ctx).is_err());
-    cancel_job(&ctx).unwrap();
 }
 
 #[test]
