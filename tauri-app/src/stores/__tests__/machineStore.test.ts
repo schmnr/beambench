@@ -238,7 +238,7 @@ describe('machineStore frame-selected toggle', () => {
   it('ends framing with its own notice and ignores a click event passed as the notice', async () => {
     mockedMachine.emergencyStop.mockResolvedValue(undefined);
     mockedMachine.getSessionState.mockResolvedValue('ready');
-    const last = () => useNotificationStore.getState().notifications.at(-1);
+    const last = () => useNotificationStore.getState().notifications.slice(-1)[0];
     await useMachineStore.getState().emergencyStop('Framing stopped');
     expect(last()).toMatchObject({ type: 'success', message: 'Framing stopped' });
     await useMachineStore.getState().emergencyStop({ type: 'click' } as never);
