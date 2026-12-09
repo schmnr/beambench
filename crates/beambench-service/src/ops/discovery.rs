@@ -21,7 +21,7 @@ pub use beambench_galvo::bsl::sdk::{
     AxisReadback, BoardStatus, WaitOutcome, available as bsl_sdk_available,
     read_axis_counters as read_bsl_axes, read_port_levels as read_bsl_ports,
     read_status as read_bsl_board_status, run_wait_job as run_bsl_wait_job,
-    run_wait_sequence as run_bsl_wait_sequence,
+    run_wait_sequence as run_bsl_wait_sequence, status_available as bsl_status_available,
 };
 pub use beambench_galvo::bsl::work_light::{G3WorkLight, set_g3_work_light};
 use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};

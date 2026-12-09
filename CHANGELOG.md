@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- G3 (Experimental): read the board's status on macOS and Linux, directly over
+  USB and with no controller library. **Read G3 board status** in Device
+  Settings now works there, as do `machine read-bsl-board-status` and
+  `machine read-bsl-ports`. Run on one G3 from a Mac, not yet on Linux.
+  Connecting and running jobs still need Windows.
 - G3 (Experimental): rearrange the Laser panel for the G3. Job controls stay
   at the top. Below them are the work light and door check, a **Lens field**
   map that shows where the job sits in the field with its size and center,

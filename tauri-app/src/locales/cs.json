@@ -1153,6 +1153,7 @@
       "g3_outline_center": "Střed obrysu vůči středu pole",
       "g3_rehearsed_frame": "Simulace obrysu {width} × {height} mm na {moves} pohybů zrcadel. Návrat do středu s vypnutým ukazovátkem a zdroji značení.",
       "bsl_sdk_status_only": "Tento počítač může číst aktuální stav řídicí desky G3. Řízení úloh je experimentální.",
+      "bsl_status_read_only": "Tento počítač může číst aktuální stav řídicí desky G3. Úlohy z něj zatím spouštět nelze.",
       "bsl_buffer_ready": "G3 připojen přes USB. Vyrovnávací paměť připravena (volné bloky po 4 KiB: {blocks}).",
       "bsl_buffer_wait": "G3 připojen přes USB. Vyrovnávací paměť zaneprázdněna (volné bloky po 4 KiB: {blocks}).",
       "bsl_disconnected": "Řídicí deska hlásí odpojení G3.",

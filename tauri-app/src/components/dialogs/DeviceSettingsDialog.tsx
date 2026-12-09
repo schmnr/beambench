@@ -1733,6 +1733,8 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
     }
   }, [bslProfile, startDiscovery]);
   const [hasBslSdk, setHasBslSdk] = useState(false);
+  // Status can be read without the controller library on some computers.
+  const [hasBslStatus, setHasBslStatus] = useState(false);
   useEffect(() => {
     if (!hasBslCandidate) return;
     let current = true;
@@ -1740,8 +1742,17 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
       available => { if (current) setHasBslSdk(available); },
       () => { if (current) setHasBslSdk(false); },
     );
+    void machineService.bslStatusAvailable().then(
+      available => { if (current) setHasBslStatus(available); },
+      () => { if (current) setHasBslStatus(false); },
+    );
     return () => { current = false; };
   }, [hasBslCandidate]);
+  const bslNoControlLabel = hasBslSdk
+    ? 'dialog.device_settings.bsl_sdk_status_only'
+    : hasBslStatus
+      ? 'dialog.device_settings.bsl_status_read_only'
+      : 'dialog.device_settings.bsl_identification_only';
   const [pendingCandidateId, setPendingCandidateId] = useState<string | null>(null);
 
   const runCandidateAction = async (candidateId: string, action: () => CandidateAction) => {
@@ -1807,7 +1818,7 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
       ) : (
         <div className="space-y-2">
           {hasBslCandidate && !bslProfile && (
-            <BslUsbInspection key={discoveryState.completed_at} hasSdk={hasBslSdk} />
+            <BslUsbInspection key={discoveryState.completed_at} hasSdk={hasBslSdk || hasBslStatus} />
           )}
           {candidates.map((candidate) => {
             // The backend words this entry in English. Use the catalog so the
@@ -1818,7 +1829,7 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
               ? `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`
               : candidate.identity.display_name;
             const unsupportedReason = isBsl && candidate.unsupported_reason
-              ? t(hasBslSdk ? 'dialog.device_settings.bsl_sdk_status_only' : 'dialog.device_settings.bsl_identification_only')
+              ? t(bslNoControlLabel)
               : candidate.unsupported_reason;
             return (
             <div key={candidate.id} className="rounded border border-bb-border p-2">

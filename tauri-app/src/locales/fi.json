@@ -1153,6 +1153,7 @@
       "g3_outline_center": "Ääriviivan keskipiste kentän keskipisteeseen nähden",
       "g3_rehearsed_frame": "Simuloitiin {width} × {height} mm käyttäen {moves} peililiikettä. Palattiin keskelle osoitin ja merkintälähteet sammutettuina.",
       "bsl_sdk_status_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa. Töiden ohjaus on kokeellinen.",
+      "bsl_status_read_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa. Töitä ei voi vielä ajaa tältä tietokoneelta.",
       "bsl_buffer_ready": "G3 yhdistetty USB:n kautta. Ohjaimen puskuri on valmis ({blocks} vapaata 4 KiB:n lohkoa).",
       "bsl_buffer_wait": "G3 yhdistetty USB:n kautta. Ohjaimen puskuri on varattu ({blocks} vapaata 4 KiB:n lohkoa).",
       "bsl_disconnected": "Ohjain ilmoittaa G3:n yhteyden katkenneen.",

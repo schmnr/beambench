@@ -1243,6 +1243,7 @@
       "g3_outline_center": "Outline center relative to field center",
       "g3_rehearsed_frame": "Simulated {width} × {height} mm in {moves} mirror moves. Returned to center with the pointer and marking sources off.",
       "bsl_sdk_status_only": "Live G3 board status is available on this PC. Job control is Experimental.",
+      "bsl_status_read_only": "Live G3 board status is available on this computer. Jobs cannot be run from it yet.",
       "bsl_buffer_ready": "G3 connected over USB. Controller buffer ready ({blocks} free 4 KiB blocks).",
       "bsl_buffer_wait": "G3 connected over USB. Controller buffer busy ({blocks} free 4 KiB blocks).",
       "bsl_disconnected": "The controller reports that the G3 is disconnected.",

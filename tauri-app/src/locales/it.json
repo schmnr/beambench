@@ -1153,6 +1153,7 @@
       "g3_outline_center": "Centro del contorno rispetto al centro del campo",
       "g3_rehearsed_frame": "Simulazione di {width} × {height} mm in {moves} movimenti degli specchi. Ritorno al centro con puntatore e sorgenti di marcatura spenti.",
       "bsl_sdk_status_only": "Su questo PC è disponibile lo stato in tempo reale del controller G3. Il controllo dei lavori è sperimentale.",
+      "bsl_status_read_only": "Su questo computer è disponibile lo stato in tempo reale del controller G3. Non è ancora possibile eseguire lavori da qui.",
       "bsl_buffer_ready": "G3 collegato tramite USB. Buffer del controller pronto ({blocks} blocchi liberi da 4 KiB).",
       "bsl_buffer_wait": "G3 collegato tramite USB. Buffer del controller occupato ({blocks} blocchi liberi da 4 KiB).",
       "bsl_disconnected": "Il controller segnala che il G3 è scollegato.",

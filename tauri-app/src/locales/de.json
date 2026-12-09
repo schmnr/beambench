@@ -1153,6 +1153,7 @@
       "g3_outline_center": "Umrissmitte relativ zur Feldmitte",
       "g3_rehearsed_frame": "{width} × {height} mm mit {moves} Spiegelbewegungen simuliert. Rückkehr zur Mitte bei ausgeschaltetem Zeiger und ausgeschalteten Markierquellen.",
       "bsl_sdk_status_only": "Der G3-Controllerstatus ist auf diesem PC abrufbar. Die Auftragssteuerung ist experimentell.",
+      "bsl_status_read_only": "Der G3-Controllerstatus ist auf diesem Computer abrufbar. Aufträge können von hier noch nicht ausgeführt werden.",
       "bsl_buffer_ready": "G3 über USB verbunden. Controllerpuffer bereit ({blocks} freie 4-KiB-Blöcke).",
       "bsl_buffer_wait": "G3 über USB verbunden. Controllerpuffer belegt ({blocks} freie 4-KiB-Blöcke).",
       "bsl_disconnected": "Der Controller meldet, dass der G3 getrennt ist.",

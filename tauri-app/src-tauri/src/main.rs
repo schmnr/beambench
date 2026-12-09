@@ -581,6 +581,7 @@ fn main() {
             commands::machine::list_jcz_usb_devices,
             commands::machine::inspect_bsl_usb,
             commands::machine::bsl_sdk_available,
+            commands::machine::bsl_status_available,
             commands::machine::g3_work_light_configured,
             commands::machine::set_g3_work_light,
             commands::machine::check_bsl_stop,

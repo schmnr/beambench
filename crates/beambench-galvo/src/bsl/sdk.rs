@@ -216,6 +216,12 @@ pub fn available() -> bool {
         })
 }
 
+/// True where a status read can reach a G3: through the controller library on
+/// Windows, or directly over USB elsewhere.
+pub fn status_available() -> bool {
+    available() || super::native::supported()
+}
+
 pub fn read_status() -> Result<BoardStatus, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
@@ -223,7 +229,7 @@ pub fn read_status() -> Result<BoardStatus, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::read_status()
     }
 }
 
@@ -235,7 +241,7 @@ pub fn read_port_levels() -> Result<PortLevels, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::read_port_levels()
     }
 }
 

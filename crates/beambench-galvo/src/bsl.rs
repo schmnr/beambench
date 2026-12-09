@@ -14,6 +14,7 @@ pub mod cover;
 mod cypress;
 pub mod mark_list;
 pub mod mirror;
+pub mod native;
 #[cfg(any(test, all(windows, target_arch = "x86_64")))]
 mod progress;
 pub mod pulses;

@@ -554,7 +554,7 @@ enum MachineCmd {
     ListJczUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
-    /// Read the physical SEA-LASER controller status using the installed Windows LCS2 SDK
+    /// Read the physical SEA-LASER controller status (Windows controller library, or direct USB elsewhere)
     ReadBslBoardStatus,
     /// Sample the G3 controller's raw digital inputs and outputs without changing them
     ReadBslPorts,

@@ -1153,6 +1153,7 @@
       "g3_outline_center": "Middelpunt van de omtrek ten opzichte van het veldmidden",
       "g3_rehearsed_frame": "{width} × {height} mm gesimuleerd in {moves} spiegelbewegingen. Terug naar het midden met de aanwijzer en markeerbronnen uitgeschakeld.",
       "bsl_sdk_status_only": "Deze pc kan de status van de G3-controller live uitlezen. De opdrachtbesturing is experimenteel.",
+      "bsl_status_read_only": "Deze computer kan de status van de G3-controller live uitlezen. Opdrachten kunnen hiervandaan nog niet worden uitgevoerd.",
       "bsl_buffer_ready": "G3 verbonden via USB. Controllerbuffer gereed ({blocks} vrije blokken van 4 KiB).",
       "bsl_buffer_wait": "G3 verbonden via USB. Controllerbuffer bezet ({blocks} vrije blokken van 4 KiB).",
       "bsl_disconnected": "De controller meldt dat de G3 is losgekoppeld.",

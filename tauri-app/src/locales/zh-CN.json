@@ -1153,6 +1153,7 @@
       "g3_outline_center": "轮廓中心相对于扫描区域中心的位置",
       "g3_rehearsed_frame": "已通过 {moves} 次振镜移动模拟 {width} × {height} mm 的外框。已在指示光和打标光源关闭的情况下返回中心。",
       "bsl_sdk_status_only": "此电脑可读取 G3 控制器的实时状态。作业控制为实验性功能。",
+      "bsl_status_read_only": "此电脑可读取 G3 控制器的实时状态。目前还不能从此电脑运行作业。",
       "bsl_buffer_ready": "G3 已通过 USB 连接。控制器缓冲区已就绪（剩余 {blocks} 个 4 KiB 块）。",
       "bsl_buffer_wait": "G3 已通过 USB 连接。控制器缓冲区正忙（剩余 {blocks} 个 4 KiB 块）。",
       "bsl_disconnected": "控制器报告 G3 已断开连接。",
