@@ -4,7 +4,7 @@ import { G3DoorCheck } from './G3DoorCheck';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
 import { G3WorkLight } from './G3WorkLight';
-import { G3_BTN, G3_CARD } from './g3Ui';
+import { G3_BTN, G3_CARD, useG3Access } from './g3Ui';
 import { G3FramePreview } from './G3FramePreview';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
@@ -161,6 +161,7 @@ function LocalLaserPanel() {
   const sessionState = useMachineStore((s) => s.sessionState);
   const capabilities = useMachineStore((s) => s.capabilities);
   const bslSession = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
+  const g3Access = useG3Access();
   // A galvo frame is traced by the pointer with the source closed, always.
   const laserOffFrameOnly = useMachineStore((s) =>
     s.controllerSelection.mode === 'known_driver' &&
@@ -317,7 +318,9 @@ function LocalLaserPanel() {
   const canPause = jobProgress?.state === 'running';
   const canResume = jobProgress?.state === 'paused';
   // A G3 can still report idle while the desktop writes a list.
-  const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
+  // Where the G3 can only be read, there is nothing here to frame, focus, run or stop.
+  const g3StatusOnly = bslSession && g3Access.statusOnly;
+  const bslCanStop = bslSession && !g3StatusOnly && (isConnected || sessionState === 'validating');
   const canStop = isJobActive || bslCanStop;
 
   useEffect(() => {
@@ -503,7 +506,12 @@ function LocalLaserPanel() {
         </div>
 
         {/* 3. Large Pause / Stop / Start buttons (when connected) */}
-        {(isConnected || bslCanStop) && (
+        {g3StatusOnly && isConnected && (
+          <p role="note" className={G3_CARD} data-testid="g3-status-only">
+            {t('dialog.device_settings.g3_status_only')}
+          </p>
+        )}
+        {(isConnected || bslCanStop) && !g3StatusOnly && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
             <button
               data-testid="pause-button"
@@ -553,7 +561,7 @@ function LocalLaserPanel() {
             {project && !g3Profile.rotary_enabled && (
               <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}
                 fieldHeightMm={g3Profile.galvo.field_height_mm}>
-                {bslSession && <G3FramePreview projectId={project.metadata.project_id}
+                {bslSession && !g3StatusOnly && <G3FramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
                 {bslSession && effectiveSessionState === 'ready' && (
                   <button type="button" disabled={loading || !isIdleState || isJobActive}
@@ -564,7 +572,7 @@ function LocalLaserPanel() {
                 )}
               </G3LensField>
             )}
-            {bslSession && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
+            {bslSession && !g3StatusOnly && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
               <G3FocusCard key={`focus-${g3Profile.id}`} sources={g3Profile.galvo.sources}
                 ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
                 liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
@@ -575,7 +583,7 @@ function LocalLaserPanel() {
           <G3BoardPanel key={activeProfileId} hasBslProfile={!!g3Profile?.galvo}
             coverInputBit={g3Profile?.galvo?.cover_input_bit}
             connected={bslSession && effectiveSessionState === 'ready'}
-            stopCheck={bslSession && effectiveSessionState === 'ready'} />
+            stopCheck={bslSession && !g3StatusOnly && effectiveSessionState === 'ready'} />
         )}
 
         {lastJobFailure && !hasJob && (

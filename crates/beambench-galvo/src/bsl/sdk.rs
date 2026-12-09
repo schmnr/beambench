@@ -216,6 +216,12 @@ pub fn available() -> bool {
         })
 }
 
+/// True where a status read can reach a G3: through the controller library on
+/// Windows, or directly over USB elsewhere.
+pub fn status_available() -> bool {
+    available() || super::native::supported()
+}
+
 pub fn read_status() -> Result<BoardStatus, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
@@ -223,7 +229,7 @@ pub fn read_status() -> Result<BoardStatus, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::read_status()
     }
 }
 
@@ -235,7 +241,7 @@ pub fn read_port_levels() -> Result<PortLevels, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::read_port_levels()
     }
 }
 
@@ -273,14 +279,17 @@ impl BoardConnection {
         }
         #[cfg(not(all(windows, target_arch = "x86_64")))]
         {
-            let _ = port;
-            Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+            // Status only: the controller is read directly over USB.
+            let board = super::native::begin_session(port)?;
+            Ok((Self { open: true }, board))
         }
     }
     pub fn close(&mut self) -> Result<(), String> {
         if std::mem::take(&mut self.open) {
             #[cfg(all(windows, target_arch = "x86_64"))]
             return windows::end_session();
+            #[cfg(not(all(windows, target_arch = "x86_64")))]
+            super::native::end_session();
         }
         Ok(())
     }
@@ -301,8 +310,7 @@ pub fn read_idle_ports_at(port_path: &str) -> Result<PortLevels, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = port_path;
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::read_session_ports(port_path)
     }
 }
 
@@ -376,8 +384,7 @@ pub fn poll_status_at(port_path: &str) -> Result<Option<BoardStatus>, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = port_path;
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::poll_session(port_path)
     }
 }
 
@@ -434,7 +441,7 @@ fn stop_selected(port_path: &str, inhibit: bool) -> Result<BoardStatus, String> 
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
         let _ = (port_path, inhibit);
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        Err("Beam Bench cannot stop the G3 from this computer.".into())
     }
 }
 

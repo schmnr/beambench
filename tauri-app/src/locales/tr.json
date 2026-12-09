@@ -1153,6 +1153,8 @@
       "g3_outline_center": "Alan merkezine göre kontur merkezi",
       "g3_rehearsed_frame": "{width} × {height} mm dış hat {moves} ayna hareketiyle benzetildi. İşaretçi ve markalama kaynakları kapalıyken merkeze dönüldü.",
       "bsl_sdk_status_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir. İş denetimi deneyseldir.",
+      "bsl_status_read_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir. İşler henüz buradan çalıştırılamaz.",
+      "g3_status_only": "Bu bilgisayarda yalnızca durum. Çerçeveleme, odak, işler ve Durdur burada henüz çalışmıyor.",
       "bsl_buffer_ready": "G3 USB üzerinden bağlı. Denetleyici tamponu hazır (4 KiB boyutunda {blocks} boş blok).",
       "bsl_buffer_wait": "G3 USB üzerinden bağlı. Denetleyici tamponu meşgul (4 KiB boyutunda {blocks} boş blok).",
       "bsl_disconnected": "Denetleyici G3 bağlantısının kesildiğini bildiriyor.",

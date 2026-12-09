@@ -159,6 +159,11 @@ export const machineService = {
     return invoke<boolean>('bsl_sdk_available');
   },
 
+  /** True where a G3 status read can work, with or without the controller library. */
+  async bslStatusAvailable(): Promise<boolean> {
+    return invoke<boolean>('bsl_status_available');
+  },
+
   async g3WorkLightConfigured(): Promise<boolean> {
     return invoke<boolean>('g3_work_light_configured');
   },

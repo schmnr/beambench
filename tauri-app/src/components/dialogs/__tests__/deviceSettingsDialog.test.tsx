@@ -1869,6 +1869,47 @@ describe('DeviceSettingsDialog', () => {
       expect(inspect).toBeNull();
     }
   });
+  it('offers a G3 status read where the computer can read status but cannot run jobs', async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === 'bsl_status_available') return true;
+      if (cmd === 'read_bsl_board_status') {
+        return { connected: true, cache_ready: true, free_4k_blocks: 255, list_state: 'idle' };
+      }
+      return null;
+    });
+    const connectCandidate = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      loading: false, connectCandidate, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      startDiscovery: vi.fn().mockResolvedValue(undefined),
+      discoveryState: {
+        phase: 'completed', status_text: '', started_at: null, completed_at: null,
+        scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
+        candidates: [{
+          id: 'bsl-usb', controller_family: 'unknown', controller_model: 'unknown', transport_kind: 'usb_packet',
+          identity: { display_name: 'name from the backend', vendor_id: 0x04b4, product_id: 0x1004 },
+          confidence: 0, product_tier: 'unavailable', evidence_state: 'emulated',
+          status_text: '', unsupported_reason: 'reason from the backend', capabilities: {
+            can_home: false, can_jog: false, can_jog_continuous: false, can_unlock: false,
+            can_pause_resume: false, can_set_origin: false, can_frame: false, can_run_job: false,
+            reports_absolute_position: false, can_manual_fire: false, can_adjust_overrides: false,
+            supports_rotary: false, supports_cylinder: false, supports_camera_alignment: false,
+          },
+        }],
+      },
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('tab-discovery'));
+    expect(await screen.findByText(
+      'Live G3 board status is available on this computer. Jobs cannot be run from it yet.',
+    )).toBeTruthy();
+    expect(screen.queryByText(/Job control is Experimental/)).toBeNull();
+    expect((screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'read_bsl_board_status')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Read G3 board status' }));
+    expect((await screen.findByRole('status')).textContent).toContain('255 free 4 KiB blocks');
+    expect(connectCandidate).not.toHaveBeenCalled();
+  });
+
   it.each(['discovery', 'saved profile'])('connects the G3 only on request from %s', async (entry) => {
     const startDiscovery = vi.fn().mockResolvedValue(undefined);
     const profile = makeProfile({ firmware_type: 'bsl' });

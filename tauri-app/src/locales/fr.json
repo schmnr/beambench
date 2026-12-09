@@ -1153,6 +1153,8 @@
       "g3_outline_center": "Centre du contour par rapport au centre du champ",
       "g3_rehearsed_frame": "Simulation de {width} × {height} mm en {moves} mouvements des miroirs. Retour au centre avec le pointeur et les sources de marquage éteints.",
       "bsl_sdk_status_only": "Ce PC peut lire l’état du contrôleur G3 en direct. La commande des tâches est expérimentale.",
+      "bsl_status_read_only": "Cet ordinateur peut lire l’état du contrôleur G3 en direct. Il ne peut pas encore lancer de tâches.",
+      "g3_status_only": "État uniquement sur cet ordinateur. Le cadrage, la mise au point, les tâches et Arrêter ne fonctionnent pas encore ici.",
       "bsl_buffer_ready": "G3 connecté par USB. Tampon du contrôleur prêt ({blocks} blocs de 4 Kio libres).",
       "bsl_buffer_wait": "G3 connecté par USB. Tampon du contrôleur occupé ({blocks} blocs de 4 Kio libres).",
       "bsl_disconnected": "Le contrôleur indique que le G3 est déconnecté.",

@@ -1153,6 +1153,8 @@
       "g3_outline_center": "Środek obrysu względem środka pola",
       "g3_rehearsed_frame": "Zasymulowano obrys {width} × {height} mm. Liczba ruchów luster {moves}. Powrót do środka z wyłączonym wskaźnikiem i źródłami znakowania.",
       "bsl_sdk_status_only": "Na tym komputerze można odczytać bieżący stan kontrolera G3. Sterowanie zadaniami jest eksperymentalne.",
+      "bsl_status_read_only": "Na tym komputerze można odczytać bieżący stan kontrolera G3. Uruchamianie zadań nie jest jeszcze możliwe.",
+      "g3_status_only": "Na tym komputerze tylko stan. Ramka, ostrość, zadania i Stop jeszcze tu nie działają.",
       "bsl_buffer_ready": "G3 połączony przez USB. Bufor kontrolera gotowy (wolne bloki po 4 KiB: {blocks}).",
       "bsl_buffer_wait": "G3 połączony przez USB. Bufor kontrolera zajęty (wolne bloki po 4 KiB: {blocks}).",
       "bsl_disconnected": "Kontroler zgłasza odłączenie G3.",

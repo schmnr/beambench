@@ -240,6 +240,12 @@ pub fn bsl_sdk_available() -> bool {
     discovery::bsl_sdk_available()
 }
 
+/// True where a G3 status read can work, with or without the controller library.
+#[tauri::command]
+pub fn bsl_status_available() -> bool {
+    discovery::bsl_status_available()
+}
+
 #[tauri::command]
 pub fn g3_work_light_configured() -> bool {
     cfg!(windows) && std::env::var_os("BEAMBENCH_G3_LIGHT_INSTANCE").is_some_and(|s| !s.is_empty())

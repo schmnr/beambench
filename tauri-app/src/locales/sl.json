@@ -1153,6 +1153,8 @@
       "g3_outline_center": "Središče obrisa glede na središče polja",
       "g3_rehearsed_frame": "Simulacija obrisa {width} × {height} mm s toliko premiki zrcal: {moves}. Vrnitev v središče z izklopljenim kazalnikom in viri označevanja.",
       "bsl_sdk_status_only": "V tem računalniku je mogoče spremljati stanje krmilnika G3. Upravljanje opravil je poskusno.",
+      "bsl_status_read_only": "V tem računalniku je mogoče spremljati stanje krmilnika G3. Opravil iz njega še ni mogoče zagnati.",
+      "g3_status_only": "Na tem računalniku samo stanje. Okvirjanje, ostrenje, opravila in Stop tukaj še ne delujejo.",
       "bsl_buffer_ready": "G3 je povezan prek USB. Medpomnilnik krmilnika je pripravljen (prosti bloki po 4 KiB: {blocks}).",
       "bsl_buffer_wait": "G3 je povezan prek USB. Medpomnilnik krmilnika je zaseden (prosti bloki po 4 KiB: {blocks}).",
       "bsl_disconnected": "Krmilnik sporoča, da povezava z G3 ni vzpostavljena.",
