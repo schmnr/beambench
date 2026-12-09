@@ -278,7 +278,7 @@ impl ServiceContext {
             .chain(presets_notice)
             .chain(macros_notice)
             .collect();
-        Self {
+        let ctx = Self {
             project: Mutex::new(None),
             project_edit_gate: Mutex::new(()),
             project_path: Mutex::new(None),
@@ -343,7 +343,10 @@ impl ServiceContext {
             latest_job_planning_request_id: Arc::new(AtomicU64::new(0)),
             design_transaction_lock: Mutex::new(()),
             agent_selection: Mutex::new(None),
-        }
+        };
+        // The controller library folder is saved on the active machine.
+        crate::ops::g3_setup::sync_library_dir(&ctx);
+        ctx
     }
 
     pub fn with_settings(settings: AppSettings) -> Self {

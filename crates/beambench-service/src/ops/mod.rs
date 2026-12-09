@@ -7,6 +7,7 @@ pub mod design;
 pub mod discovery;
 pub mod export;
 pub mod feedback;
+pub mod g3_setup;
 pub mod galvo_first_use;
 pub mod imports;
 pub mod machine;

@@ -159,6 +159,11 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     profile.selected_camera_id = None;
     profile.camera_calibration = None;
     profile.camera_alignment = None;
+    // Paths on one computer mean nothing on another.
+    if let Some(galvo) = profile.galvo.as_mut() {
+        galvo.g3_area_profile = None;
+        galvo.g3_library_dir = None;
+    }
     profile
 }
 
@@ -358,7 +363,7 @@ fn unique_imported_profile_name(name: &str, existing: &[MachineProfile]) -> Stri
     }
 }
 
-fn fresh_profile_id(existing: &[MachineProfile]) -> MachineProfileId {
+pub(crate) fn fresh_profile_id(existing: &[MachineProfile]) -> MachineProfileId {
     loop {
         let id = MachineProfileId::new();
         if !existing.iter().any(|profile| profile.id == id) {
@@ -3321,8 +3326,10 @@ pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> Ser
     drop(settings_edit);
     if should_invalidate {
         super::planning::invalidate_plan_cache(ctx)?;
+        super::g3_setup::sync_library_dir(ctx);
     }
     persist_settings_to_disk(ctx);
+    super::g3_setup::remove_profile_files(profile_id);
     ctx.emit_event(
         "profile.deleted",
         json!({
@@ -3937,6 +3944,44 @@ mod tests {
         let payload: MachineProfileFile =
             serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
         assert_eq!(payload.profile.name, "Replacement");
+    }
+
+    #[test]
+    fn exported_profile_leaves_out_g3_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("g3.bbprofile");
+        let record = beambench_core::galvo::G3ImportRecord {
+            schema_version: 1,
+            imported_at: "2026-12-09T10:00:00Z".to_string(),
+            provenance: Vec::new(),
+            unresolved: vec!["sources.diode.frequency_khz_max".to_string()],
+        };
+        let profile = MachineProfile {
+            firmware_type: "bsl".to_string(),
+            galvo: Some(beambench_core::galvo::GalvoProfileSettings {
+                g3_area_profile: Some("/data/g3/one/area.json".to_string()),
+                g3_library_dir: Some("/library".to_string()),
+                g3_import: Some(record.clone()),
+                ..Default::default()
+            }),
+            ..MachineProfile::default()
+        };
+        let profile_id = profile.id;
+        let ctx = ServiceContext::with_settings(AppSettings {
+            machine_profiles: vec![profile],
+            ..AppSettings::default()
+        });
+
+        export_machine_profile_to_path(&ctx, profile_id, &path).unwrap();
+
+        let galvo = read_portable_machine_profile(&path)
+            .unwrap()
+            .profile
+            .galvo
+            .unwrap();
+        assert_eq!(galvo.g3_area_profile, None);
+        assert_eq!(galvo.g3_library_dir, None);
+        assert_eq!(galvo.g3_import, Some(record));
     }
 
     #[test]
@@ -5778,6 +5823,7 @@ pub fn set_active_profile(
     settings.active_profile_id = profile_id;
     drop(settings);
     drop(settings_edit);
+    super::g3_setup::sync_library_dir(ctx);
     super::planning::invalidate_plan_cache(ctx)?;
     persist_settings_to_disk(ctx);
     match profile_id {

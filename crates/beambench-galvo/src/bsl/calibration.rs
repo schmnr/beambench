@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub(super) mod windows;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AreaProfile {
     pub work_area_mm: f64,

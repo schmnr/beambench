@@ -84,6 +84,19 @@ pub(super) fn artwork_profile(profile_path: Option<PathBuf>) -> ServiceResult<Ma
     Ok(crate::ops::profiles::read_portable_machine_profile(&profile_path)?.profile)
 }
 
+pub(super) fn saved_area(
+    galvo: Option<&beambench_core::galvo::GalvoProfileSettings>,
+) -> Option<PathBuf> {
+    galvo?.g3_area_profile.as_deref().map(PathBuf::from)
+}
+
+/// The lens settings file of the active G3 profile, when one is known.
+pub fn active_bsl_area(ctx: &crate::ServiceContext) -> ServiceResult<Option<PathBuf>> {
+    let profile = crate::ops::machine::active_profile(ctx)?;
+    Ok(saved_area(profile.galvo.as_ref())
+        .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(PathBuf::from)))
+}
+
 pub(super) fn active_artwork_profile(ctx: &crate::ServiceContext) -> ServiceResult<MachineProfile> {
     let profile = crate::ops::machine::active_profile(ctx)?;
     if profile.galvo.is_some() {
@@ -93,8 +106,14 @@ pub(super) fn active_artwork_profile(ctx: &crate::ServiceContext) -> ServiceResu
     }
 }
 
-pub(super) fn artwork_area(area_path: Option<PathBuf>) -> ServiceResult<PathBuf> {
+/// This G3's lens settings file: the one named by the caller, else the one G3
+/// setup saved on the profile, else the development environment variable.
+pub(super) fn artwork_area(
+    area_path: Option<PathBuf>,
+    profile: &MachineProfile,
+) -> ServiceResult<PathBuf> {
     area_path
+        .or_else(|| saved_area(profile.galvo.as_ref()))
         .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(PathBuf::from))
         .ok_or_else(|| {
             ServiceError::invalid_input(
@@ -128,7 +147,7 @@ pub fn rehearse_bsl_artwork_for_profile(
     profile: &MachineProfile,
     area_path: Option<PathBuf>,
 ) -> ServiceResult<BslArtworkRehearsal> {
-    let grids = read_source_grids(&artwork_area(area_path)?)?;
+    let grids = read_source_grids(&artwork_area(area_path, profile)?)?;
     let artwork = plan_paths(project, profile, &grids)?;
     let mut groups = Vec::new();
     for g in artwork.groups {
@@ -233,7 +252,7 @@ fn stage_group(
         &GridCorrection,
     ) -> ServiceResult<u32>,
 ) -> ServiceResult<StagedBslArtwork> {
-    let grids = read_source_grids(&artwork_area(area_path)?)?;
+    let grids = read_source_grids(&artwork_area(area_path, profile)?)?;
     let artwork = plan_paths(project, profile, &grids)?;
     let count = artwork.groups.len();
     let g = artwork
@@ -446,4 +465,30 @@ pub(super) fn paths_from_plan(
         params: program.params,
         warnings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_core::galvo::GalvoProfileSettings;
+
+    #[test]
+    fn the_lens_settings_saved_on_the_profile_are_used_unless_a_file_is_named() {
+        let saved = MachineProfile {
+            galvo: Some(GalvoProfileSettings {
+                g3_area_profile: Some("/data/g3/one/area.json".to_owned()),
+                ..GalvoProfileSettings::default()
+            }),
+            ..MachineProfile::default()
+        };
+        assert_eq!(
+            artwork_area(None, &saved).unwrap(),
+            PathBuf::from("/data/g3/one/area.json")
+        );
+        assert_eq!(
+            artwork_area(Some(PathBuf::from("/named.json")), &saved).unwrap(),
+            PathBuf::from("/named.json")
+        );
+        assert_eq!(saved_area(MachineProfile::default().galvo.as_ref()), None);
+    }
 }

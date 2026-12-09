@@ -1,0 +1,787 @@
+//! G3 setup: add a Gweike G3 as a machine profile.
+//!
+//! Each G3 carries its own factory values: lens field and correction, power
+//! curves, lift step, door input and the output that selects the source. A
+//! [`G3FactorySource`] reads them from where they are saved on this computer
+//! into a [`G3SetupDraft`]. Saving a draft copies the two lens tables into the
+//! app's data folder and creates the profile. Setup only reads: it sends
+//! nothing to the laser and changes no file it did not create.
+//!
+//! Where no reader is available, [`add_basic_g3`] still adds a named G3 with
+//! standard values, enough to connect and read status.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use beambench_core::galvo::{
+    G3FieldProvenance, G3ImportRecord, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
+};
+use beambench_core::{MachineProfile, MachineProfileId};
+use beambench_galvo::bsl::calibration::AreaProfile;
+use beambench_galvo::bsl::sdk;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
+use crate::context::ServiceContext;
+use crate::error::{ServiceError, ServiceResult};
+use crate::events;
+
+/// Version of the draft format a reader and the setup screens agree on.
+pub const SCHEMA_VERSION: u32 = 1;
+/// Name offered for a new G3 machine.
+pub const DEFAULT_NAME: &str = "Gweike G3";
+
+const AREA_FILE: &str = "area.json";
+const RED_GRID: &str = "red.cor";
+const BLUE_GRID: &str = "blue.cor";
+
+fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
+    ServiceError::internal(format!("Failed to lock {name}: {e}"))
+}
+
+/// A folder on this computer that holds one G3's saved settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3ParameterRoot {
+    pub dir: String,
+    /// RFC 3339 time the settings were last written, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<String>,
+    /// Identifiers of the laser sources the folder holds settings for.
+    #[serde(default)]
+    pub sources: Vec<String>,
+}
+
+/// A folder that holds the G3 controller library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3LibraryDir {
+    pub dir: String,
+    /// SHA-256 of the library file, recorded so a later change can be seen.
+    pub sha256: String,
+}
+
+/// What setup found on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3SetupCandidates {
+    /// A reader for a G3's saved settings exists on this computer.
+    pub import_supported: bool,
+    /// This computer can run G3 jobs once it has the controller library.
+    pub jobs_supported: bool,
+    pub parameter_roots: Vec<G3ParameterRoot>,
+    pub library_dirs: Vec<G3LibraryDir>,
+}
+
+/// The owner's choice among the candidates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3SetupSelection {
+    pub parameter_root: String,
+    #[serde(default)]
+    pub library_dir: Option<String>,
+}
+
+/// Lens settings of one source and where its correction table is now.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct G3AreaDraft {
+    pub profile: AreaProfile,
+    /// Absolute path of the correction table. The draft never carries the
+    /// table itself.
+    pub grid_path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct G3AreaDrafts {
+    pub red: G3AreaDraft,
+    pub blue: G3AreaDraft,
+}
+
+/// Everything a reader found for one G3, before it is saved. A value that was
+/// not found is left out and named in `unresolved`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct G3SetupDraft {
+    pub schema_version: u32,
+    pub galvo: GalvoProfileSettings,
+    #[serde(default)]
+    pub area: Option<G3AreaDrafts>,
+    #[serde(default)]
+    pub library_dir: Option<String>,
+    #[serde(default)]
+    pub provenance: Vec<G3FieldProvenance>,
+    #[serde(default)]
+    pub unresolved: Vec<String>,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
+/// Reads a G3's saved factory values on this computer.
+pub trait G3FactorySource {
+    fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>>;
+    fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft>;
+}
+
+/// A made-up draft in a JSON file, for tests and for building the setup
+/// screens. Correction table paths may be relative to the file's folder.
+#[cfg(any(test, debug_assertions))]
+struct FixtureSource {
+    path: PathBuf,
+}
+
+#[cfg(any(test, debug_assertions))]
+impl FixtureSource {
+    fn dir(&self) -> PathBuf {
+        self.path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+    }
+
+    fn draft(&self) -> ServiceResult<G3SetupDraft> {
+        let text = fs::read_to_string(&self.path)
+            .map_err(|e| ServiceError::invalid_input(format!("Reading the G3 setup draft: {e}")))?;
+        let mut draft: G3SetupDraft = serde_json::from_str(&text)
+            .map_err(|e| ServiceError::invalid_input(format!("Invalid G3 setup draft: {e}")))?;
+        if let Some(area) = draft.area.as_mut() {
+            for source in [&mut area.red, &mut area.blue] {
+                source.grid_path = self
+                    .dir()
+                    .join(&source.grid_path)
+                    .to_string_lossy()
+                    .into_owned();
+            }
+        }
+        Ok(draft)
+    }
+}
+
+#[cfg(any(test, debug_assertions))]
+impl G3FactorySource for FixtureSource {
+    fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+        let draft = self.draft()?;
+        Ok(vec![G3ParameterRoot {
+            dir: self.dir().to_string_lossy().into_owned(),
+            modified: None,
+            sources: draft.galvo.sources.into_iter().map(|s| s.id).collect(),
+        }])
+    }
+
+    fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+        let mut draft = self.draft()?;
+        if selection.library_dir.is_some() {
+            draft.library_dir.clone_from(&selection.library_dir);
+        }
+        Ok(draft)
+    }
+}
+
+/// The reader for this computer, when there is one. Debug builds can point at
+/// a made-up draft with `BEAMBENCH_G3_SETUP_FIXTURE`.
+fn reader() -> Option<Box<dyn G3FactorySource>> {
+    #[cfg(any(test, debug_assertions))]
+    if let Some(path) = std::env::var_os("BEAMBENCH_G3_SETUP_FIXTURE") {
+        return Some(Box::new(FixtureSource { path: path.into() }));
+    }
+    None
+}
+
+fn file_sha256(path: &Path) -> std::io::Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+/// Check that a folder holds the controller library and fingerprint it. Any
+/// build of the library is accepted.
+pub fn inspect_g3_library(dir: &Path) -> ServiceResult<G3LibraryDir> {
+    let file = dir.join(sdk::LIBRARY_FILE);
+    if !dir.is_absolute() || !file.is_file() {
+        return Err(ServiceError::invalid_input(format!(
+            "This folder does not contain the G3 controller library ({}).",
+            sdk::LIBRARY_FILE
+        )));
+    }
+    let sha256 = file_sha256(&file).map_err(|e| {
+        ServiceError::invalid_input(format!("Reading the G3 controller library failed: {e}"))
+    })?;
+    Ok(G3LibraryDir {
+        dir: dir.to_string_lossy().into_owned(),
+        sha256,
+    })
+}
+
+/// Look for a G3's saved settings and for the controller library on this
+/// computer.
+pub fn discover_g3_setup(ctx: &ServiceContext) -> ServiceResult<G3SetupCandidates> {
+    let reader = reader();
+    let parameter_roots = match &reader {
+        Some(reader) => reader.discover()?,
+        None => Vec::new(),
+    };
+    let mut known: Vec<PathBuf> = sdk::library_dir().into_iter().collect();
+    {
+        let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+        known.extend(
+            settings
+                .machine_profiles
+                .iter()
+                .filter_map(|profile| profile.galvo.as_ref()?.g3_library_dir.as_deref())
+                .map(PathBuf::from),
+        );
+    }
+    let mut library_dirs: Vec<G3LibraryDir> = Vec::new();
+    for dir in known {
+        if let Ok(found) = inspect_g3_library(&dir)
+            && !library_dirs.iter().any(|seen| seen.dir == found.dir)
+        {
+            library_dirs.push(found);
+        }
+    }
+    Ok(G3SetupCandidates {
+        import_supported: reader.is_some(),
+        jobs_supported: cfg!(all(windows, target_arch = "x86_64")),
+        parameter_roots,
+        library_dirs,
+    })
+}
+
+fn check_draft(draft: &G3SetupDraft) -> ServiceResult<()> {
+    if draft.schema_version != SCHEMA_VERSION {
+        return Err(ServiceError::invalid_input(format!(
+            "This G3 setup draft is version {}. Beam Bench reads version {SCHEMA_VERSION}.",
+            draft.schema_version
+        )));
+    }
+    draft
+        .galvo
+        .validate()
+        .map_err(|e| ServiceError::invalid_input(format!("The G3 settings are not usable: {e}.")))
+}
+
+/// Read one G3's saved settings into a draft. Nothing is saved.
+pub fn inspect_g3_import(selection: G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+    let reader = reader().ok_or_else(|| {
+        ServiceError::invalid_state(
+            "Importing a G3's own settings is not available on this computer yet.",
+        )
+    })?;
+    let draft = reader.inspect(&selection)?;
+    check_draft(&draft)?;
+    Ok(draft)
+}
+
+fn g3_dir(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
+    Ok(crate::persist::data_dir()
+        .ok_or_else(|| ServiceError::persistence("Could not determine the app data folder"))?
+        .join("g3")
+        .join(profile_id.to_string()))
+}
+
+/// Copy both correction tables beside a new Area file in `staging`, each
+/// checked against the fingerprint the draft recorded for it.
+fn write_area(staging: &Path, area: &G3AreaDrafts) -> ServiceResult<()> {
+    let persistence = |what: &str, e: std::io::Error| {
+        ServiceError::persistence(format!("Saving the G3 {what} failed: {e}"))
+    };
+    fs::create_dir_all(staging).map_err(|e| persistence("lens settings", e))?;
+    let mut profiles = serde_json::Map::new();
+    for (key, name, source) in [
+        ("red", RED_GRID, &area.red),
+        ("blue", BLUE_GRID, &area.blue),
+    ] {
+        let bytes = fs::read(&source.grid_path).map_err(|e| {
+            ServiceError::invalid_input(format!(
+                "Reading the {key} lens correction table failed: {e}"
+            ))
+        })?;
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        if !source.profile.grid_sha256.eq_ignore_ascii_case(&digest) {
+            return Err(ServiceError::invalid_input(format!(
+                "The {key} lens correction table changed since it was read. Run G3 setup again."
+            )));
+        }
+        fs::write(staging.join(name), &bytes).map_err(|e| persistence("lens correction", e))?;
+        let mut profile = source.profile.clone();
+        profile.grid_file = PathBuf::from(name);
+        profiles.insert(
+            key.to_owned(),
+            serde_json::to_value(profile)
+                .map_err(|e| ServiceError::internal(format!("Encoding lens settings: {e}")))?,
+        );
+    }
+    let text = serde_json::to_string_pretty(&serde_json::Value::Object(profiles))
+        .map_err(|e| ServiceError::internal(format!("Encoding lens settings: {e}")))?;
+    fs::write(staging.join(AREA_FILE), text).map_err(|e| persistence("lens settings", e))?;
+    // Read the copy back the way a job will, so a table that does not cover
+    // its field is refused here and not at the first job.
+    super::bsl_calibration::read_source_grids(&staging.join(AREA_FILE)).map(|_| ())
+}
+
+fn unique_name(name: &str, existing: &[MachineProfile]) -> String {
+    let base = match name.trim() {
+        "" => DEFAULT_NAME,
+        name => name,
+    };
+    let taken = |candidate: &str| existing.iter().any(|profile| profile.name == candidate);
+    if !taken(base) {
+        return base.to_owned();
+    }
+    (2..)
+        .map(|n| format!("{base} {n}"))
+        .find(|candidate| !taken(candidate))
+        .expect("an unused number exists")
+}
+
+/// Create the profile, with its lens files when the draft has them, and make
+/// it the active machine. Either everything is saved or nothing is.
+fn install(
+    ctx: &ServiceContext,
+    name: &str,
+    mut galvo: GalvoProfileSettings,
+    area: Option<&G3AreaDrafts>,
+    library_dir: Option<String>,
+    notes: &str,
+) -> ServiceResult<MachineProfile> {
+    galvo.validate().map_err(|e| {
+        ServiceError::invalid_input(format!("The G3 settings are not usable: {e}."))
+    })?;
+    if let Some(dir) = library_dir.as_deref() {
+        inspect_g3_library(Path::new(dir))?;
+    }
+    galvo.g3_library_dir = library_dir;
+
+    let settings_edit = ctx.lock_settings_edits();
+    let (id, name) = {
+        let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+        (
+            super::profiles::fresh_profile_id(&settings.machine_profiles),
+            unique_name(name, &settings.machine_profiles),
+        )
+    };
+    let dir = g3_dir(id)?;
+    let field = match area {
+        Some(area) => {
+            let staging = dir.with_extension("tmp");
+            let _ = fs::remove_dir_all(&staging);
+            let staged = write_area(&staging, area).and_then(|()| {
+                fs::rename(&staging, &dir).map_err(|e| {
+                    ServiceError::persistence(format!("Saving the G3 lens settings failed: {e}"))
+                })
+            });
+            if let Err(error) = staged {
+                let _ = fs::remove_dir_all(&staging);
+                return Err(error);
+            }
+            galvo.g3_area_profile = Some(dir.join(AREA_FILE).to_string_lossy().into_owned());
+            let field = area
+                .red
+                .profile
+                .work_area_mm
+                .min(area.blue.profile.work_area_mm);
+            (field, field)
+        }
+        None => (galvo.field_width_mm, galvo.field_height_mm),
+    };
+    let profile = MachineProfile {
+        id,
+        name,
+        bed_width_mm: field.0,
+        bed_height_mm: field.1,
+        max_speed_mm_min: 12_000.0,
+        firmware_type: "bsl".to_owned(),
+        notes: notes.to_owned(),
+        galvo: Some(galvo),
+        ..MachineProfile::default()
+    };
+
+    let published = (|| {
+        let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+        let mut candidate = settings.clone();
+        candidate.machine_profiles.push(profile.clone());
+        candidate.active_profile_id = Some(id);
+        // Persist before publishing in memory, so a disk failure leaves the
+        // profile list and the active machine as they were.
+        crate::persist::save_settings(&candidate).map_err(|e| {
+            ServiceError::persistence(format!("Failed to persist the G3 machine profile: {e}"))
+        })?;
+        *settings = candidate;
+        Ok(())
+    })();
+    if let Err(error) = published {
+        if area.is_some() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        return Err(error);
+    }
+    drop(settings_edit);
+
+    sync_library_dir(ctx);
+    super::planning::invalidate_plan_cache(ctx)?;
+    ctx.emit_event(
+        "profile.saved",
+        json!({ "profile": events::profile_summary(&profile) }),
+    );
+    ctx.emit_event("profile.activated", json!({ "profile_id": id }));
+    Ok(profile)
+}
+
+/// Save a reviewed draft as a new machine profile and make it active.
+pub fn apply_g3_import(
+    ctx: &ServiceContext,
+    draft: G3SetupDraft,
+    name: String,
+) -> ServiceResult<MachineProfile> {
+    check_draft(&draft)?;
+    let mut galvo = draft.galvo;
+    galvo.g3_import = Some(G3ImportRecord {
+        schema_version: draft.schema_version,
+        imported_at: Utc::now().to_rfc3339(),
+        provenance: draft.provenance,
+        unresolved: draft.unresolved,
+    });
+    install(
+        ctx,
+        &name,
+        galvo,
+        draft.area.as_ref(),
+        draft.library_dir,
+        "Added by G3 setup from this laser's own saved settings.",
+    )
+}
+
+/// The standard two-source G3 with none of the machine's own values.
+fn basic_galvo() -> GalvoProfileSettings {
+    let source = |id: &str, name: &str, kind| GalvoSource {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        kind,
+        ..GalvoSource::default()
+    };
+    GalvoProfileSettings {
+        sources: vec![
+            source("fiber", "Fiber", GalvoSourceKind::Fiber),
+            source("diode", "Diode", GalvoSourceKind::Diode),
+        ],
+        ..GalvoProfileSettings::default()
+    }
+}
+
+/// Add a named G3 with standard values and make it active. It can connect and
+/// read status. Framing, the lift and jobs need the machine's own values.
+pub fn add_basic_g3(
+    ctx: &ServiceContext,
+    name: String,
+    library_dir: Option<String>,
+) -> ServiceResult<MachineProfile> {
+    install(
+        ctx,
+        &name,
+        basic_galvo(),
+        None,
+        library_dir,
+        "Added by G3 setup with standard values. Jobs need this laser's own settings.",
+    )
+}
+
+/// Point the controller library at the folder saved on the active profile.
+/// Without one, the library falls back to its environment variable.
+pub fn sync_library_dir(ctx: &ServiceContext) {
+    let dir = super::machine::active_profile(ctx)
+        .ok()
+        .and_then(|profile| profile.galvo?.g3_library_dir)
+        .map(PathBuf::from);
+    sdk::set_library_dir(dir);
+}
+
+/// Remove the lens files setup saved for a profile that no longer exists.
+pub(crate) fn remove_profile_files(profile_id: MachineProfileId) {
+    #[cfg(test)]
+    if !crate::test_support::persistence_enabled_for_current_test() {
+        return;
+    }
+    if let Ok(dir) = g3_dir(profile_id) {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::PersistTestGuard;
+    use beambench_core::AppSettings;
+
+    /// A made-up correction table: the header a real one starts with and the
+    /// two sizes Beam Bench reads from it.
+    fn grid(galvo_size_mm: f64, work_area_mm: f64) -> Vec<u8> {
+        let mut grid = vec![0u8; 256];
+        grid[..7].copy_from_slice(b"BSLCLDT");
+        grid[10..18].copy_from_slice(&galvo_size_mm.to_le_bytes());
+        grid[18..26].copy_from_slice(&work_area_mm.to_le_bytes());
+        grid
+    }
+
+    fn area_draft(dir: &Path, file: &str, work_area_mm: f64) -> G3AreaDraft {
+        let bytes = grid(185.0, 170.0);
+        let path = dir.join(file);
+        fs::write(&path, &bytes).unwrap();
+        G3AreaDraft {
+            profile: AreaProfile {
+                work_area_mm,
+                galvo_size_mm: 185.0,
+                swap_xy: false,
+                reverse_x: false,
+                reverse_y: true,
+                rotation_deg: 0.0,
+                offset_x_mm: 0.0,
+                offset_y_mm: 0.0,
+                grid_file: PathBuf::from(file),
+                grid_sha256: format!("{:x}", Sha256::digest(&bytes)),
+            },
+            grid_path: path.to_string_lossy().into_owned(),
+        }
+    }
+
+    fn draft(dir: &Path) -> G3SetupDraft {
+        G3SetupDraft {
+            schema_version: SCHEMA_VERSION,
+            galvo: GalvoProfileSettings {
+                field_width_mm: 110.0,
+                field_height_mm: 110.0,
+                cover_input_bit: Some(7),
+                cover_alarm_high: Some(false),
+                g3_z_axis_index: Some(1),
+                g3_lift_half_mm_pulses: Some(-3200),
+                ..basic_galvo()
+            },
+            area: Some(G3AreaDrafts {
+                red: area_draft(dir, "one.cor", 110.0),
+                blue: area_draft(dir, "two.cor", 100.0),
+            }),
+            library_dir: None,
+            provenance: vec![G3FieldProvenance {
+                field: "g3_z_axis_index".to_owned(),
+                file: "made-up.cfg".to_owned(),
+                key: "lift.axis".to_owned(),
+                units: None,
+                kind: beambench_core::galvo::G3ProvenanceKind::Copied,
+            }],
+            unresolved: vec!["sources.diode.frequency_khz_max".to_owned()],
+            warnings: Vec::new(),
+        }
+    }
+
+    fn g3_folders() -> Vec<String> {
+        let root = crate::persist::data_dir().unwrap().join("g3");
+        let mut names: Vec<String> = fs::read_dir(root)
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_draft_is_saved_as_the_active_machine_with_its_lens_files() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let draft = draft(source.path());
+
+        let profile = apply_g3_import(&ctx, draft.clone(), "  ".to_owned()).unwrap();
+
+        assert_eq!(profile.name, DEFAULT_NAME);
+        assert_eq!(profile.firmware_type, "bsl");
+        // The smaller of the two source fields is the workspace.
+        assert_eq!(
+            (profile.bed_width_mm, profile.bed_height_mm),
+            (100.0, 100.0)
+        );
+        let galvo = profile.galvo.clone().unwrap();
+        assert_eq!(galvo.g3_lift_half_mm_pulses, Some(-3200));
+        let record = galvo.g3_import.unwrap();
+        assert_eq!(record.schema_version, SCHEMA_VERSION);
+        assert_eq!(record.provenance, draft.provenance);
+        assert_eq!(record.unresolved, draft.unresolved);
+
+        let area = PathBuf::from(galvo.g3_area_profile.unwrap());
+        assert_eq!(area, g3_dir(profile.id).unwrap().join(AREA_FILE));
+        let grids = crate::ops::bsl_calibration::read_source_grids(&area).unwrap();
+        assert_eq!(grids.red.work_area_mm(), 110.0);
+        assert_eq!(grids.blue.work_area_mm(), 100.0);
+        assert_eq!(g3_folders(), vec![profile.id.to_string()]);
+
+        let settings = ctx.settings.lock().unwrap();
+        assert_eq!(settings.active_profile_id, Some(profile.id));
+        assert_eq!(settings.machine_profiles, vec![profile.clone()]);
+        drop(settings);
+        let saved = crate::persist::load_settings_with_notices().0;
+        assert_eq!(saved.active_profile_id, Some(profile.id));
+        assert_eq!(saved.machine_profiles, vec![profile]);
+    }
+
+    #[test]
+    fn a_table_that_changed_after_the_review_saves_nothing() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let draft = draft(source.path());
+        fs::write(source.path().join("two.cor"), grid(185.0, 171.0)).unwrap();
+
+        let error = apply_g3_import(&ctx, draft.clone(), "G3".to_owned()).unwrap_err();
+
+        assert!(error.to_string().contains("changed since it was read"));
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+        assert!(g3_folders().is_empty());
+
+        // A table that is gone is the same refusal.
+        fs::remove_file(source.path().join("one.cor")).unwrap();
+        assert!(apply_g3_import(&ctx, draft, "G3".to_owned()).is_err());
+        assert!(g3_folders().is_empty());
+    }
+
+    #[test]
+    fn a_table_that_does_not_cover_its_field_saves_nothing() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        draft.area.as_mut().unwrap().red.profile.work_area_mm = 175.0;
+
+        assert!(apply_g3_import(&ctx, draft, "G3".to_owned()).is_err());
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+        assert!(g3_folders().is_empty());
+    }
+
+    #[test]
+    fn unusable_values_and_unknown_versions_are_refused() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let good = draft(source.path());
+
+        let mut lift_axis = good.clone();
+        lift_axis.galvo.g3_z_axis_index = Some(2);
+        let mut door = good.clone();
+        door.galvo.cover_input_bit = Some(32);
+        let mut field = good.clone();
+        field.galvo.field_width_mm = 0.0;
+        let mut version = good;
+        version.schema_version = 2;
+        for bad in [lift_axis, door, field, version] {
+            assert!(apply_g3_import(&ctx, bad, "G3".to_owned()).is_err());
+        }
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+        assert!(g3_folders().is_empty());
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number_and_no_profile_is_replaced() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        let first = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None).unwrap();
+        let second = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None).unwrap();
+        let third = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None).unwrap();
+
+        assert_eq!(first.name, "Gweike G3");
+        assert_eq!(second.name, "Gweike G3 2");
+        assert_eq!(third.name, "Gweike G3 3");
+        let settings = ctx.settings.lock().unwrap();
+        assert_eq!(settings.machine_profiles.len(), 3);
+        assert_eq!(settings.active_profile_id, Some(third.id));
+    }
+
+    #[test]
+    fn a_basic_g3_has_two_sources_and_none_of_the_machines_own_values() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        let profile = add_basic_g3(&ctx, "Bench".to_owned(), None).unwrap();
+
+        assert_eq!(profile.firmware_type, "bsl");
+        assert_eq!(
+            (profile.bed_width_mm, profile.bed_height_mm),
+            (110.0, 110.0)
+        );
+        let galvo = profile.galvo.unwrap();
+        let ids: Vec<&str> = galvo.sources.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["fiber", "diode"]);
+        assert_eq!(galvo.g3_area_profile, None);
+        assert_eq!(galvo.g3_import, None);
+        assert_eq!(galvo.g3_z_axis_index, None);
+        assert_eq!(galvo.cover_input_bit, None);
+        assert!(g3_folders().is_empty());
+    }
+
+    #[test]
+    fn a_library_folder_must_hold_the_library() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path().to_string_lossy().into_owned();
+
+        assert!(inspect_g3_library(folder.path()).is_err());
+        assert!(add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone())).is_err());
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+
+        fs::write(folder.path().join(sdk::LIBRARY_FILE), b"made-up library").unwrap();
+        let found = inspect_g3_library(folder.path()).unwrap();
+        assert_eq!(
+            found.sha256,
+            format!("{:x}", Sha256::digest(b"made-up library"))
+        );
+        let profile = add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone())).unwrap();
+        assert_eq!(profile.galvo.unwrap().g3_library_dir, Some(dir.clone()));
+        assert_eq!(sdk::library_dir(), Some(PathBuf::from(&dir)));
+
+        // Setup offers a folder an existing G3 profile already uses.
+        let found = discover_g3_setup(&ctx).unwrap();
+        assert!(found.library_dirs.iter().any(|library| library.dir == dir));
+        sdk::set_library_dir(None);
+    }
+
+    #[test]
+    fn deleting_a_profile_removes_only_its_own_lens_files() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let kept = apply_g3_import(&ctx, draft(source.path()), "Kept".to_owned()).unwrap();
+        let removed = apply_g3_import(&ctx, draft(source.path()), "Removed".to_owned()).unwrap();
+        assert_eq!(g3_folders().len(), 2);
+
+        crate::ops::profiles::delete_profile(&ctx, removed.id).unwrap();
+
+        assert_eq!(g3_folders(), vec![kept.id.to_string()]);
+    }
+
+    #[test]
+    fn the_fixture_reader_resolves_table_paths_beside_the_draft() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut made_up = draft(folder.path());
+        let area = made_up.area.as_mut().unwrap();
+        area.red.grid_path = "one.cor".to_owned();
+        area.blue.grid_path = "two.cor".to_owned();
+        let path = folder.path().join("draft.json");
+        fs::write(&path, serde_json::to_string(&made_up).unwrap()).unwrap();
+        let reader = FixtureSource { path };
+
+        let roots = reader.discover().unwrap();
+        assert_eq!(roots[0].sources, ["fiber", "diode"]);
+        let read = reader
+            .inspect(&G3SetupSelection {
+                parameter_root: roots[0].dir.clone(),
+                library_dir: Some("/chosen".to_owned()),
+            })
+            .unwrap();
+
+        assert_eq!(read.library_dir.as_deref(), Some("/chosen"));
+        assert_eq!(read, {
+            let mut expected = draft(folder.path());
+            expected.library_dir = Some("/chosen".to_owned());
+            expected
+        });
+        check_draft(&read).unwrap();
+    }
+}
