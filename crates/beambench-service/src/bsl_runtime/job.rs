@@ -4,6 +4,8 @@ use beambench_common::machine::{JobProgress, JobState};
 use beambench_galvo::bsl::cover::DoorInput;
 use std::sync::atomic::AtomicUsize;
 
+// Built on every platform by preflight. Only the Windows runtime runs it.
+#[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
 pub(crate) struct PreparedG3Job {
     pub(crate) plan: PreparedBslRun,
     pub(crate) cover: DoorInput,

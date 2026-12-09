@@ -2,9 +2,15 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
 
-export function G3FramePreview({ projectId, ready, stop }: {
-  projectId: string; ready: boolean; stop: () => Promise<void>;
-}) {
+interface G3FramePreviewProps {
+  projectId: string;
+  ready: boolean;
+  // A method signature: an arrow type before the return type reads as
+  // untranslated text to the translation guard.
+  stop(): Promise<void>;
+}
+
+export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) {
   const { t } = useTranslation();
   const inFlight = useRef(false);
   const [framing, setFraming] = useState(false);

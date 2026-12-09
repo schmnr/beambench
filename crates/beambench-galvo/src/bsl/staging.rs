@@ -22,7 +22,10 @@ pub struct BslDelayMode {
 
 pub struct CalibratedList<'a> {
     source: SourceSetup,
+    // The grid and delay mode are read only by the Windows runtime.
+    #[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
     grid: &'a GridCorrection,
+    #[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
     delay: BslDelayMode,
     calls: &'a [ListCall],
 }
