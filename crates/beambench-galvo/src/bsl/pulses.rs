@@ -1,6 +1,6 @@
 //! File-only conversion for the G3's two sources. The LCS2 contracts for
-//! n_set_laser_pulses and n_set_laser_power are in FLUX Swiftray's
-//! third_party/liblcs/lcsApi.h at dbe1054fdce0e4382218e6fab29d2b36b25f5770.
+//! n_set_laser_pulses and n_set_laser_power are in the vendor library's
+//! published header, lcsApi.h.
 use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
 use serde::Serialize;
 

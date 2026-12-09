@@ -1,6 +1,6 @@
 //! Read live controller status through the installed LCS2 Windows SDK.
-//! ABI and BoardRunStatus fields: FLUX Swiftray, third_party/liblcs/lcsApi.h
-//! and public.h at dbe1054fdce0e4382218e6fab29d2b36b25f5770.
+//! Function signatures and BoardRunStatus fields follow the vendor library's
+//! published headers, lcsApi.h and public.h.
 use serde::Serialize;
 
 /// Durations for consecutive LCS2 n_long_delay instructions. On the G3 a

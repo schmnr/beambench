@@ -73,8 +73,8 @@ pub unsafe fn stage_interruptible_on_idle_card(
     if let Some(grid) = correction {
         grid.for_list(list)?;
     }
-    // Resolve every symbol before the first SDK call. Types follow lcsApi.h at
-    // flux3dp/swiftray dbe1054fdce0e4382218e6fab29d2b36b25f5770.
+    // Resolve every symbol before the first SDK call. Types follow the vendor
+    // library's published header, lcsApi.h.
     unsafe {
         let missing = |e: libloading::Error| format!("Incompatible LCS2 SDK: {e}");
         let status = lib.get::<GetPair>(b"n_get_status\0").map_err(missing)?;
