@@ -40,8 +40,6 @@ pub unsafe fn run_calibrated_once(
         .ok_or("The mirror run timeout is out of range.")?;
     let missing = |e: libloading::Error| format!("Incompatible LCS2 SDK: {e}");
     unsafe {
-        let acquire = lib.get::<Card>(b"acquire_card\0").map_err(missing)?;
-        let release = lib.get::<Card>(b"release_card\0").map_err(missing)?;
         let execute = lib.get::<CardSlot>(b"n_execute_list\0").map_err(missing)?;
         let stop = lib.get::<Card>(b"n_stop_execution\0").map_err(missing)?;
         let control = lib
@@ -61,8 +59,7 @@ pub unsafe fn run_calibrated_once(
             Ok((bits, word & 1 != 0, pos))
         };
 
-        checked("acquire_card", acquire(0))?;
-        let run = (|| {
+        crate::bsl::sdk::windows::with_acquired_card(lib, || {
             if cancelled.load(Ordering::Relaxed) {
                 return Err("Cancelled before staging the G3 frame.".into());
             }
@@ -142,14 +139,6 @@ pub unsafe fn run_calibrated_once(
                 ));
             }
             result
-        })();
-        let released = checked("release_card", release(0));
-        match (run, released) {
-            (result, Ok(())) => result,
-            (Ok(_), Err(e)) => Err(format!(
-                "Mirror list completed, but card release failed: {e}"
-            )),
-            (Err(error), Err(e)) => Err(format!("{error} Card release also failed: {e}")),
-        }
+        })
     }
 }

@@ -1160,7 +1160,7 @@
       "g3_setup_reading": "A lézer beállításainak beolvasása...",
       "g3_setup_found": "A lézer beállításai megtalálva",
       "g3_setup_choose_settings": "Több lézerbeállítás-készlet is található. Válassza ki a sajátját.",
-      "g3_setup_none_found": "A Beam Bench nem találta a lézer beállításait ezen a számítógépen. Nyissa meg a lézerhez kapott szoftvert, csatlakozzon egyszer a lézerhez, zárja be a szoftvert, majd próbálja újra.",
+      "g3_setup_none_found": "A Beam Bench nem találta a lézer beállításait ezen a számítógépen. Nyissa meg a lézerhez kapott szoftvert, csatlakozzon a G3 géphez, és használja a Read Parameters funkciót. Ezután zárja be a szoftvert, majd próbálja újra. Kiválaszthatja azt a mappát is, ahová a szoftver telepítve van.",
       "g3_setup_choose_folder": "Mappa kiválasztása...",
       "g3_setup_not_ready": "A lézer saját beállításainak importálása ebben a verzióban még nem érhető el. A G3 már most hozzáadható alapértelmezett értékekkel. A keretezéshez, a fókuszhoz és a munkákhoz a lézer saját beállításai kellenek.",
       "g3_setup_status_only": "A teljes beállításhoz az a Windows rendszerű számítógép kell, amelyen a lézer szoftvere van. Ezen a számítógépen a Beam Bench csak az állapot lekérdezéséhez tud csatlakozni a G3-hoz.",

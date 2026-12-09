@@ -186,6 +186,28 @@ mod tests {
             let runs = lib
                 .get::<extern "system" fn() -> u32>(b"fixture_executions\0")
                 .unwrap();
+            // This DLL intentionally has no acquire/release entry points.
+            // An owned connection must run both steps without reacquiring.
+            reset(0x101, false);
+            for delta in [-1600, 1600] {
+                std::thread::scope(|threads| {
+                    threads
+                        .spawn(|| {
+                            windows::on_session_card(&lib, || {
+                                windows::with_acquired_card(&lib, || {
+                                    step(&lib, 1, delta, &|| false)
+                                })
+                            })
+                            .unwrap();
+                            assert!(windows::with_acquired_card(&lib, || Ok(())).is_err());
+                        })
+                        .join()
+                        .unwrap();
+                });
+            }
+            assert_eq!(runs(), 2);
+            let axes = windows::read_axes(&lib, Some(1)).unwrap();
+            assert_eq!(axes.axes[1].pulses_from_sdk_default, 0);
             for delta in [-1600, -32, 32, 1600] {
                 reset(0x101, false);
                 let r = step(&lib, 1, delta, &|| false).unwrap();

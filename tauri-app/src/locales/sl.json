@@ -1160,7 +1160,7 @@
       "g3_setup_reading": "Branje nastavitev vašega laserja...",
       "g3_setup_found": "Nastavitve vašega laserja so najdene",
       "g3_setup_choose_settings": "Najdenih je bilo več naborov nastavitev laserja. Izberite svojega.",
-      "g3_setup_none_found": "Beam Bench na tem računalniku ni našel nastavitev vašega laserja. Odprite programsko opremo, ki ste jo dobili z laserjem, se enkrat povežite z laserjem, zaprite programsko opremo in poskusite znova.",
+      "g3_setup_none_found": "Beam Bench na tem računalniku ni našel nastavitev vašega laserja. Odprite programsko opremo, ki ste jo dobili z laserjem, se povežite z G3 in uporabite Read Parameters. Nato zaprite programsko opremo in poskusite znova. Izberete lahko tudi mapo, v kateri je ta programska oprema nameščena.",
       "g3_setup_choose_folder": "Izberi mapo...",
       "g3_setup_not_ready": "Uvoz lastnih nastavitev vašega laserja v tej različici še ni na voljo. G3 lahko dodate zdaj s standardnimi vrednostmi. Okvirjanje, ostrenje in opravila potrebujejo lastne nastavitve laserja.",
       "g3_setup_status_only": "Za popolno nastavitev je potreben računalnik s sistemom Windows, na katerem je programska oprema vašega laserja. Na tem računalniku se Beam Bench lahko z G3 poveže samo za stanje.",

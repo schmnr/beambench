@@ -37,6 +37,12 @@ const AREA_FILE: &str = "area.json";
 const RED_GRID: &str = "red.cor";
 const BLUE_GRID: &str = "blue.cor";
 
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod windows_source;
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+pub use windows_source::handle_reader_invocation;
+
 fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(format!("Failed to lock {name}: {e}"))
 }
@@ -180,7 +186,14 @@ fn reader() -> Option<Box<dyn G3FactorySource>> {
     if let Some(path) = std::env::var_os("BEAMBENCH_G3_SETUP_FIXTURE") {
         return Some(Box::new(FixtureSource { path: path.into() }));
     }
-    None
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        Some(Box::new(windows_source::WindowsSource))
+    }
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    {
+        None
+    }
 }
 
 fn file_sha256(path: &Path) -> std::io::Result<String> {

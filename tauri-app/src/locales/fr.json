@@ -1160,7 +1160,7 @@
       "g3_setup_reading": "Lecture des réglages de votre laser...",
       "g3_setup_found": "Réglages de votre laser trouvés",
       "g3_setup_choose_settings": "Plusieurs jeux de réglages laser ont été trouvés. Choisissez le vôtre.",
-      "g3_setup_none_found": "Beam Bench n’a pas trouvé les réglages de votre laser sur cet ordinateur. Ouvrez le logiciel fourni avec votre laser, connectez-vous une fois au laser, fermez le logiciel, puis réessayez.",
+      "g3_setup_none_found": "Beam Bench n’a pas trouvé les réglages de votre laser sur cet ordinateur. Ouvrez le logiciel fourni avec votre laser, connectez-vous au G3 et utilisez Read Parameters. Fermez ensuite le logiciel, puis réessayez. Vous pouvez aussi choisir le dossier où ce logiciel est installé.",
       "g3_setup_choose_folder": "Choisir un dossier...",
       "g3_setup_not_ready": "L’importation des réglages propres à votre laser n’est pas encore disponible dans cette version. Vous pouvez ajouter le G3 dès maintenant avec des valeurs standard. Le cadrage, la mise au point et les tâches nécessitent les réglages propres au laser.",
       "g3_setup_status_only": "La configuration complète nécessite le PC Windows où se trouve le logiciel de votre laser. Sur cet ordinateur, Beam Bench peut se connecter au G3 uniquement pour l’état.",
