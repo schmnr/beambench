@@ -387,13 +387,15 @@ plus its current [firmware compatibility table](https://support.laserpecker.net/
 ### Gweike G3 Notes
 
 The G3 driver is Experimental. It has been run on one G3, where it framed,
-focused and marked with both the fiber and the diode source. Other G3s, other
-firmware versions and other lenses have not been tried.
+focused, cut paper with the diode source and marked a black aluminum card with
+the fiber source. Other materials, other G3s, other firmware versions and other
+lenses have not been tried.
 
 It works on 64-bit Windows only. Beam Bench does not talk to the board by
-itself: it calls the controller library that the machine maker's own software
-installs on that PC, so that software must be installed. Beam Bench does not
-include or install that library, any driver, or any calibration file.
+itself: it calls a separate controller library for the board. That library is
+not part of Beam Bench, and the machine maker's software does not install it.
+Beam Bench does not include or install that library, any driver, or any
+calibration file. How other owners can obtain the library is not settled yet.
 
 **Setup is manual for now.** Each G3 has its own factory values: field size,
 lens correction, power curves, door input, lift steps and the output that
@@ -403,8 +405,11 @@ it exists, the driver is not ready for general use.
 
 What is in place for a prepared PC:
 
-- Start is refused unless the door input is configured and reads closed. The
-  input is checked again on every status poll while a job runs.
+- Before a job and on every status poll during it, Beam Bench reads the door
+  input named in the machine profile and refuses to run if it reads as open.
+  **Do not rely on this.** On the one G3 tested, that input read the same with
+  the cover open and closed, so the check has not been shown to detect an open
+  cover. Keep the cover closed and wear eyewear rated for both sources.
 - Stop closes the laser gate first, then stops the board and waits for it to
   report idle. If that is not confirmed, Beam Bench says so and points to the
   machine's own stop.
