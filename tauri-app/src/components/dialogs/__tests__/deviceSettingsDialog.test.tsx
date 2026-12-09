@@ -1851,8 +1851,17 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.queryByText('0%')).toBeNull();
 
     if (isBsl) {
-      mockInvoke.mockImplementation(async (cmd) => cmd === 'discover_g3_setup'
-        ? { import_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] } : null);
+      mockInvoke.mockImplementation(async (cmd) => {
+        if (cmd === 'discover_g3_setup') {
+          return { import_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] };
+        }
+        if (cmd === 'add_basic_g3') return { id: 'new-g3', name: 'Gweike G3', firmware_type: 'bsl' };
+        return cmd === 'get_machine_profiles' ? [] : null;
+      });
+      // A busy app must not turn the button into one that silently does nothing.
+      act(() => useMachineStore.setState({ loading: true }));
+      expect(bootstrapButton.disabled).toBe(false);
+      act(() => useMachineStore.setState({ loading: false }));
     }
     fireEvent.click(connectButton);
     fireEvent.click(bootstrapButton);
@@ -1860,10 +1869,15 @@ describe('DeviceSettingsDialog', () => {
     expect(connectCandidate).not.toHaveBeenCalled();
     if (isBsl) {
       // Setup opens in place. Nothing is saved until the owner adds the machine.
-      expect(await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' })).toBeTruthy();
+      const add = await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' });
       expect(bootstrapProfileFromCandidate).not.toHaveBeenCalled();
+      // It opens on the laser's own row, where the click was.
+      const row = screen.getByText('BSL-family USB device (04b4:1004)').closest('.rounded');
+      expect(row?.contains(screen.getByTestId('g3-setup'))).toBe(true);
+      expect(bootstrapButton.disabled).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByTestId('g3-setup')).toBeNull();
+      expect(add.isConnected).toBe(false);
     } else {
       await waitFor(() => {
         expect(bootstrapProfileFromCandidate).toHaveBeenCalledWith(
@@ -1883,6 +1897,43 @@ describe('DeviceSettingsDialog', () => {
       expect(inspect).toBeNull();
     }
   });
+  it('shows the Connection tab once G3 setup has added the machine', async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === 'discover_g3_setup') {
+        return { import_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] };
+      }
+      if (cmd === 'add_basic_g3') return { id: 'new-g3', name: 'Gweike G3', firmware_type: 'bsl' };
+      return cmd === 'get_machine_profiles' ? [] : null;
+    });
+    useMachineStore.setState({
+      loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      startDiscovery: vi.fn().mockResolvedValue(undefined),
+      discoveryState: {
+        phase: 'completed', status_text: '', started_at: null, completed_at: null,
+        scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
+        candidates: [{
+          id: 'bsl-usb', controller_family: 'unknown', controller_model: 'unknown', transport_kind: 'usb_packet',
+          identity: { display_name: 'name from the backend', vendor_id: 0x04b4, product_id: 0x1004 },
+          confidence: 0, product_tier: 'unavailable', evidence_state: 'emulated',
+          status_text: '', unsupported_reason: 'reason from the backend', capabilities: {
+            can_home: false, can_jog: false, can_jog_continuous: false, can_unlock: false,
+            can_pause_resume: false, can_set_origin: false, can_frame: false, can_run_job: false,
+            reports_absolute_position: false, can_manual_fire: false, can_adjust_overrides: false,
+            supports_rotary: false, supports_cylinder: false, supports_camera_alignment: false,
+          },
+        }],
+      },
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="discovery" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up Gweike G3' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' }));
+    // The Discovery tab looks the same before and after, so setup moves on to
+    // the tab that shows the new machine.
+    await waitFor(() => expect(screen.getByTestId('tab-connection').getAttribute('aria-selected')).toBe('true'));
+    expect(mockInvoke).toHaveBeenCalledWith('add_basic_g3', { name: 'Gweike G3', libraryDir: null });
+    expect(screen.queryByTestId('g3-setup')).toBeNull();
+  });
+
   it('offers a G3 status read where the computer can read status but cannot run jobs', async () => {
     mockInvoke.mockImplementation(async (cmd) => {
       if (cmd === 'bsl_status_available') return true;

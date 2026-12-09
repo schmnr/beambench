@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
@@ -16,9 +16,10 @@ const DEFAULT_NAME = 'Gweike G3';
 /**
  * Adds a Gweike G3 as a machine. Where this computer can read the laser's own
  * saved settings it shows what it found and saves a complete machine. Where it
- * cannot, it still adds a named G3 with standard values.
+ * cannot, it still adds a named G3 with standard values. `onAdded` runs after
+ * the machine is saved, so the caller can show where it went.
  */
-export function G3Setup({ onClose }: { onClose: () => void }) {
+export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: () => void }) {
   const { t, i18n } = useTranslation();
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
   const adoptG3Machine = useMachineStore((state) => state.adoptG3Machine);
@@ -30,6 +31,10 @@ export function G3Setup({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('');
   const titleId = useId();
   const nameId = useId();
+  const card = useRef<HTMLElement>(null);
+  // A click must never look like it did nothing: keep the whole card in view,
+  // again once it has grown to show what was found.
+  useEffect(() => { card.current?.scrollIntoView?.({ block: 'nearest' }); }, [found, draft]);
 
   async function read(dir: string, libraryDir: string | null) {
     setBusy('read');
@@ -97,6 +102,7 @@ export function G3Setup({ onClose }: { onClose: () => void }) {
         : await machineService.addBasicG3(name, libraryDir);
       await adoptG3Machine(profile);
       onClose();
+      onAdded?.();
     } catch (e) {
       setError(failure(e));
       setBusy(null);
@@ -133,7 +139,7 @@ export function G3Setup({ onClose }: { onClose: () => void }) {
     ? t('common.save')
     : t(found?.jobs_supported ? k('add') : k('add_status_only'));
 
-  return <section role="group" aria-labelledby={titleId} className={G3_CARD} data-testid="g3-setup">
+  return <section ref={card} role="group" aria-labelledby={titleId} className={G3_CARD} data-testid="g3-setup">
     <h3 id={titleId} className="text-sm font-semibold text-bb-text">{t('dialog.device_settings.g3_setup')}</h3>
     {busy === 'look' && <p role="status">{t(k('looking'))}</p>}
     {busy === 'read' && <p role="status">{t(k('reading'))}</p>}

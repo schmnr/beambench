@@ -274,7 +274,7 @@ export function DeviceSettingsDialog({
               />
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
-              {activeTab === 'discovery' && <DiscoveryTab />}
+              {activeTab === 'discovery' && <DiscoveryTab onG3Added={() => setActiveTab('connection')} />}
               {activeTab === 'profiles' && <ProfilesTab />}
             </div>
           </div>
@@ -1705,7 +1705,7 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
   return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
 }
 
-function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
+function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean; onG3Added?: () => void }) {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
     phase: 'idle' as const,
@@ -1812,7 +1812,6 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
         })}
       </div>}
 
-      {g3SetupOpen && <div className="mb-3"><G3Setup onClose={() => setG3SetupOpen(false)} /></div>}
       {candidates.length === 0 ? (
         <div className="text-xs text-bb-text-muted text-center mt-4">
           {t(bslProfile && discoveryState.phase === 'completed'
@@ -1873,8 +1872,8 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
               <div className="flex gap-1 mt-2">
                 {/* A G3 needs more than a bare profile, so it gets its own setup. */}
                 {!bslProfile && isBsl && <button
-                  className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
-                  disabled={loading || g3SetupOpen}
+                  className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60 disabled:cursor-not-allowed"
+                  disabled={g3SetupOpen}
                   onClick={() => setG3SetupOpen(true)}
                 >
                   {t('dialog.device_settings.g3_setup')}
@@ -1912,6 +1911,10 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
                   {t('dialog.device_settings.connect')}
                 </button>
               </div>
+              {/* Opens on the row that was clicked, so it cannot land out of view. */}
+              {isBsl && g3SetupOpen && <div className="mt-2">
+                <G3Setup onClose={() => setG3SetupOpen(false)} onAdded={onG3Added} />
+              </div>}
             </div>
             );
           })}

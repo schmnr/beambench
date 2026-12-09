@@ -771,12 +771,28 @@ async fn g3_setup_task<T: Send + 'static>(
         .map_err(|error| format!("G3 setup failed: {error}"))?
 }
 
+fn log_g3_added(saved: &Result<MachineProfile, String>, kind: &str) {
+    match saved {
+        Ok(profile) => tracing::info!(profile = %profile.id, kind, "G3 setup added a machine"),
+        Err(error) => tracing::warn!(%error, kind, "G3 setup could not add a machine"),
+    }
+}
+
 /// Look for a G3's saved settings and the controller library on this computer.
 #[tauri::command]
 pub async fn discover_g3_setup(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<g3_setup::G3SetupCandidates, String> {
-    g3_setup_task(&svc, g3_setup::discover_g3_setup).await
+    let found = g3_setup_task(&svc, g3_setup::discover_g3_setup).await;
+    match &found {
+        Ok(found) => tracing::info!(
+            import_supported = found.import_supported,
+            saved_settings = found.parameter_roots.len(),
+            "G3 setup opened"
+        ),
+        Err(error) => tracing::warn!(%error, "G3 setup could not start"),
+    }
+    found
 }
 
 /// Check that a chosen folder holds the G3 controller library.
@@ -807,7 +823,9 @@ pub async fn apply_g3_import(
     name: String,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    g3_setup_task(&svc, move |svc| g3_setup::apply_g3_import(svc, draft, name)).await
+    let saved = g3_setup_task(&svc, move |svc| g3_setup::apply_g3_import(svc, draft, name)).await;
+    log_g3_added(&saved, "imported");
+    saved
 }
 
 /// Add a named G3 with standard values and make it the active machine.
@@ -817,10 +835,12 @@ pub async fn add_basic_g3(
     library_dir: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    g3_setup_task(&svc, move |svc| {
+    let saved = g3_setup_task(&svc, move |svc| {
         g3_setup::add_basic_g3(svc, name, library_dir)
     })
-    .await
+    .await;
+    log_g3_added(&saved, "standard values");
+    saved
 }
 
 /// Runs off the main thread: it waits for the settings lock.
