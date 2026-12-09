@@ -91,7 +91,7 @@ fn linux_session_is_wayland() -> bool {
 }
 
 fn main() {
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
     beambench_service::ops::g3_setup::handle_reader_invocation();
     // WebKitGTK can fail before the frontend boots on several Linux graphics
     // stacks: NVIDIA proprietary drivers, Wayland/EGL regressions, hybrid GPUs,

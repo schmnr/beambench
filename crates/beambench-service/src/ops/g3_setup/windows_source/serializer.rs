@@ -1,10 +1,15 @@
 //! Read with the owner's locally installed x64 serializer. Its C++ ABI is build-specific.
-use super::*;
+use super::fail;
+use crate::error::ServiceResult;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use libloading::os::windows::{LOAD_LIBRARY_SEARCH_SYSTEM32, Library};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::ffi::c_void;
+use std::fs;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::OpenOptionsExt;
+use std::path::Path;
 
 type Object = *mut c_void;
 type PathNew = unsafe extern "system" fn(Object, *const u16) -> Object;
