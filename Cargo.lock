@@ -780,6 +780,7 @@ dependencies = [
  "dirs",
  "image",
  "keepawake",
+ "libloading 0.8.9",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -791,6 +792,7 @@ dependencies = [
  "tungstenite",
  "u-nesting-d2",
  "uuid",
+ "winreg",
  "zbus",
  "zip",
 ]

@@ -1160,7 +1160,7 @@
       "g3_setup_reading": "Luetaan laserisi asetuksia...",
       "g3_setup_found": "Laserisi asetukset löytyivät",
       "g3_setup_choose_settings": "Laserin asetuksia löytyi useampi kuin yksi sarja. Valitse omasi.",
-      "g3_setup_none_found": "Beam Bench ei löytänyt laserisi asetuksia tältä tietokoneelta. Avaa laserin mukana tullut ohjelmisto, yhdistä laseriin kerran, sulje ohjelmisto ja yritä uudelleen.",
+      "g3_setup_none_found": "Beam Bench ei löytänyt laserisi asetuksia tältä tietokoneelta. Avaa laserin mukana tullut ohjelmisto, yhdistä G3-laitteeseen ja käytä Read Parameters -toimintoa. Sulje sitten ohjelmisto ja yritä uudelleen. Voit myös valita kansion, johon ohjelmisto on asennettu.",
       "g3_setup_choose_folder": "Valitse kansio...",
       "g3_setup_not_ready": "Laserin omien asetusten tuonti ei ole vielä käytettävissä tässä versiossa. Voit lisätä G3:n nyt vakioarvoilla. Kehystys, tarkennus ja työt tarvitsevat laserin omat asetukset.",
       "g3_setup_status_only": "Täysi määritys vaatii Windows-tietokoneen, jossa laserisi ohjelmisto on. Tällä tietokoneella Beam Bench voi yhdistää G3:een vain tilan lukemista varten.",

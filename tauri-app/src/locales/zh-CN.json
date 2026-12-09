@@ -1160,7 +1160,7 @@
       "g3_setup_reading": "正在读取激光器的设置...",
       "g3_setup_found": "已找到激光器的设置",
       "g3_setup_choose_settings": "找到了多组激光器设置。请选择您的那一组。",
-      "g3_setup_none_found": "Beam Bench 在此电脑上找不到激光器的设置。请打开激光器随附的软件，连接一次激光器，然后关闭软件并重试。",
+      "g3_setup_none_found": "Beam Bench 在此电脑上找不到激光器的设置。请打开激光器随附的软件，连接 G3 并使用 Read Parameters。然后关闭软件并重试。您也可以选择该软件的安装文件夹。",
       "g3_setup_choose_folder": "选择文件夹...",
       "g3_setup_not_ready": "此版本暂不支持导入激光器自身的设置。现在可以用标准值添加 G3。边框预览、对焦和作业需要激光器自身的设置。",
       "g3_setup_status_only": "完整设置需要装有激光器软件的 Windows 电脑。在此电脑上，Beam Bench 只能连接 G3 查看状态。",

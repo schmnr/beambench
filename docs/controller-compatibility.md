@@ -59,7 +59,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
-| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), 64-bit Windows for jobs, status-only connection on macOS and Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup adds the machine in one step, but it cannot import a G3's own factory values yet, so the driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), 64-bit Windows for jobs, status-only connection on macOS and Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows. Jobs also need the controller library, which Beam Bench does not include, so the driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -412,13 +412,34 @@ has a standard 110 mm field and the fiber and diode sources, which is enough to
 connect and read status. On Windows the same step is where you choose the
 folder that holds the controller library.
 
-**Setup cannot import a G3's own factory values yet.** Each G3 has its own:
-field size, lens correction, power curves, door input, lift steps and the
-output that selects the source. Framing, focus, the lift and jobs need them.
-Setup is built to read them from the settings the laser's own software saves
-on your PC, and to show where each value came from, but that reader is not
-included yet. Until it is, these values have to be entered by hand, and the
-driver is not ready for general use.
+**On 64-bit Windows, setup can import a G3's own factory values.** Each G3 has
+its own: field size, lens correction, power curves, pulse settings, door input,
+lift steps and the output that selects the source. Framing, focus, the lift and
+jobs need them. Setup reads them from the settings the software that came with
+your laser saved on the same PC:
+
+1. In that software, connect to the G3 and use Read Parameters. Then close it.
+2. In Beam Bench, open **Set up Gweike G3**. It lists what it found. If it
+   finds nothing, choose the folder that software is installed in.
+3. Check the values, choose the controller library folder, and save.
+
+Setup only reads. It copies the two lens correction tables into Beam Bench's
+own data folder and records where each value came from, which you can open
+under the profile on the Connection tab.
+
+Limits to know about:
+
+- Setup reads those settings with files from that software's own installation
+  on your PC, and only one version of it is recognised so far. With any other
+  version setup says so and reads nothing. The G3 can still be added with
+  standard values.
+- The diode's frequency range and the full range of fiber pulse widths are not
+  in the saved settings. Setup uses standard values for them and lists them
+  under "Could not find".
+- The import has been run on one G3, where the imported machine framed, moved
+  the lift and marked with both sources.
+- Jobs still need the controller library. Beam Bench does not include it and
+  setup cannot supply it, so the driver is not ready for general use.
 
 What is in place for a prepared PC:
 

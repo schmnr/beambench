@@ -1160,7 +1160,7 @@
       "g3_setup_reading": "Instellingen van uw laser lezen...",
       "g3_setup_found": "Instellingen van uw laser gevonden",
       "g3_setup_choose_settings": "Er is meer dan één set laserinstellingen gevonden. Kies de uwe.",
-      "g3_setup_none_found": "Beam Bench kon de instellingen van uw laser niet vinden op deze computer. Open de software die bij uw laser is geleverd, maak één keer verbinding met de laser, sluit de software en probeer het opnieuw.",
+      "g3_setup_none_found": "Beam Bench kon de instellingen van uw laser niet vinden op deze computer. Open de software die bij uw laser is geleverd, maak verbinding met de G3 en gebruik Read Parameters. Sluit daarna de software en probeer het opnieuw. U kunt ook de map kiezen waarin die software is geïnstalleerd.",
       "g3_setup_choose_folder": "Map kiezen...",
       "g3_setup_not_ready": "Het importeren van de eigen instellingen van uw laser is in deze versie nog niet beschikbaar. U kunt de G3 nu toevoegen met standaardwaarden. Kaderen, focus en taken hebben de eigen instellingen van de laser nodig.",
       "g3_setup_status_only": "Voor volledig instellen is de Windows-pc nodig waarop de software van uw laser staat. Op deze computer kan Beam Bench alleen voor de status verbinding maken met de G3.",

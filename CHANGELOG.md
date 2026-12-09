@@ -2,14 +2,28 @@
 
 ## Unreleased
 
+- G3 (Experimental, 64-bit Windows): **Set up Gweike G3** can now import a
+  G3's own factory values. It reads the settings the software that came with
+  your laser saved on the same PC: field size, both lens correction tables,
+  power curves, pulse settings, the door input, the source switch and the lift
+  steps. It shows what it found and where each value came from before saving a
+  new machine. In that software, connect to the G3 and use Read Parameters
+  first. Only one version of that software is recognised so far. Other
+  versions are refused with a message and nothing is read. Run on one G3,
+  where the imported machine framed, moved the lift and marked with both
+  sources. Jobs still need the controller library, which setup cannot supply.
+- G3 (Windows): fix a crash when the lift was stepped twice, or a second
+  operation followed Frame or Stop, in one connection. Beam Bench now keeps
+  one hold on the controller for the whole connection.
+- G3: an imported fiber source offers the pulse widths the G3 manual lists,
+  including 100 ns, as well as the width saved on the laser.
 - G3 (Experimental): add **Set up Gweike G3** to Device Settings, on the G3's
   row under Discovery and on the Profiles tab. It adds the G3 as a named
   machine with a standard 110 mm field and its fiber and diode sources, so a
   connected G3 shows up by name with its panel. On Windows it is also where
   you choose the controller library folder, which is then saved with the
-  machine. Importing a G3's own factory values is not available yet: framing,
-  focus, the lift and jobs still need values entered by hand. A G3's lens
-  settings and library folder are now read from its machine profile.
+  machine. A G3's lens settings and library folder are now read from its
+  machine profile.
 - G3 (Experimental): connect to the G3 on macOS and Linux for status only.
   Beam Bench finds the controller, connects directly over USB with no
   controller library, and shows whether it is idle, running or paused.

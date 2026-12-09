@@ -1160,7 +1160,7 @@
       "g3_setup_reading": "正在讀取雷射的設定...",
       "g3_setup_found": "已找到雷射的設定",
       "g3_setup_choose_settings": "找到多組雷射設定。請選擇您的那一組。",
-      "g3_setup_none_found": "Beam Bench 在此電腦上找不到雷射的設定。請開啟雷射隨附的軟體，連線一次雷射，然後關閉軟體並重試。",
+      "g3_setup_none_found": "Beam Bench 在此電腦上找不到雷射的設定。請開啟雷射隨附的軟體，連線到 G3 並使用 Read Parameters。然後關閉軟體並重試。您也可以選擇該軟體的安裝資料夾。",
       "g3_setup_choose_folder": "選擇資料夾...",
       "g3_setup_not_ready": "此版本尚不支援匯入雷射本身的設定。現在可以用標準值新增 G3。邊框預覽、對焦和工作需要雷射本身的設定。",
       "g3_setup_status_only": "完整設定需要裝有雷射軟體的 Windows 電腦。在此電腦上，Beam Bench 只能連線到 G3 查看狀態。",

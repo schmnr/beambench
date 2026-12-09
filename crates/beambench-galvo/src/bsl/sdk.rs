@@ -760,6 +760,7 @@ pub(super) mod windows {
         library: None,
         session_port: None,
         initialized: false,
+        card_acquired: false,
         cleanup_error: None,
     });
 
@@ -769,6 +770,7 @@ pub(super) mod windows {
         library: Option<(PathBuf, Library)>,
         session_port: Option<String>,
         initialized: bool,
+        card_acquired: bool,
         cleanup_error: Option<String>,
     }
 
@@ -781,7 +783,15 @@ pub(super) mod windows {
                 let lib = &self.library.as_ref().expect("initialized library").1;
                 let result = unsafe {
                     let free = lib.get::<NoArgs>(b"free_dll\0").map_err(bind)?;
-                    success("free_dll", free())
+                    let release = if self.card_acquired {
+                        let release = lib.get::<Card>(b"release_card\0").map_err(bind)?;
+                        self.card_acquired = false;
+                        success("release_card", release(0))
+                    } else {
+                        Ok(())
+                    };
+                    let freed = success("free_dll", free());
+                    release.and(freed)
                 };
                 self.initialized = false;
                 if let Err(error) = result {
@@ -817,6 +827,7 @@ pub(super) mod windows {
     }
 
     type NoArgs = unsafe extern "system" fn() -> u32;
+    type Card = unsafe extern "system" fn(u32) -> u32;
     type GetStatus = unsafe extern "system" fn(u32, *mut u32, *mut u32) -> u32;
     type ReadList = unsafe extern "system" fn(u32, *mut u32) -> u32;
 
@@ -939,8 +950,38 @@ pub(super) mod windows {
                     ));
                 }
             }
-            operation(lib)
+            if mgr.session_port.is_none() {
+                return operation(lib);
+            }
+            if !mgr.card_acquired {
+                let acquire = lib.get::<Card>(b"acquire_card\0").map_err(bind)?;
+                let _release = lib.get::<Card>(b"release_card\0").map_err(bind)?;
+                success("acquire_card", acquire(0))?;
+                mgr.card_acquired = true;
+            }
+            on_session_card(lib, || operation(lib))
         }
+    }
+
+    // A logical connection owns one card until disconnect or SDK teardown.
+    // Nested list helpers also support standalone DLLs, which own their own card.
+    // The manager mutex serializes operations. This scope follows the current
+    // call, even when successive desktop operations arrive on different threads.
+    thread_local! {
+        static SESSION_CARD: std::cell::Cell<*const Library> = const {
+            std::cell::Cell::new(std::ptr::null())
+        };
+    }
+
+    pub(super) fn on_session_card<T>(lib: &Library, operation: impl FnOnce() -> T) -> T {
+        struct Restore(*const Library);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                SESSION_CARD.set(self.0);
+            }
+        }
+        let _restore = Restore(SESSION_CARD.replace(lib));
+        operation()
     }
 
     pub(in crate::bsl) fn read(lib: &Library) -> Result<BoardStatus, String> {
@@ -1094,7 +1135,9 @@ pub(super) mod windows {
         lib: &Library,
         operation: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
-        type Card = unsafe extern "system" fn(u32) -> u32;
+        if std::ptr::eq(SESSION_CARD.get(), lib) {
+            return operation();
+        }
         unsafe {
             let acquire = lib.get::<Card>(b"acquire_card\0").map_err(bind)?;
             let release = lib.get::<Card>(b"release_card\0").map_err(bind)?;
