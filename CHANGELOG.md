@@ -4,9 +4,12 @@
 
 - Add Experimental Windows USB support for the Gweike G3: board status, job
   start and stop, framing, lift and autofocus controls, camera positioning and
-  the work light. It has marked with both the fiber and diode sources on one
-  G3. For now it needs a manually prepared Windows PC, so it is not ready for
-  general use. A setup that any G3 owner can follow is being built.
+  the work light. On one G3 it has cut paper with the diode source and marked
+  black aluminum with the fiber source. For now it needs a manually prepared
+  Windows PC and a separate controller library that Beam Bench does not
+  include, so it is not ready for general use. A setup that any G3 owner can
+  follow is being built. The door input check has not been shown to detect an
+  open cover, so do not rely on it.
 - Camera panel: add a live view of the selected local camera.
 
 - Galvo machines: new Experimental "3D Sliced" image mode. It engraves a
