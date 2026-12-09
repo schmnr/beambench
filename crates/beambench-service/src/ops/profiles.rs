@@ -409,6 +409,43 @@ fn documented_grbl_usb_preset(
     }
 }
 
+/// Vendor setting that puts a Longer Nano head into engraving mode. The
+/// manufacturer's own device settings send it before every engraving session.
+const LONGER_NANO_ENGRAVING_MODE_GCODE: &str = "$nano/work/mode=1";
+
+// The Nano 6W and Nano Pro 12W share one manufacturer device configuration.
+// Scope and sources: docs/machines/longer-nano.md.
+fn longer_nano_preset(id: &'static str, name: &'static str) -> MachineProfilePreset {
+    MachineProfilePreset {
+        id,
+        version: 1,
+        name,
+        description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+        advisory_text: Some(
+            "100 x 100 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 to select engraving mode. Use a line interval of 0.06 or 0.09 mm and keep overscan inside the work area. Homing and automatic air assist are off. Slide and rotary accessories need separate setup.",
+        ),
+        firmware_type: "grbl",
+        default_baud_rate: 921_600,
+        bed_width_mm: 100.0,
+        bed_height_mm: 100.0,
+        max_speed_mm_min: 300_000.0,
+        max_power_percent: 100.0,
+        s_value_max: 1000,
+        homing_enabled: false,
+        origin: WorkspaceOrigin::BottomLeft,
+        use_constant_power: true,
+        emit_s_every_g1: false,
+        use_g0_for_overscan: false,
+        air_assist_on_gcode: "",
+        air_assist_off_gcode: "",
+        air_assist_on_delay_ms: 0,
+        job_header_gcode: LONGER_NANO_ENGRAVING_MODE_GCODE,
+        job_footer_gcode: "",
+        transfer_mode: TransferMode::Buffered,
+        preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
+    }
+}
+
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
     vec![
         // Exact models and control sources: docs/machines/acmer-usb-presets.md.
@@ -1936,6 +1973,9 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
+        // Experimental. Scope and sources: docs/machines/longer-nano.md.
+        longer_nano_preset("longer_nano_6w", "Longer Nano 6W"),
+        longer_nano_preset("longer_nano_pro_12w", "Longer Nano Pro 12W"),
         // Stock TT-5.5S is an 8-bit USB machine, not the Wi-Fi TTS-55.
         // Sources and scope: docs/machines/twotrees-tt-5-5s.md.
         MachineProfilePreset {
@@ -4990,6 +5030,8 @@ mod tests {
             "longer_b1_20w",
             "longer_b1_30w",
             "longer_b1_40w",
+            "longer_nano_6w",
+            "longer_nano_pro_12w",
             "twotrees_tt_5_5s",
         ]
         .into_iter()
@@ -5528,6 +5570,142 @@ mod tests {
             preset.preferred_default_origin,
             Some(WorkspaceOrigin::BottomLeft)
         );
+    }
+
+    #[test]
+    fn longer_nano_presets_match_the_published_device_settings() {
+        let presets = profile_presets();
+        for (id, name) in [
+            ("longer_nano_6w", "Longer Nano 6W"),
+            ("longer_nano_pro_12w", "Longer Nano Pro 12W"),
+        ] {
+            let preset = presets.iter().find(|preset| preset.id == id).unwrap();
+            assert_eq!(preset.name, name);
+            assert!(preset.description.starts_with("Experimental"), "{id}");
+            assert_eq!(preset.firmware_type, "grbl", "{id}");
+            assert_eq!(preset.default_baud_rate, 921_600, "{id}");
+            assert_eq!(preset.bed_width_mm, 100.0, "{id}");
+            assert_eq!(preset.bed_height_mm, 100.0, "{id}");
+            assert_eq!(preset.s_value_max, 1000, "{id}");
+            assert_eq!(preset.max_power_percent, 100.0, "{id}");
+            assert!(preset.use_constant_power, "{id}");
+            assert!(!preset.homing_enabled, "{id}");
+            assert_eq!(preset.origin, WorkspaceOrigin::BottomLeft, "{id}");
+            assert_eq!(
+                preset.preferred_default_origin,
+                Some(WorkspaceOrigin::BottomLeft),
+                "{id}"
+            );
+            assert_eq!(preset.job_header_gcode, "$nano/work/mode=1", "{id}");
+            assert_eq!(preset.job_footer_gcode, "", "{id}");
+            assert_eq!(preset.air_assist_on_gcode, "", "{id}");
+            assert_eq!(preset.transfer_mode, TransferMode::Buffered, "{id}");
+            let advisory = preset.advisory_text.unwrap();
+            for fact in [
+                "100 x 100 mm",
+                "S1000",
+                "921600",
+                "$nano/work/mode=1",
+                "0.06",
+                "0.09",
+            ] {
+                assert!(advisory.contains(fact), "{id}: {fact}");
+            }
+        }
+    }
+
+    #[test]
+    fn longer_nano_jobs_select_engraving_mode_before_any_laser_output() {
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_plan;
+
+        for preset_id in ["longer_nano_6w", "longer_nano_pro_12w"] {
+            let ctx = ServiceContext::with_settings(AppSettings::default());
+            let created = save_profile(&ctx, sample_input()).unwrap();
+            set_active_profile(&ctx, Some(created.id)).unwrap();
+            let mut project = Project::new("Nano engraving");
+            project.machine_profile_id = Some(created.id);
+            project.workspace.origin = WorkspaceOrigin::BottomLeft;
+            let mut layer = Layer::new("Line", OperationType::Line);
+            layer.primary_entry_mut().power_percent = 25.0;
+            let layer_id = layer.id;
+            project.layers.push(layer);
+            project.add_object(ProjectObject::new(
+                "rectangle",
+                layer_id,
+                Bounds::new(Point2D::new(10.0, 80.0), Point2D::new(20.0, 90.0)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 10.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            ));
+            *ctx.project.lock().unwrap() = Some(project);
+
+            apply_profile_preset(&ctx, created.id, preset_id).unwrap();
+            let profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
+            assert_eq!(profile.preset_id.as_deref(), Some(preset_id));
+            assert_eq!(profile.default_baud_rate, 921_600);
+            assert_eq!(profile.origin, WorkspaceOrigin::BottomLeft);
+            assert!(!profile.home_on_connect);
+            assert!(
+                profile_preset_diff(&ctx, created.id, preset_id)
+                    .unwrap()
+                    .is_empty()
+            );
+
+            let project = ctx.project.lock().unwrap().as_ref().unwrap().clone();
+            assert_eq!(project.workspace.bed_width_mm, 100.0);
+            assert_eq!(project.workspace.bed_height_mm, 100.0);
+            let plan = build_plan(&project).unwrap();
+            let config = super::super::output::build_gcode_config(&project.optimization, &profile);
+            let gcode = generate_gcode(&plan, &config).unwrap();
+
+            let mode = gcode
+                .iter()
+                .position(|line| line == "$nano/work/mode=1")
+                .unwrap_or_else(|| panic!("{preset_id}: no engraving mode line in {gcode:?}"));
+            let first_output = gcode
+                .iter()
+                .position(|line| {
+                    line.starts_with("M3") || line.starts_with("G0") || line.starts_with("G1")
+                })
+                .unwrap();
+            assert!(mode < first_output, "{preset_id}: {gcode:?}");
+            assert_eq!(
+                gcode
+                    .iter()
+                    .filter(|line| line.starts_with("$nano"))
+                    .count(),
+                1,
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(
+                gcode.iter().any(|line| line.starts_with("M3 S250")),
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(
+                gcode.iter().all(|line| !line.starts_with("M4")),
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(
+                gcode.iter().any(|line| line.contains("Y10.000")),
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(
+                gcode.iter().any(|line| line.contains("Y20.000")),
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(gcode.iter().any(|line| line == "M5"));
+            assert!(
+                gcode
+                    .iter()
+                    .all(|line| !matches!(line.as_str(), "M7" | "M8" | "M9" | "$H"))
+            );
+        }
     }
 
     #[test]

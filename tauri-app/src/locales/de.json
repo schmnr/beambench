@@ -2448,6 +2448,14 @@
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "450 x 440 mm, Ursprung vorne links, S1000, M8/M9-Luftunterstützung. $30, $32=1, Endschalter und Pumpe prüfen. Automatisches Referenzieren ist standardmäßig aus. Modifizierte Maschinen separat einrichten."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "100 x 100 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1, um den Graviermodus zu wählen. Einen Linienabstand von 0,06 oder 0,09 mm verwenden und den Overscan innerhalb des Arbeitsbereichs halten. Referenzfahrt und automatische Luftunterstützung sind aus. Schiebeerweiterung und Rotationsachse müssen separat eingerichtet werden."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "100 x 100 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1, um den Graviermodus zu wählen. Einen Linienabstand von 0,06 oder 0,09 mm verwenden und den Overscan innerhalb des Arbeitsbereichs halten. Referenzfahrt und automatische Luftunterstützung sind aus. Schiebeerweiterung und Rotationsachse müssen separat eingerichtet werden."
+          },
           "ortur_lm1": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "150 x 160 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden."

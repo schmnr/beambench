@@ -26,7 +26,9 @@ other RAY5 firmware, offline controls or accessories. The additional
 [RAY5 5W/20W/40W and Laser B1 20W/30W/40W presets](machines/longer-usb-presets.md)
 are also documentation-based USB configurations. RAY5 20W starts at a smaller
 375 x 365 mm workspace because LONGER's published dimensions conflict. These
-entries do not cover the RAY5 mini/miniS or Nano families.
+entries do not cover the RAY5 mini/miniS. The Nano 6W and Nano Pro 12W have
+separate [Experimental presets](machines/longer-nano.md). The Nano Duo is not
+covered.
 The [common GRBL USB expansion](machines/common-grbl-usb-presets.md) adds exact
 Ortur/Aufero, AtomStack Pro V2, standard Falcon2, Sculpfun and Two Trees
 configurations, also documentation-based. These presets do not establish
@@ -49,6 +51,7 @@ support; these entries do not establish brand-wide compatibility.
 | grblHAL | Serial or Network (TCP, normally port 23) | Experimental | Requires exact grblHAL firmware identity and uses the normal GRBL-family job and machine controls. |
 | LaserPecker LX1 / LX1 Max, LP2 Plus, LP4 / LP4 Safeguard, LP5 | Serial (460800 baud) | Experimental | Explicit LaserPecker adapter with official-profile workspaces, power scales, top-left coordinates, regular-mode commands, dual-laser selection for LP4/LP5, and shared GRBL-family jobs and controls. |
 | LaserPecker LX2 | Network (GRBL/TCP port 8888) | Experimental | Explicit LaserPecker adapter with the official 500 x 305 mm, S0-1000 profile and required `START_PRINT` job header. |
+| Longer Nano 6W, Nano Pro 12W | Serial (921600 baud) | Experimental | **Never run on a physical machine by the project.** Built-in presets on the GRBL adapter from the manufacturer's published settings: 100 x 100 mm, front-left origin, S0-1000 at constant power, and the engraving-mode command at the start of each job. Line interval must be 0.06 or 0.09 mm. No slide, rotary or Wi-Fi setup. The Nano Duo is not included because its laser source commands are not published. See the [Longer Nano record](machines/longer-nano.md). |
 | xTool D1 5W/10W, D1 Pro 5W/10W/20W/40W stock blue diode | USB serial at 230400 baud, or Wi-Fi HTTP 8080 and status WebSocket 8081 | Experimental | Native acknowledged USB streaming or verified Wi-Fi file upload, physical-button start, vector/raster, required laser-off frame and confirmed stop. USB resumes with the physical button after Resume. Current Position at the laser spot only. Physical validation pending; no IR, extension, rotary, jog/home/fire or automatic air. |
 | xTool M1 (original 5W/10W, not M1 Ultra) | Network (HTTP port 8080 over Wi-Fi or the USB network interface) | Experimental | Native M1 file upload with vector and raster jobs, material-thickness focus calculation, physical-button start, status polling, pause/resume, cancel, and emergency stop. Framing, camera alignment, blade mode, rotary mode, riser/open-plane focusing, jogging, homing, and raw G-code are not exposed. |
 | Generic GRBL-compatible | Serial or Network (TCP) | Experimental | Explicit fallback for unidentified or rebranded GRBL-compatible firmware. Job, frame, jog, unlock, origin, and pause/resume are available; homing remains hidden. |
