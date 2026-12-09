@@ -1,7 +1,11 @@
-import { G3BoardPanel, G3StopCheck } from './G3BoardPanel';
+import { ShieldCheck } from 'lucide-react';
+import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
+import { G3FocusCard } from './G3FocusCard';
+import { G3LensField } from './G3LensField';
+import { G3WorkLight } from './G3WorkLight';
+import { G3_BTN, G3_CARD } from './g3Ui';
 import { G3FramePreview } from './G3FramePreview';
-import { G3Autofocus } from './G3Autofocus';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { LaserConnectionMode } from './LaserConnectionMode';
@@ -275,6 +279,7 @@ function LocalLaserPanel() {
           : 'from-gray-500 to-gray-700';
 
   const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : null;
+  const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
   const profileLaserOnFraming = !laserOffFrameOnly && (activeProfile?.laser_on_when_framing ?? false);
   const laserOnFramingArmed = !laserOffFrameOnly && (frameConfirm
     ? frameLaserOnConfirm
@@ -497,22 +502,6 @@ function LocalLaserPanel() {
             : effectiveSessionState}
         </div>
 
-        {bslSession && project && activeProfile?.galvo && !activeProfile.rotary_enabled &&
-          <G3FramePreview projectId={project.metadata.project_id} ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
-        {bslSession && activeProfile?.galvo?.g3_z_axis_index != null && !activeProfile.rotary_enabled &&
-          <G3Autofocus key={`focus-${activeProfile.id}`} sources={activeProfile.galvo.sources}
-            ready={effectiveSessionState === 'ready'} />}
-        {activeProfile?.firmware_type.toLowerCase() === 'bsl' && activeProfile.galvo &&
-          <G3DoorCheck profileId={activeProfile.id} enabled={!activeProfile.galvo.cover_check_disabled}
-            disabled={isJobActive} />}
-        {(effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
-          <G3BoardPanel key={activeProfileId} hasBslProfile={activeProfile?.firmware_type.toLowerCase() === 'bsl' && !!activeProfile.galvo}
-            canStepLift={!activeProfile?.rotary_enabled && activeProfile?.firmware_type.toLowerCase() === 'bsl'
-              && activeProfile.galvo?.g3_z_axis_index != null && !!activeProfile.galvo.g3_lift_half_mm_pulses}
-            coverInputBit={activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile.galvo?.cover_input_bit : undefined}
-            connected={bslSession && effectiveSessionState === 'ready'} />
-        )}
-        {bslSession && sessionState !== 'disconnected' && <G3StopCheck ready={effectiveSessionState === 'ready'} />}
         {/* 3. Large Pause / Stop / Start buttons (when connected) */}
         {(isConnected || bslCanStop) && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
@@ -528,7 +517,7 @@ function LocalLaserPanel() {
               data-testid="stop-button"
               className="py-2.5 text-sm font-medium rounded bg-bb-error text-bb-on-error disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-error-hover"
               disabled={!canStop}
-              onClick={emergencyStop}
+              onClick={() => void emergencyStop()}
             >
               {STOP_ICON} {t('panels.machine.laser.stop')}
             </button>
@@ -553,12 +542,40 @@ function LocalLaserPanel() {
           </div>
         )}
 
-        {bslSession && effectiveSessionState === 'ready' && project && (
-          <button type="button" disabled={loading || !isIdleState || isJobActive}
-            className="self-start rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-60"
-            onClick={() => void checkG3Job()}>
-            {t('dialog.preflight.title')}
-          </button>
+        {/* The G3 controls: machine switches, where the job lands, focus, then the setup tools. */}
+        {g3Profile?.galvo && (
+          <div className="flex flex-col gap-2" data-testid="g3-console">
+            <div className={G3_CARD}>
+              <G3WorkLight />
+              <G3DoorCheck profileId={g3Profile.id} enabled={!g3Profile.galvo.cover_check_disabled}
+                disabled={isJobActive} />
+            </div>
+            {project && !g3Profile.rotary_enabled && (
+              <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}
+                fieldHeightMm={g3Profile.galvo.field_height_mm}>
+                {bslSession && <G3FramePreview projectId={project.metadata.project_id}
+                  ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
+                {bslSession && effectiveSessionState === 'ready' && (
+                  <button type="button" disabled={loading || !isIdleState || isJobActive}
+                    className={`${G3_BTN} flex-1`} onClick={() => void checkG3Job()}>
+                    <ShieldCheck size={14} aria-hidden />
+                    {t('dialog.device_settings.g3_check_job')}
+                  </button>
+                )}
+              </G3LensField>
+            )}
+            {bslSession && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
+              <G3FocusCard key={`focus-${g3Profile.id}`} sources={g3Profile.galvo.sources}
+                ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
+                liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
+            )}
+          </div>
+        )}
+        {(effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
+          <G3BoardPanel key={activeProfileId} hasBslProfile={!!g3Profile?.galvo}
+            coverInputBit={g3Profile?.galvo?.cover_input_bit}
+            connected={bslSession && effectiveSessionState === 'ready'}
+            stopCheck={bslSession && effectiveSessionState === 'ready'} />
         )}
 
         {lastJobFailure && !hasJob && (

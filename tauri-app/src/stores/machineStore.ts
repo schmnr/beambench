@@ -313,7 +313,8 @@ interface MachineStoreState {
   cancelDiscovery: () => Promise<void>;
   connectCandidate: (candidateId: string) => Promise<void>;
   bootstrapProfileFromCandidate: (candidateId: string, profileName?: string) => Promise<void>;
-  emergencyStop: () => Promise<void>;
+  /** `sentMessage` replaces the routine notice, for a stop that ends framing. */
+  emergencyStop: (sentMessage?: string) => Promise<void>;
   setWorkOrigin: () => Promise<void>;
   resetWorkOrigin: () => Promise<void>;
   setFrameSelectedOnly: (val: boolean) => void;
@@ -1354,8 +1355,11 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     }
   },
 
-  emergencyStop: async () => {
+  emergencyStop: async (sentMessage) => {
     const remote = useRemoteHostStore.getState().enabled;
+    // A click handler may pass its event here, so only a string counts.
+    const sent = typeof sentMessage === 'string'
+      ? sentMessage : i18n.t('notifications.machine.estop_sent');
     // Invalidate UI preparation before waiting for the backend stop request.
     set({
       emergencyStopGeneration: get().emergencyStopGeneration + 1,
@@ -1364,7 +1368,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     try {
       await machineService.emergencyStop();
       if (remote) {
-        notifySuccess(i18n.t('notifications.machine.estop_sent'));
+        notifySuccess(sent);
         return;
       }
       const sessionState = await machineService.getSessionState().catch(() => null);
@@ -1388,7 +1392,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
           );
       } else {
         set({ jobProgress: null, machineCoordinatesValid: false, error: null });
-        notifySuccess(i18n.t('notifications.machine.estop_sent'));
+        notifySuccess(sent);
       }
     } catch (e) {
       const msg = String(e);

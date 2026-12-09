@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- G3 (Experimental): rearrange the Laser panel for the G3. Job controls stay
+  at the top. Below them are the work light and door check, a **Lens field**
+  map that shows where the job sits in the field with its size and center,
+  **Frame** and **Check job**, and a **Focus** card with the lift position,
+  lift buttons and autofocus. The setup readouts and practice runs are now in
+  a **Service tools** section that opens on demand and lists its answers in
+  one **Results** list.
+  The lift position is a relative counter, not a height, and is labelled
+  that way. **Finish Framing** now reports "Framing stopped" in place of
+  "Emergency stop sent".
 - G3 (Experimental): add a **Door check** switch to the Laser panel. Turn it
   off to engrave items that do not fit under the cover. It is saved with the
   machine profile, and the panel shows a warning for as long as it is off.

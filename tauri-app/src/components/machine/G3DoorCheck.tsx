@@ -30,7 +30,7 @@ export function G3DoorCheck({ profileId, enabled, disabled = false }: {
     }
   }
 
-  return <div className="space-y-1 rounded border border-bb-border p-2 text-xs" data-testid="g3-door-check">
+  return <div className="space-y-1" data-testid="g3-door-check">
     <div className="flex items-center justify-between gap-2">
       <span className="font-medium">{t('dialog.device_settings.g3_door_check')}</span>
       <ToggleSwitch active={enabled} disabled={busy || disabled} onClick={() => void change()}
