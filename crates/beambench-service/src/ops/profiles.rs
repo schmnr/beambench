@@ -3271,6 +3271,40 @@ pub fn set_galvo_source_limits(
     Ok(result)
 }
 
+/// Turn the G3 door check on or off for a profile. The job check reads the
+/// profile each time it runs, so this is allowed while connected and applies
+/// from the next job.
+pub fn set_g3_door_check(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    enabled: bool,
+) -> ServiceResult<MachineProfile> {
+    let settings_edit = ctx.lock_settings_edits();
+    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let profile = settings
+        .machine_profiles
+        .iter_mut()
+        .find(|profile| profile.id == profile_id)
+        .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
+    let Some(galvo) = profile.galvo.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "This machine profile has no galvo settings.",
+        ));
+    };
+    galvo.cover_check_disabled = !enabled;
+    let result = profile.clone();
+    drop(settings);
+    drop(settings_edit);
+    persist_settings_to_disk(ctx);
+    ctx.emit_event(
+        "profile.saved",
+        json!({
+            "profile": events::profile_summary(&result),
+        }),
+    );
+    Ok(result)
+}
+
 pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> ServiceResult<()> {
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
@@ -4246,6 +4280,45 @@ mod tests {
         // An unknown profile is reported as such.
         let error = set_galvo_source_limits(&ctx, MachineProfileId::new(), vec![]).unwrap_err();
         assert!(error.message.contains("not found"), "{}", error.message);
+    }
+
+    #[test]
+    fn the_g3_door_check_switch_is_saved_and_works_while_connected() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let created = galvo_profile(&ctx, vec![fiber_source()]);
+        set_active_profile(&ctx, Some(created.id)).unwrap();
+        install_grbl_session_with_info(&ctx, &["Grbl 1.1h ['$' for help]", "ok"]);
+
+        let off = set_g3_door_check(&ctx, created.id, false).unwrap();
+        assert!(off.galvo.as_ref().unwrap().cover_check_disabled);
+        let stored = |id| {
+            crate::persist::load_settings()
+                .machine_profiles
+                .into_iter()
+                .find(|profile| profile.id == id)
+                .and_then(|profile| profile.galvo)
+                .unwrap()
+        };
+        assert!(stored(created.id).cover_check_disabled);
+        assert_eq!(stored(created.id).sources, off.galvo.unwrap().sources);
+
+        let on = set_g3_door_check(&ctx, created.id, true).unwrap();
+        assert!(!on.galvo.unwrap().cover_check_disabled);
+        assert!(!stored(created.id).cover_check_disabled);
+    }
+
+    #[test]
+    fn the_g3_door_check_switch_needs_a_galvo_profile() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let created = galvo_profile(&ctx, vec![fiber_source()]);
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.machine_profiles[0].galvo = None;
+        }
+        assert!(set_g3_door_check(&ctx, created.id, false).is_err());
+        assert!(set_g3_door_check(&ctx, MachineProfileId::new(), false).is_err());
     }
 
     #[test]

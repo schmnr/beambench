@@ -1,4 +1,5 @@
 import { G3BoardPanel, G3StopCheck } from './G3BoardPanel';
+import { G3DoorCheck } from './G3DoorCheck';
 import { G3FramePreview } from './G3FramePreview';
 import { G3Autofocus } from './G3Autofocus';
 import { RemoteHostPanel } from './RemoteHostPanel';
@@ -501,6 +502,9 @@ function LocalLaserPanel() {
         {bslSession && activeProfile?.galvo?.g3_z_axis_index != null && !activeProfile.rotary_enabled &&
           <G3Autofocus key={`focus-${activeProfile.id}`} sources={activeProfile.galvo.sources}
             ready={effectiveSessionState === 'ready'} />}
+        {activeProfile?.firmware_type.toLowerCase() === 'bsl' && activeProfile.galvo &&
+          <G3DoorCheck profileId={activeProfile.id} enabled={!activeProfile.galvo.cover_check_disabled}
+            disabled={isJobActive} />}
         {(effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
           <G3BoardPanel key={activeProfileId} hasBslProfile={activeProfile?.firmware_type.toLowerCase() === 'bsl' && !!activeProfile.galvo}
             canStepLift={!activeProfile?.rotary_enabled && activeProfile?.firmware_type.toLowerCase() === 'bsl'

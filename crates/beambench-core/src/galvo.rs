@@ -184,6 +184,10 @@ pub struct GalvoProfileSettings {
     /// controller settings. Older profiles have no recorded alarm polarity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_alarm_high: Option<bool>,
+    /// The owner turned the door check off, for work that does not fit under
+    /// the cover. Jobs then start and run whatever the door input reads.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cover_check_disabled: bool,
     /// Zero-based extension axis assigned to Z by this G3's saved configuration.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_z_axis_index: Option<u8>,
@@ -213,6 +217,7 @@ impl Default for GalvoProfileSettings {
             flip_y: false,
             cover_input_bit: None,
             cover_alarm_high: None,
+            cover_check_disabled: false,
             g3_z_axis_index: None,
             g3_lift_half_mm_pulses: None,
             g3_source_selector: None,

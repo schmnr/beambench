@@ -596,6 +596,7 @@ fn main() {
             commands::machine::rehearse_bsl_artwork,
             commands::machine::stage_bsl_artwork,
             commands::machine::set_galvo_source_limits,
+            commands::machine::set_g3_door_check,
             commands::machine::begin_usb_controller_connection,
             commands::machine::continue_controller_connection,
             commands::machine::disconnect_machine,

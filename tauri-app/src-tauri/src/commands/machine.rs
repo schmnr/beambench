@@ -754,6 +754,21 @@ pub fn delete_machine_profile(
     profiles::delete_profile(&svc, profile_id).map_err(Into::into)
 }
 
+/// Runs off the main thread: it waits for the settings lock.
+#[tauri::command]
+pub async fn set_g3_door_check(
+    profile_id: MachineProfileId,
+    enabled: bool,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::set_g3_door_check(&svc, profile_id, enabled).map_err(Into::into)
+    })
+    .await
+    .map_err(|error| format!("Saving the door check setting failed: {error}"))?
+}
+
 /// Runs off the main thread: it waits for the settings and session locks.
 #[tauri::command]
 pub async fn set_galvo_source_limits(
