@@ -73,12 +73,9 @@ impl BslFramePlanner {
     }
 
     pub fn rehearse(&self, project: Project) -> ServiceResult<BslFrameRehearsal> {
-        let profile = std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE");
-        let grids = profile
-            .as_deref()
-            .map(Path::new)
-            .map(read_source_grids)
-            .transpose()?;
+        let area = super::bsl_artwork::saved_area(self.galvo.as_ref())
+            .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(Into::into));
+        let grids = area.as_deref().map(read_source_grids).transpose()?;
         prepare_frame(project, grids.as_ref(), self.galvo.as_ref()).map(|(frame, _)| frame)
     }
 
@@ -202,7 +199,7 @@ pub fn preview_g3_frame(
         .galvo
         .as_ref()
         .ok_or_else(|| ServiceError::invalid_state("Missing G3 scanner settings."))?;
-    let area = super::bsl_artwork::artwork_area(None)?;
+    let area = super::bsl_artwork::artwork_area(None, &profile)?;
     let grids = read_source_grids(&area)?;
     let (frame, _) = prepare_frame(project, Some(&grids), Some(settings))?;
     let (_, outline) = frame

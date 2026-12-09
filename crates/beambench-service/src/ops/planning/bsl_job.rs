@@ -280,7 +280,7 @@ pub fn prepare_bsl_job_for_profile(
     profile: &MachineProfile,
     area: Option<PathBuf>,
 ) -> ServiceResult<BslJobPlan> {
-    let grids = read_source_grids(&artwork_area(area)?)?;
+    let grids = read_source_grids(&artwork_area(area, profile)?)?;
     job_from_paths(plan_paths(project, profile, &grids)?, profile)
 }
 

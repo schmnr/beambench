@@ -18,7 +18,7 @@ impl PreparedBslRun {
         area: Option<PathBuf>,
     ) -> ServiceResult<Self> {
         let settings = super::super::galvo_job_settings(project, profile)?;
-        let grids = read_source_grids(&artwork_area(area)?)?;
+        let grids = read_source_grids(&artwork_area(area, profile)?)?;
         let paths = paths_from_plan(plan, project, settings, &grids)?;
         let job = job_from_paths(paths, profile)?.into_sdk_calls()?;
         if job.groups.is_empty() {
@@ -133,7 +133,7 @@ pub fn prepare_bsl_staging_group(
     area: Option<PathBuf>,
     group: NonZeroUsize,
 ) -> ServiceResult<PreparedBslGroup> {
-    let grids = read_source_grids(&artwork_area(area)?)?;
+    let grids = read_source_grids(&artwork_area(area, profile)?)?;
     let mut artwork = plan_paths(project, profile, &grids)?;
     let count = artwork.groups.len();
     let selected = artwork

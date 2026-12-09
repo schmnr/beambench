@@ -11,6 +11,7 @@ use beambench_core::{
 };
 use beambench_service::ServiceContext;
 use beambench_service::ops::discovery;
+use beambench_service::ops::g3_setup;
 use beambench_service::ops::profiles::{self, ProfileLookup, SaveProfileInput};
 use serde::Deserialize;
 
@@ -22,6 +23,8 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/presets", get(list_presets))
         .route("/suggestion", get(profile_suggestion))
         .route("/bootstrap", post(bootstrap_profile))
+        .route("/g3-setup", get(g3_setup_candidates))
+        .route("/g3-setup/basic", post(add_basic_g3))
         .route("/active", post(set_active))
         .route("/{id}/preset-diff/{preset_id}", get(preset_diff))
         .route("/{id}/preset", post(apply_preset))
@@ -491,6 +494,32 @@ async fn set_active(
     profiles::set_active_profile(&ctx, profile_id).map_err(map_service_error)?;
     Ok(Json(
         serde_json::json!({ "active_profile_id": requested_id }),
+    ))
+}
+
+async fn g3_setup_candidates(
+    State(ctx): State<Arc<ServiceContext>>,
+) -> Result<Json<g3_setup::G3SetupCandidates>, ApiError> {
+    g3_setup::discover_g3_setup(&ctx)
+        .map(Json)
+        .map_err(map_service_error)
+}
+
+#[derive(Deserialize)]
+struct AddBasicG3Request {
+    name: Option<String>,
+    library_dir: Option<String>,
+}
+
+async fn add_basic_g3(
+    State(ctx): State<Arc<ServiceContext>>,
+    Json(body): Json<AddBasicG3Request>,
+) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
+    let profile = g3_setup::add_basic_g3(&ctx, body.name.unwrap_or_default(), body.library_dir)
+        .map_err(map_service_error)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::json!({ "profile": profile, "activated": true })),
     ))
 }
 

@@ -22,6 +22,9 @@ import type {
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
   GalvoSourceLimitsInput,
+  G3LibraryDir,
+  G3SetupCandidates,
+  G3SetupDraft,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
@@ -149,6 +152,37 @@ export const machineService = {
 
   async setG3DoorCheck(profileId: string, enabled: boolean): Promise<MachineProfile> {
     return invoke<MachineProfile>('set_g3_door_check', { profileId, enabled });
+  },
+
+  /** Look for a G3's saved settings and the controller library on this computer. */
+  async discoverG3Setup(): Promise<G3SetupCandidates> {
+    return invoke<G3SetupCandidates>('discover_g3_setup');
+  },
+
+  async inspectG3Library(dir: string): Promise<G3LibraryDir> {
+    return invoke<G3LibraryDir>('inspect_g3_library', { dir });
+  },
+
+  /** Read one G3's saved settings into a draft. Nothing is saved. */
+  async inspectG3Import(parameterRoot: string, libraryDir: string | null): Promise<G3SetupDraft> {
+    return invoke<G3SetupDraft>('inspect_g3_import', {
+      selection: { parameter_root: parameterRoot, library_dir: libraryDir },
+    });
+  },
+
+  /** Save a reviewed draft as a new, active G3 machine. */
+  async applyG3Import(draft: G3SetupDraft, name: string): Promise<MachineProfile> {
+    return invoke<MachineProfile>('apply_g3_import', { draft, name });
+  },
+
+  /** Add a named G3 with standard values and make it the active machine. */
+  async addBasicG3(name: string, libraryDir: string | null): Promise<MachineProfile> {
+    return invoke<MachineProfile>('add_basic_g3', { name, libraryDir });
+  },
+
+  async pickFolder(title: string): Promise<string | null> {
+    const selected = await open({ title, multiple: false, directory: true });
+    return typeof selected === 'string' ? selected : null;
   },
 
   async inspectBslUsb(): Promise<string[]> {

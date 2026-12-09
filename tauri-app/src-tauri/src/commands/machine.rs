@@ -16,7 +16,7 @@ use beambench_common::machine::{
 use beambench_core::{CutEntry, MachineProfile, MachineProfileId, MacroDefinition, MaterialPreset};
 use beambench_grbl::GrblSettingId;
 use beambench_service::ops::planning::SessionJobOptions;
-use beambench_service::ops::{discovery, machine, profiles};
+use beambench_service::ops::{discovery, g3_setup, machine, profiles};
 use beambench_service::persist;
 use beambench_service::{ServiceContext, ServiceError};
 use tauri::State;
@@ -348,9 +348,8 @@ pub async fn stage_bsl_frame(
                 "The open project changed. Choose Stage frame on the current project.".into(),
             );
         }
-        let area = std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE")
-            .map(PathBuf::from)
-            .ok_or("Open Beam Bench with the G3's saved Area profile to stage a frame.")?;
+        let area = beambench_service::ops::planning::active_bsl_area(&svc)?
+            .ok_or("Run G3 setup to import this laser's lens settings before framing.")?;
         beambench_service::ops::planning::stage_active_bsl_frame(
             &svc,
             project,
@@ -758,6 +757,90 @@ pub fn delete_machine_profile(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
     profiles::delete_profile(&svc, profile_id).map_err(Into::into)
+}
+
+/// Runs a G3 setup step off the main thread: the steps read files and wait
+/// for the settings lock.
+async fn g3_setup_task<T: Send + 'static>(
+    svc: &State<'_, Arc<ServiceContext>>,
+    step: impl FnOnce(&ServiceContext) -> Result<T, ServiceError> + Send + 'static,
+) -> Result<T, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || step(&svc).map_err(Into::into))
+        .await
+        .map_err(|error| format!("G3 setup failed: {error}"))?
+}
+
+fn log_g3_added(saved: &Result<MachineProfile, String>, kind: &str) {
+    match saved {
+        Ok(profile) => tracing::info!(profile = %profile.id, kind, "G3 setup added a machine"),
+        Err(error) => tracing::warn!(%error, kind, "G3 setup could not add a machine"),
+    }
+}
+
+/// Look for a G3's saved settings and the controller library on this computer.
+#[tauri::command]
+pub async fn discover_g3_setup(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<g3_setup::G3SetupCandidates, String> {
+    let found = g3_setup_task(&svc, g3_setup::discover_g3_setup).await;
+    match &found {
+        Ok(found) => tracing::info!(
+            import_supported = found.import_supported,
+            saved_settings = found.parameter_roots.len(),
+            "G3 setup opened"
+        ),
+        Err(error) => tracing::warn!(%error, "G3 setup could not start"),
+    }
+    found
+}
+
+/// Check that a chosen folder holds the G3 controller library.
+#[tauri::command]
+pub async fn inspect_g3_library(
+    dir: String,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<g3_setup::G3LibraryDir, String> {
+    g3_setup_task(&svc, move |_| {
+        g3_setup::inspect_g3_library(&PathBuf::from(dir))
+    })
+    .await
+}
+
+/// Read one G3's saved settings into a draft. Nothing is saved.
+#[tauri::command]
+pub async fn inspect_g3_import(
+    selection: g3_setup::G3SetupSelection,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<g3_setup::G3SetupDraft, String> {
+    g3_setup_task(&svc, move |_| g3_setup::inspect_g3_import(selection)).await
+}
+
+/// Save a reviewed draft as a new, active G3 machine.
+#[tauri::command]
+pub async fn apply_g3_import(
+    draft: g3_setup::G3SetupDraft,
+    name: String,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let saved = g3_setup_task(&svc, move |svc| g3_setup::apply_g3_import(svc, draft, name)).await;
+    log_g3_added(&saved, "imported");
+    saved
+}
+
+/// Add a named G3 with standard values and make it the active machine.
+#[tauri::command]
+pub async fn add_basic_g3(
+    name: String,
+    library_dir: Option<String>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let saved = g3_setup_task(&svc, move |svc| {
+        g3_setup::add_basic_g3(svc, name, library_dir)
+    })
+    .await;
+    log_g3_added(&saved, "standard values");
+    saved
 }
 
 /// Runs off the main thread: it waits for the settings lock.

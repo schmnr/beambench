@@ -2,9 +2,9 @@ mod bsl_artwork;
 mod bsl_frame;
 mod bsl_job;
 pub use bsl_artwork::{
-    BslArtworkSummary, BslFocusSetting, StagedBslArtwork, rehearse_bsl_artwork_for_profile,
-    rehearse_configured_bsl_artwork, stage_active_bsl_artwork, stage_bsl_artwork_for_profile,
-    stage_bsl_artwork_interruptible,
+    BslArtworkSummary, BslFocusSetting, StagedBslArtwork, active_bsl_area,
+    rehearse_bsl_artwork_for_profile, rehearse_configured_bsl_artwork, stage_active_bsl_artwork,
+    stage_bsl_artwork_for_profile, stage_bsl_artwork_interruptible,
 };
 pub use bsl_frame::{
     BslFramePlanner, BslFrameRehearsal, StagedBslFrame, preview_g3_frame, rehearse_bsl_frame,

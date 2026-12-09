@@ -208,12 +208,39 @@ pub fn load_grid_only(grid: &super::calibration::GridCorrection) -> Result<GridL
     }
 }
 
+/// File name of the controller library inside its folder.
+pub const LIBRARY_FILE: &str = "lcs2dllx64.dll";
+
+static LIBRARY_DIR: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+/// Use this folder for the controller library, as saved on the active machine
+/// profile. `None` returns to the `BEAMBENCH_BSL_SDK_DIR` environment variable.
+/// The library is loaded once: a different folder applies after a restart.
+pub fn set_library_dir(dir: Option<std::path::PathBuf>) {
+    *LIBRARY_DIR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = dir;
+}
+
+/// The folder the controller library is loaded from, when one is known.
+pub fn library_dir() -> Option<std::path::PathBuf> {
+    let chosen = LIBRARY_DIR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    pick_library_dir(chosen, std::env::var_os("BEAMBENCH_BSL_SDK_DIR"))
+}
+
+fn pick_library_dir(
+    chosen: Option<std::path::PathBuf>,
+    environment: Option<std::ffi::OsString>,
+) -> Option<std::path::PathBuf> {
+    chosen.or_else(|| environment.map(std::path::PathBuf::from))
+}
+
 pub fn available() -> bool {
     cfg!(all(windows, target_arch = "x86_64"))
-        && std::env::var_os("BEAMBENCH_BSL_SDK_DIR").is_some_and(|dir| {
-            let dir = std::path::PathBuf::from(dir);
-            dir.is_absolute() && dir.join("lcs2dllx64.dll").is_file()
-        })
+        && library_dir().is_some_and(|dir| dir.is_absolute() && dir.join(LIBRARY_FILE).is_file())
 }
 
 /// True where a status read can reach a G3: through the controller library on
@@ -879,17 +906,15 @@ pub(super) mod windows {
         mgr: &mut Manager,
         operation: impl FnOnce(&Library) -> Result<T, String>,
     ) -> Result<T, String> {
-        let path = PathBuf::from(
-            std::env::var_os("BEAMBENCH_BSL_SDK_DIR")
-                .ok_or("Set BEAMBENCH_BSL_SDK_DIR to the installed LCS2 SDK directory.")?,
-        );
+        let path =
+            super::library_dir().ok_or("Choose the G3 controller library folder in G3 setup.")?;
         if !path.is_absolute() {
             return Err("The LCS2 SDK path must be absolute.".into());
         }
         unsafe {
             if mgr.library.is_none() {
                 let lib = Library::load_with_flags(
-                    path.join("lcs2dllx64.dll"),
+                    path.join(super::LIBRARY_FILE),
                     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32,
                 )
                 .map_err(|e| format!("Loading the LCS2 SDK failed: {e}"))?;
@@ -1275,6 +1300,24 @@ pub(super) mod windows {
 #[cfg(test)]
 mod tests {
     use super::ListState::{self, *};
+
+    #[test]
+    fn the_chosen_library_folder_wins_over_the_environment() {
+        use std::path::PathBuf;
+        let pick = super::pick_library_dir;
+        assert_eq!(pick(None, None), None);
+        assert_eq!(
+            pick(None, Some("/from-environment".into())),
+            Some(PathBuf::from("/from-environment"))
+        );
+        assert_eq!(
+            pick(
+                Some(PathBuf::from("/from-profile")),
+                Some("/from-environment".into())
+            ),
+            Some(PathBuf::from("/from-profile"))
+        );
+    }
 
     #[test]
     fn axis_counters_decode_flags_and_keep_the_full_signed_difference() {

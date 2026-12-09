@@ -165,6 +165,44 @@ pub struct G3SourceSelector {
     pub active_high: bool,
 }
 
+/// How a value reached a G3 profile during setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum G3ProvenanceKind {
+    /// Taken unchanged from the machine's saved settings.
+    Copied,
+    /// Calculated from saved settings.
+    Derived,
+}
+
+/// Where one value of a G3 profile came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3FieldProvenance {
+    /// The profile field, such as `g3_lift_half_mm_pulses`.
+    pub field: String,
+    /// File name the value was read from, without its folder.
+    pub file: String,
+    /// The setting's name inside that file.
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<String>,
+    pub kind: G3ProvenanceKind,
+}
+
+/// What G3 setup recorded when it filled a profile from the machine's own
+/// saved settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3ImportRecord {
+    pub schema_version: u32,
+    /// RFC 3339 time of the import.
+    pub imported_at: String,
+    #[serde(default)]
+    pub provenance: Vec<G3FieldProvenance>,
+    /// Profile fields setup looked for and did not find.
+    #[serde(default)]
+    pub unresolved: Vec<String>,
+}
+
 /// Galvo part of a machine profile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -205,6 +243,14 @@ pub struct GalvoProfileSettings {
     /// chose one. The file itself is never copied into a profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub correction_file: Option<String>,
+    /// This G3's lens settings file on this computer, written by G3 setup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_area_profile: Option<String>,
+    /// Folder on this computer that holds the G3 controller library.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_library_dir: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_import: Option<G3ImportRecord>,
 }
 
 impl Default for GalvoProfileSettings {
@@ -226,6 +272,9 @@ impl Default for GalvoProfileSettings {
             pointer_offset_x_mm: 0.0,
             pointer_offset_y_mm: 0.0,
             correction_file: None,
+            g3_area_profile: None,
+            g3_library_dir: None,
+            g3_import: None,
         }
     }
 }
@@ -492,6 +541,37 @@ mod tests {
             ],
             ..GalvoProfileSettings::default()
         }
+    }
+
+    #[test]
+    fn g3_setup_fields_round_trip_and_are_absent_by_default() {
+        let json = serde_json::to_string(&GalvoProfileSettings::default()).unwrap();
+        for key in ["g3_area_profile", "g3_library_dir", "g3_import"] {
+            assert!(!json.contains(key), "{key} is written only when set");
+        }
+        let profile = GalvoProfileSettings {
+            g3_area_profile: Some("/data/g3/one/area.json".to_owned()),
+            g3_library_dir: Some("/library".to_owned()),
+            g3_import: Some(G3ImportRecord {
+                schema_version: 1,
+                imported_at: "2026-12-09T10:00:00Z".to_owned(),
+                provenance: vec![G3FieldProvenance {
+                    field: "g3_lift_half_mm_pulses".to_owned(),
+                    file: "made-up.cfg".to_owned(),
+                    key: "lift.step".to_owned(),
+                    units: Some("pulses".to_owned()),
+                    kind: G3ProvenanceKind::Derived,
+                }],
+                unresolved: vec!["sources.diode.frequency_khz_max".to_owned()],
+            }),
+            ..GalvoProfileSettings::default()
+        };
+        let json = serde_json::to_string(&profile).unwrap();
+        assert!(json.contains("\"kind\":\"derived\""));
+        assert_eq!(
+            serde_json::from_str::<GalvoProfileSettings>(&json).unwrap(),
+            profile
+        );
     }
 
     #[test]

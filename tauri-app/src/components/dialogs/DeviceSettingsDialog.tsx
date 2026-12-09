@@ -1,4 +1,5 @@
 import { HomeOnConnectSetting } from '../machine/HomeOnConnectSetting';
+import { G3ImportedValues, G3Setup } from '../machine/G3Setup';
 import { LaserConnectionMode } from '../machine/LaserConnectionMode';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -273,7 +274,7 @@ export function DeviceSettingsDialog({
               />
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
-              {activeTab === 'discovery' && <DiscoveryTab />}
+              {activeTab === 'discovery' && <DiscoveryTab onG3Added={() => setActiveTab('connection')} />}
               {activeTab === 'profiles' && <ProfilesTab />}
             </div>
           </div>
@@ -648,6 +649,7 @@ function ConnectionTab({ active }: { active: boolean }) {
       <div className="space-y-3" data-testid="connection-tab">
         <LaserConnectionMode />
         {profileControl}
+        {activeProfile.galvo?.g3_import && <G3ImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (
           <>
             <p className="text-xs text-bb-text-muted">{stateLabels[sessionState]}</p>
@@ -1703,7 +1705,7 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
   return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
 }
 
-function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
+function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean; onG3Added?: () => void }) {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
     phase: 'idle' as const,
@@ -1754,6 +1756,7 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
       ? 'dialog.device_settings.bsl_status_read_only'
       : 'dialog.device_settings.bsl_identification_only';
   const [pendingCandidateId, setPendingCandidateId] = useState<string | null>(null);
+  const [g3SetupOpen, setG3SetupOpen] = useState(false);
 
   const runCandidateAction = async (candidateId: string, action: () => CandidateAction) => {
     if (candidateActionInFlightRef.current || loading) return;
@@ -1867,7 +1870,15 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
                 )}
               </div>
               <div className="flex gap-1 mt-2">
-                {!bslProfile && <button
+                {/* A G3 needs more than a bare profile, so it gets its own setup. */}
+                {!bslProfile && isBsl && <button
+                  className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60 disabled:cursor-not-allowed"
+                  disabled={g3SetupOpen}
+                  onClick={() => setG3SetupOpen(true)}
+                >
+                  {t('dialog.device_settings.g3_setup')}
+                </button>}
+                {!bslProfile && !isBsl && <button
                   className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
                   disabled={loading || pendingCandidateId === candidate.id}
                   onClick={() =>
@@ -1900,6 +1911,10 @@ function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
                   {t('dialog.device_settings.connect')}
                 </button>
               </div>
+              {/* Opens on the row that was clicked, so it cannot land out of view. */}
+              {isBsl && g3SetupOpen && <div className="mt-2">
+                <G3Setup onClose={() => setG3SetupOpen(false)} onAdded={onG3Added} />
+              </div>}
             </div>
             );
           })}
@@ -1922,6 +1937,7 @@ function ProfilesTab() {
 
   const [editingProfile, setEditingProfile] = useState<MachineProfile | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  const [g3SetupOpen, setG3SetupOpen] = useState(false);
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(
     null,
   );
@@ -2157,6 +2173,7 @@ function ProfilesTab() {
 
   return (
     <div data-testid="profiles-tab">
+      {g3SetupOpen && <div className="mb-3"><G3Setup onClose={() => setG3SetupOpen(false)} /></div>}
       {pendingDiscardAction && (
         <div className="mb-3 rounded border border-bb-warning-border bg-bb-warning-bg p-3 text-xs text-bb-text">
           <div className="mb-2 text-bb-warning-fg">
@@ -2204,6 +2221,13 @@ function ProfilesTab() {
             className="px-2 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent transition-colors"
           >
             {t('dialog.device_settings.new')}
+          </button>
+          <button
+            onClick={() => setG3SetupOpen(true)}
+            disabled={g3SetupOpen}
+            className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs font-medium text-bb-text transition-colors hover:bg-bb-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {t('dialog.device_settings.g3_setup')}
           </button>
           <div className="flex gap-1">
             <button
