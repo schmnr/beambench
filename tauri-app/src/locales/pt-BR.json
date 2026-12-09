@@ -3576,6 +3576,8 @@
     "serial_device_not_functioning": "O Windows não conseguiu iniciar o adaptador serial USB em {port}. Desconecte o cabo USB do laser e conecte-o novamente, tente outra porta ou outro cabo USB e tente de novo. Se o problema continuar, reinstale o driver serial USB do laser (CH340 na maioria dos lasers de diodo).",
     "serial_protocol_unrecognized": "O laser respondeu, mas o Beam Bench não reconheceu o controlador. Verifique a taxa de transmissão (baud) no perfil da máquina (a maioria dos lasers GRBL usa 115200) e feche qualquer outro software de laser que esteja usando esta porta. Se ainda falhar, abra Conexão manual abaixo de Conectar e escolha você mesmo a porta e a velocidade.",
     "network_grbl_no_status": "O controlador neste endereço não respondeu como um laser GRBL. Verifique o endereço IP e a porta, feche outros aplicativos conectados a ele (muitos módulos Wi-Fi permitem apenas uma conexão por vez) e tente novamente.",
+    "controller_output_active": "O laser informa que o feixe está ligado. Desligue e ligue o laser novamente e depois conecte.",
+    "controller_busy_on_connect": "O laser está ocupado com um trabalho ou um movimento. Pare-o na máquina ou aguarde até terminar e depois conecte.",
     "no_active_machine_profile": "Nenhuma máquina foi configurada ainda. Adicione ou selecione primeiro um perfil de máquina.",
     "emergency_stop_unconfirmed": "O Beam Bench não conseguiu confirmar que a máquina parou. Use agora a parada de emergência física da máquina ou desligue a alimentação do laser. Detalhes: {detail}",
     "controller_connection_lost": "A conexão com o laser foi perdida. Verifique o cabo e a alimentação e conecte novamente. Detalhes: {detail}",

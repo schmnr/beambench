@@ -3576,6 +3576,8 @@
     "serial_device_not_functioning": "Windows kunde inte starta den seriella USB-adaptern på {port}. Koppla ur laserns USB-kabel och anslut den igen, prova en annan USB-port eller kabel och försök sedan igen. Om felet kvarstår installerar du om laserns seriella USB-drivrutin (CH340 på de flesta diodlasrar).",
     "serial_protocol_unrecognized": "Lasern svarade, men Beam Bench kände inte igen dess styrenhet. Kontrollera överföringshastigheten (baud) i maskinprofilen (de flesta GRBL-lasrar använder 115200) och stäng annan laserprogramvara som använder den här porten. Om det fortfarande misslyckas öppnar du Manuell anslutning under Anslut och väljer port och hastighet själv.",
     "network_grbl_no_status": "Styrenheten på den här adressen svarade inte som en GRBL-laser. Kontrollera IP-adressen och porten, stäng andra appar som är anslutna till den (många Wi-Fi-moduler tillåter bara en anslutning åt gången) och försök igen.",
+    "controller_output_active": "Lasern rapporterar att strålen är på. Stäng av lasern och slå på den igen, och anslut sedan.",
+    "controller_busy_on_connect": "Lasern är upptagen med ett jobb eller en rörelse. Stoppa den på maskinen eller vänta tills den är klar, och anslut sedan.",
     "no_active_machine_profile": "Ingen maskin har konfigurerats ännu. Lägg först till eller välj en maskinprofil.",
     "emergency_stop_unconfirmed": "Beam Bench kunde inte bekräfta att maskinen stannade. Använd maskinens fysiska nödstopp eller koppla bort strömmen till lasern nu. Detaljer: {detail}",
     "controller_connection_lost": "Anslutningen till lasern bröts. Kontrollera kabeln och strömmen och anslut sedan igen. Detaljer: {detail}",

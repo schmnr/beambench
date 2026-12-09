@@ -1555,6 +1555,16 @@ fn windows_rejected_serial_settings(error: &ServiceError) -> bool {
         && error.message.ends_with("(Windows error 87)")
 }
 
+/// Whether a status report shows the controller driving its output.
+///
+/// A controller in alarm is not running anything. After a hard limit it waits
+/// for a reset and keeps repeating the last programmed power in every status
+/// report, so that number is not evidence of a live beam. Refusing to connect
+/// would take away the only way to send the reset from the app.
+fn reports_live_output(status: &MachineStatus) -> bool {
+    status.run_state != MachineRunState::Alarm && status.spindle_speed > 0.0
+}
+
 fn finish_grbl_connection(
     ctx: &ServiceContext,
     mut session: Box<GrblSession>,
@@ -1607,13 +1617,13 @@ fn finish_grbl_connection(
             let run_state = status.run_state;
             let _ = session.disconnect();
             return Err(ServiceError::machine(format!(
-                "Controller reported {run_state:?} during the compatibility handshake; stop the machine before connecting"
+                "[controller_busy_on_connect] Controller reported {run_state:?} during the compatibility handshake; stop the machine before connecting"
             )));
         }
-        if status.spindle_speed > 0.0 {
+        if reports_live_output(status) {
             let _ = session.disconnect();
             return Err(ServiceError::machine(
-                "Controller reported active output during the compatibility handshake; turn the output off before connecting",
+                "[controller_output_active] Controller reported active output during the compatibility handshake; switch the laser off and on before connecting",
             ));
         }
     }
@@ -2036,13 +2046,13 @@ fn open_laserpecker_serial_for_connection(
         let run_state = session.last_status().run_state;
         let _ = session.disconnect();
         return Err(ServiceError::machine(format!(
-            "LaserPecker reported {run_state:?} while connecting; stop the machine before reconnecting"
+            "[controller_busy_on_connect] LaserPecker reported {run_state:?} while connecting; stop the machine before reconnecting"
         )));
     }
-    if session.last_status().spindle_speed > 0.0 {
+    if reports_live_output(session.last_status()) {
         let _ = session.disconnect();
         return Err(ServiceError::machine(
-            "LaserPecker reported active output while connecting; turn the output off before reconnecting",
+            "[controller_output_active] LaserPecker reported active output while connecting; switch the laser off and on before reconnecting",
         ));
     }
 
@@ -2612,13 +2622,13 @@ fn open_grbl_network_for_connection(
         let run_state = session.last_status().run_state;
         let _ = session.disconnect();
         return Err(ServiceError::machine(format!(
-            "Controller reported {run_state:?} during the network compatibility handshake; stop the machine before connecting"
+            "[controller_busy_on_connect] Controller reported {run_state:?} during the network compatibility handshake; stop the machine before connecting"
         )));
     }
-    if session.last_status().spindle_speed > 0.0 {
+    if reports_live_output(session.last_status()) {
         let _ = session.disconnect();
         return Err(ServiceError::machine(
-            "Controller reported active output during the network compatibility handshake; turn the output off before connecting",
+            "[controller_output_active] Controller reported active output during the network compatibility handshake; switch the laser off and on before connecting",
         ));
     }
 
@@ -10973,6 +10983,63 @@ mod tests {
                 assert!(ctx.session.lock().unwrap().is_none());
             }
         }
+    }
+
+    /// A serial session that has already answered one status query, as the
+    /// reset-free opening leaves it, with a second answer queued for the
+    /// compatibility handshake.
+    fn serial_session_reporting(status: &str) -> Box<GrblSession> {
+        let transport = MockSerialTransport::new("mock-port");
+        let handle = transport.handle();
+        let mut session = Box::new(GrblSession::new(Box::new(transport)));
+        session.connect().unwrap();
+        let before = session.status_report_count();
+        handle.enqueue_response(status);
+        session.poll().unwrap();
+        session.begin_validation_from_fresh_status(before).unwrap();
+        handle.enqueue_response(status);
+        session
+    }
+
+    #[test]
+    fn an_alarmed_controller_that_still_reports_power_can_be_connected() {
+        // After a hard limit the controller waits for a reset and keeps
+        // repeating the last programmed power. Refusing to connect would take
+        // away the only way to send that reset from the app.
+        let ctx = ServiceContext::new();
+        let session = serial_session_reporting("<Alarm|MPos:-637.900,-684.000,0.000|FS:0,10>");
+
+        let session =
+            finish_grbl_connection(&ctx, session, "mock-port", Some(115_200), true, true, true)
+                .unwrap();
+
+        assert_eq!(session.session_state(), SessionState::Alarm);
+    }
+
+    #[test]
+    fn an_idle_controller_that_reports_power_is_still_refused() {
+        let ctx = ServiceContext::new();
+        let session = serial_session_reporting("<Idle|MPos:0.000,0.000,0.000|FS:0,10>");
+
+        let error =
+            finish_grbl_connection(&ctx, session, "mock-port", Some(115_200), true, true, true)
+                .err()
+                .unwrap();
+
+        assert!(error.message.contains("active output"), "{error}");
+    }
+
+    #[test]
+    fn a_power_value_counts_as_live_output_only_outside_alarm() {
+        let reporting = |run_state| MachineStatus {
+            run_state,
+            spindle_speed: 10.0,
+            ..MachineStatus::default()
+        };
+
+        assert!(reports_live_output(&reporting(MachineRunState::Idle)));
+        assert!(!reports_live_output(&reporting(MachineRunState::Alarm)));
+        assert!(!reports_live_output(&MachineStatus::default()));
     }
 
     #[test]
