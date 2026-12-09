@@ -2,6 +2,7 @@ interface ToggleSwitchProps {
   active: boolean;
   activeColor?: string;
   onClick: () => void;
+  disabled?: boolean;
   testId?: string;
   'aria-label'?: string;
   title?: string;
@@ -12,6 +13,7 @@ export function ToggleSwitch({
   active,
   activeColor,
   onClick,
+  disabled,
   testId,
   'aria-label': ariaLabel,
   title,
@@ -19,9 +21,10 @@ export function ToggleSwitch({
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
-      className={`relative h-4 w-8 shrink-0 rounded-full p-0 transition-colors ${
+      className={`relative h-4 w-8 shrink-0 rounded-full p-0 transition-colors disabled:opacity-60 ${
         active ? (activeColor ?? 'bg-green-500') : 'bg-bb-text/20'
       }`}
       data-testid={testId}

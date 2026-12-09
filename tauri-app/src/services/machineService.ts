@@ -147,6 +147,10 @@ export const machineService = {
     return invoke<MachineProfile>('set_galvo_source_limits', { profileId, sources });
   },
 
+  async setG3DoorCheck(profileId: string, enabled: boolean): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_g3_door_check', { profileId, enabled });
+  },
+
   async inspectBslUsb(): Promise<string[]> {
     return invoke<string[]>('inspect_bsl_usb');
   },

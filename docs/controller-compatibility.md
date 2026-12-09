@@ -406,6 +406,11 @@ What is in place for a prepared PC:
   **Do not rely on this.** On the one G3 tested, that input read the same with
   the cover open and closed, so the check has not been shown to detect an open
   cover. Keep the cover closed and wear eyewear rated for both sources.
+- The **Door check** switch in the Laser panel turns that check off for work
+  that does not fit under the cover. It is saved with the machine profile and
+  stays off until you turn it back on. While it is off, Beam Bench starts and
+  keeps running a job whatever the door input reads, and the panel says so.
+  Wear eyewear rated for both sources and keep other people out of the room.
 - Stop closes the laser gate first, then stops the board and waits for it to
   report idle. If that is not confirmed, Beam Bench says so and points to the
   machine's own stop.

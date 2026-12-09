@@ -351,6 +351,8 @@ export interface GalvoSourceLimitsInput {
 export interface GalvoProfileSettings {
   cover_input_bit?: number | null;
   cover_alarm_high?: boolean | null;
+  /** The owner turned the G3 door check off. Absent means the check is on. */
+  cover_check_disabled?: boolean;
   g3_z_axis_index?: number | null;
   g3_lift_half_mm_pulses?: number | null;
   g3_source_selector?: { output_bit: number; active_high: boolean } | null;

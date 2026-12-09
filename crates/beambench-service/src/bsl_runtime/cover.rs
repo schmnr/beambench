@@ -198,11 +198,34 @@ impl BslStatusSession {
                 "The G3 must be idle to check its cover input.",
             ));
         }
+        if profile
+            .galvo
+            .as_ref()
+            .is_some_and(|g| g.cover_check_disabled)
+        {
+            let sample =
+                sdk::read_cover_at(Some(&self.port_path)).map_err(ServiceError::machine)?;
+            return unchecked_door(&sample);
+        }
         let bit = configured_bit(profile)?;
         let sample = sdk::read_cover_at(Some(&self.port_path)).map_err(ServiceError::machine)?;
         let alarm_high = profile.galvo.as_ref().and_then(|g| g.cover_alarm_high);
         door_preflight(profile.id, bit, alarm_high, &sample)
     }
+}
+
+/// The owner turned the door check off. The job is still tied to the
+/// controller that was read, and no input level can stop it.
+fn unchecked_door(sample: &sdk::CoverReading) -> ServiceResult<(String, DoorInput)> {
+    DoorInput::controller_only(&sample.controller_sha256)
+        .map(|input| {
+            (
+                "The door check is off for this machine. The job will run with the door open."
+                    .to_owned(),
+                input,
+            )
+        })
+        .ok_or_else(|| ServiceError::invalid_state("Invalid G3 controller identity."))
 }
 
 fn door_preflight(
@@ -541,6 +564,19 @@ mod tests {
             assert_eq!(status.verified_closed_cover().is_ok(), allowed);
         }
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn g3_cover_preflight_with_the_door_check_off_accepts_every_input_level() {
+        for word in [0, u32::MAX, u32::MAX ^ (1 << 7)] {
+            let (message, binding) = unchecked_door(&sample(word, false)).unwrap();
+            assert!(message.contains("door check is off"), "{message}");
+            assert_eq!(binding.controller_fingerprint(), "a".repeat(64));
+            assert!(binding.matches_input(word) && binding.matches_input(!word));
+        }
+        let mut unidentified = sample(0, false);
+        unidentified.controller_sha256 = "unknown".to_owned();
+        assert!(unchecked_door(&unidentified).is_err());
     }
 
     #[test]

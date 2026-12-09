@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- G3 (Experimental): add a **Door check** switch to the Laser panel. Turn it
+  off to engrave items that do not fit under the cover. It is saved with the
+  machine profile, and the panel shows a warning for as long as it is off.
 - JCZ galvo (Experimental): replace the three first-use steps with one
   notice. Before the first connection to a board, Beam Bench says that we do
   not own every machine, that this driver has not been run on a real one, and
