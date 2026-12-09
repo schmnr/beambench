@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CameraLiveView } from './CameraLiveView';
 import { useCameraStore } from '../../stores/cameraStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -68,6 +69,8 @@ export function CameraContent() {
       : 'space-y-3 overflow-y-auto p-3 text-xs'}>
       <section className="space-y-2" data-camera-region="status">
       {/* Header with status + actions */}
+      {hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native' &&
+        <CameraLiveView key={activeProfileId + ':' + selectedDevice.camera_id} device={selectedDevice} devices={devices} />}
       <div className="flex items-center justify-between gap-2">
         <div className="text-bb-text-muted">
           {cameraStatusText}

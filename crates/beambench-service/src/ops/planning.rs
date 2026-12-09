@@ -1,3 +1,21 @@
+mod bsl_artwork;
+mod bsl_frame;
+mod bsl_job;
+pub use bsl_artwork::{
+    BslArtworkSummary, BslFocusSetting, StagedBslArtwork, rehearse_bsl_artwork_for_profile,
+    rehearse_configured_bsl_artwork, stage_active_bsl_artwork, stage_bsl_artwork_for_profile,
+    stage_bsl_artwork_interruptible,
+};
+pub use bsl_frame::{
+    BslFramePlanner, BslFrameRehearsal, StagedBslFrame, preview_g3_frame, rehearse_bsl_frame,
+    run_bsl_frame_once, stage_active_bsl_frame, stage_bsl_frame, stage_bsl_frame_with_source,
+};
+pub(super) use bsl_job::check_bsl_job_instructions;
+pub use bsl_job::{
+    PreparedBslGroup, PreparedBslRun, prepare_active_bsl_job, prepare_bsl_job,
+    prepare_bsl_job_for_profile, prepare_bsl_staging_group,
+};
+
 use beambench_common::StartFromMode;
 use beambench_common::geometry::{Bounds, Point2D};
 use beambench_core::object::{ObjectData, ProjectObject};
@@ -677,29 +695,48 @@ pub struct GalvoSourceMarks {
     pub mark_segments: usize,
 }
 
-/// Count the actual marking segments after field quantization on a virtual board.
-/// This takes just the offline project and profile, with no machine session.
-pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceResult<GalvoDryRun> {
-    use beambench_galvo::{GalvoCompileError, VirtualGalvoBoard, compile_galvo_program};
-
+fn galvo_job_settings<'a>(
+    project: &Project,
+    profile: &'a MachineProfile,
+) -> ServiceResult<&'a beambench_core::galvo::GalvoProfileSettings> {
     let settings = profile.galvo.as_ref().ok_or_else(|| {
         ServiceError::invalid_input("The supplied machine profile has no galvo settings")
     })?;
-    super::machine::require_absolute_coordinates_for_galvo(&project)?;
+    super::machine::require_absolute_coordinates_for_galvo(project)?;
     if profile.rotary_enabled {
         return Err(ServiceError::invalid_input(
             "The offline galvo dry run supports flat jobs only",
         ));
     }
-    project::refresh_project_text_caches(&mut project);
+    Ok(settings)
+}
+
+fn offline_galvo_plan<'a>(
+    project: &mut Project,
+    profile: &'a MachineProfile,
+) -> ServiceResult<(
+    &'a beambench_core::galvo::GalvoProfileSettings,
+    ExecutionPlan,
+)> {
+    let settings = galvo_job_settings(project, profile)?;
+    project::refresh_project_text_caches(project);
     let input = PlannerInput::new(
         project.optimization.clone(),
         Default::default(),
         output::build_planner_calibration(profile),
     )
     .with_depth_map_output(true);
-    let plan = beambench_planner::build_plan_with_input(&project, &input)
+    let plan = beambench_planner::build_plan_with_input(project, &input)
         .map_err(|err| ServiceError::invalid_state(format!("Plan generation failed: {err}")))?;
+    Ok((settings, plan))
+}
+
+fn lower_galvo_artwork(
+    plan: &ExecutionPlan,
+    project: &Project,
+    settings: &beambench_core::galvo::GalvoProfileSettings,
+    grayscale: bool,
+) -> ServiceResult<beambench_planner::GalvoProgram> {
     if !plan.failed_entries.is_empty() {
         return Err(
             ServiceError::invalid_state("One or more operations failed planning")
@@ -707,8 +744,32 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
         );
     }
 
-    let program = beambench_planner::lower_plan_to_galvo(&plan, &project.layers, settings)
-        .map_err(|err| ServiceError::invalid_state(err.to_string()))?;
+    if grayscale {
+        // A BSL stroke needs at least one jump and one marked segment.
+        let limit = beambench_galvo::GalvoCompileConfig::default().max_commands / 2;
+        beambench_planner::lower_plan_to_galvo_with_grayscale(
+            plan,
+            &project.layers,
+            settings,
+            limit,
+        )
+    } else {
+        beambench_planner::lower_plan_to_galvo(plan, &project.layers, settings)
+    }
+    .map_err(|err| ServiceError::invalid_state(err.to_string()))
+}
+
+/// Count marking segments after field quantization on a virtual board.
+pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceResult<GalvoDryRun> {
+    use beambench_galvo::{GalvoCompileError, VirtualGalvoBoard, compile_galvo_program};
+    let (settings, plan) = offline_galvo_plan(&mut project, profile)?;
+    let program = lower_galvo_artwork(
+        &plan,
+        &project,
+        settings,
+        profile.firmware_type.eq_ignore_ascii_case("bsl"),
+    )?;
+    let warnings = plan.warnings;
     let mut board = VirtualGalvoBoard::new(settings.sources.len());
     match compile_galvo_program(&program, settings, &Default::default()) {
         Ok(list) => {
@@ -736,7 +797,7 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
         mode: "offline_galvo",
         mark_segments: board.marks().len(),
         sources,
-        warnings: plan.warnings,
+        warnings,
     })
 }
 
@@ -843,6 +904,28 @@ fn translated_plan(plan: &ExecutionPlan, dx: f64, dy: f64) -> ExecutionPlan {
     translated
 }
 
+/// The G3 maps the drawing's center onto the center of its physical field.
+pub(super) fn bsl_plan_for_bed_checks<'a>(
+    plan: &'a ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> Cow<'a, ExecutionPlan> {
+    let (width, height) = profile.workspace_dimensions_mm();
+    let dx = (width - project.workspace.bed_width_mm) / 2.0;
+    let dy = (height - project.workspace.bed_height_mm) / 2.0;
+    if dx == 0.0 && dy == 0.0 {
+        return Cow::Borrowed(plan);
+    }
+    let mut bed = plan.clone();
+    // G3 lists generate their own jumps between strokes and return to field center.
+    // Cartesian travel endpoints in the drawing are never sent to the scanner.
+    bed.segments
+        .retain(|segment| !matches!(segment, beambench_planner::PlanSegment::Travel { .. }));
+    translate_segments(&mut bed.segments, dx, dy);
+    bed.bounds = beambench_planner::calculate_plan_bounds(&bed.segments);
+    Cow::Owned(bed)
+}
+
 pub(crate) fn plan_in_machine_coordinates<'a>(
     plan: &'a ExecutionPlan,
     project: &Project,
@@ -881,6 +964,47 @@ mod tests {
 
     use crate::ServiceErrorCode;
     use crate::ops::imports::{ImportSvgInput, import_svg_from_path};
+
+    #[test]
+    fn bsl_preflight_checks_the_selected_geometry_in_the_centered_machine_field() {
+        let ctx = create_test_ctx_with_project();
+        let (mut plan, mut project, mut profile) =
+            prepare_job_snapshot(&ctx, &SessionJobOptions::default()).unwrap();
+        project.workspace.bed_width_mm = 400.0;
+        project.workspace.bed_height_mm = 300.0;
+        profile.bed_width_mm = 170.0;
+        profile.bed_height_mm = 170.0;
+        let corner = Point2D::new(0.0, 0.0);
+        let first = Point2D::new(190.0, 145.0);
+        let last = Point2D::new(210.0, 155.0);
+        plan.segments = vec![
+            PlanSegment::Travel {
+                start: corner,
+                end: first,
+            },
+            PlanSegment::Frame {
+                path: vec![first, last],
+                power_percent: 0.0,
+                speed_mm_min: 600.0,
+            },
+        ];
+        plan.bounds = beambench_planner::calculate_plan_bounds(&plan.segments);
+        {
+            let bed = bsl_plan_for_bed_checks(&plan, &project, &profile);
+            assert_eq!(bed.bounds.min, Point2D::new(75.0, 80.0));
+            assert_eq!(bed.bounds.max, Point2D::new(95.0, 90.0));
+            assert!(
+                beambench_planner::validate::validate_bounds(&bed.segments, 170.0, 170.0).is_ok()
+            );
+        }
+        assert_eq!(plan.segments.len(), 2);
+        assert_eq!(plan.bounds.min, corner);
+        assert_eq!(plan.bounds.max, last);
+
+        translate_segments(&mut plan.segments, 100.0, 0.0);
+        let bed = bsl_plan_for_bed_checks(&plan, &project, &profile);
+        assert!(beambench_planner::validate::validate_bounds(&bed.segments, 170.0, 170.0).is_err());
+    }
 
     #[test]
     fn preview_and_stats_share_the_cached_plan_and_borrow_unchanged_coordinates() {

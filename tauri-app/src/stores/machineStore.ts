@@ -13,6 +13,7 @@ import type {
   ControllerConnectionEndpoint,
   ControllerMismatchDecision,
   ControllerSelection,
+  ControllerModel,
   MachineConnectionPreference,
   DeviceCapabilities,
   LihuiyuUsbDeviceInfo,
@@ -235,6 +236,7 @@ interface MachineStoreState {
   controllerConnectionChallenge: ControllerConnectionChallenge | null;
   /** Capabilities of the connected controller; null while unknown (UI gates fail closed). */
   capabilities: DeviceCapabilities | null;
+  runtimeControllerModel: ControllerModel | null;
 
   // Job
   jobProgress: JobProgress | null;
@@ -338,6 +340,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   controllerSelection: { mode: 'known_driver', driver: 'grbl' },
   controllerConnectionChallenge: null,
   capabilities: null,
+  runtimeControllerModel: null,
   jobProgress: null,
   activeJobPurpose: null,
   lastJobFailure: null,
@@ -801,6 +804,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: null,
         controllerConnectionChallenge: null,
         capabilities: null,
+        runtimeControllerModel: null,
         jobProgress: null,
         error: null,
       });
@@ -816,6 +820,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: null,
         controllerConnectionChallenge: null,
         capabilities: null,
+        runtimeControllerModel: null,
         jobProgress: null,
         galvoFirstUseStatus: null,
         error: null,
@@ -830,16 +835,19 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
 
   loadRuntimeCapabilities: async () => {
     if (get().connectionPreview) {
-      set({ capabilities: PREVIEW_CAPABILITIES });
+      set({ capabilities: PREVIEW_CAPABILITIES, runtimeControllerModel: 'grbl' });
       return;
     }
     const generation = connectionGeneration;
     try {
       const runtime = await machineService.getMachineRuntimeState();
-      if (isCurrentConnection(generation)) set({ capabilities: runtime.capabilities ?? null });
+      if (isCurrentConnection(generation)) set({
+        capabilities: runtime.capabilities ?? null,
+        runtimeControllerModel: runtime.controller_model ?? null,
+      });
     } catch {
       // Fail closed: unknown capabilities keep capability-gated controls off.
-      if (isCurrentConnection(generation)) set({ capabilities: null });
+      if (isCurrentConnection(generation)) set({ capabilities: null, runtimeControllerModel: null });
     }
   },
 
@@ -853,6 +861,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: PREVIEW_CONNECTED_PORT,
         controllerConnectionChallenge: null,
         capabilities: PREVIEW_CAPABILITIES,
+        runtimeControllerModel: 'grbl',
         jobProgress: null,
         loading: false,
         error: null,
@@ -868,6 +877,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       connectedPort: null,
       controllerConnectionChallenge: null,
       capabilities: null,
+      runtimeControllerModel: null,
       jobProgress: null,
       error: null,
     });
@@ -953,6 +963,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: activeStates.includes(sessionState) ? get().connectedPort : null,
         jobProgress: activeStates.includes(sessionState) ? get().jobProgress : null,
         capabilities: activeStates.includes(sessionState) ? get().capabilities : null,
+        runtimeControllerModel: activeStates.includes(sessionState) ? get().runtimeControllerModel : null,
         error: null,
       });
       if (activeStates.includes(sessionState)) {
@@ -1346,7 +1357,8 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       const candidate = get().discoveryState.candidates.find((item) => item.id === candidateId);
       set({
         sessionState: state,
-        connectedPort: candidate?.identity.port_name ?? null,
+        connectedPort: candidate?.identity.port_name
+          ?? (candidate?.identity.usb_path ? candidate.identity.display_name : null),
         machineCoordinatesValid: false,
         loading: false,
       });
@@ -1394,6 +1406,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
           machineStatus: null,
           connectedPort: null,
           capabilities: null,
+          runtimeControllerModel: null,
           jobProgress: null,
           activeJobPurpose: null,
           machineCoordinatesValid: false,
@@ -1420,6 +1433,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
               machineStatus: null,
               connectedPort: null,
               capabilities: null,
+              runtimeControllerModel: null,
               jobProgress: null,
               activeJobPurpose: null,
               machineCoordinatesValid: false,

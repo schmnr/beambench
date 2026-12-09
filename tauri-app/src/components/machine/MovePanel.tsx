@@ -24,6 +24,7 @@ import {
 import type { SavedPosition } from '../../types/commands';
 import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
+import { reportedPosition } from '../../utils/workspaceCoordinates';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -115,6 +116,7 @@ export function MovePanel(): React.ReactElement {
   const setOptimization = useProjectStore((s) => s.setOptimization);
   const sessionState = useMachineStore((s) => s.sessionState);
   const machineStatus = useMachineStore((s) => s.machineStatus);
+  const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
   const machineCoordinatesValid = useMachineStore((s) => s.machineCoordinatesValid);
   const connectionPreview = useMachineStore((s) => s.connectionPreview);
   const capabilities = useMachineStore((s) => s.capabilities);
@@ -181,10 +183,6 @@ export function MovePanel(): React.ReactElement {
     && !activeJob
     && activeProfile?.rotary_enabled !== true
     && (readyIdle || (sessionState === 'alarm' && machineStatus?.run_state === 'alarm'));
-  // Controllers without absolute position reporting (Ruida, Lihuiyu) share a
-  // zero-valued status placeholder. Do not present it as a measured position
-  // or let it seed software absolute-position actions.
-  const workPosition = supportsAbsolutePositioning ? machineStatus?.work_position : undefined;
 
   const [goX, setGoX] = useState(0);
   const [goY, setGoY] = useState(0);
@@ -688,7 +686,7 @@ export function MovePanel(): React.ReactElement {
             </div>
           </div>
           <div className="flex flex-wrap justify-end gap-1">
-            <button className={BTN} onClick={() => void refreshStatus()} disabled={!connected}>
+            <button className={BTN} onClick={() => void refreshStatus()} disabled={!connected || !supportsAbsolutePositioning}>
               <LocateFixed size={14} />
               {t('panels.move.get_position')}
             </button>

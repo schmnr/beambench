@@ -6,6 +6,7 @@ import { MENU_LABEL_KEYS, type MenuLabelEnglish } from '../../i18n/menuLabelKeys
 import type { AlignmentType, DistributionDirection } from '../../types/project';
 import { useProjectStore } from '../../stores/projectStore';
 import { useMachineStore } from '../../stores/machineStore';
+import { reportedPosition } from '../../utils/workspaceCoordinates';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useAppStore } from '../../stores/appStore';
@@ -95,6 +96,7 @@ export function MenuBar() {
 
   const sessionState = useMachineStore((s) => s.sessionState);
   const machineStatus = useMachineStore((s) => s.machineStatus);
+  const hasLaserPosition = useMachineStore((s) => reportedPosition(s, 'machine_position') !== null);
   const jobProgress = useMachineStore((s) => s.jobProgress);
   const loading = useMachineStore((s) => s.loading);
   const refreshPorts = useMachineStore((s) => s.refreshPorts);
@@ -971,7 +973,7 @@ export function MenuBar() {
               <MenuItem label={ml("Dock Down")} disabled={!canDock} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_DOCK_DOWN); }} />
             </MenuSubmenu>
             <MenuSubmenu label={ml("Move Selected Objects")} disabled={workspaceMode !== 'design' || !canMoveSelected}>
-              <MenuItem label={ml("Move to Laser Position")} disabled={!canMoveSelected} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_MOVE_TO_LASER_POSITION); }} />
+              <MenuItem label={ml("Move to Laser Position")} disabled={!canMoveSelected || !hasLaserPosition} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_MOVE_TO_LASER_POSITION); }} />
               <MenuItem label={ml("Move to Page Center")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_MOVE_TO_PAGE_CENTER)} disabled={!canMoveSelected} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_MOVE_TO_PAGE_CENTER); }} />
               <MenuItem label={ml("Move to Upper Left")} disabled={!canMoveSelected} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_MOVE_TO_UPPER_LEFT); }} />
               <MenuItem label={ml("Move to Upper Right")} disabled={!canMoveSelected} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_MOVE_TO_UPPER_RIGHT); }} />

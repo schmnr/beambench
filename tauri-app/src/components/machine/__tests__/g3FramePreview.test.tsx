@@ -1,0 +1,28 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { G3FramePreview } from '../G3FramePreview';
+import { machineService } from '../../../services/machineService';
+
+vi.mock('../../../services/machineService', () => ({ machineService: { previewG3Frame: vi.fn() } }));
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
+
+it('frames the open project and keeps Finish available while the controller is busy', async () => {
+  let finish!: () => void;
+  vi.mocked(machineService.previewG3Frame).mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  const stop = vi.fn(async () => { finish(); });
+  const ui = render(<G3FramePreview ready projectId="paper" stop={stop} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+  ui.rerender(<G3FramePreview ready={false} projectId="paper" stop={stop} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
+  expect(stop).toHaveBeenCalledOnce();
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper');
+  expect((await screen.findByRole('button', { name: 'Frame' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('reports the driver error and permits another deliberate frame', async () => {
+  vi.mocked(machineService.previewG3Frame).mockRejectedValue(new Error('USB disconnected'));
+  render(<G3FramePreview ready projectId="paper" stop={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('USB disconnected');
+  expect(screen.getByRole('button', { name: 'Frame' })).toBeDefined();
+});

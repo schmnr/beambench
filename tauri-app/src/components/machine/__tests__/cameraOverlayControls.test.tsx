@@ -6,8 +6,9 @@ import {
   CameraOverlayStatus,
 } from '../CameraOverlayControls';
 import { useCameraStore } from '../../../stores/cameraStore';
+import { useMachineStore } from '../../../stores/machineStore';
 import { useProjectStore } from '../../../stores/projectStore';
-import { makeProject } from '../../../test-utils/projectFixtures';
+import { makeMachineProfile, makeProject } from '../../../test-utils/projectFixtures';
 
 const initialCameraState = useCameraStore.getState();
 const initialProjectState = useProjectStore.getState();
@@ -53,6 +54,30 @@ afterEach(() => {
 });
 
 describe('CameraOverlayControls', () => {
+  it('shows manual focus instructions only with the G3 camera and BSL profile selected', () => {
+    const initial = useMachineStore.getState();
+    const profile = makeMachineProfile({ firmware_type: 'bsl' });
+    try {
+      useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+      useCameraStore.setState({ selectedCameraId: 'g3', devices: [{
+        camera_id: 'g3', display_name: 'LP-OCM-G160U2C-J', backend_kind: 'native',
+        available: true, width_px: 3264, height_px: 2448, status_text: 'Ready',
+      }] });
+      render(<CameraCaptureActions controlsEnabled onRescan={vi.fn()} onCapture={vi.fn()} />);
+      const hint = /red and blue dots overlap/i;
+      expect(screen.getByText(hint)).toBeDefined();
+      act(() => useCameraStore.setState({ selectedCameraId: null }));
+      expect(screen.queryByText(hint)).toBeNull();
+      act(() => {
+        useMachineStore.setState({ activeProfileId: null });
+        useCameraStore.setState({ selectedCameraId: 'g3' });
+      });
+      expect(screen.queryByText(hint)).toBeNull();
+    } finally {
+      act(() => useMachineStore.setState(initial, true));
+    }
+  });
+
   it('uses explicit rescan and capture actions and reports capture progress', () => {
     const onRescan = vi.fn();
     const onCapture = vi.fn();

@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../Canvas';
+import { makeProject } from '../../../test-utils/projectFixtures';
+import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { NodeTool } from '../../../canvas/tools/NodeTool';
@@ -18,8 +20,9 @@ vi.mock('../../../canvas/CanvasRenderer', () => ({
     dispose() {}
   },
 }));
-vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null), convertFileSrc: (path: string) => path }));
 
+const initialCamera = useCameraStore.getState();
 const initialUi = useUiStore.getState();
 const initialProject = useProjectStore.getState();
 let frames: Map<number, FrameRequestCallback>;
@@ -50,7 +53,29 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  useCameraStore.setState(initialCamera, true);
   useUiStore.setState(initialUi, true); useProjectStore.setState(initialProject, true);
+});
+
+it('drags and cancels a bed-aligned G3 camera image in a larger drawing', () => {
+  const transform = { scale: 1, rotation_deg: 0, translation_x: 0, translation_y: 0 };
+  const frame = { handle_id: 'frame', file_path: '/camera.png', width_px: 170, height_px: 170, media_type: 'image/png', captured_at: '' };
+  const alignment = { centered_bed_mm: [170, 170] as [number, number], transform, quality_score: 1, rmse_mm: 0, solved_at: '' };
+  useProjectStore.setState({ project: makeProject({ workspace: { bed_width_mm: 400, bed_height_mm: 300, origin: 'bottom_left' } }) });
+  useCameraStore.setState({
+    alignment, overlayState: { selected_camera_id: 'g3', frame, alignment, calibration: null, overlay_ready: true },
+    overlayVisible: true, overlayAdjustMode: true, refreshOverlayState: vi.fn(),
+  });
+  const { container } = render(<Canvas />);
+  act(() => useUiStore.setState({ viewportOffset: { x: 200, y: 150 }, zoom: 100 }));
+  const overlay = container.querySelectorAll('canvas')[1];
+  pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 400, clientY: 300 });
+  pointer(overlay, 'pointermove', { buttons: 1, clientX: 420, clientY: 310 });
+  flush();
+  expect(useCameraStore.getState().draftOverlayTransform).toEqual({ ...transform, translation_x: 10, translation_y: 5 });
+  pointer(overlay, 'pointercancel', { button: 0, buttons: 0, clientX: 420, clientY: 310 });
+  expect(useCameraStore.getState().draftOverlayTransform).toEqual(transform);
+  expect(useCameraStore.getState().overlayDraftDirty).toBe(false);
 });
 
 describe('Canvas interrupted gestures', () => {

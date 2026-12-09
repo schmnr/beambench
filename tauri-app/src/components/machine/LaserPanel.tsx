@@ -1,4 +1,7 @@
 import { GalvoFirstUseChecks } from './GalvoFirstUseChecks';
+import { G3BoardPanel, G3StopCheck } from './G3BoardPanel';
+import { G3FramePreview } from './G3FramePreview';
+import { G3Autofocus } from './G3Autofocus';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { LaserConnectionMode } from './LaserConnectionMode';
@@ -152,6 +155,8 @@ function LocalLaserPanel() {
   const setJobOrigin = useProjectStore((s) => s.setJobOrigin);
   const updateCutEntry = useProjectStore((s) => s.updateCutEntry);
   const sessionState = useMachineStore((s) => s.sessionState);
+  const capabilities = useMachineStore((s) => s.capabilities);
+  const bslSession = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
   // A galvo frame is traced by the pointer with the source closed, always.
   const laserOffFrameOnly = useMachineStore((s) =>
     s.controllerSelection.mode === 'known_driver' &&
@@ -217,6 +222,7 @@ function LocalLaserPanel() {
   const [frameMode, setFrameMode] = useState<'rectangular' | 'rubber_band'>('rectangular');
   const [startInFlight, setStartInFlight] = useState(false);
   const [preflightActionBusy, setPreflightActionBusy] = useState(false);
+  const [preflightOnly, setPreflightOnly] = useState(false);
 
   // Reset frameConfirm after 3 seconds
   useEffect(() => {
@@ -298,6 +304,7 @@ function LocalLaserPanel() {
     jobProgress?.state === 'paused';
   const continuousFrame = isJobActive ? jobProgress?.continuous_frame : undefined;
   const canStart =
+    capabilities?.can_run_job === true &&
     sessionState === 'ready' &&
     machineStatus?.run_state === 'idle' &&
     !loading &&
@@ -306,14 +313,14 @@ function LocalLaserPanel() {
     !isJobActive &&
     positioningReady &&
     !galvoDryRunPending;
-  const canFrame = canUseMotionControls && positioningReady && !loading;
+  const canConfigureFrame = capabilities?.can_frame === true && canUseMotionControls;
+  const showFrameControls = isConnected && !isJobActive && (!bslSession || capabilities?.can_frame === true);
+  const canFrame = canConfigureFrame && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
   const canResume = jobProgress?.state === 'paused';
-  const canStop =
-    jobProgress?.state === 'preparing' ||
-    jobProgress?.state === 'ready_to_run' ||
-    jobProgress?.state === 'running' ||
-    jobProgress?.state === 'paused';
+  // A G3 can still report idle while the desktop writes a list.
+  const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
+  const canStop = isJobActive || bslCanStop;
 
   useEffect(() => {
     if (hiddenSelectionJobOptionsActive) {
@@ -359,6 +366,7 @@ function LocalLaserPanel() {
   const handleStart = async () => {
     if (startInFlightRef.current) return;
 
+    setPreflightOnly(false);
     startInFlightRef.current = true;
     setStartInFlight(true);
     const stopGeneration = useMachineStore.getState().emergencyStopGeneration;
@@ -382,6 +390,17 @@ function LocalLaserPanel() {
     } finally {
       startInFlightRef.current = false;
       setStartInFlight(false);
+    }
+  };
+
+  const checkG3Job = async () => {
+    setPreflightOnly(true);
+    const generation = useMachineStore.getState().emergencyStopGeneration;
+    const report = await runPreflight();
+    if (report && useMachineStore.getState().emergencyStopGeneration === generation &&
+        useProjectStore.getState().project === project &&
+        useMachineStore.getState().activeProfileId === activeProfileId) {
+      openPreflightDialog();
     }
   };
 
@@ -485,10 +504,23 @@ function LocalLaserPanel() {
             : effectiveSessionState}
         </div>
 
+        {bslSession && project && activeProfile?.galvo && !activeProfile.rotary_enabled &&
+          <G3FramePreview projectId={project.metadata.project_id} ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
+        {bslSession && activeProfile?.galvo?.g3_z_axis_index != null && !activeProfile.rotary_enabled &&
+          <G3Autofocus key={`focus-${activeProfile.id}`} sources={activeProfile.galvo.sources}
+            ready={effectiveSessionState === 'ready'} />}
+        {(effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
+          <G3BoardPanel key={activeProfileId} hasBslProfile={activeProfile?.firmware_type.toLowerCase() === 'bsl' && !!activeProfile.galvo}
+            canStepLift={!activeProfile?.rotary_enabled && activeProfile?.firmware_type.toLowerCase() === 'bsl'
+              && activeProfile.galvo?.g3_z_axis_index != null && !!activeProfile.galvo.g3_lift_half_mm_pulses}
+            coverInputBit={activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile.galvo?.cover_input_bit : undefined}
+            connected={bslSession && effectiveSessionState === 'ready'} />
+        )}
+        {bslSession && sessionState !== 'disconnected' && <G3StopCheck ready={effectiveSessionState === 'ready'} />}
         {isConnected && <GalvoFirstUseChecks />}
 
         {/* 3. Large Pause / Stop / Start buttons (when connected) */}
-        {isConnected && (
+        {(isConnected || bslCanStop) && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
             <button
               data-testid="pause-button"
@@ -527,6 +559,14 @@ function LocalLaserPanel() {
           </div>
         )}
 
+        {bslSession && effectiveSessionState === 'ready' && project && (
+          <button type="button" disabled={loading || !isIdleState || isJobActive}
+            className="self-start rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-60"
+            onClick={() => void checkG3Job()}>
+            {t('dialog.preflight.title')}
+          </button>
+        )}
+
         {lastJobFailure && !hasJob && (
           <div
             className="flex items-start justify-between gap-2 rounded border border-bb-error/40 bg-bb-error/10 p-2 text-xs text-bb-error-fg"
@@ -559,7 +599,7 @@ function LocalLaserPanel() {
         )}
 
         {/* 4. Frame (when connected, with no active job) */}
-        {isConnected && !isJobActive && (
+        {showFrameControls && (
           <div className="flex flex-col gap-1">
             <button
               data-testid="frame-button"
@@ -611,14 +651,14 @@ function LocalLaserPanel() {
                   laserOnFramingArmed
                     ? 'bg-bb-error-bg border-bb-error-border text-bb-error-fg'
                     : 'bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover'
-                } ${laserOffFrameOnly || !canUseMotionControls || frameConfirm || profileLaserOnFraming ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                } ${laserOffFrameOnly || !canConfigureFrame || frameConfirm || profileLaserOnFraming ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                 title={t('panels.machine.laser.laser_on_frame_warning')}
               >
                 <input
                   type="checkbox"
                   data-testid="laser-frame-toggle"
                   checked={!laserOffFrameOnly && (profileLaserOnFraming || laserFrameRequested)}
-                  disabled={laserOffFrameOnly || !canUseMotionControls || frameConfirm || profileLaserOnFraming}
+                  disabled={laserOffFrameOnly || !canConfigureFrame || frameConfirm || profileLaserOnFraming}
                   onChange={(event) => setLaserFrameRequested(event.target.checked)}
                   className="accent-bb-error"
                 />
@@ -632,12 +672,12 @@ function LocalLaserPanel() {
               min={speedInputValue(1, displayUnit, speedTimeUnit)}
               max={speedInputValue(10000, displayUnit, speedTimeUnit)}
               step={speedStepForUnit(displayUnit, speedTimeUnit)}
-              disabled={!canUseMotionControls || frameConfirm}
+              disabled={!canConfigureFrame || frameConfirm}
             />
           </div>
         )}
 
-        {frameConfirm && (
+        {showFrameControls && frameConfirm && (
           <div
             className={`rounded px-2 py-1 ${frameLaserOnConfirm ? 'bg-bb-error-bg text-bb-error-fg' : 'bg-bb-warning-bg text-bb-warning-fg'}`}
           >
@@ -653,11 +693,12 @@ function LocalLaserPanel() {
         <div className="flex gap-1">
           <button
             data-testid="show-last-position-button"
-            className={`flex-1 px-2 py-1 rounded border text-xs ${
+            className={`flex-1 px-2 py-1 rounded border text-xs disabled:opacity-50 ${
               showLastPosition
                 ? 'bg-bb-accent/20 border-bb-accent text-bb-text'
                 : 'bg-bb-bg border-bb-border text-bb-text-muted hover:bg-bb-hover'
             }`}
+            disabled={isConnected && !capabilities?.reports_absolute_position}
             onClick={toggleShowLastPosition}
           >
             {t('panels.machine.laser.show_last_position')}
@@ -1169,7 +1210,7 @@ function LocalLaserPanel() {
           busy={preflightActionBusy}
           onApplyOverscan={handleApplyRecommendedOverscan}
           onReduceSpeed={handleApplyRecommendedSpeed}
-          onContinue={() => void handleContinueAfterAdvisories()}
+          onContinue={preflightOnly ? undefined : () => void handleContinueAfterAdvisories()}
           startFrom={startFrom}
         />
       )}

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCameraStore } from '../cameraStore';
+import { captureProfileCameraFrame, useCameraStore } from '../cameraStore';
+import { makeMachineProfile } from '../../test-utils/projectFixtures';
 import { useMachineStore } from '../machineStore';
 import { cameraService } from '../../services/cameraService';
 import { captureBrowserCameraFrame } from '../../services/browserCameraCapture';
@@ -273,6 +274,27 @@ describe('cameraStore overlay display state', () => {
     finishCapture(frame);
     await Promise.all([firstCapture, duplicateCapture]);
     expect(useCameraStore.getState().captureStage).toBe('success');
+  });
+
+  it('chooses the G3 factory mode and preserves previous camera alignments', async () => {
+    const profile = makeMachineProfile({ id: 'profile-1', firmware_type: 'bsl' });
+    useMachineStore.setState({ profiles: [profile] });
+    const device = {
+      camera_id: 'cam-1', display_name: 'LP-OCM-G160U2C-J', backend_kind: 'native' as const,
+      available: true, width_px: 0, height_px: 0, status_text: 'Ready',
+    };
+    const capture = async () => {
+      await captureProfileCameraFrame(device, [device]);
+      return vi.mocked(captureBrowserCameraFrame).mock.lastCall?.[2]?.size;
+    };
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState());
+    expect(await capture()).toEqual({ width: 3264, height: 2448, native: true });
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState({ calibration: savedCalibration }));
+    expect(await capture()).toEqual({ width: 100, height: 50, native: false });
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState({ alignment: solvedAlignment }));
+    expect(await capture()).toBeUndefined();
+    useMachineStore.setState({ profiles: [makeMachineProfile({ id: profile.id, firmware_type: 'grbl' })] });
+    expect(await capture()).toBeUndefined();
   });
 
   it('reports native capture stages while saving a new image', async () => {

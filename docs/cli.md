@@ -88,6 +88,8 @@ Coordinates accept negative numbers. Floating-point arguments must be finite; `N
 
 `camera doctor --json` checks the saved settings, live API, frontend bridge, and reported devices. Inspect its `ok` field and checks; the command itself can finish successfully while reporting a setup problem. Camera renders use unique filenames. `--keep` files survive automatic cleanup, and ordinary temporary renders are eligible for cleanup after 24 hours.
 
+`camera inspect-g3-height <hcalib.cfg> --json` reads a saved G3 height calibration offline. Add `--row-px <y>` to interpolate the factory reference X coordinate and table height at a native camera pixel row. Interpolation is limited to the recorded range. A workpiece height measurement requires a matching reference spot and a physical height check.
+
 ## Audit and release checks
 
 See the [September 6 CLI audit](./reviews/2026-09-06-cli-audit.md) for confirmed defects, regression coverage, and remaining platform and physical-controller verification.

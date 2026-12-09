@@ -38,8 +38,9 @@ import { useUndoStore } from './stores/undoStore';
 import { useUnsavedGuardStore } from './stores/unsavedGuardStore';
 import i18n from './i18n';
 import { useMachineStore } from './stores/machineStore';
+import { reportedPosition } from './utils/workspaceCoordinates';
 import { consumeSuppressedProfileEvent } from './stores/machineStore';
-import { useCameraStore } from './stores/cameraStore';
+import { captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
 import { useUpdateStore } from './stores/updateStore';
 import { useWelcomeStore, shouldShowWelcome, hasActivePaidConnection } from './stores/welcomeStore';
 import { useMacroStore } from './stores/macroStore';
@@ -53,7 +54,6 @@ import { persistenceService } from './services/persistenceService';
 import { showAdditionalLaserWindowNoticeOnce } from './services/laserWindowNotice';
 import { reportSettingsSaveFailure } from './services/settingsSaveFailure';
 import { cameraService } from './services/cameraService';
-import { captureBrowserCameraFrame } from './services/browserCameraCapture';
 import { exportCanvasScreenshot } from './services/canvasScreenshotExportService';
 import { getCanvasViewportSize } from './canvas/canvasViewportRegistry';
 import { zoomToFitBounds } from './canvas/ViewportTransform';
@@ -232,6 +232,7 @@ interface NativeMenuCommandPayload {
 }
 
 function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogActions }) {
+  const hasLaserPosition = useMachineStore((s) => reportedPosition(s, 'machine_position') !== null);
   const project = useProjectStore((s) => s.project);
   const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
   const canUndo = useUndoStore((s) => s.canUndo);
@@ -360,6 +361,7 @@ function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogAc
   }, [
     canRedo,
     canUndo,
+    hasLaserPosition,
     customHotkeysKey,
     hasClipboard,
     hiddenPanelIdsKey,
@@ -1042,7 +1044,7 @@ function App() {
     useCameraStore.setState({ loading: true, error: null });
     try {
       const device = await resolveCameraDevice(cameraId);
-      const capture = await captureBrowserCameraFrame(device);
+      const capture = await captureProfileCameraFrame(device, useCameraStore.getState().devices);
       const frame = await cameraService.saveFrame(
         cameraId,
         capture.imageData,

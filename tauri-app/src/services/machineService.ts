@@ -36,6 +36,22 @@ export interface LaserFireStartResult {
   max_duration_ms: number;
 }
 
+export type BslAreaSource = 'red' | 'blue';
+export interface BslFocusSetting {
+  z_offset_mm: number;
+  material_height_mm?: number;
+}
+
+interface BslFrameRehearsal {
+  width_mm: number;
+  height_mm: number;
+  outline_center_mm: { x: number; y: number };
+  speed_mm_min: number;
+  jumps_from_center_mm: { x: number; y: number }[];
+  mirror_move_count: number;
+  calibration?: { red: { work_area_mm: number }; blue: { work_area_mm: number } };
+}
+
 const MAX_GRBL_SETTING_ID = 0xffff;
 const MACHINE_PROFILE_EXTENSION = 'bbprofile';
 
@@ -61,6 +77,13 @@ function validateGrblSettingWrite(key: number, value: number): void {
     throw new RangeError('GRBL setting value must be a finite number');
   }
 }
+
+type BslAxisReading = {
+      status_word: number;
+      configured_z_axis?: number;
+      axes: { position_word: number; pulses_from_sdk_default: number; stopped: boolean;
+        zero_signal: boolean; negative_limit_signal: boolean; positive_limit_signal: boolean }[];
+    };
 
 export const machineService = {
   async listSerialPorts(): Promise<PortInfo[]> {
@@ -127,6 +150,88 @@ export const machineService = {
 
   async inspectBslUsb(): Promise<string[]> {
     return invoke<string[]>('inspect_bsl_usb');
+  },
+
+  async bslSdkAvailable(): Promise<boolean> {
+    return invoke<boolean>('bsl_sdk_available');
+  },
+
+  async g3WorkLightConfigured(): Promise<boolean> {
+    return invoke<boolean>('g3_work_light_configured');
+  },
+
+  async setG3WorkLight(level: 'on' | 'off'): Promise<void> {
+    return invoke<void>('set_g3_work_light', { level });
+  },
+
+  async checkBslStop() {
+    return invoke<
+      | { outcome: 'finished'; job: { finished_ms: number } }
+      | { outcome: 'stopped'; first_busy_ms: number | null; elapsed_ms: number; stop_to_idle_ms?: number }
+    >('check_bsl_stop');
+  },
+
+  async readBslBoardStatus() {
+    return invoke<{
+      connected: boolean;
+      cache_ready: boolean;
+      free_4k_blocks: number;
+      list_state: 'idle' | 'open' | 'looping' | 'running' | 'paused' | null;
+    }>('read_bsl_board_status');
+  },
+
+  async observeBslCover(position: 'closed' | 'open' | 'reclosed', inputBit: number, comparisonId: string | null) {
+    return invoke<{ comparison_id: string; input_mask: number; previous_mask: number | null }>(
+      'observe_bsl_cover', { position, inputBit, comparisonId },
+    );
+  },
+
+  async readBslInputs() {
+    return invoke<{ input_mask: number; previous_mask: number | null }>('read_bsl_inputs');
+  },
+
+  async readBslAxes() {
+    return invoke<BslAxisReading>('read_bsl_axes');
+  },
+
+  async stepBslLift(up: boolean) {
+    return invoke<BslAxisReading>('step_bsl_lift', { up });
+  },
+
+  async autofocusG3(source: string) {
+    return invoke<{ moves: number; travel_mm: number; residual_mm: number }>('autofocus_g3', { source });
+  },
+
+  async previewG3Frame(projectId: string) {
+    return invoke<void>('preview_g3_frame', { projectId });
+  },
+
+  async rehearseBslFrame() {
+    return invoke<BslFrameRehearsal>('rehearse_bsl_frame');
+  },
+
+  async stageBslFrame(projectId: string, applyArea: BslAreaSource | null = null) {
+    return invoke<{ slot: number; last_write_position: number; frame: BslFrameRehearsal; applied_area_source?: BslAreaSource }>(
+      'stage_bsl_frame', { projectId, applyArea },
+    );
+  },
+
+  async stageBslArtwork(projectId: string, group: number, sourceId: string, focus?: BslFocusSetting) {
+    return invoke<{ group: number; source_id: string; slot: number; mirror_moves: number; focus?: BslFocusSetting }>(
+      'stage_bsl_artwork', { projectId, group, sourceId, focus },
+    );
+  },
+
+  async rehearseBslArtwork() {
+    return invoke<{
+      groups: {
+        source_id: string; strokes: number; segments: number;
+        focus?: BslFocusSetting;
+        estimated_pwm_high_us?: [number, number];
+        source_output?: { output_bit: number; value: number; mask: number };
+      }[];
+      warnings: { message: string }[];
+    }>('rehearse_bsl_artwork');
   },
 
   async beginUsbControllerConnection(

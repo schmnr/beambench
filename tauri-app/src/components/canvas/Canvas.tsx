@@ -18,6 +18,8 @@ import { clearCanvasViewportSize, setCanvasViewportSize } from '../../canvas/can
 import { CanvasRenderer, type CanvasInteractionState } from '../../canvas/CanvasRenderer';
 import type { CameraOverlayHitTarget } from '../../canvas/cameraOverlay';
 import {
+  cameraBedOffset,
+  offsetCameraTransform,
   hitTestCameraOverlayControls,
   rotateCameraOverlayTransform,
   scaleCameraOverlayTransform,
@@ -91,7 +93,7 @@ import { adaptiveMeshPreviewFrameInterval } from '../../canvas/meshDeformPreview
 import { shouldAnimateSelectionDashes } from '../../canvas/selectionDashAnimation';
 import { prepareCanvasSurface, presentCanvasBuffer } from '../../canvas/canvasSurface';
 import { offsetPreviewTranslation } from '../../canvas/offsetPreview';
-import { machineToCanvasPoint } from '../../utils/workspaceCoordinates';
+import { machineToCanvasPoint, reportedPosition } from '../../utils/workspaceCoordinates';
 import type { SimilarityTransform } from '../../types/camera';
 import type { Point2D } from '../../types/project';
 import { isEffectiveVector } from '../../commands/selectionContext';
@@ -145,6 +147,8 @@ type CameraOverlayAdjustDrag = {
   target: CameraOverlayHitTarget;
   startScreen: Point2D;
   startTransform: SimilarityTransform;
+  referenceTransform: SimilarityTransform;
+  bedOffset: Point2D;
   preDragDirty: boolean;
 };
 
@@ -241,7 +245,7 @@ export function Canvas() {
   const setArtLibraryDragState = useArtLibraryStore((s) => s.setDragState);
 
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
-  const machineStatus = useMachineStore((s) => s.machineStatus);
+  const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
   const cameraOverlayState = useCameraStore((s) => s.overlayState);
   const cameraOverlayVisible = useCameraStore((s) => s.overlayVisible);
   const cameraOverlayOpacity = useCameraStore((s) => s.overlayOpacity);
@@ -324,12 +328,8 @@ export function Canvas() {
     [project?.assets],
   );
   const laserPosition = useMemo(() => {
-    if (!project || !machineStatus?.work_position) return null;
-    return machineToCanvasPoint(
-      { x: machineStatus.work_position.x, y: machineStatus.work_position.y },
-      project.workspace,
-    );
-  }, [project, machineStatus?.work_position]);
+    return project && workPosition ? machineToCanvasPoint(workPosition, project.workspace) : null;
+  }, [project, workPosition]);
   const cameraFrame = cameraOverlayState?.frame ?? null;
   const cameraImageWarp = (
     cameraOverlayState?.alignment ?? cameraAlignment
@@ -340,7 +340,7 @@ export function Canvas() {
     if (!cameraFrame) return null;
     return cameraFrameAssetUrl(cameraFrame.file_path, cameraFrame.handle_id);
   }, [cameraFrame]);
-  const cameraOverlayTransform = useMemo(() => {
+  const cameraReferenceTransform = useMemo(() => {
     const savedTransform = (
       cameraOverlayState?.alignment
       ?? cameraAlignment
@@ -363,6 +363,10 @@ export function Canvas() {
     cameraOverlayState?.alignment,
     cameraOverlayState?.calibration,
   ]);
+  const cameraField = cameraOverlayState?.centered_bed_mm ?? (cameraOverlayState?.alignment ?? cameraAlignment)?.centered_bed_mm;
+  const bedOffset = useMemo(() => cameraBedOffset(cameraField, project?.workspace), [cameraField, project?.workspace]);
+  const cameraOverlayTransform = useMemo(() => cameraReferenceTransform
+    && offsetCameraTransform(cameraReferenceTransform, bedOffset.x, bedOffset.y), [cameraReferenceTransform, bedOffset]);
   const cameraOverlay = useMemo(() => {
     if (
       !cameraOverlayVisible ||
@@ -1110,7 +1114,7 @@ export function Canvas() {
     setRulerGuidePreview(null);
     const cameraDrag = cameraOverlayAdjustDragRef.current;
     if (cameraDrag) {
-      useCameraStore.getState().setDraftOverlayTransform(cameraDrag.startTransform, cameraDrag.preDragDirty);
+      useCameraStore.getState().setDraftOverlayTransform(cameraDrag.referenceTransform, cameraDrag.preDragDirty);
       cameraOverlayAdjustDragRef.current = null;
     }
     if (gesture?.tool) {
@@ -1198,7 +1202,8 @@ export function Canvas() {
             vp,
           );
         }
-        setCameraDraftOverlayTransform(nextTransform, true);
+        const offset = cameraDrag.bedOffset;
+        setCameraDraftOverlayTransform(offsetCameraTransform(nextTransform, -offset.x, -offset.y), true);
         requestRender();
         return;
       }
@@ -1302,7 +1307,7 @@ export function Canvas() {
       if (e.button === 0) {
         const liveWorkspaceMode = useUiStore.getState().workspaceMode;
         const adjustCanvas = overlayCanvasRef.current;
-        if (cameraOverlayAdjustMode && cameraFrame && cameraOverlayTransform && adjustCanvas) {
+        if (cameraOverlayAdjustMode && cameraFrame && cameraOverlayTransform && cameraReferenceTransform && adjustCanvas) {
           const rect = adjustCanvas.getBoundingClientRect();
           const screen = {
             x: e.clientX - rect.left,
@@ -1321,6 +1326,8 @@ export function Canvas() {
               target: hit,
               startScreen: screen,
               startTransform: cameraOverlayTransform,
+              referenceTransform: cameraReferenceTransform,
+              bedOffset,
               preDragDirty: cameraOverlayDraftDirty,
             };
             beginInteraction('object-drag');
@@ -1471,7 +1478,9 @@ export function Canvas() {
       cameraOverlayAdjustMode,
       cameraOverlayDraftDirty,
       cameraOverlayHeightPx,
+      bedOffset,
       cameraOverlayTransform,
+      cameraReferenceTransform,
       cameraOverlayWidthPx,
       extractGuideValue,
       getRulerDragAxis,
@@ -1724,7 +1733,7 @@ export function Canvas() {
         if (cameraDrag) {
           useCameraStore
             .getState()
-            .setDraftOverlayTransform(cameraDrag.startTransform, cameraDrag.preDragDirty);
+            .setDraftOverlayTransform(cameraDrag.referenceTransform, cameraDrag.preDragDirty);
           cameraOverlayAdjustDragRef.current = null;
           requestRender();
           return;

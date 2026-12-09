@@ -1,5 +1,6 @@
 pub mod app;
 pub mod assets;
+pub mod bsl_calibration;
 pub mod camera;
 pub mod controller_choice;
 pub mod design;

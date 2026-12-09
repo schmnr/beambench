@@ -4,6 +4,7 @@ import {
   disposeBrowserCameraSession,
   findVideoInput,
   normalizeCameraLabel,
+  openBrowserCameraMonitor,
   resolveBrowserVideoInput,
 } from './browserCameraCapture';
 import type { CameraDeviceInfo } from '../types/camera';
@@ -74,6 +75,31 @@ describe('browserCameraCapture', () => {
     disposeBrowserCameraSession();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('releases the selected live camera when another operation needs it', async () => {
+    const camera = cameraDevice('G3 Camera');
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('G3 Camera', 'g3')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    const owner = new AbortController();
+    await openBrowserCameraMonitor(camera, [camera], owner);
+    disposeBrowserCameraSession();
+    expect(owner.signal.aborted).toBe(true);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a late video stream when the view closes during camera startup', async () => {
+    const camera = cameraDevice('G3 Camera');
+    const owner = new AbortController();
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('G3 Camera', 'g3')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementation(async () => {
+      owner.abort();
+      return mediaStream(stop);
+    });
+    await expect(openBrowserCameraMonitor(camera, [camera], owner)).rejects.toThrow();
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   it('normalizes camera labels with unicode and punctuation preserved where useful', () => {
@@ -217,6 +243,25 @@ describe('browserCameraCapture', () => {
 
     disposeBrowserCameraSession();
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('reopens the same camera for a different sensor mode and rejects substituted frames', async () => {
+    const device = cameraDevice('LP-OCM-G160U2C-J');
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice(device.display_name, 'g3')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    await captureBrowserCameraFrame(device);
+    const size = { width: 3264, height: 2448, native: true };
+    await expect(captureBrowserCameraFrame(device, [device], { size })).rejects.toThrow();
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenLastCalledWith({
+      audio: false,
+      video: {
+        deviceId: { exact: 'g3' }, width: { exact: 3264 }, height: { exact: 2448 },
+        resizeMode: { exact: 'none' },
+      },
+    });
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(stop).toHaveBeenCalledTimes(2);
   });
 
   it('retries once when a camera is temporarily busy', async () => {

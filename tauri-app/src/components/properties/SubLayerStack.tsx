@@ -1,6 +1,6 @@
-import { offlineSources, projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
+import { projectUsesGalvoSettings } from '../../canvas/previewSources';
+import { GalvoEntryControls } from './GalvoEntryControls';
 import { useMemo, useState } from 'react';
-import { GalvoCutFields } from './GalvoCutFields';
 import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
@@ -259,7 +259,6 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const activeProfile = useMachineStore((s) =>
     (s.profiles ?? []).find((profile) => profile.id === s.activeProfileId) ?? null,
   );
-  const sources = activeProfile?.galvo?.sources ?? offlineSources;
   // Laser sources belong to galvo machines. Other users see the selector only
   // in a project that already carries galvo settings.
   const showGalvoSource = useProjectStore((s) =>
@@ -351,15 +350,16 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         // A sliced depth engraving has its own pass settings and no overscan.
         const isDepthMap =
           entry.operation === OPERATION_IMAGE && entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP;
-        const entrySource = entry.galvo?.source_id
-          ? sources.find((candidate) => candidate.id === entry.galvo?.source_id)
-          : activeProfile?.galvo?.sources[0];
         const isLineSurface = usesLineSurface(entry.operation);
         const canVector = isLineSurface || entry.operation === OPERATION_OFFSET_FILL;
         const showMinPower =
           profileUsesDspMinPower(activeProfile) ||
           (entry.operation === OPERATION_IMAGE && entry.raster_settings?.mode === RASTER_MODE_GRAYSCALE);
-        const showZOffset = activeProfile?.supports_z_moves === true;
+        const entrySource = entry.galvo?.source_id
+          ? activeProfile?.galvo?.sources.find(candidate => candidate.id === entry.galvo?.source_id)
+          : activeProfile?.galvo?.sources[0];
+        const isBslGalvo = activeProfile?.firmware_type?.toLowerCase() === 'bsl' && !!activeProfile.galvo;
+        const showZOffset = activeProfile?.supports_z_moves === true || isBslGalvo;
         const groupingMode = entry.vector_settings?.offset_fill_grouping_mode ?? GROUP_ALL_SHAPES;
 
         return (
@@ -389,7 +389,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 <div className="truncate text-[10px] text-bb-text-dim">
                   {t('panels.sub_layer_stack.summary', {
                     speed: formatSpeedForDisplay(entry.speed_mm_min, displayUnit, speedTimeUnit),
-                    power: Math.round(entry.power_percent),
+                    power: entry.power_percent,
                     passes,
                   })}
                 </div>
@@ -478,32 +478,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   <SubLayerModeControl layerId={layer.id} entryId={entry.id} />
                 </div>
                 {showGalvoSource && (
-                  <label className="flex items-center gap-2 text-xs text-bb-text-muted" data-cut-control="advanced">
-                    {t('dialog.preview.galvo_source')}
-                    <select
-                      className="rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text"
-                      value={entry.galvo?.source_id ?? ''}
-                      onChange={event => void updateCutEntry(layer.id, entry.id, {
-                        galvo: { ...entry.galvo, source_id: event.target.value || null },
-                      })}
-                    >
-                      <option value="">{t('dialog.preview.source_default')}</option>
-                      {entry.galvo?.source_id && !sources.some(s => s.id === entry.galvo?.source_id) && (
-                        <option value={entry.galvo.source_id}>{entry.galvo.source_id}</option>
-                      )}
-                      {sources.map(source => (
-                        <option key={source.id} value={source.id}>
-                          {t(sourceLabels[source.kind])}{source.id !== source.kind ? ` (${source.id})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {showGalvoSource && (
-                  <GalvoCutFields
+                  <GalvoEntryControls
+                    profile={activeProfile?.galvo}
+                    bsl={isBslGalvo}
                     settings={entry.galvo}
-                    source={entrySource}
-                    onChange={(galvo) => void updateCutEntry(layer.id, entry.id, { galvo })}
+                    onChange={galvo => void updateCutEntry(layer.id, entry.id, { galvo })}
                   />
                 )}
                 <div data-cut-control="speed">
@@ -538,7 +517,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     onChange={(power_percent) => void updateCutEntry(layer.id, entry.id, { power_percent })}
                     min={0}
                     max={100}
-                    step={1}
+                    step={isBslGalvo ? 0.01 : 1}
+                    numberCommit={isBslGalvo ? 'blur' : 'change'}
                     testId={`sub-layer-power-slider-${entry.id}`}
                   />
                 </div>
@@ -584,7 +564,9 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 {showZOffset && (
                   <div data-cut-control="advanced">
                     <NumberInput commit="blur"
-                      label={labelWithUnit(t('panels.sub_layer_stack.z_offset_mm'), lengthUnitLabel(displayUnit))}
+                      label={labelWithUnit(isBslGalvo
+                        ? t('panels.sub_layer_stack.simulated_z_offset')
+                        : t('panels.sub_layer_stack.z_offset_mm'), lengthUnitLabel(displayUnit))}
                       value={roundDisplayLength(mmToDisplay(entry.z_offset_mm, displayUnit), displayUnit)}
                       onChange={(v) => void updateCutEntry(layer.id, entry.id, { z_offset_mm: displayToMm(v, displayUnit) })}
                       min={mmToDisplay(-100, displayUnit)}

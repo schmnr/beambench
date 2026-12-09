@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add Windows USB support for the Gweike G3, including board status, job start
+  and stop, source-specific framing, calibrated lift and autofocus controls,
+  camera positioning, and the work light.
+
 - Galvo machines: new Experimental "3D Sliced" image mode. It engraves a
   grayscale height picture in up to 1000 passes, with optional cleanup
   passes, a pass counter and "Start at pass" to continue a stopped job.

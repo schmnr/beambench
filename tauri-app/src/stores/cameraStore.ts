@@ -16,12 +16,42 @@ import {
   captureBrowserCameraFrame,
   disposeBrowserCameraSession,
   type BrowserCameraCaptureStage,
+  type CameraCaptureSize,
 } from '../services/browserCameraCapture';
 import { cameraService } from '../services/cameraService';
 import { useNotificationStore } from './notificationStore';
 import { useMachineStore } from './machineStore';
 import { wrapBackendError } from '../i18n/errors';
 import { isLinuxPlatform } from '../utils/platform';
+
+const G3_FACTORY_CAMERA_SIZE = { width: 3264, height: 2448, native: true };
+
+export const G3_FACTORY_CAMERA_NAME = 'LP-OCM-G160U2C-J';
+
+export async function captureProfileCameraFrame(
+  device: CameraDeviceInfo,
+  devices: CameraDeviceInfo[],
+  onStage?: (stage: BrowserCameraCaptureStage) => void,
+) {
+  const { profiles, activeProfileId } = useMachineStore.getState();
+  const profile = profiles.find((candidate) => candidate.id === activeProfileId);
+  let size: CameraCaptureSize | undefined;
+  if (profile?.firmware_type === 'bsl' && device.display_name === G3_FACTORY_CAMERA_NAME) {
+    // The G3's factory lens calibration uses this native 4:3 sensor mode.
+    // Preserve a user's existing alignment, including older un-sized overlays.
+    const overlay = await cameraService.getOverlayState();
+    const saved = overlay.selected_camera_id === device.camera_id
+      ? overlay.calibration ?? overlay.alignment : null;
+    const width = saved?.image_width_px;
+    const height = saved?.image_height_px;
+    if (width && height) {
+      size = { width, height, native: width === G3_FACTORY_CAMERA_SIZE.width && height === G3_FACTORY_CAMERA_SIZE.height };
+    } else if (!saved) {
+      size = G3_FACTORY_CAMERA_SIZE;
+    }
+  }
+  return captureBrowserCameraFrame(device, devices, { size, onStage });
+}
 
 const notifyError = (msg: string) => useNotificationStore.getState().push(wrapBackendError(msg), 'error');
 const notifySuccess = (msg: string) => useNotificationStore.getState().push(msg, 'success');
@@ -34,6 +64,7 @@ export type CameraCaptureStage =
   | 'error';
 
 interface CameraStoreState {
+  autofocusing: boolean;
   devices: CameraDeviceInfo[];
   selectedCameraId: string | null;
   overlayState: CameraOverlayState | null;
@@ -67,7 +98,7 @@ interface CameraStoreState {
   solveCalibration: (cameraId: string, points: CalibrationPointSet) => Promise<CameraCalibration>;
   saveCalibration: (cameraId: string, calibration: CameraCalibration) => Promise<void>;
   resetCalibration: () => Promise<boolean>;
-  solveAlignment: (points: AlignmentPointSet) => Promise<CameraAlignment>;
+  solveAlignment: (points: AlignmentPointSet, physicalBed?: boolean) => Promise<CameraAlignment>;
   saveAlignment: (alignment: CameraAlignment) => Promise<void>;
   resetAlignment: () => Promise<boolean>;
 }
@@ -75,6 +106,7 @@ interface CameraStoreState {
 function applyAgentState(state: CameraAgentState) {
   return {
     overlayState: {
+      centered_bed_mm: state.centered_bed_mm,
       selected_camera_id: state.selected_camera_id,
       frame: state.frame,
       calibration: state.calibration,
@@ -125,6 +157,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   calibration: null,
   alignment: null,
   loading: false,
+  autofocusing: false,
   captureStage: 'idle',
   error: null,
 
@@ -265,8 +298,8 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       // Linux already enumerates these devices through V4L2. Capture through
       // the same backend instead of opening a second WebKit/PipeWire portal.
       if (selectedCameraId && selectedDevice?.backend_kind === 'native' && !isLinuxPlatform()) {
-        const frame = await captureBrowserCameraFrame(selectedDevice, devices, {
-          onStage: (captureStage) => { if (isCurrent()) set({ captureStage }); },
+        const frame = await captureProfileCameraFrame(selectedDevice, devices, (captureStage) => {
+          if (isCurrent()) set({ captureStage });
         });
         if (!isCurrent()) return;
         set({ captureStage: 'saving' });
@@ -306,10 +339,12 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       ?? state.calibration?.transform
       ?? state.overlayState?.calibration?.transform
       ?? null;
+    const field = state.overlayState?.centered_bed_mm;
+    const fitWorkspace = field ? { bed_width_mm: field[0], bed_height_mm: field[1] } : workspace;
     const draft = state.draftOverlayTransform
       ?? savedTransform
-      ?? (workspace
-        ? fitCameraOverlayToWorkspace(frame.width_px, frame.height_px, workspace)
+      ?? (fitWorkspace
+        ? fitCameraOverlayToWorkspace(frame.width_px, frame.height_px, fitWorkspace)
         : null);
     if (!draft) return;
     set({
@@ -390,7 +425,13 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       ?? state.calibration?.transform
       ?? state.overlayState?.calibration?.transform
       ?? null;
-    const fitted = fitCameraOverlayToWorkspace(frame.width_px, frame.height_px, workspace);
+    const alignment = state.overlayState?.alignment ?? state.alignment;
+    const field = state.overlayState?.centered_bed_mm ?? alignment?.centered_bed_mm;
+    const fitted = fitCameraOverlayToWorkspace(
+      alignment?.image_warp?.output_width_px ?? frame.width_px,
+      alignment?.image_warp?.output_height_px ?? frame.height_px,
+      field ? { bed_width_mm: field[0], bed_height_mm: field[1] } : workspace,
+    );
     set({
       draftOverlayTransform: fitted,
       draftOverlayBaseTransform: savedTransform ?? fitted,
@@ -516,8 +557,8 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
     }
   },
 
-  solveAlignment: async (points) => {
-    const alignment = await cameraService.solveAlignment(points, get().selectedCameraId);
+  solveAlignment: async (points, physicalBed) => {
+    const alignment = await cameraService.solveAlignment(points, get().selectedCameraId, physicalBed);
     set({ error: null });
     notifySuccess(i18n.t('notifications.camera.alignment_solved'));
     return alignment;

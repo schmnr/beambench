@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use beambench_common::{
     AlignmentPointSet, CalibrationPointSet, CalibrationSolveResult, CameraAlignment,
     CameraAlignmentSource, CameraBackendKind, CameraCalibration, CameraDeviceInfo,
-    CameraFrameHandle, CameraImageWarp, SimilarityTransform,
+    CameraFrameHandle, CameraImageWarp, PinholeLens, SimilarityTransform,
 };
 use chrono::Utc;
 use image::{ImageBuffer, Rgba, RgbaImage};
@@ -435,6 +435,42 @@ pub fn capture_frame(camera_id: &str) -> Result<CameraFrameHandle, String> {
     capture_frame_for_device(&camera)
 }
 
+/// Acquire a fresh image in the G3 height table's native sensor mode.
+/// Opening a new stream keeps a buffered pre-movement frame out of autofocus.
+pub fn capture_g3_focus_image(camera_id: &str) -> Result<image::RgbImage, String> {
+    #[cfg(not(windows))]
+    {
+        let _ = camera_id;
+        Err("G3 focus capture currently requires Windows.".into())
+    }
+    #[cfg(windows)]
+    {
+        use nokhwa::utils::{ApiBackend, CameraFormat, FrameFormat, Resolution};
+        let info = native_camera_info_for_id(camera_id)?;
+        if info.human_name() != "LP-OCM-G160U2C-J" {
+            return Err("Select the G3 factory camera to autofocus.".into());
+        }
+        let mode = CameraFormat::new(Resolution::new(3264, 2448), FrameFormat::MJPEG, 15);
+        let requested = RequestedFormat::new::<RgbFormat>(RequestedFormatType::Exact(mode));
+        let mut camera =
+            Camera::with_backend(info.index().clone(), requested, ApiBackend::MediaFoundation)
+                .map_err(|error| format!("Cannot open the G3 focus camera: {error}"))?;
+        camera.open_stream().map_err(|e| e.to_string())?;
+        for _ in 0..7 {
+            camera.frame_raw().map_err(|e| e.to_string())?;
+        }
+        let frame = camera.frame().map_err(|e| e.to_string())?;
+        if frame.resolution() != mode.resolution()
+            || frame.source_frame_format() != FrameFormat::MJPEG
+        {
+            return Err("The camera did not provide the G3 calibration mode.".into());
+        }
+        image::load_from_memory_with_format(frame.buffer(), image::ImageFormat::Jpeg)
+            .map(|im| im.into_rgb8())
+            .map_err(|e| format!("Invalid G3 camera frame: {e}"))
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct SimilaritySolution {
     scale: f64,
@@ -744,6 +780,24 @@ pub fn solve_warped_alignment(
     workspace_width_mm: f64,
     workspace_height_mm: f64,
 ) -> Result<CameraAlignment, String> {
+    solve_warped_alignment_with_lens(
+        points,
+        image_width_px,
+        image_height_px,
+        workspace_width_mm,
+        workspace_height_mm,
+        None,
+    )
+}
+
+pub fn solve_warped_alignment_with_lens(
+    points: &AlignmentPointSet,
+    image_width_px: u32,
+    image_height_px: u32,
+    workspace_width_mm: f64,
+    workspace_height_mm: f64,
+    lens: Option<PinholeLens>,
+) -> Result<CameraAlignment, String> {
     if image_width_px == 0 || image_height_px == 0 {
         return Err("Camera frame dimensions must be greater than zero".to_string());
     }
@@ -814,8 +868,16 @@ pub fn solve_warped_alignment(
     };
     let src = source_pixels
         .iter()
-        .map(|(x, y)| normalize_image_point(*x, *y, image_width_px, image_height_px))
-        .collect::<Vec<_>>();
+        .map(|&pixel| {
+            let (x, y) = match lens {
+                Some(model) => model
+                    .undistort_pixel(pixel)
+                    .ok_or("The camera lens correction is unstable at an alignment point.")?,
+                None => pixel,
+            };
+            Ok::<_, &str>(normalize_image_point(x, y, image_width_px, image_height_px))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let normalized_dst = workspace_dst
         .iter()
         .map(|point| normalized_output_point(*point, output_width_px, output_height_px, &transform))
@@ -835,7 +897,7 @@ pub fn solve_warped_alignment(
     })?;
 
     let mut best = (0.0, zero_homography, zero_rmse);
-    if points.points.len() >= 6 {
+    if lens.is_none() && points.points.len() >= 6 {
         let mut coefficient = -0.38;
         while coefficient <= 0.800_001 {
             if let Some((homography, rmse)) = fit_warp(
@@ -919,12 +981,14 @@ pub fn solve_warped_alignment(
             output_height_px,
             homography: best.1,
             radial_coefficient: best.0,
+            pinhole_lens: lens,
         }),
         image_width_px: Some(image_width_px),
         image_height_px: Some(image_height_px),
         rmse_mm: best.2,
         quality_score: quality_score(best.2),
         solved_at: Utc::now().to_rfc3339(),
+        centered_bed_mm: None,
         source: CameraAlignmentSource::SolvedPoints,
     })
 }
@@ -996,6 +1060,7 @@ pub fn solve_alignment(points: &AlignmentPointSet) -> Result<CameraAlignment, St
         rmse_mm: solution.rmse,
         quality_score: quality_score(solution.rmse),
         solved_at: Utc::now().to_rfc3339(),
+        centered_bed_mm: None,
         source: CameraAlignmentSource::SolvedPoints,
     })
 }

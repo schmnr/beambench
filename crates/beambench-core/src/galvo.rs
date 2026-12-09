@@ -21,6 +21,24 @@ pub enum GalvoSourceKind {
     Uv,
 }
 
+/// The paired pulse fields in this source's saved factory pens. A layer
+/// replaces the field that controls its selected source.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct G3PenPulseDefaults {
+    pub pulse_width_us: f64,
+    pub mopa_width_ns: u16,
+}
+
+/// the factory software's saved MOPA master oscillator opening and closing delays, in microseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3MasterOscillatorTiming {
+    pub open_us: u32,
+    pub close_us: u32,
+    /// the factory software's saved MOPA leakType. Earlier profiles contain only the delays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leak_type: Option<u32>,
+}
+
 /// One laser source on a galvo machine, with the limits a job must stay
 /// inside. A machine can carry more than one source.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +55,19 @@ pub struct GalvoSource {
     /// Pulse widths in nanoseconds that the source accepts. Empty means the
     /// pulse width cannot be changed for this source.
     pub pulse_widths_ns: Vec<u32>,
+    /// Saved PWM duty percentages at requested powers 0%, 10%, ..., 100%.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pwm_duty_map_percent: Option<[f64; 11]>,
+    /// Saved MOPA power curve at requested powers 0%, 10%, ..., 100%.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fiber_power_map_percent: Option<[f64; 11]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_pen_pulses: Option<G3PenPulseDefaults>,
+    /// LCS2 laserType saved by factory for this physical source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_laser_mode: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_mo_timing: Option<G3MasterOscillatorTiming>,
 }
 
 impl Default for GalvoSource {
@@ -50,6 +81,11 @@ impl Default for GalvoSource {
             frequency_khz_max: 100.0,
             default_frequency_khz: 30.0,
             pulse_widths_ns: Vec::new(),
+            pwm_duty_map_percent: None,
+            fiber_power_map_percent: None,
+            g3_pen_pulses: None,
+            g3_laser_mode: None,
+            g3_mo_timing: None,
         }
     }
 }
@@ -103,7 +139,7 @@ impl GalvoTiming {
         }
     }
 
-    fn validate(&self) -> Result<(), GalvoSettingsError> {
+    pub fn validate(&self) -> Result<(), GalvoSettingsError> {
         if !(self.jump_speed_mm_min.is_finite() && self.jump_speed_mm_min > 0.0) {
             return Err(GalvoSettingsError::InvalidTiming {
                 field: "jump_speed_mm_min",
@@ -120,6 +156,15 @@ impl GalvoTiming {
     }
 }
 
+/// the factory software's enabled source-output assignment for this G3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3SourceSelector {
+    /// Zero-based output index in the controller's 32-bit port word.
+    pub output_bit: u8,
+    /// The configured active level (the factory GPO's bLevel flag).
+    pub active_high: bool,
+}
+
 /// Galvo part of a machine profile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -132,6 +177,21 @@ pub struct GalvoProfileSettings {
     pub swap_xy: bool,
     pub flip_x: bool,
     pub flip_y: bool,
+    /// Zero-based input index from this machine's door configuration, for diagnostics.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_input_bit: Option<u8>,
+    /// Level that asserts the enabled door alarm on this input in the primary
+    /// controller settings. Older profiles have no recorded alarm polarity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_alarm_high: Option<bool>,
+    /// Zero-based extension axis assigned to Z by this G3's saved configuration.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_z_axis_index: Option<u8>,
+    /// Signed SDK pulse count for a verified 0.5 mm upward lift step on this profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_lift_half_mm_pulses: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_source_selector: Option<G3SourceSelector>,
     pub sources: Vec<GalvoSource>,
     pub timing: GalvoTiming,
     /// Offset of the framing pointer from the marking beam.
@@ -151,6 +211,11 @@ impl Default for GalvoProfileSettings {
             swap_xy: false,
             flip_x: false,
             flip_y: false,
+            cover_input_bit: None,
+            cover_alarm_high: None,
+            g3_z_axis_index: None,
+            g3_lift_half_mm_pulses: None,
+            g3_source_selector: None,
             sources: Vec::new(),
             timing: GalvoTiming::default(),
             pointer_offset_x_mm: 0.0,
@@ -171,6 +236,25 @@ impl GalvoProfileSettings {
     /// Check that the settings describe a usable machine. Nothing is adjusted:
     /// a value that is out of range is an error for the caller to report.
     pub fn validate(&self) -> Result<(), GalvoSettingsError> {
+        if self.cover_input_bit.is_some_and(|bit| bit >= 32)
+            || (self.cover_alarm_high.is_some() && self.cover_input_bit.is_none())
+        {
+            return Err(GalvoSettingsError::InvalidCoverInput);
+        }
+        if self.g3_z_axis_index.is_some_and(|index| index > 1) {
+            return Err(GalvoSettingsError::InvalidZAxisIndex);
+        }
+        if self.g3_lift_half_mm_pulses.is_some_and(|step| {
+            self.g3_z_axis_index.is_none() || !(1..=6400).contains(&step.unsigned_abs())
+        }) {
+            return Err(GalvoSettingsError::InvalidLiftStep);
+        }
+        if self
+            .g3_source_selector
+            .is_some_and(|selector| selector.output_bit >= 32)
+        {
+            return Err(GalvoSettingsError::InvalidSourceOutput);
+        }
         for (value, axis) in [
             (self.field_width_mm, "width"),
             (self.field_height_mm, "height"),
@@ -220,6 +304,23 @@ impl GalvoProfileSettings {
             if source.pulse_widths_ns.contains(&0) {
                 return Err(invalid("a pulse width of zero is not valid"));
             }
+            if let Some(pen) = source.g3_pen_pulses
+                && (!(0.021..=1365.0).contains(&pen.pulse_width_us) || pen.mopa_width_ns == 0)
+            {
+                return Err(invalid(
+                    "the saved G3 pen pulse widths are outside the SDK ranges",
+                ));
+            }
+            if let Some(map) = &source.pwm_duty_map_percent
+                && map.iter().any(|duty| !(0.0..=100.0).contains(duty))
+            {
+                return Err(invalid("PWM duty percentages must be between 0 and 100"));
+            }
+            if let Some(map) = &source.fiber_power_map_percent
+                && map.iter().any(|power| !(0.0..=100.0).contains(power))
+            {
+                return Err(invalid("fiber power percentages must be between 0 and 100"));
+            }
         }
         Ok(())
     }
@@ -248,6 +349,14 @@ pub enum GalvoSettingsError {
     InvalidField { axis: &'static str },
     #[error("the pointer offset must be a number")]
     InvalidPointerOffset,
+    #[error("the galvo cover input bit must be between 0 and 31")]
+    InvalidCoverInput,
+    #[error("the G3 Z axis index must be 0 or 1")]
+    InvalidZAxisIndex,
+    #[error("a calibrated G3 lift step requires a Z axis and 1 to 6400 signed pulses")]
+    InvalidLiftStep,
+    #[error("the G3 source output bit must be between 0 and 31")]
+    InvalidSourceOutput,
     #[error("galvo timing value `{field}` is not valid")]
     InvalidTiming { field: &'static str },
     #[error("galvo source `{id}` is not valid: {reason}")]
@@ -337,6 +446,33 @@ impl GalvoFirstUseState {
 mod tests {
     use super::*;
 
+    #[test]
+    fn g3_master_oscillator_timing_preserves_explicit_zero_and_requires_both_delays() {
+        let legacy: GalvoSource = serde_json::from_str("{}").unwrap();
+        assert_eq!(legacy.g3_mo_timing, None);
+        assert!(
+            serde_json::to_value(legacy)
+                .unwrap()
+                .get("g3_mo_timing")
+                .is_none()
+        );
+        let input = serde_json::json!({"g3_mo_timing": {"open_us": 8000, "close_us": 0}});
+        let source: GalvoSource = serde_json::from_value(input.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(source).unwrap()["g3_mo_timing"],
+            input["g3_mo_timing"]
+        );
+        for partial in [
+            serde_json::json!({"open_us": 8000}),
+            serde_json::json!({"close_us": 0}),
+        ] {
+            assert!(
+                serde_json::from_value::<GalvoSource>(serde_json::json!({"g3_mo_timing": partial}))
+                    .is_err()
+            );
+        }
+    }
+
     fn mopa() -> GalvoSource {
         GalvoSource {
             id: "fiber".to_owned(),
@@ -347,6 +483,11 @@ mod tests {
             frequency_khz_max: 4000.0,
             default_frequency_khz: 30.0,
             pulse_widths_ns: vec![10, 20, 100, 200],
+            pwm_duty_map_percent: None,
+            fiber_power_map_percent: None,
+            g3_pen_pulses: None,
+            g3_laser_mode: None,
+            g3_mo_timing: None,
         }
     }
 
@@ -445,6 +586,37 @@ mod tests {
     #[test]
     fn invalid_profiles_are_reported_not_adjusted() {
         let mut profile = two_source_profile();
+        for index in [0, 1] {
+            profile.g3_z_axis_index = Some(index);
+            assert_eq!(profile.validate(), Ok(()));
+        }
+        profile.g3_z_axis_index = Some(2);
+        assert_eq!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidZAxisIndex)
+        );
+        profile.g3_z_axis_index = None;
+        for bit in [0, 7, 31] {
+            profile.cover_input_bit = Some(bit);
+            assert_eq!(profile.validate(), Ok(()));
+        }
+        profile.cover_input_bit = Some(32);
+        assert_eq!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidCoverInput)
+        );
+
+        let mut profile = two_source_profile();
+        profile.g3_source_selector = Some(G3SourceSelector {
+            output_bit: 32,
+            active_high: false,
+        });
+        assert_eq!(
+            profile.validate(),
+            Err(GalvoSettingsError::InvalidSourceOutput)
+        );
+
+        let mut profile = two_source_profile();
         profile.field_width_mm = 0.0;
         assert_eq!(
             profile.validate(),
@@ -477,7 +649,7 @@ mod tests {
             })
         ));
 
-        let cases: [(Change, &str); 6] = [
+        let cases: [(Change, &str); 8] = [
             (|source| source.id = " ".to_owned(), "no identifier"),
             (|source| source.id = "fiber".to_owned(), "share"),
             (|source| source.max_power_percent = 120.0, "maximum power"),
@@ -487,6 +659,14 @@ mod tests {
                 "default frequency",
             ),
             (|source| source.pulse_widths_ns = vec![0], "zero"),
+            (
+                |source| source.pwm_duty_map_percent = Some([100.01; 11]),
+                "PWM duty percentages",
+            ),
+            (
+                |source| source.fiber_power_map_percent = Some([-0.1; 11]),
+                "fiber power percentages",
+            ),
         ];
         for (change, expected) in cases {
             let mut profile = two_source_profile();

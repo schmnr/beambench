@@ -82,7 +82,7 @@ impl HostCmd {
 
 /// Resolves on every signal that would otherwise end the process, so the
 /// caller can stop the machine first.
-async fn shutdown_signal() -> std::io::Result<()> {
+pub(crate) async fn shutdown_signal() -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};

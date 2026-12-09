@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
+import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
 import type { AlignmentPoint, CameraAlignment } from '../../types/camera';
-import type { Workspace } from '../../types/project';
+import type { Point2D, Workspace } from '../../types/project';
+import { mapCameraPixelThroughWarp, mapCameraPixelToWorkspace } from '../../canvas/cameraOverlay';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { canvasToMachinePoint, machineToCanvasPoint } from '../../utils/workspaceCoordinates';
 import { NumberInput } from '../shared/NumberInput';
@@ -59,13 +61,17 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const solveAlignment = useCameraStore((s) => s.solveAlignment);
   const saveAlignment = useCameraStore((s) => s.saveAlignment);
   const resetAlignment = useCameraStore((s) => s.resetAlignment);
-  const workspace = useProjectStore((s) => s.project?.workspace ?? null);
+  const projectWorkspace = useProjectStore((s) => s.project?.workspace);
+  const activeProfile = useMachineStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
+  const physicalBed = activeProfile?.firmware_type === 'bsl' && !activeProfile.rotary_enabled;
+  const workspace = physicalBed ? activeProfile : projectWorkspace ?? activeProfile ?? null;
   const frame = overlayState?.frame ?? null;
   const frameWidth = frame?.width_px ?? 100;
   const frameHeight = frame?.height_px ?? 100;
   const frameUrl = frame ? cameraFrameAssetUrl(frame.file_path, frame.handle_id) : null;
   const draftKey = frame && overlayState?.selected_camera_id
-    ? `${overlayState.selected_camera_id}:${frame.handle_id}`
+    ? [activeProfile?.id, overlayState.selected_camera_id, frame.handle_id,
+      workspace?.bed_width_mm, workspace?.bed_height_mm, workspace?.origin].join(':')
     : null;
   const restoredDraft = draftKey ? alignmentDrafts.get(draftKey) : null;
 
@@ -78,6 +84,42 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const [draftWasRestored] = useState(Boolean(restoredDraft));
   const [draftDirty, setDraftDirty] = useState(Boolean(restoredDraft));
   const [solvedAlignment, setSolvedAlignment] = useState<CameraAlignment | null>(alignment);
+  const manualAlignment = solvedAlignment?.source === 'manual_adjust';
+  const imageViewport = useRef<HTMLDivElement>(null);
+  const [zoomCenter, setZoomCenter] = useState<Point2D | null>(null);
+  useLayoutEffect(() => {
+    const viewport = imageViewport.current;
+    if (viewport && zoomCenter) {
+      viewport.scrollLeft = zoomCenter.x - viewport.clientWidth / 2;
+      viewport.scrollTop = zoomCenter.y - viewport.clientHeight / 2;
+    }
+  }, [zoomCenter]);
+  const [check, setCheck] = useState<{
+    alignment: CameraAlignment;
+    frameId: string;
+    pixel: Point2D | null;
+  } | null>(null);
+  const canCheck = workspace && solvedAlignment && frame
+    && (solvedAlignment.image_width_px == null || solvedAlignment.image_width_px === frameWidth)
+    && (solvedAlignment.image_height_px == null || solvedAlignment.image_height_px === frameHeight);
+  const activeCheck = canCheck && check?.alignment === solvedAlignment && check.frameId === frame.handle_id
+    ? check : null;
+  const checkPixel = activeCheck?.pixel;
+  const warp = activeCheck?.alignment.image_warp;
+  const overlayPoint = checkPixel && warp
+    ? mapCameraPixelThroughWarp(checkPixel, frameWidth, frameHeight, warp) : checkPixel;
+  const canvasPoint = activeCheck && overlayPoint
+    ? mapCameraPixelToWorkspace(overlayPoint, activeCheck.alignment.transform) : null;
+  // A legacy alignment was solved in drawing coordinates. Its original bed
+  // dimensions were never recorded. Keep its existing readout until remeasured.
+  const checkWorkspace = activeCheck?.alignment.centered_bed_mm && workspace
+    ? {
+      ...workspace,
+      bed_width_mm: activeCheck.alignment.centered_bed_mm[0],
+      bed_height_mm: activeCheck.alignment.centered_bed_mm[1],
+    }
+    : projectWorkspace ?? workspace;
+  const bedPoint = checkWorkspace && canvasPoint ? canvasToMachinePoint(canvasPoint, checkWorkspace) : canvasPoint;
 
   useEffect(() => {
     if (!draftKey || !draftDirty) return;
@@ -131,6 +173,11 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     if (rect.width <= 0 || rect.height <= 0) return;
     const cameraX = ((event.clientX - rect.left) / rect.width) * frameWidth;
     const cameraY = ((event.clientY - rect.top) / rect.height) * frameHeight;
+    if (cameraX < 0 || cameraX > frameWidth || cameraY < 0 || cameraY > frameHeight) return;
+    if (activeCheck) {
+      setCheck({ ...activeCheck, pixel: { x: cameraX, y: cameraY } });
+      return;
+    }
     updatePoint(activePointIndex, { camera_x: cameraX, camera_y: cameraY });
     setActivePointIndex((current) => Math.min(current + 1, points.length - 1));
   };
@@ -221,7 +268,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
           };
         })
       : points;
-    const next = await solveAlignment({ points: solvePoints });
+    const input = { points: solvePoints };
+    const next = physicalBed ? await solveAlignment(input, true) : await solveAlignment(input);
     setSolvedAlignment(next);
   };
 
@@ -306,25 +354,55 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
         </div>
 
         {frameUrl && activePoint && (
-          <div className="grid grid-cols-1 gap-3 mb-3 md:grid-cols-[minmax(0,1fr)_15rem]">
-            <div>
+          <div className={`grid grid-cols-1 gap-3 mb-3 ${activeCheck ? '' : 'md:grid-cols-[minmax(0,1fr)_15rem]'}`}>
+            <div className="min-w-0">
               <div className="mb-1 text-xs text-bb-text-muted">
-                {t('dialog.camera_alignment.click_instruction', { index: activePointIndex + 1 })}
-              </div>
-              <div className="flex justify-center">
                 <button
                   type="button"
-                  className="relative block max-w-full overflow-hidden rounded border border-bb-control-border bg-bb-bg cursor-crosshair"
-                  aria-label={t('dialog.camera_alignment.point', { index: activePointIndex + 1 })}
+                  className="mb-1 rounded bg-bb-hover px-2 py-1 text-bb-text hover:bg-bb-border"
+                  aria-pressed={Boolean(zoomCenter)}
+                  onClick={() => setZoomCenter(zoomCenter ? null : checkPixel ?? { x: activePoint.camera_x, y: activePoint.camera_y })}
+                >
+                  {t('dialog.camera_alignment.actual_pixels')}
+                </button>
+                {canCheck && (
+                  <label className="mb-1 flex items-center gap-2 text-bb-text">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeCheck)}
+                      onChange={(event) => setCheck(event.target.checked
+                        ? { alignment: solvedAlignment, frameId: frame.handle_id, pixel: null }
+                        : null)}
+                    />
+                    {t('dialog.camera_alignment.check_position')}
+                  </label>
+                )}
+                {activeCheck
+                  ? t('dialog.camera_alignment.check_instruction')
+                  : t('dialog.camera_alignment.click_instruction', { index: activePointIndex + 1 })}
+              </div>
+              <div ref={imageViewport} className="max-h-72 overflow-auto">
+                <button
+                  type="button"
+                  className={`relative mx-auto block overflow-hidden rounded outline outline-1 outline-bb-control-border bg-bb-bg cursor-crosshair ${zoomCenter ? 'max-w-none' : 'max-w-full'}`}
+                  aria-label={activeCheck ? t('dialog.camera_alignment.check_position') : t('dialog.camera_alignment.point', { index: activePointIndex + 1 })}
                   onClick={pickImagePoint}
                 >
                   <img
                     src={frameUrl}
                     alt=""
                     draggable={false}
-                    className="block max-h-72 max-w-full w-auto h-auto"
+                    className={zoomCenter ? 'block max-w-none' : 'block max-h-72 max-w-full w-auto h-auto'}
+                    style={zoomCenter ? { width: frameWidth, height: frameHeight } : undefined}
                   />
-                  {points.map((point, index) => pickedPointIndexes.has(index) && (
+                  {checkPixel && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ring-1 ring-black"
+                      style={{ left: `${100 * checkPixel.x / frameWidth}%`, top: `${100 * checkPixel.y / frameHeight}%` }}
+                    />
+                  )}
+                  {!activeCheck && points.map((point, index) => pickedPointIndexes.has(index) && (
                     <span
                       key={index}
                       className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-[10px] font-semibold pointer-events-none ${index === activePointIndex ? 'border-bb-accent bg-bb-bg text-bb-accent' : 'border-bb-success bg-bb-success text-bb-on-success'}`}
@@ -338,9 +416,18 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   ))}
                 </button>
               </div>
+              {checkPixel && (
+                <output className="mt-1 block text-xs text-bb-text" aria-live="polite">
+                  {t('dialog.camera_alignment.active_coordinate', {
+                    x: bedPoint ? roundDisplayLength(mmToDisplay(bedPoint.x, displayUnit), displayUnit) : '—',
+                    y: bedPoint ? roundDisplayLength(mmToDisplay(bedPoint.y, displayUnit), displayUnit) : '—',
+                    unit: lengthUnitLabel(displayUnit),
+                  })}
+                </output>
+              )}
             </div>
 
-            <div>
+            {!activeCheck && <div>
               <div className="mb-1 text-xs text-bb-text-muted">
                 {t('dialog.camera_alignment.bed_reference')}
               </div>
@@ -370,11 +457,11 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   unit: lengthUnitLabel(displayUnit),
                 })}
               </div>
-            </div>
+            </div>}
           </div>
         )}
 
-        {validationIssues.length > 0 && (
+        {!activeCheck && validationIssues.length > 0 && (
           <div className="mb-3 rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg">
             <div className="font-medium">{t('dialog.camera_alignment.check_points')}</div>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
@@ -435,16 +522,25 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
         </div>
 
         {solvedAlignment && (
-          <div className={`mt-4 text-xs border rounded p-3 ${solvedAlignment.quality_score >= 0.9 ? 'border-bb-success-border bg-bb-success-bg text-bb-success-fg' : solvedAlignment.quality_score >= 0.7 ? 'border-bb-warning-border bg-bb-warning-bg text-bb-warning-fg' : 'border-bb-error-border bg-bb-error-bg text-bb-error-fg'}`}>
-            <div className="mb-1 font-medium">
-              {t(solvedAlignment.quality_score >= 0.9
-                ? 'dialog.camera_alignment.quality_good'
-                : solvedAlignment.quality_score >= 0.7
-                  ? 'dialog.camera_alignment.quality_review'
-                  : 'dialog.camera_alignment.quality_retry')}
-            </div>
-            <div>{t('dialog.camera_alignment.quality', { value: (solvedAlignment.quality_score * 100).toFixed(1) })}</div>
-            <div>{t('dialog.camera_alignment.rmse', { value: solvedAlignment.rmse_mm.toFixed(3) })}</div>
+          <div className={`mt-4 text-xs border rounded p-3 ${manualAlignment ? 'border-bb-border text-bb-text-muted' : solvedAlignment.quality_score >= 0.9 ? 'border-bb-success-border bg-bb-success-bg text-bb-success-fg' : solvedAlignment.quality_score >= 0.7 ? 'border-bb-warning-border bg-bb-warning-bg text-bb-warning-fg' : 'border-bb-error-border bg-bb-error-bg text-bb-error-fg'}`}>
+            {manualAlignment ? (
+              <div className="mb-1 font-medium">
+                {t('panels.machine.camera.alignment_status', { alignment: t('panels.machine.camera.alignment.manual') })}
+              </div>
+            ) : (
+              <>
+                <div className="mb-1 font-medium">
+                  {t(solvedAlignment.quality_score >= 0.9
+                    ? 'dialog.camera_alignment.quality_good'
+                    : solvedAlignment.quality_score >= 0.7
+                      ? 'dialog.camera_alignment.quality_review'
+                      : 'dialog.camera_alignment.quality_retry')}
+                </div>
+                <div>{t('dialog.camera_alignment.quality', { value: (solvedAlignment.quality_score * 100).toFixed(1) })}</div>
+                <div>{t('dialog.camera_alignment.rmse', { value: solvedAlignment.rmse_mm.toFixed(3) })}</div>
+              </>
+            )}
+            {solvedAlignment.image_warp?.pinhole_lens && <div>{t('dialog.camera_alignment.factory_lens')}</div>}
             <div>{t('dialog.camera_alignment.scale', { value: solvedAlignment.transform.scale.toFixed(5) })}</div>
             <div>{t('dialog.camera_alignment.rotation', { value: solvedAlignment.transform.rotation_deg.toFixed(3) })}</div>
             <div>

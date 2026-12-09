@@ -3749,6 +3749,7 @@ mod tests {
             rmse_mm: 0.25,
             quality_score: 0.95,
             solved_at: "2026-07-12T12:00:00Z".to_string(),
+            centered_bed_mm: None,
             source: CameraAlignmentSource::SolvedPoints,
         }
     }

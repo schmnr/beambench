@@ -47,6 +47,8 @@ pub enum GalvoStrokeKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GalvoStroke {
     pub kind: GalvoStrokeKind,
+    /// Requested cut-entry Z offset relative to the job's focus reference.
+    pub z_offset_mm: f64,
     pub points: Vec<Point2D>,
 }
 
@@ -137,8 +139,12 @@ pub enum GalvoPlanError {
     InvalidPower { layer_id: String },
     #[error("layer `{layer_id}` has a speed that is not valid")]
     InvalidSpeed { layer_id: String },
+    #[error("layer `{layer_id}` has a non-finite Z offset")]
+    InvalidZOffset { layer_id: String },
     #[error("layer `{layer_id}` is a grayscale image, which galvo output does not support yet")]
     GrayscaleRasterUnsupported { layer_id: String },
+    #[error("the grayscale image exceeds the galvo command limit")]
+    GrayscaleStrokeLimit,
     #[error("layer `{layer_id}` uses perforation, which galvo output does not support")]
     PerforationUnsupported { layer_id: String },
     #[error("the plan contains a `{segment}` step that galvo output does not support")]
@@ -153,6 +159,26 @@ pub fn lower_plan_to_galvo(
     plan: &ExecutionPlan,
     layers: &[Layer],
     settings: &GalvoProfileSettings,
+) -> Result<GalvoProgram, GalvoPlanError> {
+    lower_plan(plan, layers, settings, None)
+}
+
+/// Lower tonal spans for a backend that can plan a change in power between
+/// them. Bound the expansion before allocating a stroke for each transition.
+pub fn lower_plan_to_galvo_with_grayscale(
+    plan: &ExecutionPlan,
+    layers: &[Layer],
+    settings: &GalvoProfileSettings,
+    max_strokes: usize,
+) -> Result<GalvoProgram, GalvoPlanError> {
+    lower_plan(plan, layers, settings, Some(max_strokes))
+}
+
+fn lower_plan(
+    plan: &ExecutionPlan,
+    layers: &[Layer],
+    settings: &GalvoProfileSettings,
+    grayscale_stroke_limit: Option<usize>,
 ) -> Result<GalvoProgram, GalvoPlanError> {
     settings.validate()?;
     let mut program = GalvoProgram::default();
@@ -180,7 +206,7 @@ pub fn lower_plan_to_galvo(
                 if polyline.len() < 2 || *power_percent == 0.0 {
                     continue;
                 }
-                let params_index = mark_params(
+                let (params_index, z_offset_mm) = mark_params(
                     &mut program,
                     layers,
                     settings,
@@ -196,6 +222,7 @@ pub fn lower_plan_to_galvo(
                 }
                 program.strokes.push(GalvoStroke {
                     kind: GalvoStrokeKind::Mark { params_index },
+                    z_offset_mm,
                     points,
                 });
             }
@@ -210,9 +237,11 @@ pub fn lower_plan_to_galvo(
                 scan_axis,
                 power_max_percent,
                 depth_pass,
+                power_min_percent,
                 ..
             } => {
-                if *power_mode == PowerMode::Grayscale {
+                let grayscale = *power_mode == PowerMode::Grayscale;
+                if grayscale && grayscale_stroke_limit.is_none() {
                     return Err(GalvoPlanError::GrayscaleRasterUnsupported {
                         layer_id: layer_id.clone(),
                     });
@@ -225,26 +254,81 @@ pub fn lower_plan_to_galvo(
                 }
                 // Overscan and ramp length are gantry concepts and are left
                 // out: each binary run is marked exactly where it lies.
-                let hatches = hatch_lines(scanlines, *scan_axis, *scan_angle_deg, *scan_origin)?;
-                if hatches.is_empty() || *power_max_percent == 0.0 {
-                    continue;
+                if grayscale
+                    && *power_max_percent != 0.0
+                    && !(power_min_percent.is_finite()
+                        && *power_min_percent >= 0.0
+                        && power_min_percent <= power_max_percent
+                        && power_max_percent.is_finite())
+                {
+                    return Err(GalvoPlanError::InvalidPower {
+                        layer_id: layer_id.clone(),
+                    });
                 }
-                let params_index = mark_params(
-                    &mut program,
-                    layers,
-                    settings,
-                    layer_id,
-                    cut_entry_id,
-                    *power_max_percent,
-                    *speed_mm_min,
-                    depth_pass.is_some_and(|tag| tag.cleanup),
+                let first_stroke = program.strokes.len();
+                let mut params_by_level = [None; 256];
+                visit_raster_spans(
+                    scanlines,
+                    *scan_axis,
+                    *scan_angle_deg,
+                    *scan_origin,
+                    grayscale && power_min_percent != power_max_percent,
+                    |start, end, level| {
+                        if *power_max_percent == 0.0 {
+                            return Ok(());
+                        }
+                        // Check the layer's requested maximum even if this picture contains
+                        // no fully dark pixel. Resolve each used shade only once per layer segment.
+                        let resolve = |program: &mut GalvoProgram, power| {
+                            mark_params(
+                                program,
+                                layers,
+                                settings,
+                                layer_id,
+                                cut_entry_id,
+                                power,
+                                *speed_mm_min,
+                                depth_pass.is_some_and(|tag| tag.cleanup),
+                            )
+                        };
+                        if params_by_level[255].is_none() {
+                            params_by_level[255] = Some(resolve(&mut program, *power_max_percent)?);
+                        }
+                        let (params_index, z_offset_mm) = match params_by_level[usize::from(level)]
+                        {
+                            Some(index) => index,
+                            None => {
+                                let power = power_min_percent
+                                    + (power_max_percent - power_min_percent) * f64::from(level)
+                                        / 255.0;
+                                if power == 0.0 {
+                                    return Ok(());
+                                }
+                                let index = resolve(&mut program, power)?;
+                                params_by_level[usize::from(level)] = Some(index);
+                                index
+                            }
+                        };
+                        if grayscale
+                            && grayscale_stroke_limit.is_some_and(|n| program.strokes.len() >= n)
+                        {
+                            return Err(GalvoPlanError::GrayscaleStrokeLimit);
+                        }
+                        program.strokes.push(GalvoStroke {
+                            kind: GalvoStrokeKind::Mark { params_index },
+                            z_offset_mm,
+                            points: vec![start, end],
+                        });
+                        Ok(())
+                    },
                 )?;
-                if let Some(DepthPassTag {
-                    pass,
-                    total,
-                    cleanup: false,
-                    ..
-                }) = *depth_pass
+                if program.strokes.len() > first_stroke
+                    && let Some(DepthPassTag {
+                        pass,
+                        total,
+                        cleanup: false,
+                        ..
+                    }) = *depth_pass
                 {
                     let already_marked = program
                         .pass_markers
@@ -254,16 +338,10 @@ pub fn lower_plan_to_galvo(
                         program.pass_markers.push(GalvoPassMarker {
                             pass,
                             total,
-                            first_stroke: program.strokes.len(),
+                            first_stroke,
                         });
                     }
                 }
-                program
-                    .strokes
-                    .extend(hatches.into_iter().map(|(start, end)| GalvoStroke {
-                        kind: GalvoStrokeKind::Mark { params_index },
-                        points: vec![start, end],
-                    }));
             }
             PlanSegment::Frame { path, .. } => {
                 check_points(path)?;
@@ -272,6 +350,7 @@ pub fn lower_plan_to_galvo(
                 }
                 program.strokes.push(GalvoStroke {
                     kind: GalvoStrokeKind::Trace,
+                    z_offset_mm: 0.0,
                     points: path.clone(),
                 });
             }
@@ -351,20 +430,21 @@ fn check_points(points: &[Point2D]) -> Result<(), GalvoPlanError> {
     }
 }
 
-/// Turn the binary runs of each scanline into mark lines in workspace
-/// coordinates, travelling in the scanline's direction.
-fn hatch_lines(
+/// Visit equal-tone spans in actual scan order. Pixel samples are always
+/// stored from left to right, including on rows scanned right to left.
+fn visit_raster_spans(
     scanlines: &[Scanline],
     scan_axis: ScanAxis,
     scan_angle_deg: f64,
     scan_origin: Point2D,
-) -> Result<Vec<(Point2D, Point2D)>, GalvoPlanError> {
-    let mut lines = Vec::new();
+    use_tones: bool,
+    mut visit: impl FnMut(Point2D, Point2D, u8) -> Result<(), GalvoPlanError>,
+) -> Result<(), GalvoPlanError> {
     for scanline in scanlines {
         if !scanline.y_mm.is_finite() {
             return Err(GalvoPlanError::InvalidCoordinate);
         }
-        let left_to_right = matches!(scanline.direction, ScanDirection::LeftToRight);
+        let forwards = matches!(scanline.direction, ScanDirection::LeftToRight);
         let mut runs = Vec::new();
         for run in scanline.runs.iter() {
             if !(run.start_x_mm.is_finite() && run.end_x_mm.is_finite()) {
@@ -373,35 +453,55 @@ fn hatch_lines(
             let min = run.start_x_mm.min(run.end_x_mm);
             let max = run.start_x_mm.max(run.end_x_mm);
             if max - min > f64::EPSILON {
-                runs.push((min, max));
+                runs.push((min, max, run));
             }
         }
-        runs.sort_by(|left, right| left.0.total_cmp(&right.0));
-        if !left_to_right {
+        runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if !forwards {
             runs.reverse();
         }
-        for (min, max) in runs {
-            let (from, to) = if left_to_right {
-                (min, max)
+        let world = |x| {
+            raster_local_to_world(
+                Point2D::new(x, scanline.y_mm),
+                scan_axis,
+                scan_angle_deg,
+                scan_origin,
+            )
+        };
+        for (min, max, run) in runs {
+            let (from, to) = if forwards { (min, max) } else { (max, min) };
+            // Legacy explicit runs with no samples carry full power.
+            if !use_tones || run.power_values.is_empty() {
+                visit(world(from), world(to), 255)?;
+                continue;
+            }
+            let count = run.power_values.len();
+            let mut groups = run.power_values.chunk_by(|a, b| a == b);
+            let mut start = world(from);
+            let mut consumed = 0;
+            while let Some(equal) = if forwards {
+                groups.next()
             } else {
-                (max, min)
-            };
-            let world = |x: f64| {
-                raster_local_to_world(
-                    Point2D::new(x, scanline.y_mm),
-                    scan_axis,
-                    scan_angle_deg,
-                    scan_origin,
-                )
-            };
-            lines.push((world(from), world(to)));
+                groups.next_back()
+            } {
+                consumed += equal.len();
+                let pixel = if forwards { consumed } else { count - consumed };
+                let x = if consumed == count {
+                    to
+                } else {
+                    min + (max - min) * (pixel as f64 / count as f64)
+                };
+                let end = world(x);
+                visit(start, end, equal[0])?;
+                start = end;
+            }
         }
     }
-    Ok(lines)
+    Ok(())
 }
 
 /// Resolve and check the laser parameters for one plan segment, returning the
-/// index of the matching entry in `program.params`. A sliced depth cleanup
+/// parameter index and mechanical Z offset. A sliced depth cleanup
 /// pass (`depth_cleanup`) takes its frequency and pulse width from the
 /// entry's cleanup settings where those are set.
 #[allow(clippy::too_many_arguments)]
@@ -414,7 +514,7 @@ fn mark_params(
     power_percent: f64,
     speed_mm_min: f64,
     depth_cleanup: bool,
-) -> Result<usize, GalvoPlanError> {
+) -> Result<(usize, f64), GalvoPlanError> {
     let layer = layers
         .iter()
         .find(|layer| layer.id.to_string() == layer_id)
@@ -443,6 +543,11 @@ fn mark_params(
                 .and_then(|raster| raster.depth_cleanup.as_ref())
         })
         .flatten();
+    if !entry.z_offset_mm.is_finite() {
+        return Err(GalvoPlanError::InvalidZOffset {
+            layer_id: layer_id.to_owned(),
+        });
+    }
 
     let (source_index, source) = match entry_settings.source_id.as_deref() {
         Some(source_id) => {
@@ -509,23 +614,24 @@ fn mark_params(
         None => source.pulse_widths_ns.first().copied(),
     };
 
+    let timing = entry_settings.timing.unwrap_or(settings.timing);
+    timing.validate()?;
     let params = GalvoMarkParams {
         source_index,
         power_percent,
         speed_mm_min,
         frequency_khz,
         pulse_width_ns,
-        timing: entry_settings.timing.unwrap_or(settings.timing),
+        timing,
     };
-    Ok(
-        match program.params.iter().position(|known| *known == params) {
-            Some(index) => index,
-            None => {
-                program.params.push(params);
-                program.params.len() - 1
-            }
-        },
-    )
+    let index = match program.params.iter().position(|known| *known == params) {
+        Some(index) => index,
+        None => {
+            program.params.push(params);
+            program.params.len() - 1
+        }
+    };
+    Ok((index, entry.z_offset_mm))
 }
 
 #[cfg(test)]
@@ -547,6 +653,11 @@ mod tests {
             frequency_khz_max: 60.0,
             default_frequency_khz: 30.0,
             pulse_widths_ns: vec![100, 200],
+            pwm_duty_map_percent: None,
+            fiber_power_map_percent: None,
+            g3_pen_pulses: None,
+            g3_laser_mode: None,
+            g3_mo_timing: None,
         }
     }
 
@@ -919,6 +1030,115 @@ mod tests {
     }
 
     #[test]
+    fn grayscale_keeps_shades_at_the_same_field_positions_on_reverse_rows() {
+        let mut layer = Layer::new("Image", OperationType::Image);
+        layer.primary_entry_mut().z_offset_mm = 0.75;
+        let lines = [ScanDirection::LeftToRight, ScanDirection::RightToLeft]
+            .into_iter()
+            .enumerate()
+            .map(|(row, direction)| Scanline {
+                y_mm: 20.0 + row as f64,
+                direction,
+                runs: vec![
+                    ScanRun {
+                        start_x_mm: 15.0,
+                        end_x_mm: 16.0,
+                        power_values: vec![],
+                    },
+                    ScanRun {
+                        start_x_mm: 10.0,
+                        end_x_mm: 14.0,
+                        power_values: vec![51, 51, 153, 255],
+                    },
+                ]
+                .into(),
+            })
+            .collect();
+        let mut segment = raster(&layer, lines, PowerMode::Grayscale);
+        if let PlanSegment::Raster {
+            power_min_percent,
+            scan_axis,
+            ..
+        } = &mut segment
+        {
+            *power_min_percent = 10.0;
+            *scan_axis = ScanAxis::Vertical;
+        }
+        let plan = plan(vec![segment]);
+        let layers = std::slice::from_ref(&layer);
+        let program = lower_plan_to_galvo_with_grayscale(&plan, layers, &settings(), 8).unwrap();
+        assert!(program.strokes.iter().all(|s| s.z_offset_mm == 0.75));
+        let spans: Vec<_> = program
+            .strokes
+            .iter()
+            .map(|s| {
+                let GalvoStrokeKind::Mark { params_index } = s.kind else {
+                    panic!("unexpected trace")
+                };
+                (
+                    s.points[0].x,
+                    s.points[0].y,
+                    s.points[1].y,
+                    program.params[params_index].power_percent,
+                )
+            })
+            .collect();
+        assert_eq!(
+            spans,
+            [
+                (20., 10., 12., 18.),
+                (20., 12., 13., 34.),
+                (20., 13., 14., 50.),
+                (20., 15., 16., 50.),
+                (21., 16., 15., 50.),
+                (21., 14., 13., 50.),
+                (21., 13., 12., 34.),
+                (21., 12., 10., 18.),
+            ]
+        );
+        assert_eq!(program.params.len(), 3);
+        assert_eq!(
+            lower_plan_to_galvo_with_grayscale(&plan, layers, &settings(), 7).unwrap_err(),
+            GalvoPlanError::GrayscaleStrokeLimit
+        );
+    }
+
+    #[test]
+    fn grayscale_checks_the_requested_source_limit_even_if_the_picture_is_pale() {
+        let layer = Layer::new("Image", OperationType::Image);
+        let row = Scanline {
+            y_mm: 0.,
+            direction: ScanDirection::LeftToRight,
+            runs: vec![ScanRun {
+                start_x_mm: 0.,
+                end_x_mm: 2.,
+                power_values: vec![0, 1],
+            }]
+            .into(),
+        };
+        let mut segment = raster(&layer, vec![row], PowerMode::Grayscale);
+        let mut profile = settings();
+        profile.sources[0].max_power_percent = 10.;
+        let layers = std::slice::from_ref(&layer);
+        assert!(matches!(
+            lower_plan_to_galvo_with_grayscale(&plan(vec![segment.clone()]), layers, &profile, 8),
+            Err(GalvoPlanError::PowerAboveSourceLimit { .. })
+        ));
+        if let PlanSegment::Raster {
+            power_max_percent, ..
+        } = &mut segment
+        {
+            *power_max_percent = 0.;
+        }
+        assert!(
+            lower_plan_to_galvo_with_grayscale(&plan(vec![segment]), layers, &profile, 8)
+                .unwrap()
+                .strokes
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn grayscale_raster_is_refused() {
         let layer = Layer::new("Image", OperationType::Image);
         let error = lower_plan_to_galvo(
@@ -1216,6 +1436,7 @@ mod tests {
             params: Vec::new(),
             strokes: vec![GalvoStroke {
                 kind: GalvoStrokeKind::Trace,
+                z_offset_mm: 0.0,
                 points: vec![Point2D::new(0.0, 0.0), Point2D::new(20.0, 0.0)],
             }],
             pass_markers: Vec::new(),

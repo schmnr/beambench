@@ -1,0 +1,166 @@
+use super::*;
+use beambench_galvo::bsl::{
+    calibration::GridCorrection, mark_list::ListCall, staging::CalibratedList,
+};
+use std::num::NonZeroUsize;
+
+/// Own a job's native calls and both immutable source calibrations together.
+pub struct PreparedBslRun {
+    pub(super) job: BslJobPlan<ListCall>,
+    grids: crate::ops::bsl_calibration::SourceGrids,
+}
+
+impl PreparedBslRun {
+    pub fn from_execution_plan(
+        plan: &beambench_planner::ExecutionPlan,
+        project: &Project,
+        profile: &MachineProfile,
+        area: Option<PathBuf>,
+    ) -> ServiceResult<Self> {
+        let settings = super::super::galvo_job_settings(project, profile)?;
+        let grids = read_source_grids(&artwork_area(area)?)?;
+        let paths = paths_from_plan(plan, project, settings, &grids)?;
+        let job = job_from_paths(paths, profile)?.into_sdk_calls()?;
+        if job.groups.is_empty() {
+            let mut entries = project
+                .layers
+                .iter()
+                .filter(|layer| !layer.is_tool_layer)
+                .flat_map(|layer| &layer.entries)
+                .peekable();
+            if !project.objects.is_empty()
+                && entries.peek().is_some()
+                && entries.all(|entry| !entry.output_enabled)
+            {
+                return Err(ServiceError::invalid_input(
+                    "Output is off for every artwork operation in this project. The G3 has no marking paths to run.",
+                ));
+            }
+            return Err(ServiceError::invalid_input(
+                "The enabled artwork contains no G3 marking paths.",
+            ));
+        }
+        Ok(Self { job, grids })
+    }
+
+    pub(crate) fn fiber_start_us(&self) -> Option<u16> {
+        use super::OscillatorCommand::{NDisableLaser, NEnableLaser};
+        let plan = self.job.fiber_oscillator.as_ref()?;
+        match (&plan.job_ready, &plan.job_exit, &plan.stopped_job_cleanup) {
+            (
+                NEnableLaser { delay_us },
+                NDisableLaser { delay_us: 0 },
+                NDisableLaser { delay_us: 0 },
+            ) => Some(*delay_us),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn instruction_count(&self) -> usize {
+        self.job
+            .groups
+            .iter()
+            .map(|group| group.operations.len())
+            .sum()
+    }
+
+    pub(super) fn fixed_focus(&self) -> ServiceResult<String> {
+        check_focus_offsets(
+            self.job
+                .groups
+                .iter()
+                .map(|group| group.focus.unwrap_or_default().z_offset_mm),
+        )
+    }
+
+    pub(super) fn calibrated_lists(
+        &self,
+    ) -> impl Iterator<Item = ServiceResult<CalibratedList<'_>>> {
+        self.job.groups.iter().map(|group| {
+            group.staging_with_grid(super::super::bsl_artwork::source_grid(
+                &self.grids,
+                group.source_kind,
+                &group.source_id,
+            )?)
+        })
+    }
+
+    /// Validate every group before the first handoff, keeping the execution
+    /// plan's order and retaining its calibration bytes throughout the job.
+    pub fn sequence(&self) -> ServiceResult<Vec<CalibratedList<'_>>> {
+        self.fixed_focus()?;
+        self.calibrated_lists().collect()
+    }
+}
+
+/// Own the same verified grid bytes used during path preparation.
+#[derive(Serialize)]
+pub struct PreparedBslGroup {
+    pub group: NonZeroUsize,
+    pub plan: BslJobGroup<ListCall>,
+    pub warnings: Vec<PlanWarning>,
+    #[serde(skip)]
+    grid: GridCorrection,
+}
+
+impl PreparedBslGroup {
+    pub fn staging(&self) -> ServiceResult<CalibratedList<'_>> {
+        self.plan.staging_with_grid(&self.grid)
+    }
+}
+
+impl BslJobGroup<ListCall> {
+    pub(super) fn staging_with_grid<'a>(
+        &'a self,
+        grid: &'a GridCorrection,
+    ) -> ServiceResult<CalibratedList<'a>> {
+        CalibratedList::new(
+            self.source_setup()?,
+            &self.calibration,
+            grid,
+            self.delay_mode,
+            &self.operations,
+        )
+        .map_err(ServiceError::invalid_input)
+    }
+}
+
+/// Prepare a single group and its calibrated controller setup without a device.
+pub fn prepare_bsl_staging_group(
+    project: Project,
+    profile: &MachineProfile,
+    area: Option<PathBuf>,
+    group: NonZeroUsize,
+) -> ServiceResult<PreparedBslGroup> {
+    let grids = read_source_grids(&artwork_area(area)?)?;
+    let mut artwork = plan_paths(project, profile, &grids)?;
+    let count = artwork.groups.len();
+    let selected = artwork
+        .groups
+        .into_iter()
+        .nth(group.get() - 1)
+        .ok_or_else(|| {
+            ServiceError::invalid_input(format!(
+                "G3 job group {group} is unavailable. The plan contains {count} groups."
+            ))
+        })?;
+    let grid = match selected.source_kind {
+        GalvoSourceKind::Fiber => grids.red,
+        GalvoSourceKind::Diode => grids.blue,
+        _ => {
+            return Err(ServiceError::invalid_input(
+                "The selected source has no G3 calibration.",
+            ));
+        }
+    };
+    artwork.groups = vec![selected];
+    let job = job_from_paths(artwork, profile)?.into_sdk_calls()?;
+    let prepared = PreparedBslGroup {
+        group,
+        plan: job.groups.into_iter().next().expect("one selected group"),
+        warnings: job.warnings,
+        grid,
+    };
+    prepared.staging()?;
+    Ok(prepared)
+}

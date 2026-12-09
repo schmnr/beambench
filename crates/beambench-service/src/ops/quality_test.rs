@@ -1477,6 +1477,11 @@ fn stream_job(
     };
     crate::ops::machine::require_idle_ready_for_motion(session, action)?;
     let job = match session {
+        MachineSessionHandle::Bsl(_) => {
+            return Err(ServiceError::invalid_state(
+                "Quality tests are unavailable on the G3 status connection.",
+            ));
+        }
         MachineSessionHandle::Grbl(session) => {
             let mut job = JobController::prepare(&plan, &gcode_config)
                 .map_err(|e| ServiceError::machine(format!("Job prepare failed: {e}")))?;

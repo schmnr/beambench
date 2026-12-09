@@ -8,6 +8,21 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fmt;
 
+pub mod calibration;
+pub mod cover;
+#[cfg(windows)]
+mod cypress;
+pub mod mark_list;
+pub mod mirror;
+#[cfg(any(test, all(windows, target_arch = "x86_64")))]
+mod progress;
+pub mod pulses;
+pub mod sdk;
+pub mod source;
+pub mod staging;
+pub mod status;
+pub mod work_light;
+
 #[derive(Debug, Serialize)]
 pub struct BslUsbInspection {
     pub identity: GalvoUsbIdentity,

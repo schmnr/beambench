@@ -4276,7 +4276,7 @@ fn build_plan_inner(
         if requested_max > calibration.max_speed_mm_min + f64::EPSILON {
             warnings.push(PlanWarning {
                 message: format!(
-                    "Requested speed {requested_max:.0} mm/min exceeds the machine limit of {:.0} mm/min. The controller will run more slowly than requested.",
+                    "Requested speed {requested_max:.0} mm/min exceeds the machine profile limit of {:.0} mm/min. The job plan keeps the requested speed.",
                     calibration.max_speed_mm_min
                 ),
             });

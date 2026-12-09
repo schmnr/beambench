@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cameraBedOffset,
+  offsetCameraTransform,
   cameraOverlayCanvasTransform,
   cameraOverlayScreenCorners,
   cameraOverlayScreenHandleGeometry,
@@ -15,6 +17,17 @@ import {
 import { canvasToMachinePoint } from '../../utils/workspaceCoordinates';
 
 describe('cameraOverlay geometry', () => {
+  it('places the G3 field at drawing center while retaining the editable bed transform', () => {
+    const alignment = { scale: 0.1, rotation_deg: 0, translation_x: 5, translation_y: 8 };
+    for (const [width, height] of [[170, 170], [400, 300], [90, 120]]) {
+      const offset = cameraBedOffset([170, 170], { bed_width_mm: width, bed_height_mm: height });
+      const display = offsetCameraTransform(alignment, offset.x, offset.y);
+      expect(mapCameraPixelToWorkspace({ x: 800, y: 770 }, display)).toEqual({ x: width / 2, y: height / 2 });
+      expect(offsetCameraTransform(display, -offset.x, -offset.y)).toEqual(alignment);
+      expect(cameraBedOffset(null, { bed_width_mm: width, bed_height_mm: height })).toEqual({ x: 0, y: 0 });
+    }
+  });
+
   it('maps camera pixels through the saved similarity transform', () => {
     const transform = {
       scale: 0.5,
@@ -43,6 +56,16 @@ describe('cameraOverlay geometry', () => {
     );
 
     expect(mapped).toEqual({ x: 250, y: 80 });
+  });
+
+  it('rectifies radial and tangential distortion about the saved optical center', () => {
+    const mapped = mapCameraPixelThroughWarp({ x: 606.376, y: 196.42376 }, 800, 600, {
+      output_width_px: 800, output_height_px: 600,
+      homography: [1,0,0, 0,1,0, 0,0,1], radial_coefficient: 0,
+      pinhole_lens: { focal_px: [500,490], center_px: [405,295], distortion: [0.07,-0.02,0.003,-0.004,0.01] },
+    });
+    expect(mapped?.x).toBeCloseTo(605, 4);
+    expect(mapped?.y).toBeCloseTo(197, 4);
   });
 
   it('maps overlay corners to predictable workspace and screen coordinates', () => {

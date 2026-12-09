@@ -56,6 +56,8 @@ describe('arrange laser positioning', () => {
       moveObjectsTo: mocks.moveObjectsTo,
     };
     mocks.machineState = {
+      sessionState: 'ready',
+      capabilities: { reports_absolute_position: true },
       machineStatus: {
         machine_position: { x: 80, y: 90, z: 0 },
         work_position: { x: 10, y: 20, z: 0 },
@@ -67,6 +69,24 @@ describe('arrange laser positioning', () => {
     await moveLaserToSelection('center');
 
     expect(mocks.moveLaserToProjectPoint).toHaveBeenCalledWith(15, 25, 1500);
+  });
+
+  it('preserves artwork placement when the controller supplies placeholder coordinates', async () => {
+    mocks.machineState.capabilities = { reports_absolute_position: false };
+    await moveSelectedToLaserPosition();
+    expect(mocks.moveObjectsTo).not.toHaveBeenCalled();
+  });
+
+  it.each(['disconnected', 'validating', 'error'])('ignores coordinates retained in a %s session', async (sessionState) => {
+    mocks.machineState.sessionState = sessionState;
+    await moveSelectedToLaserPosition();
+    expect(mocks.moveObjectsTo).not.toHaveBeenCalled();
+  });
+
+  it('accepts an actual origin reported by a connected controller', async () => {
+    mocks.machineState.machineStatus = { machine_position: { x: 0, y: 0, z: 0 } };
+    await moveSelectedToLaserPosition();
+    expect(mocks.moveObjectsTo).toHaveBeenCalledWith(['object-1'], 0, 300);
   });
 
   it('moves artwork to the physical laser position instead of its work coordinate', async () => {

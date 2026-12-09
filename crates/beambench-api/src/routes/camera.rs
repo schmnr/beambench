@@ -120,6 +120,8 @@ struct SaveCalibrationBody {
 #[derive(Debug, Deserialize)]
 struct SolveAlignmentBody {
     #[serde(default)]
+    physical_bed: bool,
+    #[serde(default)]
     camera_id: Option<String>,
     points: AlignmentPointSet,
 }
@@ -322,6 +324,7 @@ async fn solve_alignment(
     let alignment = camera::solve_camera_alignment(
         &ctx,
         camera::CameraAlignmentInput {
+            physical_bed: body.physical_bed,
             camera_id: body.camera_id,
             points: body.points,
         },

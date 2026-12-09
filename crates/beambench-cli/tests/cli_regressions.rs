@@ -18,6 +18,141 @@ use std::time::{Duration, Instant};
 
 struct Sandbox(tempfile::TempDir);
 
+#[test]
+fn g3_height_lookup_reads_the_local_calibration_without_an_api_host() {
+    let sandbox = Sandbox::new();
+    let path = sandbox.0.path().join("hcalib.cfg");
+    std::fs::write(
+        path,
+        "[HCALIB]\nPoint2=23,10,6\nPoint0=19,40,0\nPointCount=3\nPoint1=20,30,2\n",
+    )
+    .unwrap();
+    let args = ["camera", "inspect-g3-height", "hcalib.cfg", "--json"];
+    let summary = json_output(&sandbox.run(&args), 0);
+    assert_eq!(summary["point_count"], 3);
+    assert_eq!(summary["image_row_range_px"], json!([10.0, 40.0]));
+    assert_eq!(summary["table_height_range_mm"], json!([0.0, 6.0]));
+    assert!(summary["row_lookup"].is_null());
+    for (y, x, h) in [("40", 19.0, 0.0), ("20", 21.5, 4.0), ("10", 23.0, 6.0)] {
+        let mut args = args.to_vec();
+        args.extend(["--row-px", y]);
+        let row = &json_output(&sandbox.run(&args), 0)["row_lookup"];
+        assert_eq!(row["reference_x_px"], x);
+        assert_eq!(row["table_height_mm"], h);
+    }
+    let mut outside = args.to_vec();
+    outside.extend(["--row-px", "41"]);
+    assert!(!sandbox.run(&outside).status.success());
+}
+
+#[test]
+fn bsl_mirror_run_requires_motion_confirmation_before_loading_any_files() {
+    let output = Sandbox::new().run(&[
+        "machine",
+        "run-bsl-frame-once",
+        "absent.lzrproj",
+        "--area-profile",
+        "absent.json",
+        "--apply-area",
+        "red",
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(4));
+    let detail = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        detail.contains("CONFIRMATION_REQUIRED") && detail.contains("confirm_motion"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn bsl_frame_rehearsal_uses_workspace_origin_and_ends_at_center_offline() {
+    let sandbox = Sandbox::new();
+    let (mut project, _) = sandbox.project();
+    project.start_from = beambench_common::StartFromMode::AbsoluteCoords;
+    project.workspace.bed_width_mm = 100.0;
+    project.workspace.bed_height_mm = 100.0;
+    project.workspace.origin = beambench_core::WorkspaceOrigin::BottomLeft;
+    let args = ["machine", "rehearse-bsl-frame", "input.lzrproj", "--json"];
+    sandbox.save_project(&project);
+    let frame = json_output(&sandbox.run(&args), 0);
+    assert_eq!(frame["width_mm"], 20.0);
+    assert_eq!(frame["height_mm"], 20.0);
+    assert_eq!(frame["outline_center_mm"], json!({"x":-30., "y":30.}));
+    assert_eq!(frame["speed_mm_min"], 600.0);
+    let jumps = frame["jumps_from_center_mm"].as_array().unwrap();
+    assert_eq!(jumps.len(), 6);
+    assert_eq!(jumps[0], json!({"x": -40.0, "y": 40.0}));
+    assert_eq!(jumps[4], jumps[0]);
+    assert_eq!(jumps[5], json!({"x": 0.0, "y": 0.0}));
+    let calls = frame["sdk_calls"].as_array().unwrap();
+    let move_count = frame["mirror_move_count"].as_u64().unwrap() as usize;
+    assert_eq!(move_count, 388);
+    assert_eq!(calls.len(), move_count + 4);
+    assert_eq!(calls[0], json!({"operation":"disable_output"}));
+    assert_eq!(calls[1], json!({"operation":"begin_list"}));
+    assert_eq!(
+        calls[2],
+        json!({"operation":"set_jump_speed","mm_per_second":10.0})
+    );
+    let mut previous = Point2D::zero();
+    let mut corners = jumps.iter();
+    let mut corner = corners.next();
+    for call in &calls[3..3 + move_count] {
+        assert_eq!(call["operation"], "jump_absolute");
+        let point = Point2D::new(
+            call["x_mm"].as_f64().unwrap(),
+            call["y_mm"].as_f64().unwrap(),
+        );
+        assert!(previous.distance_to(&point) <= 0.5 + 1e-10);
+        if corner.is_some_and(|c| c["x"] == call["x_mm"] && c["y"] == call["y_mm"]) {
+            corner = corners.next();
+        }
+        previous = point;
+    }
+    assert!(corner.is_none());
+    assert_eq!(previous, Point2D::zero());
+    assert_eq!(calls.last().unwrap(), &json!({"operation":"end_list"}));
+    project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
+    sandbox.save_project(&project);
+    assert_eq!(
+        json_output(&sandbox.run(&args), 0)["jumps_from_center_mm"][0]["y"],
+        -40.0
+    );
+    project.workspace.bed_width_mm = 15.0;
+    sandbox.save_project(&project);
+    assert!(!sandbox.run(&args).status.success());
+    project.workspace.bed_width_mm = 100.0;
+    project.layers[0].enabled = false;
+    sandbox.save_project(&project);
+    assert!(!sandbox.run(&args).status.success());
+}
+
+#[test]
+fn offline_bsl_status_requires_one_complete_matching_payload() {
+    let sandbox = Sandbox::new();
+    let path = sandbox.0.path().join("reply.bin");
+    let args = ["machine", "decode-bsl-status-frame", "reply.bin", "--json"];
+    let frame = [1, 1, 0, 0, 0, 0x0a, 37, 0, 0, 0, 0, 0];
+    std::fs::write(&path, frame).unwrap();
+    let decoded = sandbox.run(&args);
+    assert!(decoded.status.success());
+    let report: Value = serde_json::from_slice(&decoded.stdout).unwrap();
+    assert_eq!(
+        report,
+        json!({"interpretation": "dbk2jp", "fields": {
+            "free_slots": 37, "inputs_high": [false, true, false], "repeat_input_high": true
+        }})
+    );
+    for invalid in [&frame[..7], &[0xee; 12][..], &[1; 13][..]] {
+        std::fs::write(&path, invalid).unwrap();
+        let result = sandbox.run(&args);
+        assert!(!result.status.success());
+        let error: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert!(error["error"]["message"].is_string());
+    }
+}
+
 impl Sandbox {
     fn new() -> Self {
         Self(tempfile::tempdir().unwrap())
@@ -903,6 +1038,822 @@ fn export_test_galvo_profile(sandbox: &Sandbox, profile: &MachineProfile) {
         &sandbox.0.path().join("offline.bbprofile"),
     )
     .unwrap();
+}
+
+fn bsl_artwork_fixture() -> (Sandbox, Project, MachineProfile) {
+    use beambench_core::galvo::{
+        GalvoEntrySettings, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
+    };
+    let sandbox = Sandbox::new();
+    let (mut project, mut profile) = sandbox.project();
+    project.workspace.bed_width_mm = 100.;
+    project.workspace.bed_height_mm = 100.;
+    project.start_from = beambench_common::StartFromMode::AbsoluteCoords;
+    profile.galvo = Some(GalvoProfileSettings {
+        sources: [
+            ("blue", GalvoSourceKind::Diode),
+            ("ir", GalvoSourceKind::Fiber),
+        ]
+        .map(|(id, kind)| GalvoSource {
+            id: id.into(),
+            kind,
+            ..Default::default()
+        })
+        .to_vec(),
+        ..Default::default()
+    });
+    let entries = &mut project.layers.last_mut().unwrap().entries;
+    entries.clear();
+    for (source, passes) in [("ir", 1), ("blue", 2), ("ir", 1)] {
+        let mut entry = beambench_core::layer::CutEntry::new(OperationType::Line);
+        entry.power_percent = 1.;
+        entry.vector_settings.as_mut().unwrap().passes = passes;
+        entry.galvo = Some(GalvoEntrySettings {
+            source_id: Some(source.into()),
+            ..Default::default()
+        });
+        entries.push(entry);
+    }
+    sandbox.save_project(&project);
+    export_test_galvo_profile(&sandbox, &profile);
+    let mut grid = [0u8; 256];
+    grid[..7].copy_from_slice(b"BSLCLDT");
+    grid[10..18].copy_from_slice(&185f64.to_le_bytes());
+    grid[18..26].copy_from_slice(&170f64.to_le_bytes());
+    std::fs::write(sandbox.0.path().join("test.cor"), grid).unwrap();
+    let red = json!({"work_area_mm":170., "galvo_size_mm":185., "swap_xy":false, "reverse_x":false,
+        "reverse_y":true, "rotation_deg":0., "offset_x_mm":0., "offset_y_mm":0.1, "grid_file":"test.cor",
+        "grid_sha256":"9057be38c4593b374a603f097b8426be5d92365acd2c1b27efb0070362978fd3"});
+    let mut blue = red.clone();
+    blue["offset_y_mm"] = json!(0.);
+    std::fs::write(
+        sandbox.0.path().join("area.json"),
+        json!({"red":red,"blue":blue}).to_string(),
+    )
+    .unwrap();
+    (sandbox, project, profile)
+}
+
+#[test]
+fn g3_focus_groups_preserve_offsets_passes_and_return_to_the_project_reference() {
+    let (sandbox, mut project, _) = bsl_artwork_fixture();
+    let groups = |command| {
+        json_output(
+            &sandbox.run(&[
+                "machine",
+                command,
+                "input.lzrproj",
+                "--galvo-profile",
+                "offline.bbprofile",
+                "--area-profile",
+                "area.json",
+                "--json",
+            ]),
+            0,
+        )["groups"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let entries = &mut project.layers.last_mut().unwrap().entries;
+    for entry in &mut *entries {
+        entry.galvo.as_mut().unwrap().source_id = Some("ir".into());
+    }
+    entries[1].z_offset_mm = -1.25;
+    for height in [None, Some(4.0)] {
+        project.material_height_mm = height;
+        sandbox.save_project(&project);
+        for command in ["prepare-bsl-job", "rehearse-bsl-artwork"] {
+            let result = groups(command);
+            assert_eq!(result.len(), 3);
+            for (group, (offset, strokes)) in result.iter().zip([(0., 1), (-1.25, 2), (0., 1)]) {
+                assert_eq!(group["source_id"], "ir");
+                assert_eq!(group["focus"]["z_offset_mm"], offset);
+                assert_eq!(group["focus"]["material_height_mm"].as_f64(), height);
+                if command == "prepare-bsl-job" {
+                    let marks = group["operations"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|op| op["operation"] == "mark_absolute")
+                        .count();
+                    assert_eq!(marks, 4 * strokes);
+                } else {
+                    assert_eq!(group["stroke_point_counts"], json!(vec![5; strokes]));
+                }
+            }
+        }
+    }
+    project.material_height_mm = None;
+    project.layers.last_mut().unwrap().entries[1].power_percent = 0.;
+    sandbox.save_project(&project);
+    let flat = groups("prepare-bsl-job");
+    assert_eq!(flat.len(), 1);
+    assert!(flat[0].get("focus").is_none());
+}
+
+#[test]
+fn bsl_artwork_rehearses_ordered_source_changes_and_parks_each_dark_list() {
+    let (sandbox, mut project, _) = bsl_artwork_fixture();
+    let args = [
+        "machine",
+        "rehearse-bsl-artwork",
+        "input.lzrproj",
+        "--galvo-profile",
+        "offline.bbprofile",
+        "--area-profile",
+        "area.json",
+        "--json",
+    ];
+    let report = json_output(&sandbox.run(&args), 0);
+    let groups = report["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 3);
+    for (group, (source, strokes, dy)) in
+        groups
+            .iter()
+            .zip([("ir", 1, 0.1), ("blue", 2, 0.), ("ir", 1, 0.1)])
+    {
+        assert_eq!(group["source_id"], source);
+        assert_eq!(group["stroke_point_counts"], json!(vec![5; strokes]));
+        assert_eq!(group["calibration"]["scanner"]["offset_y_mm"], dy);
+        let calls = group["sdk_calls"].as_array().unwrap();
+        assert_eq!(calls.len(), 5 * strokes + 5);
+        assert_eq!(calls[0]["operation"], "disable_output");
+        assert_eq!(calls[1]["operation"], "begin_list");
+        assert_eq!(calls[2]["operation"], "set_jump_speed");
+        assert!(
+            calls[3..calls.len() - 1]
+                .iter()
+                .all(|c| c["operation"] == "jump_absolute")
+        );
+        assert_eq!(
+            calls[calls.len() - 2],
+            json!({"operation":"jump_absolute","x_mm":0.,"y_mm":0.})
+        );
+        assert_eq!(calls.last().unwrap()["operation"], "end_list");
+    }
+    for entry in &mut project.layers.last_mut().unwrap().entries {
+        entry.power_percent = 0.;
+    }
+    sandbox.save_project(&project);
+    assert_eq!(json_output(&sandbox.run(&args), 0)["groups"], json!([]));
+}
+
+#[test]
+fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
+    let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
+    let galvo = profile.galvo.as_mut().unwrap();
+    galvo.field_width_mm = 100.;
+    galvo.field_height_mm = 200.;
+    galvo.swap_xy = true;
+    galvo.flip_x = true;
+    galvo.sources[0].pulse_widths_ns = vec![80, 120];
+    export_test_galvo_profile(&sandbox, &profile);
+    let entries = &mut project.layers.last_mut().unwrap().entries;
+    let mut extra = beambench_core::layer::CutEntry::new(OperationType::Line);
+    extra.power_percent = 0.75;
+    extra.speed_mm_min = 240.;
+    extra.galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+        source_id: Some("blue".into()),
+        frequency_khz: Some(50.),
+        pulse_width_ns: Some(120),
+        timing: Some(beambench_core::galvo::GalvoTiming {
+            jump_speed_mm_min: 1200.,
+            jump_delay_short_us: 0,
+            jump_delay_long_us: 610,
+            laser_on_delay_us: -42,
+            ..Default::default()
+        }),
+    });
+    entries.insert(2, extra);
+    sandbox.save_project(&project);
+    let args = [
+        "machine",
+        "prepare-bsl-job",
+        "input.lzrproj",
+        "--galvo-profile",
+        "offline.bbprofile",
+        "--area-profile",
+        "area.json",
+        "--json",
+    ];
+    let report = json_output(&sandbox.run(&args), 0);
+    let groups = report["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 3);
+    for (group, (source, passes, offset)) in
+        groups
+            .iter()
+            .zip([("ir", 1, 0.1), ("blue", 3, 0.), ("ir", 1, 0.1)])
+    {
+        assert_eq!(group["source_id"], source);
+        assert_eq!(group["calibration"]["scanner"]["offset_y_mm"], offset);
+        assert_eq!(
+            group["delay_mode"],
+            json!({
+                "variable_polygon_delay": false, "min_jump_delay_us": 0,
+                "max_jump_delay_us": 0, "jump_length_limit_mm": 0.0
+            })
+        );
+        let ops = group["operations"].as_array().unwrap();
+        let waits: Vec<_> = ops
+            .windows(2)
+            .filter(|pair| pair[1]["operation"] == "long_delay")
+            .map(|pair| {
+                assert_eq!(pair[0]["operation"], "jump_absolute");
+                pair[1]["microseconds"].as_u64().unwrap()
+            })
+            .collect();
+        // First jump has an unknown origin. The blue group repeats a closed
+        // shape, then changes timing. Its zero-duration wait is omitted.
+        let expected = if source == "blue" {
+            vec![200, 8, 610]
+        } else {
+            vec![200, 200]
+        };
+        assert_eq!(waits, expected);
+        assert_eq!(ops[0]["operation"], "begin_list");
+        assert_eq!(ops.last().unwrap()["operation"], "end_list");
+        let travel: Vec<_> = ops
+            .iter()
+            .filter(|o| o["operation"] == "jump_absolute" || o["operation"] == "mark_absolute")
+            .collect();
+        for rect in travel[..5 * passes].chunks_exact(5) {
+            assert_eq!(rect[0]["operation"], "jump_absolute");
+            assert!(
+                rect[1..]
+                    .iter()
+                    .all(|op| op["operation"] == "mark_absolute")
+            );
+            assert_eq!(rect[0]["x_mm"], rect[4]["x_mm"]);
+            assert_eq!(rect[0]["y_mm"], rect[4]["y_mm"]);
+            for (x, y) in [(-20., -80.), (-20., -40.), (-10., -80.), (-10., -40.)] {
+                assert!(
+                    rect[1..]
+                        .iter()
+                        .any(|op| op["x_mm"] == x && op["y_mm"] == y),
+                    "{rect:?}"
+                );
+            }
+        }
+        let last_mark = travel[5 * passes - 1];
+        let x = last_mark["x_mm"].as_f64().unwrap();
+        let y = last_mark["y_mm"].as_f64().unwrap();
+        let speed = ops
+            .iter()
+            .rev()
+            .find(|op| op["operation"] == "set_jump_speed")
+            .unwrap()["mm_per_second"]
+            .as_f64()
+            .unwrap();
+        let park = &travel[5 * passes..];
+        let sections = (x.hypot(y) / (speed * 0.050)).ceil() as usize;
+        assert_eq!(park.len(), sections.max(1));
+        for (i, op) in park.iter().enumerate() {
+            assert_eq!(op["operation"], "jump_absolute");
+            let remaining = 1.0 - (i + 1) as f64 / park.len() as f64;
+            assert!((op["x_mm"].as_f64().unwrap() - x * remaining).abs() < 1e-10);
+            assert!((op["y_mm"].as_f64().unwrap() - y * remaining).abs() < 1e-10);
+        }
+        assert_eq!(
+            **travel.last().unwrap(),
+            json!({"operation":"jump_absolute","x_mm":0.,"y_mm":0.})
+        );
+    }
+    let blue = groups[1]["operations"].as_array().unwrap();
+    let selections: Vec<_> = blue
+        .iter()
+        .enumerate()
+        .filter(|(_, op)| op["operation"] == "require_source_settings")
+        .collect();
+    assert_eq!(selections.len(), 2);
+    let (i, params) = selections[1];
+    assert_eq!(params["power_percent"], 0.75);
+    assert_eq!(params["frequency_khz"], 50.);
+    assert_eq!(params["pulse_width_ns"], 120);
+    assert_eq!(
+        blue[i + 1],
+        json!({"operation":"set_jump_speed","mm_per_second":20.})
+    );
+    assert_eq!(
+        blue[i + 2],
+        json!({"operation":"set_mark_speed","mm_per_second":4.})
+    );
+    assert_eq!(blue[i + 3]["on_us"], -42);
+    assert_eq!(blue[i + 5]["operation"], "jump_absolute");
+    assert_eq!(blue[i + 6]["operation"], "mark_absolute");
+    let summary = sandbox.run(&args[..args.len() - 1]);
+    assert!(summary.status.success());
+    assert!(
+        String::from_utf8_lossy(&summary.stdout)
+            .contains("3 strokes (12 marking segments) for blue")
+    );
+    for entry in &mut project.layers.last_mut().unwrap().entries {
+        entry.power_percent = 0.;
+    }
+    sandbox.save_project(&project);
+    assert_eq!(json_output(&sandbox.run(&args), 0)["groups"], json!([]));
+}
+
+#[test]
+fn bsl_artwork_stage_rejects_missing_groups_before_opening_the_sdk() {
+    let (sandbox, mut project, _) = bsl_artwork_fixture();
+    let run = |group: &str| {
+        sandbox.run(&[
+            "machine",
+            "stage-bsl-artwork",
+            "input.lzrproj",
+            "--group",
+            group,
+            "--galvo-profile",
+            "offline.bbprofile",
+            "--area-profile",
+            "area.json",
+            "--json",
+        ])
+    };
+    assert!(!run("0").status.success());
+    let out = json_output(&run("4"), 1);
+    assert!(
+        out["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("contains 3 groups")
+    );
+    for entry in &mut project.layers.last_mut().unwrap().entries {
+        entry.power_percent = 0.;
+    }
+    sandbox.save_project(&project);
+    let out = json_output(&run("1"), 1);
+    assert!(
+        out["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("contains 0 groups")
+    );
+}
+
+#[test]
+fn g3_frame_uses_the_same_oriented_machine_field_as_the_artwork() {
+    let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
+    project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
+    sandbox.save_project(&project);
+    let axes = profile.galvo.as_mut().unwrap();
+    axes.field_width_mm = 100.;
+    axes.field_height_mm = 200.;
+    axes.swap_xy = true;
+    axes.flip_x = true;
+    export_test_galvo_profile(&sandbox, &profile);
+    let args = ["machine", "rehearse-bsl-frame", "input.lzrproj", "--json"];
+    let frame = json_output(
+        &sandbox.run(&[args.as_slice(), &["--galvo-profile", "offline.bbprofile"]].concat()),
+        0,
+    );
+    // Workspace diagonal (-40,-40) to (-20,-20), then swap in a 1:2 field and flip X.
+    assert_eq!(frame["jumps_from_center_mm"][0], json!({"x":20., "y":-80.}));
+    assert_eq!(frame["jumps_from_center_mm"][2], json!({"x":10., "y":-40.}));
+    assert_eq!(frame["outline_center_mm"], json!({"x":15., "y":-60.}));
+    assert_eq!(frame["width_mm"], 10.);
+    assert_eq!(frame["height_mm"], 40.);
+    let job = json_output(
+        &sandbox.run(&[
+            "machine",
+            "prepare-bsl-job",
+            "input.lzrproj",
+            "--galvo-profile",
+            "offline.bbprofile",
+            "--area-profile",
+            "area.json",
+            "--json",
+        ]),
+        0,
+    );
+    let operations = job["groups"][0]["operations"].as_array().unwrap();
+    for vertex in &frame["jumps_from_center_mm"].as_array().unwrap()[..4] {
+        assert!(
+            operations
+                .iter()
+                .any(|op| op["operation"] == "mark_absolute"
+                    && op["x_mm"] == vertex["x"]
+                    && op["y_mm"] == vertex["y"])
+        );
+    }
+    sandbox.settings(&AppSettings {
+        active_profile_id: Some(profile.id),
+        machine_profiles: vec![profile.clone()],
+        ..Default::default()
+    });
+    assert_eq!(json_output(&sandbox.run(&args), 0), frame);
+    profile.galvo.as_mut().unwrap().field_width_mm = 40.;
+    export_test_galvo_profile(&sandbox, &profile);
+    let rejected = sandbox.run(&[
+        "machine",
+        "stage-bsl-frame",
+        "input.lzrproj",
+        "--galvo-profile",
+        "offline.bbprofile",
+        "--area-profile",
+        "area.json",
+        "--json",
+    ]);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stdout).contains("outside the"));
+}
+
+#[test]
+fn bsl_job_and_mirror_rehearsal_resolve_the_active_profile_without_a_portable_file() {
+    let (sandbox, _, mut profile) = bsl_artwork_fixture();
+    profile.galvo.as_mut().unwrap().sources[1].pulse_widths_ns = vec![180];
+    sandbox.settings(&AppSettings {
+        active_profile_id: Some(profile.id),
+        machine_profiles: vec![MachineProfile::default(), profile],
+        ..Default::default()
+    });
+    let run = |cmd: &str| {
+        json_output(
+            &sandbox.run(&[
+                "machine",
+                cmd,
+                "input.lzrproj",
+                "--area-profile",
+                "area.json",
+                "--json",
+            ]),
+            0,
+        )
+    };
+    let plan = run("prepare-bsl-job");
+    let params = &plan["groups"][0]["operations"][1];
+    assert_eq!(params["pulse_width_ns"], 180);
+    assert_eq!(run("rehearse-bsl-artwork")["groups"][0]["source_id"], "ir");
+}
+
+#[test]
+fn g3_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() {
+    use beambench_core::galvo::{G3MasterOscillatorTiming, G3PenPulseDefaults};
+    let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
+    let standard = [
+        "machine",
+        "prepare-bsl-job",
+        "input.lzrproj",
+        "--galvo-profile",
+        "offline.bbprofile",
+        "--area-profile",
+        "area.json",
+        "--json",
+    ];
+    let mut exact = standard.to_vec();
+    exact.push("--sdk-calls");
+    let reject = |reason: &str| {
+        let output = sandbox.run(&exact);
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(reason),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+    };
+    // Old profiles still produce their original plan.
+    assert_eq!(
+        json_output(&sandbox.run(&standard), 0)["groups"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    reject("saved factory pen");
+    profile.galvo.as_mut().unwrap().g3_source_selector =
+        Some(beambench_core::galvo::G3SourceSelector {
+            output_bit: 4,
+            active_high: true,
+        });
+    let sources = &mut profile.galvo.as_mut().unwrap().sources;
+    sources[0].g3_laser_mode = Some(0);
+    sources[1].g3_laser_mode = Some(3);
+    // the factory software's diode configuration also stores inactive MOPA defaults.
+    for source in sources.iter_mut() {
+        source.g3_mo_timing = Some(G3MasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: None,
+        });
+    }
+    let map = Some(std::array::from_fn(|i| (i * 10) as f64));
+    sources[0].pwm_duty_map_percent = map;
+    sources[0].g3_pen_pulses = Some(G3PenPulseDefaults {
+        pulse_width_us: 2.5,
+        mopa_width_ns: 19,
+    });
+    sources[1].fiber_power_map_percent = map;
+    sources[1].g3_pen_pulses = Some(G3PenPulseDefaults {
+        pulse_width_us: 1.25,
+        mopa_width_ns: 10,
+    });
+    sources[1].pulse_widths_ns = vec![200];
+    export_test_galvo_profile(&sandbox, &profile);
+    let planned = json_output(&sandbox.run(&standard), 0);
+    let native = json_output(&sandbox.run(&exact), 0);
+    let groups = native["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 3);
+    for (index, group) in groups.iter().enumerate() {
+        let group_number = (index + 1).to_string();
+        let mut selected = standard.to_vec();
+        selected.extend(["--staging-group", &group_number]);
+        let staging = json_output(&sandbox.run(&selected), 0);
+        assert_eq!(staging["group"], index + 1);
+        assert_eq!(&staging["plan"], group);
+        let original = &planned["groups"][index];
+        assert_eq!(group["g3_laser_mode"], if index == 1 { 0 } else { 3 });
+        assert_eq!(group["g3_laser_mode"], original["g3_laser_mode"]);
+        let timing = json!({"open_us": 8000, "close_us": 0});
+        let expected_timing = (group["source_kind"] == "fiber").then_some(&timing);
+        assert_eq!(group.get("g3_mo_timing"), expected_timing);
+        assert_eq!(original.get("g3_mo_timing"), expected_timing);
+        let steps = original["operations"].as_array().unwrap();
+        let calls = group["operations"].as_array().unwrap();
+        for key in [
+            "source_id",
+            "source_kind",
+            "source_output",
+            "calibration",
+            "delay_mode",
+            "focus",
+        ] {
+            assert_eq!(group[key], original[key]);
+        }
+        assert_eq!(
+            calls.first().unwrap(),
+            &json!({"function":"n_set_start_list","slot":1})
+        );
+        assert_eq!(
+            calls.last().unwrap(),
+            &json!({"function":"n_set_end_of_list"})
+        );
+        assert_eq!(calls[1]["function"], "n_set_laser_pulses");
+        let settings = &steps[1];
+        if index == 1 {
+            let timing = &settings["lcs2_pwm_timing"];
+            assert_eq!(calls[1]["period_us"], timing["period_us"]);
+            assert_eq!(calls[1]["pulse_length_us"], timing["pulse_length_us"]);
+            assert_eq!(calls[1]["mopa_width_ns"], 19);
+            assert!(!calls.iter().any(|s| s["function"] == "n_set_laser_power"));
+        } else {
+            assert_eq!(calls[1]["period_us"], settings["lcs2"]["period_us"]);
+            assert_eq!(calls[1]["pulse_length_us"], 1.25);
+            assert_eq!(calls[1]["mopa_width_ns"], 200);
+            assert_eq!(
+                calls[2],
+                json!({"function":"n_set_laser_power","percent":1})
+            );
+        }
+        let geometry = |items: &[Value], key: &str, jump: &str, mark: &str| {
+            items
+                .iter()
+                .filter(|s| s[key] == jump || s[key] == mark)
+                .map(|s| (s[key] == mark, s["x_mm"].clone(), s["y_mm"].clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            geometry(steps, "operation", "jump_absolute", "mark_absolute"),
+            geometry(calls, "function", "n_jump_abs", "n_mark_abs")
+        );
+    }
+    profile.galvo.as_mut().unwrap().sources[1].fiber_power_map_percent = Some([0.; 11]);
+    export_test_galvo_profile(&sandbox, &profile);
+    reject("saved curve");
+    profile.galvo.as_mut().unwrap().sources[1].fiber_power_map_percent = map;
+    export_test_galvo_profile(&sandbox, &profile);
+    project.layers.last_mut().unwrap().entries[2].power_percent = 0.84;
+    sandbox.save_project(&project);
+    reject("whole percentages");
+    let mut selected = standard.to_vec();
+    selected.extend(["--staging-group", "2"]);
+    assert_eq!(
+        json_output(&sandbox.run(&selected), 0)["plan"]["g3_laser_mode"],
+        0
+    );
+    *selected.last_mut().unwrap() = "4";
+    assert!(String::from_utf8_lossy(&sandbox.run(&selected).stdout).contains("contains 3 groups"));
+    project.layers.last_mut().unwrap().entries[2].power_percent = 1.;
+    project.layers.last_mut().unwrap().entries[1].power_percent = 0.001;
+    sandbox.save_project(&project);
+    reject("PWM waveform");
+    for entry in &mut project.layers.last_mut().unwrap().entries {
+        entry.power_percent = 0.;
+    }
+    sandbox.save_project(&project);
+    assert_eq!(json_output(&sandbox.run(&exact), 0)["groups"], json!([]));
+}
+
+#[test]
+fn g3_fiber_oscillator_reference_requires_a_single_group_and_verified_mode() {
+    use beambench_core::galvo::G3MasterOscillatorTiming;
+    let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
+    let plan = |profile: &MachineProfile| {
+        export_test_galvo_profile(&sandbox, profile);
+        json_output(
+            &sandbox.run(&[
+                "machine",
+                "prepare-bsl-job",
+                "input.lzrproj",
+                "--galvo-profile",
+                "offline.bbprofile",
+                "--area-profile",
+                "area.json",
+                "--json",
+            ]),
+            0,
+        )
+    };
+    profile.galvo.as_mut().unwrap().sources[1].g3_laser_mode = Some(3);
+    let timing = G3MasterOscillatorTiming {
+        open_us: 8000,
+        close_us: 123,
+        leak_type: Some(0),
+    };
+    profile.galvo.as_mut().unwrap().sources[1].g3_mo_timing = Some(timing);
+    assert!(plan(&profile).get("fiber_oscillator").is_none());
+    project.layers.last_mut().unwrap().entries.truncate(1);
+    sandbox.save_project(&project);
+    let single = plan(&profile);
+    assert_eq!(single["groups"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        single["fiber_oscillator"]["job_ready"],
+        json!({"function":"n_enable_laser","delay_us":8000})
+    );
+    let off = json!({"function":"n_disable_laser","delay_us":0});
+    assert_eq!(single["fiber_oscillator"]["job_exit"], off);
+    assert_eq!(single["fiber_oscillator"]["stopped_job_cleanup"], off);
+    for mode in [None, Some(1), Some(2)] {
+        profile.galvo.as_mut().unwrap().sources[1].g3_mo_timing = Some(G3MasterOscillatorTiming {
+            leak_type: mode,
+            ..timing
+        });
+        assert!(plan(&profile).get("fiber_oscillator").is_none());
+    }
+    profile.galvo.as_mut().unwrap().sources[1].g3_mo_timing = Some(G3MasterOscillatorTiming {
+        open_us: 65536,
+        ..timing
+    });
+    let oversized = plan(&profile);
+    assert!(oversized.get("fiber_oscillator").is_none());
+    assert!(oversized["warnings"].to_string().contains("65535"));
+}
+
+#[test]
+fn bsl_job_translates_source_units_and_warns_once_per_fractional_fiber() {
+    let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
+    profile.galvo.as_mut().unwrap().g3_source_selector =
+        Some(beambench_core::galvo::G3SourceSelector {
+            output_bit: 4,
+            active_high: true,
+        });
+    profile.galvo.as_mut().unwrap().sources[0].pwm_duty_map_percent =
+        Some(std::array::from_fn(|point| (point * 10) as f64));
+    profile.galvo.as_mut().unwrap().sources[1].pulse_widths_ns = vec![200];
+    profile.galvo.as_mut().unwrap().sources[1].fiber_power_map_percent =
+        Some(std::array::from_fn(|point| (point * 10) as f64));
+    export_test_galvo_profile(&sandbox, &profile);
+    for (i, entry) in project
+        .layers
+        .last_mut()
+        .unwrap()
+        .entries
+        .iter_mut()
+        .enumerate()
+    {
+        entry.power_percent = if i == 1 { 0.5 } else { 0.84 };
+        entry.galvo.as_mut().unwrap().frequency_khz = Some(30.1);
+    }
+    sandbox.save_project(&project);
+    let args = [
+        "machine",
+        "prepare-bsl-job",
+        "input.lzrproj",
+        "--galvo-profile",
+        "offline.bbprofile",
+        "--area-profile",
+        "area.json",
+        "--json",
+    ];
+    let plan = json_output(&sandbox.run(&args), 0);
+    let groups = plan["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 3);
+    for (group, source) in groups.iter().zip(["ir", "blue", "ir"]) {
+        assert_eq!(group["source_id"], source);
+        let settings = &group["operations"][1];
+        assert_eq!(settings["operation"], "require_source_settings");
+        assert_eq!(settings["frequency_khz"], 30.1);
+        let native = &settings["lcs2"];
+        assert_eq!(group["source_output"]["output_bit"], 4);
+        assert_eq!(group["source_output"]["mask"], 16);
+        assert_eq!(
+            group["source_output"]["value"],
+            if source == "ir" { 0 } else { 16 }
+        );
+        assert!((native["period_us"].as_f64().unwrap() - 1000.0 / 30.1).abs() < 1e-12);
+        if source == "ir" {
+            assert!(settings.get("pwm_estimate").is_none());
+            assert!(settings.get("lcs2_pwm_timing").is_none());
+            assert_eq!(settings["power_percent"], 0.84);
+            assert_eq!(
+                settings["controller_power"],
+                serde_json::json!({"source":"fiber","level_2_0_61":550,"level_2_0_65":2})
+            );
+            assert_eq!(native["source"], "fiber");
+            assert_eq!(native["mopa_width_ns"], 200);
+            assert_eq!(
+                native.get("power_percent_u8"),
+                Some(&serde_json::Value::Null)
+            );
+        } else {
+            assert_eq!(settings["power_percent"], 0.5);
+            assert_eq!(settings["pwm_estimate"]["duty_percent"], 0.5);
+            assert_eq!(
+                settings["controller_power"],
+                serde_json::json!({
+                    "source":"diode_pwm","period_ticks":1595,"high_ticks":8
+                })
+            );
+            let high = settings["pwm_estimate"]["high_time_us"].as_f64().unwrap();
+            assert!((high - (1000. / 30.1) * 0.005).abs() < 1e-12);
+            assert_eq!(
+                settings["lcs2_pwm_timing"],
+                serde_json::json!({
+                    "period_us": native["period_us"], "pulse_length_us": high
+                })
+            );
+            assert_eq!(native["source"], "diode_pwm");
+            assert!(native.get("mopa_width_ns").is_none());
+            assert!(native.get("power_percent_u8").is_none());
+        }
+    }
+    let count_warnings = |plan: &serde_json::Value| {
+        plan["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|w| w["message"].as_str().unwrap().contains("whole percentages"))
+            .count()
+    };
+    assert_eq!(count_warnings(&plan), 1);
+    for entry in &mut project.layers.last_mut().unwrap().entries {
+        entry.power_percent = 1.;
+    }
+    sandbox.save_project(&project);
+    let whole = json_output(&sandbox.run(&args), 0);
+    assert_eq!(count_warnings(&whole), 0);
+    assert_eq!(
+        whole["groups"][0]["operations"][1]["lcs2"]["power_percent_u8"],
+        1
+    );
+    profile.galvo.as_mut().unwrap().sources[1].pulse_widths_ns = vec![70000];
+    export_test_galvo_profile(&sandbox, &profile);
+    let invalid = sandbox.run(&args);
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stdout).contains("70000 ns"));
+}
+
+#[test]
+fn bsl_job_rejects_unrepresentable_timing_and_excess_machine_power() {
+    let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
+    let args = [
+        "machine",
+        "prepare-bsl-job",
+        "input.lzrproj",
+        "--galvo-profile",
+        "offline.bbprofile",
+        "--area-profile",
+        "area.json",
+        "--json",
+    ];
+    profile.max_power_percent = 0.5;
+    export_test_galvo_profile(&sandbox, &profile);
+    let err = sandbox.run(&args);
+    assert!(!err.status.success());
+    assert!(String::from_utf8_lossy(&err.stdout).contains("machine profile limit"));
+    profile.max_power_percent = 1.;
+    export_test_galvo_profile(&sandbox, &profile);
+    for (delay, jump_speed, error) in [
+        (32768, 600., "instruction range"),
+        (0, -1., "jump_speed_mm_min"),
+    ] {
+        project.layers.last_mut().unwrap().entries[0]
+            .galvo
+            .as_mut()
+            .unwrap()
+            .timing = Some(beambench_core::galvo::GalvoTiming {
+            laser_on_delay_us: delay,
+            jump_speed_mm_min: jump_speed,
+            ..Default::default()
+        });
+        sandbox.save_project(&project);
+        let result = sandbox.run(&args);
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains(error),
+            "{result:?}"
+        );
+    }
 }
 
 #[test]

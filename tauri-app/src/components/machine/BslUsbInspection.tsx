@@ -3,13 +3,36 @@ import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
 
 /** An explicit descriptor read after the regular scan identified a BSL USB ID. */
-export function BslUsbInspection() {
-  const { t } = useTranslation();
+export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: boolean; showDescriptors?: boolean }) {
+  const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState('');
   const [error, setError] = useState('');
+  const [readAt, setReadAt] = useState<Date | null>(null);
+
+  async function readBoardStatus() {
+    setReadAt(null);
+    setBusy(true);
+    setReport('');
+    setError('');
+    try {
+      const board = await machineService.readBslBoardStatus();
+      setReadAt(new Date());
+      const buffer = board.connected
+        ? t(board.cache_ready ? 'dialog.device_settings.bsl_buffer_ready' : 'dialog.device_settings.bsl_buffer_wait', { blocks: board.free_4k_blocks })
+        : t('dialog.device_settings.bsl_disconnected');
+      setReport(board.connected && board.list_state
+        ? [buffer, t(`dialog.device_settings.bsl_list_${board.list_state}`)].join('\n')
+        : buffer);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function inspect() {
+    setReadAt(null);
     setBusy(true);
     setError('');
     setReport('');
@@ -25,14 +48,28 @@ export function BslUsbInspection() {
 
   return (
     <div className="mt-2 space-y-1 text-xs">
-      <button
+      {showDescriptors && <button
         className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60"
         disabled={busy}
         onClick={() => void inspect()}
       >
         {busy ? t('common.loading') : t('dialog.device_settings.inspect_bsl_usb')}
-      </button>
-      {report && <pre role="status" className="whitespace-pre-wrap break-all">{report}</pre>}
+      </button>}
+      {hasSdk && (
+        <button
+          className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60"
+          disabled={busy}
+          onClick={() => void readBoardStatus()}
+        >
+          {t('dialog.device_settings.read_bsl_board_status')}
+        </button>
+      )}
+      {report && <div role="status">
+        <pre className="whitespace-pre-wrap break-all">{report}</pre>
+        {readAt && <time dateTime={readAt.toISOString()} className="text-bb-text-muted">
+          {t('dialog.device_settings.g3_last_read', { time: readAt.toLocaleTimeString(i18n.language) })}
+        </time>}
+      </div>}
       {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
     </div>
   );

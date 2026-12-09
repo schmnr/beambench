@@ -330,6 +330,11 @@ export interface GalvoProfileSource {
   default_frequency_khz?: number;
   /** Pulse widths in nanoseconds the source accepts. Empty when it cannot be changed. */
   pulse_widths_ns?: number[];
+  pwm_duty_map_percent?: number[];
+  fiber_power_map_percent?: number[];
+  g3_laser_mode?: number;
+  g3_mo_timing?: { open_us: number; close_us: number; leak_type?: number };
+  g3_pen_pulses?: { pulse_width_us: number; mopa_width_ns: number };
 }
 
 /** New limits for one laser source. Its id, name and kind stay as they are. */
@@ -344,6 +349,11 @@ export interface GalvoSourceLimitsInput {
 
 /** Galvo settings remembered on a machine profile. */
 export interface GalvoProfileSettings {
+  cover_input_bit?: number | null;
+  cover_alarm_high?: boolean | null;
+  g3_z_axis_index?: number | null;
+  g3_lift_half_mm_pulses?: number | null;
+  g3_source_selector?: { output_bit: number; active_high: boolean } | null;
   field_width_mm: number;
   field_height_mm: number;
   swap_xy: boolean;

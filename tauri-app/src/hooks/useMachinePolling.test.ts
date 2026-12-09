@@ -33,6 +33,7 @@ describe('useMachinePolling', () => {
     vi.useFakeTimers();
     useMachineStore.setState({
       sessionState: 'disconnected',
+      runtimeControllerModel: null,
       machineStatus: null,
       jobProgress: null,
       error: null,
@@ -70,6 +71,36 @@ describe('useMachinePolling', () => {
     vi.advanceTimersByTime(1000);
 
     expect(hydrateSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers a validating G3 through session polling and resumes the idle cadence', () => {
+    const refreshStatus = vi.fn();
+    const hydrateSession = vi.fn();
+    const refreshSessionState = vi.fn()
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(async () => { useMachineStore.setState({ sessionState: 'ready' }); })
+      .mockResolvedValue(undefined);
+    useMachineStore.setState({ sessionState: 'validating', runtimeControllerModel: 'bsl',
+      refreshStatus, refreshSessionState, hydrateSession });
+    const { unmount } = renderHook(() => useMachinePolling());
+    expect(refreshSessionState).toHaveBeenCalledTimes(1);
+    expect(refreshStatus).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(500));
+    expect(useMachineStore.getState().sessionState).toBe('ready');
+    expect(refreshStatus).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(refreshStatus).toHaveBeenCalledTimes(2);
+    expect(hydrateSession).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it('keeps discovering a validating session whose controller is not identified yet', () => {
+    const hydrateSession = vi.fn();
+    useMachineStore.setState({ sessionState: 'validating', hydrateSession });
+    const { unmount } = renderHook(() => useMachinePolling());
+    act(() => vi.advanceTimersByTime(500));
+    expect(hydrateSession).toHaveBeenCalledTimes(2);
+    unmount();
   });
 
   it('refreshes status immediately and then polls when session is ready', () => {

@@ -151,6 +151,7 @@ fn framing_a_job_outline_never_fires() {
         params: Vec::new(),
         strokes: vec![GalvoStroke {
             kind: GalvoStrokeKind::Trace,
+            z_offset_mm: 0.0,
             points: [
                 (20.0, 20.0),
                 (90.0, 20.0),

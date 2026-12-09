@@ -40,6 +40,7 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/connect/usb", post(connect_usb))
         .route("/usb/lihuiyu", get(list_lihuiyu_usb_devices))
         .route("/usb/jcz", get(list_jcz_usb_devices))
+        .route("/g3/cover-observation", post(observe_g3_cover))
         .route("/galvo/first-use", get(galvo_first_use_status))
         .route("/galvo/first-use/reset", post(reset_galvo_first_use))
         .route("/disconnect", post(disconnect))
@@ -56,6 +57,26 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/overrides/reset", post(reset_overrides))
         .route("/console", get(get_console_log))
         .route("/send", post(send_gcode))
+}
+
+#[derive(Deserialize)]
+struct CoverBody {
+    position: discovery::CoverPosition,
+    input_bit: u8,
+    comparison_id: Option<uuid::Uuid>,
+}
+
+async fn observe_g3_cover(
+    State(ctx): State<Arc<ServiceContext>>,
+    Json(body): Json<CoverBody>,
+) -> Result<Json<discovery::CoverObservation>, ApiError> {
+    let reading = tokio::task::spawn_blocking(move || {
+        discovery::observe_cover(&ctx, body.position, body.input_bit, body.comparison_id)
+    })
+    .await
+    .map_err(|e| map_service_error(beambench_service::ServiceError::internal(e.to_string())))?
+    .map_err(map_service_error)?;
+    Ok(Json(reading))
 }
 
 #[derive(Deserialize)]

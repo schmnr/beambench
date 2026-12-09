@@ -1869,6 +1869,45 @@ describe('DeviceSettingsDialog', () => {
       expect(inspect).toBeNull();
     }
   });
+  it.each(['discovery', 'saved profile'])('connects the G3 only on request from %s', async (entry) => {
+    const startDiscovery = vi.fn().mockResolvedValue(undefined);
+    const profile = makeProfile({ firmware_type: 'bsl' });
+    const connectCandidate = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      loading: false, connectCandidate, startDiscovery, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      ...(entry === 'saved profile' ? { profiles: [profile], activeProfileId: profile.id } : {}),
+      discoveryState: {
+        phase: 'completed', status_text: '', started_at: null, completed_at: null,
+        scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
+        candidates: [{
+          id: 'selected-port', controller_family: 'galvo', controller_model: 'bsl', transport_kind: 'usb_packet',
+          identity: { display_name: 'SEA-LASER BSL USB controller', vendor_id: 0x04b4, product_id: 0x1004,
+            product: 'SEA-LASER', usb_path: 'test / 3.2' },
+          confidence: 1, product_tier: 'experimental', evidence_state: 'hardware_observed',
+          status_text: '', unsupported_reason: null, capabilities: {
+            can_home: false, can_jog: false, can_jog_continuous: false, can_unlock: false,
+            can_pause_resume: false, can_set_origin: false, can_frame: false, can_run_job: false,
+            reports_absolute_position: false, can_manual_fire: false, can_adjust_overrides: false,
+            supports_rotary: false, supports_cylinder: false, supports_camera_alignment: false,
+          },
+        }],
+      },
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    if (entry === 'discovery') {
+      fireEvent.click(screen.getByTestId('tab-discovery'));
+    } else {
+      expect(startDiscovery).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText('Baud Rate')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Bootstrap Profile' })).toBeNull();
+    }
+    expect(await screen.findByText('SEA-LASER BSL USB controller')).toBeTruthy();
+    expect(screen.getByText(/Live G3 board status is available/)).toBeTruthy();
+    expect(connectCandidate).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })); });
+    expect(connectCandidate).toHaveBeenCalledExactlyOnceWith('selected-port');
+  });
+
   it('connects a galvo board only after a source is chosen and the first-use warning is accepted', async () => {
     const profile = makeProfile({ name: 'Galvo', bed_width_mm: 110, bed_height_mm: 110 });
     const board = {

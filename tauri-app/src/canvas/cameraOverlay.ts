@@ -43,6 +43,32 @@ export interface CameraOverlayCanvasTransform {
   scale: number;
 }
 
+// Use the same inverse and convergence tolerance as PinholeLens::undistort_pixel.
+function undistortPixel(point: Point2D, lens: NonNullable<CameraImageWarp['pinhole_lens']>): Point2D | null {
+  const [fx, fy] = lens.focal_px;
+  const [cx, cy] = lens.center_px;
+  const [k1, k2, p1, p2, k3] = lens.distortion;
+  if (!(fx > 0 && fy > 0 && Number.isFinite(fx) && Number.isFinite(fy))) return null;
+  const dx = (point.x - cx) / fx;
+  const dy = (point.y - cy) / fy;
+  let x = dx;
+  let y = dy;
+  for (let i = 0; i < 64; i++) {
+    const r2 = x * x + y * y;
+    const radial = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+    if (!Number.isFinite(radial) || radial <= 0) return null;
+    const tx = 2 * p1 * x * y + p2 * (r2 + 2 * x * x);
+    const ty = p1 * (r2 + 2 * y * y) + 2 * p2 * x * y;
+    if (Math.abs((x * radial + tx - dx) * fx) <= 1e-5 &&
+        Math.abs((y * radial + ty - dy) * fy) <= 1e-5) {
+      return { x: x * fx + cx, y: y * fy + cy };
+    }
+    x = (dx - tx) / radial;
+    y = (dy - ty) / radial;
+  }
+  return null;
+}
+
 export function mapCameraPixelThroughWarp(
   point: Point2D,
   sourceWidthPx: number,
@@ -50,8 +76,10 @@ export function mapCameraPixelThroughWarp(
   warp: CameraImageWarp,
 ): Point2D | null {
   if (sourceWidthPx <= 0 || sourceHeightPx <= 0) return null;
-  const x = (point.x * 2) / sourceWidthPx - 1;
-  const y = (point.y * 2) / sourceHeightPx - 1;
+  const pixel = warp.pinhole_lens ? undistortPixel(point, warp.pinhole_lens) : point;
+  if (!pixel) return null;
+  const x = (pixel.x * 2) / sourceWidthPx - 1;
+  const y = (pixel.y * 2) / sourceHeightPx - 1;
   const radialDenominator = 1 + warp.radial_coefficient * (x * x + y * y);
   if (!Number.isFinite(radialDenominator) || radialDenominator <= 0.1) return null;
   const radialX = x / radialDenominator;
@@ -129,6 +157,20 @@ export function cameraOverlayCanvasTransform(
     rotationRad: (transform.rotation_deg * Math.PI) / 180,
     scale: transform.scale * pxPerMm(vp.zoom),
   };
+}
+
+/** The G3 planner places the drawing center at the physical field center. */
+export function cameraBedOffset(
+  field: [number, number] | null | undefined,
+  workspace: { bed_width_mm: number; bed_height_mm: number } | undefined,
+): Point2D {
+  return field && workspace
+    ? { x: (workspace.bed_width_mm - field[0]) / 2, y: (workspace.bed_height_mm - field[1]) / 2 }
+    : { x: 0, y: 0 };
+}
+
+export function offsetCameraTransform(transform: SimilarityTransform, dx: number, dy: number): SimilarityTransform {
+  return { ...transform, translation_x: transform.translation_x + dx, translation_y: transform.translation_y + dy };
 }
 
 export function fitCameraOverlayToWorkspace(

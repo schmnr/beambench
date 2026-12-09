@@ -91,6 +91,20 @@ pub struct GalvoUsbIdentity {
 }
 
 impl GalvoUsbIdentity {
+    pub fn port_path(&self) -> String {
+        let ports = self
+            .port_numbers
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>();
+        format!("{} / {}", self.bus_id, ports.join("."))
+    }
+
+    pub fn is_sea_laser(&self) -> bool {
+        (self.vendor_id, self.product_id) == (0x04b4, 0x1004)
+            && self.product.as_deref() == Some("SEA-LASER")
+    }
+
     /// One bounded line for a diagnostic report. Device strings come from the
     /// attached hardware, so they are cleaned and shortened before use.
     pub fn summary_line(&self) -> String {
