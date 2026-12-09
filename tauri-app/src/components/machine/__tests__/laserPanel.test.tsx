@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { LaserPanel } from '../LaserPanel';
-import { G3BoardPanel } from '../G3BoardPanel';
+import { G3BoardPanel, G3_TOOLS_OPEN_KEY } from '../G3BoardPanel';
+import { G3FocusCard } from '../G3FocusCard';
 import { useMachineStore } from '../../../stores/machineStore';
 import { usePreviewStore } from '../../../stores/previewStore';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -107,11 +108,25 @@ const grblCapabilities = {
   reports_absolute_position: true, can_manual_fire: true, can_adjust_overrides: true,
   supports_rotary: false, supports_cylinder: false, supports_camera_alignment: false,
 };
-beforeEach(() => useMachineStore.setState({ capabilities: grblCapabilities }));
+beforeEach(() => {
+  useMachineStore.setState({ capabilities: grblCapabilities });
+  // The G3 tool tests work with the Service tools section already open.
+  localStorage.setItem(G3_TOOLS_OPEN_KEY, '1');
+});
+
+// A G3 machine profile, for the cards that need one.
+const useG3Profile = () => useMachineStore.setState({
+  activeProfileId: 'g3',
+  profiles: [makeMachineProfile({
+    id: 'g3', firmware_type: 'bsl',
+    galvo: { field_width_mm: 110, field_height_mm: 110, sources: [] } as never,
+  })],
+});
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  localStorage.clear();
   useMachineStore.setState(initialMachineState, true);
   usePreviewStore.setState(initialPreviewState, true);
   useProjectStore.setState(initialProjectState, true);
@@ -141,10 +156,11 @@ describe('LaserPanel', () => {
   it('opens the G3 preflight report without starting a job even when the check passes', async () => {
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
+    useG3Profile();
     vi.mocked(machineService.runPreflightCheck).mockResolvedValueOnce({ outcome: 'pass', checks: [] });
     render(<LaserPanel />);
     expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Preflight Check' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check job' }));
     expect(await screen.findByTestId('preflight-dialog')).toBeTruthy();
     expect(machineService.runPreflightCheck).toHaveBeenCalledTimes(1);
     expect(machineService.startJob).not.toHaveBeenCalled();
@@ -293,21 +309,25 @@ describe('LaserPanel', () => {
     expect(screen.queryByText(/42,247/)).toBeNull();
   });
 
-  it('moves the calibrated lift one step from the G3 panel', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValue(true);
-    vi.mocked(machineService.stepBslLift).mockResolvedValue({
-      status_word: 257, configured_z_axis: 1, axes: [],
-    });
-    const panel = render(<G3BoardPanel hasBslProfile connected />);
-    await screen.findByRole('button', { name: 'Read axis counters' });
-    expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull();
-    panel.rerender(<G3BoardPanel hasBslProfile connected canStepLift />);
-    const controls = screen.getByRole('group', { name: /Z · 0.5 mm/ });
-    for (const [label, up] of [['Move up', true], ['Move down', false]] as const) {
-      fireEvent.click(within(controls).getByRole('button', { name: label }));
-      await waitFor(() => expect(machineService.stepBslLift).toHaveBeenLastCalledWith(up));
-      await waitFor(() => expect((controls as HTMLFieldSetElement).disabled).toBe(false));
-    }
+  it('moves the calibrated lift one step from the Focus card and shows where it is', async () => {
+    const axis = { position_word: 0, pulses_from_sdk_default: 0, stopped: true,
+      zero_signal: false, negative_limit_signal: false, positive_limit_signal: false };
+    vi.mocked(machineService.stepBslLift)
+      .mockResolvedValueOnce({ status_word: 257, configured_z_axis: 1, axes: [axis, { ...axis, pulses_from_sdk_default: -6400 }] })
+      .mockRejectedValueOnce(new Error('G3 disconnected'));
+    const card = render(<G3FocusCard sources={[]} ready zAxisIndex={1} />);
+    expect(screen.queryByRole('button', { name: 'Raise the lift' })).toBeNull();
+    card.rerender(<G3FocusCard sources={[]} ready zAxisIndex={1} liftHalfMmPulses={-3200} />);
+    expect(screen.getByText('Not read yet')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Raise the lift' }));
+    await waitFor(() => expect(machineService.stepBslLift).toHaveBeenLastCalledWith(true));
+    expect(await screen.findByText('Z +1.00 mm')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Lower the lift' }));
+    await waitFor(() => expect(machineService.stepBslLift).toHaveBeenLastCalledWith(false));
+    expect((await screen.findByRole('alert')).textContent).toBe('G3 disconnected');
+    expect(screen.queryByText('Z +1.00 mm')).toBeNull();
+    card.rerender(<G3FocusCard sources={[]} ready={false} zAxisIndex={1} liftHalfMmPulses={-3200} />);
+    expect((screen.getByRole('button', { name: 'Raise the lift' }) as HTMLButtonElement).disabled).toBe(true);
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
 
@@ -388,6 +408,7 @@ describe('LaserPanel', () => {
     vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
     vi.mocked(machineService.g3WorkLightConfigured).mockResolvedValueOnce(true);
     vi.mocked(machineService.setG3WorkLight).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('G3 disconnected'));
+    useG3Profile();
     render(<LaserPanel />);
     const group = await screen.findByRole('group', { name: 'Camera work light' });
     const on = within(group).getByRole('button', { name: 'On' });
@@ -423,7 +444,7 @@ describe('LaserPanel', () => {
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
     render(<LaserPanel />);
-    expect(await screen.findByRole('heading', { name: 'G3 USB diagnostics' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Service tools' })).toBeTruthy();
     const start = screen.getByTestId('start-button') as HTMLButtonElement;
     expect(start.disabled).toBe(true);
     expect(screen.queryByTestId('frame-button')).toBeNull();
@@ -439,7 +460,7 @@ describe('LaserPanel', () => {
     expect(lastPosition.disabled).toBe(true);
     act(() => useMachineStore.setState({ runtimeControllerModel: 'grbl', capabilities: grblCapabilities }));
     expect(lastPosition.disabled).toBe(false);
-    expect(screen.queryByRole('heading', { name: 'G3 USB diagnostics' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Service tools' })).toBeNull();
     expect(start.disabled).toBe(false);
     expect((screen.getByTestId('frame-button') as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByTestId('laser-frame-toggle')).toBeTruthy();

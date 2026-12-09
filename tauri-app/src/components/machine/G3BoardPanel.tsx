@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight, Wrench } from 'lucide-react';
+import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService, type BslAreaSource } from '../../services/machineService';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
@@ -7,13 +9,24 @@ import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/le
 import { speedMmMinToDisplay, speedUnitLabel } from '../../utils/speedUnits';
 import { G3InputCheck } from './G3InputCheck';
 import { BslUsbInspection } from './BslUsbInspection';
+import { G3Result } from './G3Result';
+import { G3_BTN, G3_CARD_TITLE, G3ResultsSlot } from './g3Ui';
 
-const liftDirections = ['up', 'down'] as const;
-const lightLevels = ['on', 'off'] as const;
+const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 
 type FrameAction = 'frame' | 'artwork' | 'stage';
 
-export function G3StopCheck({ ready }: { ready: boolean }) {
+/** Remembers whether the owner left the Service tools open. */
+export const G3_TOOLS_OPEN_KEY = 'beambench.g3ServiceToolsOpen';
+function storedOpen(): boolean {
+  try {
+    return localStorage.getItem(G3_TOOLS_OPEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function G3StopCheck({ ready }: { ready: boolean }) {
   const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -32,77 +45,82 @@ export function G3StopCheck({ ready }: { ready: boolean }) {
         setMessage(t('dialog.device_settings.g3_wait_stopped', { ms: result.elapsed_ms }));
       }
     } catch (error) {
-      setMessage(String(error));
+      setMessage(failure(error));
     } finally {
       setPending(false);
     }
   }
-  return <div className="space-y-1">
-    <button type="button" disabled={!ready || pending} onClick={() => void check()}
-      className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-60">
+  return <>
+    <button type="button" disabled={!ready || pending} onClick={() => void check()} className={G3_BTN}>
       {t('dialog.device_settings.g3_wait_check')}
     </button>
-    <p role="status">{pending ? t('dialog.device_settings.g3_wait_pending') : message}</p>
-  </div>;
+    {(pending || message) && <G3Result title={t('dialog.device_settings.g3_tools_stop')}>
+      <p role="status">{pending ? t('dialog.device_settings.g3_wait_pending') : message}</p>
+    </G3Result>}
+  </>;
 }
 
-function G3AxisReadback({ canStep }: { canStep: boolean }) {
+function G3AxisReadback() {
   const { t, i18n } = useTranslation();
   const [reading, setReading] = useState<{ report: Awaited<ReturnType<typeof machineService.readBslAxes>>; time: Date } | null>(null);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  async function read(direction?: 'up' | 'down') {
+  async function read() {
     setPending(true);
     setReading(null);
     setError('');
     try {
-      const report = direction
-        ? await machineService.stepBslLift(direction === 'up')
-        : await machineService.readBslAxes();
-      setReading({ report, time: new Date() });
+      setReading({ report: await machineService.readBslAxes(), time: new Date() });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(failure(e));
     } finally {
       setPending(false);
     }
   }
-  return <div className="space-y-1">
-    <button type="button" disabled={pending} onClick={() => void read()}
-      className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60">
+  return <>
+    <button type="button" disabled={pending} onClick={() => void read()} className={G3_BTN}>
       {t('dialog.device_settings.g3_read_axes')}
     </button>
-    {canStep && <fieldset disabled={pending} className="flex gap-2">
-      <legend>{`Z · ${(0.5).toLocaleString(i18n.language)} mm`}</legend>
-      {liftDirections.map(direction => <button key={direction} type="button"
-        onClick={() => void read(direction)}
-        className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover">
-        {t(direction === 'up' ? 'panels.layers.move_up' : 'panels.layers.move_down')}
-      </button>)}
-    </fieldset>}
-    {reading && <div role="status">
-      {reading.report.axes.map((axis, index) => <p key={index}>{t('dialog.device_settings.g3_axis_counter', {
-        axis: index === reading.report.configured_z_axis ? `${index} (Z)` : String(index),
-        pulses: axis.pulses_from_sdk_default.toLocaleString(i18n.language),
-      })}</p>)}
-      <time dateTime={reading.time.toISOString()} className="text-bb-text-muted">
-        {t('dialog.device_settings.g3_last_read', { time: reading.time.toLocaleTimeString(i18n.language) })}
-      </time>
-    </div>}
-    {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-  </div>;
+    {(reading || error) && <G3Result title={t('dialog.device_settings.g3_read_axes')}>
+      {reading && <div role="status">
+        {reading.report.axes.map((axis, index) => <p key={index}>{t('dialog.device_settings.g3_axis_counter', {
+          axis: index === reading.report.configured_z_axis ? `${index} (Z)` : String(index),
+          pulses: axis.pulses_from_sdk_default.toLocaleString(i18n.language),
+        })}</p>)}
+        <time dateTime={reading.time.toISOString()} className="text-bb-text-muted">
+          {t('dialog.device_settings.g3_last_read', { time: reading.time.toLocaleTimeString(i18n.language) })}
+        </time>
+      </div>}
+      {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
+    </G3Result>}
+  </>;
 }
 
-export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepLift = false }: {
-  hasBslProfile: boolean; connected: boolean; coverInputBit?: number | null; canStepLift?: boolean;
+/**
+ * The G3 setup tools: readouts, practice runs and the Stop test. They sit in
+ * one section that opens on request, and they all report in its Results list.
+ */
+export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopCheck = false }: {
+  hasBslProfile: boolean; connected: boolean; coverInputBit?: number | null;
+  // Show the Stop test. It needs a connected board, and is disabled unless it is idle.
+  stopCheck?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const project = useProjectStore((state) => state.project);
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
   const speedTimeUnit = useAppStore((state) => state.settings?.speed_time_unit);
   const [available, setAvailable] = useState(false);
-  const [lightConfigured, setLightConfigured] = useState(false);
-  const [light, setLight] = useState<'on' | 'off' | null>(null);
-  const [pending, setPending] = useState<FrameAction | 'light' | 'stageArtwork' | null>(null);
+  const [open, setOpen] = useState(storedOpen);
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(G3_TOOLS_OPEN_KEY, open ? '0' : '1');
+    } catch {
+      // The choice is simply not remembered.
+    }
+  };
+  const [results, setResults] = useState<HTMLElement | null>(null);
+  const [pending, setPending] = useState<FrameAction | 'stageArtwork' | null>(null);
   const [selection, setSelection] = useState<{ projectId: string; source: BslAreaSource } | null>(null);
   const areaSource = selection && selection.projectId === project?.metadata.project_id ? selection.source : null;
   const stageHint = useId();
@@ -121,10 +139,6 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
       (value) => { if (current) setAvailable(value); },
       () => {},
     );
-    void machineService.g3WorkLightConfigured().then(
-      (value) => { if (current) setLightConfigured(value); },
-      () => {},
-    );
     return () => { current = false; };
   }, []);
 
@@ -141,7 +155,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
         setResult({ project, artwork: await machineService.rehearseBslArtwork() });
       }
     } catch (error) {
-      setResult({ project, error: String(error) });
+      setResult({ project, error: failure(error) });
     } finally {
       setPending(null);
     }
@@ -157,60 +171,57 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
       const stagedGroup = await machineService.stageBslArtwork(project.metadata.project_id, group, selected.source_id, selected.focus);
       setResult({ project, artwork, stagedGroup });
     } catch (error) {
-      setResult({ project, artwork, error: String(error) });
+      setResult({ project, artwork, error: failure(error) });
     } finally {
       setPending(null);
     }
   }
 
-  async function changeLight(level: 'on' | 'off') {
-    if (pending) return;
-    setPending('light');
-    setResult(null);
-    setLight(null);
-    try {
-      await machineService.setG3WorkLight(level);
-      setLight(level);
-    } catch (error) {
-      setResult({ project, error: String(error) });
-    } finally {
-      setPending(null);
-    }
-  }
-
-  if (!available && !(hasBslProfile && project)) return null;
+  if (!available && !stopCheck && !(hasBslProfile && project)) return null;
   const reading = result?.project === project ? result : null;
   const frame = reading?.frame ?? reading?.staged?.frame;
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
   const pulseTime = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 4 });
   const formatOffset = (mm: number) => roundDisplayLength(mmToDisplay(mm, displayUnit), displayUnit)
     .toLocaleString(i18n.language, { maximumFractionDigits: 4 });
-  return <section className="space-y-2 rounded border border-bb-border p-2 text-xs" aria-label={t('dialog.device_settings.g3_panel')}>
-    <h3 className="font-medium">{t('dialog.device_settings.g3_panel')}</h3>
-    {available && <BslUsbInspection hasSdk showDescriptors={false} />}
-    {connected && <G3InputCheck key={coverInputBit} coverInputBit={coverInputBit} />}
-    {connected && <G3AxisReadback canStep={canStepLift} />}
-    {available && lightConfigured && <fieldset disabled={!!pending} className="flex items-center gap-2">
-      <legend>{t('dialog.device_settings.g3_work_light')}</legend>
-      {lightLevels.map(level => <button key={level} type="button"
-        aria-pressed={light === level} onClick={() => void changeLight(level)}
-        className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover aria-pressed:bg-bb-hover">
-        {t(level === 'on' ? 'common.on' : 'common.off')}
-      </button>)}
-    </fieldset>}
-    {project && <button type="button" disabled={!!pending} onClick={() => void run('frame')}
-      className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60">
-      {t('dialog.device_settings.g3_rehearse_frame')}
-    </button>}
-    {project && <button type="button" disabled={!!pending} onClick={() => void run('artwork')}
-      className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60">
-      {t('dialog.device_settings.g3_rehearse_artwork')}
-    </button>}
-    {available && project && <div className="space-y-1">
+  const practiceTitle = t('dialog.device_settings.g3_tools_practice');
+  const toolGroup = 'space-y-1.5 border-t border-bb-border pt-2';
+  const toolRow = 'flex flex-wrap items-start gap-1.5';
+  return <section className="rounded-md border border-bb-border bg-bb-surface text-xs" aria-label={t('dialog.device_settings.g3_service_tools')}>
+    <button type="button" aria-expanded={open} onClick={toggle}
+      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-bb-hover">
+      <Wrench size={14} aria-hidden className="shrink-0 text-bb-text-muted" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{t('dialog.device_settings.g3_service_tools')}</span>
+        <span className="block text-bb-text-muted">{t('dialog.device_settings.g3_service_tools_hint')}</span>
+      </span>
+      <ChevronRight size={14} aria-hidden className={`shrink-0 text-bb-text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
+    </button>
+    <div hidden={!open} className="space-y-2 px-2.5 pb-2.5">
+      <G3ResultsSlot.Provider value={results}>
+        {(available || connected) && <div className={toolGroup}>
+          <h4 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_tools_read')}</h4>
+          <div className={toolRow}>
+            {available && <BslUsbInspection hasSdk showDescriptors={false} />}
+            {connected && <G3AxisReadback />}
+            {connected && <G3InputCheck key={coverInputBit} coverInputBit={coverInputBit} />}
+          </div>
+        </div>}
+        {project && <div className={toolGroup}>
+          <h4 className={G3_CARD_TITLE}>{practiceTitle}</h4>
+          <div className={toolRow}>
+            <button type="button" disabled={!!pending} onClick={() => void run('frame')} className={G3_BTN}>
+              {t('dialog.device_settings.g3_rehearse_frame')}
+            </button>
+            <button type="button" disabled={!!pending} onClick={() => void run('artwork')} className={G3_BTN}>
+              {t('dialog.device_settings.g3_rehearse_artwork')}
+            </button>
+          </div>
+          {available && <div className="space-y-1.5">
       <label className="flex flex-wrap items-center gap-2">
         {t('dialog.device_settings.g3_calibration_to_apply')}
         <select value={areaSource ?? ''} disabled={!!pending}
-          className="min-w-0 rounded border border-bb-border bg-bb-panel px-1 py-1 text-bb-text"
+          className="min-w-0 rounded border border-bb-border bg-bb-surface-2 px-1.5 py-1 text-bb-text"
           onChange={(event) => {
             const source = event.currentTarget.value;
             setSelection(source === 'red' || source === 'blue' ? { projectId: project.metadata.project_id, source } : null);
@@ -222,12 +233,17 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
         </select>
       </label>
       <button type="button" disabled={!!pending} aria-busy={pending === 'stage'} aria-describedby={stageHint}
-        onClick={() => void run('stage')}
-        className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60">
+        onClick={() => void run('stage')} className={G3_BTN}>
         {t('dialog.device_settings.g3_stage_frame')}
       </button>
       <p id={stageHint} className="text-bb-text-muted">{t('dialog.device_settings.g3_stage_hint')}</p>
-    </div>}
+          </div>}
+        </div>}
+        {stopCheck && <div className={toolGroup}>
+          <h4 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_tools_stop')}</h4>
+          <div className={toolRow}><G3StopCheck ready={connected} /></div>
+        </div>}
+        {reading && (reading.staged || reading.artwork || reading.frame || reading.error) && <G3Result title={practiceTitle}>
     {reading?.staged && <div role="status"><p>{t('dialog.device_settings.g3_staged_frame', {
       width: number.format(reading.staged.frame.width_mm),
       height: number.format(reading.staged.frame.height_mm),
@@ -260,7 +276,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
         })}</p>}
         {available && connected && <button type="button" disabled={!!pending} aria-describedby={stageHint}
           onClick={() => void stageGroup(i + 1)}
-          className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-60">
+          className={G3_BTN}>
           {t('dialog.device_settings.g3_stage_group', { group: i + 1, source: group.source_id })}
         </button>}
         {reading.stagedGroup?.group === i + 1 && <p>{t('dialog.device_settings.g3_staged_group', {
@@ -282,11 +298,19 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, canStepL
       })}</p>}
     </div>}
     {reading?.error && <p role="alert" className="text-bb-warning-fg">{reading.error}</p>}
-    {frame && <dl className="grid grid-cols-[auto_1fr] gap-x-2">
+    {frame && <dl className="[&>dd]:font-mono [&>dt]:mt-1 [&>dt]:text-bb-text-muted">
       <dt>{t('dialog.device_settings.g3_outline_center')}</dt>
       <dd>{`X ${formatOffset(frame.outline_center_mm.x)}, Y ${formatOffset(frame.outline_center_mm.y)} ${lengthUnitLabel(displayUnit)}`}</dd>
       <dt>{t('panels.machine.laser.frame_speed')}</dt>
       <dd>{number.format(speedMmMinToDisplay(frame.speed_mm_min, displayUnit, speedTimeUnit))} {speedUnitLabel(displayUnit, speedTimeUnit)}</dd>
     </dl>}
+        </G3Result>}
+      </G3ResultsSlot.Provider>
+      <div className={toolGroup}>
+        <h4 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_results')}</h4>
+        <div ref={setResults} className="space-y-2 [&:not(:empty)+p]:hidden" data-testid="g3-results" />
+        <p className="text-bb-text-muted">{t('dialog.device_settings.g3_results_empty')}</p>
+      </div>
+    </div>
   </section>;
 }

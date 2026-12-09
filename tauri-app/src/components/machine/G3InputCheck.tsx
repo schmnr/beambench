@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
+import { G3Result } from './G3Result';
+import { G3_BTN } from './g3Ui';
 
 const coverSteps = [
   'dialog.device_settings.g3_read_cover_closed',
@@ -8,7 +11,7 @@ const coverSteps = [
   'dialog.device_settings.g3_read_cover_reclosed',
 ] as const;
 const positions = ['closed', 'open', 'reclosed'] as const;
-const buttonClass = 'rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-60';
+const buttonClass = G3_BTN;
 
 const level = (mask: number, bit: number) => (mask >>> bit) & 1;
 const hex = (mask: number) => '0x' + mask.toString(16).padStart(8, '0');
@@ -63,7 +66,7 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
       setReading({ mask: input_mask, changedBits, time: new Date() });
     } catch (e) {
       setCoverMasks([]);
-      setError(e instanceof Error ? e.message : String(e));
+      setError(localizeBackendMessage(backendErrorMessage(e)));
     } finally {
       setPending(false);
     }
@@ -73,11 +76,12 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
   const complete = coverMasks.length === coverSteps.length;
   const bits = complete && closed === reclosed ? changedInputBits(closed, open) : [];
   const configured = coverInputBit != null && Number.isInteger(coverInputBit) && coverInputBit >= 0 && coverInputBit < 32;
-  return <div className="space-y-1">
+  return <>
     <button type="button" disabled={pending} onClick={() => void read(false)} className={buttonClass}>
       {t('dialog.device_settings.g3_read_inputs')}
     </button>
-    {reading && <div role="status">
+    {(reading || error) && <G3Result title={t('dialog.device_settings.g3_read_inputs')}>
+      {reading && <div role="status">
       <p className="font-mono">{hex(reading.mask)}</p>
       {reading.changedBits && <p>{reading.changedBits.length
         ? t('dialog.device_settings.g3_changed_inputs', { bits: reading.changedBits.join(', ') })
@@ -85,8 +89,10 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
       <time dateTime={reading.time.toISOString()} className="text-bb-text-muted">
         {t('dialog.device_settings.g3_last_read', { time: reading.time.toLocaleTimeString(i18n.language) })}
       </time>
-    </div>}
-    <details className="space-y-1">
+      </div>}
+      {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
+    </G3Result>}
+    <details className="basis-full space-y-1.5">
       <summary className="cursor-pointer">{t('dialog.device_settings.g3_compare_cover')}</summary>
       {configured && <p>{t('dialog.device_settings.g3_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
         {coverMasks.length > 0 && <span className="ml-2 font-mono">{coverMasks.map(mask => level(mask, coverInputBit)).join(' → ')}</span>}
@@ -104,6 +110,5 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
       {coverMasks.length > 0 && <button type="button" disabled={pending} className={buttonClass}
         onClick={() => { setCoverMasks([]); setError(''); }}>{t('dialog.device_settings.clear')}</button>}
     </details>
-    {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-  </div>;
+  </>;
 }
