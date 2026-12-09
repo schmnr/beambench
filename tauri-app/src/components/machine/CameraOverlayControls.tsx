@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useMachineStore } from '../../stores/machineStore';
-import { useCameraStore } from '../../stores/cameraStore';
+import { G3_FACTORY_CAMERA_NAME, useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { CameraFrameHandle } from '../../types/camera';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
@@ -24,6 +24,12 @@ export function CameraCaptureActions({
   const captureStage = useCameraStore((s) => s.captureStage);
   const error = useCameraStore((s) => s.error);
   const hasPreviousFrame = useCameraStore((s) => Boolean(s.overlayState?.frame));
+  const hasG3Camera = useCameraStore((s) => s.devices?.some(
+    (device) => device.camera_id === s.selectedCameraId && device.display_name === G3_FACTORY_CAMERA_NAME,
+  ));
+  const hasBslProfile = useMachineStore((s) => s.profiles?.some(
+    (profile) => profile.id === s.activeProfileId && profile.firmware_type === 'bsl',
+  ));
   const stageKey = captureStage === 'idle' || captureStage === 'success' || captureStage === 'error'
     ? null
     : `panels.machine.camera.capture_stage.${captureStage}`;
@@ -55,6 +61,9 @@ export function CameraCaptureActions({
             : t('panels.machine.camera.capture_new_image')}
         </button>
       </div>
+      {hasBslProfile && hasG3Camera && (
+        <p className="max-w-sm text-bb-text-muted">{t('panels.machine.camera.g3_manual_focus')}</p>
+      )}
       {loading && stageKey && (
         <div role="status" aria-live="polite" className="text-right text-bb-text-muted">
           {t(stageKey)}

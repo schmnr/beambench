@@ -36,6 +36,24 @@ Beam Bench keeps unfinished alignment points for the current captured image if
 the dialog is closed accidentally. Pressing Enter advances between numeric
 fields; it does not close the alignment dialog.
 
+## Gweike G3 factory camera calibration
+
+the factory software's **Read Parameters** operation retrieves the connected G3's
+`ccd/calib1/calib.calib`. Beam Bench can use this file with the
+`LP-OCM-G160U2C-J` camera and a BSL machine profile. Each G3 has its own
+lens calibration.
+
+In the Beam Bench configuration directory, copy the file to
+`camera-calibrations/<machine-profile-id>/g3-<camera-index>.calib`.
+The profile ID and selected camera ID appear in `settings.json`. For example,
+the camera ID `camera-native:0` uses `g3-0.calib`. Capture at the resolution
+recorded in the file and follow the alignment steps above. **Solve** shows
+**Factory lens correction applied** when the dimensions match and the solver
+uses the file. Saving the alignment keeps the lens parameters with the profile.
+
+The file describes the lens. The measured marks locate the work surface in
+the camera image. Use additional marks at the same height to check placement.
+
 ## If the overlay is still inaccurate
 
 - Repeat the setup with points spread across more of the visible bed.

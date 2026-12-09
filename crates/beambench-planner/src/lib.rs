@@ -29,7 +29,7 @@ pub use extensions::{
 };
 pub use galvo::{
     GalvoMarkParams, GalvoPassMarker, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,
-    estimate_galvo_duration_secs, lower_plan_to_galvo,
+    estimate_galvo_duration_secs, lower_plan_to_galvo, lower_plan_to_galvo_with_grayscale,
 };
 pub use image_params::build_image_raster_params;
 pub use optimize::{OptimizationRuntime, PlannerCancellation, PlannerInput};

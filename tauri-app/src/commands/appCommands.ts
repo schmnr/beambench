@@ -12,6 +12,7 @@ import { useUiStore, type ArtworkDisplayMode, type ToolType } from '../stores/ui
 import { useUndoStore } from '../stores/undoStore';
 import { guardUnsavedChanges } from '../stores/unsavedGuardStore';
 import { useMachineStore } from '../stores/machineStore';
+import { reportedPosition } from '../utils/workspaceCoordinates';
 import { getPanelTypeId, getWorkspacePanelLayout } from '../panels';
 import {
   clearClipboard,
@@ -1397,7 +1398,7 @@ export function getAppCommandState(): NativeMenuStateUpdate {
       { id: APP_COMMANDS.ARRANGE_DOCK_RIGHT, enabled: designMode && unlockedSelection },
       { id: APP_COMMANDS.ARRANGE_DOCK_UP, enabled: designMode && unlockedSelection },
       { id: APP_COMMANDS.ARRANGE_DOCK_DOWN, enabled: designMode && unlockedSelection },
-      { id: APP_COMMANDS.ARRANGE_MOVE_TO_LASER_POSITION, enabled: designMode && unlockedSelection },
+      { id: APP_COMMANDS.ARRANGE_MOVE_TO_LASER_POSITION, enabled: designMode && unlockedSelection && reportedPosition(machine, 'machine_position') !== null },
       { id: APP_COMMANDS.ARRANGE_MOVE_TO_PAGE_CENTER, enabled: designMode && unlockedSelection, accelerator: accel(APP_COMMANDS.ARRANGE_MOVE_TO_PAGE_CENTER) },
       { id: APP_COMMANDS.ARRANGE_MOVE_TO_UPPER_LEFT, enabled: designMode && unlockedSelection },
       { id: APP_COMMANDS.ARRANGE_MOVE_TO_UPPER_RIGHT, enabled: designMode && unlockedSelection },

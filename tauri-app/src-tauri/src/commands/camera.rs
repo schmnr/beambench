@@ -152,12 +152,20 @@ pub fn get_camera_alignment(
 
 #[tauri::command]
 pub fn solve_camera_alignment(
+    physical_bed: Option<bool>,
     camera_id: Option<String>,
     points: AlignmentPointSet,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<CameraAlignment, String> {
-    camera::solve_camera_alignment(&svc, camera::CameraAlignmentInput { camera_id, points })
-        .map_err(Into::into)
+    camera::solve_camera_alignment(
+        &svc,
+        camera::CameraAlignmentInput {
+            physical_bed: physical_bed.unwrap_or(false),
+            camera_id,
+            points,
+        },
+    )
+    .map_err(Into::into)
 }
 
 #[tauri::command]

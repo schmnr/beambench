@@ -70,8 +70,9 @@ export const cameraService = {
   async solveAlignment(
     points: AlignmentPointSet,
     cameraId?: string | null,
+    physicalBed = false,
   ): Promise<CameraAlignment> {
-    return invoke<CameraAlignment>('solve_camera_alignment', { cameraId, points });
+    return invoke<CameraAlignment>('solve_camera_alignment', { cameraId, points, ...(physicalBed && { physicalBed }) });
   },
 
   async updateAlignment(

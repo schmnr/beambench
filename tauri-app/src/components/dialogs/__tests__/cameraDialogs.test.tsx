@@ -7,13 +7,16 @@ import {
 } from '../CameraAlignmentDialog';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useProjectStore } from '../../../stores/projectStore';
-import { makeProject } from '../../../test-utils/projectFixtures';
+import { useMachineStore } from '../../../stores/machineStore';
+import { makeMachineProfile, makeProject } from '../../../test-utils/projectFixtures';
+import type { CameraAlignment } from '../../../types/camera';
 
 vi.mock('../../../services/cameraFrameAsset', () => ({
   cameraFrameAssetUrl: (filePath: string) => `asset://${filePath}`,
 }));
 
 const initialCameraState = useCameraStore.getState();
+const initialMachineState = useMachineStore.getState();
 const initialProjectState = useProjectStore.getState();
 
 const solvedCalibration = {
@@ -49,6 +52,7 @@ afterEach(() => {
   resetCameraAlignmentDraftsForTests();
   useCameraStore.setState(initialCameraState, true);
   useProjectStore.setState(initialProjectState, true);
+  useMachineStore.setState(initialMachineState, true);
 });
 
 describe('CameraCalibrationDialog', () => {
@@ -193,6 +197,16 @@ describe('CameraCalibrationDialog', () => {
 });
 
 describe('CameraAlignmentDialog', () => {
+  it('shows manual placement without claiming measured accuracy', () => {
+    useCameraStore.setState({
+      alignment: { ...solvedAlignment, source: 'manual_adjust', quality_score: 1, rmse_mm: 0 },
+    });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.getByText(/Alignment: Manual/i)).toBeTruthy();
+    expect(screen.queryByText(/^Quality:|^RMSE:|^Good alignment/)).toBeNull();
+    expect(screen.getByText(/^Scale:/)).toBeTruthy();
+  });
+
   it('solves and saves alignment through the camera store', async () => {
     const solveAlignment = vi.fn().mockResolvedValue(solvedAlignment);
     const saveAlignment = vi.fn().mockResolvedValue(undefined);
@@ -263,6 +277,22 @@ describe('CameraAlignmentDialog', () => {
     });
   });
 
+  it('fits the flat G3 bed when the open drawing has different dimensions and origin', async () => {
+    const profile = makeMachineProfile({ id: 'g3', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, origin: 'bottom_left' });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ workspace: { bed_width_mm: 400, bed_height_mm: 300, origin: 'top_left' } }) });
+    const solve = vi.fn().mockResolvedValue(solvedAlignment);
+    useCameraStore.setState({ alignment: null, solveAlignment: solve });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect((screen.getAllByLabelText(/Workspace Y/)[0] as HTMLInputElement).value).toBe('153');
+    fireEvent.click(screen.getByText('Solve'));
+    await waitFor(() => expect(solve).toHaveBeenCalled());
+    const [input, physicalBed] = solve.mock.calls[0];
+    expect(physicalBed).toBe(true);
+    expect(input.points[0]).toMatchObject({ workspace_x_mm: 17, workspace_y_mm: 17 });
+    expect(input.points[8]).toMatchObject({ workspace_x_mm: 153, workspace_y_mm: 153 });
+  });
+
   it('offers quick four-point and recommended wide-angle layouts', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
 
@@ -314,6 +344,54 @@ describe('CameraAlignmentDialog', () => {
     expect((screen.getAllByLabelText('Camera X')[0] as HTMLInputElement).value).toBe('100');
     expect((screen.getAllByLabelText('Camera Y')[0] as HTMLInputElement).value).toBe('50');
     expect(screen.getByRole('button', { name: 'Point 2' })).toBeDefined();
+  });
+
+  it.each([
+    ['bottom_left', true, 21, 154],
+    ['top_left', true, 21, 16],
+    ['bottom_left', false, 28, 146],
+  ] as const)('checks a reference using %s coordinates (warp %s) without editing the fit', (origin, useWarp, x, y) => {
+    const alignment: CameraAlignment = {
+      ...solvedAlignment,
+      image_width_px: 200, image_height_px: 100,
+      transform: { scale: 0.5, rotation_deg: 0, translation_x: 3, translation_y: 4 },
+      image_warp: useWarp ? {
+        output_width_px: 120, output_height_px: 80, radial_coefficient: 0,
+        homography: [1, 0, 0.1, 0, 1, -0.2, 0, 0, 1],
+      } : null,
+    };
+    const saveAlignment = vi.fn();
+    useProjectStore.setState({ project: makeProject({ workspace: { bed_width_mm: 170, bed_height_mm: 170, origin } }) });
+    useCameraStore.setState({
+      alignment, saveAlignment,
+      overlayState: {
+        selected_camera_id: 'cam-1', calibration: null, alignment, overlay_ready: true,
+        frame: { handle_id: 'frame-1', file_path: '/tmp/frame.png', captured_at: '', media_type: 'image/png', width_px: 200, height_px: 100 },
+      },
+    });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    const toggle = screen.getByRole('checkbox', { name: 'Check bed position' });
+    fireEvent.click(toggle);
+    const preview = screen.getByRole('button', { name: 'Check bed position' });
+    vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 100, 50));
+    fireEvent.click(preview, { clientX: 35, clientY: 40 });
+    expect(screen.getByRole('status').textContent).toBe(`Bed coordinate: X ${x}, Y ${y} mm`);
+    expect((screen.getAllByLabelText('Camera X')[0] as HTMLInputElement).value).toBe('20');
+    expect(saveAlignment).not.toHaveBeenCalled();
+    const zoom = screen.getByRole('button', { name: 'Actual pixels (1:1)' });
+    fireEvent.click(zoom);
+    expect(preview.querySelector('img')?.style.width).toBe('200px');
+    // The same image pixel after the full-size photo has been scrolled.
+    vi.mocked(preview.getBoundingClientRect).mockReturnValue(new DOMRect(-20, -10, 200, 100));
+    fireEvent.click(preview, { clientX: 30, clientY: 30 });
+    expect(screen.getByRole('status').textContent).toBe(`Bed coordinate: X ${x}, Y ${y} mm`);
+    fireEvent.click(zoom);
+    expect(preview.querySelector('img')?.style.width).toBe('');
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Point 1' })).toBeDefined();
+    fireEvent.click(screen.getByText('Save Alignment'));
+    expect(saveAlignment).toHaveBeenCalledWith(alignment);
   });
 
   it('uses Enter to advance between fields without closing the alignment dialog', () => {

@@ -19,6 +19,8 @@ use crate::context::{
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::profiles::{self, ProfileLookup};
 use crate::persist::persist_settings_to_disk;
+pub mod g3_height;
+mod g3_lens;
 
 #[derive(Debug, Clone)]
 pub struct CameraCalibrationInput {
@@ -34,6 +36,7 @@ pub struct SaveCameraCalibrationInput {
 
 #[derive(Debug, Clone)]
 pub struct CameraAlignmentInput {
+    pub physical_bed: bool,
     pub camera_id: Option<String>,
     pub points: AlignmentPointSet,
 }
@@ -384,6 +387,13 @@ fn validate_camera_calibration(calibration: &CameraCalibration) -> ServiceResult
 
 fn validate_camera_alignment(alignment: &CameraAlignment) -> ServiceResult<()> {
     validate_overlay_transform(&alignment.transform, "Camera alignment")?;
+    if let Some(dims) = alignment.centered_bed_mm
+        && dims.iter().any(|d| !d.is_finite() || *d <= 0.0)
+    {
+        return Err(ServiceError::invalid_input(
+            "Invalid camera alignment bed dimensions",
+        ));
+    }
     match (alignment.image_width_px, alignment.image_height_px) {
         (Some(width_px), Some(height_px))
             if width_px > 0
@@ -423,6 +433,23 @@ fn validate_camera_alignment(alignment: &CameraAlignment) -> ServiceResult<()> {
         let mut projective_sign = None;
         for x in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
             for y in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
+                let (x, y) = if let Some(lens) = warp.pinhole_lens {
+                    if warp.radial_coefficient != 0.0 {
+                        return Err(ServiceError::invalid_input(
+                            "Conflicting camera lens models",
+                        ));
+                    }
+                    let w = f64::from(alignment.image_width_px.unwrap());
+                    let h = f64::from(alignment.image_height_px.unwrap());
+                    let (u, v) = lens
+                        .undistort_pixel(((x + 1.) * w / 2., (y + 1.) * h / 2.))
+                        .ok_or_else(|| {
+                            ServiceError::invalid_input("Unstable camera lens correction")
+                        })?;
+                    (2. * u / w - 1., 2. * v / h - 1.)
+                } else {
+                    (x, y)
+                };
                 let radial_denominator = 1.0 + warp.radial_coefficient * (x * x + y * y);
                 if radial_denominator <= 0.1 {
                     return Err(ServiceError::invalid_input(
@@ -516,6 +543,25 @@ fn store_frame_for_profile(
         delete_frame_file(&prev);
     }
     Ok(frame)
+}
+
+fn centered_camera_bed(profile: &beambench_core::MachineProfile) -> Option<[f64; 2]> {
+    if let Some(alignment) = &profile.camera_alignment {
+        return alignment.centered_bed_mm;
+    }
+    (profile.camera_calibration.is_none()
+        && profile.firmware_type == "bsl"
+        && !profile.rotary_enabled)
+        .then_some([profile.bed_width_mm, profile.bed_height_mm])
+}
+
+fn overlay_workspace_dims(
+    ctx: &ServiceContext,
+    profile: &beambench_core::MachineProfile,
+) -> (f64, f64) {
+    centered_camera_bed(profile)
+        .map(Into::into)
+        .unwrap_or_else(|| active_workspace_dims(ctx, profile))
 }
 
 fn active_workspace_dims(
@@ -803,7 +849,7 @@ fn apply_capture_overlay_defaults(
         runtime.draft_overlay_transform = None;
         runtime.draft_base_transform = None;
     } else {
-        let (bed_width, bed_height) = active_workspace_dims(ctx, &profile);
+        let (bed_width, bed_height) = overlay_workspace_dims(ctx, &profile);
         let fitted =
             fit_camera_overlay_to_bed(frame.width_px, frame.height_px, bed_width, bed_height);
         runtime.draft_overlay_transform = Some(fitted.clone());
@@ -999,7 +1045,7 @@ pub fn reset_camera_calibration(
         runtime.overlay_adjust_mode = false;
         if profile.camera_alignment.is_none() {
             if let Some(frame) = frame.as_ref() {
-                let (bed_width, bed_height) = active_workspace_dims(ctx, &profile);
+                let (bed_width, bed_height) = overlay_workspace_dims(ctx, &profile);
                 let fitted = fit_camera_overlay_to_bed(
                     frame.width_px,
                     frame.height_px,
@@ -1038,18 +1084,40 @@ pub fn solve_camera_alignment(
 ) -> ServiceResult<CameraAlignment> {
     let (profile, camera_id) = current_profile_and_camera_id(ctx, input.camera_id)?;
     let dimensions = camera_dimensions_for_profile(ctx, &profile, &camera_id)?;
-    let (workspace_width_mm, workspace_height_mm) = active_workspace_dims(ctx, &profile);
+    let dims = if input.physical_bed {
+        if profile.firmware_type != "bsl" || profile.rotary_enabled {
+            return Err(ServiceError::invalid_input(
+                "This camera alignment requires a flat G3 bed",
+            ));
+        }
+        (profile.bed_width_mm, profile.bed_height_mm)
+    } else {
+        active_workspace_dims(ctx, &profile)
+    };
+    let (workspace_width_mm, workspace_height_mm) = dims;
     let mut alignment = if input.points.points.len() >= 4
         && let Some((width_px, height_px)) = dimensions
         && workspace_width_mm > 0.0
         && workspace_height_mm > 0.0
     {
-        camera_backend::solve_warped_alignment(
+        let lens = if profile.firmware_type == "bsl" {
+            let device = ensure_device(ctx, &camera_id)?;
+            g3_lens::for_capture(
+                &profile,
+                &camera_id,
+                &device.display_name,
+                (width_px, height_px),
+            )?
+        } else {
+            None
+        };
+        camera_backend::solve_warped_alignment_with_lens(
             &input.points,
             width_px,
             height_px,
             workspace_width_mm,
             workspace_height_mm,
+            lens,
         )
         .map_err(ServiceError::invalid_input)?
     } else {
@@ -1059,6 +1127,7 @@ pub fn solve_camera_alignment(
         alignment.image_width_px = Some(width_px);
         alignment.image_height_px = Some(height_px);
     }
+    alignment.centered_bed_mm = input.physical_bed.then_some([dims.0, dims.1]);
     validate_camera_alignment(&alignment)?;
     ctx.emit_event(
         "camera.alignment.solved",
@@ -1128,7 +1197,7 @@ pub fn reset_camera_alignment(
         runtime.draft_dirty = false;
         runtime.overlay_adjust_mode = false;
         if let Some(frame) = frame.as_ref() {
-            let (bed_width, bed_height) = active_workspace_dims(ctx, &profile);
+            let (bed_width, bed_height) = overlay_workspace_dims(ctx, &profile);
             let fitted =
                 fit_camera_overlay_to_bed(frame.width_px, frame.height_px, bed_width, bed_height);
             runtime.draft_overlay_transform = Some(fitted.clone());
@@ -1214,6 +1283,7 @@ pub fn get_overlay_state(ctx: &ServiceContext) -> ServiceResult<CameraOverlaySta
         Ok(p) => p,
         Err(_) => {
             return Ok(CameraOverlayState {
+                centered_bed_mm: None,
                 selected_camera_id: None,
                 frame: None,
                 calibration: None,
@@ -1228,6 +1298,7 @@ pub fn get_overlay_state(ctx: &ServiceContext) -> ServiceResult<CameraOverlaySta
         None
     };
     Ok(CameraOverlayState {
+        centered_bed_mm: centered_camera_bed(&profile),
         selected_camera_id: profile.selected_camera_id.clone(),
         frame: frame.clone(),
         calibration: profile.camera_calibration.clone(),
@@ -1257,6 +1328,7 @@ pub fn get_camera_state(ctx: &ServiceContext) -> ServiceResult<CameraAgentState>
         .map_err(|e| lock_err("camera_latest_render_artifact", e))?
         .clone();
     Ok(CameraAgentState {
+        centered_bed_mm: overlay.centered_bed_mm,
         schema_version: CAMERA_AGENT_SCHEMA_VERSION,
         selected_camera_id: overlay.selected_camera_id.clone(),
         frame: overlay.frame.clone(),
@@ -1300,7 +1372,7 @@ pub fn fit_overlay_to_bed(ctx: &ServiceContext) -> ServiceResult<CameraAgentStat
     let profile = active_profile(ctx)?;
     let frame = current_frame_for_profile(ctx, profile.id)?
         .ok_or_else(|| ServiceError::invalid_state("No camera frame to fit"))?;
-    let (bed_width, bed_height) = active_workspace_dims(ctx, &profile);
+    let (bed_width, bed_height) = overlay_workspace_dims(ctx, &profile);
     let (overlay_width_px, overlay_height_px) = effective_overlay_dimensions(&profile, &frame);
     let fitted =
         fit_camera_overlay_to_bed(overlay_width_px, overlay_height_px, bed_width, bed_height);
@@ -1350,6 +1422,7 @@ pub fn save_overlay_draft_alignment(ctx: &ServiceContext) -> ServiceResult<Camer
         rmse_mm: 0.0,
         quality_score: 1.0,
         solved_at: Utc::now().to_rfc3339(),
+        centered_bed_mm: centered_camera_bed(&profile),
         source: CameraAlignmentSource::ManualAdjust,
     };
     save_camera_alignment(ctx, Some(camera_id), alignment)?;
@@ -1744,6 +1817,7 @@ mod tests {
             rmse_mm: 0.1,
             quality_score: 0.97,
             solved_at: Utc::now().to_rfc3339(),
+            centered_bed_mm: None,
             source: CameraAlignmentSource::SolvedPoints,
         }
     }
@@ -2112,6 +2186,40 @@ mod tests {
     }
 
     #[test]
+    fn g3_manual_overlay_keeps_its_physical_bed_in_a_different_drawing() {
+        let ctx = ctx_with_active_profile();
+        update_active_profile(&ctx, |profile| {
+            profile.firmware_type = "bsl".into();
+            profile.bed_width_mm = 170.0;
+            profile.bed_height_mm = 170.0;
+            Ok(())
+        })
+        .unwrap();
+        let mut drawing = beambench_core::Project::new("Large drawing");
+        drawing.workspace.bed_width_mm = 400.0;
+        drawing.workspace.bed_height_mm = 300.0;
+        *ctx.project.lock().unwrap() = Some(drawing);
+        select_camera(&ctx, Some("cam-a".into())).unwrap();
+        let frame = capture_camera_frame(&ctx, None).unwrap();
+        let fitted = fit_overlay_to_bed(&ctx).unwrap();
+        let expected = fit_camera_overlay_to_bed(frame.width_px, frame.height_px, 170.0, 170.0);
+        assert_eq!(fitted.display.effective_transform, Some(expected.clone()));
+        let manual = save_overlay_draft_alignment(&ctx)
+            .unwrap()
+            .alignment
+            .unwrap();
+        assert_eq!(manual.centered_bed_mm, Some([170.0, 170.0]));
+        assert_eq!(manual.transform, expected);
+
+        // Older profiles saved drawing-relative coordinates without a field.
+        save_camera_alignment(&ctx, Some("cam-a".into()), test_alignment()).unwrap();
+        assert_eq!(get_overlay_state(&ctx).unwrap().centered_bed_mm, None);
+        let fitted = fit_overlay_to_bed(&ctx).unwrap();
+        let expected = fit_camera_overlay_to_bed(frame.width_px, frame.height_px, 400.0, 300.0);
+        assert_eq!(fitted.display.effective_transform, Some(expected));
+    }
+
+    #[test]
     fn camera_state_reuses_saved_alignment_after_capture() {
         let ctx = ctx_with_active_profile();
         select_camera(&ctx, Some("cam-a".to_string())).unwrap();
@@ -2185,6 +2293,7 @@ mod tests {
             output_height_px: 400,
             homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             radial_coefficient: 0.2,
+            pinhole_lens: None,
         });
         save_camera_alignment(&ctx, Some("cam-a".to_string()), alignment.clone()).unwrap();
         capture_camera_frame(&ctx, None).unwrap();
@@ -2373,6 +2482,7 @@ mod tests {
         let alignment = solve_camera_alignment(
             &ctx,
             CameraAlignmentInput {
+                physical_bed: false,
                 camera_id: Some("cam-b".to_string()),
                 points: AlignmentPointSet {
                     points: vec![
@@ -2411,6 +2521,7 @@ mod tests {
         let alignment = solve_camera_alignment(
             &ctx,
             CameraAlignmentInput {
+                physical_bed: false,
                 camera_id: Some("cam-b".to_string()),
                 points: AlignmentPointSet {
                     points: vec![

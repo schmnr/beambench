@@ -124,7 +124,7 @@ impl TracePreviewSourceCache {
 /// Shared by Tauri (via `Arc`), HTTP API, and CLI.
 pub struct ServiceContext {
     /// Prevent new connections after the desktop has begun a verified shutdown.
-    pub shutting_down: AtomicBool,
+    pub shutting_down: Arc<AtomicBool>,
     /// A macro is being sent line by line and is waiting on the controller.
     pub macro_running: AtomicBool,
     /// Counts requests to end the running macro early. Disconnect raises it.
@@ -158,7 +158,7 @@ pub struct ServiceContext {
     pub active_jog: AtomicBool,
     /// Bumped by every emergency stop, before it waits on any lock. A job or
     /// frame start that began planning before the stop must not proceed.
-    pub emergency_stop_generation: AtomicU64,
+    pub emergency_stop_generation: Arc<AtomicU64>,
     /// Bumped each time a machine session is installed, so work prepared for
     /// one connection is never started on another.
     pub session_epoch: AtomicU64,
@@ -293,11 +293,11 @@ impl ServiceContext {
             job: Mutex::new(None),
             job_resources: Mutex::new(Default::default()),
             job_tick_loop_running: AtomicBool::new(false),
-            shutting_down: AtomicBool::new(false),
+            shutting_down: Arc::new(AtomicBool::new(false)),
             macro_running: AtomicBool::new(false),
             macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
-            emergency_stop_generation: AtomicU64::new(0),
+            emergency_stop_generation: Arc::new(AtomicU64::new(0)),
             session_epoch: AtomicU64::new(0),
             document_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),
@@ -363,11 +363,11 @@ impl ServiceContext {
             job: Mutex::new(None),
             job_resources: Mutex::new(Default::default()),
             job_tick_loop_running: AtomicBool::new(false),
-            shutting_down: AtomicBool::new(false),
+            shutting_down: Arc::new(AtomicBool::new(false)),
             macro_running: AtomicBool::new(false),
             macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
-            emergency_stop_generation: AtomicU64::new(0),
+            emergency_stop_generation: Arc::new(AtomicU64::new(0)),
             session_epoch: AtomicU64::new(0),
             document_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),

@@ -13,26 +13,26 @@ import i18n from '../i18n';
 export function useMachinePolling() {
   const remote = useRemoteHostStore((s) => s.enabled);
   const sessionState = useMachineStore((s) => s.sessionState);
+  const hasController = useMachineStore((s) => s.runtimeControllerModel !== null);
   const jobProgress = useMachineStore((s) => s.jobProgress);
   const refreshStatus = useMachineStore((s) => s.refreshStatus);
   const refreshSessionState = useMachineStore((s) => s.refreshSessionState);
   const refreshJobProgress = useMachineStore((s) => s.refreshJobProgress);
   const hydrateSession = useMachineStore((s) => s.hydrateSession);
 
-  // Backend session discovery: if the CLI/API connects while the frontend
-  // thinks it is disconnected, keep probing cheaply until the store catches up.
+  // Discover external connections and retry a temporary validating state. A
+  // known controller keeps its port and capabilities while the SDK is busy.
   useEffect(() => {
     if (remote) return;
-    if (sessionState !== 'disconnected') return;
+    if (sessionState !== 'disconnected' && sessionState !== 'validating') return;
 
-    hydrateSession();
-
-    const interval = setInterval(() => {
-      hydrateSession();
-    }, 2000);
+    const validating = sessionState === 'validating';
+    const refresh = validating && hasController ? refreshSessionState : hydrateSession;
+    void refresh();
+    const interval = setInterval(() => void refresh(), validating ? 500 : 2000);
 
     return () => clearInterval(interval);
-  }, [remote, sessionState, hydrateSession]);
+  }, [remote, sessionState, hasController, hydrateSession, refreshSessionState]);
 
   // Status polling: active when connected, adaptive interval
   useEffect(() => {

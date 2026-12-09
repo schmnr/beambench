@@ -634,6 +634,33 @@ function ConnectionTab({ active }: { active: boolean }) {
     );
   }
 
+  const profileControl = (
+    <Select
+      label={t('dialog.device_settings.profile')}
+      value={activeProfileId ?? ''}
+      options={profileOptions}
+      onChange={(v) => setActiveProfile(v || null)}
+      disabled={isConnected || loading || connectionPending || (profiles ?? []).length === 0}
+    />
+  );
+  if (activeProfile?.firmware_type.toLowerCase() === 'bsl') {
+    return (
+      <div className="space-y-3" data-testid="connection-tab">
+        <LaserConnectionMode />
+        {profileControl}
+        {isConnected ? (
+          <>
+            <p className="text-xs text-bb-text-muted">{stateLabels[sessionState]}</p>
+            <button type="button" disabled={loading} onClick={() => void disconnect()}
+              className="w-full rounded bg-bb-accent px-3 py-1.5 text-xs text-bb-on-accent">
+              {t('dialog.device_settings.disconnect')}
+            </button>
+          </>
+        ) : <DiscoveryTab bslProfile />}
+        {error && <p role="alert" className="text-xs text-bb-error-fg">{wrapBackendError(error)}</p>}
+      </div>
+    );
+  }
   return (
     <div className="space-y-3" data-testid="connection-tab">
       <LaserConnectionMode />
@@ -790,13 +817,7 @@ function ConnectionTab({ active }: { active: boolean }) {
       )}
       <GalvoFirstUseWarning />
 
-      <Select
-        label={t('dialog.device_settings.profile')}
-        value={activeProfileId ?? ''}
-        options={profileOptions}
-        onChange={(v) => setActiveProfile(v || null)}
-        disabled={isConnected || loading || connectionPending || (profiles ?? []).length === 0}
-      />
+      {profileControl}
 
       <button
         onClick={handleConnect}
@@ -1682,7 +1703,7 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
   return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
 }
 
-function DiscoveryTab() {
+function DiscoveryTab({ bslProfile = false }: { bslProfile?: boolean }) {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
     phase: 'idle' as const,
@@ -1701,6 +1722,26 @@ function DiscoveryTab() {
   const connectCandidate = useMachineStore((s) => s.connectCandidate);
   const bootstrapProfileFromCandidate = useMachineStore((s) => s.bootstrapProfileFromCandidate);
   const candidateActionInFlightRef = useRef(false);
+  const candidates = bslProfile ? discoveryState.candidates.filter(isBslUsbCandidate) : discoveryState.candidates;
+  const hasBslCandidate = candidates.some(isBslUsbCandidate);
+  const sessionState = useMachineStore((s) => s.sessionState);
+  const requestedScan = useRef(false);
+  useEffect(() => {
+    if (bslProfile && !requestedScan.current) {
+      requestedScan.current = true;
+      void startDiscovery();
+    }
+  }, [bslProfile, startDiscovery]);
+  const [hasBslSdk, setHasBslSdk] = useState(false);
+  useEffect(() => {
+    if (!hasBslCandidate) return;
+    let current = true;
+    void machineService.bslSdkAvailable().then(
+      available => { if (current) setHasBslSdk(available); },
+      () => { if (current) setHasBslSdk(false); },
+    );
+    return () => { current = false; };
+  }, [hasBslCandidate]);
   const [pendingCandidateId, setPendingCandidateId] = useState<string | null>(null);
 
   const runCandidateAction = async (candidateId: string, action: () => CandidateAction) => {
@@ -1722,7 +1763,7 @@ function DiscoveryTab() {
           <div className="text-xs font-semibold text-bb-text">
             {t('dialog.device_settings.device_discovery')}
           </div>
-          <div className="text-xs text-bb-text-muted">{discoveryState.status_text}</div>
+          {!bslProfile && <div className="text-xs text-bb-text-muted">{discoveryState.status_text}</div>}
         </div>
         <div className="flex gap-1">
           <button
@@ -1749,32 +1790,35 @@ function DiscoveryTab() {
         </div>
       </div>
 
-      <div className="text-xs text-bb-text-muted mb-3">
+      {!bslProfile && <div className="text-xs text-bb-text-muted mb-3">
         {t('dialog.device_settings.discovery_counts', {
           serial: discoveryState.scanned_serial_count,
           tcp: discoveryState.scanned_tcp_count,
           usb: discoveryState.scanned_usb_count,
         })}
-      </div>
+      </div>}
 
-      {discoveryState.candidates.length === 0 ? (
+      {candidates.length === 0 ? (
         <div className="text-xs text-bb-text-muted text-center mt-4">
-          {t('dialog.device_settings.no_discovery_candidates')}
+          {t(bslProfile && discoveryState.phase === 'completed'
+            ? 'controller_choice.no_usb_devices'
+            : 'dialog.device_settings.no_discovery_candidates')}
         </div>
       ) : (
         <div className="space-y-2">
-          {discoveryState.candidates.some(isBslUsbCandidate) && (
-            <BslUsbInspection key={discoveryState.completed_at} />
+          {hasBslCandidate && !bslProfile && (
+            <BslUsbInspection key={discoveryState.completed_at} hasSdk={hasBslSdk} />
           )}
-          {discoveryState.candidates.map((candidate) => {
+          {candidates.map((candidate) => {
             // The backend words this entry in English. Use the catalog so the
             // name and the reason follow the app language.
             const isBsl = isBslUsbCandidate(candidate);
-            const displayName = isBsl
+            const bslStatusConnection = isBsl && candidate.controller_model === 'bsl' && !candidate.unsupported_reason;
+            const displayName = isBsl && !bslStatusConnection
               ? `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`
               : candidate.identity.display_name;
             const unsupportedReason = isBsl && candidate.unsupported_reason
-              ? t('dialog.device_settings.bsl_identification_only')
+              ? t(hasBslSdk ? 'dialog.device_settings.bsl_sdk_status_only' : 'dialog.device_settings.bsl_identification_only')
               : candidate.unsupported_reason;
             return (
             <div key={candidate.id} className="rounded border border-bb-border p-2">
@@ -1783,11 +1827,19 @@ function DiscoveryTab() {
                   <div className="text-xs font-medium text-bb-text truncate">
                     {displayName}
                   </div>
-                  <div className="text-xs text-bb-text-muted">
-                    {candidate.controller_family} / {candidate.controller_model} /{' '}
-                    {candidate.transport_kind}
-                  </div>
-                  <div className="text-xs text-bb-text-muted">{candidate.status_text}</div>
+                  {!bslProfile && <>
+                    <div className="text-xs text-bb-text-muted">
+                      {candidate.controller_family} / {candidate.controller_model} /{' '}
+                      {candidate.transport_kind}
+                    </div>
+                    <div className="text-xs text-bb-text-muted">{candidate.status_text}</div>
+                  </>}
+                  {bslProfile && candidates.length > 1 && (
+                    <div className="text-xs text-bb-text-muted">{candidate.identity.usb_path}</div>
+                  )}
+                  {bslStatusConnection && (
+                    <div className="text-xs text-bb-text-muted">{t('dialog.device_settings.bsl_sdk_status_only')}</div>
+                  )}
                   {unsupportedReason && (
                     <div
                       id={`discovery-unsupported-${candidate.id}`}
@@ -1797,14 +1849,14 @@ function DiscoveryTab() {
                     </div>
                   )}
                 </div>
-                {candidate.controller_model !== 'unknown' && (
+                {!bslProfile && candidate.controller_model !== 'unknown' && (
                   <div className="text-xs text-bb-text-muted whitespace-nowrap">
                     {(candidate.confidence * 100).toFixed(0)}%
                   </div>
                 )}
               </div>
               <div className="flex gap-1 mt-2">
-                <button
+                {!bslProfile && <button
                   className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
                   disabled={loading || pendingCandidateId === candidate.id}
                   onClick={() =>
@@ -1814,12 +1866,13 @@ function DiscoveryTab() {
                   }
                 >
                   {t('dialog.device_settings.bootstrap_profile')}
-                </button>
+                </button>}
                 <button
                   className="px-2 py-1 text-xs rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60 disabled:cursor-not-allowed"
                   disabled={
                     loading ||
-                    pendingCandidateId === candidate.id ||
+                    pendingCandidateId !== null ||
+                    ACTIVE_CONNECTION_STATES.includes(sessionState) ||
                     candidate.product_tier === 'unavailable' ||
                     Boolean(candidate.unsupported_reason?.trim())
                   }

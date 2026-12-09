@@ -51,8 +51,16 @@ async fn run_preflight(
     body: Option<Json<SessionJobOptions>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let options = body.map(|Json(value)| value).unwrap_or_default();
-    let report =
-        machine::run_preflight_check_with_options(&ctx, &options).map_err(map_service_error)?;
+    let report = tokio::task::spawn_blocking(move || {
+        machine::run_preflight_check_with_options(&ctx, &options)
+    })
+    .await
+    .map_err(|error| {
+        map_service_error(beambench_service::ServiceError::internal(format!(
+            "Job preflight task failed: {error}"
+        )))
+    })?
+    .map_err(map_service_error)?;
     Ok(Json(serde_json::to_value(report).unwrap_or_default()))
 }
 

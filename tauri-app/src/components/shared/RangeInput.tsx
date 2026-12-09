@@ -9,6 +9,7 @@ interface RangeInputProps {
   min: number;
   max: number;
   step?: number;
+  numberCommit?: 'blur' | 'change';
   // Slider endpoints need not align with the numeric field's step size.
   sliderStep?: number | 'any';
   disabled?: boolean;
@@ -32,6 +33,7 @@ export function RangeInput({
   min,
   max,
   step = 1,
+  numberCommit,
   sliderStep = step,
   disabled,
   inputWidthClassName,
@@ -54,6 +56,7 @@ export function RangeInput({
     <div className="flex flex-col gap-1.5">
       <NumberInput
         label={label}
+        commit={numberCommit}
         value={value}
         onChange={(nextValue) => {
           markChanged(nextValue);

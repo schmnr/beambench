@@ -62,9 +62,15 @@ export interface CameraImageWarp {
   output_height_px: number;
   homography: [number, number, number, number, number, number, number, number, number];
   radial_coefficient: number;
+  pinhole_lens?: {
+    focal_px: [number, number];
+    center_px: [number, number];
+    distortion: [number, number, number, number, number];
+  } | null;
 }
 
 export interface CameraAlignment {
+  centered_bed_mm?: [number, number] | null;
   transform: SimilarityTransform;
   image_warp?: CameraImageWarp | null;
   image_width_px?: number;
@@ -85,6 +91,7 @@ export interface CameraFrameHandle {
 }
 
 export interface CameraOverlayState {
+  centered_bed_mm?: [number, number] | null;
   selected_camera_id: string | null;
   frame: CameraFrameHandle | null;
   calibration: CameraCalibration | null;
@@ -118,6 +125,7 @@ export interface CameraArtifactInfo {
 }
 
 export interface CameraAgentState {
+  centered_bed_mm?: [number, number] | null;
   schema_version: number;
   selected_camera_id: string | null;
   frame: CameraFrameHandle | null;

@@ -597,11 +597,14 @@ dependencies = [
  "beambench-planner",
  "beambench-project",
  "chrono",
+ "libloading 0.8.9",
  "nusb",
  "serde",
  "sha2 0.10.9",
+ "tempfile",
  "thiserror 2.0.18",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

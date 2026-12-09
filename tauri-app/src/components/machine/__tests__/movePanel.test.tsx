@@ -603,6 +603,22 @@ describe('MovePanel', () => {
     });
   });
 
+  it('shows the G3 run state without treating default numbers as measurements', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      runtimeControllerModel: 'bsl',
+      capabilities: { ...useMachineStore.getState().capabilities!, reports_absolute_position: false },
+      machineStatus: makeMachineStatus({ run_state: 'idle' }),
+    });
+    render(<MovePanel />);
+    await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+    expect(screen.getByText('IDLE')).toBeDefined();
+    expect((screen.getByRole('button', { name: 'Get Position' }) as HTMLButtonElement).disabled).toBe(true);
+    for (const label of ['Work Position:', 'Feed:', 'Laser S:', 'Overrides:']) {
+      expect(screen.queryByText(label, { exact: false })).toBeNull();
+    }
+  });
+
   it('offers Lihuiyu only capability-backed controls instead of erroring buttons', async () => {
     connectMachine();
     useMachineStore.setState({

@@ -237,6 +237,222 @@ pub async fn list_lihuiyu_usb_devices() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+pub fn bsl_sdk_available() -> bool {
+    discovery::bsl_sdk_available()
+}
+
+#[tauri::command]
+pub fn g3_work_light_configured() -> bool {
+    cfg!(windows) && std::env::var_os("BEAMBENCH_G3_LIGHT_INSTANCE").is_some_and(|s| !s.is_empty())
+}
+
+#[tauri::command]
+pub async fn set_g3_work_light(level: discovery::G3WorkLight) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || discovery::set_g3_work_light(level))
+        .await
+        .map_err(|e| format!("G3 work-light task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn rehearse_bsl_artwork(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_service::ops::planning::BslArtworkSummary, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let project =
+            beambench_service::ops::project::require_project(&svc).map_err(String::from)?;
+        let result = beambench_service::ops::planning::prepare_active_bsl_job(&svc, project)
+            .map_err(String::from)?;
+        Ok(result.into_summary())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn stage_bsl_artwork(
+    project_id: Uuid,
+    group: std::num::NonZeroUsize,
+    source_id: String,
+    focus: Option<beambench_service::ops::planning::BslFocusSetting>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_service::ops::planning::StagedBslArtwork, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let project = beambench_service::ops::project::require_project(&svc)?;
+        if project.metadata.project_id.as_uuid() != &project_id {
+            return Err("The open project changed. Simulate the current artwork first.".into());
+        }
+        beambench_service::ops::planning::stage_active_bsl_artwork(
+            &svc, project, group, &source_id, focus, generation,
+        )
+        .map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("G3 artwork staging task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn rehearse_bsl_frame(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_service::ops::planning::BslFrameRehearsal, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let project = beambench_service::ops::project::require_project(&svc)?;
+        beambench_service::ops::planning::BslFramePlanner::active(&svc)?.rehearse(project)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn preview_g3_frame(
+    project_id: Uuid,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<(), String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        beambench_service::ops::planning::preview_g3_frame(&svc, project_id, generation)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn stage_bsl_frame(
+    project_id: Uuid,
+    apply_area: Option<String>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_service::ops::planning::StagedBslFrame, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let project = beambench_service::ops::project::require_project(&svc)?;
+        if project.metadata.project_id.as_uuid() != &project_id {
+            return Err(
+                "The open project changed. Choose Stage frame on the current project.".into(),
+            );
+        }
+        let area = std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE")
+            .map(PathBuf::from)
+            .ok_or("Open Beam Bench with the G3's saved Area profile to stage a frame.")?;
+        beambench_service::ops::planning::stage_active_bsl_frame(
+            &svc,
+            project,
+            &area,
+            apply_area.as_deref(),
+            generation,
+        )
+        .map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("G3 frame staging task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn check_bsl_stop(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<discovery::WaitOutcome, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || discovery::check_bsl_stop(&svc, generation))
+        .await
+        .map_err(|e| format!("G3 Stop check failed: {e}"))?
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn read_bsl_axes(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<discovery::AxisReadback, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || discovery::read_session_bsl_axes(&svc))
+        .await
+        .map_err(|error| format!("G3 axis read failed: {error}"))?
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn autofocus_g3(
+    svc: State<'_, Arc<ServiceContext>>,
+    source: String,
+) -> Result<discovery::FocusResult, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_g3(&svc, &source, generation))
+        .await
+        .map_err(|e| format!("G3 autofocus failed: {e}"))?
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn step_bsl_lift(
+    svc: State<'_, Arc<ServiceContext>>,
+    up: bool,
+) -> Result<discovery::AxisReadback, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || discovery::step_bsl_lift(&svc, up, generation))
+        .await
+        .map_err(|e| format!("G3 lift step failed: {e}"))?
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn observe_bsl_cover(
+    svc: State<'_, Arc<ServiceContext>>,
+    position: discovery::CoverPosition,
+    input_bit: u8,
+    comparison_id: Option<uuid::Uuid>,
+) -> Result<discovery::CoverObservation, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::observe_cover(&svc, position, input_bit, comparison_id)
+    })
+    .await
+    .map_err(|e| format!("G3 cover reading failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn read_bsl_inputs(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<discovery::InputReading, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || discovery::read_bsl_inputs(&svc))
+        .await
+        .map_err(|e| format!("G3 input read failed: {e}"))?
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn read_bsl_board_status(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<discovery::BoardStatus, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || discovery::read_session_bsl_board_status(&svc))
+        .await
+        .map_err(|error| format!("BSL status task failed: {error}"))?
+        .map_err(String::from)
+}
+
+#[tauri::command]
 pub async fn inspect_bsl_usb() -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let boards = discovery::inspect_bsl_usb()?;
@@ -391,12 +607,17 @@ pub fn machine_jog_cancel(svc: State<'_, Arc<ServiceContext>>) -> Result<(), Str
 // Off the main thread so this slow command neither freezes the window
 // nor delays Emergency Stop.
 #[tauri::command(async)]
-pub fn run_preflight_check(
+pub async fn run_preflight_check(
     svc: State<'_, Arc<ServiceContext>>,
     job_options: Option<SessionJobOptions>,
 ) -> Result<PreflightReport, String> {
-    machine::run_preflight_check_with_options(&svc, &job_options.unwrap_or_default())
-        .map_err(Into::into)
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::run_preflight_check_with_options(&svc, &job_options.unwrap_or_default())
+            .map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("Job preflight task failed: {error}"))?
 }
 
 #[tauri::command]

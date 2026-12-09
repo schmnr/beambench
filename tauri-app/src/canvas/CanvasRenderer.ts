@@ -1083,6 +1083,7 @@ export class CanvasRenderer {
           params.cameraOverlay.heightPx,
           params.cameraOverlay.imageWarp?.homography.join(',') ?? '',
           params.cameraOverlay.imageWarp?.radial_coefficient ?? '',
+          JSON.stringify(params.cameraOverlay.imageWarp?.pinhole_lens ?? null),
           params.cameraOverlay.opacity,
           params.cameraOverlay.transform.scale,
           params.cameraOverlay.transform.rotation_deg,
@@ -1244,6 +1245,7 @@ export class CanvasRenderer {
       warp.output_width_px,
       warp.output_height_px,
       warp.radial_coefficient,
+      JSON.stringify(warp.pinhole_lens ?? null),
       ...warp.homography,
     ].join(':');
     const cached = this.cameraOverlayWarpCache.get(cacheKey);

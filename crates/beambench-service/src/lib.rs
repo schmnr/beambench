@@ -3,6 +3,7 @@
 //! by Tauri (via `Arc`), an HTTP API, or a CLI.
 
 pub mod agent;
+mod bsl_runtime;
 pub mod context;
 pub mod error;
 pub mod events;

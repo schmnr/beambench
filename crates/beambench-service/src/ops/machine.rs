@@ -727,7 +727,7 @@ fn job_is_active(progress: Option<&JobProgress>) -> bool {
     )
 }
 
-fn active_profile(ctx: &ServiceContext) -> ServiceResult<MachineProfile> {
+pub(crate) fn active_profile(ctx: &ServiceContext) -> ServiceResult<MachineProfile> {
     let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     Ok(settings
         .active_profile_id
@@ -2742,6 +2742,16 @@ fn connect_from_candidate(
         candidate.controller_model,
         candidate.transport_kind,
     ) {
+        (ControllerFamily::Galvo, ControllerModel::Bsl, TransportKind::UsbPacket) => {
+            let path = candidate
+                .identity
+                .usb_path
+                .filter(|p| !p.is_empty())
+                .ok_or_else(|| ServiceError::invalid_input("Missing BSL USB port path"))?;
+            let session = crate::bsl_runtime::BslStatusSession::connect(path)
+                .map_err(ServiceError::machine)?;
+            Ok((MachineSessionHandle::Bsl(session), None))
+        }
         (ControllerFamily::Gcode, ControllerModel::Grbl, TransportKind::Serial) => {
             let (session, actual_baud) = connect_grbl(
                 ctx,
@@ -2837,7 +2847,8 @@ fn register_machine_session(
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::Dsp(_)
-        | MachineSessionHandle::Galvo(_) => None,
+        | MachineSessionHandle::Galvo(_)
+        | MachineSessionHandle::Bsl(_) => None,
     };
     let state = session.session_state();
     let family = session.controller_family();
@@ -4809,7 +4820,9 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
             ctx.machine_coordinates_valid.store(true, Ordering::Release);
             true
         }
-        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Bsl(_)
+        | MachineSessionHandle::Jcz(_)
+        | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Home", ControllerFamily::Galvo));
         }
     };
@@ -4855,7 +4868,9 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
         MachineSessionHandle::Dsp(session) => {
             session.machine_status.run_state = MachineRunState::Idle;
         }
-        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Bsl(_)
+        | MachineSessionHandle::Jcz(_)
+        | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Unlock", ControllerFamily::Galvo));
         }
     }
@@ -5018,7 +5033,9 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
                 session.machine_status.work_position.z += z;
             }
         }
-        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Bsl(_)
+        | MachineSessionHandle::Jcz(_)
+        | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Jog", ControllerFamily::Galvo));
         }
     }
@@ -5093,7 +5110,9 @@ pub fn jog_cancel(ctx: &ServiceContext) -> ServiceResult<()> {
             session.machine_status.run_state = MachineRunState::Idle;
             ctx.active_jog.store(false, Ordering::Release);
         }
-        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Bsl(_)
+        | MachineSessionHandle::Jcz(_)
+        | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Jog cancel", ControllerFamily::Galvo));
         }
     }
@@ -5230,7 +5249,12 @@ pub fn run_preflight_check_with_options(
 
 /// The plan a preflight check built, with the project and machine profile it
 /// was built from, so Start can reuse it.
-type PreflightPlan = (ExecutionPlan, Project, MachineProfile);
+type PreflightPlan = (
+    ExecutionPlan,
+    Project,
+    MachineProfile,
+    Option<crate::bsl_runtime::PreparedG3Job>,
+);
 
 fn run_preflight_check_with_plan(
     ctx: &ServiceContext,
@@ -5339,6 +5363,9 @@ fn run_preflight_check_with_plan(
         );
         return Ok((report, None));
     }
+    let bsl_bed_plan = matches!(session, MachineSessionHandle::Bsl(_))
+        .then(|| planning::bsl_plan_for_bed_checks(&plan, &project_for_controller, &profile));
+    let plan_for_checks = bsl_bed_plan.as_deref().unwrap_or(plan_for_checks);
     let mut report = match session {
         MachineSessionHandle::Grbl(session) => run_preflight(session, plan_for_checks, &profile),
         MachineSessionHandle::Ruida(session) => {
@@ -5362,7 +5389,11 @@ fn run_preflight_check_with_plan(
                 category: "controller".to_string(),
                 description: "Controller supports job start".to_string(),
                 passed: can_run_job,
-                message: format!("{:?}", session.controller_family()),
+                message: if !can_run_job && matches!(session, MachineSessionHandle::Bsl(_)) {
+                    "Live G3 marking is unavailable in this driver.".into()
+                } else {
+                    format!("{:?}", session.controller_family())
+                },
                 detail: None,
             });
             PreflightReport {
@@ -5484,9 +5515,78 @@ fn run_preflight_check_with_plan(
         }
     }
 
+    let mut bsl_job = None;
+    if let MachineSessionHandle::Bsl(board) = session {
+        let port = board.port_path.clone();
+        // Compiling a large job uses only the snapshot and local calibration files.
+        // Release the controller so status polling and Stop can proceed.
+        drop(session_guard);
+        let prepared =
+            planning::check_bsl_job_instructions(&plan, &project_for_controller, &profile, None);
+        let mut add_check = |description: &str, result: ServiceResult<String>| {
+            if result.is_err() {
+                report.outcome = PreflightOutcome::Fail;
+            }
+            report.checks.push(PreflightCheck {
+                category: "controller".into(),
+                description: description.into(),
+                passed: result.is_ok(),
+                message: result.unwrap_or_else(|error| error.message),
+                detail: None,
+            });
+        };
+        add_check(
+            "G3 job uses absolute coordinates",
+            require_absolute_coordinates_for_galvo(&project_for_controller)
+                .map(|()| "Absolute coordinates.".to_owned()),
+        );
+        match prepared {
+            Ok((job, snapshot)) => {
+                let session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+                let cover = match session.as_ref() {
+                    Some(MachineSessionHandle::Bsl(board)) if board.port_path == port => {
+                        board.cover_preflight(&profile)
+                    }
+                    _ => Err(ServiceError::invalid_state(
+                        "G3 connection changed during preflight.",
+                    )),
+                };
+                drop(session);
+                if let Ok((_, input)) = &cover {
+                    add_check(
+                        "G3 previous fiber job shutdown",
+                        beambench_galvo::bsl::sdk::check_fiber_shutdown(
+                            input.controller_fingerprint(),
+                        )
+                        .map(|()| "No previous fiber shutdown is pending.".to_owned())
+                        .map_err(ServiceError::invalid_state),
+                    );
+                }
+                add_check(
+                    "G3 door input before engraving",
+                    cover.map(|(message, cover)| {
+                        bsl_job = Some(crate::bsl_runtime::PreparedG3Job {
+                            plan: snapshot,
+                            cover,
+                        });
+                        message
+                    }),
+                );
+                add_check("G3 Run supports the selected sources", job.marking_sources);
+                add_check("G3 marking list instructions", Ok(job.instructions));
+                add_check("G3 job uses a single focus height", job.fixed_focus);
+                add_check("G3 source selection", job.source_selection);
+                if let Some(staging) = job.calibrated_staging {
+                    add_check("G3 calibrated list staging", staging);
+                }
+            }
+            Err(error) => add_check("G3 marking list instructions", Err(error)),
+        }
+    }
+
     // Separate correctable quality advisories from blocking omissions and
     // safety failures. Missing geometry remains a hard stop; overscan and
-    // controller speed clamping can be corrected or explicitly accepted.
+    // speeds above the profile limit can be corrected or explicitly accepted.
     if !plan.warnings.is_empty() {
         for w in &plan.warnings {
             if w.message.starts_with("Raster overscan is ") {
@@ -5582,7 +5682,10 @@ fn run_preflight_check_with_plan(
             "check_count": report.checks.len(),
         }),
     );
-    Ok((report, Some((plan, project_for_controller, profile))))
+    Ok((
+        report,
+        Some((plan, project_for_controller, profile, bsl_job)),
+    ))
 }
 
 /// What job output depends on from the connected session, read under the
@@ -5594,6 +5697,7 @@ enum JobSessionInputs {
     Ruida,
     Lihuiyu,
     Jcz(Box<JczJobInputs>),
+    Bsl(Box<crate::bsl_runtime::PreparedG3Job>),
     XToolM1,
     XToolD1,
     Dsp,
@@ -5608,6 +5712,7 @@ enum BuiltJob {
     Ruida(RuidaCompiledJob),
     Lihuiyu(LihuiyuCompiledJob),
     Jcz(Box<JczBuiltJob>),
+    Bsl(Box<crate::bsl_runtime::PreparedG3Job>),
     XToolM1(M1CompiledJob),
     XToolD1(D1CompiledJob),
     Dsp,
@@ -5669,6 +5774,7 @@ pub fn start_job_at_generation(
         ));
     }
 
+    let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
     let (preflight, preflight_plan) = run_preflight_check_with_plan(ctx, job_options)?;
     match preflight.outcome {
         PreflightOutcome::Pass => {}
@@ -5691,7 +5797,7 @@ pub fn start_job_at_generation(
         .lock()
         .map_err(|e| lock_err("pending_relative_frame_confirmation", e))? = None;
 
-    let (plan, project_for_gcode, profile) = preflight_plan.ok_or_else(|| {
+    let (plan, project_for_gcode, profile, bsl_job) = preflight_plan.ok_or_else(|| {
         ServiceError::invalid_state("Preflight did not produce an executable plan")
     })?;
 
@@ -5708,7 +5814,7 @@ pub fn start_job_at_generation(
     // Read what the controller output depends on, then build it without the
     // session lock: compiling a large raster takes seconds, and Emergency Stop
     // needs that lock to reach the machine.
-    let (session_epoch, output_plan, session_inputs) = {
+    let (output_plan, session_inputs) = {
         let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
         let session = session_lock
@@ -5744,16 +5850,18 @@ pub fn start_job_at_generation(
             MachineSessionHandle::XToolM1(_) => JobSessionInputs::XToolM1,
             MachineSessionHandle::XToolD1(_) => JobSessionInputs::XToolD1,
             MachineSessionHandle::Dsp(_) => JobSessionInputs::Dsp,
+            MachineSessionHandle::Bsl(_) => {
+                JobSessionInputs::Bsl(Box::new(bsl_job.ok_or_else(|| {
+                    ServiceError::invalid_state("G3 job was not prepared for this connection.")
+                })?))
+            }
             MachineSessionHandle::Galvo(_) => JobSessionInputs::Galvo,
         };
-        (
-            ctx.session_epoch.load(Ordering::Acquire),
-            output_plan,
-            inputs,
-        )
+        (output_plan, inputs)
     };
 
     let built = match session_inputs {
+        JobSessionInputs::Bsl(prepared) => BuiltJob::Bsl(prepared),
         JobSessionInputs::Grbl => BuiltJob::Grbl(Box::new(
             JobController::prepare(&output_plan, &gcode_config)
                 .map_err(|e| ServiceError::machine(format!("Job prepare failed: {e}")))?,
@@ -5830,6 +5938,14 @@ pub fn start_job_at_generation(
         }
     };
     let started = match (session, built) {
+        (MachineSessionHandle::Bsl(session), BuiltJob::Bsl(prepared)) => session
+            .start_marking_job(
+                *prepared,
+                plan.estimated_duration_secs,
+                ctx,
+                estop_generation,
+            )
+            .map(ActiveJobHandle::Bsl),
         (MachineSessionHandle::Grbl(session), BuiltJob::Grbl(mut job)) => {
             let separate_status_queries = session.separate_status_queries(&profile);
             if let Err(error) =
@@ -7428,6 +7544,9 @@ fn start_frame_with_policy(
             return Err(invalid_capability("Frame", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Dsp(_) => PreparedFrame::Dsp,
+        MachineSessionHandle::Bsl(_) => {
+            return Err(invalid_capability("Frame", ControllerFamily::Galvo));
+        }
         MachineSessionHandle::Galvo(_) => PreparedFrame::Galvo,
     };
     let job = match prepared.start(ctx, session, estop_generation) {
@@ -7597,7 +7716,9 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
                 session.machine_status.work_position.z = z;
             }
         }
-        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
+        MachineSessionHandle::Bsl(_)
+        | MachineSessionHandle::Jcz(_)
+        | MachineSessionHandle::Galvo(_) => {
             return Err(invalid_capability("Go", ControllerFamily::Galvo));
         }
     }
@@ -8206,6 +8327,7 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
         MachineSessionHandle::Lihuiyu(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),
+        MachineSessionHandle::Bsl(session) => session.stop(),
         MachineSessionHandle::Jcz(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),
@@ -8249,7 +8371,12 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
         clear_job_resources(ctx);
         let mut session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         let stop_result = if let Some(session) = session.as_mut() {
-            stop_session_output(session).and_then(|()| session.disconnect())
+            if matches!(session, MachineSessionHandle::Bsl(_)) {
+                // Release a local wait check, or just close an external status monitor.
+                session.disconnect()
+            } else {
+                stop_session_output(session).and_then(|()| session.disconnect())
+            }
         } else {
             Ok(())
         };
@@ -8455,7 +8582,9 @@ pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
                     let wp = &session.machine_status.work_position;
                     (wp.x, wp.y)
                 }
-                MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
+                MachineSessionHandle::Bsl(_)
+                | MachineSessionHandle::Jcz(_)
+                | MachineSessionHandle::Galvo(_) => {
                     return Err(invalid_capability(
                         "Set work origin",
                         ControllerFamily::Galvo,
@@ -8512,7 +8641,9 @@ pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
                         ControllerFamily::Dsp,
                     ));
                 }
-                MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_) => {
+                MachineSessionHandle::Bsl(_)
+                | MachineSessionHandle::Jcz(_)
+                | MachineSessionHandle::Galvo(_) => {
                     return Err(invalid_capability(
                         "Reset work origin",
                         ControllerFamily::Galvo,
@@ -8600,6 +8731,7 @@ fn send_air_assist_lines(ctx: &ServiceContext, gcode: &str) -> ServiceResult<()>
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::Dsp(_)
+        | MachineSessionHandle::Bsl(_)
         | MachineSessionHandle::Galvo(_) => Err(ServiceError::invalid_state(
             "Air-assist G-code diagnostics are only supported for GRBL sessions",
         )),

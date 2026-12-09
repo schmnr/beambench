@@ -91,6 +91,10 @@ pub enum CameraAlignmentSource {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CameraAlignment {
+    /// Physical field for a camera fit whose center follows the drawing center.
+    /// Untagged alignments retain their original workspace coordinates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centered_bed_mm: Option<[f64; 2]>,
     pub transform: SimilarityTransform,
     /// Optional correction applied to the captured frame before `transform`.
     ///
@@ -122,6 +126,49 @@ pub struct CameraImageWarp {
     pub homography: [f64; 9],
     #[serde(default)]
     pub radial_coefficient: f64,
+    /// Factory intrinsics for the raw frame recorded in the parent alignment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinhole_lens: Option<PinholeLens>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PinholeLens {
+    pub focal_px: [f64; 2],
+    pub center_px: [f64; 2],
+    /// OpenCV pinhole distortion in k1, k2, p1, p2, k3 order.
+    pub distortion: [f64; 5],
+}
+
+impl PinholeLens {
+    /// Invert radial and tangential distortion. Stop at subpixel convergence,
+    /// rejecting inputs where the factory model has no stable inverse.
+    pub fn undistort_pixel(&self, pixel: (f64, f64)) -> Option<(f64, f64)> {
+        let [fx, fy] = self.focal_px;
+        let [cx, cy] = self.center_px;
+        if !(fx.is_finite() && fx > 0.0 && fy.is_finite() && fy > 0.0) {
+            return None;
+        }
+        let [k1, k2, p1, p2, k3] = self.distortion;
+        let (dx, dy) = ((pixel.0 - cx) / fx, (pixel.1 - cy) / fy);
+        let (mut x, mut y) = (dx, dy);
+        for _ in 0..64 {
+            let r2 = x * x + y * y;
+            let radial = 1.0 + r2 * (k1 + r2 * (k2 + r2 * k3));
+            if !radial.is_finite() || radial <= 0.0 {
+                return None;
+            }
+            let tx = 2.0 * p1 * x * y + p2 * (r2 + 2.0 * x * x);
+            let ty = p1 * (r2 + 2.0 * y * y) + 2.0 * p2 * x * y;
+            if ((x * radial + tx - dx) * fx).abs() <= 1e-5
+                && ((y * radial + ty - dy) * fy).abs() <= 1e-5
+            {
+                return Some((x * fx + cx, y * fy + cy));
+            }
+            x = (dx - tx) / radial;
+            y = (dy - ty) / radial;
+        }
+        None
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -136,6 +183,8 @@ pub struct CameraFrameHandle {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CameraOverlayState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centered_bed_mm: Option<[f64; 2]>,
     pub selected_camera_id: Option<String>,
     pub frame: Option<CameraFrameHandle>,
     pub calibration: Option<CameraCalibration>,
@@ -198,6 +247,8 @@ pub struct CameraArtifactInfo {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CameraAgentState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub centered_bed_mm: Option<[f64; 2]>,
     pub schema_version: u32,
     pub selected_camera_id: Option<String>,
     pub frame: Option<CameraFrameHandle>,
@@ -284,12 +335,14 @@ mod tests {
                 output_height_px: 1200,
                 homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
                 radial_coefficient: -0.12,
+                pinhole_lens: None,
             }),
             image_width_px: Some(1920),
             image_height_px: Some(1080),
             rmse_mm: 0.0,
             quality_score: 1.0,
             solved_at: "2026-03-19T12:00:00Z".to_string(),
+            centered_bed_mm: None,
             source: CameraAlignmentSource::ManualAdjust,
         };
         let json = serde_json::to_string(&alignment).unwrap();

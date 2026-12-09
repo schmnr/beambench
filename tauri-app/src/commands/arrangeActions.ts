@@ -11,7 +11,7 @@ import {
   isTransformLocked,
   notifyTransformLocked,
 } from '../utils/transformLocks';
-import { machineToCanvasPoint } from '../utils/workspaceCoordinates';
+import { machineToCanvasPoint, reportedPosition } from '../utils/workspaceCoordinates';
 import { computeTransformedBoundsWorld } from '../canvas/alignment';
 
 export type SelectionAnchor =
@@ -108,14 +108,14 @@ export async function moveSelectedToPageAnchor(anchor: SelectionAnchor): Promise
 export async function moveSelectedToLaserPosition(): Promise<void> {
   const ps = useProjectStore.getState();
   const project = ps.project;
-  const machineStatus = useMachineStore.getState().machineStatus;
-  if (!project || !machineStatus?.machine_position || ps.selectedObjectIds.length === 0) return;
+  const position = reportedPosition(useMachineStore.getState(), 'machine_position');
+  if (!project || !position || ps.selectedObjectIds.length === 0) return;
   const selectedObjects = project.objects.filter((object) => ps.selectedObjectIds.includes(object.id));
   if (isTransformLocked(effectiveTransformLocks(selectedObjects), 'position')) {
     notifyTransformLocked('position');
     return;
   }
-  const { x, y } = machineToCanvasPoint(machineStatus.machine_position, project.workspace);
+  const { x, y } = machineToCanvasPoint(position, project.workspace);
   await ps.moveObjectsTo(ps.selectedObjectIds, x, y);
 }
 

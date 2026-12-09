@@ -39,6 +39,32 @@ afterEach(() => {
 });
 
 describe('CutSettingsEditor', () => {
+  it('displays fractional G3 power and commits the complete value once', () => {
+    const layer = makeLayer();
+    const first = layer.entries[0];
+    first.power_percent = 0.09;
+    layer.entries.push({ ...first, id: 'second-entry' });
+    const profile = makeMachineProfile({ firmware_type: 'bsl', galvo: {
+      field_width_mm: 170, field_height_mm: 170, swap_xy: false, flip_x: false, flip_y: false,
+      sources: [],
+    } });
+    const updateCutEntry = vi.fn();
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    expect(screen.getByText(/\/0\.09%/)).toBeTruthy();
+    const field = screen.getByRole('spinbutton', { name: 'Power (%)' }) as HTMLInputElement;
+    const slider = screen.getByTestId(`sub-layer-power-slider-${first.id}`) as HTMLInputElement;
+    expect(slider.value).toBe('0.09');
+    fireEvent.change(field, { target: { value: '0.1' } });
+    fireEvent.change(field, { target: { value: '0.12' } });
+    expect(field.validity.stepMismatch).toBe(false);
+    expect(updateCutEntry).not.toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(updateCutEntry).toHaveBeenCalledTimes(1);
+    expect(updateCutEntry).toHaveBeenCalledWith(layer.id, first.id, { power_percent: 0.12 });
+  });
+
   it('assigns a source offline and keeps the other galvo settings', () => {
     const layer = makeLayer();
     layer.entries[0].galvo = { frequency_khz: 35 };
@@ -50,6 +76,40 @@ describe('CutSettingsEditor', () => {
     expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, {
       galvo: { frequency_khz: 35, source_id: 'diode' },
     });
+  });
+
+  it('edits the selected source parameters and drops incompatible overrides on a source change', () => {
+    const layer = makeLayer();
+    const profile = makeMachineProfile({ firmware_type: 'bsl', galvo: {
+      field_width_mm: 170, field_height_mm: 170, swap_xy: false, flip_x: false, flip_y: false,
+      sources: [
+        { id: 'fiber', kind: 'fiber', name: 'MOPA fiber', default_frequency_khz: 30,
+          frequency_khz_min: 1, frequency_khz_max: 4000, pulse_widths_ns: [100, 180] },
+        { id: 'diode', kind: 'diode', name: 'Blue diode', default_frequency_khz: 30,
+          frequency_khz_min: 30, frequency_khz_max: 200, pulse_widths_ns: [] },
+      ],
+    } });
+    layer.entries[0].galvo = { frequency_khz: 600, pulse_width_ns: 100, timing: { polygon_delay_us: 80 } };
+    const updateCutEntry = vi.fn();
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    const change = (patch: object) => expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id,
+      layer.entries[0].id, { galvo: { ...layer.entries[0].galvo, ...patch } });
+    const freq = screen.getByRole('spinbutton', { name: 'Frequency (kHz)' });
+    fireEvent.change(freq, { target: { value: '45.5' } });
+    fireEvent.blur(freq);
+    change({ frequency_khz: 45.5 });
+    fireEvent.click(screen.getByRole('button', { name: 'Use the profile frequency' }));
+    change({ frequency_khz: null });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Pulse width (ns)' }), { target: { value: '180' } });
+    change({ pulse_width_ns: 180 });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Galvo source' }), { target: { value: 'diode' } });
+    change({ source_id: 'diode', pulse_width_ns: null, frequency_khz: null });
+    const next = { ...layer, entries: [{ ...layer.entries[0], galvo: { source_id: 'diode' } }] };
+    act(() => useProjectStore.setState({ project: makeProject({ layers: [next] }) }));
+    expect(screen.queryByRole('combobox', { name: 'Pulse width (ns)' })).toBeNull();
+    expect((screen.getByRole('spinbutton', { name: 'Frequency (kHz)' }) as HTMLInputElement).value).toBe('30');
   });
 
   it('hides the galvo source selector when neither the machine nor the project uses galvo sources', () => {
@@ -523,7 +583,26 @@ describe('CutSettingsEditor', () => {
     expect(screen.queryByText('Z Offset (mm)')).toBeNull();
   });
 
-  it('shows min power for DSP-style profiles and z offset only when the profile supports Z moves', () => {
+  it('saves a G3 simulation offset with machine Z movement disabled', () => {
+    const layer = makeLayer();
+    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const profile = makeMachineProfile({
+      firmware_type: 'bsl', supports_z_moves: false,
+      galvo: {
+        field_width_mm: 170, field_height_mm: 170, swap_xy: false, flip_x: false, flip_y: false,
+        sources: [{ id: 'fiber', kind: 'fiber' }],
+      },
+    });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    const input = screen.getByRole('spinbutton', { name: 'Z offset for simulation (mm)' });
+    fireEvent.change(input, { target: { value: '-1.25' } });
+    fireEvent.blur(input);
+    expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, { z_offset_mm: -1.25 });
+  });
+
+  it('shows min power and Z offset for a DSP profile with Z movement enabled', () => {
     const layer = makeLayer();
     useProjectStore.setState({
       project: makeProject({ layers: [layer], objects: [], assets: [] }),

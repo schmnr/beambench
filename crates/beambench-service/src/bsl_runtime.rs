@@ -1,0 +1,609 @@
+pub(crate) mod autofocus;
+pub(crate) mod cover;
+mod job;
+pub use job::BslRuntimeJob;
+pub(crate) use job::PreparedG3Job;
+
+use beambench_common::machine::{MachineRunState, SessionState};
+use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
+use std::time::{Duration, Instant};
+
+use crate::{
+    context::ServiceContext,
+    error::{ServiceError, ServiceResult},
+    runtime::MachineSessionHandle,
+};
+
+/// The worker holds the SDK until its completion sender is dropped. Stop and
+/// disconnect can signal it without taking a second SDK handle.
+struct WaitOwner {
+    cancel: mpsc::Sender<()>,
+    released: mpsc::Receiver<()>,
+    frame_idle: Option<mpsc::Receiver<BoardStatus>>,
+    busy: Arc<AtomicBool>,
+}
+
+#[derive(serde::Serialize)]
+pub struct InputReading {
+    pub input_mask: u32,
+    pub previous_mask: Option<u32>,
+}
+
+/// Hold the selected connection until the list writer has closed its slot.
+/// Emergency Stop advances its generation before waiting for this lock.
+pub(crate) fn stage_mirrors(
+    ctx: &ServiceContext,
+    generation: u64,
+    list: &beambench_galvo::bsl::mirror::MirrorList,
+    grid: Option<&beambench_galvo::bsl::calibration::GridCorrection>,
+    allow_disconnected_frame: bool,
+) -> ServiceResult<u32> {
+    let handle = ctx
+        .session
+        .lock()
+        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+    let port = match handle.as_ref() {
+        Some(MachineSessionHandle::Bsl(board)) if board.state().0 == SessionState::Ready => {
+            Some(board.port_path.as_str())
+        }
+        Some(MachineSessionHandle::Bsl(_)) => {
+            return Err(ServiceError::invalid_state(
+                "The G3 must be ready to stage a list.",
+            ));
+        }
+        None if allow_disconnected_frame => None,
+        _ => {
+            return Err(ServiceError::invalid_state(
+                "Connect to the G3 before staging artwork.",
+            ));
+        }
+    };
+    let cancelled = || {
+        ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    };
+    if cancelled() {
+        return Err(ServiceError::invalid_state(
+            "G3 list staging was interrupted.",
+        ));
+    }
+    sdk::stage_mirror_list_interruptible_at(port, list, grid, &cancelled)
+        .map_err(ServiceError::machine)
+}
+
+pub(crate) fn preview_frame(
+    ctx: &ServiceContext,
+    generation: u64,
+    list: &beambench_galvo::bsl::mirror::MirrorList,
+    grid: &beambench_galvo::bsl::calibration::GridCorrection,
+) -> ServiceResult<()> {
+    let (cancel, requests) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let (confirmed, frame_idle) = mpsc::channel();
+    let port = {
+        let mut session = ctx
+            .session
+            .try_lock()
+            .map_err(|_| ServiceError::busy("The G3 is busy."))?;
+        let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
+            return Err(ServiceError::invalid_state(
+                "Connect the G3 before framing.",
+            ));
+        };
+        board.reap_wait();
+        if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
+            return Err(ServiceError::invalid_state(
+                "The G3 must be idle to frame artwork.",
+            ));
+        }
+        board.wait = Some(WaitOwner {
+            cancel,
+            released,
+            frame_idle: Some(frame_idle),
+            busy: Arc::new(AtomicBool::new(true)),
+        });
+        board.cover_trial = None;
+        board.previous_inputs = None;
+        board.port_path.clone()
+    };
+    let stopped = std::cell::Cell::new(false);
+    let cancelled = || {
+        if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+            stopped.set(true);
+        }
+        stopped.get()
+            || ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    };
+    let result = sdk::preview_outline_at(&port, list, grid, &cancelled).map(|idle| {
+        let _ = confirmed.send(idle);
+    });
+    drop(release);
+    result.map_err(ServiceError::machine)
+}
+
+/// Serialize a connected diagnostic read with this session's background poll.
+pub fn read_board_status(ctx: &ServiceContext) -> ServiceResult<BoardStatus> {
+    let handle = ctx
+        .session
+        .lock()
+        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+    if let Some(MachineSessionHandle::Bsl(session)) = handle.as_ref() {
+        return sdk::poll_status_at(&session.port_path)
+            .map_err(ServiceError::machine)?
+            .ok_or_else(|| ServiceError::machine("Another BSL operation is in progress."));
+    }
+    drop(handle);
+    sdk::read_status().map_err(ServiceError::machine)
+}
+
+pub fn read_axes(ctx: &ServiceContext) -> ServiceResult<sdk::AxisReadback> {
+    let profile = crate::ops::machine::active_profile(ctx)?;
+    let z_axis = profile
+        .galvo
+        .as_ref()
+        .filter(|_| profile.firmware_type.eq_ignore_ascii_case("bsl"))
+        .and_then(|g| g.g3_z_axis_index);
+    let mut handle = ctx
+        .session
+        .lock()
+        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+    let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to the G3 to read its extension axes.",
+        ));
+    };
+    session.reap_wait();
+    if session.state().0 != SessionState::Ready {
+        return Err(ServiceError::invalid_state(
+            "The G3 must be ready and idle to read its extension axes.",
+        ));
+    }
+    sdk::read_axis_counters(Some(&session.port_path), z_axis).map_err(ServiceError::machine)
+}
+
+pub fn step_lift(
+    ctx: &ServiceContext,
+    up: bool,
+    generation: u64,
+) -> ServiceResult<sdk::AxisReadback> {
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
+    })?;
+    let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to the G3 to move its lift.",
+        ));
+    };
+    session.reap_wait();
+    if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "The G3 must be idle to move its lift.",
+        ));
+    }
+    let profile = crate::ops::machine::active_profile(ctx)?;
+    let (index, up_step) = profile
+        .galvo
+        .as_ref()
+        .filter(|_| profile.firmware_type.eq_ignore_ascii_case("bsl") && !profile.rotary_enabled)
+        .and_then(|settings| {
+            settings
+                .g3_z_axis_index
+                .zip(settings.g3_lift_half_mm_pulses)
+        })
+        .filter(|(_, p)| (1..=6400).contains(&p.unsigned_abs()))
+        .ok_or_else(|| {
+            ServiceError::invalid_state("The active G3 profile needs a calibrated focus lift.")
+        })?;
+    let cancelled = || {
+        ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    };
+    sdk::step_lift_at(
+        &session.port_path,
+        index,
+        if up { up_step } else { -up_step },
+        &cancelled,
+    )
+    .map_err(ServiceError::machine)
+}
+
+pub fn read_inputs(ctx: &ServiceContext) -> ServiceResult<InputReading> {
+    let mut handle = ctx
+        .session
+        .lock()
+        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+    let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to the G3 to read its inputs.",
+        ));
+    };
+    session
+        .read_inputs_with(sdk::read_idle_ports_at)
+        .map_err(ServiceError::machine)
+}
+
+pub fn check_stop(ctx: &ServiceContext, generation: u64) -> ServiceResult<sdk::WaitOutcome> {
+    let (cancel, requests) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let busy = Arc::new(AtomicBool::new(false));
+    let port = {
+        let mut session = ctx
+            .session
+            .lock()
+            .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+        let Some(MachineSessionHandle::Bsl(session)) = session.as_mut() else {
+            return Err(ServiceError::invalid_state(
+                "Connect to the G3 before testing Stop.",
+            ));
+        };
+        if ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+        {
+            return Err(ServiceError::invalid_state(
+                "G3 Stop check cancelled before staging.",
+            ));
+        }
+        session.reap_wait();
+        if session.state().0 != SessionState::Ready || session.wait.is_some() {
+            return Err(ServiceError::invalid_state(
+                "The G3 must be ready and idle to test Stop.",
+            ));
+        }
+        session.previous_inputs = None;
+        session.cover_trial = None;
+        session.wait = Some(WaitOwner {
+            cancel,
+            released,
+            frame_idle: None,
+            busy: Arc::clone(&busy),
+        });
+        session.port_path.clone()
+    };
+    let result = sdk::check_stop_at(
+        &port,
+        || {
+            !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty))
+                || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+                || ctx.shutting_down.load(Ordering::Acquire)
+        },
+        || busy.store(true, Ordering::Release),
+    );
+    drop(release);
+    result.map_err(ServiceError::machine)
+}
+
+/// Polls and jobs share one SDK session until disconnect.
+pub struct BslStatusSession {
+    pub(crate) port_path: String,
+    board: Option<BoardStatus>,
+    marking_started: bool,
+    wait: Option<WaitOwner>,
+    previous_inputs: Option<u32>,
+    cover_trial: Option<cover::Comparison>,
+    last_read: Instant,
+    connection: Option<sdk::BoardConnection>,
+}
+
+impl BslStatusSession {
+    pub(crate) fn connect(port_path: String) -> Result<Self, String> {
+        let (connection, board) = sdk::BoardConnection::open(&port_path)?;
+        let mut session = Self::from_board(port_path, board)?;
+        session.connection = Some(connection);
+        Ok(session)
+    }
+
+    pub(crate) fn disconnect(&mut self) -> Result<(), String> {
+        self.reap_wait();
+        if self.wait.is_some() || self.marking_started {
+            self.stop()?;
+        }
+        if let Some(mut connection) = self.connection.take() {
+            connection.close()?;
+        }
+        Ok(())
+    }
+
+    fn from_board(port_path: String, board: BoardStatus) -> Result<Self, String> {
+        if !board.connected || board.list_state.is_none() {
+            return Err(
+                "The selected G3 controller did not report a connected list manager.".into(),
+            );
+        }
+        Ok(Self {
+            port_path,
+            board: Some(board),
+            marking_started: false,
+            wait: None,
+            previous_inputs: None,
+            cover_trial: None,
+            last_read: Instant::now(),
+            connection: None,
+        })
+    }
+
+    fn reap_wait(&mut self) {
+        if self
+            .wait
+            .as_ref()
+            .is_some_and(|wait| !matches!(wait.released.try_recv(), Err(mpsc::TryRecvError::Empty)))
+        {
+            self.board = self.wait.take().and_then(|w| w.frame_idle?.try_recv().ok());
+        }
+    }
+
+    fn read_inputs_with(
+        &mut self,
+        read: impl FnOnce(&str) -> Result<sdk::PortLevels, String>,
+    ) -> Result<InputReading, String> {
+        let previous_mask = self.previous_inputs.take();
+        self.reap_wait();
+        if self.state().0 != SessionState::Ready {
+            self.cover_trial = None;
+            return Err("The G3 must be ready and idle to compare its inputs.".into());
+        }
+        self.board = None;
+        let levels = read(&self.port_path).inspect_err(|_| self.cover_trial = None)?;
+        self.board = Some(levels.board_after_read);
+        self.last_read = Instant::now();
+        if previous_mask != Some(levels.input_mask) {
+            self.cover_trial = None;
+        }
+        self.previous_inputs = Some(levels.input_mask);
+        Ok(InputReading {
+            input_mask: levels.input_mask,
+            previous_mask,
+        })
+    }
+
+    pub(crate) fn poll(&mut self) -> Result<(), String> {
+        self.reap_wait();
+        if self.wait.is_some() {
+            return Ok(());
+        }
+        if self.last_read.elapsed() < Duration::from_millis(250) {
+            return Ok(());
+        }
+        self.board = None;
+        let board = sdk::poll_status_at(&self.port_path).inspect_err(|_| {
+            self.previous_inputs = None;
+            self.cover_trial = None;
+        })?;
+        if !board
+            .as_ref()
+            .is_some_and(|b| b.connected && b.cache_ready && b.list_state == Some(ListState::Idle))
+        {
+            self.previous_inputs = None;
+            self.cover_trial = None;
+        }
+        if board
+            .as_ref()
+            .is_some_and(|board| !board.connected || board.list_state.is_none())
+        {
+            return Err("The selected G3 controller disconnected.".into());
+        }
+        self.board = board;
+        self.last_read = Instant::now();
+        Ok(())
+    }
+
+    pub(crate) fn state(&self) -> (SessionState, MachineRunState) {
+        if let Some(wait) = &self.wait {
+            return if wait.busy.load(Ordering::Acquire) {
+                (SessionState::Running, MachineRunState::Run)
+            } else {
+                (SessionState::Validating, MachineRunState::Unknown)
+            };
+        }
+        match self
+            .board
+            .as_ref()
+            .and_then(|board| board.list_state.map(|state| (state, board.cache_ready)))
+        {
+            Some((ListState::Idle, true)) => (SessionState::Ready, MachineRunState::Idle),
+            Some((ListState::Running | ListState::Looping, _)) => {
+                (SessionState::Running, MachineRunState::Run)
+            }
+            Some((ListState::Paused, _)) => (SessionState::Paused, MachineRunState::Hold),
+            _ => (SessionState::Validating, MachineRunState::Unknown),
+        }
+    }
+
+    pub(crate) fn stop(&mut self) -> Result<(), String> {
+        self.previous_inputs = None;
+        self.cover_trial = None;
+        self.board = None;
+        if let Some(wait) = &self.wait {
+            let _ = wait.cancel.send(());
+            if matches!(
+                wait.released.recv_timeout(Duration::from_secs(2)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                return Err(
+                    "The running G3 check has not released the controller. Stop unconfirmed."
+                        .into(),
+                );
+            }
+            if let Some(idle) = wait.frame_idle.as_ref().and_then(|rx| rx.try_recv().ok()) {
+                self.wait = None;
+                self.board = Some(idle);
+                self.last_read = Instant::now();
+                return Ok(());
+            }
+            self.wait = None;
+        }
+        self.board = Some(if self.marking_started {
+            sdk::stop_marking_at(&self.port_path)?
+        } else {
+            sdk::stop_at(&self.port_path)?
+        });
+        self.marking_started = false;
+        self.last_read = Instant::now();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::MachineSessionHandle;
+    use beambench_common::machine::DeviceCapabilities;
+
+    #[test]
+    fn input_comparisons_use_the_selected_port_and_reset_on_error_or_reconnect() {
+        let idle = || BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(ListState::Idle),
+        };
+        let connect = || BslStatusSession::from_board("port-a".into(), idle()).unwrap();
+        let sample = |mask| {
+            move |port: &str| {
+                assert_eq!(port, "port-a");
+                Ok(sdk::PortLevels {
+                    input_mask: mask,
+                    output_mask: 9,
+                    board_after_read: idle(),
+                })
+            }
+        };
+        let mut session = connect();
+        let first = session.read_inputs_with(sample(u32::MAX)).unwrap();
+        assert_eq!((first.previous_mask, first.input_mask), (None, u32::MAX));
+        let second = session.read_inputs_with(sample(0)).unwrap();
+        assert_eq!(
+            (second.previous_mask, second.input_mask),
+            (Some(u32::MAX), 0)
+        );
+        assert!(
+            session
+                .read_inputs_with(|_| Err("USB read failed".into()))
+                .is_err()
+        );
+        assert!(
+            session
+                .read_inputs_with(|_| panic!("must wait for a fresh idle poll"))
+                .is_err()
+        );
+        session.board = Some(idle());
+        assert_eq!(
+            session.read_inputs_with(sample(7)).unwrap().previous_mask,
+            None
+        );
+        let mut replacement = connect();
+        assert_eq!(
+            replacement
+                .read_inputs_with(sample(7))
+                .unwrap()
+                .previous_mask,
+            None
+        );
+    }
+
+    #[test]
+    fn wait_owner_reports_observed_activity_and_invalidates_the_cached_idle_read() {
+        let mut session = BslStatusSession::from_board(
+            "test".into(),
+            BoardStatus {
+                connected: true,
+                cache_ready: true,
+                free_4k_blocks: 255,
+                list_state: Some(ListState::Idle),
+            },
+        )
+        .unwrap();
+        let (cancel, _request) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let busy = Arc::new(AtomicBool::new(false));
+        session.wait = Some(WaitOwner {
+            cancel,
+            released,
+            frame_idle: None,
+            busy: Arc::clone(&busy),
+        });
+        session.poll().unwrap();
+        assert_eq!(session.state().0, SessionState::Validating);
+        busy.store(true, Ordering::Release);
+        assert_eq!(session.state().0, SessionState::Running);
+        drop(release);
+        session.reap_wait();
+        assert!(session.wait.is_none());
+        assert_eq!(session.state().0, SessionState::Validating);
+    }
+
+    #[test]
+    fn status_only_session_tracks_external_activity_without_motion_capabilities() {
+        for (list, ready, session, machine) in [
+            (
+                ListState::Idle,
+                true,
+                SessionState::Ready,
+                MachineRunState::Idle,
+            ),
+            (
+                ListState::Idle,
+                false,
+                SessionState::Validating,
+                MachineRunState::Unknown,
+            ),
+            (
+                ListState::Open,
+                true,
+                SessionState::Validating,
+                MachineRunState::Unknown,
+            ),
+            (
+                ListState::Running,
+                true,
+                SessionState::Running,
+                MachineRunState::Run,
+            ),
+            (
+                ListState::Looping,
+                false,
+                SessionState::Running,
+                MachineRunState::Run,
+            ),
+            (
+                ListState::Paused,
+                true,
+                SessionState::Paused,
+                MachineRunState::Hold,
+            ),
+        ] {
+            let status = BoardStatus {
+                connected: true,
+                cache_ready: ready,
+                free_4k_blocks: 255,
+                list_state: Some(list),
+            };
+            let handle = MachineSessionHandle::Bsl(
+                BslStatusSession::from_board("test".into(), status).unwrap(),
+            );
+            assert_eq!(handle.session_state(), session);
+            assert_eq!(handle.machine_status().run_state, machine);
+            assert_eq!(
+                handle.capabilities(),
+                DeviceCapabilities {
+                    can_run_job: cfg!(all(windows, target_arch = "x86_64")),
+                    ..DeviceCapabilities::disabled()
+                }
+            );
+            assert!(handle.work_to_machine_offset().is_none());
+        }
+        let disconnected = BoardStatus {
+            connected: false,
+            cache_ready: true,
+            free_4k_blocks: 0,
+            list_state: None,
+        };
+        assert!(BslStatusSession::from_board("test".into(), disconnected).is_err());
+    }
+}

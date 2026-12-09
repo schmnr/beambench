@@ -1,3 +1,14 @@
+pub use crate::bsl_runtime::autofocus::{FocusResult, autofocus_g3};
+pub use crate::bsl_runtime::cover::{
+    CoverInputStatus, CoverObservation, CoverPosition, inspect_cover, observe_cover,
+};
+pub use crate::bsl_runtime::{
+    InputReading, read_axes as read_session_bsl_axes, read_inputs as read_bsl_inputs,
+    step_lift as step_bsl_lift,
+};
+pub use crate::bsl_runtime::{
+    check_stop as check_bsl_stop, read_board_status as read_session_bsl_board_status,
+};
 use beambench_common::machine::{
     ControllerModel, DiscoveryCandidate, DiscoveryPhase, DiscoveryScanState, DiscoveryTcpTarget,
     DiscoveryUsbTarget, TransportKind,
@@ -6,6 +17,13 @@ use beambench_common::{ControllerDriverId, ControllerSelection};
 use beambench_core::{MachineConnectionPreference, MachineProfile};
 use beambench_discovery::{DiscoveryRequest, completed_scan_state};
 pub use beambench_galvo::bsl::inspect_usb as inspect_bsl_usb;
+pub use beambench_galvo::bsl::sdk::{
+    AxisReadback, BoardStatus, WaitOutcome, available as bsl_sdk_available,
+    read_axis_counters as read_bsl_axes, read_port_levels as read_bsl_ports,
+    read_status as read_bsl_board_status, run_wait_job as run_bsl_wait_job,
+    run_wait_sequence as run_bsl_wait_sequence,
+};
+pub use beambench_galvo::bsl::work_light::{G3WorkLight, set_g3_work_light};
 use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
 use beambench_serial::list_available_ports;
 use serde_json::json;
@@ -28,18 +46,17 @@ pub struct BootstrapProfileInput {
 }
 
 fn bsl_usb_candidate(board: GalvoUsbIdentity) -> Option<DiscoveryCandidate> {
+    bsl_candidate_with_sdk(board, bsl_sdk_available())
+}
+
+fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, sdk: bool) -> Option<DiscoveryCandidate> {
     if board.hint != GalvoUsbBoardHint::Bsl {
         return None;
     }
-    let ports = board
-        .port_numbers
-        .iter()
-        .map(u8::to_string)
-        .collect::<Vec<_>>()
-        .join(".");
+    let can_monitor = sdk && board.is_sea_laser() && !board.port_numbers.is_empty();
     let status = board.summary_line();
     let mut candidate = beambench_discovery::candidate_from_usb(&DiscoveryUsbTarget {
-        device_path: format!("{} / {}", board.bus_id, ports),
+        device_path: board.port_path(),
         manufacturer: board.manufacturer,
         product: board.product,
     });
@@ -49,8 +66,20 @@ fn bsl_usb_candidate(board: GalvoUsbIdentity) -> Option<DiscoveryCandidate> {
     // The USB identifier is shared. It cannot identify a G3 model or
     // supply machine settings for a physical profile.
     candidate.status_text = status;
-    candidate.unsupported_reason =
-        Some("USB identification only. Live BSL control is unavailable.".into());
+    if can_monitor {
+        candidate.controller_family = beambench_common::machine::ControllerFamily::Galvo;
+        candidate.controller_model = ControllerModel::Bsl;
+        candidate.product_tier =
+            Some(beambench_common::machine::ControllerProductTier::Experimental);
+        candidate.evidence_state =
+            Some(beambench_common::machine::ControllerEvidenceState::HardwareObserved);
+        candidate.identity.display_name = "SEA-LASER BSL USB controller".into();
+        candidate.unsupported_reason = None;
+        candidate.confidence = 1.0;
+    } else {
+        candidate.unsupported_reason =
+            Some("USB identification only. Live BSL control is unavailable.".into());
+    }
     Some(candidate)
 }
 
@@ -308,6 +337,19 @@ pub fn bootstrap_profile(
     let profile_name = input
         .profile_name
         .unwrap_or_else(|| stable_profile_name(&candidate.identity.display_name));
+    // A USB descriptor identifies the controller family; the local Area
+    // settings describe the lens fitted to this machine.
+    let (bed_width_mm, bed_height_mm) = if candidate.controller_model == ControllerModel::Bsl
+        && let Some(path) = std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE")
+    {
+        let grids = super::bsl_calibration::read_source_grids(std::path::Path::new(&path))?;
+        let field = grids.red.work_area_mm().min(grids.blue.work_area_mm());
+        (field, field)
+    } else if candidate.controller_family == beambench_common::machine::ControllerFamily::Galvo {
+        (110.0, 110.0)
+    } else {
+        (400.0, 300.0)
+    };
     let profile_notes = if candidate.controller_model == ControllerModel::Unknown {
         let transport_label = match candidate.transport_kind {
             TransportKind::Serial => "serial",
@@ -332,20 +374,8 @@ pub fn bootstrap_profile(
             name: profile_name,
             preset_id: None,
             preset_version: None,
-            bed_width_mm: if candidate.controller_family
-                == beambench_common::machine::ControllerFamily::Galvo
-            {
-                110.0
-            } else {
-                400.0
-            },
-            bed_height_mm: if candidate.controller_family
-                == beambench_common::machine::ControllerFamily::Galvo
-            {
-                110.0
-            } else {
-                300.0
-            },
+            bed_width_mm,
+            bed_height_mm,
             max_speed_mm_min: match candidate.controller_model {
                 ControllerModel::Ezcad2 | ControllerModel::Ezcad2Lite | ControllerModel::Bsl => {
                     12000.0
@@ -461,6 +491,30 @@ mod tests {
         assert!(candidate.unsupported_reason.is_some());
         assert!(connection_preference_for_candidate(candidate).is_none());
         assert!(candidate.status_text.contains("CYUSB3"));
+        board.product = Some("SEA-LASER".into());
+        assert!(
+            bsl_candidate_with_sdk(board.clone(), false)
+                .unwrap()
+                .unsupported_reason
+                .is_some()
+        );
+        let monitor = bsl_candidate_with_sdk(board.clone(), true).unwrap();
+        assert_eq!(monitor.controller_model, ControllerModel::Bsl);
+        assert_eq!(monitor.controller_family, ControllerFamily::Galvo);
+        assert_eq!(monitor.identity.usb_path.as_deref(), Some("test / 3.2"));
+        assert!(monitor.unsupported_reason.is_none());
+        assert_eq!(
+            monitor.capabilities,
+            beambench_common::machine::DeviceCapabilities::disabled()
+        );
+        assert!(connection_preference_for_candidate(&monitor).is_none());
+        board.port_numbers.clear();
+        assert!(
+            bsl_candidate_with_sdk(board.clone(), true)
+                .unwrap()
+                .unsupported_reason
+                .is_some()
+        );
         board.hint = GalvoUsbBoardHint::UnprogrammedFx2;
         board.product_id = 0x8613;
         assert!(bsl_usb_candidate(board).is_none());

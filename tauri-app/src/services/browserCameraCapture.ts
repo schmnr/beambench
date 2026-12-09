@@ -29,18 +29,27 @@ export type BrowserCameraCaptureStage =
   | 'encoding'
   | 'retrying';
 
+export interface CameraCaptureSize {
+  width: number;
+  height: number;
+  native: boolean;
+}
+
 interface BrowserCameraCaptureOptions {
+  size?: CameraCaptureSize;
   onStage?: (stage: BrowserCameraCaptureStage) => void;
 }
 
 interface BrowserCameraSession {
   deviceId: string;
+  size?: CameraCaptureSize;
   stream: MediaStream;
   video: HTMLVideoElement;
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
 let activeSession: BrowserCameraSession | null = null;
+let monitorOwner: AbortController | null = null;
 
 export const normalizeCameraLabel = (value: string) => value
   .normalize('NFKD')
@@ -108,6 +117,8 @@ const clearSessionIdleTimer = (session: BrowserCameraSession) => {
 };
 
 export const disposeBrowserCameraSession = () => {
+  monitorOwner?.abort();
+  monitorOwner = null;
   const session = activeSession;
   activeSession = null;
   if (!session) return;
@@ -261,21 +272,17 @@ export const findVideoInput = async (
 const describeVideoInputs = (videoInputs: MediaDeviceInfo[]): string =>
   videoInputs.map((candidate) => candidate.label || candidate.deviceId || 'Unnamed camera').join(', ');
 
-const requestCameraStream = async (browserDeviceId?: string) => {
+const requestCameraStream = async (browserDeviceId?: string, size?: CameraCaptureSize) => {
   let timedOut = false;
   let timeoutHandle: number | undefined;
   const streamPromise = navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: browserDeviceId
-      ? {
-          deviceId: { exact: browserDeviceId },
-          height: { ideal: 720 },
-          width: { ideal: 1280 },
-        }
-      : {
-          height: { ideal: 720 },
-          width: { ideal: 1280 },
-        },
+    video: {
+      ...(browserDeviceId && { deviceId: { exact: browserDeviceId } }),
+      width: size ? { exact: size.width } : { ideal: 1280 },
+      height: size ? { exact: size.height } : { ideal: 720 },
+      ...(size?.native && { resizeMode: { exact: 'none' } }),
+    },
   }).then((stream) => {
     if (timedOut) {
       stopStream(stream);
@@ -292,6 +299,9 @@ const requestCameraStream = async (browserDeviceId?: string) => {
   try {
     return await Promise.race([streamPromise, timeoutPromise]);
   } catch (error) {
+    if (size && cameraErrorName(error) === 'OverconstrainedError') {
+      throw new Error(i18n.t('errors.camera.size_unavailable', { width: size.width, height: size.height }), { cause: error });
+    }
     const translated = translateCameraError(error);
     if (translated) {
       throw translated;
@@ -306,10 +316,11 @@ const requestCameraStream = async (browserDeviceId?: string) => {
 
 const createBrowserCameraSession = async (
   deviceId: string,
+  size?: CameraCaptureSize,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
 ): Promise<BrowserCameraSession> => {
   onStage?.('opening');
-  const stream = await requestCameraStream(deviceId);
+  const stream = await requestCameraStream(deviceId, size);
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -326,14 +337,19 @@ const createBrowserCameraSession = async (
     throw error;
   }
 
-  return { deviceId, stream, video, idleTimer: null };
+  return { deviceId, size, stream, video, idleTimer: null };
 };
 
 const acquireBrowserCameraSession = async (
   deviceId: string,
+  size?: CameraCaptureSize,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
 ): Promise<BrowserCameraSession> => {
-  if (activeSession?.deviceId === deviceId && sessionIsLive(activeSession)) {
+  if (activeSession?.deviceId === deviceId
+    && activeSession.size?.width === size?.width
+    && activeSession.size?.height === size?.height
+    && activeSession.size?.native === size?.native
+    && sessionIsLive(activeSession)) {
     clearSessionIdleTimer(activeSession);
     onStage?.('warming');
     await waitForWarmupFrames(activeSession.video, 1);
@@ -341,7 +357,7 @@ const acquireBrowserCameraSession = async (
   }
 
   disposeBrowserCameraSession();
-  const session = await createBrowserCameraSession(deviceId, onStage);
+  const session = await createBrowserCameraSession(deviceId, size, onStage);
   activeSession = session;
   return session;
 };
@@ -384,6 +400,22 @@ export const resolveBrowserVideoInput = async (
   );
 };
 
+export async function openBrowserCameraMonitor(
+  device: CameraDeviceInfo, devices: CameraDeviceInfo[], owner: AbortController,
+): Promise<MediaStream> {
+  disposeBrowserCameraSession();
+  monitorOwner = owner;
+  const input = await resolveBrowserVideoInput(device, devices);
+  owner.signal.throwIfAborted();
+  const stream = await requestCameraStream(input.deviceId);
+  if (owner.signal.aborted) {
+    stopStream(stream);
+    owner.signal.throwIfAborted();
+  }
+  owner.signal.addEventListener('abort', () => stopStream(stream), { once: true });
+  return stream;
+}
+
 export const captureBrowserCameraFrame = async (
   device: CameraDeviceInfo,
   cameraDevices: CameraDeviceInfo[] = [device],
@@ -394,6 +426,7 @@ export const captureBrowserCameraFrame = async (
   }
 
   options.onStage?.('resolving');
+  monitorOwner?.abort();
   const browserDevice = await resolveBrowserVideoInput(device, cameraDevices);
   let lastError: unknown = null;
 
@@ -405,12 +438,16 @@ export const captureBrowserCameraFrame = async (
 
     let session: BrowserCameraSession | null = null;
     try {
-      session = await acquireBrowserCameraSession(browserDevice.deviceId, options.onStage);
+      session = await acquireBrowserCameraSession(browserDevice.deviceId, options.size, options.onStage);
       const video = session.video;
       const widthPx = video.videoWidth;
       const heightPx = video.videoHeight;
       if (widthPx <= 0 || heightPx <= 0) {
         throw new Error(i18n.t('errors.camera.empty_frame'));
+      }
+
+      if (options.size && (widthPx !== options.size.width || heightPx !== options.size.height)) {
+        throw new Error(i18n.t('errors.camera.size_unavailable', { width: options.size.width, height: options.size.height }));
       }
 
       options.onStage?.('capturing');

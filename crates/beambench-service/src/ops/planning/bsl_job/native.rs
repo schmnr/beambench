@@ -1,0 +1,125 @@
+use super::*;
+use beambench_galvo::bsl::{mark_list::ListCall, mirror::MIRROR_SLOT};
+
+impl BslJobPlan {
+    /// Translate every group before returning a trace. Controller settings in
+    /// the group header are prerequisites outside the list.
+    pub fn into_sdk_calls(self) -> ServiceResult<BslJobPlan<ListCall>> {
+        let mut remaining = GalvoCompileConfig::default().max_commands;
+        let groups = self
+            .groups
+            .into_iter()
+            .map(|group| group.into_sdk_calls(&mut remaining))
+            .collect::<ServiceResult<_>>()?;
+        Ok(BslJobPlan {
+            groups,
+            fiber_oscillator: self.fiber_oscillator,
+            warnings: self.warnings,
+        })
+    }
+}
+
+impl BslJobGroup {
+    fn into_sdk_calls(self, remaining: &mut usize) -> ServiceResult<BslJobGroup<ListCall>> {
+        use BslJobStep::*;
+        use ListCall::*;
+        charge_commands(remaining, self.operations.len())?;
+        let mut calls = Vec::with_capacity(self.operations.len());
+        for step in self.operations {
+            let call = match step {
+                BeginList => NSetStartList { slot: MIRROR_SLOT },
+                EndList => NSetEndOfList,
+                RequireSourceSettings {
+                    lcs2,
+                    controller_power,
+                    lcs2_pwm_timing,
+                    power_percent,
+                    frequency_khz,
+                    ..
+                } => {
+                    let invalid = |reason: &str| {
+                        ServiceError::invalid_input(format!(
+                            "Cannot prepare native list settings for {} at {power_percent}% and {frequency_khz} kHz: {reason}.",
+                            self.source_id
+                        ))
+                    };
+                    let saved = self.pen_pulses.ok_or_else(|| {
+                        invalid("the profile lacks this source's saved factory pen pulse fields")
+                    })?;
+                    match lcs2 {
+                        SourceSignal::Fiber {
+                            period_us,
+                            mopa_width_ns,
+                            power_percent_u8,
+                        } => {
+                            let percent = power_percent_u8.ok_or_else(|| {
+                                invalid("the fiber SDK command requires whole percentages")
+                            })?;
+                            let width = mopa_width_ns.ok_or_else(|| {
+                                invalid("the fiber layer requires a resolved MOPA pulse width")
+                            })?;
+                            let Some(ControllerPower::Fiber {
+                                level_2_0_61,
+                                level_2_0_65,
+                            }) = controller_power
+                            else {
+                                return Err(invalid("the saved fiber power curve is missing"));
+                            };
+                            if u32::from(level_2_0_61) != u32::from(percent) * 65535 / 100
+                                || u32::from(level_2_0_65) != u32::from(percent) * 255 / 100
+                            {
+                                return Err(invalid(
+                                    "native fiber power for this saved curve has not been verified",
+                                ));
+                            }
+                            charge_commands(remaining, 1)?;
+                            calls.push(NSetLaserPulses {
+                                period_us,
+                                pulse_length_us: saved.pulse_width_us,
+                                mopa_width_ns: width,
+                            });
+                            NSetLaserPower { percent }
+                        }
+                        SourceSignal::DiodePwm { .. } => {
+                            let timing = lcs2_pwm_timing.ok_or_else(|| invalid("no supported pulse timing matches the saved factory PWM waveform"))?;
+                            NSetLaserPulses {
+                                period_us: timing.period_us,
+                                pulse_length_us: timing.pulse_length_us,
+                                mopa_width_ns: saved.mopa_width_ns,
+                            }
+                        }
+                    }
+                }
+                SetJumpSpeed { mm_per_second } => NSetJumpSpeed { mm_per_second },
+                SetMarkSpeed { mm_per_second } => NSetMarkSpeed { mm_per_second },
+                SetLaserDelays { on_us, off_us } => NSetLaserDelays {
+                    on_us: on_us.into(),
+                    off_us: off_us.into(),
+                },
+                SetScannerDelays {
+                    mark_us,
+                    polygon_us,
+                } => NSetScannerDelays {
+                    mark_us: mark_us.into(),
+                    polygon_us: polygon_us.into(),
+                },
+                JumpAbsolute { x_mm, y_mm } => NJumpAbs { x_mm, y_mm },
+                LongDelay { microseconds } => NLongDelay { microseconds },
+                MarkAbsolute { x_mm, y_mm } => NMarkAbs { x_mm, y_mm },
+            };
+            calls.push(call);
+        }
+        Ok(BslJobGroup {
+            source_id: self.source_id,
+            source_kind: self.source_kind,
+            focus: self.focus,
+            calibration: self.calibration,
+            source_output: self.source_output,
+            delay_mode: self.delay_mode,
+            pen_pulses: self.pen_pulses,
+            g3_laser_mode: self.g3_laser_mode,
+            g3_mo_timing: self.g3_mo_timing,
+            operations: calls,
+        })
+    }
+}

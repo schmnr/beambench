@@ -81,22 +81,53 @@ pub fn field_point(
         });
     }
     // Position as a fraction of the field, -0.5 to 0.5 from the centre.
-    let mut across = point.x.clamp(0.0, width) / width - 0.5;
-    let mut up = point.y.clamp(0.0, height) / height - 0.5;
-    if settings.swap_xy {
-        std::mem::swap(&mut across, &mut up);
-    }
-    if settings.flip_x {
-        across = -across;
-    }
-    if settings.flip_y {
-        up = -up;
-    }
+    let fraction = orient_axes(
+        Point2D::new(
+            point.x.clamp(0.0, width) / width - 0.5,
+            point.y.clamp(0.0, height) / height - 0.5,
+        ),
+        settings,
+        1.0,
+        1.0,
+    );
     let quantize = |fraction: f64| {
         let units = f64::from(FIELD_CENTRE) + (fraction * 2.0 * HALF_RANGE).round();
         units as u16
     };
-    Ok(FieldPoint::new(quantize(across), quantize(up)))
+    Ok(FieldPoint::new(quantize(fraction.x), quantize(fraction.y)))
+}
+
+/// Apply the job profile's axis orientation in centered millimeters, before
+/// the SDK applies the machine's own scanner and lens correction.
+pub fn oriented_centered_mm(point: Point2D, settings: &GalvoProfileSettings) -> Point2D {
+    orient_axes(
+        point,
+        settings,
+        settings.field_width_mm,
+        settings.field_height_mm,
+    )
+}
+
+fn orient_axes(
+    mut p: Point2D,
+    settings: &GalvoProfileSettings,
+    width: f64,
+    height: f64,
+) -> Point2D {
+    if settings.swap_xy {
+        std::mem::swap(&mut p.x, &mut p.y);
+        if width != height {
+            p.x = p.x / height * width;
+            p.y = p.y / width * height;
+        }
+    }
+    if settings.flip_x {
+        p.x = -p.x;
+    }
+    if settings.flip_y {
+        p.y = -p.y;
+    }
+    p
 }
 
 /// Compile a program. A marking program selects parameters only when they
@@ -268,6 +299,7 @@ mod tests {
     fn mark(params_index: usize, points: &[(f64, f64)]) -> GalvoStroke {
         GalvoStroke {
             kind: GalvoStrokeKind::Mark { params_index },
+            z_offset_mm: 0.0,
             points: points.iter().map(|(x, y)| Point2D::new(*x, *y)).collect(),
         }
     }
@@ -275,6 +307,7 @@ mod tests {
     fn trace(points: &[(f64, f64)]) -> GalvoStroke {
         GalvoStroke {
             kind: GalvoStrokeKind::Trace,
+            z_offset_mm: 0.0,
             points: points.iter().map(|(x, y)| Point2D::new(*x, *y)).collect(),
         }
     }

@@ -1,0 +1,806 @@
+//! File-only G3 job preparation. Geometric list instructions use LCS2 units.
+//! Source-output levels describe the factory software's ordinary marking mode. This planner
+//! has no hardware transport.
+mod native;
+mod staging;
+pub use staging::{PreparedBslGroup, PreparedBslRun, prepare_bsl_staging_group};
+
+pub use beambench_galvo::bsl::source::BslSourceOutput;
+use beambench_galvo::bsl::source::SourceSetup;
+use beambench_galvo::bsl::staging::BslDelayMode;
+
+use super::bsl_artwork::{
+    ArtworkGroupSummary, ArtworkPaths, BslArtworkSummary, BslFocusSetting, active_artwork_profile,
+    artwork_area, artwork_profile, paths_from_plan, plan_paths,
+};
+use crate::error::{ServiceError, ServiceResult};
+use crate::ops::bsl_calibration::read_source_grids;
+use beambench_common::geometry::Point2D;
+use beambench_core::{
+    MachineProfile, Project,
+    galvo::{G3MasterOscillatorTiming, G3PenPulseDefaults, GalvoSourceKind, GalvoTiming},
+};
+use beambench_galvo::{
+    GalvoCompileConfig,
+    bsl::{
+        calibration::CorrectionSetup,
+        mirror::timed_jump_points,
+        pulses::{ControllerPower, Lcs2PwmTiming, PwmEstimate, SourceSignal},
+        sdk::list_delay_chunks,
+    },
+};
+use beambench_planner::PlanWarning;
+use serde::Serialize;
+use std::path::PathBuf;
+
+#[derive(Debug, Serialize)]
+pub struct BslJobPlan<Op = BslJobStep> {
+    pub groups: Vec<BslJobGroup<Op>>,
+    /// Job-level reference for offline inspection, outside all staged artwork lists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fiber_oscillator: Option<FiberOscillatorPlan>,
+    pub warnings: Vec<PlanWarning>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FiberOscillatorPlan {
+    pub job_ready: OscillatorCommand,
+    pub job_exit: OscillatorCommand,
+    pub stopped_job_cleanup: OscillatorCommand,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "function", rename_all = "snake_case")]
+pub enum OscillatorCommand {
+    NEnableLaser { delay_us: u16 },
+    NDisableLaser { delay_us: u16 },
+}
+
+fn fiber_oscillator_plan(
+    groups: &[BslJobGroup],
+    warnings: &mut Vec<PlanWarning>,
+) -> Option<FiberOscillatorPlan> {
+    // The traced factory lifecycle covers one fiber source with leakType 0.
+    // Source transitions and the other leak modes use different paths.
+    let [group] = groups else { return None };
+    let timing = group.g3_mo_timing?;
+    if timing.leak_type != Some(0) {
+        return None;
+    }
+    let Ok(delay_us) = u16::try_from(timing.open_us) else {
+        warnings.push(PlanWarning {
+            message: format!(
+                "Fiber oscillator startup for {} requires {} µs, which exceeds the G3 command limit of 65535 µs.",
+                group.source_id, timing.open_us
+            ),
+        });
+        return None;
+    };
+    // Both factory exit paths explicitly queue off with zero delay, even though
+    // the source configuration also has a closing delay for other operations.
+    Some(FiberOscillatorPlan {
+        job_ready: OscillatorCommand::NEnableLaser { delay_us },
+        job_exit: OscillatorCommand::NDisableLaser { delay_us: 0 },
+        stopped_job_cleanup: OscillatorCommand::NDisableLaser { delay_us: 0 },
+    })
+}
+
+impl BslJobPlan {
+    /// Summarize the actual prepared movements for desktop IPC.
+    pub fn into_summary(self) -> BslArtworkSummary {
+        use BslJobStep::MarkAbsolute;
+        let groups = self
+            .groups
+            .into_iter()
+            .map(|g| ArtworkGroupSummary {
+                estimated_pwm_high_us: g.pwm_high_times(),
+                source_output: g.source_output,
+                source_id: g.source_id,
+                focus: g.focus,
+                strokes: g
+                    .operations
+                    .windows(2)
+                    .filter(|pair| {
+                        !matches!(pair[0], MarkAbsolute { .. })
+                            && matches!(pair[1], MarkAbsolute { .. })
+                    })
+                    .count(),
+                segments: g
+                    .operations
+                    .iter()
+                    .filter(|step| matches!(step, MarkAbsolute { .. }))
+                    .count(),
+            })
+            .collect();
+        BslArtworkSummary {
+            groups,
+            warnings: self.warnings,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct BslJobGroup<Op = BslJobStep> {
+    pub source_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<BslFocusSetting>,
+    pub source_kind: GalvoSourceKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_laser_mode: Option<u32>,
+    /// Saved source timing for a future marking run. Output-disabled staging uses no oscillator commands.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_mo_timing: Option<G3MasterOscillatorTiming>,
+    pub calibration: CorrectionSetup,
+    /// Expected selector level for this marking group. Frame and pointer modes differ.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_output: Option<BslSourceOutput>,
+    /// Controller setup required before opening this list.
+    pub delay_mode: BslDelayMode,
+    pub operations: Vec<Op>,
+    #[serde(skip)]
+    pen_pulses: Option<G3PenPulseDefaults>,
+}
+
+impl<Op> BslJobGroup<Op> {
+    pub fn source_setup(&self) -> ServiceResult<SourceSetup> {
+        SourceSetup::new(self.source_kind, self.g3_laser_mode, self.source_output).map_err(
+            |error| ServiceError::invalid_input(format!("G3 source '{}': {error}", self.source_id)),
+        )
+    }
+}
+
+impl BslJobGroup {
+    fn pwm_high_times(&self) -> Option<[f64; 2]> {
+        let mut times = self.operations.iter().filter_map(|op| match op {
+            BslJobStep::RequireSourceSettings {
+                pwm_estimate: Some(estimate),
+                ..
+            } => Some(estimate.high_time_us),
+            _ => None,
+        });
+        let first = times.next()?;
+        Some(times.fold([first; 2], |[min, max], time| {
+            [min.min(time), max.max(time)]
+        }))
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "operation", rename_all = "snake_case")]
+pub enum BslJobStep {
+    BeginList,
+    /// Requested source parameters and the jump timing used to prepare this list.
+    RequireSourceSettings {
+        power_percent: f64,
+        frequency_khz: f64,
+        pulse_width_ns: Option<u32>,
+        /// Translation of the documented fields, without opening the SDK.
+        lcs2: SourceSignal,
+        /// Values the factory software would encode for the saved source curve.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        controller_power: Option<ControllerPower>,
+        /// Expected blue-channel waveform from the selected machine's power map.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pwm_estimate: Option<PwmEstimate>,
+        /// Documented PWM timing arguments only when both native tick counts match.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        lcs2_pwm_timing: Option<Lcs2PwmTiming>,
+        jump_delay_short_us: u32,
+        jump_delay_long_us: u32,
+        jump_delay_long_distance_mm: f64,
+    },
+    SetJumpSpeed {
+        mm_per_second: f64,
+    },
+    SetMarkSpeed {
+        mm_per_second: f64,
+    },
+    SetLaserDelays {
+        on_us: i16,
+        off_us: u16,
+    },
+    SetScannerDelays {
+        mark_us: u16,
+        polygon_us: u16,
+    },
+    JumpAbsolute {
+        x_mm: f64,
+        y_mm: f64,
+    },
+    /// LCS2 n_long_delay takes an unsigned duration in microseconds.
+    LongDelay {
+        microseconds: u32,
+    },
+    MarkAbsolute {
+        x_mm: f64,
+        y_mm: f64,
+    },
+    EndList,
+}
+
+fn charge_commands(remaining: &mut usize, count: usize) -> ServiceResult<()> {
+    *remaining = remaining.checked_sub(count).ok_or_else(|| {
+        ServiceError::invalid_input("The prepared G3 job exceeds the galvo command limit.")
+    })?;
+    Ok(())
+}
+
+/// Each source list may begin with a different calibration and an unknown
+/// mirror position. Use the larger configured wait for that first jump.
+fn append_jump(
+    operations: &mut Vec<BslJobStep>,
+    from: Option<Point2D>,
+    to: Point2D,
+    timing: GalvoTiming,
+    remaining: &mut usize,
+) -> ServiceResult<()> {
+    let wait = match from {
+        Some(previous) => timing.jump_delay_us(previous.distance_to(&to)),
+        None => timing.jump_delay_short_us.max(timing.jump_delay_long_us),
+    };
+    // Only the final destination is already budgeted. Apply the configured
+    // settling time once, after the entire jump. As in a frame, model the
+    // first approach from field center; its physical starting point is unknown.
+    let waits = list_delay_chunks(wait);
+    let points = timed_jump_points(
+        from.unwrap_or_else(Point2D::zero),
+        to,
+        timing.jump_speed_mm_min / 60.0,
+        *remaining + 1,
+    )
+    .map_err(ServiceError::invalid_input)?;
+    charge_commands(remaining, (points.len() - 1) + waits.len())?;
+    operations.extend(points.map(|p| BslJobStep::JumpAbsolute {
+        x_mm: p.x,
+        y_mm: p.y,
+    }));
+    operations.extend(waits.map(|microseconds| BslJobStep::LongDelay { microseconds }));
+    Ok(())
+}
+
+/// Prepare only. This interface has no session, SDK handle or device address.
+pub fn prepare_bsl_job(
+    project: Project,
+    profile: Option<PathBuf>,
+    area: Option<PathBuf>,
+) -> ServiceResult<BslJobPlan> {
+    prepare_bsl_job_for_profile(project, &artwork_profile(profile)?, area)
+}
+
+/// The desktop uses the same source settings the layer editor displays.
+pub fn prepare_active_bsl_job(
+    ctx: &crate::ServiceContext,
+    project: Project,
+) -> ServiceResult<BslJobPlan> {
+    prepare_bsl_job_for_profile(project, &active_artwork_profile(ctx)?, None)
+}
+
+pub fn prepare_bsl_job_for_profile(
+    project: Project,
+    profile: &MachineProfile,
+    area: Option<PathBuf>,
+) -> ServiceResult<BslJobPlan> {
+    let grids = read_source_grids(&artwork_area(area)?)?;
+    job_from_paths(plan_paths(project, profile, &grids)?, profile)
+}
+
+#[derive(Debug)]
+pub(in crate::ops) struct BslJobPreflight {
+    pub instructions: String,
+    pub fixed_focus: ServiceResult<String>,
+    pub source_selection: ServiceResult<String>,
+    pub calibrated_staging: Option<ServiceResult<String>>,
+    pub marking_sources: ServiceResult<String>,
+}
+
+fn planned_sources<Op>(groups: &[BslJobGroup<Op>]) -> ServiceResult<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut sources = Vec::new();
+    for group in groups {
+        let setup = group.source_setup()?;
+        if seen.insert(&group.source_id) {
+            let output = setup.output();
+            let level = if output.value == 0 { "low" } else { "high" };
+            sources.push(format!(
+                "Planned {} with controller mode {} and OUT{} {level}.",
+                group.source_id,
+                setup.mode(),
+                output.output_bit + 1
+            ));
+            if let Some(timing) = group.g3_mo_timing {
+                sources.push(format!(
+                    "Saved {} master oscillator delays are {} us open and {} us close.",
+                    group.source_id, timing.open_us, timing.close_us
+                ));
+            }
+        }
+    }
+    Ok(sources.join(" "))
+}
+
+/// Compare the requested layer offsets in the order the controller will see them.
+/// This check describes programmed Z travel; physical focus is set independently.
+fn check_focus_offsets(mut offsets: impl Iterator<Item = f64>) -> ServiceResult<String> {
+    let first = offsets.next().ok_or_else(|| {
+        ServiceError::invalid_input("The enabled artwork contains no G3 marking paths.")
+    })?;
+    if let Some((index, next)) = offsets.enumerate().find(|(_, offset)| *offset != first) {
+        let group = index + 2;
+        return Err(ServiceError::invalid_input(format!(
+            "G3 group {group} changes the requested Z offset from {first} mm to {next} mm. Beam Bench cannot move Z during a G3 job. Run artwork at each focus height separately."
+        )));
+    }
+    Ok(format!(
+        "The selected artwork uses a single Z offset of {first} mm. Set the physical focus before engraving."
+    ))
+}
+
+/// Check the actual preflight snapshot, including its selected objects and optimized paths.
+pub(in crate::ops) fn check_bsl_job_instructions(
+    plan: &beambench_planner::ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+    area: Option<PathBuf>,
+) -> ServiceResult<(BslJobPreflight, PreparedBslRun)> {
+    let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, area)?;
+    let job = &prepared.job;
+    let groups = job.groups.len();
+    let instructions: usize = job.groups.iter().map(|g| g.operations.len()).sum();
+    let noun = if groups == 1 { "group" } else { "groups" };
+    let mut message =
+        format!("Prepared {instructions} list instructions offline for {groups} G3 job {noun}.");
+    if job.fiber_oscillator.is_some() {
+        message.push_str(" The fiber plan includes oscillator startup and a separate shutdown command after completion or cancellation.");
+    }
+    if job.groups.iter().any(|group| group.focus.is_some()) {
+        message
+            .push_str(" This job specifies focus settings. Automatic Z movement is unavailable.");
+    }
+    let source_selection = planned_sources(&job.groups);
+    let calibrated_staging = source_selection.is_ok().then(|| {
+        prepared.calibrated_lists().try_for_each(|group| group.map(|_| ()))?;
+        let mut order = job.groups.iter().take(8).map(|g| g.source_id.as_str()).collect::<Vec<_>>().join(" → ");
+        if groups > 8 {
+            order.push_str(&format!(" → … ({} more groups)", groups - 8));
+        }
+        Ok(format!("Checked the scanner correction, delay mode and list bounds for {groups} G3 job {noun} offline. Planned source order is {order}."))
+    });
+    let marking_sources = prepared.sequence().and_then(|groups| {
+        let startup = prepared.fiber_start_us();
+        beambench_galvo::bsl::staging::validate_marking_job(&groups, startup)
+            .map_err(ServiceError::invalid_input)?;
+        Ok(if startup.is_some() {
+            "Single MOPA fiber group. Start and Stop require a controller acknowledgement for oscillator shutdown."
+        } else {
+            "All selected marking groups use the blue PWM diode."
+        }.to_owned())
+    });
+    Ok((
+        BslJobPreflight {
+            instructions: message,
+            fixed_focus: prepared.fixed_focus(),
+            source_selection,
+            calibrated_staging,
+            marking_sources,
+        },
+        prepared,
+    ))
+}
+
+fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResult<BslJobPlan> {
+    use BslJobStep::*;
+    for p in &paths.params {
+        if !profile.max_power_percent.is_finite() || p.power_percent > profile.max_power_percent {
+            return Err(ServiceError::invalid_input(format!(
+                "The requested {}% power exceeds the machine profile limit of {}%.",
+                p.power_percent, profile.max_power_percent
+            )));
+        }
+    }
+    let mut groups = Vec::new();
+    let mut warnings = paths.warnings;
+    let mut fractional_power_sources = std::collections::HashSet::new();
+    let mut short_pwm_sources = std::collections::HashSet::new();
+    let mut zero_power_sources = std::collections::HashSet::new();
+    let mut unmatched_pwm_sources = std::collections::HashSet::new();
+    let mut remaining = GalvoCompileConfig::default().max_commands;
+    let selector = profile
+        .galvo
+        .as_ref()
+        .and_then(|galvo| galvo.g3_source_selector);
+    for g in paths.groups {
+        let changes = g
+            .strokes
+            .chunk_by(|a, b| a.params_index == b.params_index)
+            .count();
+        let length = 2 + g.list.destinations().len() + 5 * changes;
+        charge_commands(&mut remaining, length)?;
+        let mut operations = Vec::with_capacity(length);
+        operations.push(BeginList);
+        let mut points = g.list.destinations();
+        let mut active = None;
+        let mut previous = None;
+        for stroke in &g.strokes {
+            let p = &paths.params[stroke.params_index];
+            let t = p.timing;
+            if active != Some(stroke.params_index) {
+                let lcs2 = SourceSignal::from_request(
+                    g.source_kind,
+                    p.frequency_khz,
+                    p.pulse_width_ns,
+                    p.power_percent,
+                )
+                .map_err(ServiceError::invalid_input)?;
+                let source = profile
+                    .galvo
+                    .as_ref()
+                    .and_then(|s| s.sources.get(p.source_index));
+                let controller_power = source
+                    .and_then(|s| ControllerPower::for_source(s, p.power_percent, p.frequency_khz));
+                if p.power_percent > 0.0
+                    && controller_power
+                        .as_ref()
+                        .is_some_and(ControllerPower::is_zero_in_2_0_65)
+                    && zero_power_sources.insert(p.source_index)
+                {
+                    warnings.push(PlanWarning { message: format!(
+                        "For source {}, at least one nonzero power setting maps to zero in factory software version 2.0.65's Executor7 format.",
+                        g.source_id
+                    ) });
+                }
+                let pwm_estimate = source
+                    .and_then(|source| source.pwm_duty_map_percent.as_ref())
+                    .and_then(|map| lcs2.estimate_pwm(p.power_percent, map));
+                let lcs2_pwm_timing = pwm_estimate
+                    .as_ref()
+                    .zip(controller_power.as_ref())
+                    .and_then(|(estimate, target)| {
+                        Lcs2PwmTiming::for_waveform(&lcs2, estimate, target)
+                    });
+                if let (
+                    Some(estimate),
+                    Some(ControllerPower::DiodePwm {
+                        period_ticks,
+                        high_ticks,
+                    }),
+                ) = (&pwm_estimate, &controller_power)
+                    && lcs2_pwm_timing.is_none()
+                    && *high_ticks > 0
+                    && !estimate.below_sdk_minimum()
+                    && unmatched_pwm_sources.insert(p.source_index)
+                {
+                    warnings.push(PlanWarning { message: format!(
+                        "Source {} at {}% and {} kHz produces a factory PWM target of {} high ticks per {} period ticks. Beam Bench could not prepare a valid matching pulse.",
+                        g.source_id, p.power_percent, p.frequency_khz, high_ticks, period_ticks
+                    ) });
+                }
+                if pwm_estimate
+                    .as_ref()
+                    .is_some_and(PwmEstimate::below_sdk_minimum)
+                    && short_pwm_sources.insert(p.source_index)
+                {
+                    warnings.push(PlanWarning { message: format!(
+                        "Source {} requests a PWM high time below the G3 SDK minimum of 0.021 µs under the saved power map. The simulation retains the requested power.",
+                        g.source_id
+                    ) });
+                }
+                if matches!(
+                    &lcs2,
+                    SourceSignal::Fiber {
+                        power_percent_u8: None,
+                        ..
+                    }
+                ) && fractional_power_sources.insert(p.source_index)
+                {
+                    warnings.push(PlanWarning { message: format!(
+                        "Source {} requests fractional power. The G3 SDK fiber-power command accepts whole percentages. The simulation preserves the requested values.",
+                        g.source_id
+                    )});
+                }
+                let range = || {
+                    ServiceError::invalid_input(
+                        "A requested timing delay exceeds the LCS2 list instruction range.",
+                    )
+                };
+                operations.extend([
+                    RequireSourceSettings {
+                        power_percent: p.power_percent,
+                        frequency_khz: p.frequency_khz,
+                        pulse_width_ns: p.pulse_width_ns,
+                        lcs2,
+                        controller_power,
+                        pwm_estimate,
+                        lcs2_pwm_timing,
+                        jump_delay_short_us: t.jump_delay_short_us,
+                        jump_delay_long_us: t.jump_delay_long_us,
+                        jump_delay_long_distance_mm: t.jump_delay_long_distance_mm,
+                    },
+                    SetJumpSpeed {
+                        mm_per_second: t.jump_speed_mm_min / 60.0,
+                    },
+                    SetMarkSpeed {
+                        mm_per_second: p.speed_mm_min / 60.0,
+                    },
+                    SetLaserDelays {
+                        on_us: t.laser_on_delay_us.try_into().map_err(|_| range())?,
+                        off_us: t.laser_off_delay_us.try_into().map_err(|_| range())?,
+                    },
+                    SetScannerDelays {
+                        mark_us: t.mark_end_delay_us.try_into().map_err(|_| range())?,
+                        polygon_us: t.polygon_delay_us.try_into().map_err(|_| range())?,
+                    },
+                ]);
+                active = Some(stroke.params_index);
+            }
+            let (stroke_points, rest) = points.split_at(stroke.count);
+            points = rest;
+            let start = stroke_points[0];
+            append_jump(&mut operations, previous, start, t, &mut remaining)?;
+            previous = stroke_points.last().copied();
+            operations.extend(stroke_points[1..].iter().map(|p| MarkAbsolute {
+                x_mm: p.x,
+                y_mm: p.y,
+            }));
+        }
+        // MirrorList guarantees the last destination is the park at field center.
+        let last = g
+            .strokes
+            .last()
+            .expect("source group has at least one stroke");
+        append_jump(
+            &mut operations,
+            previous,
+            points[0],
+            paths.params[last.params_index].timing,
+            &mut remaining,
+        )?;
+        operations.push(EndList);
+        let source = profile
+            .galvo
+            .as_ref()
+            .and_then(|galvo| galvo.source(&g.source_id))
+            .map(|(_, source)| source);
+        groups.push(BslJobGroup {
+            pen_pulses: source.and_then(|source| source.g3_pen_pulses),
+            g3_laser_mode: source.and_then(|source| source.g3_laser_mode),
+            g3_mo_timing: source
+                .filter(|s| s.kind == GalvoSourceKind::Fiber && s.g3_laser_mode == Some(3))
+                .and_then(|s| s.g3_mo_timing),
+            source_id: g.source_id,
+            focus: g.focus,
+            source_kind: g.source_kind,
+            source_output: selector.and_then(|s| BslSourceOutput::for_marking(s, g.source_kind)),
+            calibration: g.calibration,
+            delay_mode: BslDelayMode::default(),
+            operations,
+        });
+    }
+    let fiber_oscillator = fiber_oscillator_plan(&groups, &mut warnings);
+    Ok(BslJobPlan {
+        groups,
+        fiber_oscillator,
+        warnings,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preflight_compiles_the_selected_plan_even_when_an_unselected_layer_cannot_be_encoded() {
+        use crate::ops::planning::{
+            SessionJobOptions, apply_session_job_options, offline_galvo_plan,
+        };
+        use beambench_common::geometry::Bounds;
+        use beambench_core::{
+            Layer, ObjectData, OperationType, ProjectObject, ShapeKind,
+            galvo::{GalvoProfileSettings, GalvoSource},
+        };
+        use serde_json::json;
+
+        let temp = tempfile::tempdir().unwrap();
+        let mut grid = [0u8; 256];
+        grid[..7].copy_from_slice(b"BSLCLDT");
+        grid[10..18].copy_from_slice(&185f64.to_le_bytes());
+        grid[18..26].copy_from_slice(&170f64.to_le_bytes());
+        std::fs::write(temp.path().join("test.cor"), grid).unwrap();
+        let scanner = json!({"work_area_mm":170., "galvo_size_mm":185., "swap_xy":false,
+            "reverse_x":false,"reverse_y":true,"rotation_deg":0.,"offset_x_mm":0.,
+            "offset_y_mm":0.,"grid_file":"test.cor",
+            "grid_sha256":"9057be38c4593b374a603f097b8426be5d92365acd2c1b27efb0070362978fd3"});
+        let area = temp.path().join("area.json");
+        std::fs::write(&area, json!({"red":scanner,"blue":scanner}).to_string()).unwrap();
+        let profile = MachineProfile {
+            galvo: Some(GalvoProfileSettings {
+                sources: vec![GalvoSource {
+                    pulse_widths_ns: vec![100],
+                    fiber_power_map_percent: Some(std::array::from_fn(|i| (i * 10) as f64)),
+                    g3_pen_pulses: Some(G3PenPulseDefaults {
+                        pulse_width_us: 1.,
+                        mopa_width_ns: 10,
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut project = Project::new("Two fiber layers");
+        project.workspace.bed_width_mm = 100.;
+        project.workspace.bed_height_mm = 100.;
+        project.start_from = beambench_common::StartFromMode::AbsoluteCoords;
+        for (name, power, x) in [("Whole", 1., 35.), ("Fractional", 0.5, 45.)] {
+            let mut layer = Layer::new_single_entry(name, OperationType::Line);
+            layer.entries[0].power_percent = power;
+            let id = project.add_layer(layer).id;
+            project.add_object(ProjectObject::new(
+                name,
+                id,
+                Bounds::new(Point2D::new(x, 40.), Point2D::new(x + 5., 45.)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 5.,
+                    height: 5.,
+                    corner_radius: 0.,
+                },
+            ));
+        }
+        let preflight = |options| {
+            let (mut effective, _) = apply_session_job_options(project.clone(), &options).unwrap();
+            let (_, plan) = offline_galvo_plan(&mut effective, &profile).unwrap();
+            check_bsl_job_instructions(&plan, &project, &profile, Some(area.clone()))
+        };
+        assert!(
+            preflight(SessionJobOptions::default())
+                .err()
+                .unwrap()
+                .message
+                .contains("whole percentages")
+        );
+        let (single, _) = preflight(SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: vec![project.objects[0].id.to_string()],
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(single.instructions.contains("1 G3 job group."));
+        assert!(
+            single
+                .source_selection
+                .unwrap_err()
+                .message
+                .contains("missing the saved controller mode")
+        );
+        for layer in &mut project.layers {
+            for entry in &mut layer.entries {
+                entry.output_enabled = false;
+            }
+        }
+        let (_, empty_plan) = offline_galvo_plan(&mut project, &profile).unwrap();
+        assert!(empty_plan.segments.is_empty());
+        let empty_message = |project: &Project| {
+            check_bsl_job_instructions(&empty_plan, project, &profile, Some(area.clone()))
+                .err()
+                .unwrap()
+                .message
+        };
+        assert!(empty_message(&project).contains("Output is off for every artwork operation"));
+        project.objects.clear();
+        assert_eq!(
+            empty_message(&project),
+            "The enabled artwork contains no G3 marking paths."
+        );
+    }
+
+    #[test]
+    fn preflight_checks_focus_changes_in_execution_order() {
+        for offsets in [vec![0.], vec![-1.25, -1.25]] {
+            assert!(check_focus_offsets(offsets.into_iter()).is_ok());
+        }
+        let err = check_focus_offsets([0., 0., -1.25, 0.].into_iter()).unwrap_err();
+        assert!(
+            err.message
+                .contains("group 3 changes the requested Z offset from 0 mm to -1.25 mm")
+        );
+        let back_to_zero = check_focus_offsets([-1.25, 0.].into_iter()).unwrap_err();
+        assert!(
+            back_to_zero
+                .message
+                .contains("group 2 changes the requested Z offset from -1.25 mm to 0 mm")
+        );
+    }
+
+    #[test]
+    fn marking_selection_changes_only_the_configured_bit() {
+        use beambench_core::galvo::G3SourceSelector;
+        for bit in [0, 4, 31] {
+            for active_high in [false, true] {
+                let selector = G3SourceSelector {
+                    output_bit: bit,
+                    active_high,
+                };
+                for (source, expected_high) in [
+                    (GalvoSourceKind::Diode, active_high),
+                    (GalvoSourceKind::Fiber, !active_high),
+                ] {
+                    let output = BslSourceOutput::for_marking(selector, source).unwrap();
+                    assert_eq!(output.mask, 1_u32 << bit);
+                    for baseline in [0, 9, 0xa5a55a5a, u32::MAX] {
+                        let result = (baseline & !output.mask) | output.value;
+                        assert_eq!((result >> bit) & 1, u32::from(expected_high));
+                        assert_eq!(baseline & !output.mask, result & !output.mask);
+                    }
+                }
+                assert!(BslSourceOutput::for_marking(selector, GalvoSourceKind::Co2).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn slow_jumps_keep_one_settling_delay_and_share_the_job_command_budget() {
+        let timing = GalvoTiming {
+            jump_speed_mm_min: 600.,
+            jump_delay_long_distance_mm: 1.,
+            jump_delay_short_us: 7,
+            jump_delay_long_us: 93,
+            ..Default::default()
+        };
+        let origin = Point2D::zero();
+        let endpoint = Point2D::new(1.2, 1.6);
+        for from in [None, Some(origin)] {
+            let mut ops = Vec::new();
+            let mut remaining = 3; // Three intermediate points fit, but the wait would not.
+            assert!(append_jump(&mut ops, from, endpoint, timing, &mut remaining).is_err());
+            assert!(ops.is_empty());
+            assert_eq!(remaining, 3);
+            remaining += 1;
+            append_jump(&mut ops, from, endpoint, timing, &mut remaining).unwrap();
+            assert_eq!(remaining, 0);
+            for (index, op) in ops[..4].iter().enumerate() {
+                let BslJobStep::JumpAbsolute { x_mm, y_mm } = op else {
+                    panic!("expected travel")
+                };
+                let point = origin.lerp(&endpoint, (index + 1) as f64 / 4.);
+                assert_eq!((*x_mm, *y_mm), (point.x, point.y));
+            }
+            assert!(matches!(
+                ops[4..],
+                [BslJobStep::LongDelay { microseconds: 93 }]
+            ));
+        }
+    }
+
+    #[test]
+    fn explicit_waits_respect_threshold_and_remaining_list_capacity() {
+        let timing = GalvoTiming {
+            jump_delay_short_us: 24,
+            jump_delay_long_us: 12,
+            jump_delay_long_distance_mm: 5.,
+            ..Default::default()
+        };
+        let origin = Point2D::zero();
+        let mut ops = Vec::new();
+        let mut remaining = 3;
+        for from in [
+            None,
+            Some(Point2D::new(3., 4.)),
+            Some(Point2D::new(3., 4.1)),
+        ] {
+            append_jump(&mut ops, from, origin, timing, &mut remaining).unwrap();
+        }
+        assert!(matches!(ops[1], BslJobStep::LongDelay { microseconds: 24 }));
+        assert!(matches!(ops[3], BslJobStep::LongDelay { microseconds: 24 }));
+        assert!(matches!(ops[5], BslJobStep::LongDelay { microseconds: 12 }));
+        assert_eq!(remaining, 0);
+        assert!(append_jump(&mut ops, None, origin, timing, &mut remaining).is_err());
+        assert_eq!(ops.len(), 6);
+        let no_wait = GalvoTiming {
+            jump_delay_short_us: 0,
+            jump_delay_long_us: 0,
+            ..timing
+        };
+        append_jump(&mut ops, None, origin, no_wait, &mut remaining).unwrap();
+        assert!(matches!(ops[6..], [BslJobStep::JumpAbsolute { .. }]));
+    }
+}
