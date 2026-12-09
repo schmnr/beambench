@@ -45,8 +45,8 @@ impl SequenceOutcome {
 /// The caller must provide an initialized x64 LCS2 runtime for the intended
 /// card, a prevalidated single-focus job and exclusive control of external
 /// starts. These are marking instructions and this operation commands motion.
-/// Only the recording SDK has been commissioned for this path. Any hardware
-/// test requires independent prevention of optical emission.
+/// The output gate stays disabled on this path. A hardware test still
+/// requires independent prevention of optical emission.
 pub unsafe fn run_groups_with_output_disabled(
     lib: &Library,
     groups: &[CalibratedList<'_>],
@@ -77,7 +77,6 @@ pub unsafe fn run_groups_with_output_disabled(
 /// This can emit optical power on hardware. The caller must own the intended
 /// initialized card exclusively, validate job settings, focus and calibration,
 /// prevent external starts, and have operator authorization for emission.
-/// This backend has been exercised only on a recording SDK.
 pub unsafe fn run_diode_marking_groups(
     lib: &Library,
     groups: &[CalibratedList<'_>],
