@@ -1,8 +1,9 @@
 //! Read the G3's status over USB with the controller's own frames, with no
 //! vendor library. This is what macOS and Linux use.
 //!
-//! Only reads are implemented. One 20-byte request on the control pipe gets
-//! one 40-byte reply. Every field decoded here was compared with what the
+//! Only reads are implemented, as one-off reads and as the status poll of a
+//! desktop connection. One 20-byte request on the control pipe gets one
+//! 40-byte reply. Every field decoded here was compared with what the
 //! Windows controller library reported for the same reply on one Gweike G3
 //! Ultra, in the idle, running, paused and stopped states.
 // Windows reaches the controller through its library, so the reader is unused there.
@@ -123,43 +124,64 @@ fn ports_with(pipe: &mut impl ControlPipe) -> Result<PortLevels, String> {
     })
 }
 
+/// A port read for the connected desktop session. The controller must be idle.
+fn idle_ports_with(pipe: &mut impl ControlPipe) -> Result<PortLevels, String> {
+    let levels = ports_with(pipe)?;
+    let board = &levels.board_after_read;
+    if !board.cache_ready || board.list_state != Some(ListState::Idle) {
+        return Err("The G3 must be idle to compare its inputs.".into());
+    }
+    Ok(levels)
+}
+
 /// True where this build can read the G3 without the Windows controller library.
 pub const fn supported() -> bool {
     cfg!(not(windows))
 }
 
-pub fn read_status() -> Result<BoardStatus, String> {
-    #[cfg(not(windows))]
-    {
-        usb::with_controller(status_with)
-    }
-    #[cfg(windows)]
-    {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
-    }
-}
+pub use usb::{
+    begin_session, end_session, poll_session, read_port_levels, read_session_ports, read_status,
+};
 
-pub fn read_port_levels() -> Result<PortLevels, String> {
-    #[cfg(not(windows))]
-    {
-        usb::with_controller(ports_with)
+#[cfg(windows)]
+mod usb {
+    use crate::bsl::sdk::{BoardStatus, PortLevels};
+
+    const UNAVAILABLE: &str = "The LCS2 runtime requires 64-bit x86 Windows.";
+
+    pub fn read_status() -> Result<BoardStatus, String> {
+        Err(UNAVAILABLE.into())
     }
-    #[cfg(windows)]
-    {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+    pub fn read_port_levels() -> Result<PortLevels, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn begin_session(_port: &str) -> Result<BoardStatus, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn end_session() {}
+    pub fn poll_session(_port: &str) -> Result<Option<BoardStatus>, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn read_session_ports(_port: &str) -> Result<PortLevels, String> {
+        Err(UNAVAILABLE.into())
     }
 }
 
 #[cfg(not(windows))]
 mod usb {
-    use super::{ControlPipe, FRAME};
+    use super::{ControlPipe, FRAME, idle_ports_with, ports_with, status_with};
+    use crate::bsl::sdk::{BoardStatus, PortLevels};
     use crate::usb_identity::{GalvoUsbBoardHint, native_identity};
     use nusb::{
         Endpoint, MaybeFuture,
         descriptors::TransferType,
         transfer::{Buffer, Bulk, In, Out, TransferError},
     };
-    use std::{io, sync::Mutex, time::Duration};
+    use std::{
+        io,
+        sync::{Mutex, MutexGuard, TryLockError},
+        time::Duration,
+    };
 
     const COMMAND_OUT: u8 = 0x06;
     const STATUS_IN: u8 = 0x88;
@@ -167,14 +189,36 @@ mod usb {
     /// Long enough for a reply that is already on its way, short enough that a
     /// status read stays quick.
     const DRAIN_TIMEOUT: Duration = Duration::from_millis(30);
+    const BUSY: &str = "Another G3 read is in progress.";
 
-    /// One read at a time. A second claim of the interface would fail.
-    static CONTROLLER: Mutex<()> = Mutex::new(());
+    /// The connection the desktop holds, or none between one-off reads.
+    struct Session {
+        port: String,
+        /// Dropped after a USB failure and reopened by the next read, so a
+        /// controller that is plugged back into the same port is found again.
+        pipe: Option<UsbPipe>,
+    }
 
-    pub(super) struct UsbPipe {
+    /// One exchange at a time. A second claim of the interface would fail.
+    static CONTROLLER: Mutex<Option<Session>> = Mutex::new(None);
+
+    fn lock() -> Option<MutexGuard<'static, Option<Session>>> {
+        match CONTROLLER.try_lock() {
+            Ok(guard) => Some(guard),
+            Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+
+    struct UsbPipe {
         out: Endpoint<Bulk, Out>,
         input: Endpoint<Bulk, In>,
+        /// A request was sent in this exchange, so a reply is due.
         sent: bool,
+        /// The last exchange ended with its reply read, so nothing is pending.
+        settled: bool,
+        /// A transfer failed. The pipe must be reopened.
+        broken: bool,
     }
 
     fn transfer_error(error: TransferError) -> io::Error {
@@ -192,42 +236,51 @@ mod usb {
             let done = self
                 .out
                 .transfer_blocking(Buffer::from(&frame[..]), TIMEOUT);
-            done.status.map_err(transfer_error)?;
             self.sent = true;
-            if done.actual_len == FRAME {
-                Ok(())
-            } else {
-                Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"))
+            self.broken = true;
+            done.status.map_err(transfer_error)?;
+            if done.actual_len != FRAME {
+                return Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"));
             }
+            self.broken = false;
+            Ok(())
         }
 
         fn receive(&mut self) -> io::Result<Vec<u8>> {
+            let timed_out = || io::Error::new(io::ErrorKind::TimedOut, "timed out");
+            if !self.sent && self.settled {
+                return Err(timed_out());
+            }
             let timeout = if self.sent { TIMEOUT } else { DRAIN_TIMEOUT };
             // An IN transfer must ask for a whole number of USB packets.
             let size = self.input.max_packet_size().max(64);
             let done = self.input.transfer_blocking(Buffer::new(size), timeout);
-            done.status.map_err(transfer_error)?;
+            if let Err(error) = done.status.map_err(transfer_error) {
+                // Nothing to drain is the normal case. Anything else is a fault.
+                self.broken |= self.sent || error.kind() != io::ErrorKind::TimedOut;
+                return Err(error);
+            }
             let mut data = done.buffer.into_vec();
             data.truncate(done.actual_len);
             Ok(data)
         }
     }
 
-    pub(super) fn with_controller<T>(
-        read: impl FnOnce(&mut UsbPipe) -> Result<T, String>,
-    ) -> Result<T, String> {
-        let _guard = CONTROLLER
-            .try_lock()
-            .map_err(|_| "Another G3 read is in progress.".to_owned())?;
+    /// Open the controller on `port`, or the only connected one.
+    fn open(port: Option<&str>) -> Result<UsbPipe, String> {
         let mut boards: Vec<_> = nusb::list_devices()
             .wait()
             .map_err(|error| format!("USB enumeration failed: {error}"))?
-            .filter(|info| native_identity(info, GalvoUsbBoardHint::Bsl).is_sea_laser())
+            .filter(|info| {
+                let board = native_identity(info, GalvoUsbBoardHint::Bsl);
+                board.is_sea_laser() && port.is_none_or(|port| board.port_path() == port)
+            })
             .collect();
-        let info = match boards.len() {
-            0 => return Err("No G3 controller is connected over USB.".into()),
-            1 => boards.remove(0),
-            found => {
+        let info = match (boards.len(), port) {
+            (0, None) => return Err("No G3 controller is connected over USB.".into()),
+            (0, Some(_)) => return Err("The selected G3 controller is not connected.".into()),
+            (1, _) => boards.remove(0),
+            (found, _) => {
                 return Err(format!(
                     "{found} G3 controllers are connected. Connect only one."
                 ));
@@ -256,7 +309,7 @@ mod usb {
             format!("The G3 is in use by another program, or USB access was refused: {error}")
         })?;
         let endpoint = |error: nusb::Error| format!("Opening the G3 control pipe failed: {error}");
-        let mut pipe = UsbPipe {
+        Ok(UsbPipe {
             out: interface
                 .endpoint::<Bulk, Out>(COMMAND_OUT)
                 .map_err(endpoint)?,
@@ -264,8 +317,96 @@ mod usb {
                 .endpoint::<Bulk, In>(STATUS_IN)
                 .map_err(endpoint)?,
             sent: false,
+            settled: false,
+            broken: false,
+        })
+    }
+
+    fn exchange<T>(
+        pipe: &mut UsbPipe,
+        read: impl FnOnce(&mut UsbPipe) -> Result<T, String>,
+    ) -> Result<T, String> {
+        pipe.sent = false;
+        let result = read(pipe);
+        pipe.settled = result.is_ok();
+        result
+    }
+
+    impl Session {
+        fn exchange<T>(
+            &mut self,
+            read: impl FnOnce(&mut UsbPipe) -> Result<T, String>,
+        ) -> Result<T, String> {
+            let pipe = match &mut self.pipe {
+                Some(pipe) => pipe,
+                closed => closed.insert(open(Some(&self.port))?),
+            };
+            let result = exchange(pipe, read);
+            if pipe.broken {
+                self.pipe = None;
+            }
+            result
+        }
+    }
+
+    /// One read outside a connection. It goes through the desktop's connection
+    /// when there is one, because that connection holds the USB interface.
+    fn once<T>(read: impl FnOnce(&mut UsbPipe) -> Result<T, String>) -> Result<T, String> {
+        let mut controller = lock().ok_or(BUSY)?;
+        match controller.as_mut() {
+            Some(session) => session.exchange(read),
+            None => exchange(&mut open(None)?, read),
+        }
+    }
+
+    /// A read on the desktop's connection. `None` while another read holds it.
+    fn in_session<T>(
+        port: &str,
+        read: impl FnOnce(&mut UsbPipe) -> Result<T, String>,
+    ) -> Result<Option<T>, String> {
+        let Some(mut controller) = lock() else {
+            return Ok(None);
         };
-        read(&mut pipe)
+        match controller.as_mut().filter(|session| session.port == port) {
+            Some(session) => session.exchange(read).map(Some),
+            None => Err("The G3 connection is closed.".into()),
+        }
+    }
+
+    pub fn read_status() -> Result<BoardStatus, String> {
+        once(status_with)
+    }
+
+    pub fn read_port_levels() -> Result<PortLevels, String> {
+        once(ports_with)
+    }
+
+    /// Open the controller on `port` and keep it for the desktop connection.
+    pub fn begin_session(port: &str) -> Result<BoardStatus, String> {
+        let mut controller = lock().ok_or(BUSY)?;
+        if controller.is_some() {
+            return Err("Another G3 session owns the controller.".into());
+        }
+        let mut pipe = open(Some(port))?;
+        let board = exchange(&mut pipe, status_with)?;
+        *controller = Some(Session {
+            port: port.to_owned(),
+            pipe: Some(pipe),
+        });
+        Ok(board)
+    }
+
+    pub fn end_session() {
+        *CONTROLLER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// `None` while another read holds the connection.
+    pub fn poll_session(port: &str) -> Result<Option<BoardStatus>, String> {
+        in_session(port, status_with)
+    }
+
+    pub fn read_session_ports(port: &str) -> Result<PortLevels, String> {
+        in_session(port, idle_ports_with)?.ok_or_else(|| BUSY.into())
     }
 }
 
@@ -372,6 +513,17 @@ mod tests {
         let mut frame = IDLE;
         frame[20] = 0x04;
         assert_eq!(StatusReply::parse(&frame), None);
+    }
+
+    #[test]
+    fn a_connected_port_read_needs_an_idle_controller() {
+        let idle = idle_ports_with(&mut FakePipe::answering([IDLE.to_vec()])).unwrap();
+        assert_eq!((idle.input_mask, idle.output_mask), (0xffff_ffff, 1));
+        for (ready, activity) in [(0, 3), (0, 6)] {
+            let error =
+                idle_ports_with(&mut FakePipe::answering([reply(ready, activity)])).unwrap_err();
+            assert_eq!(error, "The G3 must be idle to compare its inputs.");
+        }
     }
 
     #[test]

@@ -46,14 +46,16 @@ pub struct BootstrapProfileInput {
 }
 
 fn bsl_usb_candidate(board: GalvoUsbIdentity) -> Option<DiscoveryCandidate> {
-    bsl_candidate_with_sdk(board, bsl_sdk_available())
+    bsl_candidate_with_sdk(board, bsl_status_available())
 }
 
-fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, sdk: bool) -> Option<DiscoveryCandidate> {
+/// `can_read` is true where this computer can read the controller's status:
+/// through the Windows controller library, or directly over USB elsewhere.
+fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<DiscoveryCandidate> {
     if board.hint != GalvoUsbBoardHint::Bsl {
         return None;
     }
-    let can_monitor = sdk && board.is_sea_laser() && !board.port_numbers.is_empty();
+    let can_monitor = can_read && board.is_sea_laser() && !board.port_numbers.is_empty();
     let status = board.summary_line();
     let mut candidate = beambench_discovery::candidate_from_usb(&DiscoveryUsbTarget {
         device_path: board.port_path(),

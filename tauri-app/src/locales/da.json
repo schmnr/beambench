@@ -1154,6 +1154,7 @@
       "g3_rehearsed_frame": "Simulerede {width} × {height} mm med {moves} spejlbevægelser. Vendte tilbage til midten med markør og mærkekilder slukket.",
       "bsl_sdk_status_only": "Denne pc kan læse G3-controllerens status direkte. Jobstyring er eksperimentel.",
       "bsl_status_read_only": "Denne computer kan læse G3-controllerens status direkte. Job kan endnu ikke køres herfra.",
+      "g3_status_only": "Kun status på denne computer. Indramning, fokus, job og Stop virker ikke her endnu.",
       "bsl_buffer_ready": "G3 tilsluttet via USB. Controllerbuffer klar ({blocks} ledige blokke på 4 KiB).",
       "bsl_buffer_wait": "G3 tilsluttet via USB. Controllerbuffer optaget ({blocks} ledige blokke på 4 KiB).",
       "bsl_disconnected": "Controlleren melder at G3 er frakoblet.",

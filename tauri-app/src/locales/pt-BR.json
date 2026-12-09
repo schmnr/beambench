@@ -1154,6 +1154,7 @@
       "g3_rehearsed_frame": "Simulação de {width} × {height} mm em {moves} movimentos dos espelhos. Retorno ao centro com o ponteiro e as fontes de marcação desligados.",
       "bsl_sdk_status_only": "Este PC pode ler o estado do controlador G3 em tempo real. O controle de trabalhos é experimental.",
       "bsl_status_read_only": "Este computador pode ler o estado do controlador G3 em tempo real. Ainda não é possível executar trabalhos a partir dele.",
+      "g3_status_only": "Somente status neste computador. Enquadramento, foco, trabalhos e Parar ainda não funcionam aqui.",
       "bsl_buffer_ready": "G3 conectado por USB. Buffer do controlador pronto ({blocks} blocos livres de 4 KiB).",
       "bsl_buffer_wait": "G3 conectado por USB. Buffer do controlador ocupado ({blocks} blocos livres de 4 KiB).",
       "bsl_disconnected": "O controlador informa que o G3 está desconectado.",

@@ -1154,6 +1154,7 @@
       "g3_rehearsed_frame": "已透過 {moves} 次振鏡移動模擬 {width} × {height} mm 的外框。已在指示光和雷雕光源關閉的情況下返回中心。",
       "bsl_sdk_status_only": "此電腦可讀取 G3 控制器的即時狀態。工作控制為實驗性功能。",
       "bsl_status_read_only": "此電腦可讀取 G3 控制器的即時狀態。目前還不能從此電腦執行工作。",
+      "g3_status_only": "此電腦上僅可查看狀態。邊框預覽、對焦、工作和停止在此尚不可用。",
       "bsl_buffer_ready": "G3 已透過 USB 連線。控制器緩衝區已就緒（剩餘 {blocks} 個 4 KiB 區塊）。",
       "bsl_buffer_wait": "G3 已透過 USB 連線。控制器緩衝區忙碌中（剩餘 {blocks} 個 4 KiB 區塊）。",
       "bsl_disconnected": "控制器回報 G3 已中斷連線。",

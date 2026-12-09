@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Wrench } from 'lucide-react';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
@@ -10,7 +10,7 @@ import { speedMmMinToDisplay, speedUnitLabel } from '../../utils/speedUnits';
 import { G3InputCheck } from './G3InputCheck';
 import { BslUsbInspection } from './BslUsbInspection';
 import { G3Result } from './G3Result';
-import { G3_BTN, G3_CARD_TITLE, G3ResultsSlot } from './g3Ui';
+import { G3_BTN, G3_CARD_TITLE, G3ResultsSlot, useG3Access } from './g3Ui';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 
@@ -109,7 +109,9 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
   const project = useProjectStore((state) => state.project);
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
   const speedTimeUnit = useAppStore((state) => state.settings?.speed_time_unit);
-  const [available, setAvailable] = useState(false);
+  // `available` is full control. Reading status alone needs less.
+  const { control: available, status, statusOnly } = useG3Access();
+  const canRead = available || status;
   const [open, setOpen] = useState(storedOpen);
   const toggle = () => {
     setOpen(!open);
@@ -132,16 +134,6 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
     stagedGroup?: Awaited<ReturnType<typeof machineService.stageBslArtwork>>;
     error?: string;
   } | null>(null);
-  useEffect(() => {
-    let current = true;
-    // Checks the local SDK installation only. A board read requires a click.
-    void machineService.bslSdkAvailable().then(
-      (value) => { if (current) setAvailable(value); },
-      () => {},
-    );
-    return () => { current = false; };
-  }, []);
-
   async function run(mode: FrameAction) {
     if (!project || pending) return;
     setPending(mode);
@@ -177,7 +169,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
     }
   }
 
-  if (!available && !stopCheck && !(hasBslProfile && project)) return null;
+  if (!canRead && !stopCheck && !(hasBslProfile && project)) return null;
   const reading = result?.project === project ? result : null;
   const frame = reading?.frame ?? reading?.staged?.frame;
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
@@ -199,11 +191,11 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
     </button>
     <div hidden={!open} className="space-y-2 px-2.5 pb-2.5">
       <G3ResultsSlot.Provider value={results}>
-        {(available || connected) && <div className={toolGroup}>
+        {(canRead || connected) && <div className={toolGroup}>
           <h4 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_tools_read')}</h4>
           <div className={toolRow}>
-            {available && <BslUsbInspection hasSdk showDescriptors={false} />}
-            {connected && <G3AxisReadback />}
+            {canRead && <BslUsbInspection hasSdk showDescriptors={false} />}
+            {connected && !statusOnly && <G3AxisReadback />}
             {connected && <G3InputCheck key={coverInputBit} coverInputBit={coverInputBit} />}
           </div>
         </div>}

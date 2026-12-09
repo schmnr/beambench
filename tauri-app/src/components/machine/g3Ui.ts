@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { machineService } from '../../services/machineService';
 
 /** Shared look of the G3 cards in the Laser panel. */
 export const G3_CARD = 'space-y-2 rounded-md border border-bb-border bg-bb-surface p-2.5 text-xs';
@@ -18,3 +19,23 @@ export const G3_READOUT = 'font-mono text-sm tabular-nums text-bb-text';
  */
 export const G3ResultsSlot = createContext<HTMLElement | null>(null);
 export const useG3ResultsSlot = () => useContext(G3ResultsSlot);
+
+/**
+ * What this computer can do with a G3. `control` needs the controller library
+ * and covers framing, focus and jobs. `status` is reading the board, which
+ * also works directly over USB. Both only look at this computer: a board is
+ * not contacted.
+ */
+export function useG3Access(): { control: boolean; status: boolean; statusOnly: boolean } {
+  const [access, setAccess] = useState({ control: false, status: false });
+  useEffect(() => {
+    let current = true;
+    void Promise.all([machineService.bslSdkAvailable(), machineService.bslStatusAvailable()]).then(
+      // Nothing to update on a computer that can do neither.
+      ([control, status]) => { if (current && (control || status)) setAccess({ control, status }); },
+      () => {},
+    );
+    return () => { current = false; };
+  }, []);
+  return { ...access, statusOnly: access.status && !access.control };
+}

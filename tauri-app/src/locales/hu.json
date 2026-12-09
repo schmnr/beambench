@@ -1154,6 +1154,7 @@
       "g3_rehearsed_frame": "A szimulált körvonal {width} × {height} mm, a tükörmozgások száma {moves}. Visszatérés középre kikapcsolt mutatóval és jelölőforrásokkal.",
       "bsl_sdk_status_only": "A G3 vezérlő aktuális állapota ezen a számítógépen olvasható. A feladatvezérlés kísérleti.",
       "bsl_status_read_only": "A G3 vezérlő aktuális állapota ezen a számítógépen olvasható. Feladatok még nem futtathatók róla.",
+      "g3_status_only": "Ezen a számítógépen csak állapot érhető el. A keretezés, a fókusz, a munkák és a Leállítás itt még nem működik.",
       "bsl_buffer_ready": "A G3 USB-n csatlakozik. A vezérlő puffere kész ({blocks} szabad 4 KiB-os blokk).",
       "bsl_buffer_wait": "A G3 USB-n csatlakozik. A vezérlő puffere foglalt ({blocks} szabad 4 KiB-os blokk).",
       "bsl_disconnected": "A vezérlő szerint a G3 kapcsolata megszakadt.",
