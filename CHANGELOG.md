@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- PDF import now converts text to outlines by itself when the PDF contains
+  its fonts. Before, any PDF with live text was refused with a message asking
+  you to convert the text to paths first. This works for TrueType and CFF
+  (OpenType) fonts, including the two-byte kind that web browsers and office
+  programs write, and keeps position, size, spacing, rotation and colour.
+  Each block of text arrives as one shape per colour. Hidden text is skipped,
+  and the structure tags those programs put around text no longer block the
+  import. A PDF is still refused with the same message when a font is not
+  included in the file, is a Type 1 or Type 3 font, or a character cannot be
+  matched to a shape in the font, so letters are never dropped or drawn
+  wrong. The other limits of PDF import are unchanged.
 - G3 (Experimental, macOS): **Set up Gweike G3** can now import a G3's own
   factory values on a Mac, and a G3 set up this way can run jobs from the Mac,
   directly over USB with no controller library. Setup reads the settings

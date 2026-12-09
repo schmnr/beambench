@@ -1,0 +1,1288 @@
+//! PDF text converted to vector outlines from embedded fonts.
+//!
+//! Every font here is built by hand so the glyph bounds are known exactly:
+//!
+//! | glyph | name   | shape                                              |
+//! |-------|--------|----------------------------------------------------|
+//! | 0     | .notdef| empty                                              |
+//! | 1     | box    | rectangle, x 100..600, y 0..700                    |
+//! | 2     | bar    | rectangle, x 0..200, y -200..500                   |
+//! | 3     | arch   | one curve from (0,0) to (1000,0), then a straight  |
+//! |       |        | base. TrueType peak y 500, CFF peak y 750          |
+//! | 4     | blank  | empty                                              |
+//!
+//! All fonts use 1000 units per em, so at 10 pt one unit is 0.01 pt.
+use beambench_core::{PdfArtwork, PdfPaintMode, PdfRgbColor, parse_pdf_artwork};
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
+
+const MM: f64 = 25.4 / 72.0;
+const BLACK: PdfRgbColor = PdfRgbColor { r: 0, g: 0, b: 0 };
+
+// ---------------------------------------------------------------------------
+// Hand-built font programs
+// ---------------------------------------------------------------------------
+
+type Contour = &'static [(i16, i16, bool)];
+
+const BOX: Contour = &[
+    (100, 0, true),
+    (600, 0, true),
+    (600, 700, true),
+    (100, 700, true),
+];
+const BAR: Contour = &[
+    (0, -200, true),
+    (200, -200, true),
+    (200, 500, true),
+    (0, 500, true),
+];
+/// A quadratic arch. Its control point is at y 1000, the curve peaks at 500.
+const ARCH: Contour = &[(0, 0, true), (500, 1000, false), (1000, 0, true)];
+const EMPTY: Contour = &[];
+const GLYPHS: [Contour; 5] = [EMPTY, BOX, BAR, ARCH, EMPTY];
+
+fn be16(out: &mut Vec<u8>, value: u16) {
+    out.extend_from_slice(&value.to_be_bytes());
+}
+
+fn be32(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_be_bytes());
+}
+
+/// Assemble an sfnt container. Tables are sorted by tag as readers expect.
+fn sfnt(version: u32, mut tables: Vec<(&[u8; 4], Vec<u8>)>) -> Vec<u8> {
+    tables.sort_by_key(|(tag, _)| **tag);
+    let mut out = Vec::new();
+    be32(&mut out, version);
+    be16(&mut out, tables.len() as u16);
+    out.extend_from_slice(&[0; 6]);
+    let mut offset = 12 + 16 * tables.len();
+    for (tag, data) in &tables {
+        out.extend_from_slice(*tag);
+        be32(&mut out, 0);
+        be32(&mut out, offset as u32);
+        be32(&mut out, data.len() as u32);
+        offset += data.len().next_multiple_of(4);
+    }
+    for (_, data) in &tables {
+        out.extend_from_slice(data);
+        out.resize(out.len().next_multiple_of(4), 0);
+    }
+    out
+}
+
+fn head_hhea_maxp(glyph_count: u16) -> Vec<(&'static [u8; 4], Vec<u8>)> {
+    let mut head = vec![0; 54];
+    head[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+    head[18..20].copy_from_slice(&1000u16.to_be_bytes());
+    // Long glyph offsets.
+    head[50..52].copy_from_slice(&1u16.to_be_bytes());
+    let mut hhea = vec![0; 36];
+    hhea[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    hhea[34..36].copy_from_slice(&glyph_count.to_be_bytes());
+    let mut maxp = Vec::new();
+    be32(&mut maxp, 0x0000_5000);
+    be16(&mut maxp, glyph_count);
+    vec![(b"head", head), (b"hhea", hhea), (b"maxp", maxp)]
+}
+
+/// One format 4 character map: (platform, encoding, [(code, glyph)]).
+type CharMap<'a> = (u16, u16, &'a [(u16, u16)]);
+
+fn cmap_table(maps: &[CharMap]) -> Vec<u8> {
+    let mut out = Vec::new();
+    be16(&mut out, 0);
+    be16(&mut out, maps.len() as u16);
+    let mut subtables = Vec::new();
+    for (platform, encoding, entries) in maps {
+        be16(&mut out, *platform);
+        be16(&mut out, *encoding);
+        be32(&mut out, (4 + 8 * maps.len() + subtables.len()) as u32);
+        let mut entries = entries.to_vec();
+        entries.sort();
+        let segments = entries.len() as u16 + 1;
+        be16(&mut subtables, 4);
+        be16(&mut subtables, 16 + 8 * segments);
+        be16(&mut subtables, 0);
+        be16(&mut subtables, segments * 2);
+        subtables.extend_from_slice(&[0; 6]);
+        for (code, _) in &entries {
+            be16(&mut subtables, *code);
+        }
+        be16(&mut subtables, 0xFFFF);
+        be16(&mut subtables, 0);
+        for (code, _) in &entries {
+            be16(&mut subtables, *code);
+        }
+        be16(&mut subtables, 0xFFFF);
+        for (code, glyph) in &entries {
+            be16(&mut subtables, glyph.wrapping_sub(*code));
+        }
+        be16(&mut subtables, 1);
+        for _ in 0..segments {
+            be16(&mut subtables, 0);
+        }
+    }
+    out.extend_from_slice(&subtables);
+    out
+}
+
+/// A TrueType font holding [`GLYPHS`] and the given character maps.
+fn truetype(maps: &[CharMap]) -> Vec<u8> {
+    let mut glyf = Vec::new();
+    let mut loca = Vec::new();
+    for contour in GLYPHS {
+        be32(&mut loca, glyf.len() as u32);
+        if contour.is_empty() {
+            continue;
+        }
+        be16(&mut glyf, 1);
+        for pick in [
+            contour.iter().map(|p| p.0).min(),
+            contour.iter().map(|p| p.1).min(),
+            contour.iter().map(|p| p.0).max(),
+            contour.iter().map(|p| p.1).max(),
+        ] {
+            be16(&mut glyf, pick.unwrap() as u16);
+        }
+        be16(&mut glyf, contour.len() as u16 - 1);
+        be16(&mut glyf, 0);
+        glyf.extend(contour.iter().map(|p| u8::from(p.2)));
+        let mut last = 0;
+        for point in contour {
+            be16(&mut glyf, (point.0 - last) as u16);
+            last = point.0;
+        }
+        last = 0;
+        for point in contour {
+            be16(&mut glyf, (point.1 - last) as u16);
+            last = point.1;
+        }
+        glyf.resize(glyf.len().next_multiple_of(4), 0);
+    }
+    be32(&mut loca, glyf.len() as u32);
+    let mut tables = head_hhea_maxp(GLYPHS.len() as u16);
+    tables.push((b"glyf", glyf));
+    tables.push((b"loca", loca));
+    tables.push((b"hmtx", vec![0; 4 * GLYPHS.len()]));
+    if !maps.is_empty() {
+        tables.push((b"cmap", cmap_table(maps)));
+    }
+    sfnt(0x0001_0000, tables)
+}
+
+fn cff_index(items: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    be16(&mut out, items.len() as u16);
+    if items.is_empty() {
+        return out;
+    }
+    out.push(4);
+    let mut offset = 1u32;
+    be32(&mut out, offset);
+    for item in items {
+        offset += item.len() as u32;
+        be32(&mut out, offset);
+    }
+    for item in items {
+        out.extend_from_slice(item);
+    }
+    out
+}
+
+/// A dictionary integer in its fixed five-byte form, so offsets can be
+/// written before the layout is known.
+fn cff_int(value: usize) -> Vec<u8> {
+    let mut out = vec![29];
+    be32(&mut out, value as u32);
+    out
+}
+
+fn charstring(parts: &[(&[i16], u8)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (numbers, operator) in parts {
+        for number in *numbers {
+            out.push(28);
+            out.extend_from_slice(&number.to_be_bytes());
+        }
+        out.push(*operator);
+    }
+    out
+}
+
+const RMOVETO: u8 = 21;
+const HLINETO: u8 = 6;
+const VLINETO: u8 = 7;
+const RRCURVETO: u8 = 8;
+const ENDCHAR: u8 = 14;
+
+fn cff_charstrings() -> Vec<u8> {
+    cff_charstrings_with(charstring(&[
+        (&[100, 0], RMOVETO),
+        (&[500], HLINETO),
+        (&[700], VLINETO),
+        (&[-500], HLINETO),
+        (&[], ENDCHAR),
+    ]))
+}
+
+/// The test glyphs, with `first` drawn in place of the box.
+fn cff_charstrings_with(first: Vec<u8>) -> Vec<u8> {
+    cff_index(&[
+        charstring(&[(&[], ENDCHAR)]),
+        first,
+        charstring(&[
+            (&[0, -200], RMOVETO),
+            (&[200], HLINETO),
+            (&[700], VLINETO),
+            (&[-200], HLINETO),
+            (&[], ENDCHAR),
+        ]),
+        // A cubic arch. Its control points are at y 1000, the curve peaks at 750.
+        charstring(&[
+            (&[0, 0], RMOVETO),
+            (&[0, 1000, 1000, 0, 0, -1000], RRCURVETO),
+            (&[], ENDCHAR),
+        ]),
+        charstring(&[(&[], ENDCHAR)]),
+    ])
+}
+
+/// String identifier for a glyph name: the standard ones used here, or an
+/// entry appended to `custom`.
+fn cff_sid(name: &str, custom: &mut Vec<Vec<u8>>) -> u16 {
+    match name.as_bytes() {
+        b"space" => 1,
+        b"eacute" => 207,
+        [letter] if letter.is_ascii_alphabetic() => u16::from(*letter) - 31,
+        other => {
+            custom.push(other.to_vec());
+            390 + custom.len() as u16
+        }
+    }
+}
+
+/// A name-keyed CFF font holding the five test glyphs. `names` are the glyph
+/// names of glyphs 1..=4. `builtin` gives the font's own code for each of
+/// them; without it the font uses the standard encoding.
+fn cff(names: [&str; 4], builtin: Option<[u8; 4]>) -> Vec<u8> {
+    cff_from(names, builtin, cff_charstrings())
+}
+
+fn cff_from(names: [&str; 4], builtin: Option<[u8; 4]>, charstrings: Vec<u8>) -> Vec<u8> {
+    let mut strings = Vec::new();
+    let mut charset = vec![0];
+    for name in names {
+        be16(&mut charset, cff_sid(name, &mut strings));
+    }
+    let encoding = builtin.map(|codes| [&[0, 4][..], &codes[..]].concat());
+    let front = [
+        vec![1, 0, 4, 4],
+        cff_index(&[b"Tiny".to_vec()]),
+        // The top dictionary index, measured here and filled in below.
+        cff_index(&[vec![0; if encoding.is_some() { 18 } else { 12 }]]),
+        cff_index(&strings),
+        cff_index(&[]),
+    ];
+    let top_at = front[0].len() + front[1].len();
+    let charset_at = front.iter().map(Vec::len).sum::<usize>();
+    let encoding_at = charset_at + charset.len();
+    let charstrings_at = encoding_at + encoding.as_ref().map_or(0, Vec::len);
+    let mut top = [cff_int(charset_at), vec![15]].concat();
+    if encoding.is_some() {
+        top.extend([cff_int(encoding_at), vec![16]].concat());
+    }
+    top.extend([cff_int(charstrings_at), vec![17]].concat());
+    let mut out = front.concat();
+    let top_index = cff_index(&[top]);
+    out[top_at..top_at + top_index.len()].copy_from_slice(&top_index);
+    out.extend(charset);
+    out.extend(encoding.unwrap_or_default());
+    out.extend(charstrings);
+    out
+}
+
+/// A CID-keyed CFF font. `cids` are the character identifiers of glyphs 1..=4.
+fn cff_cid(cids: [u16; 4]) -> Vec<u8> {
+    let mut charset = vec![0];
+    for cid in cids {
+        be16(&mut charset, cid);
+    }
+    let select = vec![0; 1 + GLYPHS.len()];
+    let font_dicts = cff_index(&[[cff_int(0), cff_int(0), vec![18]].concat()]);
+    let charstrings = cff_charstrings();
+    let front = [
+        vec![1, 0, 4, 4],
+        cff_index(&[b"Tiny".to_vec()]),
+        cff_index(&[vec![0; 17 + 6 + 6 + 7 + 7]]),
+        cff_index(&[b"Adobe".to_vec(), b"Identity".to_vec()]),
+        cff_index(&[]),
+    ];
+    let top_at = front[0].len() + front[1].len();
+    let charset_at = front.iter().map(Vec::len).sum::<usize>();
+    let select_at = charset_at + charset.len();
+    let font_dicts_at = select_at + select.len();
+    let charstrings_at = font_dicts_at + font_dicts.len();
+    let top = [
+        // Registry, ordering and supplement mark the font as CID-keyed.
+        cff_int(391),
+        cff_int(392),
+        cff_int(0),
+        vec![12, 30],
+        cff_int(charset_at),
+        vec![15],
+        cff_int(charstrings_at),
+        vec![17],
+        cff_int(font_dicts_at),
+        vec![12, 36],
+        cff_int(select_at),
+        vec![12, 37],
+    ]
+    .concat();
+    let mut out = front.concat();
+    let top_index = cff_index(&[top]);
+    out[top_at..top_at + top_index.len()].copy_from_slice(&top_index);
+    out.extend(charset);
+    out.extend(select);
+    out.extend(font_dicts);
+    out.extend(charstrings);
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Hand-built documents
+// ---------------------------------------------------------------------------
+
+const SYMBOLIC: i64 = 4;
+const NONSYMBOLIC: i64 = 32;
+
+struct Pdf {
+    doc: Document,
+    resources: Dictionary,
+    fonts: Dictionary,
+}
+
+impl Pdf {
+    fn new() -> Self {
+        Self {
+            doc: Document::with_version("1.5"),
+            resources: Dictionary::new(),
+            fonts: Dictionary::new(),
+        }
+    }
+
+    fn stream(&mut self, dict: Dictionary, bytes: Vec<u8>) -> ObjectId {
+        let mut stream = Stream::new(dict, bytes);
+        // Embedded fonts are normally compressed.
+        let _ = stream.compress();
+        self.doc.add_object(stream)
+    }
+
+    /// A font descriptor embedding `program` under `key`.
+    fn descriptor(
+        &mut self,
+        flags: i64,
+        key: &str,
+        subtype: Option<&str>,
+        program: Vec<u8>,
+    ) -> ObjectId {
+        let mut dict = Dictionary::new();
+        if let Some(subtype) = subtype {
+            dict.set("Subtype", Object::Name(subtype.into()));
+        }
+        let file = self.stream(dict, program);
+        let mut descriptor = dictionary! {
+            "Type" => "FontDescriptor", "FontName" => "AAAAAA+Tiny", "Flags" => flags,
+        };
+        descriptor.set(key, file);
+        self.doc.add_object(descriptor)
+    }
+
+    /// A simple (one byte per character) font covering codes from `first`.
+    fn simple(
+        &mut self,
+        name: &str,
+        subtype: &str,
+        descriptor: Option<ObjectId>,
+        encoding: Option<Object>,
+        first: i64,
+        widths: &[i64],
+    ) {
+        let mut font = dictionary! {
+            "Type" => "Font", "Subtype" => Object::Name(subtype.into()),
+            "BaseFont" => "AAAAAA+Tiny", "FirstChar" => first,
+            "LastChar" => first + widths.len() as i64 - 1,
+            "Widths" => widths.iter().map(|w| Object::Integer(*w)).collect::<Vec<_>>(),
+        };
+        if let Some(descriptor) = descriptor {
+            font.set("FontDescriptor", descriptor);
+        }
+        if let Some(encoding) = encoding {
+            font.set("Encoding", encoding);
+        }
+        let id = self.doc.add_object(font);
+        self.fonts.set(name, id);
+    }
+
+    /// A composite (two bytes per character) font.
+    fn composite(&mut self, name: &str, encoding: Object, descendant: Dictionary) {
+        let descendant = self.doc.add_object(descendant);
+        let id = self.doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "AAAAAA+Tiny",
+            "Encoding" => encoding, "DescendantFonts" => vec![Object::Reference(descendant)],
+        });
+        self.fonts.set(name, id);
+    }
+
+    fn finish(mut self, content: &str) -> Vec<u8> {
+        let pages = self.doc.new_object_id();
+        let content = self.stream(dictionary! {}, content.as_bytes().to_vec());
+        if !self.fonts.is_empty() {
+            self.resources.set("Font", self.fonts);
+        }
+        let page = self.doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+            "Contents" => content, "Resources" => self.resources,
+        });
+        self.doc.objects.insert(
+            pages,
+            Object::Dictionary(
+                dictionary! {"Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1},
+            ),
+        );
+        let catalog = self
+            .doc
+            .add_object(dictionary! {"Type" => "Catalog", "Pages" => pages});
+        self.doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        self.doc.save_to(&mut bytes).unwrap();
+        bytes
+    }
+}
+
+fn name(value: &str) -> Object {
+    Object::Name(value.into())
+}
+
+/// Widths for codes 32..=67: space 300, A 700, B 250, C 1000.
+fn latin_widths() -> Vec<i64> {
+    let mut widths = vec![0; 36];
+    widths[0] = 300;
+    widths[33] = 700;
+    widths[34] = 250;
+    widths[35] = 1000;
+    widths
+}
+
+/// The font most tests use: TrueType, Latin encoding, Unicode character map.
+/// A is the box, B the bar, C the arch and space is blank.
+fn latin_truetype(pdf: &mut Pdf, name_in_page: &str) {
+    let program = truetype(&[(
+        3,
+        1,
+        &[(0x20, 4), (0x41, 1), (0x42, 2), (0x43, 3), (0xE9, 2)],
+    )]);
+    let descriptor = pdf.descriptor(NONSYMBOLIC, "FontFile2", None, program);
+    pdf.simple(
+        name_in_page,
+        "TrueType",
+        Some(descriptor),
+        Some(name("WinAnsiEncoding")),
+        32,
+        &latin_widths(),
+    );
+}
+
+fn latin(content: &str) -> Result<PdfArtwork, String> {
+    let mut pdf = Pdf::new();
+    latin_truetype(&mut pdf, "F1");
+    parse_pdf_artwork(&pdf.finish(content))
+}
+
+/// Visible bounds in points as [min x, min y, max x, max y].
+fn bounds(artwork: &PdfArtwork, index: usize) -> [f64; 4] {
+    let b = artwork.paths[index].path.visual_bounds().unwrap();
+    [b.min.x / MM, b.min.y / MM, b.max.x / MM, b.max.y / MM]
+}
+
+#[track_caller]
+fn assert_bounds(artwork: &PdfArtwork, index: usize, expected: [f64; 4]) {
+    let actual = bounds(artwork, index);
+    for (a, e) in actual.iter().zip(expected) {
+        assert!((a - e).abs() < 1e-3, "{actual:?} != {expected:?}");
+    }
+}
+
+/// Bounds in points of each closed contour of one path, in drawing order.
+/// Every test glyph is a single contour, so this is one entry per glyph.
+fn glyph_bounds(artwork: &PdfArtwork, index: usize) -> Vec<[f64; 4]> {
+    artwork.paths[index]
+        .path
+        .subpaths
+        .iter()
+        .map(|subpath| {
+            let path = beambench_common::path::VecPath {
+                subpaths: vec![subpath.clone()],
+            };
+            let b = path.visual_bounds().unwrap();
+            [b.min.x / MM, b.min.y / MM, b.max.x / MM, b.max.y / MM]
+        })
+        .collect()
+}
+
+#[track_caller]
+fn assert_glyphs(artwork: &PdfArtwork, index: usize, expected: &[[f64; 4]]) {
+    let actual = glyph_bounds(artwork, index);
+    assert_eq!(actual.len(), expected.len(), "{actual:?} != {expected:?}");
+    for (a, e) in actual.iter().flatten().zip(expected.iter().flatten()) {
+        assert!((a - e).abs() < 1e-3, "{actual:?} != {expected:?}");
+    }
+}
+
+#[track_caller]
+fn assert_refused(result: Result<PdfArtwork, String>) {
+    let error = result.unwrap_err();
+    assert!(error.starts_with("[pdf_unsupported_operator] "), "{error}");
+    assert!(error.contains("Convert text to paths"), "{error}");
+}
+
+// ---------------------------------------------------------------------------
+// TrueType
+// ---------------------------------------------------------------------------
+
+#[test]
+fn truetype_text_becomes_a_filled_outline_at_the_text_position() {
+    let artwork = latin("BT /F1 10 Tf 20 30 Td (A) Tj ET").unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert!(artwork.images.is_empty());
+    let path = &artwork.paths[0];
+    assert_eq!(path.paint_mode, PdfPaintMode::Fill);
+    assert_eq!(path.fill_color, Some(BLACK));
+    assert_eq!(path.stroke_color, None);
+    assert!(path.path.subpaths.iter().all(|subpath| subpath.closed));
+    // The box glyph spans 100..600 by 0..700 in a 1000 unit em.
+    assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+}
+
+#[test]
+fn truetype_curves_are_kept_as_curves() {
+    // The arch's control point reaches y 1000 but the curve itself peaks at 500.
+    let artwork = latin("BT /F1 10 Tf 20 30 Td (C) Tj ET").unwrap();
+    assert_bounds(&artwork, 0, [20.0, 30.0, 30.0, 35.0]);
+}
+
+#[test]
+fn truetype_symbolic_subset_maps_codes_through_its_own_character_map() {
+    for (platform, encoding, code) in [(1, 0, 1), (3, 0, 0xF001)] {
+        let mut pdf = Pdf::new();
+        let program = truetype(&[(platform, encoding, &[(code, 2)])]);
+        let descriptor = pdf.descriptor(SYMBOLIC, "FontFile2", None, program);
+        pdf.simple("F1", "TrueType", Some(descriptor), None, 1, &[250]);
+        let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <01> Tj ET")).unwrap();
+        assert_bounds(&artwork, 0, [20.0, 28.0, 22.0, 35.0]);
+    }
+}
+
+#[test]
+fn truetype_encoding_differences_choose_glyphs_by_name() {
+    let mut pdf = Pdf::new();
+    let program = truetype(&[(3, 1, &[(0x41, 1), (0xE9, 2)])]);
+    let descriptor = pdf.descriptor(NONSYMBOLIC, "FontFile2", None, program);
+    let encoding = dictionary! {
+        "Type" => "Encoding", "BaseEncoding" => "WinAnsiEncoding",
+        "Differences" => vec![66.into(), name("eacute")],
+    };
+    pdf.simple(
+        "F1",
+        "TrueType",
+        Some(descriptor),
+        Some(encoding.into()),
+        65,
+        &[700, 250],
+    );
+    // Code 66 is renamed to eacute, which this font draws as the bar.
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (B) Tj ET")).unwrap();
+    assert_bounds(&artwork, 0, [20.0, 28.0, 22.0, 35.0]);
+}
+
+#[test]
+fn win_ansi_codes_above_ascii_reach_the_right_glyph() {
+    // Octal 351 is e with acute accent, which this font draws as the bar.
+    let artwork = latin("BT /F1 10 Tf 20 30 Td (\\351) Tj ET").unwrap();
+    assert_bounds(&artwork, 0, [20.0, 28.0, 22.0, 35.0]);
+}
+
+// ---------------------------------------------------------------------------
+// Text state and positioning
+// ---------------------------------------------------------------------------
+
+#[test]
+fn text_state_and_positioning_operators_place_each_glyph() {
+    // Each case shows two boxes; the expected bounds cover both.
+    for (label, content, expected) in [
+        (
+            "advance by the width in the font dictionary",
+            "20 30 Td (AA) Tj",
+            [21.0, 30.0, 33.0, 37.0],
+        ),
+        (
+            "character spacing",
+            "2 Tc 20 30 Td (AA) Tj",
+            [21.0, 30.0, 35.0, 37.0],
+        ),
+        (
+            "word spacing applies to the space character",
+            "3 Tw 20 30 Td (A A) Tj",
+            [21.0, 30.0, 39.0, 37.0],
+        ),
+        (
+            "horizontal scaling",
+            "50 Tz 20 30 Td (AA) Tj",
+            [20.5, 30.0, 26.5, 37.0],
+        ),
+        ("rise", "4 Ts 20 30 Td (AA) Tj", [21.0, 34.0, 33.0, 41.0]),
+        (
+            "adjustments inside an array move against the writing direction",
+            "20 30 Td [(A) -500 (A)] TJ",
+            [21.0, 30.0, 38.0, 37.0],
+        ),
+        (
+            "text matrix",
+            "2 0 0 2 20 30 Tm (AA) Tj",
+            [22.0, 30.0, 46.0, 44.0],
+        ),
+    ] {
+        let artwork = latin(&format!("BT /F1 10 Tf {content} ET")).expect(label);
+        assert_eq!(artwork.paths.len(), 1, "{label}");
+        let actual = bounds(&artwork, 0);
+        for (a, e) in actual.iter().zip(expected) {
+            assert!((a - e).abs() < 1e-3, "{label}: {actual:?} != {expected:?}");
+        }
+    }
+}
+
+#[test]
+fn strings_shown_in_sequence_continue_from_the_last_glyph() {
+    let artwork = latin("BT /F1 10 Tf 20 30 Td (A) Tj (A) Tj ET").unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert_glyphs(
+        &artwork,
+        0,
+        &[[21.0, 30.0, 26.0, 37.0], [28.0, 30.0, 33.0, 37.0]],
+    );
+}
+
+#[test]
+fn a_text_object_becomes_one_shape_for_each_colour() {
+    // Some programs show every letter with its own operator. The letters of
+    // one text object still arrive as one shape, split only where the paint
+    // changes.
+    let artwork = latin(
+        "BT /F1 10 Tf 20 30 Td (A) Tj (A) Tj 1 0 0 rg (A) Tj 0 g (A) Tj ET \
+         BT 20 60 Td (A) Tj ET",
+    )
+    .unwrap();
+    let red = PdfRgbColor { r: 255, g: 0, b: 0 };
+    let colours: Vec<_> = artwork.paths.iter().map(|path| path.fill_color).collect();
+    assert_eq!(colours, [Some(BLACK), Some(red), Some(BLACK)]);
+    assert_eq!(glyph_bounds(&artwork, 0).len(), 3);
+    assert_glyphs(&artwork, 1, &[[35.0, 30.0, 40.0, 37.0]]);
+    assert_glyphs(&artwork, 2, &[[21.0, 60.0, 26.0, 67.0]]);
+}
+
+#[test]
+fn line_operators_start_each_line_below_the_last() {
+    for (label, content) in [
+        ("leading then next line", "12 TL 20 30 Td (A) Tj T* (A) Tj"),
+        ("move and set leading", "20 42 Td 0 -12 TD (A) Tj T* (A) Tj"),
+        ("next line and show", "12 TL 20 42 Td (A) ' (A) '"),
+        (
+            "spacing, next line and show",
+            "12 TL 20 42 Td 0 0 (A) \" 0 0 (A) \"",
+        ),
+        ("relative moves add up", "20 30 Td (A) Tj 0 -12 Td (A) Tj"),
+    ] {
+        let artwork = latin(&format!("BT /F1 10 Tf {content} ET")).expect(label);
+        assert_eq!(artwork.paths.len(), 1, "{label}");
+        assert_glyphs(
+            &artwork,
+            0,
+            &[[21.0, 30.0, 26.0, 37.0], [21.0, 18.0, 26.0, 25.0]],
+        );
+    }
+}
+
+#[test]
+fn the_spacing_show_operator_sets_word_and_character_spacing() {
+    let artwork = latin("BT /F1 10 Tf 12 TL 20 42 Td 3 2 (A A) \" ET").unwrap();
+    // A advances 7 + 2, the space 3 + 2 + 3, so the second box starts at 37.
+    assert_bounds(&artwork, 0, [21.0, 30.0, 43.0, 37.0]);
+}
+
+#[test]
+fn text_follows_the_current_transform_and_survives_save_and_restore() {
+    let artwork =
+        latin("/F1 10 Tf q 2 0 0 2 10 10 cm BT 1 0 0 1 5 5 Tm (A) Tj ET Q BT 20 30 Td (A) Tj ET")
+            .unwrap();
+    assert_bounds(&artwork, 0, [22.0, 20.0, 32.0, 34.0]);
+    assert_bounds(&artwork, 1, [21.0, 30.0, 26.0, 37.0]);
+}
+
+#[test]
+fn text_state_is_restored_with_the_graphics_state() {
+    let artwork = latin("/F1 10 Tf q 20 Tc 5 Ts Q BT 20 30 Td (AA) Tj ET").unwrap();
+    assert_bounds(&artwork, 0, [21.0, 30.0, 33.0, 37.0]);
+}
+
+#[test]
+fn each_text_object_starts_from_the_origin() {
+    let artwork = latin("BT /F1 10 Tf 20 30 Td (A) Tj ET BT (A) Tj ET").unwrap();
+    assert_bounds(&artwork, 1, [1.0, 0.0, 6.0, 7.0]);
+}
+
+// ---------------------------------------------------------------------------
+// Paint, colour, clipping and limits behave like other artwork
+// ---------------------------------------------------------------------------
+
+#[test]
+fn text_takes_the_current_colours_and_render_mode() {
+    let red = PdfRgbColor { r: 255, g: 0, b: 0 };
+    let blue = PdfRgbColor { r: 0, g: 0, b: 255 };
+    for (mode, paint, fill, stroke) in [
+        (0, PdfPaintMode::Fill, Some(red), None),
+        (1, PdfPaintMode::Stroke, None, Some(blue)),
+        (2, PdfPaintMode::FillStroke, Some(red), Some(blue)),
+    ] {
+        let artwork = latin(&format!(
+            "1 0 0 rg 0 0 1 RG BT /F1 10 Tf {mode} Tr 20 30 Td (A) Tj ET"
+        ))
+        .unwrap();
+        assert_eq!(artwork.paths.len(), 1, "mode {mode}");
+        assert_eq!(artwork.paths[0].paint_mode, paint, "mode {mode}");
+        assert_eq!(artwork.paths[0].fill_color, fill, "mode {mode}");
+        assert_eq!(artwork.paths[0].stroke_color, stroke, "mode {mode}");
+        assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+    }
+}
+
+#[test]
+fn invisible_text_produces_nothing() {
+    let drawing = "0 0 10 10 re f";
+    let expected = latin(drawing).unwrap();
+    let artwork = latin(&format!("{drawing} BT /F1 10 Tf 3 Tr 20 30 Td (AA) Tj ET")).unwrap();
+    assert_eq!(artwork, expected);
+}
+
+#[test]
+fn invisible_text_does_not_need_an_embedded_font() {
+    // Scanned pages carry a hidden text layer in a font that is not embedded.
+    let mut pdf = Pdf::new();
+    pdf.simple("F1", "Type1", None, None, 65, &[700]);
+    let artwork =
+        parse_pdf_artwork(&pdf.finish("0 0 10 10 re f BT /F1 10 Tf 3 Tr 20 30 Td (A) Tj ET"))
+            .unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    // Becoming visible again after glyphs of unknown width is refused.
+    let mut pdf = Pdf::new();
+    pdf.simple("F1", "Type1", None, None, 65, &[700]);
+    latin_truetype(&mut pdf, "F2");
+    assert_refused(parse_pdf_artwork(
+        &pdf.finish("BT /F1 10 Tf 3 Tr 20 30 Td (A) Tj /F2 10 Tf 0 Tr (A) Tj ET"),
+    ));
+}
+
+#[test]
+fn text_used_as_a_clipping_path_is_refused() {
+    for mode in 4..=7 {
+        assert_refused(latin(&format!(
+            "0 0 10 10 re f BT /F1 10 Tf {mode} Tr 20 30 Td (A) Tj ET"
+        )));
+    }
+}
+
+#[test]
+fn an_empty_text_object_is_accepted() {
+    let drawing = "0 0 10 10 re f";
+    let expected = latin(drawing).unwrap();
+    for text in [
+        "BT ET",
+        "BT /F1 10 Tf 20 30 Td ET",
+        "BT /F1 10 Tf () Tj [] TJ ET",
+    ] {
+        assert_eq!(
+            latin(&format!("{drawing} {text}")).unwrap(),
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn text_is_clipped_like_other_artwork() {
+    let artwork = latin("q 0 0 23 100 re W n BT /F1 10 Tf 20 30 Td (A) Tj ET Q").unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert_eq!(artwork.paths[0].paint_mode, PdfPaintMode::Fill);
+    assert_bounds(&artwork, 0, [21.0, 30.0, 23.0, 37.0]);
+    // Glyphs wholly outside the clip leave nothing behind.
+    let artwork =
+        latin("0 0 10 10 re f q 0 0 5 5 re W n BT /F1 10 Tf 20 30 Td (AA) Tj ET Q").unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+}
+
+#[test]
+fn text_inside_a_form_uses_the_forms_own_fonts() {
+    let mut pdf = Pdf::new();
+    latin_truetype(&mut pdf, "Inner");
+    let fonts = std::mem::take(&mut pdf.fonts);
+    let form = pdf.stream(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+            "Resources" => dictionary! {"Font" => fonts},
+        },
+        b"BT /Inner 10 Tf 20 30 Td (A) Tj ET".to_vec(),
+    );
+    pdf.resources.set("XObject", dictionary! {"Form" => form});
+    let artwork = parse_pdf_artwork(&pdf.finish("q 1 0 0 1 100 0 cm /Form Do Q")).unwrap();
+    assert_bounds(&artwork, 0, [121.0, 30.0, 126.0, 37.0]);
+}
+
+#[test]
+fn very_long_text_stops_at_a_limit_instead_of_exhausting_memory() {
+    // Tiny type keeps every glyph on the page, so only the outline budget applies.
+    let line = format!("({}) Tj ", "A".repeat(20_000));
+    let error = latin(&format!("BT /F1 0.0001 Tf {} ET", line.repeat(20))).unwrap_err();
+    assert!(error.contains("text outline limit"), "{error}");
+}
+
+#[test]
+fn structure_tags_around_text_do_not_change_the_artwork() {
+    // Browsers and office programs wrap each run of text in tags that say
+    // what it is (a paragraph, an artifact). They draw nothing.
+    let plain = latin("0 0 10 10 re f BT /F1 10 Tf 20 30 Td (A) Tj ET").unwrap();
+    for tagged in [
+        "/NonStruct <</MCID 0 >>BDC 0 0 10 10 re f BT /F1 10 Tf 20 30 Td (A) Tj ET EMC",
+        "0 0 10 10 re f /P /Props BDC BT /F1 10 Tf /Span BMC 20 30 Td (A) Tj EMC ET EMC",
+        "/Mark MP /Mark <</K 1>> DP 0 0 10 10 re f BT /F1 10 Tf 20 30 Td (A) Tj ET",
+    ] {
+        assert_eq!(latin(tagged).unwrap(), plain, "{tagged}");
+    }
+}
+
+#[test]
+fn tags_that_can_hide_artwork_are_still_refused() {
+    // Optional content is how a PDF carries layers that may be switched off.
+    for tagged in [
+        "/OC /Layer1 BDC 0 0 10 10 re f EMC",
+        "/OC <</Type /OCG>> BDC BT /F1 10 Tf 20 30 Td (A) Tj ET EMC",
+        "/OC BMC 0 0 10 10 re f EMC",
+    ] {
+        let error = latin(tagged).unwrap_err();
+        assert!(error.contains("optional-content"), "{tagged}: {error}");
+    }
+    // Malformed tags are errors rather than guesses.
+    for tagged in [
+        "BDC",
+        "/P BDC",
+        "12 BMC",
+        "/P /Q /R BDC",
+        "/P (text) BDC",
+        "1 EMC",
+    ] {
+        assert!(
+            latin(&format!("0 0 10 10 re f {tagged}")).is_err(),
+            "{tagged}"
+        );
+    }
+}
+
+#[test]
+fn a_glyph_with_an_enormous_outline_stops_at_a_limit() {
+    // 120,000 line segments in one glyph, going back and forth in place.
+    let teeth = [500i16, 700, -500, -700].repeat(10);
+    let mut zigzag = vec![(&[0i16, 0][..], RMOVETO)];
+    zigzag.resize(1 + 120_000 / 20, (&teeth[..], 5));
+    zigzag.push((&[], ENDCHAR));
+    let program = cff_from(
+        ["g1", "g2", "g3", "g4"],
+        Some([1, 2, 3, 4]),
+        cff_charstrings_with(charstring(&zigzag)),
+    );
+    let pdf = cff_simple(program, None, 1, &[700]);
+    let error = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <01> Tj ET")).unwrap_err();
+    assert!(error.contains("text outline limit"), "{error}");
+}
+
+#[test]
+fn an_oversized_width_table_is_refused() {
+    // Ten thousand overlapping ranges that each cover every character.
+    let mut pdf = Pdf::new();
+    let mut font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+    let ranges = (0..10_000).flat_map(|_| [Object::Integer(0), 65535.into(), 500.into()]);
+    font.set("W", Object::Array(ranges.collect()));
+    pdf.composite("F1", name("Identity-H"), font);
+    let started = std::time::Instant::now();
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf <0001> Tj ET")));
+    assert!(started.elapsed().as_secs() < 5);
+}
+
+// ---------------------------------------------------------------------------
+// CFF
+// ---------------------------------------------------------------------------
+
+fn cff_simple(program: Vec<u8>, encoding: Option<Object>, first: i64, widths: &[i64]) -> Pdf {
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(NONSYMBOLIC, "FontFile3", Some("Type1C"), program);
+    pdf.simple("F1", "Type1", Some(descriptor), encoding, first, widths);
+    pdf
+}
+
+#[test]
+fn cff_subset_uses_the_fonts_own_encoding() {
+    let program = cff(["g1", "g2", "g3", "g4"], Some([1, 2, 3, 4]));
+    let pdf = cff_simple(program, None, 1, &[700, 250, 1000, 300]);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <0102> Tj ET")).unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert_eq!(artwork.paths[0].paint_mode, PdfPaintMode::Fill);
+    // The box, then the bar 7 pt further along.
+    assert_bounds(&artwork, 0, [21.0, 28.0, 29.0, 37.0]);
+}
+
+#[test]
+fn cff_curves_are_kept_as_curves() {
+    let program = cff(["g1", "g2", "g3", "g4"], Some([1, 2, 3, 4]));
+    let pdf = cff_simple(program, None, 1, &[700, 250, 1000, 300]);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <03> Tj ET")).unwrap();
+    // Control points reach y 1000; the cubic peaks at 750.
+    assert_bounds(&artwork, 0, [20.0, 30.0, 30.0, 37.5]);
+}
+
+#[test]
+fn cff_named_encoding_maps_codes_to_glyph_names() {
+    // The font's own encoding would put these glyphs elsewhere.
+    let program = cff(["A", "eacute", "C", "space"], Some([1, 2, 3, 4]));
+    let pdf = cff_simple(program, Some(name("WinAnsiEncoding")), 32, &latin_widths());
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (A \\351) Tj ET")).unwrap();
+    // Box at 20, space of 3, then the bar at 30.
+    assert_bounds(&artwork, 0, [21.0, 28.0, 32.0, 37.0]);
+}
+
+#[test]
+fn cff_encoding_differences_choose_glyphs_by_name() {
+    let program = cff(["A", "odd.name", "C", "space"], None);
+    let encoding = dictionary! {"Differences" => vec![1.into(), name("odd.name"), name("A")]};
+    let pdf = cff_simple(program, Some(encoding.into()), 1, &[250, 700]);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <0102> Tj ET")).unwrap();
+    // The bar, then the box 2.5 pt further along.
+    assert_bounds(&artwork, 0, [20.0, 28.0, 28.5, 37.0]);
+    // Codes outside the differences still use the font's standard encoding.
+    let program = cff(["A", "odd.name", "C", "space"], None);
+    let encoding = dictionary! {"Differences" => vec![1.into(), name("odd.name")]};
+    let pdf = cff_simple(program, Some(encoding.into()), 65, &[700]);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (A) Tj ET")).unwrap();
+    assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+}
+
+#[test]
+fn cff_inside_an_opentype_wrapper_is_read_the_same_way() {
+    let mut tables = head_hhea_maxp(GLYPHS.len() as u16);
+    tables.push((b"CFF ", cff(["A", "B", "C", "space"], None)));
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(
+        NONSYMBOLIC,
+        "FontFile3",
+        Some("OpenType"),
+        sfnt(0x4F54_544F, tables),
+    );
+    pdf.simple(
+        "F1",
+        "Type1",
+        Some(descriptor),
+        Some(name("WinAnsiEncoding")),
+        32,
+        &latin_widths(),
+    );
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (B) Tj ET")).unwrap();
+    assert_bounds(&artwork, 0, [20.0, 28.0, 22.0, 35.0]);
+}
+
+// ---------------------------------------------------------------------------
+// Composite fonts with two-byte identity codes
+// ---------------------------------------------------------------------------
+
+fn descendant(
+    pdf: &mut Pdf,
+    subtype: &str,
+    key: &str,
+    file_subtype: Option<&str>,
+    program: Vec<u8>,
+) -> Dictionary {
+    let descriptor = pdf.descriptor(SYMBOLIC, key, file_subtype, program);
+    dictionary! {
+        "Type" => "Font", "Subtype" => Object::Name(subtype.into()),
+        "BaseFont" => "AAAAAA+Tiny", "FontDescriptor" => descriptor,
+        "CIDSystemInfo" => dictionary! {
+            "Registry" => Object::string_literal("Adobe"),
+            "Ordering" => Object::string_literal("Identity"), "Supplement" => 0,
+        },
+    }
+}
+
+#[test]
+fn composite_truetype_uses_character_identifiers_as_glyph_numbers() {
+    let mut pdf = Pdf::new();
+    let mut font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+    font.set("CIDToGIDMap", "Identity");
+    font.set("DW", 400);
+    font.set(
+        "W",
+        vec![1.into(), Object::Array(vec![700.into(), 250.into()])],
+    );
+    pdf.composite("F1", name("Identity-H"), font);
+    let artwork =
+        parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <000100020001> Tj ET")).unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    // Box at 20, bar at 27, box at 29.5.
+    assert_bounds(&artwork, 0, [21.0, 28.0, 35.5, 37.0]);
+}
+
+#[test]
+fn composite_widths_fall_back_to_the_default_and_accept_ranges() {
+    for (widths, default, second_box) in [
+        // No width entry: the default of 1000 applies.
+        (None, None, 30.0),
+        (None, Some(400), 24.0),
+        // A range form: glyphs 1 to 3 are all 500 wide.
+        (Some(vec![1.into(), 3.into(), 500.into()]), Some(400), 25.0),
+    ] {
+        let mut pdf = Pdf::new();
+        let mut font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+        if let Some(widths) = widths {
+            font.set("W", Object::Array(widths));
+        }
+        if let Some(default) = default {
+            font.set("DW", default);
+        }
+        pdf.composite("F1", name("Identity-H"), font);
+        let artwork =
+            parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <00010001> Tj ET")).unwrap();
+        assert_bounds(&artwork, 0, [21.0, 30.0, second_box + 6.0, 37.0]);
+    }
+}
+
+#[test]
+fn composite_truetype_follows_an_explicit_glyph_map() {
+    let mut pdf = Pdf::new();
+    // Character 2 is glyph 1 (the box); character 1 is glyph 2 (the bar).
+    let map = pdf.stream(dictionary! {}, vec![0, 0, 0, 2, 0, 1]);
+    let mut font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+    font.set("CIDToGIDMap", map);
+    pdf.composite("F1", name("Identity-H"), font);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <0002> Tj ET")).unwrap();
+    assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+}
+
+#[test]
+fn composite_cff_maps_character_identifiers_through_the_font() {
+    let mut pdf = Pdf::new();
+    let program = cff_cid([7, 9, 300, 2]);
+    let mut font = descendant(
+        &mut pdf,
+        "CIDFontType0",
+        "FontFile3",
+        Some("CIDFontType0C"),
+        program,
+    );
+    font.set("W", vec![7.into(), Object::Array(vec![700.into()])]);
+    pdf.composite("F1", name("Identity-H"), font);
+    // Character 7 is the box, character 300 the arch.
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td <0007012C> Tj ET")).unwrap();
+    assert_bounds(&artwork, 0, [21.0, 30.0, 37.0, 37.5]);
+}
+
+// ---------------------------------------------------------------------------
+// Refusals: never drop text or draw the wrong letters
+// ---------------------------------------------------------------------------
+
+#[test]
+fn fonts_that_are_not_embedded_are_refused() {
+    // A standard font named only by its name.
+    let mut pdf = Pdf::new();
+    pdf.simple("F1", "Type1", None, None, 65, &[700]);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+    // A descriptor without a font program.
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.doc.add_object(dictionary! {
+        "Type" => "FontDescriptor", "FontName" => "Tiny", "Flags" => NONSYMBOLIC,
+    });
+    pdf.simple(
+        "F1",
+        "TrueType",
+        Some(descriptor),
+        Some(name("WinAnsiEncoding")),
+        65,
+        &[700],
+    );
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+    // A composite font whose descendant has no font program.
+    let mut pdf = Pdf::new();
+    pdf.composite(
+        "F1",
+        name("Identity-H"),
+        dictionary! {"Type" => "Font", "Subtype" => "CIDFontType2"},
+    );
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf <0001> Tj ET")));
+}
+
+#[test]
+fn unsupported_font_kinds_are_refused() {
+    // An embedded Type 1 program.
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(
+        NONSYMBOLIC,
+        "FontFile",
+        None,
+        b"%!PS-AdobeFont-1.0".to_vec(),
+    );
+    pdf.simple("F1", "Type1", Some(descriptor), None, 65, &[700]);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+    // A Type 3 font, whose glyphs are drawing procedures.
+    let mut pdf = Pdf::new();
+    let glyph = pdf.stream(dictionary! {}, b"700 0 d0 100 0 500 700 re f".to_vec());
+    let id = pdf.doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type3",
+        "FontBBox" => vec![0.into(), 0.into(), 1000.into(), 1000.into()],
+        "FontMatrix" => vec![0.001.into(), 0.into(), 0.into(), 0.001.into(), 0.into(), 0.into()],
+        "CharProcs" => dictionary! {"A" => glyph},
+        "Encoding" => dictionary! {"Differences" => vec![65.into(), name("A")]},
+        "FirstChar" => 65, "LastChar" => 65, "Widths" => vec![700.into()],
+    });
+    pdf.fonts.set("F1", id);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+    // Bytes that are not a font at all.
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(SYMBOLIC, "FontFile2", None, b"not a font".to_vec());
+    pdf.simple("F1", "TrueType", Some(descriptor), None, 65, &[700]);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+}
+
+#[test]
+fn composite_fonts_with_other_character_maps_are_refused() {
+    for encoding in ["Identity-V", "UniJIS-UCS2-H", "90ms-RKSJ-H"] {
+        let mut pdf = Pdf::new();
+        let font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+        pdf.composite("F1", name(encoding), font);
+        assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf <0001> Tj ET")));
+    }
+    // An embedded character map stream.
+    let mut pdf = Pdf::new();
+    let font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+    let map = pdf.stream(
+        dictionary! {"Type" => "CMap"},
+        b"begincmap endcmap".to_vec(),
+    );
+    pdf.composite("F1", map.into(), font);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf <0001> Tj ET")));
+}
+
+#[test]
+fn characters_the_font_cannot_draw_are_refused() {
+    // No glyph for B in the character map.
+    let mut pdf = Pdf::new();
+    let program = truetype(&[(3, 1, &[(0x41, 1)])]);
+    let descriptor = pdf.descriptor(NONSYMBOLIC, "FontFile2", None, program);
+    pdf.simple(
+        "F1",
+        "TrueType",
+        Some(descriptor),
+        Some(name("WinAnsiEncoding")),
+        65,
+        &[700, 700],
+    );
+    assert_refused(parse_pdf_artwork(
+        &pdf.finish("0 0 10 10 re f BT /F1 10 Tf (AB) Tj ET"),
+    ));
+    // A symbolic font with no character map of its own.
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(SYMBOLIC, "FontFile2", None, truetype(&[]));
+    pdf.simple("F1", "TrueType", Some(descriptor), None, 1, &[700]);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf <01> Tj ET")));
+    // A glyph name the CFF font does not contain.
+    let program = cff(["A", "B", "C", "space"], None);
+    let encoding = dictionary! {"Differences" => vec![65.into(), name("missing")]};
+    let pdf = cff_simple(program, Some(encoding.into()), 65, &[700]);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+    // A glyph number past the end of a composite font.
+    let mut pdf = Pdf::new();
+    let font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+    pdf.composite("F1", name("Identity-H"), font);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf <0063> Tj ET")));
+    // Half a two-byte code.
+    let mut pdf = Pdf::new();
+    let font = descendant(&mut pdf, "CIDFontType2", "FontFile2", None, truetype(&[]));
+    pdf.composite("F1", name("Identity-H"), font);
+    assert_refused(parse_pdf_artwork(
+        &pdf.finish("BT /F1 10 Tf <000100> Tj ET"),
+    ));
+    // A simple font without the widths needed to place its glyphs.
+    let mut pdf = Pdf::new();
+    let program = truetype(&[(3, 1, &[(0x41, 1)])]);
+    let descriptor = pdf.descriptor(NONSYMBOLIC, "FontFile2", None, program);
+    let id = pdf.doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "TrueType", "FontDescriptor" => descriptor,
+        "Encoding" => "WinAnsiEncoding",
+    });
+    pdf.fonts.set("F1", id);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+}
+
+#[test]
+fn text_without_a_usable_font_or_text_object_is_refused() {
+    for content in [
+        // No font chosen.
+        "BT 20 30 Td (A) Tj ET",
+        // A font name that is not in the page resources.
+        "BT /Missing 10 Tf (A) Tj ET",
+        // Showing or positioning text outside a text object.
+        "/F1 10 Tf (A) Tj",
+        "/F1 10 Tf [(A)] TJ",
+        "20 30 Td",
+        "1 0 0 1 20 30 Tm",
+        "T*",
+    ] {
+        assert_refused(latin(&format!("0 0 10 10 re f {content}")));
+    }
+}
+
+#[test]
+fn malformed_text_objects_and_operands_are_errors() {
+    for content in [
+        "BT /F1 10 Tf (A) Tj",
+        "BT BT ET ET",
+        "ET",
+        "BT /F1 Tf ET",
+        "BT 10 /F1 Tf ET",
+        "BT /F1 10 Tf 20 Td ET",
+        "BT /F1 10 Tf (A) (A) Tj ET",
+        "BT /F1 10 Tf [(A) /Name] TJ ET",
+        "BT /F1 10 Tf 8 Tr ET",
+        "BT /F1 10 Tf 0.5 Tr ET",
+        "BT /F1 10 Tf 1 0 0 1 20 Tm ET",
+    ] {
+        assert!(
+            latin(&format!("0 0 10 10 re f {content}")).is_err(),
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn a_font_that_is_chosen_but_never_shown_does_not_block_the_import() {
+    let mut pdf = Pdf::new();
+    pdf.simple("F1", "Type1", None, None, 65, &[700]);
+    let artwork =
+        parse_pdf_artwork(&pdf.finish("0 0 10 10 re f BT /F1 10 Tf 20 30 Td ET")).unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+}

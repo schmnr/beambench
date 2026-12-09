@@ -1,0 +1,372 @@
+//! PDF text objects, converted to filled outlines from embedded fonts.
+
+use super::fonts::{FontCache, FontError};
+use super::*;
+use lopdf::Dictionary;
+
+/// Text settings that are part of the graphics state: they persist between
+/// text objects and are saved and restored with it.
+#[derive(Clone, Copy)]
+pub(super) struct TextState<'a> {
+    /// The chosen font, if the name was found in the resources.
+    font: Option<&'a Dictionary>,
+    size: f64,
+    character_spacing: f64,
+    word_spacing: f64,
+    /// Horizontal scaling as a factor, not a percentage.
+    scale: f64,
+    leading: f64,
+    rise: f64,
+    render_mode: u8,
+}
+
+impl Default for TextState<'_> {
+    fn default() -> Self {
+        Self {
+            font: None,
+            size: 0.0,
+            character_spacing: 0.0,
+            word_spacing: 0.0,
+            scale: 1.0,
+            leading: 0.0,
+            rise: 0.0,
+            render_mode: 0,
+        }
+    }
+}
+
+/// The matrices that exist only between `BT` and `ET`.
+pub(super) struct TextObject {
+    matrix: Transform2D,
+    line: Transform2D,
+    /// False after invisible text in a font whose widths are unknown, until
+    /// the position is set again.
+    position_known: bool,
+    /// Outlines drawn so far, one path for each paint. They join the artwork
+    /// when the text object ends, so a line set letter by letter is one shape.
+    painted: Vec<PdfPaintedPath>,
+}
+
+/// Where converted text goes, and what it is charged against.
+pub(super) struct Sink<'s> {
+    pub fonts: &'s mut FontCache,
+    pub budget: &'s mut Budget,
+    pub output: &'s mut PdfArtwork,
+}
+
+enum Item<'o> {
+    Text(&'o [u8]),
+    /// A position adjustment in thousandths of the font size.
+    Adjust(f64),
+}
+
+fn within_limit(transform: Transform2D) -> Result<Transform2D, String> {
+    let t = transform;
+    if [t.a, t.b, t.c, t.d, t.tx, t.ty]
+        .iter()
+        .any(|v| !v.is_finite() || v.abs() > 10_000_000.0)
+    {
+        return Err("PDF text position exceeds coordinate limit".into());
+    }
+    Ok(transform)
+}
+
+impl TextObject {
+    fn new() -> Self {
+        Self {
+            matrix: Transform2D::identity(),
+            line: Transform2D::identity(),
+            position_known: true,
+            painted: Vec::new(),
+        }
+    }
+
+    fn set(&mut self, matrix: Transform2D) -> Result<(), String> {
+        self.line = within_limit(matrix)?;
+        self.matrix = self.line;
+        self.position_known = true;
+        Ok(())
+    }
+
+    fn next_line(&mut self, x: f64, y: f64) -> Result<(), String> {
+        self.set(self.line.compose(&Transform2D::translate(x, y)))
+    }
+
+    fn advance(&mut self, x: f64) -> Result<(), String> {
+        self.matrix = within_limit(self.matrix.compose(&Transform2D::translate(x, 0.0)))?;
+        Ok(())
+    }
+}
+
+fn string(value: &Object) -> Result<&[u8], String> {
+    match value {
+        Object::String(bytes, _) => Ok(bytes),
+        _ => Err("Invalid PDF text string".into()),
+    }
+}
+
+/// Handle one text operator. `object` is the open text object, if any.
+pub(super) fn operator<'a>(
+    doc: &'a Document,
+    resources: Option<&'a Object>,
+    op: &Operation,
+    state: &mut State<'a>,
+    object: &mut Option<TextObject>,
+    sink: Sink,
+) -> Result<(), String> {
+    let name = op.operator.as_str();
+    let text = &mut state.text;
+    match name {
+        "BT" => {
+            numbers(&op.operands, 0)?;
+            if object.is_some() {
+                return Err("Nested PDF text object".into());
+            }
+            *object = Some(TextObject::new());
+        }
+        "ET" => {
+            numbers(&op.operands, 0)?;
+            let finished = object.take().ok_or("Unbalanced PDF text object")?;
+            sink.output.paths.extend(finished.painted);
+        }
+        "Tc" => text.character_spacing = numbers(&op.operands, 1)?[0],
+        "Tw" => text.word_spacing = numbers(&op.operands, 1)?[0],
+        "Tz" => text.scale = numbers(&op.operands, 1)?[0] / 100.0,
+        "TL" => text.leading = numbers(&op.operands, 1)?[0],
+        "Ts" => text.rise = numbers(&op.operands, 1)?[0],
+        "Tr" => {
+            let mode = numbers(&op.operands, 1)?[0];
+            if mode.fract() != 0.0 || !(0.0..=7.0).contains(&mode) {
+                return Err("Invalid PDF text rendering mode".into());
+            }
+            text.render_mode = mode as u8;
+        }
+        "Tf" => {
+            let [Object::Name(font), size] = op.operands.as_slice() else {
+                return Err("PDF Tf requires a font name and a size".into());
+            };
+            text.size = numbers(std::slice::from_ref(size), 1)?[0];
+            // A name that cannot be resolved only matters if text is shown.
+            text.font = resources
+                .and_then(|resources| resources.as_dict().ok())
+                .and_then(|resources| doc.get_dict_in_dict(resources, b"Font").ok())
+                .and_then(|fonts| doc.dereference(fonts.get(font).ok()?).ok())
+                .and_then(|(_, font)| font.as_dict().ok());
+        }
+        _ => {
+            // Everything else positions or shows text, which is only
+            // meaningful inside a text object.
+            let Some(object) = object else {
+                return Err(refusal(name));
+            };
+            match name {
+                "Td" | "TD" => {
+                    let v = numbers(&op.operands, 2)?;
+                    if name == "TD" {
+                        text.leading = -v[1];
+                    }
+                    object.next_line(v[0], v[1])?;
+                }
+                "Tm" => object.set(matrix(&op.operands)?)?,
+                "T*" => {
+                    numbers(&op.operands, 0)?;
+                    object.next_line(0.0, -text.leading)?;
+                }
+                "Tj" => {
+                    let [value] = op.operands.as_slice() else {
+                        return Err("PDF Tj requires one string".into());
+                    };
+                    show(
+                        doc,
+                        &[Item::Text(string(value)?)],
+                        name,
+                        state,
+                        object,
+                        sink,
+                    )?;
+                }
+                "TJ" => {
+                    let [Object::Array(values)] = op.operands.as_slice() else {
+                        return Err("PDF TJ requires one array".into());
+                    };
+                    let items = values
+                        .iter()
+                        .map(|value| match value {
+                            Object::String(bytes, _) => Ok(Item::Text(bytes)),
+                            value => Ok(Item::Adjust(numbers(std::slice::from_ref(value), 1)?[0])),
+                        })
+                        .collect::<Result<Vec<_>, String>>()?;
+                    show(doc, &items, name, state, object, sink)?;
+                }
+                "'" => {
+                    let [value] = op.operands.as_slice() else {
+                        return Err("PDF ' requires one string".into());
+                    };
+                    object.next_line(0.0, -text.leading)?;
+                    show(
+                        doc,
+                        &[Item::Text(string(value)?)],
+                        "Tj",
+                        state,
+                        object,
+                        sink,
+                    )?;
+                }
+                "\"" => {
+                    let [word, character, value] = op.operands.as_slice() else {
+                        return Err("PDF \" requires two numbers and a string".into());
+                    };
+                    let spacing = numbers(&[word.clone(), character.clone()], 2)?;
+                    text.word_spacing = spacing[0];
+                    text.character_spacing = spacing[1];
+                    object.next_line(0.0, -text.leading)?;
+                    show(
+                        doc,
+                        &[Item::Text(string(value)?)],
+                        "Tj",
+                        state,
+                        object,
+                        sink,
+                    )?;
+                }
+                _ => return Err(refusal(name)),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Convert shown strings to outlines and move the text position past them.
+fn show(
+    doc: &Document,
+    items: &[Item],
+    operator: &str,
+    state: &State,
+    object: &mut TextObject,
+    sink: Sink,
+) -> Result<(), String> {
+    let text = state.text;
+    let visible = text.render_mode != 3;
+    let shows_text = items
+        .iter()
+        .any(|item| matches!(item, Item::Text(bytes) if !bytes.is_empty()));
+    let font = if shows_text {
+        // Modes 4 to 7 add the glyphs to the clipping path.
+        if text.render_mode > 3 || (visible && !object.position_known) {
+            return Err(refusal(operator));
+        }
+        let loaded = match text.font {
+            Some(font) => sink.fonts.load(doc, font, sink.budget),
+            None => Err(FontError::Unsupported),
+        };
+        match loaded {
+            Ok(font) => Some(font),
+            Err(FontError::Other(error)) => return Err(error),
+            Err(FontError::Unsupported) if visible => return Err(refusal(operator)),
+            Err(FontError::Unsupported) => {
+                // Hidden text draws nothing, but without the font its width
+                // is unknown, so the position after it is too.
+                object.position_known = false;
+                return Ok(());
+            }
+        }
+    } else {
+        None
+    };
+    let (paint_mode, fill_color, stroke_color) = match text.render_mode {
+        1 => (
+            PdfPaintMode::Stroke,
+            None,
+            Some(state.graphics.stroke_color),
+        ),
+        2 => (
+            PdfPaintMode::FillStroke,
+            Some(state.graphics.fill_color),
+            Some(state.graphics.stroke_color),
+        ),
+        _ => (PdfPaintMode::Fill, Some(state.graphics.fill_color), None),
+    };
+    // Glyphs are clipped one at a time, then gathered by paint.
+    let mut glyphs = PdfArtwork {
+        page_to_canvas: Transform2D::identity(),
+        paths: Vec::new(),
+        images: Vec::new(),
+    };
+    for item in items {
+        let bytes = match item {
+            Item::Adjust(amount) => {
+                object.advance(-amount / 1000.0 * text.size * text.scale)?;
+                continue;
+            }
+            Item::Text(bytes) => *bytes,
+        };
+        let Some(font) = &font else { continue };
+        for shown in font.glyphs(bytes) {
+            // Glyph space to the page: font size, scaling and rise, then the
+            // text matrix, then the current transform.
+            let placement = state
+                .graphics
+                .ctm
+                .compose(&object.matrix)
+                .compose(&Transform2D {
+                    a: text.size * text.scale,
+                    b: 0.0,
+                    c: 0.0,
+                    d: text.size,
+                    tx: 0.0,
+                    ty: text.rise,
+                });
+            // Text of no size draws nothing, like hidden text.
+            let drawn = visible && placement.determinant() != 0.0;
+            let outline = shown.and_then(|shown| {
+                let outline = drawn.then(|| font.outline(shown.glyph)).transpose()?;
+                Ok((shown, outline))
+            });
+            let (shown, outline) = match outline {
+                Ok(found) => found,
+                Err(FontError::Other(error)) => return Err(error),
+                Err(FontError::Unsupported) if visible => return Err(refusal(operator)),
+                Err(FontError::Unsupported) => {
+                    object.position_known = false;
+                    return Ok(());
+                }
+            };
+            if let Some(outline) = outline.filter(|outline| !outline.is_empty()) {
+                charge(
+                    &mut sink.budget.text,
+                    outline.command_count(),
+                    "text outline",
+                )?;
+                within_limit(placement)?;
+                let painted = PdfPaintedPath {
+                    path: crate::vector::transform::bake_transform(&outline, &placement),
+                    stroke_color,
+                    fill_color,
+                    paint_mode,
+                };
+                append_path(
+                    painted,
+                    state.clip.as_ref(),
+                    false,
+                    sink.budget,
+                    &mut glyphs,
+                )?;
+            }
+            let mut advance = shown.advance * text.size + text.character_spacing;
+            if shown.word_space {
+                advance += text.word_spacing;
+            }
+            object.advance(advance * text.scale)?;
+        }
+    }
+    for glyph in glyphs.paths {
+        match object.painted.iter_mut().find(|path| {
+            (path.paint_mode, path.fill_color, path.stroke_color)
+                == (glyph.paint_mode, glyph.fill_color, glyph.stroke_color)
+        }) {
+            Some(path) => path.path.subpaths.extend(glyph.path.subpaths),
+            None => object.painted.push(glyph),
+        }
+    }
+    Ok(())
+}

@@ -25,9 +25,10 @@ pub struct PdfArtwork {
 }
 
 #[derive(Clone, Default)]
-struct State {
+struct State<'a> {
     graphics: PdfGraphicsState,
     clip: Option<MultiPolygon<f64>>,
+    text: text::TextState<'a>,
 }
 
 pub(super) struct Budget {
@@ -35,6 +36,24 @@ pub(super) struct Budget {
     operations: usize,
     pixels: usize,
     points: usize,
+    /// Path commands of glyph outlines. One short string can show thousands
+    /// of glyphs, so text is bounded separately from drawing operations.
+    text: usize,
+    /// Glyphs in the fonts that text is shown in.
+    glyphs: usize,
+}
+
+/// What a page and the forms it draws share while they are walked.
+#[derive(Default)]
+struct Shared {
+    active: HashSet<lopdf::ObjectId>,
+    fonts: fonts::FontCache,
+}
+
+fn refusal(operator: &str) -> String {
+    format!(
+        "[pdf_unsupported_operator] PDF drawing operator '{operator}' cannot be preserved. Convert text to paths and flatten unsupported effects before importing."
+    )
 }
 
 fn charge(remaining: &mut usize, amount: usize, label: &str) -> Result<(), String> {
@@ -56,6 +75,8 @@ pub(super) fn extract(
         operations: 100_000,
         pixels: 16_000_000,
         points: 200_000,
+        text: 1_000_000,
+        glyphs: 1_000_000,
     };
     let mut output = PdfArtwork {
         page_to_canvas: Transform2D::translate(-bounds[0] * PT_TO_MM, bounds[3] * PT_TO_MM)
@@ -83,7 +104,7 @@ pub(super) fn extract(
         resources,
         bytes,
         initial,
-        &mut HashSet::new(),
+        &mut Shared::default(),
         &mut budget,
         &mut output,
     )?;
@@ -165,16 +186,16 @@ fn path_from_operations(
     Ok(parse_content_stream(&String::from_utf8_lossy(&encoded)))
 }
 
-fn walk(
-    doc: &Document,
-    resources: Option<&Object>,
+fn walk<'a>(
+    doc: &'a Document,
+    resources: Option<&'a Object>,
     bytes: &[u8],
-    mut state: State,
-    active: &mut HashSet<lopdf::ObjectId>,
+    mut state: State<'a>,
+    shared: &mut Shared,
     budget: &mut Budget,
     output: &mut PdfArtwork,
 ) -> Result<(), String> {
-    if active.len() > 16 {
+    if shared.active.len() > 16 {
         return Err("PDF form nesting limit exceeded".into());
     }
     let content = Content::decode_with_operation_limit(bytes, budget.operations)
@@ -187,6 +208,7 @@ fn walk(
     let mut stack = Vec::new();
     let mut path = Vec::new();
     let mut pending_clip = None;
+    let mut text_object = None;
     for op in content.operations {
         let operator = op.operator.as_str();
         match operator {
@@ -360,7 +382,7 @@ fn walk(
                 {
                     b"Form" => {
                         let id = id.ok_or("PDF Form must be an indirect object")?;
-                        if !active.insert(id) {
+                        if !shared.active.insert(id) {
                             return Err("PDF contains a cyclic form reference".into());
                         }
                         if stream.dict.has(b"Group")
@@ -426,8 +448,8 @@ fn walk(
                         };
                         let decoded = decode_artwork_stream(stream, budget.bytes)?;
                         charge(&mut budget.bytes, decoded.len(), "expanded content")?;
-                        walk(doc, resources, &decoded, child, active, budget, output)?;
-                        active.remove(&id);
+                        walk(doc, resources, &decoded, child, shared, budget, output)?;
+                        shared.active.remove(&id);
                     }
                     b"Image" => {
                         if let Some(image) = decode_image(stream, &state, budget)? {
@@ -442,21 +464,46 @@ fn walk(
             "w" | "J" | "j" | "M" => {
                 numbers(&op.operands, 1)?;
             }
-            "Tc" | "Tw" | "Tz" | "TL" | "Ts" => {
-                // Exporters can leave text spacing/scaling setup in outlined
-                // artwork. It cannot affect paths or images; text objects and
-                // text-showing operators still fail below.
-                numbers(&op.operands, 1)?;
+            "BMC" | "MP" | "BDC" | "DP" => {
+                // Marked content labels what artwork is (a paragraph, an
+                // artifact) without drawing anything. Optional content is the
+                // exception: it marks layers that may be switched off.
+                let tag = match (operator, op.operands.as_slice()) {
+                    ("BMC" | "MP", [Object::Name(tag)]) => tag,
+                    (
+                        "BDC" | "DP",
+                        [Object::Name(tag), Object::Name(_) | Object::Dictionary(_)],
+                    ) => tag,
+                    _ => return Err("Invalid PDF marked content".into()),
+                };
+                if tag == b"OC" {
+                    return Err("PDF optional-content artwork cannot be preserved".into());
+                }
             }
-            _ => {
-                return Err(format!(
-                    "[pdf_unsupported_operator] PDF drawing operator '{operator}' cannot be preserved. Convert text to paths and flatten unsupported effects before importing."
-                ));
+            "EMC" => {
+                numbers(&op.operands, 0)?;
             }
+            "BT" | "ET" | "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "Tr" | "Tf" | "Td" | "TD" | "Tm"
+            | "T*" | "Tj" | "TJ" | "'" | "\"" => text::operator(
+                doc,
+                resources,
+                &op,
+                &mut state,
+                &mut text_object,
+                text::Sink {
+                    fonts: &mut shared.fonts,
+                    budget,
+                    output,
+                },
+            )?,
+            _ => return Err(refusal(operator)),
         }
     }
     if !stack.is_empty() || pending_clip.is_some() {
         return Err("Unbalanced PDF graphics state or unfinished clipping path".into());
+    }
+    if text_object.is_some() {
+        return Err("Unbalanced PDF text object".into());
     }
     // Retain the legacy path-only fallback, including clipping within Forms.
     for painted in path_from_operations(&path, state.graphics, None)? {
@@ -718,5 +765,7 @@ fn cubic(
     Ok(())
 }
 
+mod fonts;
 mod images;
+mod text;
 use images::decode_image;
