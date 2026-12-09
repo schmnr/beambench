@@ -7,15 +7,29 @@
 //! controller library reported for the same reply on one Gweike G3 Ultra, in
 //! the idle, running, paused and stopped states.
 //!
-//! Two things here change the controller's state: Stop, and a list that holds
-//! nothing but waits, which is how Stop is tested. Lists travel on a second
-//! pipe. The controller runs a list as it arrives, once it has been told that
-//! lists may run.
+//! Three things here change the controller's state: Stop, a list that holds
+//! nothing but waits, which is how Stop is tested, and a marking job. Lists
+//! travel on a second pipe. The controller runs a list as it arrives, once it
+//! has been told that lists may run.
 // Windows reaches the controller through its library, so the reader is unused there.
 #![cfg_attr(windows, allow(dead_code))]
 
 use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
 use std::{io, time::Duration};
+
+mod job;
+mod records;
+
+pub use job::JobRun;
+
+/// Whether a prepared job can be sent from here: every group needs the lens
+/// map of its source, and settings this encoder knows.
+pub fn check_job(
+    groups: &[super::staging::CalibratedList<'_>],
+    fiber_start_us: Option<u16>,
+) -> Result<(), String> {
+    job::encode(groups, fiber_start_us).map(drop)
+}
 
 const FRAME: usize = 20;
 const STATUS_REQUEST: [u8; FRAME] = [
@@ -36,8 +50,16 @@ const RUN_REQUEST: [u8; FRAME] = [
 const COMMAND_ACK: [u8; FRAME] = [
     0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xba,
 ];
+/// Sets the outputs named by a mask to a value and leaves the others alone.
+/// The mask and the value follow as two little-endian words.
+const OUTPUT_REQUEST: [u8; 10] = [0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0];
+const OUTPUT_ACK: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0x22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xcc,
+];
 /// The largest list transfer the Windows controller library was seen to send.
 const LIST_TRANSFER: usize = 504;
+/// The library numbers its transfers from 1 to 15 and starts over.
+const LIST_NUMBERS: usize = 15;
 /// Two bytes of prefix, two of length, the transfer's number and a zero.
 const LIST_HEADER: usize = 6;
 const LIST_TRAILER: usize = 2;
@@ -76,24 +98,30 @@ fn wait_record(microseconds: u32) -> [u8; 8] {
     [0x0a, 0, 8, 0, ticks[0], ticks[1], ticks[2], ticks[3]]
 }
 
-/// Pack whole records into numbered transfers, in order.
-fn list_transfers<const N: usize>(
-    records: impl IntoIterator<Item = [u8; N]>,
-) -> Result<Vec<Vec<u8>>, String> {
-    let records: Vec<_> = records.into_iter().collect();
-    let room = (LIST_TRANSFER - LIST_HEADER - LIST_TRAILER) / N;
-    records
-        .chunks(room)
+/// Pack whole records into numbered transfers, in order. A record is never
+/// cut in two, and a transfer is never shorter than a command frame.
+fn list_transfers<R: AsRef<[u8]>>(records: impl IntoIterator<Item = R>) -> Vec<Vec<u8>> {
+    let room = LIST_TRANSFER - LIST_HEADER - LIST_TRAILER;
+    let mut bodies: Vec<Vec<u8>> = Vec::new();
+    for record in records {
+        let record = record.as_ref();
+        debug_assert!(record.len() <= room);
+        match bodies.last_mut() {
+            Some(body) if body.len() + record.len() <= room => body.extend(record),
+            _ => bodies.push(record.to_vec()),
+        }
+    }
+    bodies
+        .into_iter()
         .enumerate()
-        .map(|(index, chunk)| {
-            // Numbering past one byte has not been seen.
-            let number = u8::try_from(index + 1).map_err(|_| "The G3 list is too long.")?;
-            let size = LIST_HEADER + chunk.len() * N + LIST_TRAILER;
+        .map(|(index, body)| {
+            let size = (LIST_HEADER + body.len() + LIST_TRAILER).max(FRAME);
+            let number = (index % LIST_NUMBERS + 1) as u8;
             let mut transfer = vec![0xfe, 0xff, (size >> 8) as u8, size as u8, number, 0];
-            transfer.extend(chunk.iter().flatten());
-            transfer.extend([0, 0]);
+            transfer.extend(body);
+            transfer.resize(size, 0);
             transfer[size - 1] = check_byte(&transfer);
-            Ok(transfer)
+            transfer
         })
         .collect()
 }
@@ -116,6 +144,9 @@ struct StatusReply {
     free_4k_blocks: u8,
     inputs: u32,
     outputs: u32,
+    /// Goes up by one for every completion mark a list runs. It was 0 after
+    /// power-on and one higher after each of three recorded jobs.
+    mark_count: u8,
 }
 
 impl StatusReply {
@@ -137,6 +168,7 @@ impl StatusReply {
             free_4k_blocks: u8::try_from(u16::from_be_bytes([frame[20], frame[21]]) >> 2).ok()?,
             inputs: word(22),
             outputs: word(26),
+            mark_count: frame[35],
         })
     }
 
@@ -198,6 +230,15 @@ fn command_with(
     request: &[u8; FRAME],
     name: &str,
 ) -> Result<(), String> {
+    acknowledged_with(pipe, request, &COMMAND_ACK, name)
+}
+
+fn acknowledged_with(
+    pipe: &mut impl ControlPipe,
+    request: &[u8; FRAME],
+    ack: &[u8; FRAME],
+    name: &str,
+) -> Result<(), String> {
     // A fault while clearing old replies must not keep a stop from going out.
     let _ = discard_old_replies(pipe);
     pipe.send(request)
@@ -206,11 +247,30 @@ fn command_with(
         let frame = pipe
             .receive()
             .map_err(|error| format!("The G3 did not acknowledge {name}: {error}"))?;
-        if frame == COMMAND_ACK {
+        if frame == ack {
             return Ok(());
         }
     }
     Err(format!("The G3 answered, but did not acknowledge {name}."))
+}
+
+fn output_request(value: u32, mask: u32) -> [u8; FRAME] {
+    let mut frame = [0; FRAME];
+    frame[..10].copy_from_slice(&OUTPUT_REQUEST);
+    frame[10..14].copy_from_slice(&mask.to_le_bytes());
+    frame[14..18].copy_from_slice(&value.to_le_bytes());
+    frame[FRAME - 1] = check_byte(&frame);
+    frame
+}
+
+/// Set the outputs named by `mask` to `value`.
+fn write_outputs_with(pipe: &mut impl ControlPipe, value: u32, mask: u32) -> Result<(), String> {
+    acknowledged_with(
+        pipe,
+        &output_request(value, mask),
+        &OUTPUT_ACK,
+        "the output change",
+    )
 }
 
 fn stop_with(pipe: &mut impl ControlPipe) -> Result<(), String> {
@@ -243,6 +303,9 @@ trait Controller {
     fn stop(&mut self) -> Result<(), String>;
     fn allow_run(&mut self) -> Result<(), String>;
     fn send_list(&mut self, transfer: &[u8]) -> Result<(), String>;
+    fn write_outputs(&mut self, value: u32, mask: u32) -> Result<(), String>;
+    /// Which controller this is, as a SHA-256 in hex.
+    fn fingerprint(&mut self) -> Result<String, String>;
     fn elapsed(&self) -> Duration;
     fn pause(&mut self, time: Duration);
 }
@@ -295,7 +358,7 @@ fn run_wait(
     }
     let waits = list_delay_chunks(wait_ms * 1000);
     let records = waits.len() as u32;
-    let transfers = list_transfers(waits.map(wait_record))?;
+    let transfers = list_transfers(waits.map(wait_record));
     if cancelled() {
         return Err("G3 wait cancelled before staging.".into());
     }
@@ -407,14 +470,20 @@ pub const fn supported() -> bool {
 }
 
 pub use usb::{
-    begin_session, end_session, poll_session, read_port_levels, read_session_ports, read_status,
-    run_wait_once, run_wait_session, stop_session,
+    begin_session, end_session, fiber_shutdown_pending, poll_session, read_port_levels,
+    read_session_cover, read_session_ports, read_status, run_job_session, run_wait_once,
+    run_wait_session, stop_session,
 };
 
 #[cfg(windows)]
 mod usb {
-    use super::WaitRun;
-    use crate::bsl::sdk::{BoardStatus, PortLevels};
+    use super::{JobRun, WaitRun};
+    use crate::bsl::{
+        cover::DoorInput,
+        sdk::{BoardStatus, CoverReading, PortLevels},
+        staging::CalibratedList,
+    };
+    use std::time::Duration;
 
     const UNAVAILABLE: &str = "The LCS2 runtime requires 64-bit x86 Windows.";
 
@@ -448,22 +517,52 @@ mod usb {
     pub fn run_wait_once(_wait_ms: u32) -> Result<WaitRun, String> {
         Err(UNAVAILABLE.into())
     }
+    pub fn read_session_cover(_port: &str) -> Result<CoverReading, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn fiber_shutdown_pending(_controller: &str) -> bool {
+        false
+    }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The same arguments as the job call of the Windows controller library."
+    )]
+    pub fn run_job_session(
+        _port: &str,
+        _groups: &[CalibratedList<'_>],
+        _fiber_start_us: Option<u16>,
+        _cover: &DoorInput,
+        _group_timeout: Duration,
+        _cancelled: &dyn Fn() -> bool,
+        _on_busy: &dyn Fn(),
+        _on_group: &dyn Fn(usize),
+    ) -> Result<JobRun, String> {
+        Err(UNAVAILABLE.into())
+    }
 }
 
 #[cfg(not(windows))]
 mod usb {
     use super::{
-        ControlPipe, Controller, FRAME, StatusReply, WaitRun, allow_run_with, confirm_idle,
-        idle_ports_with, ports_with, query_status, run_wait, send_list_with, status_with,
-        stop_with,
+        ControlPipe, Controller, FRAME, JobRun, StatusReply, WaitRun, allow_run_with, confirm_idle,
+        idle_ports_with,
+        job::{self, Job},
+        ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
+        write_outputs_with,
     };
-    use crate::bsl::sdk::{BoardStatus, PortLevels};
+    use crate::bsl::{
+        cover::DoorInput,
+        sdk::{BoardStatus, CoverReading, PortLevels},
+        staging::CalibratedList,
+    };
     use crate::usb_identity::{GalvoUsbBoardHint, native_identity};
     use nusb::{
         Endpoint, MaybeFuture,
         descriptors::TransferType,
         transfer::{Buffer, Bulk, In, Out, TransferError},
     };
+    use sha2::{Digest, Sha256};
+    use std::collections::HashSet;
     use std::{
         io,
         sync::{Mutex, MutexGuard, TryLockError},
@@ -491,6 +590,20 @@ mod usb {
     /// One exchange at a time. A second claim of the interface would fail.
     static CONTROLLER: Mutex<Option<Session>> = Mutex::new(None);
 
+    /// Controllers whose fiber oscillator may still be on after a job that
+    /// could not confirm switching it off. Stop tries again.
+    static FIBER_OFF_PENDING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+    fn pending() -> MutexGuard<'static, Option<HashSet<String>>> {
+        FIBER_OFF_PENDING.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn fiber_shutdown_pending(controller: &str) -> bool {
+        pending()
+            .as_ref()
+            .is_some_and(|set| set.contains(controller))
+    }
+
     fn lock() -> Option<MutexGuard<'static, Option<Session>>> {
         match CONTROLLER.try_lock() {
             Ok(guard) => Some(guard),
@@ -506,6 +619,9 @@ mod usb {
         out: Endpoint<Bulk, Out>,
         input: Endpoint<Bulk, In>,
         interface: nusb::Interface,
+        /// Which controller this is: a hash of its USB serial number, or of
+        /// the USB port it is plugged into when it reports none.
+        fingerprint: String,
         /// Opened when the first list is sent.
         list: Option<ListPipe>,
         /// A request was sent in this exchange, so a reply is due.
@@ -620,6 +736,16 @@ mod usb {
                 ));
             }
         };
+        let fingerprint = {
+            let identity = match info.serial_number().filter(|serial| !serial.is_empty()) {
+                Some(serial) => format!("usb serial {serial}"),
+                None => format!(
+                    "usb port {}",
+                    native_identity(&info, GalvoUsbBoardHint::Bsl).port_path()
+                ),
+            };
+            format!("{:x}", Sha256::digest(identity.as_bytes()))
+        };
         let device = info
             .open()
             .wait()
@@ -651,6 +777,7 @@ mod usb {
                 .endpoint::<Bulk, In>(STATUS_IN)
                 .map_err(endpoint)?,
             interface,
+            fingerprint,
             list: None,
             sent: false,
             settled: false,
@@ -778,6 +905,13 @@ mod usb {
         fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
             self.session.exchange(|pipe| send_list_with(pipe, transfer))
         }
+        fn write_outputs(&mut self, value: u32, mask: u32) -> Result<(), String> {
+            self.session
+                .exchange(|pipe| write_outputs_with(pipe, value, mask))
+        }
+        fn fingerprint(&mut self) -> Result<String, String> {
+            self.session.exchange(|pipe| Ok(pipe.fingerprint.clone()))
+        }
         fn elapsed(&self) -> Duration {
             self.opened.elapsed()
         }
@@ -804,7 +938,79 @@ mod usb {
         let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
         let mut link = held(&mut controller, port)?;
         link.stop()?;
-        confirm_idle(&mut link)
+        let board = confirm_idle(&mut link)?;
+        let id = link.fingerprint()?;
+        if fiber_shutdown_pending(&id) {
+            job::oscillator_shutdown(&mut link)
+                .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))?;
+            pending().get_or_insert_default().remove(&id);
+        }
+        Ok(board)
+    }
+
+    /// Two equal input readings of the idle controller, with its identity.
+    pub fn read_session_cover(port: &str) -> Result<CoverReading, String> {
+        let mut controller = lock().ok_or(BUSY)?;
+        let mut link = held(&mut controller, port)?;
+        let controller_sha256 = link.fingerprint()?;
+        let first = link.session.exchange(idle_ports_with)?;
+        link.pause(Duration::from_millis(100));
+        let second = link.session.exchange(idle_ports_with)?;
+        if link.fingerprint()? != controller_sha256 || first.input_mask != second.input_mask {
+            return Err(
+                "The controller or its input levels changed during the G3 cover reading.".into(),
+            );
+        }
+        Ok(CoverReading {
+            input_mask: second.input_mask,
+            controller_sha256,
+            board: second.board_after_read,
+        })
+    }
+
+    /// Run a marking job on the desktop's connection, which it keeps until
+    /// the job has ended and the controller is idle again.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The same arguments as the job call of the Windows controller library."
+    )]
+    pub fn run_job_session(
+        port: &str,
+        groups: &[CalibratedList<'_>],
+        fiber_start_us: Option<u16>,
+        cover: &DoorInput,
+        group_timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+        on_busy: &dyn Fn(),
+        on_group: &dyn Fn(usize),
+    ) -> Result<JobRun, String> {
+        let id = cover.controller_fingerprint();
+        if fiber_shutdown_pending(id) {
+            return Err("Fiber shutdown is unconfirmed. Press Stop to retry shutdown before starting another job.".into());
+        }
+        // Refused before the controller is asked for anything.
+        job::encode(groups, fiber_start_us)?;
+        let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
+        let mut link = held(&mut controller, port)?;
+        if fiber_start_us.is_some() {
+            pending().get_or_insert_default().insert(id.to_owned());
+        }
+        let result = job::run_job(
+            &mut link,
+            &Job {
+                groups,
+                fiber_start_us,
+                cover,
+                group_timeout,
+                cancelled,
+                on_busy,
+                on_group,
+            },
+        );
+        if result.is_ok() {
+            pending().get_or_insert_default().remove(id);
+        }
+        result
     }
 
     /// Run a wait-only list on the desktop's connection, which it keeps until
@@ -1084,6 +1290,12 @@ mod tests {
         ignore_waits: bool,
     }
 
+    impl Board {
+        fn unused<T>() -> Result<T, String> {
+            Err("A wait-only list does not use this.".into())
+        }
+    }
+
     impl Controller for Board {
         fn status(&mut self) -> Result<StatusReply, String> {
             self.now += Duration::from_millis(1);
@@ -1118,6 +1330,7 @@ mod tests {
             let waits = &transfer[LIST_HEADER..transfer.len() - LIST_TRAILER];
             let ticks: u64 = waits
                 .chunks(8)
+                .filter(|wait| wait.iter().any(|byte| *byte != 0))
                 .map(|wait| {
                     assert_eq!(wait[..4], [0x0a, 0, 8, 0]);
                     u64::from(u32::from_be_bytes([wait[4], wait[5], wait[6], wait[7]]))
@@ -1130,6 +1343,12 @@ mod tests {
                 self.busy_until = Some(self.now + Duration::from_millis(2));
             }
             Ok(())
+        }
+        fn write_outputs(&mut self, _value: u32, _mask: u32) -> Result<(), String> {
+            Self::unused()
+        }
+        fn fingerprint(&mut self) -> Result<String, String> {
+            Self::unused()
         }
         fn elapsed(&self) -> Duration {
             self.now
@@ -1178,6 +1397,7 @@ mod tests {
             &STOP_REQUEST,
             &RUN_REQUEST,
             &COMMAND_ACK,
+            &OUTPUT_ACK,
             &list_ack(7),
             &IDLE,
         ] {
@@ -1192,7 +1412,7 @@ mod tests {
     #[test]
     fn a_wait_list_is_packed_as_the_controller_library_packs_it() {
         // 650 ms: 65 waits of 10 ms, 62 to a transfer.
-        let transfers = list_transfers(list_delay_chunks(650_000).map(wait_record)).unwrap();
+        let transfers = list_transfers(list_delay_chunks(650_000).map(wait_record));
         let wait = [0x0a, 0, 8, 0, 0, 0, 0x4e, 0x20];
         let expected = |number: u8, waits: usize| {
             let size = 6 + waits * 8 + 2;
@@ -1205,14 +1425,87 @@ mod tests {
         assert_eq!(transfers[0].len(), LIST_TRANSFER);
         // A shorter last wait keeps its own length.
         assert_eq!(wait_record(2_500), [0x0a, 0, 8, 0, 0, 0, 0x13, 0x88]);
-        // 256 transfers would need a number that does not fit.
-        assert!(list_transfers((0..62 * 255).map(|_| wait)).is_ok());
-        assert!(list_transfers((0..62 * 255 + 1).map(|_| wait)).is_err());
+        // After transfer 15 the numbers start over.
+        let numbers: Vec<u8> = list_transfers((0..62 * 17).map(|_| wait))
+            .iter()
+            .map(|transfer| transfer[4])
+            .collect();
+        assert_eq!(numbers[13..], [14, 15, 1, 2]);
+    }
+
+    #[test]
+    fn records_of_any_length_stay_whole_and_a_short_transfer_is_filled_up() {
+        // One power record of ten bytes: filled up to a frame of twenty.
+        let power = [0x02, 0x14, 10, 0, 0x23, 0xd6, 1, 0, 0, 0x14];
+        assert_eq!(
+            list_transfers([power]),
+            [[
+                0xfe, 0xff, 0, 20, 1, 0, 0x02, 0x14, 10, 0, 0x23, 0xd6, 1, 0, 0, 0x14, 0, 0, 0,
+                0x16
+            ]]
+        );
+        // 27 moves of 18 bytes leave 10 bytes of room: the 30-byte record
+        // that follows starts the next transfer.
+        let step = [
+            0x02u8, 0x45, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let pulses = [0x02u8, 0x18, 30, 0];
+        let mut records: Vec<Vec<u8>> = vec![step.to_vec(); 27];
+        records.push([&pulses[..], &[0; 26]].concat());
+        records.push(step.to_vec());
+        let transfers = list_transfers(&records);
+        assert_eq!(
+            transfers.iter().map(Vec::len).collect::<Vec<_>>(),
+            [6 + 27 * 18 + 2, 6 + 30 + 18 + 2]
+        );
+        assert_eq!(transfers[1][6..10], pulses);
+        for transfer in &transfers {
+            assert_eq!(transfer[transfer.len() - 1], check_byte(transfer));
+            assert_eq!(
+                usize::from(u16::from_be_bytes([transfer[2], transfer[3]])),
+                transfer.len()
+            );
+        }
+    }
+
+    #[test]
+    fn an_output_change_names_its_mask_and_value_and_needs_its_own_acknowledgement() {
+        // Output 5 low, then high: the two frames recorded for the two sources.
+        assert_eq!(
+            output_request(0, 0x10),
+            [
+                0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0xcc
+            ]
+        );
+        assert_eq!(
+            output_request(0x10, 0x10),
+            [
+                0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0, 0x10, 0, 0, 0, 0x10, 0, 0, 0, 0, 0xcc
+            ]
+        );
+        let mut pipe = FakePipe::answering([OUTPUT_ACK.to_vec()]);
+        write_outputs_with(&mut pipe, 0x10, 0x10).unwrap();
+        assert_eq!(pipe.sent, [output_request(0x10, 0x10)]);
+        // The acknowledgement of a stop is not the one for an output change.
+        let error = write_outputs_with(&mut FakePipe::answering([COMMAND_ACK.to_vec()]), 0, 0x10)
+            .unwrap_err();
+        assert!(
+            error.starts_with("The G3 did not acknowledge the output change"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_mark_count_is_read_from_the_status_reply() {
+        let mut frame = IDLE;
+        frame[35] = 3;
+        assert_eq!(StatusReply::parse(&frame).unwrap().mark_count, 3);
+        assert_eq!(StatusReply::parse(&IDLE).unwrap().mark_count, 0);
     }
 
     #[test]
     fn a_list_transfer_needs_the_acknowledgement_with_its_own_number() {
-        let transfer = &list_transfers([wait_record(10_000)]).unwrap()[0];
+        let transfer = &list_transfers([wait_record(10_000)])[0];
         let mut pipe = FakePipe {
             list_answers: [list_ack(9).to_vec(), list_ack(1).to_vec()].into(),
             ..FakePipe::default()

@@ -1155,6 +1155,7 @@
       "bsl_sdk_status_only": "Deze pc kan de status van de G3-controller live uitlezen. De opdrachtbesturing is experimenteel.",
       "bsl_status_read_only": "Deze computer kan de status van de G3-controller live uitlezen. Opdrachten kunnen hiervandaan nog niet worden uitgevoerd.",
       "g3_status_only": "Alleen status en Stop op deze computer. Kaderen, focus en taken werken hier nog niet.",
+      "g3_jobs_no_framing": "Taken en Stop werken op deze computer. Kaderen en focus werken hier nog niet.",
       "g3_setup": "Gweike G3 instellen",
       "g3_setup_looking": "Zoeken op deze computer...",
       "g3_setup_reading": "Instellingen van uw laser lezen...",

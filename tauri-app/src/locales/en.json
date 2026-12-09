@@ -1245,6 +1245,7 @@
       "bsl_sdk_status_only": "Live G3 board status is available on this PC. Job control is Experimental.",
       "bsl_status_read_only": "Live G3 board status is available on this computer. Jobs cannot be run from it yet.",
       "g3_status_only": "Status and Stop only on this computer. Framing, focus and jobs do not work here yet.",
+      "g3_jobs_no_framing": "Jobs and Stop work on this computer. Framing and focus do not work here yet.",
       "g3_setup": "Set up Gweike G3",
       "g3_setup_looking": "Looking on this computer...",
       "g3_setup_reading": "Reading your laser's settings...",

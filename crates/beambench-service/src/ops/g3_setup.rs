@@ -548,6 +548,7 @@ mod tests {
                 offset_y_mm: 0.0,
                 grid_file: PathBuf::from(file),
                 grid_sha256: format!("{:x}", Sha256::digest(&bytes)),
+                lens_map_file: None,
             },
             grid_path: path.to_string_lossy().into_owned(),
         }

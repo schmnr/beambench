@@ -325,6 +325,7 @@ fn read_folder(root: &Path) -> ServiceResult<G3SetupDraft> {
             offset_y_mm: value(g, "/offset/y")?,
             grid_file: grid,
             grid_sha256: file_sha256(&grid_path).map_err(fail)?,
+            lens_map_file: None,
         };
         profile.load(root).map_err(fail)?;
         let color = if idx == 0 { "red" } else { "blue" };

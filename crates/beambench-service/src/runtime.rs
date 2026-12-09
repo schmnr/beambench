@@ -868,8 +868,8 @@ impl MachineSessionHandle {
             Self::Smoothieware(session) => session.capabilities(),
             Self::Ruida(session) => session.capabilities(),
             Self::Lihuiyu(session) => session.capabilities(),
-            Self::Bsl(_) => DeviceCapabilities {
-                can_run_job: cfg!(all(windows, target_arch = "x86_64")),
+            Self::Bsl(session) => DeviceCapabilities {
+                can_run_job: session.can_run_job(),
                 ..DeviceCapabilities::disabled()
             },
             Self::Jcz(session) => session.capabilities(),
