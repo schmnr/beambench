@@ -2977,6 +2977,9 @@
         "capture_new_image": "Yeni görüntü yakala",
         "capture_failed_preserved": "Yakalama başarısız oldu. Son geçerli görüntünüz ve hizalamanız etkin kalır.",
         "capture_before_alignment": "Kamerayı hizalamadan önce bir görüntü yakalayın.",
+        "start_live_view": "Canlı görüntüyü başlat",
+        "stop_live_view": "Canlı görüntüyü durdur",
+        "waiting_live_frames": "Video kareleri bekleniyor…",
         "capture_stage": {
           "resolving": "Kamera bulunuyor…",
           "opening": "Kamera açılıyor…",

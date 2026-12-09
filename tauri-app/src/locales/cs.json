@@ -2977,6 +2977,9 @@
         "capture_new_image": "Pořídit nový snímek",
         "capture_failed_preserved": "Pořízení snímku selhalo. Poslední dobrý snímek a zarovnání zůstávají aktivní.",
         "capture_before_alignment": "Před zarovnáním kamery pořiďte snímek.",
+        "start_live_view": "Spustit živý náhled",
+        "stop_live_view": "Zastavit živý náhled",
+        "waiting_live_frames": "Čekání na obraz…",
         "capture_stage": {
           "resolving": "Hledání kamery…",
           "opening": "Otevírání kamery…",

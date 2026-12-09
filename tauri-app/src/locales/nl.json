@@ -2977,6 +2977,9 @@
         "capture_new_image": "Nieuwe afbeelding vastleggen",
         "capture_failed_preserved": "Vastleggen mislukt. Je laatste goede afbeelding en uitlijning blijven actief.",
         "capture_before_alignment": "Leg een afbeelding vast voordat je de camera uitlijnt.",
+        "start_live_view": "Livebeeld starten",
+        "stop_live_view": "Livebeeld stoppen",
+        "waiting_live_frames": "Wachten op videobeelden…",
         "capture_stage": {
           "resolving": "Camera zoeken…",
           "opening": "Camera openen…",

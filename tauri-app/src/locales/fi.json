@@ -2977,6 +2977,9 @@
         "capture_new_image": "Ota uusi kuva",
         "capture_failed_preserved": "Kuvaus epäonnistui. Viimeisin onnistunut kuva ja kohdistus ovat edelleen käytössä.",
         "capture_before_alignment": "Ota kuva ennen kameran kohdistamista.",
+        "start_live_view": "Aloita livekuva",
+        "stop_live_view": "Lopeta livekuva",
+        "waiting_live_frames": "Odotetaan videokuvaa…",
         "capture_stage": {
           "resolving": "Etsitään kameraa…",
           "opening": "Avataan kameraa…",

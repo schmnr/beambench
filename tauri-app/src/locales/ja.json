@@ -2977,6 +2977,9 @@
         "capture_new_image": "新しい画像を撮影",
         "capture_failed_preserved": "撮影に失敗しました。最後に正常だった画像と位置合わせは引き続き有効です。",
         "capture_before_alignment": "カメラを位置合わせする前に画像を撮影してください。",
+        "start_live_view": "ライブ表示を開始",
+        "stop_live_view": "ライブ表示を停止",
+        "waiting_live_frames": "映像を待っています…",
         "capture_stage": {
           "resolving": "カメラを検索中…",
           "opening": "カメラを開いています…",

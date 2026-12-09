@@ -3129,6 +3129,9 @@
         "capture_new_image": "Capture New Image",
         "capture_failed_preserved": "Capture failed. Your last good image and alignment are still active.",
         "capture_before_alignment": "Capture an image before aligning the camera.",
+        "start_live_view": "Start live view",
+        "stop_live_view": "Stop live view",
+        "waiting_live_frames": "Waiting for video frames…",
         "capture_stage": {
           "resolving": "Finding camera…",
           "opening": "Opening camera…",

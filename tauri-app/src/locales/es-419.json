@@ -2977,6 +2977,9 @@
         "capture_new_image": "Capturar nueva imagen",
         "capture_failed_preserved": "La captura falló. La última imagen válida y la alineación siguen activas.",
         "capture_before_alignment": "Captura una imagen antes de alinear la cámara.",
+        "start_live_view": "Iniciar vista en vivo",
+        "stop_live_view": "Detener vista en vivo",
+        "waiting_live_frames": "Esperando imágenes…",
         "capture_stage": {
           "resolving": "Buscando cámara…",
           "opening": "Abriendo cámara…",

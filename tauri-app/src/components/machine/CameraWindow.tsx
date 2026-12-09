@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { CameraLiveView } from './CameraLiveView';
 import { X } from 'lucide-react';
 import { useCameraStore } from '../../stores/cameraStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -83,6 +84,8 @@ export function CameraWindow() {
         </div>
 
         <div className="flex-1 overflow-y-auto text-xs space-y-3">
+          {hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native' &&
+            <CameraLiveView key={activeProfileId + ':' + selectedDevice.camera_id} device={selectedDevice} devices={devices} />}
           {/* Header with status + actions */}
           <div className="flex items-center justify-between gap-2">
             <div className="text-bb-text-muted">

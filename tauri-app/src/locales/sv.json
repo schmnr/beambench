@@ -2977,6 +2977,9 @@
         "capture_new_image": "Ta en ny bild",
         "capture_failed_preserved": "Bildtagningen misslyckades. Den senaste fungerande bilden och justeringen är fortfarande aktiva.",
         "capture_before_alignment": "Ta en bild innan du justerar kameran.",
+        "start_live_view": "Starta livevisning",
+        "stop_live_view": "Avsluta livevisning",
+        "waiting_live_frames": "Väntar på videobilder…",
         "capture_stage": {
           "resolving": "Söker efter kamera…",
           "opening": "Öppnar kamera…",

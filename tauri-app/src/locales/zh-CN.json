@@ -2977,6 +2977,9 @@
         "capture_new_image": "拍摄新图像",
         "capture_failed_preserved": "拍摄失败。上一个有效图像及其对齐设置仍然有效。",
         "capture_before_alignment": "请先拍摄图像，再对齐相机。",
+        "start_live_view": "开启实时画面",
+        "stop_live_view": "停止实时画面",
+        "waiting_live_frames": "正在等待视频画面…",
         "capture_stage": {
           "resolving": "正在查找相机…",
           "opening": "正在打开相机…",

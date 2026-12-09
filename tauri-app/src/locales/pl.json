@@ -2977,6 +2977,9 @@
         "capture_new_image": "Zrób nowe zdjęcie",
         "capture_failed_preserved": "Przechwytywanie nie powiodło się. Ostatni prawidłowy obraz i wyrównanie nadal są aktywne.",
         "capture_before_alignment": "Zrób zdjęcie przed wyrównaniem kamery.",
+        "start_live_view": "Włącz podgląd na żywo",
+        "stop_live_view": "Wyłącz podgląd na żywo",
+        "waiting_live_frames": "Oczekiwanie na obraz…",
         "capture_stage": {
           "resolving": "Wyszukiwanie kamery…",
           "opening": "Otwieranie kamery…",

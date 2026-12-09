@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Watch the selected local camera during a job with **Start live view** in the
+  Camera panel. It shows the current frame rate while the video plays.
+
 - Galvo machines: new Experimental "3D Sliced" image mode. It engraves a
   grayscale height picture in up to 1000 passes, with optional cleanup
   passes, a pass counter and "Start at pass" to continue a stopped job.

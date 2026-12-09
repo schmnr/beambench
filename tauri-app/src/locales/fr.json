@@ -2977,6 +2977,9 @@
         "capture_new_image": "Capturer une nouvelle image",
         "capture_failed_preserved": "La capture a échoué. Votre dernière image valide et son alignement restent actifs.",
         "capture_before_alignment": "Capturez une image avant d’aligner la caméra.",
+        "start_live_view": "Ouvrir le direct",
+        "stop_live_view": "Arrêter le direct",
+        "waiting_live_frames": "En attente des images…",
         "capture_stage": {
           "resolving": "Recherche de la caméra…",
           "opening": "Ouverture de la caméra…",

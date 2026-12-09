@@ -41,6 +41,7 @@ interface BrowserCameraSession {
 }
 
 let activeSession: BrowserCameraSession | null = null;
+let monitorOwner: AbortController | null = null;
 
 export const normalizeCameraLabel = (value: string) => value
   .normalize('NFKD')
@@ -108,6 +109,8 @@ const clearSessionIdleTimer = (session: BrowserCameraSession) => {
 };
 
 export const disposeBrowserCameraSession = () => {
+  monitorOwner?.abort();
+  monitorOwner = null;
   const session = activeSession;
   activeSession = null;
   if (!session) return;
@@ -384,6 +387,22 @@ export const resolveBrowserVideoInput = async (
   );
 };
 
+export async function openBrowserCameraMonitor(
+  device: CameraDeviceInfo, devices: CameraDeviceInfo[], owner: AbortController,
+): Promise<MediaStream> {
+  disposeBrowserCameraSession();
+  monitorOwner = owner;
+  const input = await resolveBrowserVideoInput(device, devices);
+  owner.signal.throwIfAborted();
+  const stream = await requestCameraStream(input.deviceId);
+  if (owner.signal.aborted) {
+    stopStream(stream);
+    owner.signal.throwIfAborted();
+  }
+  owner.signal.addEventListener('abort', () => stopStream(stream), { once: true });
+  return stream;
+}
+
 export const captureBrowserCameraFrame = async (
   device: CameraDeviceInfo,
   cameraDevices: CameraDeviceInfo[] = [device],
@@ -394,6 +413,7 @@ export const captureBrowserCameraFrame = async (
   }
 
   options.onStage?.('resolving');
+  monitorOwner?.abort();
   const browserDevice = await resolveBrowserVideoInput(device, cameraDevices);
   let lastError: unknown = null;
 

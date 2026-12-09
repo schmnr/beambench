@@ -2977,6 +2977,9 @@
         "capture_new_image": "Zajemi novo sliko",
         "capture_failed_preserved": "Zajem ni uspel. Zadnja veljavna slika in poravnava ostajata aktivni.",
         "capture_before_alignment": "Pred poravnavo kamere zajemite sliko.",
+        "start_live_view": "Začni prikaz v živo",
+        "stop_live_view": "Ustavi prikaz v živo",
+        "waiting_live_frames": "Čakanje na sliko…",
         "capture_stage": {
           "resolving": "Iskanje kamere…",
           "opening": "Odpiranje kamere…",

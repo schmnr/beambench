@@ -2977,6 +2977,9 @@
         "capture_new_image": "Acquisisci nuova immagine",
         "capture_failed_preserved": "Acquisizione non riuscita. L’ultima immagine valida e l’allineamento restano attivi.",
         "capture_before_alignment": "Acquisisci un’immagine prima di allineare la fotocamera.",
+        "start_live_view": "Avvia vista dal vivo",
+        "stop_live_view": "Ferma vista dal vivo",
+        "waiting_live_frames": "In attesa delle immagini…",
         "capture_stage": {
           "resolving": "Ricerca della fotocamera…",
           "opening": "Apertura della fotocamera…",

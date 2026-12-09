@@ -2977,6 +2977,9 @@
         "capture_new_image": "새 이미지 캡처",
         "capture_failed_preserved": "캡처에 실패했습니다. 마지막으로 정상 캡처된 이미지와 정렬은 계속 활성 상태입니다.",
         "capture_before_alignment": "카메라를 정렬하기 전에 이미지를 캡처하세요.",
+        "start_live_view": "실시간 보기 시작",
+        "stop_live_view": "실시간 보기 중지",
+        "waiting_live_frames": "영상 대기 중…",
         "capture_stage": {
           "resolving": "카메라 찾는 중…",
           "opening": "카메라 여는 중…",

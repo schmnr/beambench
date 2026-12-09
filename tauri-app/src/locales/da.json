@@ -2977,6 +2977,9 @@
         "capture_new_image": "Tag nyt billede",
         "capture_failed_preserved": "Optagelsen mislykkedes. Dit seneste gode billede og din justering er stadig aktive.",
         "capture_before_alignment": "Tag et billede, før kameraet justeres.",
+        "start_live_view": "Start livevisning",
+        "stop_live_view": "Stop livevisning",
+        "waiting_live_frames": "Venter på videobilleder…",
         "capture_stage": {
           "resolving": "Finder kamera…",
           "opening": "Åbner kamera…",
