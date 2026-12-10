@@ -1169,6 +1169,7 @@
       "g3_setup_choose_folder": "选择文件夹...",
       "g3_setup_not_ready": "此版本暂不支持导入激光器自身的设置。现在可以用标准值添加 G3。边框预览、对焦和作业需要激光器自身的设置。",
       "g3_setup_status_only": "完整设置需要装有激光器软件的 Windows 电脑。在此电脑上，Beam Bench 只能连接 G3 查看状态。",
+      "g3_setup_read_failed": "无法读取这些设置。可以重试，或现在用标准值添加激光器。边框预览和作业需要激光器自身的设置。",
       "g3_setup_name": "名称",
       "g3_setup_other_laser": "这是使用相同控制板的另一款激光器（实验性）",
       "g3_setup_other_laser_note": "Beam Bench 仅在 Gweike G3 上运行过。使用此控制板的其他激光器也许可以连接并显示状态。只有当设置能够读取该激光器自身的参数时，作业才能运行。请告诉我们结果：{menu}。",

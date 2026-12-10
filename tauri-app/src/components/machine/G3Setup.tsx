@@ -34,20 +34,30 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   const [otherLaser, setOtherLaser] = useState(false);
   const [busy, setBusy] = useState<'look' | 'read' | 'save' | null>('look');
   const [error, setError] = useState('');
+  // Settings that cannot be read must not keep a laser from being added.
+  const [readFailed, setReadFailed] = useState(false);
   const titleId = useId();
   const nameId = useId();
   const card = useRef<HTMLElement>(null);
   // A click must never look like it did nothing: keep the whole card in view,
   // again once it has grown to show what was found.
   useEffect(() => { card.current?.scrollIntoView?.({ block: 'nearest' }); }, [found, draft]);
+  // Settings with one laser source are not a G3's: suggest the other name,
+  // unless the owner typed their own.
+  const draftSources = draft?.galvo.sources.length;
+  useEffect(() => {
+    if (draftSources === 1) setName((current) => (current === DEFAULT_NAME ? OTHER_LASER_NAME : current));
+  }, [draftSources]);
 
   async function read(dir: string, libraryDir: string | null) {
     setBusy('read');
     setError('');
+    setReadFailed(false);
     try {
       setDraft(await machineService.inspectG3Import(dir, libraryDir));
     } catch (e) {
       setError(failure(e));
+      setReadFailed(true);
     } finally {
       setBusy(null);
     }
@@ -68,7 +78,8 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
           if (current) setDraft(read);
         }
       } catch (e) {
-        if (current) setError(failure(e));
+        // Only reading can fail once the search has answered.
+        if (current) { setError(failure(e)); setReadFailed(true); }
       } finally {
         if (current) setBusy(null);
       }
@@ -103,7 +114,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     try {
       const libraryDir = found.jobs_supported ? library?.dir ?? null : null;
       const profile = draft
-        ? await machineService.applyG3Import({ ...draft, library_dir: libraryDir ?? draft.library_dir ?? null }, name, otherLaser)
+        ? await machineService.applyG3Import({ ...draft, library_dir: libraryDir ?? draft.library_dir ?? null }, name, isOtherLaser)
         : await machineService.addBasicG3(name, libraryDir, otherLaser);
       await adoptG3Machine(profile);
       onClose();
@@ -141,8 +152,11 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   ] : [];
 
   const roots = found?.parameter_roots ?? [];
-  const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0);
-  const addLabel = draft || otherLaser
+  // Every G3 has two laser sources, so settings with one are another laser's.
+  const oneSource = draft?.galvo.sources.length === 1;
+  const isOtherLaser = otherLaser || oneSource;
+  const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
+  const addLabel = draft || isOtherLaser
     ? t('common.save')
     : t(found?.jobs_supported ? k('add') : k('add_status_only'));
 
@@ -181,6 +195,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
             </button>
           </li>)}
         </ul>
+        {readFailed && <p className="text-bb-text-muted">{t(k('read_failed'))}</p>}
       </>}
     </>}
 
@@ -218,11 +233,11 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
 
     {found && busy !== 'look' && <div className="space-y-1">
       <label className="flex items-center gap-2">
-        <input type="checkbox" checked={otherLaser}
+        <input type="checkbox" checked={isOtherLaser} disabled={oneSource}
           onChange={(event) => chooseOtherLaser(event.currentTarget.checked)} />
         <span>{t(k('other_laser'))}</span>
       </label>
-      {otherLaser && <p className="text-bb-text-muted">
+      {isOtherLaser && <p className="text-bb-text-muted">
         {t(k('other_laser_note'), { menu: `${t('menus.help.label')} > ${t('dialog.feedback.title_bug')}` })}
       </p>}
     </div>}

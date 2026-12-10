@@ -1169,6 +1169,7 @@
       "g3_setup_choose_folder": "Valitse kansio...",
       "g3_setup_not_ready": "Laserin omien asetusten tuonti ei ole vielä käytettävissä tässä versiossa. Voit lisätä G3:n nyt vakioarvoilla. Kehystys, tarkennus ja työt tarvitsevat laserin omat asetukset.",
       "g3_setup_status_only": "Täysi määritys vaatii Windows-tietokoneen, jossa laserisi ohjelmisto on. Tällä tietokoneella Beam Bench voi yhdistää G3:een vain tilan lukemista varten.",
+      "g3_setup_read_failed": "Näitä asetuksia ei voitu lukea. Voit yrittää uudelleen tai lisätä laserin nyt vakioarvoilla. Kehystys ja työt tarvitsevat laserin omat asetukset.",
       "g3_setup_name": "Nimi",
       "g3_setup_other_laser": "Tämä on toinen laser, jossa on sama ohjainkortti (kokeellinen)",
       "g3_setup_other_laser_note": "Beam Benchiä on kokeiltu vain Gweike G3 -laserilla. Toinen laser, jossa on tämä kortti, saattaa yhdistyä ja näyttää tilansa. Työt toimivat vain, jos määritys pystyy lukemaan kyseisen laserin omat asetukset. Kerro meille, miten kävi: {menu}.",

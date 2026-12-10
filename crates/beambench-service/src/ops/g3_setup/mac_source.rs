@@ -18,8 +18,9 @@ fn fail(message: impl std::fmt::Display) -> ServiceError {
     ServiceError::invalid_input(format!("Reading the saved G3 setup: {message}"))
 }
 
+/// A G3 has both settings files. A laser with one source has one of them.
 fn has_settings(data: &Path) -> bool {
-    FILES.iter().all(|f| data.join("config").join(f).is_file())
+    FILES.iter().any(|f| data.join("config").join(f).is_file())
 }
 
 /// The applications that hold G3 settings in `dir`: the folder itself when it
@@ -83,10 +84,15 @@ impl G3FactorySource for MacSource {
                     "Your laser's software runs on Intel processors. On this Mac that needs Rosetta, and a copy of Beam Bench that includes its Intel part.",
                 ));
             }
-            // The reader's own message, and what most often is missing.
-            return Err(ServiceError::invalid_input(format!(
-                "{} If these are not your laser's settings yet: open the software that came with your laser, connect to the G3 and use Read Parameters. Then close it and try again.",
-                said.trim()
+            // The reader's own message, and what most often is missing. What
+            // the reader noted about the folder stays behind the message.
+            let (said, found) = super::findings::detach(said.trim());
+            return Err(ServiceError::invalid_input(super::findings::attach(
+                &format!(
+                    "{} If these are not your laser's settings yet: open the software that came with your laser, connect to the G3 and use Read Parameters. Then close it and try again.",
+                    said.trim()
+                ),
+                &found,
             )));
         }
         serde_json::from_slice(&child.stdout).map_err(fail)

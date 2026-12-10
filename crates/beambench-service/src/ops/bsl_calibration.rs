@@ -1,4 +1,5 @@
 use crate::error::{ServiceError, ServiceResult};
+use beambench_core::galvo::GalvoSourceKind;
 use beambench_galvo::bsl::{
     calibration::{AreaProfile, GridCorrection},
     sdk::{GridLoadResult, load_grid_only},
@@ -6,59 +7,111 @@ use beambench_galvo::bsl::{
 use serde::Deserialize;
 use std::path::Path;
 
+/// The lens settings of each source. A G3 has both. A laser with one source
+/// has the one that matches its kind: `red` for a fiber, `blue` for a diode.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Profiles {
-    red: AreaProfile,
-    blue: AreaProfile,
+    #[serde(default)]
+    red: Option<AreaProfile>,
+    #[serde(default)]
+    blue: Option<AreaProfile>,
 }
 
 fn profiles(path: &Path) -> ServiceResult<Profiles> {
     let file = std::fs::File::open(path).map_err(|e| {
         ServiceError::invalid_input(format!("Reading BSL Area profile {}: {e}", path.display()))
     })?;
-    serde_json::from_reader(file)
-        .map_err(|e| ServiceError::invalid_input(format!("Invalid BSL Area profile: {e}")))
+    let profiles: Profiles = serde_json::from_reader(file)
+        .map_err(|e| ServiceError::invalid_input(format!("Invalid BSL Area profile: {e}")))?;
+    if profiles.red.is_none() && profiles.blue.is_none() {
+        return Err(ServiceError::invalid_input(
+            "Invalid BSL Area profile: it has no source.",
+        ));
+    }
+    Ok(profiles)
 }
 
+/// The lens settings of every source the machine has. There is at least one.
 pub(crate) struct SourceGrids {
-    pub red: GridCorrection,
-    pub blue: GridCorrection,
+    pub red: Option<GridCorrection>,
+    pub blue: Option<GridCorrection>,
 }
 
 impl SourceGrids {
     pub(crate) fn select(&self, source: &str) -> ServiceResult<&GridCorrection> {
-        match source {
-            "red" => Ok(&self.red),
-            "blue" => Ok(&self.blue),
-            _ => Err(ServiceError::invalid_input(
-                "Choose the red or blue G3 Area profile.",
-            )),
+        let grid = match source {
+            "red" => &self.red,
+            "blue" => &self.blue,
+            _ => {
+                return Err(ServiceError::invalid_input(
+                    "Choose the red or blue G3 Area profile.",
+                ));
+            }
+        };
+        grid.as_ref().ok_or_else(|| {
+            ServiceError::invalid_input(format!("This laser has no {source} Area profile."))
+        })
+    }
+
+    /// The lens settings of a source of this kind, when the machine has one.
+    pub(crate) fn of_kind(&self, kind: GalvoSourceKind) -> Option<&GridCorrection> {
+        match kind {
+            GalvoSourceKind::Fiber => self.red.as_ref(),
+            GalvoSourceKind::Diode => self.blue.as_ref(),
+            _ => None,
         }
+    }
+
+    pub(crate) fn into_kind(self, kind: GalvoSourceKind) -> Option<GridCorrection> {
+        match kind {
+            GalvoSourceKind::Fiber => self.red,
+            GalvoSourceKind::Diode => self.blue,
+            _ => None,
+        }
+    }
+
+    fn all(&self) -> impl Iterator<Item = &GridCorrection> {
+        self.red.iter().chain(&self.blue)
+    }
+
+    /// The lens settings an outline is traced with: the diode's on a G3, and
+    /// the only source's on a laser that has one.
+    pub(crate) fn framing(&self) -> ServiceResult<&GridCorrection> {
+        self.blue
+            .as_ref()
+            .or(self.red.as_ref())
+            .ok_or_else(|| ServiceError::invalid_state("This laser has no lens settings."))
+    }
+
+    /// The field every source reaches.
+    pub(crate) fn work_area_mm(&self) -> f64 {
+        self.all()
+            .map(GridCorrection::work_area_mm)
+            .fold(f64::INFINITY, f64::min)
     }
 }
 
 pub(crate) fn read_source_grids(path: &Path) -> ServiceResult<SourceGrids> {
     let profiles = profiles(path)?;
     let dir = path.parent().unwrap_or(Path::new("."));
+    let load = |profile: Option<AreaProfile>, name: &str| {
+        profile
+            .map(|profile| profile.load(dir))
+            .transpose()
+            .map_err(|e| ServiceError::invalid_input(format!("{name} source: {e}")))
+    };
     Ok(SourceGrids {
-        red: profiles
-            .red
-            .load(dir)
-            .map_err(|e| ServiceError::invalid_input(format!("Red source: {e}")))?,
-        blue: profiles
-            .blue
-            .load(dir)
-            .map_err(|e| ServiceError::invalid_input(format!("Blue source: {e}")))?,
+        red: load(profiles.red, "Red")?,
+        blue: load(profiles.blue, "Blue")?,
     })
 }
 
 /// An explicit live diagnostic, separate from the offline frame and artwork rehearsals.
-/// Whether both sources of this area file come with a lens map, which is what
-/// a job needs on a computer without the controller library.
+/// Whether every source of this area file comes with a lens map, which is
+/// what a job needs on a computer without the controller library.
 pub(crate) fn has_lens_maps(path: &Path) -> bool {
-    read_source_grids(path)
-        .is_ok_and(|grids| grids.red.lens_map().is_some() && grids.blue.lens_map().is_some())
+    read_source_grids(path).is_ok_and(|grids| grids.all().all(|grid| grid.lens_map().is_some()))
 }
 
 pub fn load_board_grid(path: &Path, source: &str) -> ServiceResult<GridLoadResult> {
@@ -71,7 +124,10 @@ pub fn load_board_grid(path: &Path, source: &str) -> ServiceResult<GridLoadResul
                 "Choose the red or blue G3 Area profile.",
             ));
         }
-    };
+    }
+    .ok_or_else(|| {
+        ServiceError::invalid_input(format!("This laser has no {source} Area profile."))
+    })?;
     let grid = selected
         .load(path.parent().unwrap_or(Path::new(".")))
         .map_err(ServiceError::invalid_input)?;
@@ -124,6 +180,59 @@ mod tests {
         path
     }
 
+    /// The same folder with one of its two sources taken out of the area file.
+    fn area_of_one(folder: &Path, with_map: &[&str], only: &str) -> std::path::PathBuf {
+        let path = area(folder, with_map);
+        let mut both: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let kept = both[only].take();
+        std::fs::write(&path, json!({ only: kept }).to_string()).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_laser_with_one_source_has_one_set_of_lens_settings() {
+        let folder = tempfile::tempdir().unwrap();
+        // Without its lens map it cannot run a job from this computer.
+        assert!(!has_lens_maps(&area_of_one(folder.path(), &[], "red")));
+        let path = area_of_one(folder.path(), &["red"], "red");
+        assert!(has_lens_maps(&path));
+        let grids = read_source_grids(&path).unwrap();
+        assert!(grids.of_kind(GalvoSourceKind::Fiber).is_some());
+        assert!(grids.of_kind(GalvoSourceKind::Diode).is_none());
+        assert!(grids.of_kind(GalvoSourceKind::Co2).is_none());
+        assert_eq!(grids.work_area_mm(), 170.0);
+        // The outline is traced with the only source there is.
+        assert!(std::ptr::eq(
+            grids.framing().unwrap(),
+            grids.red.as_ref().unwrap()
+        ));
+        let Err(error) = grids.select("blue") else {
+            panic!("a source the laser does not have was selected");
+        };
+        assert_eq!(error.message, "This laser has no blue Area profile.");
+        assert!(load_board_grid(&path, "blue").is_err());
+        // On a G3 the outline is traced with the diode's settings.
+        let both = read_source_grids(&area(folder.path(), &["red", "blue"])).unwrap();
+        assert!(std::ptr::eq(
+            both.framing().unwrap(),
+            both.blue.as_ref().unwrap()
+        ));
+        assert!(both.into_kind(GalvoSourceKind::Fiber).is_some());
+    }
+
+    #[test]
+    fn an_area_without_a_source_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("area.json");
+        std::fs::write(&path, "{}").unwrap();
+        let Err(error) = read_source_grids(&path) else {
+            panic!("an empty area was accepted");
+        };
+        assert_eq!(error.message, "Invalid BSL Area profile: it has no source.");
+        assert!(!has_lens_maps(&path));
+    }
+
     #[test]
     fn an_area_has_lens_maps_only_when_both_sources_name_one() {
         let folder = tempfile::tempdir().unwrap();
@@ -133,7 +242,7 @@ mod tests {
         assert!(has_lens_maps(&path));
         let grids = read_source_grids(&path).unwrap();
         assert_eq!(
-            grids.blue.lens_map().unwrap().at(0., 0.),
+            grids.blue.as_ref().unwrap().lens_map().unwrap().at(0., 0.),
             Some((32768, 32768))
         );
         // A map that was damaged is an error for the whole area, not a missing map.

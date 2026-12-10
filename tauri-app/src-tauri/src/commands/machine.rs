@@ -860,7 +860,7 @@ pub async fn inspect_g3_import(
     selection: g3_setup::G3SetupSelection,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<g3_setup::G3SetupDraft, String> {
-    g3_setup_task(&svc, move |_| g3_setup::inspect_g3_import(selection)).await
+    g3_setup_task(&svc, move |ctx| g3_setup::inspect_g3_import(ctx, selection)).await
 }
 
 /// Save a reviewed draft as a new, active G3 machine.

@@ -43,6 +43,8 @@ const RED_LENS_MAP: &str = "red.lens.json";
 const BLUE_LENS_MAP: &str = "blue.lens.json";
 const HEIGHT_TABLE: &str = "focus-height.cfg";
 const CAMERA_CALIBRATION: &str = "camera.calib";
+/// What setup notes for a bug report goes under this name.
+const SETUP_LOG: &str = "beambench::g3_setup";
 /// The camera calibration as the laser's software names it, in one folder
 /// for each camera.
 const CAMERA_FOLDERS: &str = "ccd";
@@ -55,6 +57,7 @@ const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
 // 64-bit Intel processors only.
 #[cfg(all(any(windows, target_os = "macos"), target_arch = "x86_64"))]
 mod factory_values;
+mod findings;
 #[cfg(target_os = "macos")]
 mod mac_source;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -140,10 +143,32 @@ pub struct G3CameraCalibrationDraft {
     pub sha256: String,
 }
 
+/// The lens settings of each source. A G3 has both. A laser with one source
+/// has the one that matches its kind: `red` for a fiber, `blue` for a diode.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct G3AreaDrafts {
-    pub red: G3AreaDraft,
-    pub blue: G3AreaDraft,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub red: Option<G3AreaDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blue: Option<G3AreaDraft>,
+}
+
+impl G3AreaDrafts {
+    fn sources(&self) -> impl Iterator<Item = &G3AreaDraft> {
+        self.red.iter().chain(&self.blue)
+    }
+
+    /// The field every source reaches.
+    fn field_mm(&self) -> f64 {
+        self.sources()
+            .map(|source| source.profile.work_area_mm)
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// One source only, which no G3 has.
+    fn is_single(&self) -> bool {
+        self.sources().count() == 1
+    }
 }
 
 /// Everything a reader found for one G3, before it is saved. A value that was
@@ -168,6 +193,10 @@ pub struct G3SetupDraft {
     pub unresolved: Vec<String>,
     #[serde(default)]
     pub warnings: Vec<String>,
+    /// What the settings folder holds, in a few plain lines, for a bug report.
+    /// Names and settings only, never a file's contents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<String>,
 }
 
 /// Reads a G3's saved factory values on this computer.
@@ -202,7 +231,7 @@ impl FixtureSource {
         let mut draft: G3SetupDraft = serde_json::from_str(&text)
             .map_err(|e| ServiceError::invalid_input(format!("Invalid G3 setup draft: {e}")))?;
         if let Some(area) = draft.area.as_mut() {
-            for source in [&mut area.red, &mut area.blue] {
+            for source in [&mut area.red, &mut area.blue].into_iter().flatten() {
                 source.grid_path = self
                     .dir()
                     .join(&source.grid_path)
@@ -323,6 +352,15 @@ fn check_draft(draft: &G3SetupDraft) -> ServiceResult<()> {
             draft.schema_version
         )));
     }
+    if draft
+        .area
+        .as_ref()
+        .is_some_and(|area| area.sources().next().is_none())
+    {
+        return Err(ServiceError::invalid_input(
+            "The G3 settings are not usable: the lens settings name no source.",
+        ));
+    }
     draft
         .galvo
         .validate()
@@ -330,15 +368,64 @@ fn check_draft(draft: &G3SetupDraft) -> ServiceResult<()> {
 }
 
 /// Read one G3's saved settings into a draft. Nothing is saved.
-pub fn inspect_g3_import(selection: G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+///
+/// What the folder held is kept for a later bug report, whether or not it
+/// could be read: on a laser Beam Bench has not met, that is how we learn
+/// what it is.
+pub fn inspect_g3_import(
+    ctx: &ServiceContext,
+    selection: G3SetupSelection,
+) -> ServiceResult<G3SetupDraft> {
     let reader = reader().ok_or_else(|| {
         ServiceError::invalid_state(
             "Importing a G3's own settings is not available on this computer yet.",
         )
     })?;
-    let draft = reader.inspect(&selection)?;
-    check_draft(&draft)?;
-    Ok(draft)
+    inspect_with(ctx, reader.as_ref(), &selection)
+}
+
+fn inspect_with(
+    ctx: &ServiceContext,
+    reader: &dyn G3FactorySource,
+    selection: &G3SetupSelection,
+) -> ServiceResult<G3SetupDraft> {
+    let read = reader.inspect(selection).and_then(|draft| {
+        check_draft(&draft).map_err(|mut error| {
+            error.message = findings::attach(&error.message, &draft.findings);
+            error
+        })?;
+        Ok(draft)
+    });
+    match read {
+        Ok(draft) => {
+            ctx.record_support_diagnostic(
+                SETUP_LOG,
+                "read",
+                json!({
+                    "found": draft.findings,
+                    "sources": draft.galvo.sources.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+                    "lens_settings": draft.area.is_some(),
+                    "lens_maps": draft.area.as_ref().is_some_and(|area| {
+                        area.sources().all(|source| source.lens_map.is_some())
+                    }),
+                    "door_input": draft.galvo.cover_input_bit.is_some(),
+                    "source_switch": draft.galvo.g3_source_selector.is_some(),
+                    "not_found": draft.unresolved,
+                }),
+            );
+            Ok(draft)
+        }
+        Err(mut error) => {
+            let (message, found) = findings::detach(&error.message);
+            error.message = message;
+            ctx.record_support_diagnostic(
+                SETUP_LOG,
+                "failed",
+                json!({ "found": found, "error": error.message }),
+            );
+            Err(error)
+        }
+    }
 }
 
 fn g3_dir(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
@@ -457,6 +544,9 @@ fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
         ("red", RED_GRID, RED_LENS_MAP, &area.red),
         ("blue", BLUE_GRID, BLUE_LENS_MAP, &area.blue),
     ] {
+        let Some(source) = source else {
+            continue;
+        };
         let bytes = fs::read(&source.grid_path).map_err(|e| {
             ServiceError::invalid_input(format!(
                 "Reading the {key} lens correction table failed: {e}"
@@ -586,11 +676,7 @@ fn install(
                 return Err(error);
             }
             galvo.g3_area_profile = Some(dir.join(AREA_FILE).to_string_lossy().into_owned());
-            let field = area
-                .red
-                .profile
-                .work_area_mm
-                .min(area.blue.profile.work_area_mm);
+            let field = area.field_mm();
             (field, field)
         }
         None => (galvo.field_width_mm, galvo.field_height_mm),
@@ -649,7 +735,9 @@ pub fn apply_g3_import(
 ) -> ServiceResult<MachineProfile> {
     check_draft(&draft)?;
     let mut galvo = draft.galvo;
-    galvo.other_bsl_machine = other_machine;
+    // Every G3 has two sources, so a laser with one is another laser.
+    galvo.other_bsl_machine =
+        other_machine || draft.area.as_ref().is_some_and(G3AreaDrafts::is_single);
     galvo.g3_import = Some(G3ImportRecord {
         schema_version: draft.schema_version,
         imported_at: Utc::now().to_rfc3339(),
@@ -783,8 +871,8 @@ mod tests {
                 ..basic_galvo()
             },
             area: Some(G3AreaDrafts {
-                red: area_draft(dir, "one.cor", 110.0),
-                blue: area_draft(dir, "two.cor", 100.0),
+                red: Some(area_draft(dir, "one.cor", 110.0)),
+                blue: Some(area_draft(dir, "two.cor", 100.0)),
             }),
             height_table: None,
             camera_calibration: None,
@@ -798,6 +886,7 @@ mod tests {
             }],
             unresolved: vec!["sources.diode.frequency_khz_max".to_owned()],
             warnings: Vec::new(),
+            findings: Vec::new(),
         }
     }
 
@@ -838,19 +927,20 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let mut draft = draft(source.path());
         let area = draft.area.as_mut().unwrap();
-        for source in [&mut area.red, &mut area.blue] {
+        for source in [&mut area.red, &mut area.blue].into_iter().flatten() {
             source.profile.grid_file = PathBuf::from(&source.grid_path);
             source.lens_map = Some(lens_map(source));
         }
-        let (red, blue) = (area.red.lens_map.clone(), area.blue.lens_map.clone());
+        let map = |source: &Option<G3AreaDraft>| source.as_ref().unwrap().lens_map.clone();
+        let (red, blue) = (map(&area.red), map(&area.blue));
 
         let profile = apply_g3_import(&ctx, draft, "With lens maps".to_owned(), false).unwrap();
 
         let area = PathBuf::from(profile.galvo.unwrap().g3_area_profile.unwrap());
         assert!(crate::ops::bsl_calibration::has_lens_maps(&area));
         let grids = crate::ops::bsl_calibration::read_source_grids(&area).unwrap();
-        assert_eq!(grids.red.lens_map(), red.as_ref());
-        assert_eq!(grids.blue.lens_map(), blue.as_ref());
+        assert_eq!(grids.red.unwrap().lens_map(), red.as_ref());
+        assert_eq!(grids.blue.unwrap().lens_map(), blue.as_ref());
         let folder = area.parent().unwrap();
         assert!(folder.join(RED_LENS_MAP).is_file() && folder.join(BLUE_LENS_MAP).is_file());
     }
@@ -861,11 +951,11 @@ mod tests {
         let source = tempfile::tempdir().unwrap();
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let mut draft = draft(source.path());
-        let area = draft.area.as_mut().unwrap();
-        area.red.profile.grid_file = PathBuf::from(&area.red.grid_path);
-        let mut map = lens_map(&area.red);
+        let red = draft.area.as_mut().unwrap().red.as_mut().unwrap();
+        red.profile.grid_file = PathBuf::from(&red.grid_path);
+        let mut map = lens_map(red);
         map.grid_sha256 = "0".repeat(64);
-        area.red.lens_map = Some(map);
+        red.lens_map = Some(map);
 
         let error = apply_g3_import(&ctx, draft, "Refused".to_owned(), false).unwrap_err();
 
@@ -900,8 +990,8 @@ mod tests {
         let area = PathBuf::from(galvo.g3_area_profile.unwrap());
         assert_eq!(area, g3_dir(profile.id).unwrap().join(AREA_FILE));
         let grids = crate::ops::bsl_calibration::read_source_grids(&area).unwrap();
-        assert_eq!(grids.red.work_area_mm(), 110.0);
-        assert_eq!(grids.blue.work_area_mm(), 100.0);
+        assert_eq!(grids.red.unwrap().work_area_mm(), 110.0);
+        assert_eq!(grids.blue.unwrap().work_area_mm(), 100.0);
         assert_eq!(g3_folders(), vec![profile.id.to_string()]);
 
         let settings = ctx.settings.lock().unwrap();
@@ -1069,13 +1159,152 @@ mod tests {
         assert!(g3_folders().is_empty());
     }
 
+    /// A made-up laser with a fiber source only: no diode, nothing to switch
+    /// and no door input.
+    fn one_source_draft(dir: &Path) -> G3SetupDraft {
+        let mut draft = draft(dir);
+        draft.galvo.sources.truncate(1);
+        draft.galvo.cover_input_bit = None;
+        draft.galvo.cover_alarm_high = None;
+        draft.galvo.cover_check_disabled = true;
+        draft.unresolved.clear();
+        let area = draft.area.as_mut().unwrap();
+        area.blue = None;
+        let red = area.red.as_mut().unwrap();
+        red.profile.grid_file = PathBuf::from(&red.grid_path);
+        red.lens_map = Some(lens_map(red));
+        draft
+    }
+
+    #[test]
+    fn a_laser_with_one_source_is_saved_with_its_one_set_of_lens_files() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let draft = one_source_draft(source.path());
+
+        // The owner did not say it is another laser. One source says so.
+        let profile = apply_g3_import(&ctx, draft, "Fiber only".to_owned(), false).unwrap();
+
+        assert_eq!(
+            (profile.bed_width_mm, profile.bed_height_mm),
+            (110.0, 110.0)
+        );
+        let galvo = profile.galvo.unwrap();
+        assert!(galvo.other_bsl_machine);
+        assert!(galvo.cover_check_disabled);
+        assert_eq!(galvo.sources.len(), 1);
+        assert_eq!(galvo.g3_source_selector, None);
+        let area = PathBuf::from(galvo.g3_area_profile.unwrap());
+        let folder = area.parent().unwrap();
+        assert!(folder.join(RED_GRID).is_file() && folder.join(RED_LENS_MAP).is_file());
+        assert!(!folder.join(BLUE_GRID).exists() && !folder.join(BLUE_LENS_MAP).exists());
+        // One lens map is all this laser's jobs need.
+        assert!(crate::ops::bsl_calibration::has_lens_maps(&area));
+        let grids = crate::ops::bsl_calibration::read_source_grids(&area).unwrap();
+        assert!(grids.blue.is_none());
+        assert_eq!(grids.red.unwrap().work_area_mm(), 110.0);
+    }
+
+    /// A reader that gives one made-up answer.
+    struct Answers(ServiceResult<G3SetupDraft>);
+
+    impl G3FactorySource for Answers {
+        fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+            Ok(Vec::new())
+        }
+        fn inspect(&self, _selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+            self.0.clone()
+        }
+    }
+
+    fn setup_notes(ctx: &ServiceContext) -> Vec<(String, serde_json::Value)> {
+        ctx.frame_diagnostics
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry.target == SETUP_LOG)
+            .map(|entry| {
+                (
+                    entry.level.clone(),
+                    serde_json::from_str(&entry.message).unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_setup_found_is_kept_for_a_bug_report_whether_or_not_it_could_be_read() {
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let selection = G3SetupSelection {
+            parameter_root: "/made-up".to_owned(),
+            library_dir: None,
+        };
+        let found = vec!["lcsparam.cfg: 1 source record(s), laser type 1".to_owned()];
+
+        // A folder that could not be read: the owner sees the message alone.
+        let failed = Answers(Err(ServiceError::invalid_input(findings::attach(
+            "Reading the saved G3 setup: Unsupported laser mode 1.",
+            &found,
+        ))));
+        let error = inspect_with(&ctx, &failed, &selection).unwrap_err();
+        assert_eq!(
+            error.message,
+            "Reading the saved G3 setup: Unsupported laser mode 1."
+        );
+
+        // A folder that was read: the notes come with the draft.
+        let mut read = one_source_draft(source.path());
+        read.findings.clone_from(&found);
+        let draft = inspect_with(&ctx, &Answers(Ok(read)), &selection).unwrap();
+        assert_eq!(draft.findings, found);
+
+        let notes = setup_notes(&ctx);
+        let [(failed_level, failed), (read_level, read)] = notes.as_slice() else {
+            panic!("expected two notes: {notes:?}");
+        };
+        assert_eq!(
+            (failed_level.as_str(), read_level.as_str()),
+            ("WARN", "INFO")
+        );
+        assert_eq!(failed["stage"], "failed");
+        assert_eq!(failed["context"]["found"][0], found[0]);
+        assert_eq!(
+            failed["context"]["error"],
+            "Reading the saved G3 setup: Unsupported laser mode 1."
+        );
+        assert_eq!(read["stage"], "read");
+        assert_eq!(read["context"]["found"][0], found[0]);
+        assert_eq!(read["context"]["sources"], json!(["fiber"]));
+        assert_eq!(read["context"]["source_switch"], false);
+        assert_eq!(read["context"]["door_input"], false);
+        assert_eq!(read["context"]["lens_maps"], true);
+    }
+
+    #[test]
+    fn a_draft_whose_lens_settings_name_no_source_is_refused() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = one_source_draft(source.path());
+        draft.area.as_mut().unwrap().red = None;
+
+        let error = apply_g3_import(&ctx, draft, "Nothing".to_owned(), true).unwrap_err();
+
+        assert!(error.message.contains("name no source"), "{error}");
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+        assert!(g3_folders().is_empty());
+    }
+
     #[test]
     fn a_table_that_does_not_cover_its_field_saves_nothing() {
         let _guard = PersistTestGuard::new();
         let source = tempfile::tempdir().unwrap();
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let mut draft = draft(source.path());
-        draft.area.as_mut().unwrap().red.profile.work_area_mm = 175.0;
+        let red = draft.area.as_mut().unwrap().red.as_mut().unwrap();
+        red.profile.work_area_mm = 175.0;
 
         assert!(apply_g3_import(&ctx, draft, "G3".to_owned(), false).is_err());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
@@ -1208,8 +1437,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mut made_up = draft(folder.path());
         let area = made_up.area.as_mut().unwrap();
-        area.red.grid_path = "one.cor".to_owned();
-        area.blue.grid_path = "two.cor".to_owned();
+        area.red.as_mut().unwrap().grid_path = "one.cor".to_owned();
+        area.blue.as_mut().unwrap().grid_path = "two.cor".to_owned();
         let path = folder.path().join("draft.json");
         fs::write(&path, serde_json::to_string(&made_up).unwrap()).unwrap();
         let reader = FixtureSource { path };

@@ -63,7 +63,7 @@ support; these entries do not establish brand-wide compatibility.
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows and on macOS, status and Stop only on Linux | Supported | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS jobs, framing, the lift, autofocus and the work light go directly over USB.** See [Gweike G3 Notes](#gweike-g3-notes). |
-| Other lasers with a BSL galvo board | USB (`04b4:1004`, shown as `SEA-LASER`) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the G3 driver: tick **This is a different laser with the same board** in **Set up Gweike G3**. Connecting, status and Stop may work. Jobs work only if setup can read the laser's own settings, which it expects in the form a G3 saves them, with two laser sources. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
+| Other lasers with a BSL galvo board | USB (`04b4:1004`, shown as `SEA-LASER`) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the G3 driver: tick **This is a different laser with the same board** in **Set up Gweike G3**. Connecting, status and Stop may work. Framing and jobs need the laser's own settings, which setup reads for a laser with one or two sources (fiber or diode). A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -565,15 +565,26 @@ What to expect:
   its status and take **Stop**. A board that takes different commands does not
   answer, and connecting fails.
 - Jobs, framing and the lift need the laser's own settings. Setup reads them
-  from what the software that came with the laser saved on this computer, and
-  it expects them in the form a G3 saves them, with two laser sources. A laser
-  with one source is added with standard values and cannot run jobs yet.
+  from what the software that came with the laser saved on this computer.
+- A laser with one source, fiber or diode, can be read too. Setup sees that
+  there is one source and ticks the Experimental box itself. Framing and jobs
+  then use that source, and no output is switched to select it.
+- Setup reads MOPA fiber and PWM diode sources. A laser with another kind of
+  source stops in setup with a message, and can still be added to connect for
+  status and Stop.
+- If the laser's settings name no door input, Beam Bench does not watch the
+  door on that laser. Keep the enclosure closed and wear the right eyewear.
 - The lift, the work light and the switch between laser sources drive outputs
   of the board. They were worked out on a G3. On another laser those outputs
-  may be wired to something else, so try them with care.
+  may be wired to something else, and the lift may move the other way, so try
+  them with care.
 
-None of this has been run on a laser other than a G3. To report what happens,
-use **Help > Report a Bug...** and name the laser's make and model.
+None of this has been run on a laser other than a G3. If something does not
+work, use **Help > Report a Bug...** and name the laser's make and model. The
+report carries what setup found in the laser's settings (names and counts, not
+the files), how the machine is set up in Beam Bench, how the board answered
+when connecting, and which check stopped a frame or a job. Nothing has to be
+looked up or typed in by hand.
 
 To read a board's USB layout without sending it any command, select **Inspect
 BSL USB**, or run `beambench-cli machine inspect-bsl-usb` (add `--json` for a

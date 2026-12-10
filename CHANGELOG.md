@@ -8,10 +8,19 @@
   does not include. Linux has status and Stop only.
 - Other lasers with the same BSL galvo board as the G3 can now be tried, as
   Experimental. In **Set up Gweike G3**, tick **This is a different laser with
-  the same board**. Connecting, status and Stop may work. Jobs work only if
-  setup can read the laser's own settings, which it expects in the form a G3
-  saves them, with two laser sources. None of this has been run on a laser
-  other than a G3. Owners can help by using **Help > Report a Bug...**.
+  the same board**. Connecting, status and Stop may work. Framing and jobs
+  need the laser's own settings, which setup reads from what the software that
+  came with the laser saved on this computer. A laser with one source, fiber
+  or diode, is read too: setup ticks the box itself, and jobs run without
+  switching a source output. Where the settings name no door input, the door
+  is not watched. A laser whose settings cannot be read can still be added
+  with standard values, to connect for status and Stop. None of this has been
+  run on a laser other than a G3.
+- Bug reports from a laser with this board now say what went wrong without
+  anyone having to look it up: what setup found in the laser's settings (names
+  and counts, not the files), how the machine is set up, what the board sent
+  back when it did not answer as expected, and which check stopped a frame or
+  a job. Use **Help > Report a Bug...** and name the laser's make and model.
 - G3: the camera can now be aligned without clicking marks.
   **Align automatically**, in the camera alignment dialog, draws a small
   outline with the positioning light, finds it in pictures from the G3's own

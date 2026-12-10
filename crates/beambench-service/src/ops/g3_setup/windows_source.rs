@@ -59,7 +59,8 @@ impl G3FactorySource for WindowsSource {
         let mut result = Vec::new();
         for root in candidates() {
             let config = root.join("config");
-            if !root.is_absolute() || !FILES.iter().all(|f| config.join(f).is_file()) {
+            // A G3 has both settings files. A laser with one source has one.
+            if !root.is_absolute() || !FILES.iter().any(|f| config.join(f).is_file()) {
                 continue;
             }
             let modified = FILES

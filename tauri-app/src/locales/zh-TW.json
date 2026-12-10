@@ -1169,6 +1169,7 @@
       "g3_setup_choose_folder": "選擇資料夾...",
       "g3_setup_not_ready": "此版本尚不支援匯入雷射本身的設定。現在可以用標準值新增 G3。邊框預覽、對焦和工作需要雷射本身的設定。",
       "g3_setup_status_only": "完整設定需要裝有雷射軟體的 Windows 電腦。在此電腦上，Beam Bench 只能連線到 G3 查看狀態。",
+      "g3_setup_read_failed": "無法讀取這些設定。可以重試，或現在用標準值新增雷射。外框預覽和作業需要雷射本身的設定。",
       "g3_setup_name": "名稱",
       "g3_setup_other_laser": "這是使用相同控制板的另一款雷射機（實驗性）",
       "g3_setup_other_laser_note": "Beam Bench 僅在 Gweike G3 上執行過。使用此控制板的其他雷射機也許可以連線並顯示狀態。只有當設定能讀取該雷射機本身的參數時，工作才能執行。請告訴我們結果：{menu}。",

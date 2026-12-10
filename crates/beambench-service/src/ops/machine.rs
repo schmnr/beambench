@@ -2726,13 +2726,27 @@ fn connect_from_candidate(
                 .usb_path
                 .filter(|p| !p.is_empty())
                 .ok_or_else(|| ServiceError::invalid_input("Missing BSL USB port path"))?;
-            let mut session = crate::bsl_runtime::BslStatusSession::connect(path)
-                .map_err(ServiceError::machine)?;
+            // Kept for a bug report: on a laser Beam Bench has not met, how
+            // its board answered is what we need, and its owner cannot say.
+            let mut session =
+                crate::bsl_runtime::BslStatusSession::connect(path).map_err(|error| {
+                    ctx.record_support_diagnostic(BSL_LOG, "failed", json!({ "connect": error }));
+                    ServiceError::machine(error)
+                })?;
             session.lens_maps = planning::active_bsl_area(ctx)
                 .ok()
                 .flatten()
                 .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area));
             session.other_machine = active_profile_is_another_bsl_laser(ctx);
+            ctx.record_support_diagnostic(
+                BSL_LOG,
+                "connected",
+                json!({
+                    "other_laser": session.other_machine,
+                    "lens_maps": session.lens_maps,
+                    "can_run_job": session.can_run_job(),
+                }),
+            );
             Ok((MachineSessionHandle::Bsl(session), None))
         }
         (ControllerFamily::Gcode, ControllerModel::Grbl, TransportKind::Serial) => {
@@ -2751,6 +2765,9 @@ fn connect_from_candidate(
         ))),
     }
 }
+
+/// What a BSL connection notes for a bug report goes under this name.
+pub(crate) const BSL_LOG: &str = "beambench::bsl";
 
 /// The active profile's owner said its laser is not a Gweike G3.
 fn active_profile_is_another_bsl_laser(ctx: &ServiceContext) -> bool {
@@ -5587,6 +5604,16 @@ fn run_preflight_check_with_plan(
                 }
             }
             Err(error) => add_check("G3 marking list instructions", Err(error)),
+        }
+        // Which check stopped the job, kept for a bug report.
+        let stopped: Vec<_> = report
+            .checks
+            .iter()
+            .filter(|check| check.category == "controller" && !check.passed)
+            .map(|check| json!({ "check": check.description, "message": check.message }))
+            .collect();
+        if !stopped.is_empty() {
+            ctx.record_support_diagnostic(BSL_LOG, "failed", json!({ "job_checks": stopped }));
         }
     }
 

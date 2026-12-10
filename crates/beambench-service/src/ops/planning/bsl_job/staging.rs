@@ -145,15 +145,9 @@ pub fn prepare_bsl_staging_group(
                 "G3 job group {group} is unavailable. The plan contains {count} groups."
             ))
         })?;
-    let grid = match selected.source_kind {
-        GalvoSourceKind::Fiber => grids.red,
-        GalvoSourceKind::Diode => grids.blue,
-        _ => {
-            return Err(ServiceError::invalid_input(
-                "The selected source has no G3 calibration.",
-            ));
-        }
-    };
+    let grid = grids
+        .into_kind(selected.source_kind)
+        .ok_or_else(|| ServiceError::invalid_input("The selected source has no G3 calibration."))?;
     artwork.groups = vec![selected];
     let job = job_from_paths(artwork, profile)?.into_sdk_calls()?;
     let prepared = PreparedBslGroup {

@@ -3,19 +3,26 @@
 use super::*;
 use beambench_core::galvo::{
     G3MasterOscillatorTiming, G3PenPulseDefaults, G3ProvenanceKind, G3SourceSelector,
+    GalvoSourceKind,
 };
 use beambench_galvo::bsl::calibration::CorrectionSetup;
 use beambench_galvo::bsl::lens_map::LensMap;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// The two settings files, one for each laser source.
+/// The two settings files, one for each laser source. A G3 has both. A laser
+/// with one source has one of them.
 pub(super) const FILES: [&str; 2] = ["lcsparam.cfg", "lcsparam_red.cfg"];
 
 /// Reads settings files with the software that wrote them.
 pub(super) trait SettingsReader {
     /// One settings file as JSON.
     fn read(&self, file: &Path) -> ServiceResult<Value>;
+
+    /// Whether a settings file is there to read.
+    fn has(&self, file: &Path) -> bool {
+        file.is_file()
+    }
 
     /// The lens map of one source, on a computer whose jobs need one. `doc`
     /// is the source's settings file, `galvo` its scanner settings in it and
@@ -70,8 +77,28 @@ fn value<T: DeserializeOwned>(v: &Value, key: &str) -> ServiceResult<T> {
     .map_err(|e| fail(format!("{key}: {e}")))
 }
 
-/// Read both settings files of the installation in `root` into a draft.
+/// Read the settings files of the installation in `root` into a draft.
+///
+/// What the folder holds is noted on the way, in the draft or behind the
+/// message of a failure, so that a bug report can say what kind of laser this
+/// was without anyone being asked.
 pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3SetupDraft> {
+    let findings = super::findings::survey(root, &|file| reader.has(file), &|file| {
+        reader.read(file).map_err(|error| error.message)
+    });
+    match read_values(root, reader) {
+        Ok(mut draft) => {
+            draft.findings = findings;
+            Ok(draft)
+        }
+        Err(mut error) => {
+            error.message = super::findings::attach(&error.message, &findings);
+            Err(error)
+        }
+    }
+}
+
+fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3SetupDraft> {
     if !root.is_absolute() {
         return Err(fail("Select an absolute installation folder."));
     }
@@ -84,6 +111,7 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
         library_dir: None,
         provenance: Vec::new(),
         warnings: Vec::new(),
+        findings: Vec::new(),
         unresolved: vec![
             "sources.fiber.pulse_widths_ns (hardware range)".into(),
             "sources.diode.frequency_khz_min".into(),
@@ -93,7 +121,12 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
     let mut areas = [None, None];
     let mut saved_axis = None;
     for file in FILES {
-        let doc = reader.read(&root.join("config").join(file))?;
+        let path = root.join("config").join(file);
+        // A laser with one source has one settings file.
+        if !reader.has(&path) {
+            continue;
+        }
+        let doc = reader.read(&path)?;
         let records = doc
             .pointer("/lmcPars/params")
             .and_then(Value::as_array)
@@ -300,7 +333,8 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
         }
         let io = &p["lmcExtParam"]["IOExtPara"];
         for key in ["doorGpi", "laserSourceGpo"] {
-            if !value::<bool>(&io[key], "/bEnable")? {
+            // A laser without a door input or a second source may not name one.
+            if io.get(key).is_none() || !value::<bool>(&io[key], "/bEnable")? {
                 continue;
             }
             let bit: u8 = value(&io[key], "/index")?;
@@ -348,14 +382,19 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
             }
         }
         let axis = &doc["extMarkerPar"]["axisZParExt"]["setting"];
-        let signature = (
-            value::<bool>(axis, "/axisEnable")?,
-            value::<u8>(axis, "/axisId")?,
-            value::<f64>(axis, "/pitchPulse")?,
-            value::<f64>(axis, "/screwPitch")?,
-            value::<bool>(axis, "/bRevRot")?,
-            value::<bool>(axis, "/bRotAxis")?,
-        );
+        // A laser without a lift may not have these settings at all.
+        let signature = if axis.is_null() {
+            (false, 0, 0.0, 0.0, false, false)
+        } else {
+            (
+                value::<bool>(axis, "/axisEnable")?,
+                value::<u8>(axis, "/axisId")?,
+                value::<f64>(axis, "/pitchPulse")?,
+                value::<f64>(axis, "/screwPitch")?,
+                value::<bool>(axis, "/bRevRot")?,
+                value::<bool>(axis, "/bRotAxis")?,
+            )
+        };
         if saved_axis.is_some_and(|v| v != signature) {
             return Err(fail("Conflicting Z settings between sources."));
         }
@@ -398,11 +437,32 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
             lens_map,
         });
     }
-    let [Some(red), Some(blue)] = areas else {
-        return Err(fail("Both source records are required."));
+    let [red, blue] = areas;
+    let only = match (&red, &blue) {
+        (None, None) => return Err(fail("No settings file was found in this folder.")),
+        (Some(_), Some(_)) => None,
+        (Some(_), None) => Some(0),
+        (None, Some(_)) => Some(1),
     };
-    if draft.galvo.cover_input_bit.is_none() || draft.galvo.g3_source_selector.is_none() {
-        return Err(fail("Missing enabled door input or source selector."));
+    match only {
+        // A laser that switches between sources has a file for each of them.
+        Some(_) if draft.galvo.g3_source_selector.is_some() => {
+            return Err(fail("Both source records are required."));
+        }
+        // One source: nothing to switch, and no door input unless one is set.
+        Some(kept) => {
+            let gone = draft.galvo.sources.remove(1 - kept).id;
+            let prefix = format!("sources.{gone}.");
+            draft.unresolved.retain(|field| !field.starts_with(&prefix));
+            draft.galvo.cover_check_disabled = draft.galvo.cover_input_bit.is_none();
+        }
+        None if draft.galvo.cover_input_bit.is_none() => {
+            return Err(fail("Missing enabled door input or source selector."));
+        }
+        None if draft.galvo.g3_source_selector.is_none() => {
+            return Err(fail("Missing enabled door input or source selector."));
+        }
+        None => {}
     }
     if draft.galvo.g3_z_axis_index.is_none() {
         draft.unresolved.push("g3_z_axis_index".into());
@@ -410,7 +470,11 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
     if draft.galvo.g3_lift_half_mm_pulses.is_none() {
         draft.unresolved.push("g3_lift_half_mm_pulses".into());
     }
-    draft.galvo.field_width_mm = red.profile.work_area_mm.min(blue.profile.work_area_mm);
+    draft.galvo.field_width_mm = red
+        .iter()
+        .chain(&blue)
+        .map(|source| source.profile.work_area_mm)
+        .fold(f64::INFINITY, f64::min);
     draft.galvo.field_height_mm = draft.galvo.field_width_mm;
     draft.area = Some(G3AreaDrafts { red, blue });
     if let Some((folder, table)) = height_table(root) {
@@ -437,7 +501,12 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
         });
         draft.camera_calibration = Some(calibration);
     }
-    if !draft.galvo.sources[0].pulse_widths_ns.is_empty() {
+    if draft
+        .galvo
+        .sources
+        .iter()
+        .any(|source| source.kind == GalvoSourceKind::Fiber && !source.pulse_widths_ns.is_empty())
+    {
         draft.provenance.push(G3FieldProvenance {
             field: "sources.fiber.pulse_widths_ns".into(),
             file: "G3 User Manual".into(),
@@ -454,6 +523,232 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use std::collections::HashMap;
+
+    /// Made-up settings files, as the software that wrote them would give them.
+    struct MadeUp(HashMap<&'static str, Value>);
+
+    impl MadeUp {
+        fn name(file: &Path) -> &str {
+            file.file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("")
+        }
+    }
+
+    impl SettingsReader for MadeUp {
+        fn read(&self, file: &Path) -> ServiceResult<Value> {
+            self.0
+                .get(Self::name(file))
+                .cloned()
+                .ok_or_else(|| fail("made-up file missing"))
+        }
+        fn has(&self, file: &Path) -> bool {
+            self.0.contains_key(Self::name(file))
+        }
+    }
+
+    /// A folder with a made-up correction table: its header and nothing else.
+    fn folder() -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let mut grid = vec![0u8; 256];
+        grid[..7].copy_from_slice(b"BSLCLDT");
+        grid[10..18].copy_from_slice(&200f64.to_le_bytes());
+        grid[18..26].copy_from_slice(&150f64.to_le_bytes());
+        fs::write(root.path().join("made-up.cor"), grid).unwrap();
+        root
+    }
+
+    fn port(on: bool, index: u8) -> Value {
+        json!({"bEnable": on, "index": index, "bLevel": false})
+    }
+
+    /// One source's settings: MOPA fiber for type 3, PWM diode for type 0.
+    fn settings(laser_type: u32, field_mm: f64, door: bool, selector: bool) -> Value {
+        let curve: Vec<f64> = (0..11).map(|step| f64::from(step) * 9.0).collect();
+        json!({
+            "lmcPars": {"params": [{
+                "laserParam": {
+                    "laserType": laser_type,
+                    "mopaPar": {"powerMap": curve, "moOnTime": 8000, "moOffTime": 100, "leakType": 1},
+                    "co2Par": {"pwmEnable": true, "daEnable": false, "preionEnable": false, "powerMap": curve},
+                },
+                "lmcExtParam": {
+                    "laserExtPara": {"laserExtParaMOPA": {
+                        "fMinPWMFreq": 20.0, "fMaxPWMFreq": 400.0, "bPulseWidthEnable": true,
+                    }},
+                    "IOExtPara": {"doorGpi": port(door, 7), "laserSourceGpo": port(selector, 4)},
+                },
+                "galvoParam": {
+                    "workSize": {"x": field_mm, "y": field_mm},
+                    "bUseCorFile": true,
+                    "szCorFile": "C:\\made-up\\made-up.cor",
+                    "galvoSize": 200.0,
+                    "bXYFlip": false, "bXInvert": false, "bYInvert": true,
+                    "rotateAngle": 0.0,
+                    "offset": {"x": 0.0, "y": 0.0},
+                },
+            }]},
+            "penPars": {"params": [{"pulseWidth": 25.0, "mopaPulse": 100}]},
+            "extMarkerPar": {"axisZParExt": {"setting": {
+                "axisEnable": false, "axisId": 0, "pitchPulse": 0.0, "screwPitch": 0.0,
+                "bRevRot": false, "bRotAxis": false,
+            }}},
+        })
+    }
+
+    fn read(files: &[(&'static str, Value)]) -> ServiceResult<G3SetupDraft> {
+        let root = folder();
+        read_folder(root.path(), &MadeUp(files.iter().cloned().collect()))
+    }
+
+    #[test]
+    fn a_laser_with_two_sources_is_read_as_before() {
+        // The correction file name is cut from a Windows path. Elsewhere the
+        // made-up path is a plain name.
+        let source = |kind, field| {
+            let mut doc = settings(kind, field, true, true);
+            if cfg!(not(windows)) {
+                doc["lmcPars"]["params"][0]["galvoParam"]["szCorFile"] = "made-up.cor".into();
+            }
+            doc
+        };
+        let draft = read(&[
+            ("lcsparam.cfg", source(0, 110.0)),
+            ("lcsparam_red.cfg", source(3, 120.0)),
+        ])
+        .unwrap();
+
+        let ids: Vec<_> = draft.galvo.sources.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["fiber", "diode"]);
+        assert_eq!(draft.galvo.cover_input_bit, Some(7));
+        assert!(!draft.galvo.cover_check_disabled);
+        assert_eq!(
+            draft.galvo.g3_source_selector.map(|s| s.output_bit),
+            Some(4)
+        );
+        assert_eq!(draft.galvo.field_width_mm, 110.0);
+        let area = draft.area.unwrap();
+        assert_eq!(area.red.unwrap().profile.work_area_mm, 120.0);
+        assert_eq!(area.blue.unwrap().profile.work_area_mm, 110.0);
+        assert_eq!(draft.findings.len(), 3);
+    }
+
+    fn one(kind: u32, door: bool, selector: bool) -> Value {
+        let mut doc = settings(kind, 110.0, door, selector);
+        if cfg!(not(windows)) {
+            doc["lmcPars"]["params"][0]["galvoParam"]["szCorFile"] = "made-up.cor".into();
+        }
+        doc
+    }
+
+    #[test]
+    fn a_laser_with_one_fiber_source_is_read_from_its_one_file() {
+        for file in FILES {
+            let draft = read(&[(file, one(3, false, false))]).unwrap();
+
+            let [source] = draft.galvo.sources.as_slice() else {
+                panic!("expected one source: {:?}", draft.galvo.sources);
+            };
+            assert_eq!(
+                (source.id.as_str(), source.kind),
+                ("fiber", GalvoSourceKind::Fiber)
+            );
+            assert_eq!(source.g3_laser_mode, Some(3));
+            assert!(source.fiber_power_map_percent.is_some());
+            // Nothing to switch, and no door input to watch.
+            assert_eq!(draft.galvo.g3_source_selector, None);
+            assert_eq!(draft.galvo.cover_input_bit, None);
+            assert!(draft.galvo.cover_check_disabled);
+            assert_eq!(draft.galvo.field_width_mm, 110.0);
+            let area = draft.area.unwrap();
+            assert!(area.red.is_some() && area.blue.is_none());
+            // The values a diode would still lack are not asked for.
+            assert!(
+                !draft.unresolved.iter().any(|field| field.contains("diode")),
+                "{:?}",
+                draft.unresolved
+            );
+            draft.galvo.validate().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_laser_with_one_diode_source_keeps_the_door_input_it_has() {
+        let draft = read(&[("lcsparam.cfg", one(0, true, false))]).unwrap();
+
+        let [source] = draft.galvo.sources.as_slice() else {
+            panic!("expected one source: {:?}", draft.galvo.sources);
+        };
+        assert_eq!(
+            (source.id.as_str(), source.kind),
+            ("diode", GalvoSourceKind::Diode)
+        );
+        assert_eq!(draft.galvo.cover_input_bit, Some(7));
+        assert!(!draft.galvo.cover_check_disabled);
+        let area = draft.area.unwrap();
+        assert!(area.red.is_none() && area.blue.is_some());
+        assert!(
+            !draft.unresolved.iter().any(|field| field.contains("fiber")),
+            "{:?}",
+            draft.unresolved
+        );
+    }
+
+    #[test]
+    fn a_laser_without_port_or_lift_settings_is_still_read() {
+        let mut doc = one(3, false, false);
+        doc["lmcPars"]["params"][0]["lmcExtParam"]["IOExtPara"] = json!({});
+        doc["extMarkerPar"] = json!({});
+
+        let draft = read(&[("lcsparam.cfg", doc)]).unwrap();
+
+        assert_eq!(draft.galvo.g3_z_axis_index, None);
+        assert!(
+            draft
+                .unresolved
+                .iter()
+                .any(|field| field == "g3_z_axis_index")
+        );
+    }
+
+    #[test]
+    fn a_failure_carries_what_the_folder_held() {
+        let notes = |error: ServiceError| super::super::findings::detach(&error.message);
+        // A laser that switches sources but has one file is missing a file.
+        let (message, found) = notes(read(&[("lcsparam.cfg", one(3, true, true))]).unwrap_err());
+        assert_eq!(
+            message,
+            "Reading the saved G3 setup: Both source records are required."
+        );
+        assert_eq!(found.len(), 3);
+        assert!(found[2].ends_with("not there"), "{found:?}");
+        // A kind of source Beam Bench does not know is named in the notes.
+        let (message, found) = notes(read(&[("lcsparam.cfg", one(1, false, false))]).unwrap_err());
+        assert_eq!(
+            message,
+            "Reading the saved G3 setup: Unsupported laser mode 1."
+        );
+        assert!(found[1].contains("laser type 1"), "{found:?}");
+        // A G3 with two sources still needs its door input and its switch.
+        let two = |door, selector| {
+            read(&[
+                ("lcsparam.cfg", one(0, door, selector)),
+                ("lcsparam_red.cfg", one(3, door, selector)),
+            ])
+        };
+        for (door, selector) in [(false, true), (true, false)] {
+            let (message, _) = notes(two(door, selector).unwrap_err());
+            assert!(message.ends_with("Missing enabled door input or source selector."));
+        }
+        let (message, found) = notes(read(&[]).unwrap_err());
+        assert_eq!(
+            message,
+            "Reading the saved G3 setup: No settings file was found in this folder."
+        );
+        assert_eq!(found[1], "lcsparam.cfg: not there");
+    }
 
     #[test]
     fn the_height_table_is_taken_only_when_exactly_one_reads_as_one() {

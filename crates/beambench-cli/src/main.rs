@@ -2456,10 +2456,15 @@ fn handle_machine(
                     frame.width_mm, frame.height_mm, frame.mirror_move_count
                 );
                 if let Some(c) = frame.calibration {
-                    println!(
-                        "Verified local grid corrections for the red ({:.2} mm) and blue ({:.2} mm) scanner profiles.",
-                        c.red.scanner.galvo_size_mm, c.blue.scanner.galvo_size_mm
-                    );
+                    // A laser with one source has one of the two.
+                    for (name, source) in [("red", c.red), ("blue", c.blue)] {
+                        if let Some(source) = source {
+                            println!(
+                                "Verified the local grid correction for the {name} ({:.2} mm) scanner profile.",
+                                source.scanner.galvo_size_mm
+                            );
+                        }
+                    }
                 }
             }
         }

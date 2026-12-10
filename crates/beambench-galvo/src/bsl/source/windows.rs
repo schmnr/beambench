@@ -61,7 +61,9 @@ pub unsafe fn select_with_output_disabled(
             inhibit()?;
             check_ready()?;
             let port = setup.output;
-            success("n_write_io_port_mask", write(0, port.value, port.mask))?;
+            if port.is_switched() {
+                success("n_write_io_port_mask", write(0, port.value, port.mask))?;
+            }
             let output_after = outputs()?;
             let expected = (output_before & !port.mask) | port.value;
             if output_after != expected {

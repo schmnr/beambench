@@ -1169,6 +1169,7 @@
       "g3_setup_choose_folder": "Izberi mapo...",
       "g3_setup_not_ready": "Uvoz lastnih nastavitev vašega laserja v tej različici še ni na voljo. G3 lahko dodate zdaj s standardnimi vrednostmi. Okvirjanje, ostrenje in opravila potrebujejo lastne nastavitve laserja.",
       "g3_setup_status_only": "Za popolno nastavitev je potreben računalnik s sistemom Windows, na katerem je programska oprema vašega laserja. Na tem računalniku se Beam Bench lahko z G3 poveže samo za stanje.",
+      "g3_setup_read_failed": "Teh nastavitev ni bilo mogoče prebrati. Poskusite lahko znova ali pa laser dodate zdaj s standardnimi vrednostmi. Okvirjanje in opravila potrebujejo lastne nastavitve laserja.",
       "g3_setup_name": "Ime",
       "g3_setup_other_laser": "To je drug laser z enako krmilno ploščo (poskusno)",
       "g3_setup_other_laser_note": "Beam Bench je bil preizkušen samo na laserju Gweike G3. Drug laser s to ploščo se bo morda povezal in prikazal svoje stanje. Opravila delujejo le, če nastavitev lahko prebere lastne nastavitve tega laserja. Sporočite nam, kaj se zgodi: {menu}.",

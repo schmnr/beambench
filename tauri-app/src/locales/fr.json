@@ -1169,6 +1169,7 @@
       "g3_setup_choose_folder": "Choisir un dossier...",
       "g3_setup_not_ready": "L’importation des réglages propres à votre laser n’est pas encore disponible dans cette version. Vous pouvez ajouter le G3 dès maintenant avec des valeurs standard. Le cadrage, la mise au point et les tâches nécessitent les réglages propres au laser.",
       "g3_setup_status_only": "La configuration complète nécessite le PC Windows où se trouve le logiciel de votre laser. Sur cet ordinateur, Beam Bench peut se connecter au G3 uniquement pour l’état.",
+      "g3_setup_read_failed": "Ces réglages n'ont pas pu être lus. Vous pouvez réessayer ou ajouter le laser maintenant avec des valeurs standard. Le cadrage et les travaux ont besoin des réglages propres au laser.",
       "g3_setup_name": "Nom",
       "g3_setup_other_laser": "Il s’agit d’un autre laser équipé de la même carte de commande (expérimental)",
       "g3_setup_other_laser_note": "Beam Bench n’a été essayé que sur un Gweike G3. Un autre laser équipé de cette carte pourra peut-être se connecter et afficher son état. Les tâches ne fonctionnent que si la configuration peut lire les réglages propres à ce laser. Dites-nous ce qui se passe : {menu}.",

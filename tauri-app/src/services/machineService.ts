@@ -53,7 +53,8 @@ interface BslFrameRehearsal {
   speed_mm_min: number;
   jumps_from_center_mm: { x: number; y: number }[];
   mirror_move_count: number;
-  calibration?: { red: { work_area_mm: number }; blue: { work_area_mm: number } };
+  /** A laser with one source has one of the two. */
+  calibration?: { red?: { work_area_mm: number }; blue?: { work_area_mm: number } };
 }
 
 const MAX_GRBL_SETTING_ID = 0xffff;

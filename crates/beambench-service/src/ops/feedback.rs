@@ -95,6 +95,7 @@ pub fn build_bundle(
     if let Ok(entries) = ctx.frame_diagnostics.lock() {
         recent_logs.extend(entries.iter().cloned());
     }
+    recent_logs.extend(galvo_profile_entry(ctx));
     if cfg!(target_os = "linux")
         && let Some(dir) = persist::data_dir()
     {
@@ -725,6 +726,61 @@ fn non_empty_string(value: String) -> Option<String> {
     } else {
         Some(trimmed.to_owned())
     }
+}
+
+/// How the active BSL machine is set up, in one log line. A laser Beam Bench
+/// has not been run on is supported from reports like this one, and its
+/// owner cannot be expected to describe it. No file, folder, power curve or
+/// correction value is in it.
+fn galvo_profile_entry(ctx: &ServiceContext) -> Option<DiagnosticLogEntry> {
+    let profile = super::machine::active_profile(ctx).ok()?;
+    if !profile.firmware_type.eq_ignore_ascii_case("bsl") {
+        return None;
+    }
+    let galvo = profile.galvo.as_ref()?;
+    let area = galvo.g3_area_profile.as_deref().map(Path::new);
+    let sources: Vec<_> = galvo
+        .sources
+        .iter()
+        .map(|source| {
+            serde_json::json!({
+                "id": source.id,
+                "kind": source.kind,
+                "laser_mode": source.g3_laser_mode,
+                "frequency_khz": [source.frequency_khz_min, source.frequency_khz_max],
+                "power_curve": source.fiber_power_map_percent.is_some()
+                    || source.pwm_duty_map_percent.is_some(),
+            })
+        })
+        .collect();
+    let message = serde_json::json!({
+        "stage": "profile",
+        "context": {
+            "other_laser": galvo.other_bsl_machine,
+            "field_mm": [galvo.field_width_mm, galvo.field_height_mm],
+            "sources": sources,
+            "source_switch": galvo.g3_source_selector.is_some(),
+            "door_input": galvo.cover_input_bit.is_some(),
+            "door_check_off": galvo.cover_check_disabled,
+            "lift": galvo.g3_z_axis_index.is_some() && galvo.g3_lift_half_mm_pulses.is_some(),
+            "lens_settings": area.is_some(),
+            "lens_maps": area.is_some_and(super::bsl_calibration::has_lens_maps),
+            "library_folder_set": galvo.g3_library_dir.is_some(),
+            "settings_read_by_setup": galvo.g3_import.is_some(),
+            "not_found_by_setup": galvo
+                .g3_import
+                .as_ref()
+                .map(|import| import.unresolved.clone())
+                .unwrap_or_default(),
+        },
+    })
+    .to_string();
+    Some(DiagnosticLogEntry {
+        ts: Utc::now().to_rfc3339(),
+        level: "INFO".to_owned(),
+        target: super::machine::BSL_LOG.to_owned(),
+        message,
+    })
 }
 
 fn build_machine_diagnostics(
@@ -2535,6 +2591,87 @@ mod tests {
                 .iter()
                 .any(|log| log["target"] == "beambench::frame")
         );
+    }
+
+    #[test]
+    fn a_report_from_a_bsl_laser_says_how_it_is_set_up_and_what_went_wrong() {
+        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+        let ctx = ServiceContext::new();
+        // Any other machine adds nothing.
+        let quiet = preview_feedback_report(&ctx, bug_input()).unwrap();
+        assert!(
+            !quiet
+                .recent_logs
+                .iter()
+                .any(|log| log.target == "beambench::bsl")
+        );
+
+        let profile = MachineProfile {
+            firmware_type: "bsl".to_owned(),
+            galvo: Some(GalvoProfileSettings {
+                other_bsl_machine: true,
+                cover_check_disabled: true,
+                g3_library_dir: Some("/Users/example/private/library".to_owned()),
+                sources: vec![GalvoSource {
+                    id: "fiber".to_owned(),
+                    g3_laser_mode: Some(3),
+                    fiber_power_map_percent: Some([87.0; 11]),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.active_profile_id = Some(profile.id);
+            settings.machine_profiles.push(profile);
+        }
+        ctx.record_support_diagnostic(
+            "beambench::bsl",
+            "failed",
+            json!({ "connect": "The G3 did not answer the status request: timed out" }),
+        );
+
+        let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
+
+        let lines: Vec<serde_json::Value> = bundle
+            .recent_logs
+            .iter()
+            .filter(|log| log.target == "beambench::bsl")
+            .map(|log| serde_json::from_str(&log.message).unwrap())
+            .collect();
+        let [failed, setup] = lines.as_slice() else {
+            panic!("expected the failure and the setup: {lines:?}");
+        };
+        assert_eq!(failed["stage"], "failed");
+        assert!(
+            failed["context"]["connect"]
+                .as_str()
+                .unwrap()
+                .contains("timed out")
+        );
+        let found = &setup["context"];
+        assert_eq!(setup["stage"], "profile");
+        assert_eq!(found["other_laser"], true);
+        assert_eq!(found["sources"][0]["laser_mode"], 3);
+        assert_eq!(found["sources"][0]["power_curve"], true);
+        assert_eq!(found["source_switch"], false);
+        assert_eq!(found["door_check_off"], true);
+        assert_eq!(found["lens_maps"], false);
+        assert_eq!(found["library_folder_set"], true);
+        // Where things are on this computer and what the curve holds stay out.
+        let text = setup.to_string();
+        assert!(
+            !text.contains("/Users/example") && !text.contains("87"),
+            "{text}"
+        );
+        let warned = bundle
+            .recent_logs
+            .iter()
+            .find(|log| log.target == "beambench::bsl")
+            .unwrap();
+        assert_eq!(warned.level, "WARN");
     }
 
     #[test]
