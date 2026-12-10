@@ -171,7 +171,7 @@
       "boolean_assistant": "Asystent Boole’a",
       "adjust_image": "Dostosuj obraz",
       "trace_image": "Obraz śledzenia",
-      "add_tabs": "Dodaj zakładki",
+      "add_tabs": "Dodaj mostki",
       "apply_mask_to_image": "Zastosuj maskę do obrazu",
       "apply_path_to_text": "Zastosuj ścieżkę do tekstu",
       "boolean_intersection": "Przecięcie logiczne",
@@ -264,7 +264,7 @@
     },
     "laser_tools": {
       "label": "Narzędzia lasera",
-      "focus_test": "Próba skupienia...",
+      "focus_test": "Test ostrości...",
       "interval_test": "Test interwałowy...",
       "material_test": "Próba materiału...",
       "save_machine_files": "Zapisz pliki maszynowe"
@@ -543,7 +543,7 @@
       "tolerance": "Tolerancja",
       "adjust_slot_depth": "Dostosuj głębokość szczeliny",
       "adjust_slot_width": "Dostosuj szerokość szczeliny",
-      "adjust_tab_height": "Dostosuj wysokość zakładki",
+      "adjust_tab_height": "Dostosuj wysokość wypustu",
       "validation_error": "Stara grubość materiału i nowa grubość muszą być większe niż 0. Tolerancja musi być 0 lub większa.",
       "error_project_changed": "Okno Zmień rozmiar szczelin zamknięte, ponieważ aktywny projekt się zmienił."
     },
@@ -1063,7 +1063,7 @@
       "job_checklist": "Lista kontrolna pracy",
       "frame_continuously": "Kadruj w sposób ciągły",
       "laser_on_framing": "Kadrowanie laserowe",
-      "tab_pulse_width": "Zakładka Szerokość impulsu (ms)",
+      "tab_pulse_width": "Szerokość impulsu mostka (ms)",
       "cnc_machine": "Maszyna CNC",
       "camera_metadata": "Metadane aparatu",
       "selected_camera": "Wybrana kamera",
@@ -1491,7 +1491,7 @@
       "text": "Tekst",
       "node_edit": "Edycja węzła",
       "trim": "Przycinać",
-      "tabs": "Zakładki",
+      "tabs": "Mostki",
       "laser_position": "Pozycja lasera",
       "measure": "Mierzyć"
     },
