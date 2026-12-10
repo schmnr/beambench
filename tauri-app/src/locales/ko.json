@@ -2284,6 +2284,8 @@
         "frame_speed": "프레임 속도",
         "frame_laser_on": "프레임: 레이저 켜짐",
         "frame_mode_hull": "Outline",
+        "section_job": "작업",
+        "section_light_door": "조명 및 도어",
         "frame_mode_rect": "Box",
         "frame_warning": "프레임은 레이저가 꺼진 상태에서 프로젝트 경계 주위로 레이저 헤드를 이동합니다. 작업 공간이 깨끗한지 확인하세요.",
         "go_to_user_origin": "사용자 출처로 이동",

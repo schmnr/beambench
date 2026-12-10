@@ -2284,6 +2284,8 @@
         "frame_speed": "走邊速度",
         "frame_laser_on": "框架：激光开启",
         "frame_mode_hull": "Outline",
+        "section_job": "工作",
+        "section_light_door": "燈光與艙門",
         "frame_mode_rect": "Box",
         "frame_warning": "雷射關閉時，框架將圍繞專案邊界移動雷射頭。確保工作區域暢通無阻。",
         "go_to_user_origin": "转到用户来源",

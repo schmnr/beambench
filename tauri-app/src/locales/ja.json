@@ -2284,6 +2284,8 @@
         "frame_speed": "フレーム速度",
         "frame_laser_on": "フレーム: レーザーオン",
         "frame_mode_hull": "Outline",
+        "section_job": "ジョブ",
+        "section_light_door": "ライトとドア",
         "frame_mode_rect": "Box",
         "frame_warning": "フレームは、レーザーをオフにして、プロジェクト境界の周りでレーザー ヘッドを移動します。作業エリアに何もないことを確認してください。",
         "go_to_user_origin": "ユーザーオリジンに移動",

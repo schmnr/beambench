@@ -2284,6 +2284,8 @@
         "frame_speed": "Prędkość kadrowania",
         "frame_laser_on": "Rama: Laser włączony",
         "frame_mode_hull": "Outline",
+        "section_job": "Zadanie",
+        "section_light_door": "Światło i drzwi",
         "frame_mode_rect": "Box",
         "frame_warning": "Rama przesunie głowicę lasera wokół granic projektu przy wyłączonym laserze. Upewnij się, że miejsce pracy jest czyste.",
         "go_to_user_origin": "Przejdź do Pochodzenia użytkownika",

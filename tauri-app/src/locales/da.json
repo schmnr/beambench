@@ -2284,6 +2284,8 @@
         "frame_speed": "Rammehastighed",
         "frame_laser_on": "Ramme: Laser On",
         "frame_mode_hull": "Outline",
+        "section_job": "Job",
+        "section_light_door": "Lys og låge",
         "frame_mode_rect": "Box",
         "frame_warning": "Rammen vil flytte laserhovedet rundt om projektets grænser med laseren slukket. Sørg for, at arbejdsområdet er frit.",
         "go_to_user_origin": "Gå til Brugeroprindelse",

@@ -154,6 +154,44 @@ const setConnectedWithProject = () => {
 };
 
 describe('LaserPanel', () => {
+  it('groups a connected galvo panel into titled sections and hides gantry-only controls', () => {
+    setConnectedWithProject();
+    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
+    useG3Profile();
+    render(<LaserPanel />);
+    for (const name of ['Machine', 'Job', 'Frame', 'Light and door', 'Options']) {
+      const region = screen.getByRole('region', { name });
+      expect(within(region).getByRole('heading', { name })).toBeTruthy();
+    }
+    expect(within(screen.getByRole('region', { name: 'Machine' })).getByTestId('profile-select')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Job' })).getByTestId('start-button')).toBeTruthy();
+    expect(screen.queryByTestId('show-last-position-button')).toBeNull();
+    expect(screen.queryByTestId('save-gcode-button')).toBeNull();
+    expect(screen.queryByTestId('start-from-status')).toBeNull();
+    expect(screen.queryByText('Job Origin')).toBeNull();
+  });
+
+  it('still offers Start From on a galvo when the project is not set to absolute coordinates', () => {
+    setConnectedWithProject();
+    useProjectStore.setState({ project: makeProject({ start_from: 'current_position' }) });
+    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
+    useG3Profile();
+    render(<LaserPanel />);
+    expect(screen.getByTestId('start-from-status')).toBeTruthy();
+    expect(screen.queryByText('Job Origin')).toBeNull();
+  });
+
+  it('keeps the gantry panel flat with its gantry controls', () => {
+    setConnectedWithProject();
+    render(<LaserPanel />);
+    expect(screen.queryByRole('region', { name: 'Light and door' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Job' })).toBeNull();
+    expect(screen.getByTestId('show-last-position-button')).toBeTruthy();
+    expect(screen.getByTestId('save-gcode-button')).toBeTruthy();
+    expect(screen.getByTestId('start-from-status')).toBeTruthy();
+    expect(screen.getByText('Job Origin')).toBeTruthy();
+  });
+
   it('opens the G3 preflight report without starting a job even when the check passes', async () => {
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });

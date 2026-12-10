@@ -179,7 +179,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
   const practiceTitle = t('dialog.device_settings.g3_tools_practice');
   const toolGroup = 'space-y-1.5 border-t border-bb-border pt-2';
   const toolRow = 'flex flex-wrap items-start gap-1.5';
-  return <section className="rounded-md border border-bb-border bg-bb-surface text-xs" aria-label={t('dialog.device_settings.g3_service_tools')}>
+  return <section className="rounded-md border border-bb-control-border/45 bg-bb-surface text-xs" aria-label={t('dialog.device_settings.g3_service_tools')}>
     <button type="button" aria-expanded={open} onClick={toggle}
       className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-bb-hover">
       <Wrench size={14} aria-hidden className="shrink-0 text-bb-text-muted" />
