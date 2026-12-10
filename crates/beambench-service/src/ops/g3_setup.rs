@@ -415,9 +415,6 @@ pub(crate) fn fetch_camera_calibration(
     Ok(Some(bytes))
 }
 
-/// Copy both correction tables beside a new Area file in `staging`, and the
-/// height table and the camera calibration when there is one, each checked
-/// against the fingerprint the draft recorded for it.
 /// What setup copies from the laser's saved settings into the profile's
 /// own folder.
 #[derive(Clone, Copy)]
@@ -427,6 +424,9 @@ struct FactoryFiles<'a> {
     camera_calibration: Option<&'a G3CameraCalibrationDraft>,
 }
 
+/// Copy both correction tables beside a new Area file in `staging`, and the
+/// height table and the camera calibration when there is one, each checked
+/// against the fingerprint the draft recorded for it.
 fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
     let FactoryFiles {
         area,
