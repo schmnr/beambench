@@ -1,7 +1,10 @@
 use super::{Ordering, SessionState, WaitOwner, sdk};
 use crate::context::{PendingG3FocusFrame, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
-use crate::ops::{camera::g3_height, machine::active_profile};
+use crate::ops::{
+    camera::{g3_height, g3_lens::FACTORY_CAMERA},
+    machine::active_profile,
+};
 use crate::runtime::MachineSessionHandle;
 use beambench_core::MachineProfile;
 use serde::{Deserialize, Serialize};
@@ -16,8 +19,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const FACTORY_CAMERA: &str = "LP-OCM-G160U2C-J";
-const STOPPED: &str = "The G3 focus measurement was stopped.";
+pub(super) const STOPPED: &str = "The G3 focus measurement was stopped.";
 
 /// The name a camera's focus files are stored under: the part of its id after
 /// the prefix. That is a number on Windows and a short name on macOS.
@@ -97,6 +99,33 @@ pub fn complete_focus_frame(
     });
     let _ = request.tx.try_send(frame);
     Ok(())
+}
+
+/// One fresh image from the G3's camera in its native sensor mode. With
+/// `window_camera` the window takes it, as on macOS.
+pub(super) fn fresh_frame(
+    ctx: &ServiceContext,
+    camera: &str,
+    window_camera: bool,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<image::RgbImage, String> {
+    if window_camera {
+        let (request, rx) = request_window_frame(ctx, camera);
+        let png =
+            await_frame(&rx, cancelled).inspect_err(|_| abandon_window_frame(ctx, &request))?;
+        image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+            .map(|im| im.into_rgb8())
+            .map_err(|e| format!("Invalid G3 camera frame: {e}"))
+    } else {
+        // Camera access can block in Windows. This thread owns no controller and
+        // cannot move it if Stop or disconnect occurs while waiting for a frame.
+        let (tx, rx) = mpsc::sync_channel(1);
+        let id = camera.to_owned();
+        std::thread::spawn(move || {
+            let _ = tx.send(beambench_camera::capture_g3_focus_image(&id));
+        });
+        await_frame(&rx, cancelled)
+    }
 }
 
 /// Wait for the focus image without holding the controller, so Stop and
@@ -407,24 +436,12 @@ impl<'a> Run<'a> {
         let before = self
             .sample_axes()
             .map_err(|e| format!("Reading axes before the focus image: {e}"))?;
-        let cancelled = || self.cancelled();
-        let frame = if self.setup.window_camera {
-            let (request, rx) = request_window_frame(self.ctx, &self.setup.camera);
-            let png = await_frame(&rx, &cancelled)
-                .inspect_err(|_| abandon_window_frame(self.ctx, &request))?;
-            image::load_from_memory_with_format(&png, image::ImageFormat::Png)
-                .map(|im| im.into_rgb8())
-                .map_err(|e| format!("Invalid G3 camera frame: {e}"))?
-        } else {
-            // Camera access can block in Windows. This thread owns no controller and
-            // cannot move it if Stop or disconnect occurs while waiting for a frame.
-            let (tx, rx) = mpsc::sync_channel(1);
-            let id = self.setup.camera.clone();
-            std::thread::spawn(move || {
-                let _ = tx.send(beambench_camera::capture_g3_focus_image(&id));
-            });
-            await_frame(&rx, &cancelled)?
-        };
+        let frame = fresh_frame(
+            self.ctx,
+            &self.setup.camera,
+            self.setup.window_camera,
+            &|| self.cancelled(),
+        )?;
         self.check()?;
         if self
             .sample_axes()

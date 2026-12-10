@@ -108,6 +108,8 @@ interface CameraStoreState {
   resetCalibration: () => Promise<boolean>;
   solveAlignment: (points: AlignmentPointSet, physicalBed?: boolean) => Promise<CameraAlignment>;
   saveAlignment: (alignment: CameraAlignment) => Promise<void>;
+  /** Take over an alignment the backend measured and saved by itself. */
+  adoptSavedAlignment: (alignment: CameraAlignment) => Promise<void>;
   resetAlignment: () => Promise<boolean>;
 }
 
@@ -595,6 +597,21 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       notifyError(msg);
       throw e;
     }
+  },
+
+  adoptSavedAlignment: async (alignment) => {
+    const isCurrent = captureCameraSelection();
+    set({
+      alignment,
+      draftOverlayTransform: null,
+      draftOverlayBaseTransform: null,
+      overlayAdjustMode: false,
+      overlayDraftDirty: false,
+      error: null,
+    });
+    await get().refreshOverlayState();
+    if (!isCurrent()) return;
+    notifySuccess(i18n.t('notifications.camera.alignment_saved'));
   },
 
   resetAlignment: async () => {

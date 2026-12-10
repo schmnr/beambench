@@ -4,8 +4,8 @@
 //! curves, lift step, door input and the output that selects the source. A
 //! [`G3FactorySource`] reads them from where they are saved on this computer
 //! into a [`G3SetupDraft`]. Saving a draft copies the two lens tables, and the
-//! autofocus height table when the draft has one, into the app's data folder
-//! and creates the profile. Setup only reads: it sends
+//! autofocus height table and the camera calibration when the draft has
+//! them, into the app's data folder and creates the profile. Setup only reads: it sends
 //! nothing to the laser and changes no file it did not create.
 //!
 //! Where no reader is available, [`add_basic_g3`] still adds a named G3 with
@@ -42,6 +42,14 @@ const BLUE_GRID: &str = "blue.cor";
 const RED_LENS_MAP: &str = "red.lens.json";
 const BLUE_LENS_MAP: &str = "blue.lens.json";
 const HEIGHT_TABLE: &str = "focus-height.cfg";
+const CAMERA_CALIBRATION: &str = "camera.calib";
+/// The camera calibration as the laser's software names it, in one folder
+/// for each camera.
+const CAMERA_FOLDERS: &str = "ccd";
+const CAMERA_CALIBRATION_FILE: &str = "calib.calib";
+/// The autofocus height table as the laser's software names it. It lies in
+/// the same camera folder as the camera calibration.
+const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
 
 // The settings are read with the software that wrote them, which exists for
 // 64-bit Intel processors only.
@@ -122,6 +130,16 @@ pub struct G3HeightTableDraft {
     pub sha256: String,
 }
 
+/// Where the G3's camera calibration is now. The draft never carries the
+/// calibration itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3CameraCalibrationDraft {
+    /// Absolute path of the calibration.
+    pub path: String,
+    /// SHA-256 of the calibration, so a later change is seen before it is saved.
+    pub sha256: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct G3AreaDrafts {
     pub red: G3AreaDraft,
@@ -139,6 +157,9 @@ pub struct G3SetupDraft {
     /// The table autofocus reads heights from, when the reader found it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height_table: Option<G3HeightTableDraft>,
+    /// The calibration that places the camera picture, when the reader found it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_calibration: Option<G3CameraCalibrationDraft>,
     #[serde(default)]
     pub library_dir: Option<String>,
     #[serde(default)]
@@ -152,6 +173,10 @@ pub struct G3SetupDraft {
 /// Reads a G3's saved factory values on this computer.
 pub trait G3FactorySource {
     fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>>;
+    /// The folder that holds the data of the installation at `root`.
+    fn data_dir(&self, root: &Path) -> PathBuf {
+        root.to_owned()
+    }
     fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft>;
 }
 
@@ -328,14 +353,101 @@ pub(crate) fn height_table_path(profile_id: MachineProfileId) -> ServiceResult<P
     Ok(g3_dir(profile_id)?.join(HEIGHT_TABLE))
 }
 
+/// Where setup keeps a profile's camera calibration.
+pub(crate) fn camera_calibration_path(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
+    Ok(g3_dir(profile_id)?.join(CAMERA_CALIBRATION))
+}
+
+/// The camera calibration saved with an installation's data, with the name
+/// of the camera folder it is in. Left out unless there is exactly one and it
+/// reads as one that says where the camera is.
+fn camera_calibration_in(data: &Path) -> Option<(String, G3CameraCalibrationDraft)> {
+    const MAX_BYTES: u64 = 8 * 1024 * 1024;
+    let mut found = fs::read_dir(data.join(CAMERA_FOLDERS))
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.path().join(CAMERA_CALIBRATION_FILE)))
+        .filter(|path| path.is_file());
+    let path = found.next()?;
+    if found.next().is_some() || fs::metadata(&path).ok()?.len() > MAX_BYTES {
+        return None;
+    }
+    let bytes = fs::read(&path).ok()?;
+    super::camera::g3_lens::parse_factory(&bytes)
+        .ok()?
+        .surface?;
+    let folder = path.parent()?.file_name()?.to_string_lossy().into_owned();
+    Some((
+        folder,
+        G3CameraCalibrationDraft {
+            path: path.to_string_lossy().into_owned(),
+            sha256: format!("{:x}", Sha256::digest(&bytes)),
+        },
+    ))
+}
+
+/// The camera calibration in `data`, when it is of the machine whose height
+/// table setup saved at `saved_table`: the two lie side by side in the
+/// installation, and every machine has its own height table.
+fn calibration_of_the_same_machine(data: &Path, saved_table: &Path) -> Option<Vec<u8>> {
+    let (_, found) = camera_calibration_in(data)?;
+    let beside = Path::new(&found.path).with_file_name(HEIGHT_TABLE_FILE);
+    if fs::read(saved_table).ok()? != fs::read(beside).ok()? {
+        return None;
+    }
+    fs::read(&found.path).ok()
+}
+
+/// The camera calibration for a profile that setup saved before it copied
+/// one: taken from this computer's installation when there is exactly one
+/// and it is of the same machine, and saved with the profile.
+pub(crate) fn fetch_camera_calibration(
+    profile_id: MachineProfileId,
+) -> ServiceResult<Option<Vec<u8>>> {
+    let Some(reader) = reader() else {
+        return Ok(None);
+    };
+    let roots = reader.discover().unwrap_or_default();
+    let [root] = roots.as_slice() else {
+        return Ok(None);
+    };
+    let Some(bytes) = calibration_of_the_same_machine(
+        &reader.data_dir(Path::new(&root.dir)),
+        &height_table_path(profile_id)?,
+    ) else {
+        return Ok(None);
+    };
+    let path = camera_calibration_path(profile_id)?;
+    let persistence = |e: std::io::Error| {
+        ServiceError::persistence(format!("Saving the G3 camera calibration failed: {e}"))
+    };
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(persistence)?;
+    }
+    let staged = path.with_extension("tmp");
+    fs::write(&staged, &bytes)
+        .and_then(|()| fs::rename(&staged, &path))
+        .map_err(persistence)?;
+    Ok(Some(bytes))
+}
+
+/// What setup copies from the laser's saved settings into the profile's
+/// own folder.
+#[derive(Clone, Copy)]
+struct FactoryFiles<'a> {
+    area: &'a G3AreaDrafts,
+    height_table: Option<&'a G3HeightTableDraft>,
+    camera_calibration: Option<&'a G3CameraCalibrationDraft>,
+}
+
 /// Copy both correction tables beside a new Area file in `staging`, and the
-/// height table when there is one, each checked against the fingerprint the
-/// draft recorded for it.
-fn write_area(
-    staging: &Path,
-    area: &G3AreaDrafts,
-    height_table: Option<&G3HeightTableDraft>,
-) -> ServiceResult<()> {
+/// height table and the camera calibration when there is one, each checked
+/// against the fingerprint the draft recorded for it.
+fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
+    let FactoryFiles {
+        area,
+        height_table,
+        camera_calibration,
+    } = *files;
     let persistence = |what: &str, e: std::io::Error| {
         ServiceError::persistence(format!("Saving the G3 {what} failed: {e}"))
     };
@@ -395,6 +507,23 @@ fn write_area(
         fs::write(staging.join(HEIGHT_TABLE), bytes)
             .map_err(|e| persistence("autofocus height table", e))?;
     }
+    if let Some(calibration) = camera_calibration {
+        let unusable = |why: &dyn std::fmt::Display| {
+            ServiceError::invalid_input(format!("Reading the camera calibration failed: {why}"))
+        };
+        let bytes = fs::read(&calibration.path).map_err(|e| unusable(&e))?;
+        if !calibration
+            .sha256
+            .eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
+        {
+            return Err(ServiceError::invalid_input(
+                "The camera calibration changed since it was read. Run G3 setup again.",
+            ));
+        }
+        super::camera::g3_lens::parse_factory(&bytes).map_err(|e| unusable(&e))?;
+        fs::write(staging.join(CAMERA_CALIBRATION), bytes)
+            .map_err(|e| persistence("camera calibration", e))?;
+    }
     // Read the copy back the way a job will, so a table that does not cover
     // its field is refused here and not at the first job.
     super::bsl_calibration::read_source_grids(&staging.join(AREA_FILE)).map(|_| ())
@@ -421,8 +550,7 @@ fn install(
     ctx: &ServiceContext,
     name: &str,
     mut galvo: GalvoProfileSettings,
-    area: Option<&G3AreaDrafts>,
-    height_table: Option<&G3HeightTableDraft>,
+    files: Option<FactoryFiles>,
     library_dir: Option<String>,
     notes: &str,
 ) -> ServiceResult<MachineProfile> {
@@ -443,11 +571,12 @@ fn install(
         )
     };
     let dir = g3_dir(id)?;
-    let field = match area {
-        Some(area) => {
+    let field = match files {
+        Some(files) => {
+            let area = files.area;
             let staging = dir.with_extension("tmp");
             let _ = fs::remove_dir_all(&staging);
-            let staged = write_area(&staging, area, height_table).and_then(|()| {
+            let staged = write_area(&staging, &files).and_then(|()| {
                 fs::rename(&staging, &dir).map_err(|e| {
                     ServiceError::persistence(format!("Saving the G3 lens settings failed: {e}"))
                 })
@@ -492,7 +621,7 @@ fn install(
         Ok(())
     })();
     if let Err(error) = published {
-        if area.is_some() {
+        if files.is_some() {
             let _ = fs::remove_dir_all(&dir);
         }
         return Err(error);
@@ -527,8 +656,11 @@ pub fn apply_g3_import(
         ctx,
         &name,
         galvo,
-        draft.area.as_ref(),
-        draft.height_table.as_ref(),
+        draft.area.as_ref().map(|area| FactoryFiles {
+            area,
+            height_table: draft.height_table.as_ref(),
+            camera_calibration: draft.camera_calibration.as_ref(),
+        }),
         draft.library_dir,
         "Added by G3 setup from this laser's own saved settings.",
     )
@@ -562,7 +694,6 @@ pub fn add_basic_g3(
         ctx,
         &name,
         basic_galvo(),
-        None,
         None,
         library_dir,
         "Added by G3 setup with standard values. Jobs need this laser's own settings.",
@@ -646,6 +777,7 @@ mod tests {
                 blue: area_draft(dir, "two.cor", 100.0),
             }),
             height_table: None,
+            camera_calibration: None,
             library_dir: None,
             provenance: vec![G3FieldProvenance {
                 field: "g3_z_axis_index".to_owned(),
@@ -815,6 +947,96 @@ mod tests {
         );
         assert!(g3_folders().is_empty());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+    }
+
+    /// A made-up camera calibration file and the draft entry for it.
+    fn camera_calibration(dir: &Path) -> G3CameraCalibrationDraft {
+        let path = dir.join("made-up-camera.calib");
+        let bytes = crate::ops::camera::g3_lens::made_up_calibration(true);
+        fs::write(&path, &bytes).unwrap();
+        G3CameraCalibrationDraft {
+            path: path.to_string_lossy().into_owned(),
+            sha256: format!("{:x}", Sha256::digest(&bytes)),
+        }
+    }
+
+    #[test]
+    fn a_camera_calibration_in_a_draft_is_saved_with_the_profile() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        let calibration = camera_calibration(source.path());
+        draft.camera_calibration = Some(calibration.clone());
+
+        let profile = apply_g3_import(&ctx, draft, "With camera".to_owned()).unwrap();
+
+        let saved = fs::read(camera_calibration_path(profile.id).unwrap()).unwrap();
+        assert_eq!(saved, fs::read(&calibration.path).unwrap());
+    }
+
+    #[test]
+    fn a_camera_calibration_that_changed_after_the_review_saves_nothing() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        let calibration = camera_calibration(source.path());
+        fs::write(&calibration.path, b"{}").unwrap();
+        draft.camera_calibration = Some(calibration);
+
+        let error = apply_g3_import(&ctx, draft, "Changed".to_owned()).unwrap_err();
+
+        assert!(
+            error.to_string().contains("camera calibration changed"),
+            "{error}"
+        );
+        assert!(g3_folders().is_empty());
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+    }
+
+    #[test]
+    fn the_camera_calibration_is_taken_only_when_exactly_one_says_where_the_camera_is() {
+        let data = tempfile::tempdir().unwrap();
+        assert!(camera_calibration_in(data.path()).is_none());
+        let folder = |name: &str| {
+            let dir = data.path().join(CAMERA_FOLDERS).join(name);
+            fs::create_dir_all(&dir).unwrap();
+            dir.join(CAMERA_CALIBRATION_FILE)
+        };
+        let made_up = crate::ops::camera::g3_lens::made_up_calibration;
+        // A calibration of the lens alone cannot place the picture.
+        fs::write(folder("one"), made_up(false)).unwrap();
+        assert!(camera_calibration_in(data.path()).is_none());
+        fs::write(folder("one"), made_up(true)).unwrap();
+        let (name, found) = camera_calibration_in(data.path()).unwrap();
+        assert_eq!(name, "one");
+        assert_eq!(found.sha256, format!("{:x}", Sha256::digest(made_up(true))));
+        // With two cameras there is no telling which one is selected.
+        fs::write(folder("two"), made_up(true)).unwrap();
+        assert!(camera_calibration_in(data.path()).is_none());
+    }
+
+    #[test]
+    fn an_older_profile_takes_the_camera_calibration_of_its_own_machine_only() {
+        let data = tempfile::tempdir().unwrap();
+        let camera = data.path().join(CAMERA_FOLDERS).join("one");
+        fs::create_dir_all(&camera).unwrap();
+        let made_up = crate::ops::camera::g3_lens::made_up_calibration(true);
+        fs::write(camera.join(CAMERA_CALIBRATION_FILE), &made_up).unwrap();
+        fs::write(camera.join(HEIGHT_TABLE_FILE), "made-up table").unwrap();
+        let saved = data.path().join("saved.cfg");
+
+        // A profile added with standard values has no height table.
+        assert_eq!(calibration_of_the_same_machine(data.path(), &saved), None);
+        // Another machine's table differs.
+        fs::write(&saved, "another made-up table").unwrap();
+        assert_eq!(calibration_of_the_same_machine(data.path(), &saved), None);
+        fs::write(&saved, "made-up table").unwrap();
+        assert_eq!(
+            calibration_of_the_same_machine(data.path(), &saved),
+            Some(made_up)
+        );
     }
 
     #[test]

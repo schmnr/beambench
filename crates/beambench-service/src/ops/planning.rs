@@ -10,6 +10,7 @@ pub use bsl_frame::{
     BslFramePlanner, BslFrameRehearsal, StagedBslFrame, preview_g3_frame, rehearse_bsl_frame,
     run_bsl_frame_once, stage_active_bsl_frame, stage_bsl_frame, stage_bsl_frame_with_source,
 };
+pub(crate) use bsl_frame::{bed_field_point, outline_preview};
 pub(super) use bsl_job::check_bsl_job_instructions;
 pub use bsl_job::{
     PreparedBslGroup, PreparedBslRun, prepare_active_bsl_job, prepare_bsl_job,

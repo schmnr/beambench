@@ -31,8 +31,7 @@ pub(super) trait SettingsReader {
     }
 }
 
-/// The autofocus height table as the laser's software names it.
-const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
+use super::HEIGHT_TABLE_FILE;
 
 /// The height table saved beside the settings, with the name of the camera
 /// folder it is in. Left out unless there is exactly one and it reads as one.
@@ -81,6 +80,7 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
         galvo: basic_galvo(),
         area: None,
         height_table: None,
+        camera_calibration: None,
         library_dir: None,
         provenance: Vec::new(),
         warnings: Vec::new(),
@@ -422,6 +422,20 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
             kind: G3ProvenanceKind::Derived,
         });
         draft.height_table = Some(table);
+    }
+    if let Some((folder, calibration)) = super::camera_calibration_in(root) {
+        draft.provenance.push(G3FieldProvenance {
+            field: "camera.calibration".into(),
+            file: format!(
+                "{}/{folder}/{}",
+                super::CAMERA_FOLDERS,
+                super::CAMERA_CALIBRATION_FILE
+            ),
+            key: "SHA-256 of file bytes".into(),
+            units: None,
+            kind: G3ProvenanceKind::Derived,
+        });
+        draft.camera_calibration = Some(calibration);
     }
     if !draft.galvo.sources[0].pulse_widths_ns.is_empty() {
         draft.provenance.push(G3FieldProvenance {

@@ -12,6 +12,10 @@ import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { canvasToMachinePoint, machineToCanvasPoint } from '../../utils/workspaceCoordinates';
 import { NumberInput } from '../shared/NumberInput';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
+import { machineService } from '../../services/machineService';
+import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
+import { withFocusCamera } from '../machine/g3Ui';
+import { isLinuxPlatform } from '../../utils/platform';
 
 interface CameraAlignmentDialogProps {
   onClose: () => void;
@@ -84,6 +88,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const [draftWasRestored] = useState(Boolean(restoredDraft));
   const [draftDirty, setDraftDirty] = useState(Boolean(restoredDraft));
   const [solvedAlignment, setSolvedAlignment] = useState<CameraAlignment | null>(alignment);
+  const [autoAligning, setAutoAligning] = useState(false);
+  const [autoError, setAutoError] = useState<string | null>(null);
   const manualAlignment = solvedAlignment?.source === 'manual_adjust';
   const imageViewport = useRef<HTMLDivElement>(null);
   const [zoomCenter, setZoomCenter] = useState<Point2D | null>(null);
@@ -273,6 +279,30 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     setSolvedAlignment(next);
   };
 
+  // The G3 frames an outline and finds it in its own camera, so no points
+  // are clicked. The result is saved, and a new picture shows it. Linux has
+  // no way to take the G3's full-size pictures yet.
+  const canAutoAlign = physicalBed && !isLinuxPlatform();
+  // The mirrors are moving while it runs, so the dialog stays until it ends.
+  const close = () => { if (!autoAligning) onClose(); };
+  const handleAutoAlign = async () => {
+    if (autoAligning) return;
+    setAutoAligning(true);
+    setAutoError(null);
+    try {
+      const measured = await withFocusCamera(() => machineService.alignG3Camera());
+      const camera = useCameraStore.getState();
+      await camera.adoptSavedAlignment(measured);
+      if (draftKey) alignmentDrafts.delete(draftKey);
+      onClose();
+      void camera.captureFrame(projectWorkspace);
+    } catch (error) {
+      setAutoError(localizeBackendMessage(backendErrorMessage(error)));
+    } finally {
+      setAutoAligning(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!solvedAlignment) return;
     try {
@@ -302,11 +332,11 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const canSolve = points.length >= 4 && validationIssues.length === 0;
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={(e) => e.target === e.currentTarget && close()}>
       <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 w-[min(920px,calc(100vw-2rem))] max-h-[88vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-3">
           <h2 id="dialog-title" className="text-sm font-semibold text-bb-text">{t('dialog.camera_alignment.title')}</h2>
-          <button className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border" onClick={onClose}>
+          <button className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={autoAligning} onClick={close}>
             {t('common.close')}
           </button>
         </div>
@@ -314,6 +344,36 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
         <div className="text-xs text-bb-text-muted mb-3">
           {t('dialog.camera_alignment.help')}
         </div>
+
+        {canAutoAlign && (
+          <div className="mb-3 rounded border border-bb-border px-3 py-2 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-medium text-bb-text">{t('dialog.camera_alignment.auto_title')}</div>
+                <div className="text-bb-text-muted">{t('dialog.camera_alignment.auto_help')}</div>
+              </div>
+              {autoAligning ? (
+                <button
+                  type="button"
+                  className="shrink-0 px-3 py-1.5 rounded bg-bb-error text-bb-on-error hover:bg-bb-error-hover"
+                  onClick={() => void useMachineStore.getState().emergencyStop()}
+                >
+                  {t('panels.machine.laser.stop')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="shrink-0 px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover"
+                  onClick={() => void handleAutoAlign()}
+                >
+                  {t('dialog.camera_alignment.auto_button')}
+                </button>
+              )}
+            </div>
+            {autoAligning && <p role="status" className="mt-2 text-bb-text">{t('dialog.camera_alignment.auto_running')}</p>}
+            {autoError && <p role="alert" className="mt-2 text-bb-warning-fg">{autoError}</p>}
+          </div>
+        )}
 
         {draftWasRestored && (
           <div className="mb-3 rounded border border-bb-info-border bg-bb-info-bg px-3 py-2 text-xs text-bb-info-fg">

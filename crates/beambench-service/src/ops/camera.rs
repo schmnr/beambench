@@ -19,8 +19,9 @@ use crate::context::{
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::profiles::{self, ProfileLookup};
 use crate::persist::persist_settings_to_disk;
+pub(crate) mod g3_auto_align;
 pub mod g3_height;
-mod g3_lens;
+pub(crate) mod g3_lens;
 
 #[derive(Debug, Clone)]
 pub struct CameraCalibrationInput {
@@ -1164,6 +1165,15 @@ pub fn save_camera_alignment(
         alignment.image_height_px = Some(height_px);
     }
     validate_camera_alignment(&alignment)?;
+    store_alignment(ctx, &profile, &camera_id, alignment)
+}
+
+fn store_alignment(
+    ctx: &ServiceContext,
+    profile: &beambench_core::MachineProfile,
+    camera_id: &str,
+    alignment: CameraAlignment,
+) -> ServiceResult<CameraAlignment> {
     update_active_profile(ctx, |profile| {
         profile.camera_alignment = Some(alignment.clone());
         Ok(())
@@ -1184,6 +1194,35 @@ pub fn save_camera_alignment(
         }),
     );
     Ok(alignment)
+}
+
+/// Save an alignment that was measured in the camera's own picture size. A
+/// kept picture or calibration of another size no longer applies and is
+/// dropped, so the next picture is taken in the measured size.
+pub(crate) fn save_measured_alignment(
+    ctx: &ServiceContext,
+    camera_id: String,
+    alignment: CameraAlignment,
+) -> ServiceResult<CameraAlignment> {
+    validate_camera_alignment(&alignment)?;
+    let (profile, camera_id) = current_profile_and_camera_id(ctx, Some(camera_id))?;
+    let size = (alignment.image_width_px, alignment.image_height_px);
+    if current_frame_for_profile(ctx, profile.id)?
+        .is_some_and(|frame| (Some(frame.width_px), Some(frame.height_px)) != size)
+    {
+        clear_frame_for_profile(ctx, profile.id)?;
+    }
+    update_active_profile(ctx, |profile| {
+        if profile
+            .camera_calibration
+            .as_ref()
+            .is_some_and(|saved| (Some(saved.image_width_px), Some(saved.image_height_px)) != size)
+        {
+            profile.camera_calibration = None;
+        }
+        Ok(())
+    })?;
+    store_alignment(ctx, &profile, &camera_id, alignment)
 }
 
 pub fn reset_camera_alignment(

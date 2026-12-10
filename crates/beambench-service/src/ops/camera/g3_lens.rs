@@ -3,8 +3,12 @@ use beambench_common::PinholeLens;
 use beambench_core::MachineProfile;
 use serde_json::Value;
 use std::io::Read;
+use std::path::Path;
 
 use crate::error::{ServiceError, ServiceResult};
+
+/// The name the G3's own camera reports.
+pub(crate) const FACTORY_CAMERA: &str = "LP-OCM-G160U2C-J";
 
 fn matrix<const N: usize>(node: &Value, rows: usize, cols: usize) -> Option<[f64; N]> {
     if node["type_id"] != "opencv-matrix"
@@ -27,7 +31,18 @@ fn matrix<const N: usize>(node: &Value, rows: usize, cols: usize) -> Option<[f64
     values.iter().all(|v| v.is_finite()).then_some(values)
 }
 
-fn parse(bytes: &[u8], size: (u32, u32)) -> Result<Option<PinholeLens>, String> {
+/// What the factory calibration file says about one camera.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FactoryCamera {
+    /// The picture size the calibration was made for.
+    pub(crate) size: (u32, u32),
+    pub(crate) lens: PinholeLens,
+    /// The axis-angle turn and the shift in millimeters from the flat
+    /// surface at focus to the camera, when the file has them.
+    pub(crate) surface: Option<([f64; 3], [f64; 3])>,
+}
+
+pub(crate) fn parse_factory(bytes: &[u8]) -> Result<FactoryCamera, String> {
     let v: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let calibrated = v["IsCalibrated"] == "true" || v["IsCalibrated"] == true;
     if !calibrated || v["CalibCameraModel"] != "PinHole" || v["DistortionModel"] != 0 {
@@ -37,25 +52,100 @@ fn parse(bytes: &[u8], size: (u32, u32)) -> Result<Option<PinholeLens>, String> 
     if dims.contains(&0) {
         return Err("Invalid calibration frame dimensions.".into());
     }
-    if dims != [size.0, size.1] {
-        return Ok(None);
-    }
     let [fx, skew, cx, lower, fy, cy, zx, zy, zz] =
         matrix(&v["CameraMatrix"], 3, 3).ok_or("Invalid G3 camera matrix.")?;
     if [skew, lower, zx, zy] != [0.0; 4]
         || zz != 1.0
         || fx <= 0.
         || fy <= 0.
-        || !(0.0..size.0 as f64).contains(&cx)
-        || !(0.0..size.1 as f64).contains(&cy)
+        || !(0.0..f64::from(dims[0])).contains(&cx)
+        || !(0.0..f64::from(dims[1])).contains(&cy)
     {
         return Err("Unsupported G3 camera intrinsics.".into());
     }
-    Ok(Some(PinholeLens {
-        focal_px: [fx, fy],
-        center_px: [cx, cy],
-        distortion: matrix(&v["DistCoeffs"], 1, 5).ok_or("Invalid G3 distortion coefficients.")?,
-    }))
+    let vector = |key: &str| matrix::<3>(&v[key], 3, 1).or_else(|| matrix::<3>(&v[key], 1, 3));
+    Ok(FactoryCamera {
+        size: (dims[0], dims[1]),
+        lens: PinholeLens {
+            focal_px: [fx, fy],
+            center_px: [cx, cy],
+            distortion: matrix(&v["DistCoeffs"], 1, 5)
+                .ok_or("Invalid G3 distortion coefficients.")?,
+        },
+        surface: vector("RVec").zip(vector("TVec")),
+    })
+}
+
+#[cfg(test)]
+fn parse(bytes: &[u8], size: (u32, u32)) -> Result<Option<PinholeLens>, String> {
+    let camera = parse_factory(bytes)?;
+    Ok((camera.size == size).then_some(camera.lens))
+}
+
+const MAX_BYTES: usize = 8 * 1024 * 1024;
+
+/// Read a calibration file. `None` when there is none at `path`.
+fn read(path: &Path) -> ServiceResult<Option<Vec<u8>>> {
+    let error = |message: String| {
+        ServiceError::invalid_input(format!(
+            "G3 camera calibration at {}: {message}",
+            path.display()
+        ))
+    };
+    let file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(error(e.to_string())),
+    };
+    let mut bytes = Vec::new();
+    file.take((MAX_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|e| error(e.to_string()))?;
+    if bytes.len() > MAX_BYTES {
+        return Err(error("File exceeds 8 MiB.".into()));
+    }
+    Ok(Some(bytes))
+}
+
+/// The calibration file of one profile's G3 camera: the one copied by hand
+/// for a numbered camera, else the one setup saved. With `fetch`, a profile
+/// that has neither takes it from this computer's installation.
+pub(crate) fn factory_camera(
+    profile: &MachineProfile,
+    id: &str,
+    fetch: bool,
+) -> ServiceResult<Option<FactoryCamera>> {
+    let by_hand = crate::persist::config_dir()
+        .zip(
+            id.strip_prefix("camera-native:")
+                .and_then(|s| s.parse::<u32>().ok()),
+        )
+        .map(|(root, index)| {
+            root.join("camera-calibrations")
+                .join(profile.id.to_string())
+                .join(format!("g3-{index}.calib"))
+        });
+    let saved = crate::ops::g3_setup::camera_calibration_path(profile.id).ok();
+    for path in by_hand.into_iter().chain(saved) {
+        if let Some(bytes) = read(&path)? {
+            return parse_factory(&bytes).map(Some).map_err(|message| {
+                ServiceError::invalid_input(format!(
+                    "G3 camera calibration at {}: {message}",
+                    path.display()
+                ))
+            });
+        }
+    }
+    if !fetch {
+        return Ok(None);
+    }
+    crate::ops::g3_setup::fetch_camera_calibration(profile.id)?
+        .map(|bytes| {
+            parse_factory(&bytes).map_err(|message| {
+                ServiceError::invalid_input(format!("G3 camera calibration: {message}"))
+            })
+        })
+        .transpose()
 }
 
 /// A controller readback belongs to one machine profile and camera. The
@@ -66,7 +156,7 @@ pub(super) fn for_capture(
     name: &str,
     size: (u32, u32),
 ) -> ServiceResult<Option<PinholeLens>> {
-    if profile.firmware_type != "bsl" || name != "LP-OCM-G160U2C-J" {
+    if profile.firmware_type != "bsl" || name != FACTORY_CAMERA {
         return Ok(None);
     }
     let saved = profile
@@ -74,39 +164,35 @@ pub(super) fn for_capture(
         .as_ref()
         .filter(|a| (a.image_width_px, a.image_height_px) == (Some(size.0), Some(size.1)))
         .and_then(|a| a.image_warp.as_ref()?.pinhole_lens);
-    let Some(index) = id
-        .strip_prefix("camera-native:")
-        .and_then(|s| s.parse::<u32>().ok())
-    else {
-        return Ok(saved);
-    };
-    let Some(root) = crate::persist::config_dir() else {
-        return Ok(saved);
-    };
-    let path = root
-        .join("camera-calibrations")
-        .join(profile.id.to_string())
-        .join(format!("g3-{index}.calib"));
-    let error = |message: String| {
-        ServiceError::invalid_input(format!(
-            "G3 camera calibration at {}: {message}",
-            path.display()
-        ))
-    };
-    let file = match std::fs::File::open(&path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(saved),
-        Err(e) => return Err(error(e.to_string())),
-    };
-    const MAX_BYTES: usize = 8 * 1024 * 1024;
-    let mut bytes = Vec::new();
-    file.take((MAX_BYTES + 1) as u64)
-        .read_to_end(&mut bytes)
-        .map_err(|e| error(e.to_string()))?;
-    if bytes.len() > MAX_BYTES {
-        return Err(error("File exceeds 8 MiB.".into()));
+    Ok(match factory_camera(profile, id, false)? {
+        Some(camera) => (camera.size == size).then_some(camera.lens),
+        None => saved,
+    })
+}
+
+#[cfg(test)]
+fn encoded_matrix(rows: usize, cols: usize, values: &[f64]) -> Value {
+    let mut bytes = b"1d                      ".to_vec();
+    for v in values {
+        bytes.extend(v.to_le_bytes());
     }
-    parse(&bytes, size).map_err(error)
+    serde_json::json!({"type_id":"opencv-matrix", "dt":"d", "rows":rows, "cols":cols,
+        "data":format!("$base64${}",STANDARD.encode(bytes))})
+}
+
+/// A made-up calibration file for a 1280 x 960 camera, with or without the
+/// camera's place over the surface.
+#[cfg(test)]
+pub(crate) fn made_up_calibration(with_surface: bool) -> Vec<u8> {
+    let mut doc = serde_json::json!({"IsCalibrated":"true","CalibCameraModel":"PinHole",
+        "DistortionModel":0,"imgSize":[1280,960],
+        "CameraMatrix":encoded_matrix(3,3,&[900.,0.,640.,0.,880.,470.,0.,0.,1.]),
+        "DistCoeffs":encoded_matrix(1,5,&[0.05,-0.08,0.002,-0.001,0.03])});
+    if with_surface {
+        doc["RVec"] = encoded_matrix(3, 1, &[0.25, -0.2, 1.4]);
+        doc["TVec"] = encoded_matrix(3, 1, &[60., -90., 240.]);
+    }
+    serde_json::to_vec(&doc).unwrap()
 }
 
 #[cfg(test)]
@@ -114,13 +200,16 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn encoded_matrix(rows: usize, cols: usize, values: &[f64]) -> Value {
-        let mut bytes = b"1d                      ".to_vec();
-        for v in values {
-            bytes.extend(v.to_le_bytes());
-        }
-        json!({"type_id":"opencv-matrix", "dt":"d", "rows":rows, "cols":cols,
-            "data":format!("$base64${}",STANDARD.encode(bytes))})
+    #[test]
+    fn reads_where_the_camera_is_when_the_file_says_so() {
+        let camera = parse_factory(&made_up_calibration(true)).unwrap();
+        assert_eq!(camera.size, (1280, 960));
+        assert_eq!(camera.lens.focal_px, [900., 880.]);
+        assert_eq!(camera.surface, Some(([0.25, -0.2, 1.4], [60., -90., 240.])));
+        assert_eq!(
+            parse_factory(&made_up_calibration(false)).unwrap().surface,
+            None
+        );
     }
 
     #[test]

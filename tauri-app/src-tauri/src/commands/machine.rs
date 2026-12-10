@@ -426,6 +426,22 @@ pub async fn save_g3_focus(
     .map_err(String::from)
 }
 
+/// Place the G3 camera picture on the bed by framing one outline and
+/// finding it in the camera.
+#[tauri::command]
+pub async fn align_g3_camera(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_common::CameraAlignment, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || discovery::align_g3_camera(&svc, generation))
+        .await
+        .map_err(|e| format!("Aligning the G3 camera failed: {e}"))?
+        .map_err(String::from)
+}
+
 /// Which sources of the active G3 have a saved focus position.
 #[tauri::command]
 pub async fn g3_focus_reference(

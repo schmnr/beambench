@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- G3 (Experimental): the camera can now be aligned without clicking marks.
+  **Align automatically**, in the camera alignment dialog, draws a small
+  outline with the positioning light, finds it in pictures from the G3's own
+  camera and saves where the bed lies in the picture. Only the mirrors move.
+  Put something flat and plain under the lens, focus on it, and switch on the
+  laser-power button on the front of the G3 first. If the camera does not see
+  the whole outline, Beam Bench says so and changes nothing. This uses the
+  G3's factory camera calibration, which **Set up Gweike G3** now copies from
+  the laser's saved settings. For a G3 added before this version, Beam Bench
+  looks for that file the first time you align, and takes it only when it is
+  of the same machine. Run from a Mac on one G3 with a flat card under the
+  lens, with the camera work light off and on: squares framed afterwards
+  showed within 0.25 mm of their real place in the camera view, the runs
+  agreed with each other within 0.25 mm across the bed, and **Stop** ended a
+  run at once and left the saved alignment as it was. Not run on Windows. Not
+  offered on Linux.
 - Add Experimental presets for the Longer Nano Duo portable laser, one for
   each of its lasers: **Longer Nano Duo - 450 nm** (blue) and **Longer Nano
   Duo - 1064 nm** (infrared). Both are 160 × 140 mm over USB at 921600 baud
