@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Camera panel (macOS): the live view now shows its frame rate. It used to
+  stay on "Waiting for video frames…" while the video was playing.
 - Add Experimental presets for the Longer Nano Duo portable laser, one for
   each of its lasers: **Longer Nano Duo - 450 nm** (blue) and **Longer Nano
   Duo - 1064 nm** (infrared). Both are 160 × 140 mm over USB at 921600 baud
