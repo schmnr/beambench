@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.48
+
 - Add Experimental presets for the **xTool F1** and **F1 Ultra**, one per
   laser, for machines on older firmware. They connect with the USB cable as a
   network device, and Device Settings fills in the address and port. Newer
