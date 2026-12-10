@@ -608,6 +608,7 @@ fn main() {
             commands::machine::discover_g3_setup,
             commands::machine::inspect_g3_library,
             commands::machine::inspect_g3_import,
+            commands::machine::read_g3_from_board,
             commands::machine::apply_g3_import,
             commands::machine::add_basic_g3,
             commands::machine::begin_usb_controller_connection,

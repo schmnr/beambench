@@ -1,0 +1,250 @@
+//! Setup from the files a G3 keeps on its own board, with no other software.
+use super::factory_values::read_folder;
+use super::native_reader::NativeReader;
+use super::*;
+use beambench_galvo::bsl::board_files::BoardFile;
+
+/// Where the files last read from a laser are kept, inside the app's data.
+const STAGING: &str = "g3-board-read";
+
+/// Read the connected G3's own settings into a draft. Nothing is saved to a
+/// machine until the owner applies the draft.
+pub fn read_g3_from_board(ctx: &ServiceContext) -> ServiceResult<G3SetupDraft> {
+    let data = crate::persist::data_dir()
+        .ok_or_else(|| ServiceError::persistence("Could not determine the app data folder"))?;
+    read_with(ctx, &data, || crate::bsl_runtime::read_board_files(ctx))
+}
+
+pub(super) fn read_with(
+    ctx: &ServiceContext,
+    data: &Path,
+    read: impl FnOnce() -> ServiceResult<Vec<BoardFile>>,
+) -> ServiceResult<G3SetupDraft> {
+    let draft = match read() {
+        Err(error) => Err(with_findings(
+            error,
+            &["step: reading from the laser".into()],
+        )),
+        Ok(files) => {
+            // Names and sizes only: a bug report never carries the files.
+            let listed: Vec<String> = files
+                .iter()
+                .map(|file| format!("from the laser: {} {} bytes", file.path, file.bytes.len()))
+                .collect();
+            stage(data, &files)
+                .and_then(|root| read_folder(&root, &NativeReader))
+                .map(|mut draft| {
+                    draft.findings.splice(0..0, listed.iter().cloned());
+                    draft
+                })
+                .map_err(|error| with_findings(error, &listed))
+        }
+    };
+    record_read(ctx, draft)
+}
+
+/// `error` with `first` in front of what it already noted.
+fn with_findings(mut error: ServiceError, first: &[String]) -> ServiceError {
+    let (message, found) = findings::detach(&error.message);
+    error.message = findings::attach(&message, &[first, found.as_slice()].concat());
+    error
+}
+
+/// Write `files` to a fresh folder in `data`, replacing the last read only
+/// once every file is written.
+fn stage(data: &Path, files: &[BoardFile]) -> ServiceResult<PathBuf> {
+    let root = data.join(STAGING);
+    let partial = data.join(format!("{STAGING}.partial"));
+    let _ = fs::remove_dir_all(&partial);
+    let staged = write_files(&partial, files).and_then(|()| {
+        if root.exists() {
+            fs::remove_dir_all(&root)?;
+        }
+        fs::rename(&partial, &root)
+    });
+    if let Err(error) = staged {
+        let _ = fs::remove_dir_all(&partial);
+        return Err(ServiceError::persistence(format!(
+            "Keeping the files read from the laser: {error}"
+        )));
+    }
+    Ok(root)
+}
+
+fn write_files(dir: &Path, files: &[BoardFile]) -> std::io::Result<()> {
+    for file in files {
+        let relative = Path::new(&file.path);
+        let inside = relative
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)));
+        if file.path.is_empty() || !inside {
+            return Err(std::io::Error::other(format!(
+                "the laser named a file outside its folder: {:?}",
+                file.path
+            )));
+        }
+        let path = dir.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, &file.bytes)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::factory_values::tests::settings;
+    use super::super::tests::setup_notes;
+    use super::*;
+    use beambench_core::AppSettings;
+    use beambench_galvo::bsl::settings_file::encode_settings;
+
+    fn file(path: &str, bytes: impl Into<Vec<u8>>) -> BoardFile {
+        BoardFile {
+            path: path.to_owned(),
+            bytes: bytes.into(),
+        }
+    }
+
+    fn grid() -> Vec<u8> {
+        let mut grid = vec![0u8; 256];
+        grid[..7].copy_from_slice(b"BSLCLDT");
+        grid[10..18].copy_from_slice(&200.0f64.to_le_bytes());
+        grid[18..26].copy_from_slice(&150.0f64.to_le_bytes());
+        grid
+    }
+
+    fn settings_file(kind: u32, table: &str) -> Vec<u8> {
+        let mut doc = settings(kind, 110.0, true, true);
+        // As a board keeps it: the path on the factory's Windows computer.
+        doc["lmcPars"]["params"][0]["galvoParam"]["szCorFile"] =
+            format!("C:\\Factory\\Laser_v2/{table}").into();
+        encode_settings(&doc)
+    }
+
+    /// The files a G3 keeps, made up, under the names the board gives them.
+    fn board() -> Vec<BoardFile> {
+        vec![
+            file(
+                "ccd/calib1/calib.calib",
+                crate::ops::camera::g3_lens::made_up_calibration(true),
+            ),
+            file(
+                "ccd/calib1/hcalib.cfg",
+                "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0\n",
+            ),
+            file("lcsparam.cor", grid()),
+            file("lcsparam_red.cor", grid()),
+            file("config/lcsparam.cfg", settings_file(0, "lcsparam.cor")),
+            file(
+                "config/lcsparam_red.cfg",
+                settings_file(3, "lcsparam_red.cor"),
+            ),
+        ]
+    }
+
+    fn ctx() -> ServiceContext {
+        ServiceContext::with_settings(AppSettings::default())
+    }
+
+    #[test]
+    fn board_files_become_a_draft() {
+        let data = tempfile::tempdir().unwrap();
+
+        let draft = read_with(&ctx(), data.path(), || Ok(board())).unwrap();
+
+        let ids: Vec<_> = draft.galvo.sources.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["fiber", "diode"]);
+        let staged = data.path().join(STAGING);
+        let area = draft.area.unwrap();
+        assert_eq!(
+            Path::new(&area.red.unwrap().grid_path),
+            staged.join("lcsparam_red.cor")
+        );
+        assert_eq!(
+            Path::new(&area.blue.unwrap().grid_path),
+            staged.join("lcsparam.cor")
+        );
+        assert!(Path::new(&draft.height_table.unwrap().path).starts_with(&staged));
+        assert!(Path::new(&draft.camera_calibration.unwrap().path).starts_with(&staged));
+        assert!(!data.path().join(format!("{STAGING}.partial")).exists());
+    }
+
+    #[test]
+    fn a_new_read_replaces_the_last_one() {
+        let data = tempfile::tempdir().unwrap();
+        let mut first = board();
+        first.push(file("config/uiparam.cfg", "left from the last read"));
+        read_with(&ctx(), data.path(), || Ok(first)).unwrap();
+
+        read_with(&ctx(), data.path(), || Ok(board())).unwrap();
+
+        assert!(
+            !data
+                .path()
+                .join(STAGING)
+                .join("config/uiparam.cfg")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn a_failed_read_leaves_no_partial_folder() {
+        let data = tempfile::tempdir().unwrap();
+        let mut files = board();
+        files.insert(2, file("../outside.cfg", "x"));
+
+        read_with(&ctx(), data.path(), || Ok(files)).unwrap_err();
+        read_with(&ctx(), data.path(), || {
+            Err(ServiceError::machine("timed out"))
+        })
+        .unwrap_err();
+
+        let left: Vec<_> = fs::read_dir(data.path()).unwrap().collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
+    #[test]
+    fn a_failed_read_is_recorded_for_bug_reports() {
+        let data = tempfile::tempdir().unwrap();
+        let ctx = ctx();
+        read_with(&ctx, data.path(), || {
+            Err(ServiceError::machine("timed out"))
+        })
+        .unwrap_err();
+        let mut files = board();
+        files[4] = file("config/lcsparam.cfg", "private words, not settings");
+        read_with(&ctx, data.path(), || Ok(files)).unwrap_err();
+
+        let notes = setup_notes(&ctx);
+        assert_eq!(notes.len(), 2);
+        let usb = notes[0].1.to_string();
+        assert!(usb.contains("failed") && usb.contains("timed out"), "{usb}");
+        assert!(usb.contains("reading from the laser"), "{usb}");
+        let settings = notes[1].1.to_string();
+        assert!(
+            settings.contains("config/lcsparam.cfg 27 bytes"),
+            "{settings}"
+        );
+        assert!(!settings.contains("private words"), "{settings}");
+    }
+
+    #[test]
+    fn paths_outside_staging_are_never_written() {
+        let data = tempfile::tempdir().unwrap();
+        let inside = data.path().join("inside");
+        for path in [
+            "../outside.cfg",
+            "ccd/../../outside.cfg",
+            "/outside.cfg",
+            "",
+        ] {
+            let mut files = board();
+            files.push(file(path, "x"));
+            read_with(&ctx(), &inside, || Ok(files)).unwrap_err();
+        }
+        assert!(!data.path().join("outside.cfg").exists());
+        assert!(!Path::new("/outside.cfg").exists());
+    }
+}

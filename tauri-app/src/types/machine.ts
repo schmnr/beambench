@@ -405,6 +405,8 @@ export interface G3LibraryDir {
 export interface G3SetupCandidates {
   /** A reader for a G3's saved settings exists on this computer. */
   import_supported: boolean;
+  /** This computer can read a G3's own settings from the laser over USB. */
+  board_read_supported: boolean;
   /** This computer can run G3 jobs once it has the controller library. */
   jobs_supported: boolean;
   parameter_roots: G3ParameterRoot[];

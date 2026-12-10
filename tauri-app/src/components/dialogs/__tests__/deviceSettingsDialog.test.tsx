@@ -1878,7 +1878,7 @@ describe('DeviceSettingsDialog', () => {
     if (isBsl) {
       mockInvoke.mockImplementation(async (cmd) => {
         if (cmd === 'discover_g3_setup') {
-          return { import_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] };
+          return { import_supported: false, board_read_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] };
         }
         if (cmd === 'add_basic_g3') return { id: 'new-g3', name: 'Gweike G3', firmware_type: 'bsl' };
         return cmd === 'get_machine_profiles' ? [] : null;
@@ -1925,7 +1925,7 @@ describe('DeviceSettingsDialog', () => {
   it('shows the Connection tab once G3 setup has added the machine', async () => {
     mockInvoke.mockImplementation(async (cmd) => {
       if (cmd === 'discover_g3_setup') {
-        return { import_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] };
+        return { import_supported: false, board_read_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [] };
       }
       if (cmd === 'add_basic_g3') return { id: 'new-g3', name: 'Gweike G3', firmware_type: 'bsl' };
       return cmd === 'get_machine_profiles' ? [] : null;

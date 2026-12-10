@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const saved = { id: 'new-profile', name: 'Gweike G3' } as MachineProfile;
 const nothing: G3SetupCandidates = {
-  import_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [],
+  import_supported: false, board_read_supported: false, jobs_supported: false, parameter_roots: [], library_dirs: [],
 };
 // Made-up values. No real machine's settings appear in tests.
 const draft: G3SetupDraft = {
@@ -103,7 +103,7 @@ it('shows what it read from the laser and saves it as a machine', async () => {
   vi.mocked(machineService.inspectG3Import).mockResolvedValue(draft);
   vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
   show({
-    import_supported: true, jobs_supported: true,
+    import_supported: true, board_read_supported: false, jobs_supported: true,
     parameter_roots: [{ dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] }],
     library_dirs: [{ dir: 'C:\\library', sha256: 'abc' }],
   });
@@ -144,7 +144,7 @@ it('treats settings with one laser source as another laser and saves them as one
   vi.mocked(machineService.inspectG3Import).mockResolvedValue(single);
   vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
   show({
-    import_supported: true, jobs_supported: false,
+    import_supported: true, board_read_supported: false, jobs_supported: false,
     parameter_roots: [{ dir: '/Applications/Made Up.app', modified: null, sources: ['fiber', 'diode'] }],
     library_dirs: [],
   });
