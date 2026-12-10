@@ -171,7 +171,7 @@
       "boolean_assistant": "Assistant booléen",
       "adjust_image": "Ajuster l'image",
       "trace_image": "Image de trace",
-      "add_tabs": "Ajouter des onglets",
+      "add_tabs": "Ajouter des attaches",
       "apply_mask_to_image": "Appliquer un masque à l'image",
       "apply_path_to_text": "Appliquer le chemin au texte",
       "boolean_intersection": "Intersection booléenne",
@@ -518,7 +518,7 @@
       "translation": "Translation : {x}, {y}"
     },
     "focus_test": {
-      "title": "Test de focus",
+      "title": "Test de mise au point",
       "z_min": "Z min",
       "z_max": "Z max",
       "speed": "Vitesse",
@@ -543,7 +543,7 @@
       "tolerance": "Tolérance",
       "adjust_slot_depth": "Ajuster la profondeur de la fente",
       "adjust_slot_width": "Ajuster la largeur de la fente",
-      "adjust_tab_height": "Ajuster la hauteur de l'onglet",
+      "adjust_tab_height": "Ajuster la hauteur du tenon",
       "validation_error": "L'ancienne et la nouvelle épaisseur doivent être supérieures à 0. La tolérance doit être 0 ou plus.",
       "error_project_changed": "Boîte de dialogue Redimensionner les fentes fermée car le projet actif a changé."
     },
@@ -1063,7 +1063,7 @@
       "job_checklist": "Liste de contrôle du travail",
       "frame_continuously": "Cadrer en continu",
       "laser_on_framing": "Cadrage au laser",
-      "tab_pulse_width": "Largeur d'impulsion de l'onglet (ms)",
+      "tab_pulse_width": "Largeur d'impulsion des attaches (ms)",
       "cnc_machine": "Machine CNC",
       "camera_metadata": "Métadonnées de la caméra",
       "selected_camera": "Caméra sélectionnée",
@@ -1491,7 +1491,7 @@
       "text": "Texte",
       "node_edit": "Modification du nœud",
       "trim": "Garniture",
-      "tabs": "Onglets",
+      "tabs": "Attaches",
       "laser_position": "Positionnement du laser",
       "measure": "Mesure"
     },
