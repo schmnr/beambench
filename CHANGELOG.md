@@ -20,6 +20,10 @@
   Position tool and the toolbar macro buttons are hidden, since a galvo has no
   head to move and takes no G-code. They come back, where you had them, when
   a gantry laser is chosen again.
+- Galvo lasers count positions from the middle of the lens field, as galvo
+  software usually does. The rulers, grid, grid snapping, the cursor and
+  selection readout, and X and Y in Properties all read 0, 0 at the center,
+  matching the job center shown under Frame.
 
 ## 0.2.48
 

@@ -247,7 +247,8 @@ export function Canvas() {
 
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   // A galvo has no home corner, so its canvas shows no origin cross.
-  const showOrigin = !useActiveMachineIsGalvo();
+  const galvo = useActiveMachineIsGalvo();
+  const showOrigin = !galvo;
   const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
   const cameraOverlayState = useCameraStore((s) => s.overlayState);
   const cameraOverlayVisible = useCameraStore((s) => s.overlayVisible);
@@ -271,6 +272,15 @@ export function Canvas() {
   const displayUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
   const effectiveSnapSpacing =
     displayUnit === 'inches' ? chooseInchInterval(zoom).spacingMm : gridSpacingMm;
+  // A galvo's grid, like its rulers, counts from the middle of the field.
+  const bedWidthMm = project?.workspace.bed_width_mm;
+  const bedHeightMm = project?.workspace.bed_height_mm;
+  const gridOrigin = useMemo(
+    () => (galvo && bedWidthMm !== undefined && bedHeightMm !== undefined
+      ? { x: bedWidthMm / 2, y: bedHeightMm / 2 }
+      : undefined),
+    [galvo, bedWidthMm, bedHeightMm],
+  );
 
   // Selection dash animation refs
   const dashOffsetRef = useRef(0);
@@ -690,6 +700,7 @@ export function Canvas() {
       gridVisible,
       gridSpacingMm,
       showOrigin,
+      centeredCoordinates: galvo,
       toolOverlay: effectiveOverlay,
       previewData: previewData,
       // Run is a read-only workspace, not an implicit toolpath preview.
@@ -722,6 +733,7 @@ export function Canvas() {
     gridVisible,
     gridSpacingMm,
     showOrigin,
+    galvo,
     previewData,
     showPreview,
     workspaceMode,
@@ -774,6 +786,7 @@ export function Canvas() {
       gridVisible,
       gridSpacingMm,
       showOrigin,
+      centeredCoordinates: galvo,
       toolOverlay: effectiveOverlay,
       previewData: previewData,
       showPreview,
@@ -819,6 +832,7 @@ export function Canvas() {
     gridVisible,
     gridSpacingMm,
     showOrigin,
+    galvo,
     previewData,
     showPreview,
     workspaceMode,
@@ -980,6 +994,7 @@ export function Canvas() {
         snapEnabled,
         gridVisible,
         effectiveSnapSpacing,
+        gridOrigin,
         snapToObjects: snapToObjects || activeTool === 'measure',
         snapThresholdPx: settings?.snap_threshold_px ?? null,
         preferredTargetKey: geometrySnapMemoryRef.current,
@@ -1000,7 +1015,7 @@ export function Canvas() {
         altKey: e.altKey,
       };
     },
-    [vp, snapEnabled, gridVisible, effectiveSnapSpacing, project, settings?.snap_threshold_px, snapToObjects, activeTool],
+    [vp, snapEnabled, gridVisible, effectiveSnapSpacing, gridOrigin, project, settings?.snap_threshold_px, snapToObjects, activeTool],
   );
 
   const getRulerDragAxis = useCallback(
@@ -1064,6 +1079,7 @@ export function Canvas() {
       snapEnabled: snapEnabled && gridVisible,
       snapToObjects,
       gridSpacingMm: effectiveSnapSpacing,
+      gridOriginMm: gridOrigin,
       selectObjects,
       toggleObjectSelection,
       addObject,
@@ -1093,6 +1109,7 @@ export function Canvas() {
     snapToObjects,
     gridVisible,
     effectiveSnapSpacing,
+    gridOrigin,
     selectObjects,
     toggleObjectSelection,
     addObject,

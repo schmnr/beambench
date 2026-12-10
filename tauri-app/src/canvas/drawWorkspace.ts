@@ -59,6 +59,26 @@ export function drawBed(
   ctx.strokeRect(topLeft.x, topLeft.y, bedW, bedH);
 }
 
+/**
+ * Grid line steps along one bed axis, inside the bed and past its first edge.
+ * Steps count from the corner, or from the middle when centered. Step 0 is a
+ * major line.
+ */
+function gridLineSteps(axisLengthMm: number, spacing: number, centered: boolean): number[] {
+  const steps: number[] = [];
+  const start = centered ? Math.ceil(-axisLengthMm / 2 / spacing) : 1;
+  const end = centered ? Math.floor(axisLengthMm / 2 / spacing) : Math.floor(axisLengthMm / spacing);
+  for (let i = start; i <= end; i++) {
+    if (gridLineOffset(axisLengthMm, spacing, i, centered) <= 0) continue;
+    steps.push(i);
+  }
+  return steps;
+}
+
+function gridLineOffset(axisLengthMm: number, spacing: number, step: number, centered: boolean): number {
+  return (centered ? axisLengthMm / 2 : 0) + step * spacing;
+}
+
 export function drawGrid(
   ctx: CanvasRenderingContext2D,
   workspace: Workspace,
@@ -66,6 +86,7 @@ export function drawGrid(
   gridSpacingMm: number,
   theme: CanvasTheme,
   displayUnit: 'mm' | 'inches' = 'mm',
+  centered = false,
 ): void {
   // In inch mode, use inch-based intervals that match the ruler ticks
   let spacing: number;
@@ -95,10 +116,10 @@ export function drawGrid(
 
   ctx.lineWidth = 0.5;
 
-  // Vertical lines
-  const xCount = Math.floor(workspace.bed_width_mm / spacing);
-  for (let i = 1; i <= xCount; i++) {
-    const screenX = bedTopLeft.x + i * screenSpacing;
+  // Vertical lines. A centered grid (galvo) runs out from the middle of the
+  // field, so a major line crosses its center.
+  for (const i of gridLineSteps(workspace.bed_width_mm, spacing, centered)) {
+    const screenX = bedTopLeft.x + worldToScreenDist(gridLineOffset(workspace.bed_width_mm, spacing, i, centered), vp.zoom);
     ctx.strokeStyle = i % majorEvery === 0 ? theme.gridLineMajor : theme.gridLine;
     ctx.beginPath();
     ctx.moveTo(screenX, bedTopLeft.y);
@@ -107,9 +128,8 @@ export function drawGrid(
   }
 
   // Horizontal lines
-  const yCount = Math.floor(workspace.bed_height_mm / spacing);
-  for (let i = 1; i <= yCount; i++) {
-    const screenY = bedTopLeft.y + i * screenSpacing;
+  for (const i of gridLineSteps(workspace.bed_height_mm, spacing, centered)) {
+    const screenY = bedTopLeft.y + worldToScreenDist(gridLineOffset(workspace.bed_height_mm, spacing, i, centered), vp.zoom);
     ctx.strokeStyle = i % majorEvery === 0 ? theme.gridLineMajor : theme.gridLine;
     ctx.beginPath();
     ctx.moveTo(bedTopLeft.x, screenY);
@@ -155,18 +175,28 @@ export function computeRulerTicks(
   axis: 'x' | 'y',
   displayUnit: 'mm' | 'inches' = 'mm',
   workspaceOrigin: Workspace['origin'] = 'top_left',
+  centered = false,
 ): { screenPos: number; label: string; isMajor: boolean }[] {
+  // Ticks count from the corner, or from the middle of the axis when centered
+  // (galvo), with negative labels before the middle.
+  const axisStart = centered ? axisLengthMm / 2 : 0;
+  const stepRange = (spacing: number) => ({
+    first: centered ? Math.ceil(-axisStart / spacing) : 0,
+    last: Math.floor((axisLengthMm - axisStart) / spacing),
+  });
+  const worldFor = (axisMm: number) =>
+    axis === 'y' && workspaceOrigin === 'bottom_left'
+      ? axisLengthMm - axisStart - axisMm
+      : axisStart + axisMm;
+
   if (displayUnit === 'inches') {
     const { spacingMm, majorEvery } = chooseInchInterval(vp.zoom);
-    const count = Math.floor(axisLengthMm / spacingMm);
+    const { first, last } = stepRange(spacingMm);
     const ticks: { screenPos: number; label: string; isMajor: boolean }[] = [];
 
-    for (let i = 0; i <= count; i++) {
+    for (let i = first; i <= last; i++) {
       const axisMm = i * spacingMm;
-      const worldMm =
-        axis === 'y' && workspaceOrigin === 'bottom_left'
-          ? axisLengthMm - axisMm
-          : axisMm;
+      const worldMm = worldFor(axisMm);
       const worldPt = axis === 'x' ? { x: worldMm, y: 0 } : { x: 0, y: worldMm };
       const screenPt = worldToScreen(worldPt, vp);
       const screenPos = axis === 'x' ? screenPt.x : screenPt.y;
@@ -186,15 +216,12 @@ export function computeRulerTicks(
   const screenSpacing = worldToScreenDist(gridSpacingMm, vp.zoom);
   if (screenSpacing < MIN_GRID_SCREEN_PX) return [];
 
-  const count = Math.floor(axisLengthMm / gridSpacingMm);
+  const { first, last } = stepRange(gridSpacingMm);
   const ticks: { screenPos: number; label: string; isMajor: boolean }[] = [];
 
-  for (let i = 0; i <= count; i++) {
+  for (let i = first; i <= last; i++) {
     const axisVal = i * gridSpacingMm;
-    const worldVal =
-      axis === 'y' && workspaceOrigin === 'bottom_left'
-        ? axisLengthMm - axisVal
-        : axisVal;
+    const worldVal = worldFor(axisVal);
     const worldPt = axis === 'x' ? { x: worldVal, y: 0 } : { x: 0, y: worldVal };
     const screenPt = worldToScreen(worldPt, vp);
     const screenPos = axis === 'x' ? screenPt.x : screenPt.y;
@@ -216,6 +243,7 @@ export function drawRulers(
   gridSpacingMm: number,
   theme: CanvasTheme,
   displayUnit: 'mm' | 'inches' = 'mm',
+  centered = false,
 ): void {
   const R = RULER_SIZE;
 
@@ -235,6 +263,7 @@ export function drawRulers(
     'x',
     displayUnit,
     workspace.origin,
+    centered,
   );
   ctx.strokeStyle = theme.rulerTick;
   ctx.fillStyle = theme.rulerText;
@@ -267,6 +296,7 @@ export function drawRulers(
     'y',
     displayUnit,
     workspace.origin,
+    centered,
   );
   ctx.strokeStyle = theme.rulerTick;
   ctx.fillStyle = theme.rulerText;

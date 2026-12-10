@@ -121,15 +121,18 @@ export function zoomToFitBounds(
   };
 }
 
-/** Snap a world-space value to the nearest grid line */
-export function snapToGrid(value: number, gridSpacing: number): number {
-  return Math.round(value / gridSpacing) * gridSpacing || 0;
+/** Snap a world-space value to the nearest grid line, counted from `origin`. */
+export function snapToGrid(value: number, gridSpacing: number, origin = 0): number {
+  return (Math.round((value - origin) / gridSpacing) * gridSpacing || 0) + origin;
 }
 
-/** Snap a world-space point to the nearest grid intersection */
-export function snapPointToGrid(pt: Point2D, gridSpacing: number): Point2D {
+/**
+ * Snap a world-space point to the nearest grid intersection. The grid counts
+ * from the bed corner, or from `origin` (the middle of a galvo's field).
+ */
+export function snapPointToGrid(pt: Point2D, gridSpacing: number, origin: Point2D = { x: 0, y: 0 }): Point2D {
   return {
-    x: snapToGrid(pt.x, gridSpacing),
-    y: snapToGrid(pt.y, gridSpacing),
+    x: snapToGrid(pt.x, gridSpacing, origin.x),
+    y: snapToGrid(pt.y, gridSpacing, origin.y),
   };
 }
