@@ -439,8 +439,9 @@ from the laser itself: connect it with its USB cable, turn it on and use
 connected must be idle. Setup reads the same files the laser's own software
 reads, and never writes to the laser. Jobs on a laser set up this way need a
 later update, because the lens correction is not worked out from these files
-yet. This has been checked against files recorded from one G3. It has not been
-run on a G3 yet.
+yet. From a Mac, setup read all of one G3's files this way in about half a
+minute, and they matched what the laser's own software reads. It has not been
+run from Linux.
 
 On a Mac, **Frame** and the lift buttons on the Focus card work for such a
 machine too. Framing sends the outline as moves only, with no marking moves,
