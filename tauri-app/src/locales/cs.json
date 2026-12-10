@@ -2458,6 +2458,14 @@
             "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
             "advisory": "100 x 100 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a zvolí tím režim gravírování. Použijte interval čáry 0,06 nebo 0,09 mm a udržujte overscan uvnitř pracovní plochy. Referování a automatický ofuk jsou vypnuté. Posuvné rozšíření a rotační nástavec vyžadují samostatné nastavení."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a $nano/laser/type=blue a zvolí tím režim gravírování a modrý laser 450 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a $nano/laser/type=red a zvolí tím režim gravírování a infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
           "ortur_lm1": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "150 x 160 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."

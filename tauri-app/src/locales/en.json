@@ -2610,6 +2610,14 @@
             "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
             "advisory": "100 x 100 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 to select engraving mode. Use a line interval of 0.06 or 0.09 mm and keep overscan inside the work area. Homing and automatic air assist are off. Slide and rotary accessories need separate setup."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=blue to select engraving mode and the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=red to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
+          },
           "ortur_lm1": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "150 x 160 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup."

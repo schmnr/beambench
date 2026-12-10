@@ -2458,6 +2458,14 @@
             "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "100 x 100 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennon $nano/work/mode=1, joka valitsee kaiverrustilan. Käytä riviväliä 0,06 tai 0,09 mm ja pidä overscan työalueen sisällä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Liukulaajennus ja pyörityslaite vaativat erillisen määrityksen."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "160 x 140 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennot $nano/work/mode=1 ja $nano/laser/type=blue, jotka valitsevat kaiverrustilan ja sinisen 450 nm:n laserin. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1064 nm:n aallonpituudelle. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "160 x 140 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennot $nano/work/mode=1 ja $nano/laser/type=red, jotka valitsevat kaiverrustilan ja 1064 nm:n infrapunalaserin. Infrapunasäde on näkymätön. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1064 nm:n aallonpituudelle. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+          },
           "ortur_lm1": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "150 x 160 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen."

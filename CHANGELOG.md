@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add Experimental presets for the Longer Nano Duo portable laser, one for
+  each of its lasers: **Longer Nano Duo - 450 nm** (blue) and **Longer Nano
+  Duo - 1064 nm** (infrared). Both are 160 × 140 mm over USB at 921600 baud
+  and have not been tested on a machine. Each job first switches the laser
+  into engraving mode and then selects its laser. Which command fires the
+  infrared laser is worked out from the manufacturer's published firmware,
+  not confirmed on a machine, so wear eye protection rated for both 450 nm
+  and 1064 nm. The infrared beam is invisible. Nano Duo owners can help by
+  using **Share machine test results**.
 - G3 (Experimental, macOS and Linux): the camera work light can now be
   switched there, directly over USB. **Camera work light** shows on the Laser
   panel once the G3 is connected, with **On** and **Off**, and can be used

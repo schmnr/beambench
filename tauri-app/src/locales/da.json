@@ -2458,6 +2458,14 @@
             "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
             "advisory": "100 x 100 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 for at vælge graveringstilstand. Brug et linjeinterval på 0,06 eller 0,09 mm, og hold overscan inden for arbejdsområdet. Referencesøgning og automatisk luftassistance er slået fra. Glideudvidelse og rotationsenhed kræver separat opsætning."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "160 x 140 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 og $nano/laser/type=blue for at vælge graveringstilstand og den blå 450 nm-laser. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1064 nm. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "160 x 140 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 og $nano/laser/type=red for at vælge graveringstilstand og den infrarøde 1064 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1064 nm. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
           "ortur_lm1": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "150 x 160 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."

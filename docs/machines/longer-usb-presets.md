@@ -120,6 +120,5 @@ vendor profile with console macros and contains differing constant-power
 instructions. Mini and miniS wattage/firmware revisions need exact profile,
 workspace and command review before adding entries.
 
-The Nano 6W and Nano Pro 12W now have their own Experimental presets and
-[evidence record](longer-nano.md). The Nano Duo remains out because the
-commands that select its blue or infrared source are not published.
+The Nano 6W, Nano Pro 12W and Nano Duo now have their own Experimental
+presets and [evidence record](longer-nano.md).

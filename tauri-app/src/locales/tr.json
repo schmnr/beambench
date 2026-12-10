@@ -2458,6 +2458,14 @@
             "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "100 x 100 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 komutunu göndererek kazıma modunu seçer. 0,06 veya 0,09 mm hat aralığı kullanın ve overscan'i çalışma alanının içinde tutun. Referansa dönüş ve otomatik hava desteği kapalıdır. Kızaklı genişletme ve döner eksen ayrı kurulum gerektirir."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve $nano/laser/type=blue komutlarını göndererek kazıma modunu ve 450 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve $nano/laser/type=red komutlarını göndererek kazıma modunu ve 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
           "ortur_lm1": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "150 x 160 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir."
