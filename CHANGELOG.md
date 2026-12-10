@@ -11,6 +11,14 @@
   not confirmed on a machine, so wear eye protection rated for both 450 nm
   and 1064 nm. The infrared beam is invisible. Nano Duo owners can help by
   using **Share machine test results**.
+- G3 (Experimental, macOS and Linux): the camera work light can now be
+  switched there, directly over USB. **Camera work light** shows on the Laser
+  panel once the G3 is connected, with **On** and **Off**, and can be used
+  while the G3 is idle. `machine g3-work-light` on the command line does the
+  same while Beam Bench is not connected to the G3. Run from a Mac on one G3:
+  the light went on and off through the panel and from the command line,
+  checked each time with a picture from the G3's own camera. Not run on
+  Linux. A job after switching the light has not been run from a Mac.
 - G3 (Experimental): the Focus card can now save the focus position that
   autofocus returns to. Focus one source on your material first, with the
   software that came with your laser or by hand. Then open **Focus position**
