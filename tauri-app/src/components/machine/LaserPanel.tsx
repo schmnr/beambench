@@ -563,7 +563,8 @@ function LocalLaserPanel() {
         {g3Profile?.galvo && (
           <div className="flex flex-col gap-2" data-testid="g3-console">
             <div className={G3_CARD}>
-              <G3WorkLight />
+              <G3WorkLight connected={bslSession && isConnected}
+                ready={bslSession && effectiveSessionState === 'ready'} />
               <G3DoorCheck profileId={g3Profile.id} enabled={!g3Profile.galvo.cover_check_disabled}
                 disabled={isJobActive} />
             </div>

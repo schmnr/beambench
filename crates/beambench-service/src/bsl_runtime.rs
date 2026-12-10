@@ -6,6 +6,7 @@ pub(crate) use job::PreparedG3Job;
 
 use beambench_common::machine::{MachineRunState, SessionState};
 use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
+use beambench_galvo::bsl::work_light::{self, G3WorkLight};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -216,6 +217,31 @@ pub fn step_lift(
         &cancelled,
     )
     .map_err(ServiceError::machine)
+}
+
+/// Switch the G3's camera work light. On Windows the light has its own
+/// configured device. Elsewhere it is switched on the desktop's connection,
+/// which must be idle.
+pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult<()> {
+    if cfg!(windows) {
+        return work_light::set_g3_work_light(level).map_err(ServiceError::machine);
+    }
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
+    })?;
+    let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to the G3 to switch its work light.",
+        ));
+    };
+    session.reap_wait();
+    if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "The G3 must be idle to switch its work light.",
+        ));
+    }
+    work_light::set_g3_work_light_at(&session.port_path, level).map_err(ServiceError::machine)
 }
 
 pub fn read_inputs(ctx: &ServiceContext) -> ServiceResult<InputReading> {

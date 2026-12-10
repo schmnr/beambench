@@ -7,7 +7,7 @@ pub use crate::bsl_runtime::cover::{
 };
 pub use crate::bsl_runtime::{
     InputReading, read_axes as read_session_bsl_axes, read_inputs as read_bsl_inputs,
-    step_lift as step_bsl_lift,
+    set_work_light as set_session_g3_work_light, step_lift as step_bsl_lift,
 };
 pub use crate::bsl_runtime::{
     check_stop as check_bsl_stop, read_board_status as read_session_bsl_board_status,
@@ -26,7 +26,9 @@ pub use beambench_galvo::bsl::sdk::{
     read_status as read_bsl_board_status, run_wait_job as run_bsl_wait_job,
     run_wait_sequence as run_bsl_wait_sequence, status_available as bsl_status_available,
 };
-pub use beambench_galvo::bsl::work_light::{G3WorkLight, set_g3_work_light};
+pub use beambench_galvo::bsl::work_light::{
+    G3WorkLight, configured as g3_work_light_configured, set_g3_work_light,
+};
 use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
 use beambench_serial::list_available_ports;
 use serde_json::json;
