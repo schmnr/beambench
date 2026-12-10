@@ -7,12 +7,29 @@
 //! controller library reported for the same reply on one Gweike G3 Ultra, in
 //! the idle, running, paused and stopped states.
 //!
-//! The only command that changes anything is Stop.
+//! Three things here change the controller's state: Stop, a list that holds
+//! nothing but waits, which is how Stop is tested, and a marking job. Lists
+//! travel on a second pipe. The controller runs a list as it arrives, once it
+//! has been told that lists may run.
 // Windows reaches the controller through its library, so the reader is unused there.
 #![cfg_attr(windows, allow(dead_code))]
 
-use super::sdk::{BoardStatus, ListState, PortLevels};
-use std::io;
+use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
+use std::{io, time::Duration};
+
+mod job;
+mod records;
+
+pub use job::JobRun;
+
+/// Whether a prepared job can be sent from here: every group needs the lens
+/// map of its source, and settings this encoder knows.
+pub fn check_job(
+    groups: &[super::staging::CalibratedList<'_>],
+    fiber_start_us: Option<u16>,
+) -> Result<(), String> {
+    job::encode(groups, fiber_start_us).map(drop)
+}
 
 const FRAME: usize = 20;
 const STATUS_REQUEST: [u8; FRAME] = [
@@ -24,9 +41,28 @@ const STATUS_REQUEST: [u8; FRAME] = [
 const STOP_REQUEST: [u8; FRAME] = [
     0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xba,
 ];
-const STOP_ACK: [u8; FRAME] = [
+/// Lets the list that is sent next run. Without it a list is accepted and
+/// stays queued. The Windows controller library sends it before every list.
+const RUN_REQUEST: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x10, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xba,
+];
+/// The controller's answer to both.
+const COMMAND_ACK: [u8; FRAME] = [
     0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xba,
 ];
+/// Sets the outputs named by a mask to a value and leaves the others alone.
+/// The mask and the value follow as two little-endian words.
+const OUTPUT_REQUEST: [u8; 10] = [0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0];
+const OUTPUT_ACK: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0x22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xcc,
+];
+/// The largest list transfer the Windows controller library was seen to send.
+const LIST_TRANSFER: usize = 504;
+/// The library numbers its transfers from 1 to 15 and starts over.
+const LIST_NUMBERS: usize = 15;
+/// Two bytes of prefix, two of length, the transfer's number and a zero.
+const LIST_HEADER: usize = 6;
+const LIST_TRAILER: usize = 2;
 /// Status reads after a stop, a short pause apart: about one second.
 const IDLE_READS: usize = 50;
 const STATUS_REPLY: usize = 40;
@@ -40,6 +76,62 @@ trait ControlPipe {
     fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()>;
     /// One bulk packet from the controller, or `TimedOut` when it sent none.
     fn receive(&mut self) -> io::Result<Vec<u8>>;
+    /// One transfer on the list pipe.
+    fn send_list(&mut self, transfer: &[u8]) -> io::Result<()>;
+    /// One bulk packet from the list pipe, or `TimedOut` when there is none.
+    fn receive_list(&mut self) -> io::Result<Vec<u8>>;
+}
+
+/// The last byte of every frame: the sum of bytes 6 and 7 and of the two
+/// bytes in front of the two-byte trailer. It held for every frame recorded
+/// on one G3, on both pipes and in both directions.
+fn check_byte(frame: &[u8]) -> u8 {
+    let end = frame.len() - LIST_TRAILER;
+    [frame[6], frame[7], frame[end - 2], frame[end - 1]]
+        .iter()
+        .fold(0, |sum: u8, byte| sum.wrapping_add(*byte))
+}
+
+/// One wait. The controller counts half microseconds.
+fn wait_record(microseconds: u32) -> [u8; 8] {
+    let ticks = (microseconds * 2).to_be_bytes();
+    [0x0a, 0, 8, 0, ticks[0], ticks[1], ticks[2], ticks[3]]
+}
+
+/// Pack whole records into numbered transfers, in order. A record is never
+/// cut in two, and a transfer is never shorter than a command frame.
+fn list_transfers<R: AsRef<[u8]>>(records: impl IntoIterator<Item = R>) -> Vec<Vec<u8>> {
+    let room = LIST_TRANSFER - LIST_HEADER - LIST_TRAILER;
+    let mut bodies: Vec<Vec<u8>> = Vec::new();
+    for record in records {
+        let record = record.as_ref();
+        debug_assert!(record.len() <= room);
+        match bodies.last_mut() {
+            Some(body) if body.len() + record.len() <= room => body.extend(record),
+            _ => bodies.push(record.to_vec()),
+        }
+    }
+    bodies
+        .into_iter()
+        .enumerate()
+        .map(|(index, body)| {
+            let size = (LIST_HEADER + body.len() + LIST_TRAILER).max(FRAME);
+            let number = (index % LIST_NUMBERS + 1) as u8;
+            let mut transfer = vec![0xfe, 0xff, (size >> 8) as u8, size as u8, number, 0];
+            transfer.extend(body);
+            transfer.resize(size, 0);
+            transfer[size - 1] = check_byte(&transfer);
+            transfer
+        })
+        .collect()
+}
+
+/// What the controller answers on the list pipe to transfer `number`.
+fn list_ack(number: u8) -> [u8; FRAME] {
+    let mut ack = [0; FRAME];
+    ack[..8].copy_from_slice(&[0xfe, 0xff, 0, 20, number, 1, 0xfa, 1]);
+    ack[FRAME - 1] = 0xfb;
+    ack
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +144,9 @@ struct StatusReply {
     free_4k_blocks: u8,
     inputs: u32,
     outputs: u32,
+    /// Goes up by one for every completion mark a list runs. It was 0 after
+    /// power-on and one higher after each of three recorded jobs.
+    mark_count: u8,
 }
 
 impl StatusReply {
@@ -73,6 +168,7 @@ impl StatusReply {
             free_4k_blocks: u8::try_from(u16::from_be_bytes([frame[20], frame[21]]) >> 2).ok()?,
             inputs: word(22),
             outputs: word(26),
+            mark_count: frame[35],
         })
     }
 
@@ -128,39 +224,221 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
     Err("The G3 answered, but not with a status reply.".into())
 }
 
-/// Send Stop and require the controller's acknowledgement.
-fn stop_with(pipe: &mut impl ControlPipe) -> Result<(), String> {
-    // A fault while clearing old replies must not keep the stop from going out.
+/// Send one command and require the controller's acknowledgement.
+fn command_with(
+    pipe: &mut impl ControlPipe,
+    request: &[u8; FRAME],
+    name: &str,
+) -> Result<(), String> {
+    acknowledged_with(pipe, request, &COMMAND_ACK, name)
+}
+
+fn acknowledged_with(
+    pipe: &mut impl ControlPipe,
+    request: &[u8; FRAME],
+    ack: &[u8; FRAME],
+    name: &str,
+) -> Result<(), String> {
+    // A fault while clearing old replies must not keep a stop from going out.
     let _ = discard_old_replies(pipe);
-    pipe.send(&STOP_REQUEST)
-        .map_err(|error| format!("Sending Stop to the G3 failed: {error}"))?;
+    pipe.send(request)
+        .map_err(|error| format!("Sending {name} to the G3 failed: {error}"))?;
     for _ in 0..REPLY_ATTEMPTS {
         let frame = pipe
             .receive()
-            .map_err(|error| format!("The G3 did not acknowledge Stop: {error}"))?;
-        if frame == STOP_ACK {
+            .map_err(|error| format!("The G3 did not acknowledge {name}: {error}"))?;
+        if frame == ack {
             return Ok(());
         }
     }
-    Err("The G3 answered, but did not acknowledge Stop.".into())
+    Err(format!("The G3 answered, but did not acknowledge {name}."))
+}
+
+fn output_request(value: u32, mask: u32) -> [u8; FRAME] {
+    let mut frame = [0; FRAME];
+    frame[..10].copy_from_slice(&OUTPUT_REQUEST);
+    frame[10..14].copy_from_slice(&mask.to_le_bytes());
+    frame[14..18].copy_from_slice(&value.to_le_bytes());
+    frame[FRAME - 1] = check_byte(&frame);
+    frame
+}
+
+/// Set the outputs named by `mask` to `value`.
+fn write_outputs_with(pipe: &mut impl ControlPipe, value: u32, mask: u32) -> Result<(), String> {
+    acknowledged_with(
+        pipe,
+        &output_request(value, mask),
+        &OUTPUT_ACK,
+        "the output change",
+    )
+}
+
+fn stop_with(pipe: &mut impl ControlPipe) -> Result<(), String> {
+    command_with(pipe, &STOP_REQUEST, "Stop")
+}
+
+fn allow_run_with(pipe: &mut impl ControlPipe) -> Result<(), String> {
+    command_with(pipe, &RUN_REQUEST, "the run command")
+}
+
+/// Send one list transfer and require the acknowledgement that carries its number.
+fn send_list_with(pipe: &mut impl ControlPipe, transfer: &[u8]) -> Result<(), String> {
+    let ack = list_ack(transfer[4]);
+    pipe.send_list(transfer)
+        .map_err(|error| format!("Sending the list to the G3 failed: {error}"))?;
+    for _ in 0..REPLY_ATTEMPTS {
+        let frame = pipe
+            .receive_list()
+            .map_err(|error| format!("The G3 did not acknowledge the list: {error}"))?;
+        if frame == ack {
+            return Ok(());
+        }
+    }
+    Err("The G3 answered, but did not acknowledge the list.".into())
+}
+
+/// One controller, one request at a time, and the clock that times it.
+trait Controller {
+    fn status(&mut self) -> Result<StatusReply, String>;
+    fn stop(&mut self) -> Result<(), String>;
+    fn allow_run(&mut self) -> Result<(), String>;
+    fn send_list(&mut self, transfer: &[u8]) -> Result<(), String>;
+    fn write_outputs(&mut self, value: u32, mask: u32) -> Result<(), String>;
+    /// Which controller this is, as a SHA-256 in hex.
+    fn fingerprint(&mut self) -> Result<String, String>;
+    fn elapsed(&self) -> Duration;
+    fn pause(&mut self, time: Duration);
 }
 
 /// After an acknowledged stop the controller must report that it is idle and
 /// ready. A read that fails ends the wait: the stop is then unconfirmed.
-fn confirm_idle(
-    mut read: impl FnMut() -> Result<StatusReply, String>,
-    pause: impl Fn(),
-) -> Result<BoardStatus, String> {
+fn confirm_idle(controller: &mut impl Controller) -> Result<BoardStatus, String> {
     for attempt in 0..IDLE_READS {
         if attempt > 0 {
-            pause();
+            controller.pause(Duration::from_millis(20));
         }
-        let reply = read()?;
+        let reply = controller.status()?;
         if reply.ready && reply.list_state() == Ok(ListState::Idle) {
             return reply.board();
         }
     }
     Err("The G3 did not confirm idle after stop.".into())
+}
+
+/// How a wait-only list ended.
+#[derive(Debug, PartialEq, Eq)]
+pub enum WaitRun {
+    Finished {
+        first_busy_ms: u128,
+        finished_ms: u128,
+        /// Wait records the list held.
+        records: u32,
+    },
+    Stopped {
+        first_busy_ms: Option<u128>,
+        elapsed_ms: u128,
+        stop_to_idle_ms: u128,
+    },
+}
+
+/// Run a list that only waits, and stop it when asked. It holds no mirror and
+/// no laser record, and laser output is switched off before and after it.
+fn run_wait(
+    controller: &mut impl Controller,
+    wait_ms: u32,
+    cancelled: &dyn Fn() -> bool,
+    on_busy: &dyn Fn(),
+) -> Result<WaitRun, String> {
+    let idle = controller.status()?;
+    if !idle.ready || idle.list_state() != Ok(ListState::Idle) {
+        return Err("A list is running or paused. Wait for the controller to be idle.".into());
+    }
+    if !(1..=60_000).contains(&wait_ms) {
+        return Err("Invalid G3 wait time.".into());
+    }
+    let waits = list_delay_chunks(wait_ms * 1000);
+    let records = waits.len() as u32;
+    let transfers = list_transfers(waits.map(wait_record));
+    if cancelled() {
+        return Err("G3 wait cancelled before staging.".into());
+    }
+    controller.stop()?;
+    let started = controller.elapsed();
+    let mut first_busy = None;
+    // `None` is a cancelled run.
+    let mut run = || -> Result<Option<u128>, String> {
+        controller.allow_run()?;
+        for transfer in &transfers {
+            if cancelled() {
+                return Ok(None);
+            }
+            controller.send_list(transfer)?;
+        }
+        let minimum = Duration::from_millis(u64::from(wait_ms.saturating_sub(30)));
+        let timeout = Duration::from_millis(u64::from(wait_ms) + 3000);
+        loop {
+            if cancelled() {
+                return Ok(None);
+            }
+            let reply = controller.status()?;
+            let at = controller.elapsed() - started;
+            match (reply.ready, reply.list_state()?) {
+                (false, ListState::Running) => {
+                    if first_busy.is_none() {
+                        first_busy = Some(at.as_millis());
+                        on_busy();
+                    }
+                }
+                (true, ListState::Idle) => {
+                    if first_busy.is_some() {
+                        if at < minimum {
+                            return Err(format!(
+                                "Unconfirmed G3 execution: the list finished in {} ms, below the {} ms minimum.",
+                                at.as_millis(),
+                                minimum.as_millis()
+                            ));
+                        }
+                        return Ok(Some(at.as_millis()));
+                    }
+                }
+                _ => return Err("The G3 paused during the wait.".into()),
+            }
+            if at >= timeout {
+                return Err(format!(
+                    "G3 busy-to-idle completion was unconfirmed (first busy in ms: {first_busy:?})."
+                ));
+            }
+            controller.pause(Duration::from_millis(if first_busy.is_none() {
+                3
+            } else {
+                10
+            }));
+        }
+    };
+    let run = run();
+    // Every ending sends Stop, which also switches laser output off.
+    let requested = controller.elapsed();
+    let stopped = controller
+        .stop()
+        .and_then(|()| confirm_idle(controller).map(drop));
+    let stop_to_idle_ms = (controller.elapsed() - requested).as_millis();
+    match (run, stopped) {
+        (Ok(Some(finished_ms)), Ok(())) => Ok(WaitRun::Finished {
+            first_busy_ms: first_busy.unwrap_or(finished_ms),
+            finished_ms,
+            records,
+        }),
+        (Ok(None), Ok(())) => Ok(WaitRun::Stopped {
+            first_busy_ms: first_busy,
+            elapsed_ms: (controller.elapsed() - started).as_millis(),
+            stop_to_idle_ms,
+        }),
+        (Ok(_), Err(stop)) => Err(format!("G3 stop unconfirmed: {stop}")),
+        (Err(error), Ok(())) => Err(format!(
+            "{error} The stop request was accepted and the G3 reported idle."
+        )),
+        (Err(error), Err(stop)) => Err(format!("{error} Stop unconfirmed: {stop}")),
+    }
 }
 
 fn status_with(pipe: &mut impl ControlPipe) -> Result<BoardStatus, String> {
@@ -192,13 +470,20 @@ pub const fn supported() -> bool {
 }
 
 pub use usb::{
-    begin_session, end_session, poll_session, read_port_levels, read_session_ports, read_status,
-    stop_session,
+    begin_session, end_session, fiber_shutdown_pending, poll_session, read_port_levels,
+    read_session_cover, read_session_ports, read_status, run_job_session, run_wait_once,
+    run_wait_session, stop_session,
 };
 
 #[cfg(windows)]
 mod usb {
-    use crate::bsl::sdk::{BoardStatus, PortLevels};
+    use super::{JobRun, WaitRun};
+    use crate::bsl::{
+        cover::DoorInput,
+        sdk::{BoardStatus, CoverReading, PortLevels},
+        staging::CalibratedList,
+    };
+    use std::time::Duration;
 
     const UNAVAILABLE: &str = "The LCS2 runtime requires 64-bit x86 Windows.";
 
@@ -221,29 +506,73 @@ mod usb {
     pub fn stop_session(_port: &str) -> Result<BoardStatus, String> {
         Err("Beam Bench cannot stop the G3 from this computer.".into())
     }
+    pub fn run_wait_session(
+        _port: &str,
+        _wait_ms: u32,
+        _cancelled: &dyn Fn() -> bool,
+        _on_busy: &dyn Fn(),
+    ) -> Result<WaitRun, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn run_wait_once(_wait_ms: u32) -> Result<WaitRun, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn read_session_cover(_port: &str) -> Result<CoverReading, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn fiber_shutdown_pending(_controller: &str) -> bool {
+        false
+    }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The same arguments as the job call of the Windows controller library."
+    )]
+    pub fn run_job_session(
+        _port: &str,
+        _groups: &[CalibratedList<'_>],
+        _fiber_start_us: Option<u16>,
+        _cover: &DoorInput,
+        _group_timeout: Duration,
+        _cancelled: &dyn Fn() -> bool,
+        _on_busy: &dyn Fn(),
+        _on_group: &dyn Fn(usize),
+    ) -> Result<JobRun, String> {
+        Err(UNAVAILABLE.into())
+    }
 }
 
 #[cfg(not(windows))]
 mod usb {
     use super::{
-        ControlPipe, FRAME, confirm_idle, idle_ports_with, ports_with, query_status, status_with,
-        stop_with,
+        ControlPipe, Controller, FRAME, JobRun, StatusReply, WaitRun, allow_run_with, confirm_idle,
+        idle_ports_with,
+        job::{self, Job},
+        ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
+        write_outputs_with,
     };
-    use crate::bsl::sdk::{BoardStatus, PortLevels};
+    use crate::bsl::{
+        cover::DoorInput,
+        sdk::{BoardStatus, CoverReading, PortLevels},
+        staging::CalibratedList,
+    };
     use crate::usb_identity::{GalvoUsbBoardHint, native_identity};
     use nusb::{
         Endpoint, MaybeFuture,
         descriptors::TransferType,
         transfer::{Buffer, Bulk, In, Out, TransferError},
     };
+    use sha2::{Digest, Sha256};
+    use std::collections::HashSet;
     use std::{
         io,
         sync::{Mutex, MutexGuard, TryLockError},
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     const COMMAND_OUT: u8 = 0x06;
     const STATUS_IN: u8 = 0x88;
+    const LIST_OUT: u8 = 0x02;
+    const LIST_IN: u8 = 0x84;
     const TIMEOUT: Duration = Duration::from_millis(750);
     /// Long enough for a reply that is already on its way, short enough that a
     /// status read stays quick.
@@ -261,6 +590,20 @@ mod usb {
     /// One exchange at a time. A second claim of the interface would fail.
     static CONTROLLER: Mutex<Option<Session>> = Mutex::new(None);
 
+    /// Controllers whose fiber oscillator may still be on after a job that
+    /// could not confirm switching it off. Stop tries again.
+    static FIBER_OFF_PENDING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+    fn pending() -> MutexGuard<'static, Option<HashSet<String>>> {
+        FIBER_OFF_PENDING.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn fiber_shutdown_pending(controller: &str) -> bool {
+        pending()
+            .as_ref()
+            .is_some_and(|set| set.contains(controller))
+    }
+
     fn lock() -> Option<MutexGuard<'static, Option<Session>>> {
         match CONTROLLER.try_lock() {
             Ok(guard) => Some(guard),
@@ -269,9 +612,18 @@ mod usb {
         }
     }
 
+    /// The list pipe: transfers out, acknowledgements in.
+    type ListPipe = (Endpoint<Bulk, Out>, Endpoint<Bulk, In>);
+
     struct UsbPipe {
         out: Endpoint<Bulk, Out>,
         input: Endpoint<Bulk, In>,
+        interface: nusb::Interface,
+        /// Which controller this is: a hash of its USB serial number, or of
+        /// the USB port it is plugged into when it reports none.
+        fingerprint: String,
+        /// Opened when the first list is sent.
+        list: Option<ListPipe>,
         /// A request was sent in this exchange, so a reply is due.
         sent: bool,
         /// The last exchange ended with its reply read, so nothing is pending.
@@ -323,6 +675,45 @@ mod usb {
             data.truncate(done.actual_len);
             Ok(data)
         }
+
+        fn send_list(&mut self, transfer: &[u8]) -> io::Result<()> {
+            self.broken = true;
+            let (out, _) = self.list_pipe()?;
+            let done = out.transfer_blocking(Buffer::from(transfer), TIMEOUT);
+            done.status.map_err(transfer_error)?;
+            if done.actual_len != transfer.len() {
+                return Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"));
+            }
+            self.broken = false;
+            Ok(())
+        }
+
+        fn receive_list(&mut self) -> io::Result<Vec<u8>> {
+            self.broken = true;
+            let (_, input) = self.list_pipe()?;
+            let size = input.max_packet_size().max(64);
+            let done = input.transfer_blocking(Buffer::new(size), TIMEOUT);
+            done.status.map_err(transfer_error)?;
+            self.broken = false;
+            let mut data = done.buffer.into_vec();
+            data.truncate(done.actual_len);
+            Ok(data)
+        }
+    }
+
+    impl UsbPipe {
+        fn list_pipe(&mut self) -> io::Result<&mut ListPipe> {
+            if self.list.is_none() {
+                let open = |error: nusb::Error| io::Error::other(error.to_string());
+                self.list = Some((
+                    self.interface
+                        .endpoint::<Bulk, Out>(LIST_OUT)
+                        .map_err(open)?,
+                    self.interface.endpoint::<Bulk, In>(LIST_IN).map_err(open)?,
+                ));
+            }
+            Ok(self.list.as_mut().expect("opened above"))
+        }
     }
 
     /// Open the controller on `port`, or the only connected one.
@@ -344,6 +735,16 @@ mod usb {
                     "{found} G3 controllers are connected. Connect only one."
                 ));
             }
+        };
+        let fingerprint = {
+            let identity = match info.serial_number().filter(|serial| !serial.is_empty()) {
+                Some(serial) => format!("usb serial {serial}"),
+                None => format!(
+                    "usb port {}",
+                    native_identity(&info, GalvoUsbBoardHint::Bsl).port_path()
+                ),
+            };
+            format!("{:x}", Sha256::digest(identity.as_bytes()))
         };
         let device = info
             .open()
@@ -375,6 +776,9 @@ mod usb {
             input: interface
                 .endpoint::<Bulk, In>(STATUS_IN)
                 .map_err(endpoint)?,
+            interface,
+            fingerprint,
+            list: None,
             sent: false,
             settled: false,
             broken: false,
@@ -387,7 +791,8 @@ mod usb {
     ) -> Result<T, String> {
         pipe.sent = false;
         let result = read(pipe);
-        pipe.settled = result.is_ok();
+        // An exchange on the list pipe leaves the control pipe as it was.
+        pipe.settled = result.is_ok() && (pipe.sent || pipe.settled);
         result
     }
 
@@ -468,24 +873,176 @@ mod usb {
         in_session(port, idle_ports_with)?.ok_or_else(|| BUSY.into())
     }
 
-    /// Stop the controller of the desktop's connection and wait for it to
-    /// report idle. A stop waits for a read in progress, it is never refused
-    /// as busy.
-    pub fn stop_session(port: &str) -> Result<BoardStatus, String> {
-        let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
-        let session = controller
+    /// The connection as one controller that takes one request at a time.
+    struct Link<'a> {
+        session: &'a mut Session,
+        opened: Instant,
+    }
+
+    impl<'a> Link<'a> {
+        fn new(session: &'a mut Session) -> Self {
+            Self {
+                session,
+                opened: Instant::now(),
+            }
+        }
+    }
+
+    impl Controller for Link<'_> {
+        fn status(&mut self) -> Result<StatusReply, String> {
+            self.session.exchange(query_status)
+        }
+        /// A stop that was sent twice is still a stop. The second try reopens
+        /// the controller when the first one lost it.
+        fn stop(&mut self) -> Result<(), String> {
+            self.session
+                .exchange(stop_with)
+                .or_else(|_| self.session.exchange(stop_with))
+        }
+        fn allow_run(&mut self) -> Result<(), String> {
+            self.session.exchange(allow_run_with)
+        }
+        fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
+            self.session.exchange(|pipe| send_list_with(pipe, transfer))
+        }
+        fn write_outputs(&mut self, value: u32, mask: u32) -> Result<(), String> {
+            self.session
+                .exchange(|pipe| write_outputs_with(pipe, value, mask))
+        }
+        fn fingerprint(&mut self) -> Result<String, String> {
+            self.session.exchange(|pipe| Ok(pipe.fingerprint.clone()))
+        }
+        fn elapsed(&self) -> Duration {
+            self.opened.elapsed()
+        }
+        fn pause(&mut self, time: Duration) {
+            std::thread::sleep(time);
+        }
+    }
+
+    /// The desktop's connection, waited for. A stop is never refused as busy.
+    fn held<'a>(
+        controller: &'a mut MutexGuard<'static, Option<Session>>,
+        port: &str,
+    ) -> Result<Link<'a>, String> {
+        controller
             .as_mut()
             .filter(|session| session.port == port)
-            .ok_or("The G3 connection is closed.")?;
-        // A stop that was sent twice is still a stop. The second try reopens
-        // the controller when the first one lost it.
-        session
-            .exchange(stop_with)
-            .or_else(|_| session.exchange(stop_with))?;
-        confirm_idle(
-            || session.exchange(query_status),
-            || std::thread::sleep(Duration::from_millis(20)),
+            .map(Link::new)
+            .ok_or_else(|| "The G3 connection is closed.".into())
+    }
+
+    /// Stop the controller of the desktop's connection and wait for it to
+    /// report idle.
+    pub fn stop_session(port: &str) -> Result<BoardStatus, String> {
+        let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
+        let mut link = held(&mut controller, port)?;
+        link.stop()?;
+        let board = confirm_idle(&mut link)?;
+        let id = link.fingerprint()?;
+        if fiber_shutdown_pending(&id) {
+            job::oscillator_shutdown(&mut link)
+                .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))?;
+            pending().get_or_insert_default().remove(&id);
+        }
+        Ok(board)
+    }
+
+    /// Two equal input readings of the idle controller, with its identity.
+    pub fn read_session_cover(port: &str) -> Result<CoverReading, String> {
+        let mut controller = lock().ok_or(BUSY)?;
+        let mut link = held(&mut controller, port)?;
+        let controller_sha256 = link.fingerprint()?;
+        let first = link.session.exchange(idle_ports_with)?;
+        link.pause(Duration::from_millis(100));
+        let second = link.session.exchange(idle_ports_with)?;
+        if link.fingerprint()? != controller_sha256 || first.input_mask != second.input_mask {
+            return Err(
+                "The controller or its input levels changed during the G3 cover reading.".into(),
+            );
+        }
+        Ok(CoverReading {
+            input_mask: second.input_mask,
+            controller_sha256,
+            board: second.board_after_read,
+        })
+    }
+
+    /// Run a marking job on the desktop's connection, which it keeps until
+    /// the job has ended and the controller is idle again.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The same arguments as the job call of the Windows controller library."
+    )]
+    pub fn run_job_session(
+        port: &str,
+        groups: &[CalibratedList<'_>],
+        fiber_start_us: Option<u16>,
+        cover: &DoorInput,
+        group_timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+        on_busy: &dyn Fn(),
+        on_group: &dyn Fn(usize),
+    ) -> Result<JobRun, String> {
+        let id = cover.controller_fingerprint();
+        if fiber_shutdown_pending(id) {
+            return Err("Fiber shutdown is unconfirmed. Press Stop to retry shutdown before starting another job.".into());
+        }
+        // Refused before the controller is asked for anything.
+        job::encode(groups, fiber_start_us)?;
+        let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
+        let mut link = held(&mut controller, port)?;
+        if fiber_start_us.is_some() {
+            pending().get_or_insert_default().insert(id.to_owned());
+        }
+        let result = job::run_job(
+            &mut link,
+            &Job {
+                groups,
+                fiber_start_us,
+                cover,
+                group_timeout,
+                cancelled,
+                on_busy,
+                on_group,
+            },
+        );
+        if result.is_ok() {
+            pending().get_or_insert_default().remove(id);
+        }
+        result
+    }
+
+    /// Run a wait-only list on the desktop's connection, which it keeps until
+    /// the list has ended and the controller is idle again.
+    pub fn run_wait_session(
+        port: &str,
+        wait_ms: u32,
+        cancelled: &dyn Fn() -> bool,
+        on_busy: &dyn Fn(),
+    ) -> Result<WaitRun, String> {
+        let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
+        run_wait(
+            &mut held(&mut controller, port)?,
+            wait_ms,
+            cancelled,
+            on_busy,
         )
+    }
+
+    /// The same outside a connection, on the only connected controller.
+    pub fn run_wait_once(wait_ms: u32) -> Result<WaitRun, String> {
+        let held = lock().ok_or(BUSY)?;
+        if held.is_some() {
+            return Err("Another G3 session owns the controller.".into());
+        }
+        // A lost connection is not found again here: with no port there is no
+        // telling which controller it was.
+        let mut session = Session {
+            port: String::new(),
+            pipe: Some(open(None)?),
+        };
+        run_wait(&mut Link::new(&mut session), wait_ms, &|| false, &|| {})
     }
 }
 
@@ -517,6 +1074,8 @@ mod tests {
         answers: VecDeque<io::Result<Vec<u8>>>,
         sent: Vec<[u8; FRAME]>,
         fail_send: bool,
+        lists: Vec<Vec<u8>>,
+        list_answers: VecDeque<Vec<u8>>,
     }
 
     impl FakePipe {
@@ -543,6 +1102,15 @@ mod tests {
                 return self.stale.pop_front().unwrap_or_else(timed_out);
             }
             self.answers.pop_front().unwrap_or_else(timed_out)
+        }
+        fn send_list(&mut self, transfer: &[u8]) -> io::Result<()> {
+            self.lists.push(transfer.to_vec());
+            Ok(())
+        }
+        fn receive_list(&mut self) -> io::Result<Vec<u8>> {
+            self.list_answers
+                .pop_front()
+                .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "timed out"))
         }
     }
 
@@ -658,20 +1226,20 @@ mod tests {
 
     #[test]
     fn stop_sends_the_one_stop_frame_and_needs_its_acknowledgement() {
-        let mut pipe = FakePipe::answering([POWER_ON_FRAME.to_vec(), STOP_ACK.to_vec()]);
+        let mut pipe = FakePipe::answering([POWER_ON_FRAME.to_vec(), COMMAND_ACK.to_vec()]);
         // An acknowledgement of an earlier stop does not count for this one.
-        pipe.stale.push_back(Ok(STOP_ACK.to_vec()));
+        pipe.stale.push_back(Ok(COMMAND_ACK.to_vec()));
         stop_with(&mut pipe).unwrap();
         assert_eq!(pipe.sent, [STOP_REQUEST]);
         assert!(pipe.answers.is_empty());
 
-        let mut refused = STOP_ACK;
+        let mut refused = COMMAND_ACK;
         refused[9] = 1;
         for answer in [
             refused.to_vec(),
             IDLE.to_vec(),
             STOP_REQUEST.to_vec(),
-            STOP_ACK[..19].to_vec(),
+            COMMAND_ACK[..19].to_vec(),
         ] {
             let error = stop_with(&mut FakePipe::answering([
                 answer.clone(),
@@ -699,7 +1267,7 @@ mod tests {
 
     #[test]
     fn stop_goes_out_even_when_old_replies_cannot_be_cleared() {
-        let mut pipe = FakePipe::answering([STOP_ACK.to_vec()]);
+        let mut pipe = FakePipe::answering([COMMAND_ACK.to_vec()]);
         pipe.stale.push_back(Err(io::Error::other("pipe stalled")));
         stop_with(&mut pipe).unwrap();
         assert_eq!(pipe.sent, [STOP_REQUEST]);
@@ -709,46 +1277,372 @@ mod tests {
         Ok(StatusReply::parse(&reply(ready, activity)).unwrap())
     }
 
+    /// A controller that runs wait lists on a clock of its own.
+    #[derive(Default)]
+    struct Board {
+        now: Duration,
+        run_allowed: bool,
+        busy_until: Option<Duration>,
+        log: Vec<&'static str>,
+        /// Returned before the board's own state.
+        scripted: VecDeque<Result<StatusReply, String>>,
+        refuse_lists: bool,
+        ignore_waits: bool,
+    }
+
+    impl Board {
+        fn unused<T>() -> Result<T, String> {
+            Err("A wait-only list does not use this.".into())
+        }
+    }
+
+    impl Controller for Board {
+        fn status(&mut self) -> Result<StatusReply, String> {
+            self.now += Duration::from_millis(1);
+            if let Some(scripted) = self.scripted.pop_front() {
+                return scripted;
+            }
+            match (
+                self.busy_until.is_some_and(|end| end > self.now),
+                self.run_allowed,
+            ) {
+                (true, _) => status(0, 3),
+                (false, true) => status(1, 3),
+                (false, false) => status(1, 1),
+            }
+        }
+        fn stop(&mut self) -> Result<(), String> {
+            self.log.push("stop");
+            (self.run_allowed, self.busy_until) = (false, None);
+            Ok(())
+        }
+        fn allow_run(&mut self) -> Result<(), String> {
+            self.log.push("run");
+            self.run_allowed = true;
+            Ok(())
+        }
+        fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
+            self.log.push("list");
+            if self.refuse_lists {
+                return Err("The G3 did not acknowledge the list: timed out".into());
+            }
+            assert_eq!(transfer[transfer.len() - 1], check_byte(transfer));
+            let waits = &transfer[LIST_HEADER..transfer.len() - LIST_TRAILER];
+            let ticks: u64 = waits
+                .chunks(8)
+                .filter(|wait| wait.iter().any(|byte| *byte != 0))
+                .map(|wait| {
+                    assert_eq!(wait[..4], [0x0a, 0, 8, 0]);
+                    u64::from(u32::from_be_bytes([wait[4], wait[5], wait[6], wait[7]]))
+                })
+                .sum();
+            if self.run_allowed && !self.ignore_waits {
+                let from = self.busy_until.unwrap_or(self.now).max(self.now);
+                self.busy_until = Some(from + Duration::from_micros(ticks / 2));
+            } else if self.run_allowed {
+                self.busy_until = Some(self.now + Duration::from_millis(2));
+            }
+            Ok(())
+        }
+        fn write_outputs(&mut self, _value: u32, _mask: u32) -> Result<(), String> {
+            Self::unused()
+        }
+        fn fingerprint(&mut self) -> Result<String, String> {
+            Self::unused()
+        }
+        fn elapsed(&self) -> Duration {
+            self.now
+        }
+        fn pause(&mut self, time: Duration) {
+            self.now += time;
+        }
+    }
+
     #[test]
     fn a_stop_is_confirmed_only_by_an_idle_and_ready_controller() {
-        use std::cell::Cell;
         // Still running, then a state that is not known, then idle.
-        let mut replies = VecDeque::from([status(0, 3), status(0, 1), status(1, 1)]);
-        let pauses = Cell::new(0);
-        let board = confirm_idle(
-            || replies.pop_front().unwrap(),
-            || pauses.set(pauses.get() + 1),
-        )
-        .unwrap();
+        let mut board = Board {
+            scripted: [status(0, 3), status(0, 1), status(1, 1)].into(),
+            ..Board::default()
+        };
+        let confirmed = confirm_idle(&mut board).unwrap();
         assert_eq!(
-            (board.cache_ready, board.list_state),
+            (confirmed.cache_ready, confirmed.list_state),
             (true, Some(ListState::Idle))
         );
-        assert_eq!(pauses.get(), 2);
+        // Two pauses of 20 ms and three reads.
+        assert_eq!(board.now, Duration::from_millis(43));
 
-        let reads = Cell::new(0);
-        let error = confirm_idle(
-            || {
-                reads.set(reads.get() + 1);
-                status(0, 6)
-            },
-            || {},
-        )
-        .unwrap_err();
+        let mut paused = Board {
+            scripted: (0..IDLE_READS + 5).map(|_| status(0, 6)).collect(),
+            ..Board::default()
+        };
+        let error = confirm_idle(&mut paused).unwrap_err();
         assert_eq!(error, "The G3 did not confirm idle after stop.");
-        assert_eq!(reads.get(), IDLE_READS);
+        assert_eq!(paused.scripted.len(), 5);
 
         // A read that fails is not waited out.
-        let reads = Cell::new(0);
-        let error = confirm_idle(
-            || {
-                reads.set(reads.get() + 1);
-                Err("unplugged".into())
-            },
-            || {},
-        )
-        .unwrap_err();
-        assert_eq!((error.as_str(), reads.get()), ("unplugged", 1));
+        let mut unplugged = Board {
+            scripted: [Err("unplugged".to_owned()), status(1, 1)].into(),
+            ..Board::default()
+        };
+        assert_eq!(confirm_idle(&mut unplugged).unwrap_err(), "unplugged");
+        assert_eq!(unplugged.scripted.len(), 1);
+    }
+
+    #[test]
+    fn every_frame_ends_in_its_check_byte() {
+        for frame in [
+            &STATUS_REQUEST[..],
+            &STOP_REQUEST,
+            &RUN_REQUEST,
+            &COMMAND_ACK,
+            &OUTPUT_ACK,
+            &list_ack(7),
+            &IDLE,
+        ] {
+            assert_eq!(frame[frame.len() - 1], check_byte(frame));
+        }
+        // Sums past one byte wrap.
+        let mut lamp = STOP_REQUEST;
+        (lamp[7], lamp[16], lamp[17]) = (0xc8, 0xa9, 0x80);
+        assert_eq!(check_byte(&lamp), 0x9b);
+    }
+
+    #[test]
+    fn a_wait_list_is_packed_as_the_controller_library_packs_it() {
+        // 650 ms: 65 waits of 10 ms, 62 to a transfer.
+        let transfers = list_transfers(list_delay_chunks(650_000).map(wait_record));
+        let wait = [0x0a, 0, 8, 0, 0, 0, 0x4e, 0x20];
+        let expected = |number: u8, waits: usize| {
+            let size = 6 + waits * 8 + 2;
+            let mut frame = vec![0xfe, 0xff, (size >> 8) as u8, size as u8, number, 0];
+            frame.extend(wait.repeat(waits));
+            frame.extend([0, 0x78]);
+            frame
+        };
+        assert_eq!(transfers, [expected(1, 62), expected(2, 3)]);
+        assert_eq!(transfers[0].len(), LIST_TRANSFER);
+        // A shorter last wait keeps its own length.
+        assert_eq!(wait_record(2_500), [0x0a, 0, 8, 0, 0, 0, 0x13, 0x88]);
+        // After transfer 15 the numbers start over.
+        let numbers: Vec<u8> = list_transfers((0..62 * 17).map(|_| wait))
+            .iter()
+            .map(|transfer| transfer[4])
+            .collect();
+        assert_eq!(numbers[13..], [14, 15, 1, 2]);
+    }
+
+    #[test]
+    fn records_of_any_length_stay_whole_and_a_short_transfer_is_filled_up() {
+        // One power record of ten bytes: filled up to a frame of twenty.
+        let power = [0x02, 0x14, 10, 0, 0x23, 0xd6, 1, 0, 0, 0x14];
+        assert_eq!(
+            list_transfers([power]),
+            [[
+                0xfe, 0xff, 0, 20, 1, 0, 0x02, 0x14, 10, 0, 0x23, 0xd6, 1, 0, 0, 0x14, 0, 0, 0,
+                0x16
+            ]]
+        );
+        // 27 moves of 18 bytes leave 10 bytes of room: the 30-byte record
+        // that follows starts the next transfer.
+        let step = [
+            0x02u8, 0x45, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let pulses = [0x02u8, 0x18, 30, 0];
+        let mut records: Vec<Vec<u8>> = vec![step.to_vec(); 27];
+        records.push([&pulses[..], &[0; 26]].concat());
+        records.push(step.to_vec());
+        let transfers = list_transfers(&records);
+        assert_eq!(
+            transfers.iter().map(Vec::len).collect::<Vec<_>>(),
+            [6 + 27 * 18 + 2, 6 + 30 + 18 + 2]
+        );
+        assert_eq!(transfers[1][6..10], pulses);
+        for transfer in &transfers {
+            assert_eq!(transfer[transfer.len() - 1], check_byte(transfer));
+            assert_eq!(
+                usize::from(u16::from_be_bytes([transfer[2], transfer[3]])),
+                transfer.len()
+            );
+        }
+    }
+
+    #[test]
+    fn an_output_change_names_its_mask_and_value_and_needs_its_own_acknowledgement() {
+        // Output 5 low, then high: the two frames recorded for the two sources.
+        assert_eq!(
+            output_request(0, 0x10),
+            [
+                0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0xcc
+            ]
+        );
+        assert_eq!(
+            output_request(0x10, 0x10),
+            [
+                0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0, 0x10, 0, 0, 0, 0x10, 0, 0, 0, 0, 0xcc
+            ]
+        );
+        let mut pipe = FakePipe::answering([OUTPUT_ACK.to_vec()]);
+        write_outputs_with(&mut pipe, 0x10, 0x10).unwrap();
+        assert_eq!(pipe.sent, [output_request(0x10, 0x10)]);
+        // The acknowledgement of a stop is not the one for an output change.
+        let error = write_outputs_with(&mut FakePipe::answering([COMMAND_ACK.to_vec()]), 0, 0x10)
+            .unwrap_err();
+        assert!(
+            error.starts_with("The G3 did not acknowledge the output change"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_mark_count_is_read_from_the_status_reply() {
+        let mut frame = IDLE;
+        frame[35] = 3;
+        assert_eq!(StatusReply::parse(&frame).unwrap().mark_count, 3);
+        assert_eq!(StatusReply::parse(&IDLE).unwrap().mark_count, 0);
+    }
+
+    #[test]
+    fn a_list_transfer_needs_the_acknowledgement_with_its_own_number() {
+        let transfer = &list_transfers([wait_record(10_000)])[0];
+        let mut pipe = FakePipe {
+            list_answers: [list_ack(9).to_vec(), list_ack(1).to_vec()].into(),
+            ..FakePipe::default()
+        };
+        send_list_with(&mut pipe, transfer).unwrap();
+        assert_eq!(pipe.lists, [transfer.clone()]);
+        assert!(pipe.sent.is_empty());
+
+        let mut wrong = FakePipe {
+            list_answers: (0..4).map(|_| list_ack(2).to_vec()).collect(),
+            ..FakePipe::default()
+        };
+        let error = send_list_with(&mut wrong, transfer).unwrap_err();
+        assert_eq!(error, "The G3 answered, but did not acknowledge the list.");
+        let error = send_list_with(&mut FakePipe::default(), transfer).unwrap_err();
+        assert!(
+            error.starts_with("The G3 did not acknowledge the list"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_run_command_is_one_frame_with_the_same_acknowledgement_as_stop() {
+        let mut pipe = FakePipe::answering([COMMAND_ACK.to_vec()]);
+        allow_run_with(&mut pipe).unwrap();
+        assert_eq!(pipe.sent, [RUN_REQUEST]);
+        let error = allow_run_with(&mut FakePipe::default()).unwrap_err();
+        assert!(
+            error.starts_with("The G3 did not acknowledge the run command"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_wait_runs_to_its_end_between_two_stops() {
+        use std::cell::Cell;
+        let mut board = Board::default();
+        let busy = Cell::new(0);
+        let run = run_wait(&mut board, 650, &|| false, &|| busy.set(busy.get() + 1)).unwrap();
+        let WaitRun::Finished {
+            first_busy_ms,
+            finished_ms,
+            records,
+        } = run
+        else {
+            panic!("{run:?}");
+        };
+        assert_eq!(records, 65);
+        assert!(first_busy_ms < 10, "{first_busy_ms}");
+        assert!((650..700).contains(&finished_ms), "{finished_ms}");
+        assert_eq!(busy.get(), 1);
+        // Output is off before the list is allowed to run, and again after it.
+        assert_eq!(board.log, ["stop", "run", "list", "list", "stop"]);
+        assert!(!board.run_allowed);
+    }
+
+    #[test]
+    fn a_cancelled_wait_is_stopped_and_reports_how_long_idle_took() {
+        use std::cell::Cell;
+        let mut board = Board::default();
+        let polls = Cell::new(0);
+        // Cancelled a little into the run, as Stop does: after the 20
+        // transfers of a 12 second wait have gone out.
+        let cancelled = || {
+            polls.set(polls.get() + 1);
+            polls.get() > 40
+        };
+        let run = run_wait(&mut board, 12_000, &cancelled, &|| {}).unwrap();
+        let WaitRun::Stopped {
+            first_busy_ms: Some(_),
+            elapsed_ms,
+            stop_to_idle_ms,
+        } = run
+        else {
+            panic!("{run:?}");
+        };
+        assert!(elapsed_ms < 1000, "{elapsed_ms}");
+        assert!(stop_to_idle_ms < 50, "{stop_to_idle_ms}");
+        assert_eq!(board.log.last(), Some(&"stop"));
+        assert!(board.busy_until.is_none());
+
+        // Cancelled before anything was queued: nothing is sent at all.
+        let mut untouched = Board::default();
+        let error = run_wait(&mut untouched, 650, &|| true, &|| {}).unwrap_err();
+        assert_eq!(error, "G3 wait cancelled before staging.");
+        assert!(untouched.log.is_empty());
+    }
+
+    #[test]
+    fn a_wait_is_refused_unless_the_controller_is_idle() {
+        for busy in [status(0, 3), status(0, 6)] {
+            let mut board = Board {
+                scripted: [busy].into(),
+                ..Board::default()
+            };
+            let error = run_wait(&mut board, 650, &|| false, &|| {}).unwrap_err();
+            assert_eq!(
+                error,
+                "A list is running or paused. Wait for the controller to be idle."
+            );
+            assert!(board.log.is_empty());
+        }
+        let error = run_wait(&mut Board::default(), 0, &|| false, &|| {}).unwrap_err();
+        assert_eq!(error, "Invalid G3 wait time.");
+    }
+
+    #[test]
+    fn a_failed_wait_still_ends_with_stop() {
+        let mut refusing = Board {
+            refuse_lists: true,
+            ..Board::default()
+        };
+        let error = run_wait(&mut refusing, 650, &|| false, &|| {}).unwrap_err();
+        assert_eq!(
+            error,
+            "The G3 did not acknowledge the list: timed out The stop request was accepted and the G3 reported idle."
+        );
+        assert_eq!(refusing.log, ["stop", "run", "list", "stop"]);
+
+        // A list that is over at once did not run its waits.
+        let mut skipping = Board {
+            ignore_waits: true,
+            ..Board::default()
+        };
+        let error = run_wait(&mut skipping, 650, &|| false, &|| {}).unwrap_err();
+        assert!(
+            error.starts_with("Unconfirmed G3 execution: the list finished in"),
+            "{error}"
+        );
+        assert_eq!(skipping.log.last(), Some(&"stop"));
+
+        // A state that is not known is an error, never a finished wait.
+        let mut odd = Board::default();
+        odd.scripted = [status(1, 1), status(0, 1)].into();
+        let error = run_wait(&mut odd, 650, &|| false, &|| {}).unwrap_err();
+        assert!(error.contains("ready 0, activity 1"), "{error}");
+        assert_eq!(odd.log.last(), Some(&"stop"));
     }
 
     #[test]

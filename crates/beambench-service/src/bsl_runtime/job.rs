@@ -4,8 +4,6 @@ use beambench_common::machine::{JobProgress, JobState};
 use beambench_galvo::bsl::cover::DoorInput;
 use std::sync::atomic::AtomicUsize;
 
-// Built on every platform by preflight. Only the Windows runtime runs it.
-#[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
 pub(crate) struct PreparedG3Job {
     pub(crate) plan: PreparedBslRun,
     pub(crate) cover: DoorInput,
@@ -27,55 +25,48 @@ impl BslStatusSession {
         ctx: &ServiceContext,
         generation: u64,
     ) -> ServiceResult<BslRuntimeJob> {
-        #[cfg(not(all(windows, target_arch = "x86_64")))]
-        {
-            let _ = (job, estimated, ctx, generation);
-            Err(ServiceError::invalid_state(
-                "The G3 requires the Windows x64 SDK.",
-            ))
+        self.reap_wait();
+        if self.state().0 != SessionState::Ready || self.wait.is_some() {
+            return Err(ServiceError::invalid_state(
+                "The G3 must be idle before starting a job.",
+            ));
         }
-        #[cfg(all(windows, target_arch = "x86_64"))]
-        {
-            use beambench_galvo::bsl::staging::windows::SequenceOutcome;
-            self.reap_wait();
-            if self.state().0 != SessionState::Ready || self.wait.is_some() {
-                return Err(ServiceError::invalid_state(
-                    "The G3 must be idle before starting a job.",
-                ));
-            }
-            let PreparedG3Job {
-                plan: prepared,
-                cover,
-            } = job;
-            let timeout = Duration::try_from_secs_f64(estimated * 2.0 + 10.0)
-                .map_err(|_| ServiceError::invalid_input("Invalid G3 job time estimate."))?;
-            let port = self.port_path.clone();
-            let estop = Arc::clone(&ctx.emergency_stop_generation);
-            let shutdown = Arc::clone(&ctx.shutting_down);
-            let (cancel, requests) = mpsc::channel::<()>();
-            let (release, released) = mpsc::channel::<()>();
-            let (complete, result) = mpsc::channel();
-            let busy = Arc::new(AtomicBool::new(false));
-            let active = Arc::clone(&busy);
-            let acknowledged = Arc::new(AtomicUsize::new(0));
-            let counter = Arc::clone(&acknowledged);
-            let total_lines = prepared.instruction_count();
-            std::thread::Builder::new()
-                .name("g3-marking-job".into())
-                .spawn(move || {
-                    let interrupted = std::cell::Cell::new(false);
-                    let cancelled = || {
-                        if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
-                            interrupted.set(true);
-                        }
-                        interrupted.get()
-                            || estop.load(Ordering::Acquire) != generation
-                            || shutdown.load(Ordering::Acquire)
-                    };
-                    let run = (|| {
-                        let lists = prepared.sequence().map_err(|e| e.message)?;
-                        // The normal Start request admitted these frozen single-focus lists.
-                        // The SDK compares the live serial, cover and selector before dispatch.
+        let PreparedG3Job {
+            plan: prepared,
+            cover,
+        } = job;
+        let timeout = Duration::try_from_secs_f64(estimated * 2.0 + 10.0)
+            .map_err(|_| ServiceError::invalid_input("Invalid G3 job time estimate."))?;
+        let port = self.port_path.clone();
+        let estop = Arc::clone(&ctx.emergency_stop_generation);
+        let shutdown = Arc::clone(&ctx.shutting_down);
+        let (cancel, requests) = mpsc::channel::<()>();
+        let (release, released) = mpsc::channel::<()>();
+        let (complete, result) = mpsc::channel();
+        let busy = Arc::new(AtomicBool::new(false));
+        let active = Arc::clone(&busy);
+        let acknowledged = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&acknowledged);
+        let total_lines = prepared.instruction_count();
+        std::thread::Builder::new()
+            .name("g3-marking-job".into())
+            .spawn(move || {
+                let interrupted = std::cell::Cell::new(false);
+                let cancelled = || {
+                    if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                        interrupted.set(true);
+                    }
+                    interrupted.get()
+                        || estop.load(Ordering::Acquire) != generation
+                        || shutdown.load(Ordering::Acquire)
+                };
+                let run = (|| {
+                    let lists = prepared.sequence().map_err(|e| e.message)?;
+                    // The normal Start request admitted these frozen single-focus lists.
+                    // The live controller, cover and selector are compared before dispatch.
+                    #[cfg(all(windows, target_arch = "x86_64"))]
+                    let state = {
+                        use beambench_galvo::bsl::staging::windows::SequenceOutcome;
                         let outcome = unsafe {
                             sdk::run_marking_job_with_progress_at(
                                 &port,
@@ -90,39 +81,55 @@ impl BslStatusSession {
                                 },
                             )
                         }?;
-                        Ok(match outcome {
+                        match outcome {
                             SequenceOutcome::Completed(_) => JobState::Completed,
                             SequenceOutcome::Stopped(_) => JobState::Cancelled,
-                        })
-                    })();
-                    let _ = complete.send(run);
-                    drop(release);
-                })
-                .map_err(|error| {
-                    ServiceError::machine(format!("Starting G3 job worker: {error}"))
-                })?;
-            self.marking_started = true;
-            self.previous_inputs = None;
-            self.cover_trial = None;
-            self.wait = Some(WaitOwner {
-                cancel: cancel.clone(),
-                released,
-                frame_idle: None,
-                busy,
-            });
-            Ok(BslRuntimeJob {
-                result,
-                cancel,
-                acknowledged,
-                started: Instant::now(),
-                progress: JobProgress {
-                    state: JobState::Running,
-                    total_lines,
-                    estimated_remaining_secs: estimated,
-                    ..Default::default()
-                },
+                        }
+                    };
+                    // Elsewhere the job goes directly over USB.
+                    #[cfg(not(all(windows, target_arch = "x86_64")))]
+                    let state = match sdk::run_marking_job_with_progress_at(
+                        &port,
+                        &lists,
+                        prepared.fiber_start_us(),
+                        &cover,
+                        timeout,
+                        &cancelled,
+                        &|| active.store(true, Ordering::Release),
+                        &|count| {
+                            counter.fetch_add(count, Ordering::Release);
+                        },
+                    )? {
+                        beambench_galvo::bsl::native::JobRun::Completed => JobState::Completed,
+                        beambench_galvo::bsl::native::JobRun::Stopped(_) => JobState::Cancelled,
+                    };
+                    Ok(state)
+                })();
+                let _ = complete.send(run);
+                drop(release);
             })
-        }
+            .map_err(|error| ServiceError::machine(format!("Starting G3 job worker: {error}")))?;
+        self.marking_started = true;
+        self.previous_inputs = None;
+        self.cover_trial = None;
+        self.wait = Some(WaitOwner {
+            cancel: cancel.clone(),
+            released,
+            frame_idle: None,
+            busy,
+        });
+        Ok(BslRuntimeJob {
+            result,
+            cancel,
+            acknowledged,
+            started: Instant::now(),
+            progress: JobProgress {
+                state: JobState::Running,
+                total_lines,
+                estimated_remaining_secs: estimated,
+                ..Default::default()
+            },
+        })
     }
 }
 

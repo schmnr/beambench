@@ -110,6 +110,8 @@ pub struct WaitJobResult {
     pub wait_ms: u32,
     pub first_busy_ms: u128,
     pub finished_ms: u128,
+    /// The controller library's list position. Where the list is sent
+    /// directly over USB, the number of wait records it held.
     pub executed_through: u32,
 }
 
@@ -287,8 +289,8 @@ pub fn read_cover_at(port_path: Option<&str>) -> Result<CoverReading, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = port_path;
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        let port = port_path.ok_or("Connect to the G3 before reading its door input.")?;
+        super::native::read_session_cover(port)
     }
 }
 
@@ -555,7 +557,41 @@ pub fn run_wait_job() -> Result<WaitJobResult, String> {
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        match native_wait(650, super::native::run_wait_once(650)?) {
+            WaitOutcome::Finished { job } => Ok(job),
+            WaitOutcome::Stopped { .. } => Err("The G3 wait job was interrupted.".into()),
+        }
+    }
+}
+
+/// A wait that was sent directly over USB, in the terms of one that ran
+/// through the controller library.
+#[cfg(not(all(windows, target_arch = "x86_64")))]
+fn native_wait(wait_ms: u32, run: super::native::WaitRun) -> WaitOutcome {
+    use super::native::WaitRun;
+    match run {
+        WaitRun::Finished {
+            first_busy_ms,
+            finished_ms,
+            records,
+        } => WaitOutcome::Finished {
+            job: WaitJobResult {
+                slot: 1,
+                wait_ms,
+                first_busy_ms,
+                finished_ms,
+                executed_through: records,
+            },
+        },
+        WaitRun::Stopped {
+            first_busy_ms,
+            elapsed_ms,
+            stop_to_idle_ms,
+        } => WaitOutcome::Stopped {
+            first_busy_ms,
+            elapsed_ms,
+            stop_to_idle_ms,
+        },
     }
 }
 
@@ -708,8 +744,52 @@ pub fn check_fiber_shutdown(controller: &str) -> Result<(), String> {
         return Err("Fiber shutdown is unconfirmed. Press Stop to retry shutdown before starting another job.".into());
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
-    let _ = controller;
+    if super::native::fiber_shutdown_pending(controller) {
+        return Err("Fiber shutdown is unconfirmed. Press Stop to retry shutdown before starting another job.".into());
+    }
     Ok(())
+}
+
+/// Execute a prepared job directly over USB, on the desktop's connection. The
+/// callbacks report board activity and confirmed instructions.
+#[cfg(not(all(windows, target_arch = "x86_64")))]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The same arguments as the job call of the Windows controller library."
+)]
+pub fn run_marking_job_with_progress_at(
+    port_path: &str,
+    groups: &[super::staging::CalibratedList<'_>],
+    fiber_start_us: Option<u16>,
+    cover: &super::cover::DoorInput,
+    group_timeout: std::time::Duration,
+    cancelled: &dyn Fn() -> bool,
+    on_busy: &dyn Fn(),
+    on_group: &dyn Fn(usize),
+) -> Result<super::native::JobRun, String> {
+    super::native::run_job_session(
+        port_path,
+        groups,
+        fiber_start_us,
+        cover,
+        group_timeout,
+        cancelled,
+        on_busy,
+        on_group,
+    )
+}
+
+/// Whether this computer can send a prepared job. With the controller library
+/// every prepared job can be sent. Directly over USB each group needs the
+/// lens map of its source.
+pub fn check_job_can_be_sent(
+    groups: &[super::staging::CalibratedList<'_>],
+    fiber_start_us: Option<u16>,
+) -> Result<(), String> {
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        return Ok(());
+    }
+    super::native::check_job(groups, fiber_start_us)
 }
 
 /// A bounded desktop Stop check. The caller owns the selected port and signals
@@ -728,8 +808,8 @@ pub fn check_stop_at(
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (port_path, cancelled, on_busy);
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::run_wait_session(port_path, 12_000, &cancelled, &on_busy)
+            .map(|run| native_wait(12_000, run))
     }
 }
 

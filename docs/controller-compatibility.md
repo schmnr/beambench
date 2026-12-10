@@ -405,10 +405,15 @@ Linux, where USB access may also need a permission rule.
 **Stop** works there too. It sends the controller's stop command, which also
 switches laser output off, then waits up to a second for the controller to
 report idle. If the controller does not acknowledge it, Beam Bench says the
-stop is unconfirmed and disconnects. From a Mac this has only been run on an
-idle G3, which acknowledged it and stayed idle. Stopping a running job from a
-Mac has not been run, because jobs cannot be started there yet. Keep the
-controls on the machine within reach.
+stop is unconfirmed and disconnects. Keep the controls on the machine within
+reach.
+
+**Test Stop with a 12-second wait**, under G3 setup tools, works there as well.
+It sends the controller a list that holds nothing but waits, with laser output
+switched off before and after, so nothing moves and nothing fires. Press Stop
+while it waits and Beam Bench reports how long the controller took to go idle.
+On one G3 from a Mac, Stop ended such a list at once. Stopping a job that marks
+has not been run from a Mac, because jobs cannot be started there yet.
 
 Framing, focus, the lift, the work light and running jobs do not work on macOS
 or Linux yet.

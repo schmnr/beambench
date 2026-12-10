@@ -1,0 +1,572 @@
+//! Turn a prepared marking list into the controller's own list records.
+//!
+//! This is what the Windows controller library does when its list calls are
+//! made. Every rule here was compared with what that library sent for the same
+//! calls on one Gweike G3 Ultra, for a fiber job, a diode job and a set of
+//! short lists that each changed one setting.
+//!
+//! A record is a two-byte kind, a two-byte length and its values. Positions
+//! are controller coordinates from the machine's lens map. Times are whole
+//! microseconds.
+use crate::bsl::{lens_map::LensMap, mark_list::ListCall, staging::BslDelayMode};
+
+/// The library sends a mark longer than this as several records, each with
+/// its own corrected end point. Seen at 100, 200 and 400 mm/s on 20 mm.
+const MARK_PIECE_MM: f64 = 2.0;
+/// The time of one move is two bytes of microseconds.
+const MAX_MOVE_US: f64 = 65_535.0;
+/// Timer counts per microsecond in the diode's pulse record.
+const PULSE_COUNTS_PER_US: f64 = 48.0;
+
+const JUMP: [u8; 2] = [0x02, 0x41];
+const MARK: [u8; 2] = [0x02, 0x45];
+
+/// What a marking list needs besides its calls.
+pub(super) struct ListSetup<'a> {
+    pub map: &'a LensMap,
+    /// The saved controller mode of the source: 3 is the MOPA fiber, 0 the diode.
+    pub mode: u32,
+    pub delay: BslDelayMode,
+    /// Switch the fiber's oscillator on at the start, this long before the
+    /// first record that follows.
+    pub oscillator_start_us: Option<u16>,
+}
+
+/// Switches the fiber's oscillator off. Sent as a list of its own, with the
+/// mark that confirms it ran.
+pub(super) fn oscillator_off() -> Vec<Vec<u8>> {
+    vec![vec![0x02, 0x10, 8, 0, 0, 0, 0, 0], completion_mark()]
+}
+
+/// The controller counts each of these it runs. The count is how the end of
+/// a list is confirmed.
+fn completion_mark() -> Vec<u8> {
+    vec![0x02, 0x05, 4, 0]
+}
+
+fn two_bytes(value: i64, what: &str) -> Result<[u8; 2], String> {
+    u16::try_from(value)
+        .map(u16::to_be_bytes)
+        .map_err(|_| format!("The G3 cannot take this {what}."))
+}
+
+struct Move {
+    kind: [u8; 2],
+    microseconds: u16,
+    x_mm: f64,
+    y_mm: f64,
+}
+
+struct Encoder<'a> {
+    setup: &'a ListSetup<'a>,
+    records: Vec<Vec<u8>>,
+    position: (f64, f64),
+    jump_speed: Option<f64>,
+    mark_speed: Option<f64>,
+    laser_off_us: [u8; 2],
+    polygon_us: [u8; 2],
+    /// The library holds a jump back until it knows what follows it.
+    held_jump: Option<Move>,
+    /// The last mark of a stroke carries the laser-off delay, every mark
+    /// before it the polygon delay. Which one a mark is shows only later.
+    held_mark: Option<Move>,
+}
+
+impl Encoder<'_> {
+    fn push_move(&mut self, step: Move, delay: [u8; 2]) -> Result<(), String> {
+        let (x, y) = self
+            .setup
+            .map
+            .at(step.x_mm, step.y_mm)
+            .ok_or("A G3 list position is outside the machine's lens map.")?;
+        let mut record = vec![step.kind[0], step.kind[1], 18, 0];
+        record.extend(step.microseconds.to_be_bytes());
+        record.extend(delay);
+        record.extend(&x.to_be_bytes()[1..]);
+        record.extend(&y.to_be_bytes()[1..]);
+        record.extend([0; 4]);
+        self.records.push(record);
+        Ok(())
+    }
+
+    fn release_mark(&mut self, ends_stroke: bool) -> Result<(), String> {
+        match self.held_mark.take() {
+            Some(mark) if ends_stroke => self.push_move(mark, self.laser_off_us),
+            Some(mark) => self.push_move(mark, self.polygon_us),
+            None => Ok(()),
+        }
+    }
+
+    fn release_jump(&mut self) -> Result<(), String> {
+        match self.held_jump.take() {
+            // The fixed jump delay of the supported delay mode is zero.
+            Some(jump) => self.push_move(jump, [0, 0]),
+            None => Ok(()),
+        }
+    }
+
+    fn call(&mut self, call: &ListCall) -> Result<(), String> {
+        match *call {
+            ListCall::NSetStartList { .. } | ListCall::NSetEndOfList => {
+                return Err("Unexpected G3 marking list boundary.".into());
+            }
+            ListCall::NSetLaserPulses {
+                period_us,
+                pulse_length_us,
+                mopa_width_ns,
+            } => {
+                let mut pulses = vec![0x02, 0x18, 30, 0];
+                if self.setup.mode == 3 {
+                    let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
+                    width.extend(mopa_width_ns.to_be_bytes());
+                    self.records.push(width);
+                    pulses.resize(30, 0);
+                } else {
+                    let counts = |us: f64| {
+                        if !us.is_finite() || us < 0.0 {
+                            return Err("Invalid G3 source pulse timing.".to_owned());
+                        }
+                        two_bytes((us * PULSE_COUNTS_PER_US) as i64, "pulse timing")
+                    };
+                    pulses.extend([1, 0, 0, 0]);
+                    pulses.extend(counts(period_us)?);
+                    pulses.extend([0; 6]);
+                    pulses.extend(counts(pulse_length_us)?);
+                    pulses.resize(30, 0);
+                }
+                self.records.push(pulses);
+            }
+            ListCall::NSetLaserPower { percent } => {
+                if percent > 100 {
+                    return Err("Invalid G3 laser power.".into());
+                }
+                let mut power = vec![0x02, 0x14, 10, 0];
+                power.extend((u32::from(percent) * 65_535 / 100).to_be_bytes()[2..].iter());
+                power.extend([1, 0, 0, 0x14]);
+                self.records.push(power);
+            }
+            ListCall::NSetJumpSpeed { mm_per_second } => {
+                self.jump_speed = Some(speed(mm_per_second)?);
+            }
+            ListCall::NSetMarkSpeed { mm_per_second } => {
+                self.mark_speed = Some(speed(mm_per_second)?);
+            }
+            ListCall::NSetLaserDelays { on_us, off_us } => {
+                let mut delays = vec![0x02, 0x08, 8, 0, 0, 0];
+                delays.extend(two_bytes(on_us.into(), "laser-on delay")?);
+                self.records.push(delays);
+                self.laser_off_us = two_bytes(off_us.into(), "laser-off delay")?;
+            }
+            ListCall::NSetScannerDelays { polygon_us, .. } => {
+                self.polygon_us = two_bytes(polygon_us.into(), "polygon delay")?;
+            }
+            ListCall::NLongDelay { microseconds } => {
+                self.release_mark(true)?;
+                let ticks = microseconds
+                    .checked_mul(2)
+                    .ok_or("The G3 cannot take this wait.")?;
+                let mut wait = vec![0x0a, 0, 8, 0];
+                wait.extend(ticks.to_be_bytes());
+                self.records.push(wait);
+            }
+            ListCall::NJumpAbs { x_mm, y_mm } => {
+                self.release_mark(true)?;
+                self.release_jump()?;
+                let speed = self.jump_speed.ok_or("The G3 jump has no jump speed.")?;
+                let distance = self.distance_to(x_mm, y_mm)?;
+                // A jump to where the mirrors already are sends nothing.
+                if distance > 0.0 {
+                    self.held_jump = Some(Move {
+                        kind: JUMP,
+                        // The library caps a long jump's time. It does not split it.
+                        microseconds: (distance / speed * 1e6).min(MAX_MOVE_US) as u16,
+                        x_mm,
+                        y_mm,
+                    });
+                    self.position = (x_mm, y_mm);
+                }
+            }
+            ListCall::NMarkAbs { x_mm, y_mm } => {
+                self.release_jump()?;
+                self.release_mark(false)?;
+                let speed = self.mark_speed.ok_or("The G3 mark has no marking speed.")?;
+                let distance = self.distance_to(x_mm, y_mm)?;
+                // Short enough pieces that each one's time fits its two bytes,
+                // so a slow mark is never sent as a faster one.
+                let pieces = (distance / MARK_PIECE_MM)
+                    .max(distance / speed * 1e6 / MAX_MOVE_US)
+                    .ceil()
+                    .max(1.0);
+                if pieces > 100_000.0 {
+                    return Err("A G3 mark is too slow for its length.".into());
+                }
+                let microseconds = (distance / pieces / speed * 1e6) as u16;
+                let (from_x, from_y) = self.position;
+                for piece in 1..=pieces as u32 {
+                    self.release_mark(false)?;
+                    let part = f64::from(piece) / pieces;
+                    self.held_mark = Some(Move {
+                        kind: MARK,
+                        microseconds,
+                        x_mm: if part == 1.0 {
+                            x_mm
+                        } else {
+                            from_x + (x_mm - from_x) * part
+                        },
+                        y_mm: if part == 1.0 {
+                            y_mm
+                        } else {
+                            from_y + (y_mm - from_y) * part
+                        },
+                    });
+                }
+                self.position = (x_mm, y_mm);
+            }
+        }
+        Ok(())
+    }
+
+    fn distance_to(&self, x_mm: f64, y_mm: f64) -> Result<f64, String> {
+        let distance = (x_mm - self.position.0).hypot(y_mm - self.position.1);
+        if distance.is_finite() {
+            Ok(distance)
+        } else {
+            Err("Invalid G3 list position.".into())
+        }
+    }
+}
+
+fn speed(mm_per_second: f64) -> Result<f64, String> {
+    if mm_per_second.is_finite() && mm_per_second > 0.0 {
+        Ok(mm_per_second)
+    } else {
+        Err("Invalid G3 speed.".into())
+    }
+}
+
+/// The records of one marking list, in the order the controller runs them.
+/// The mirrors are taken to start at the centre of the field.
+pub(super) fn encode(calls: &[ListCall], setup: &ListSetup<'_>) -> Result<Vec<Vec<u8>>, String> {
+    let [
+        ListCall::NSetStartList { .. },
+        body @ ..,
+        ListCall::NSetEndOfList,
+    ] = calls
+    else {
+        return Err("A G3 marking list requires an opening slot and a final seal.".into());
+    };
+    let delay = setup.delay;
+    if delay.variable_polygon_delay
+        || delay.min_jump_delay_us != 0
+        || delay.max_jump_delay_us != 0
+        || delay.jump_length_limit_mm != 0.0
+    {
+        return Err("Beam Bench cannot send this G3 delay mode from this computer yet.".into());
+    }
+    if !matches!(setup.mode, 0 | 3) {
+        return Err("Unsupported G3 source mode.".into());
+    }
+    let mut encoder = Encoder {
+        setup,
+        records: Vec::new(),
+        position: (0.0, 0.0),
+        jump_speed: None,
+        mark_speed: None,
+        // The library's own values until the list sets them.
+        laser_off_us: [0, 100],
+        polygon_us: [0, 100],
+        held_jump: None,
+        held_mark: None,
+    };
+    if let Some(start_us) = setup.oscillator_start_us {
+        let mut on = vec![0x02, 0x10, 8, 0, 1, 0];
+        on.extend(start_us.to_be_bytes());
+        encoder.records.push(on);
+    }
+    for call in body {
+        encoder.call(call)?;
+    }
+    encoder.release_mark(true)?;
+    encoder.records.push(completion_mark());
+    // The library sends a closing jump after the mark that ends the list.
+    encoder.release_jump()?;
+    Ok(encoder.records)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bsl::lens_map::tests::made_up;
+
+    fn hex(records: &[Vec<u8>]) -> Vec<String> {
+        records
+            .iter()
+            .map(|record| record.iter().map(|byte| format!("{byte:02x}")).collect())
+            .collect()
+    }
+
+    fn list(body: &[ListCall]) -> Vec<ListCall> {
+        let mut calls = vec![ListCall::NSetStartList { slot: 1 }];
+        calls.extend_from_slice(body);
+        calls.push(ListCall::NSetEndOfList);
+        calls
+    }
+
+    fn encode_with(mode: u32, oscillator: Option<u16>, body: &[ListCall]) -> Vec<String> {
+        let map = made_up(9, 5.0);
+        let setup = ListSetup {
+            map: &map,
+            mode,
+            delay: BslDelayMode::default(),
+            oscillator_start_us: oscillator,
+        };
+        hex(&encode(&list(body), &setup).unwrap())
+    }
+
+    const STROKE: [ListCall; 9] = [
+        ListCall::NSetJumpSpeed {
+            mm_per_second: 2000.0,
+        },
+        ListCall::NSetMarkSpeed {
+            mm_per_second: 200.0,
+        },
+        ListCall::NSetLaserDelays {
+            on_us: 40,
+            off_us: 250,
+        },
+        ListCall::NSetScannerDelays {
+            mark_us: 300,
+            polygon_us: 60,
+        },
+        ListCall::NJumpAbs {
+            x_mm: -10.0,
+            y_mm: 0.0,
+        },
+        ListCall::NLongDelay { microseconds: 200 },
+        ListCall::NMarkAbs {
+            x_mm: -9.0,
+            y_mm: 0.0,
+        },
+        ListCall::NMarkAbs {
+            x_mm: -9.0,
+            y_mm: 1.0,
+        },
+        ListCall::NJumpAbs {
+            x_mm: 0.0,
+            y_mm: 0.0,
+        },
+    ];
+
+    /// A jump or mark record as hex.
+    fn step(kind: &str, microseconds: u16, delay: u16, x: u32, y: u32) -> String {
+        format!("{kind}1200{microseconds:04x}{delay:04x}{x:06x}{y:06x}00000000")
+    }
+
+    #[test]
+    fn a_stroke_is_sent_in_the_order_and_with_the_delays_the_library_uses() {
+        assert_eq!(
+            encode_with(0, None, &STROKE),
+            [
+                // Laser-on delay 40.
+                "0208080000000028".to_owned(),
+                // The wait goes out ahead of the jump it follows.
+                "0a00080000000190".to_owned(),
+                // 10 mm at 2000 mm/s: 5000 µs, no delay.
+                step("0241", 5000, 0, 29768, 32768),
+                // 1 mm at 200 mm/s. Another mark follows: polygon delay 60.
+                step("0245", 5000, 60, 30068, 32768),
+                // The last mark of the stroke: laser-off delay 250.
+                step("0245", 5000, 250, 30064, 32486),
+                // The mark that confirms the end, then the closing jump:
+                // 9.055 mm at 2000 mm/s, rounded down.
+                "02050400".to_owned(),
+                step("0241", 4527, 0, 32768, 32768),
+            ]
+        );
+    }
+
+    #[test]
+    fn source_settings_are_written_for_the_selected_source() {
+        let pulses = ListCall::NSetLaserPulses {
+            period_us: 100.0 / 3.0,
+            pulse_length_us: 19.276_666_666_666_667,
+            mopa_width_ns: 100,
+        };
+        // The diode: period and high time at 48 counts per microsecond.
+        assert_eq!(
+            encode_with(0, None, &[pulses]),
+            [
+                "02181e00010000000640000000000000039d000000000000000000000000",
+                "02050400"
+            ]
+        );
+        // The fiber: the pulse width, an empty pulse record, power as a
+        // fraction of 65535, and the oscillator ahead of everything.
+        assert_eq!(
+            encode_with(
+                3,
+                Some(8000),
+                &[pulses, ListCall::NSetLaserPower { percent: 14 }]
+            ),
+            [
+                "0210080001001f40",
+                "02160800a5010064",
+                "02181e000000000000000000000000000000000000000000000000000000",
+                "02140a0023d601000014",
+                "02050400"
+            ]
+        );
+        assert_eq!(
+            encode_with(3, None, &[ListCall::NSetLaserPower { percent: 7 }])[0],
+            "02140a0011eb01000014"
+        );
+        assert_eq!(hex(&oscillator_off()), ["0210080000000000", "02050400"]);
+    }
+
+    #[test]
+    fn a_long_mark_is_cut_into_pieces_and_a_long_jump_is_not() {
+        let records = encode_with(
+            0,
+            None,
+            &[
+                ListCall::NSetJumpSpeed {
+                    mm_per_second: 200.0,
+                },
+                ListCall::NSetMarkSpeed {
+                    mm_per_second: 200.0,
+                },
+                ListCall::NSetLaserDelays {
+                    on_us: 100,
+                    off_us: 150,
+                },
+                ListCall::NJumpAbs {
+                    x_mm: -10.0,
+                    y_mm: 0.0,
+                },
+                ListCall::NMarkAbs {
+                    x_mm: 10.0,
+                    y_mm: 0.0,
+                },
+            ],
+        );
+        // One jump of 50,000 µs, then ten marks of 2 mm and 10,000 µs each.
+        let mut expected = vec![
+            "0208080000000064".to_owned(),
+            step("0241", 50_000, 0, 29768, 32768),
+        ];
+        expected.extend((1..=10).map(|piece| {
+            let delay = if piece == 10 { 150 } else { 100 };
+            step("0245", 10_000, delay, 29768 + 600 * piece, 32768)
+        }));
+        expected.push("02050400".to_owned());
+        assert_eq!(records, expected);
+
+        // A jump whose time does not fit is sent with the longest time.
+        let slow = encode_with(
+            0,
+            None,
+            &[
+                ListCall::NSetJumpSpeed {
+                    mm_per_second: 100.0,
+                },
+                ListCall::NJumpAbs {
+                    x_mm: 20.0,
+                    y_mm: 0.0,
+                },
+            ],
+        );
+        assert_eq!(
+            slow,
+            ["02050400".to_owned(), step("0241", 65_535, 0, 38768, 32768)]
+        );
+    }
+
+    #[test]
+    fn a_slow_mark_is_cut_finer_so_that_its_speed_is_kept() {
+        // 1 mm at 10 mm/s takes 100,000 µs: two pieces of 50,000.
+        let records = encode_with(
+            0,
+            None,
+            &[
+                ListCall::NSetMarkSpeed {
+                    mm_per_second: 10.0,
+                },
+                ListCall::NMarkAbs {
+                    x_mm: 1.0,
+                    y_mm: 0.0,
+                },
+            ],
+        );
+        assert_eq!(
+            records,
+            [
+                step("0245", 50_000, 100, 32918, 32768),
+                step("0245", 50_000, 100, 33068, 32768),
+                "02050400".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_sent_is_refused_before_anything_is() {
+        let map = made_up(9, 5.0);
+        let setup = |mode, delay| ListSetup {
+            map: &map,
+            mode,
+            delay,
+            oscillator_start_us: None,
+        };
+        let plain = setup(0, BslDelayMode::default());
+        let error = |body: &[ListCall]| encode(&list(body), &plain).unwrap_err();
+        assert_eq!(
+            error(&[ListCall::NJumpAbs {
+                x_mm: 1.0,
+                y_mm: 0.0
+            }]),
+            "The G3 jump has no jump speed."
+        );
+        assert_eq!(
+            error(&[ListCall::NMarkAbs {
+                x_mm: 1.0,
+                y_mm: 0.0
+            }]),
+            "The G3 mark has no marking speed."
+        );
+        assert_eq!(
+            error(&[
+                ListCall::NSetJumpSpeed {
+                    mm_per_second: 2000.0
+                },
+                ListCall::NJumpAbs {
+                    x_mm: 20.5,
+                    y_mm: 0.0
+                }
+            ]),
+            "A G3 list position is outside the machine's lens map."
+        );
+        assert_eq!(
+            error(&[ListCall::NSetLaserDelays {
+                on_us: -1,
+                off_us: 0
+            }]),
+            "The G3 cannot take this laser-on delay."
+        );
+        assert_eq!(
+            error(&[ListCall::NSetStartList { slot: 1 }]),
+            "Unexpected G3 marking list boundary."
+        );
+        assert!(encode(&[], &plain).is_err());
+        let variable = BslDelayMode {
+            variable_polygon_delay: true,
+            ..BslDelayMode::default()
+        };
+        assert_eq!(
+            encode(&list(&[]), &setup(0, variable)).unwrap_err(),
+            "Beam Bench cannot send this G3 delay mode from this computer yet."
+        );
+        assert_eq!(
+            encode(&list(&[]), &setup(1, BslDelayMode::default())).unwrap_err(),
+            "Unsupported G3 source mode."
+        );
+    }
+}

@@ -1155,6 +1155,7 @@
       "bsl_sdk_status_only": "Tento počítač může číst aktuální stav řídicí desky G3. Řízení úloh je experimentální.",
       "bsl_status_read_only": "Tento počítač může číst aktuální stav řídicí desky G3. Úlohy z něj zatím spouštět nelze.",
       "g3_status_only": "Na tomto počítači pouze stav a Stop. Rámování, ostření a úlohy zde zatím nefungují.",
+      "g3_jobs_no_framing": "Úlohy a Stop na tomto počítači fungují. Rámování a ostření zde zatím nefungují.",
       "g3_setup": "Nastavit Gweike G3",
       "g3_setup_looking": "Hledání na tomto počítači...",
       "g3_setup_reading": "Načítání nastavení vašeho laseru...",

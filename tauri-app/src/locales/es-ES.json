@@ -1155,6 +1155,7 @@
       "bsl_sdk_status_only": "Este equipo puede leer el estado del controlador G3 en tiempo real. El control de trabajos es experimental.",
       "bsl_status_read_only": "Este equipo puede leer el estado del controlador G3 en tiempo real. Todavía no se pueden ejecutar trabajos desde él.",
       "g3_status_only": "Solo estado y Detener en este ordenador. El encuadre, el enfoque y los trabajos aún no funcionan aquí.",
+      "g3_jobs_no_framing": "Los trabajos y Detener funcionan en este ordenador. El encuadre y el enfoque aún no funcionan aquí.",
       "g3_setup": "Configurar Gweike G3",
       "g3_setup_looking": "Buscando en este ordenador...",
       "g3_setup_reading": "Leyendo la configuración de tu láser...",

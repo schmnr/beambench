@@ -503,9 +503,9 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.queryByTestId('pause-button')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /12-second wait/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
-    // Reading is what does work: board status, the inputs, and the offline job check.
+    // What does work: board status, the inputs, the offline job check and the Stop test.
+    expect(screen.getByRole('button', { name: /12-second wait/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Read G3 board status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check job' })).toBeTruthy();
     // Stop is the one command that reaches the G3 from this computer, whatever the G3 reports.
@@ -515,6 +515,29 @@ describe('LaserPanel', () => {
     }
     await act(async () => { fireEvent.click(screen.getByTestId('stop-button')); });
     expect(machineService.emergencyStop).toHaveBeenCalled();
+    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
+  });
+  it('offers Start on a USB-only G3 connection that can run jobs, still without framing and focus', async () => {
+    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
+    setConnectedWithProject();
+    useMachineStore.setState({
+      runtimeControllerModel: 'bsl',
+      capabilities: { ...grblCapabilities, can_run_job: true, can_frame: false },
+    });
+    useG3Profile();
+    useMachineStore.setState((state) => ({
+      profiles: state.profiles.map((profile) => ({
+        ...profile,
+        galvo: { ...profile.galvo, g3_z_axis_index: 1, g3_lift_half_mm_pulses: 3200 } as never,
+      })),
+    }));
+    render(<LaserPanel />);
+    expect((await screen.findByTestId('g3-usb-jobs')).textContent).toMatch(/Jobs and Stop work on this computer/);
+    expect(screen.queryByTestId('g3-status-only')).toBeNull();
+    expect(screen.getByTestId('job-buttons')).toBeTruthy();
+    expect(screen.getByTestId('start-button')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
   it('keeps the reason the last job stopped until it is dismissed', () => {

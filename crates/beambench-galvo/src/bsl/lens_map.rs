@@ -1,0 +1,217 @@
+//! A G3's lens correction as a table of controller coordinates.
+//!
+//! The controller library turns a position in millimetres into the two
+//! numbers the controller steers its mirrors by, using the machine's
+//! correction file. Where that library cannot run, Beam Bench reads the same
+//! numbers from a table that was sampled with it: one pair for every point of
+//! a square lattice over the field. Between lattice points the pair is
+//! interpolated.
+//!
+//! A lens map belongs to one correction file and one set of scanner settings.
+//! It is machine data and stays with the machine's profile.
+use super::calibration::ScannerSettings;
+use serde::{Deserialize, Serialize};
+
+pub const FORMAT: &str = "beambench-g3-lens-map";
+/// A lattice finer than this many points per axis is not a lens map.
+const MAX_POINTS_PER_AXIS: usize = 1025;
+/// Controller coordinates are sent as three bytes.
+const COORDINATE_LIMIT: u32 = 1 << 24;
+/// A point this close to the outermost lattice line, in lattice steps, is on
+/// it. Dividing by the step can leave a point on the edge a hair outside.
+const EDGE: f64 = 1e-9;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LensMap {
+    pub format: String,
+    pub version: u32,
+    /// The correction file the lattice was sampled with.
+    pub grid_sha256: String,
+    /// The scanner settings the lattice was sampled with.
+    pub scanner: ScannerSettings,
+    /// The first lattice line on both axes, in millimetres from the centre.
+    pub origin_mm: f64,
+    pub step_mm: f64,
+    pub points_per_axis: usize,
+    /// Row by row from the origin: the point at column `i`, row `j` is at
+    /// index `j * points_per_axis + i`.
+    pub x: Vec<u32>,
+    pub y: Vec<u32>,
+}
+
+impl LensMap {
+    pub fn parse(json: &[u8]) -> Result<Self, String> {
+        let map: Self =
+            serde_json::from_slice(json).map_err(|e| format!("Invalid G3 lens map: {e}"))?;
+        map.validate()?;
+        Ok(map)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let n = self.points_per_axis;
+        if self.format != FORMAT || self.version != 1 {
+            return Err("Unrecognized G3 lens map.".into());
+        }
+        if !(2..=MAX_POINTS_PER_AXIS).contains(&n)
+            || !self.origin_mm.is_finite()
+            || !self.step_mm.is_finite()
+            || self.step_mm <= 0.0
+            || self.x.len() != n * n
+            || self.y.len() != n * n
+            || self.x.iter().chain(&self.y).any(|v| *v >= COORDINATE_LIMIT)
+        {
+            return Err("The G3 lens map is incomplete or out of range.".into());
+        }
+        Ok(())
+    }
+
+    /// The last lattice line on both axes.
+    fn end_mm(&self) -> f64 {
+        self.origin_mm + self.step_mm * (self.points_per_axis - 1) as f64
+    }
+
+    /// Whether the lattice reaches every point of a centred square field.
+    pub fn covers(&self, work_area_mm: f64) -> bool {
+        let half = work_area_mm / 2.0;
+        let slack = EDGE * self.step_mm;
+        self.origin_mm <= -half + slack && self.end_mm() >= half - slack
+    }
+
+    /// Controller coordinates for a point, or `None` outside the lattice.
+    pub fn at(&self, x_mm: f64, y_mm: f64) -> Option<(u32, u32)> {
+        let n = self.points_per_axis;
+        let cell = |mm: f64| {
+            let last = (n - 1) as f64;
+            let lines = (mm - self.origin_mm) / self.step_mm;
+            if !(-EDGE..=last + EDGE).contains(&lines) {
+                return None;
+            }
+            let lines = lines.clamp(0.0, last);
+            // A point on the last line belongs to the last cell.
+            let index = (lines.floor() as usize).min(n - 2);
+            Some((index, lines - index as f64))
+        };
+        let ((i, u), (j, v)) = (cell(x_mm)?, cell(y_mm)?);
+        let blend = |values: &[u32]| {
+            let corner = |di: usize, dj: usize| f64::from(values[(j + dj) * n + i + di]);
+            let low = corner(0, 0) * (1.0 - u) + corner(1, 0) * u;
+            let high = corner(0, 1) * (1.0 - u) + corner(1, 1) * u;
+            (low * (1.0 - v) + high * v).round() as u32
+        };
+        Some((blend(&self.x), blend(&self.y)))
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub(crate) fn scanner() -> ScannerSettings {
+        ScannerSettings {
+            galvo_size_mm: 200.0,
+            swap_xy: false,
+            reverse_x: false,
+            reverse_y: true,
+            rotation_deg: 0.0,
+            offset_x_mm: 0.0,
+            offset_y_mm: 0.0,
+        }
+    }
+
+    /// A made-up lens: 300 counts per millimetre on X, Y reversed at 280, and
+    /// a twist that grows with the product of both. Whole numbers on a 5 mm
+    /// lattice.
+    pub(crate) fn made_up(points_per_axis: usize, step_mm: f64) -> LensMap {
+        let origin_mm = -step_mm * (points_per_axis - 1) as f64 / 2.0;
+        let (mut x, mut y) = (Vec::new(), Vec::new());
+        for j in 0..points_per_axis {
+            for i in 0..points_per_axis {
+                let (px, py) = (
+                    origin_mm + step_mm * i as f64,
+                    origin_mm + step_mm * j as f64,
+                );
+                x.push((32768.0 + 300.0 * px + 0.4 * px * py).round() as u32);
+                y.push((32768.0 - 280.0 * py + 0.2 * px * py).round() as u32);
+            }
+        }
+        LensMap {
+            format: FORMAT.into(),
+            version: 1,
+            grid_sha256: "0".repeat(64),
+            scanner: scanner(),
+            origin_mm,
+            step_mm,
+            points_per_axis,
+            x,
+            y,
+        }
+    }
+
+    #[test]
+    fn lattice_points_are_returned_as_stored_and_the_rest_is_blended() {
+        let map = made_up(9, 5.0);
+        assert_eq!(map.at(0.0, 0.0), Some((32768, 32768)));
+        assert_eq!(map.at(-20.0, 20.0), Some((26608, 27088)));
+        assert_eq!(map.at(20.0, 20.0), Some((38928, 27248)));
+        // The made-up lens is exactly bilinear, so a blend is exact as well.
+        assert_eq!(map.at(2.5, 0.0), Some((33518, 32768)));
+        assert_eq!(map.at(12.0, -7.0), Some((36334, 34711)));
+        // The last lattice line is inside, anything past it is not.
+        assert!(map.at(20.0, -20.0).is_some());
+        assert_eq!(map.at(20.001, 0.0), None);
+        assert_eq!(map.at(0.0, -20.001), None);
+        assert_eq!(map.at(f64::NAN, 0.0), None);
+        assert!(map.covers(40.0));
+        assert!(!map.covers(40.5));
+    }
+
+    #[test]
+    fn a_point_on_the_edge_of_the_lattice_is_inside_whatever_the_step() {
+        // 0.1 mm steps cannot be written exactly, and the edge still counts.
+        for (points, step) in [(11, 0.1), (69, 2.5), (65, 2.65625), (8, 0.3)] {
+            let map = made_up(points, step);
+            let edge = step * (points - 1) as f64 / 2.0;
+            for (x, y) in [(edge, edge), (-edge, -edge), (edge, -edge), (-edge, 0.0)] {
+                assert!(map.at(x, y).is_some(), "{points} points of {step} mm");
+            }
+            assert!(map.covers(edge * 2.0));
+            assert_eq!(map.at(edge + step * 0.001, 0.0), None);
+        }
+    }
+
+    #[test]
+    fn a_map_survives_a_round_trip_and_a_damaged_one_is_refused() {
+        let map = made_up(3, 10.0);
+        let json = serde_json::to_vec(&map).unwrap();
+        assert_eq!(LensMap::parse(&json).unwrap(), map);
+
+        let damaged = |change: &dyn Fn(&mut LensMap)| {
+            let mut copy = map.clone();
+            change(&mut copy);
+            LensMap::parse(&serde_json::to_vec(&copy).unwrap()).unwrap_err()
+        };
+        assert_eq!(damaged(&|m| m.version = 2), "Unrecognized G3 lens map.");
+        assert_eq!(
+            damaged(&|m| m.format = "other".into()),
+            "Unrecognized G3 lens map."
+        );
+        for change in [
+            (&|m: &mut LensMap| m.x.truncate(8)) as &dyn Fn(&mut LensMap),
+            &|m| m.y.push(1),
+            &|m| m.step_mm = 0.0,
+            &|m| m.points_per_axis = 1,
+            &|m| m.x[4] = 1 << 24,
+        ] {
+            assert_eq!(
+                damaged(change),
+                "The G3 lens map is incomplete or out of range."
+            );
+        }
+        assert!(
+            LensMap::parse(b"{}")
+                .unwrap_err()
+                .starts_with("Invalid G3 lens map")
+        );
+    }
+}

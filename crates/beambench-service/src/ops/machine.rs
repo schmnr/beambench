@@ -2726,8 +2726,12 @@ fn connect_from_candidate(
                 .usb_path
                 .filter(|p| !p.is_empty())
                 .ok_or_else(|| ServiceError::invalid_input("Missing BSL USB port path"))?;
-            let session = crate::bsl_runtime::BslStatusSession::connect(path)
+            let mut session = crate::bsl_runtime::BslStatusSession::connect(path)
                 .map_err(ServiceError::machine)?;
+            session.lens_maps = planning::active_bsl_area(ctx)
+                .ok()
+                .flatten()
+                .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area));
             Ok((MachineSessionHandle::Bsl(session), None))
         }
         (ControllerFamily::Gcode, ControllerModel::Grbl, TransportKind::Serial) => {
@@ -5518,6 +5522,19 @@ fn run_preflight_check_with_plan(
         );
         match prepared {
             Ok((job, snapshot)) => {
+                if !cfg!(all(windows, target_arch = "x86_64")) {
+                    add_check(
+                        "G3 job can be sent from this computer",
+                        snapshot.sequence().and_then(|lists| {
+                            beambench_galvo::bsl::sdk::check_job_can_be_sent(
+                                &lists,
+                                snapshot.fiber_start_us(),
+                            )
+                            .map(|()| "Lens maps found for the sources this job uses.".to_owned())
+                            .map_err(ServiceError::invalid_state)
+                        }),
+                    );
+                }
                 let session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
                 let cover = match session.as_ref() {
                     Some(MachineSessionHandle::Bsl(board)) if board.port_path == port => {
