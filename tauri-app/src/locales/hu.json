@@ -2458,6 +2458,14 @@
             "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "100 x 100 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 parancsot a gravírozási mód kiválasztásához. Használjon 0,06 vagy 0,09 mm-es sorközt, és tartsa az overscant a munkaterületen belül. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A csúszó bővítés és a forgató egység külön beállítást igényel."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 és a $nano/laser/type=blue parancsot a gravírozási mód és a 450 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 és a $nano/laser/type=red parancsot a gravírozási mód és az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
           "ortur_lm1": {
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "150 x 160 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek."

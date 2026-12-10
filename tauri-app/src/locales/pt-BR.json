@@ -2458,6 +2458,14 @@
             "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
             "advisory": "100 x 100 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 para selecionar o modo de gravação. Use um intervalo de linha de 0,06 ou 0,09 mm e mantenha o overscan dentro da área de trabalho. A busca de origem e a assistência de ar automática estão desativadas. A extensão deslizante e o acessório rotativo precisam de configuração separada."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "160 x 140 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 e $nano/laser/type=blue para selecionar o modo de gravação e o laser azul de 450 nm. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1064 nm. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "160 x 140 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 e $nano/laser/type=red para selecionar o modo de gravação e o laser infravermelho de 1064 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1064 nm. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
           "ortur_lm1": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "150 x 160 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada."

@@ -2458,6 +2458,14 @@
             "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "100 x 100 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1, aby wybrać tryb grawerowania. Użyj odstępu między liniami 0,06 lub 0,09 mm i utrzymuj overscan w obszarze roboczym. Bazowanie i automatyczny nadmuch są wyłączone. Rozszerzenie przesuwne i przystawka obrotowa wymagają osobnej konfiguracji."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1 i $nano/laser/type=blue, aby wybrać tryb grawerowania i niebieski laser 450 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1 i $nano/laser/type=red, aby wybrać tryb grawerowania i laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
           "ortur_lm1": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "150 x 160 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji."

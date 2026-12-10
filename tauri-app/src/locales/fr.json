@@ -2458,6 +2458,14 @@
             "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
             "advisory": "100 x 100 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1 pour sélectionner le mode gravure. Utilisez un intervalle de ligne de 0,06 ou 0,09 mm et gardez le sur-balayage dans la zone de travail. La prise d'origine et l'assistance d'air automatique sont désactivées. L'extension coulissante et l'accessoire rotatif nécessitent une configuration distincte."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
+            "advisory": "160 x 140 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1 et $nano/laser/type=blue pour sélectionner le mode gravure et le laser bleu 450 nm. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1064 nm. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
+            "advisory": "160 x 140 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1 et $nano/laser/type=red pour sélectionner le mode gravure et le laser infrarouge 1064 nm. Le faisceau infrarouge est invisible. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1064 nm. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+          },
           "ortur_lm1": {
             "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
             "advisory": "150 x 160 mm, origine à l'avant gauche, S1000. Vérifiez $30 et le mode laser $32=1. La prise d'origine et l'assistance d'air automatique sont désactivées. Les autres firmwares et les extensions nécessitent une configuration distincte."

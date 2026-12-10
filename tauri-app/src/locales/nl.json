@@ -2458,6 +2458,14 @@
             "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "100 x 100 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 om de graveermodus te kiezen. Gebruik een lijninterval van 0,06 of 0,09 mm en houd de overscan binnen het werkgebied. Homen en automatische luchtondersteuning staan uit. De schuifuitbreiding en de rotatie-eenheid moeten apart worden ingesteld."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en $nano/laser/type=blue om de graveermodus en de blauwe 450 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en $nano/laser/type=red om de graveermodus en de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
           "ortur_lm1": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "150 x 160 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld."

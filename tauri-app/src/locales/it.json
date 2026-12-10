@@ -2458,6 +2458,14 @@
             "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
             "advisory": "100 x 100 mm, origine anteriore sinistra, S1000, 921600 baud, Potenza costante (M3). Ogni lavoro invia prima $nano/work/mode=1 per selezionare la modalità di incisione. Usare un intervallo di linea di 0,06 o 0,09 mm e mantenere l'overscan all'interno dell'area di lavoro. Homing e assistenza aria automatica sono disattivati. L'estensione scorrevole e l'accessorio rotativo richiedono una configurazione separata."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "160 x 140 mm, origine anteriore sinistra, S1000, 921600 baud, Potenza costante (M3). Ogni lavoro invia prima $nano/work/mode=1 e $nano/laser/type=blue per selezionare la modalità di incisione e il laser blu a 450 nm. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 450 nm e 1064 nm. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "160 x 140 mm, origine anteriore sinistra, S1000, 921600 baud, Potenza costante (M3). Ogni lavoro invia prima $nano/work/mode=1 e $nano/laser/type=red per selezionare la modalità di incisione e il laser a infrarossi a 1064 nm. Il fascio a infrarossi è invisibile. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 450 nm e 1064 nm. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
           "ortur_lm1": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "150 x 160 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."

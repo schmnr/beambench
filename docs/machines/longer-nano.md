@@ -1,11 +1,13 @@
-# Longer Nano 6W and Nano Pro 12W presets (Experimental)
+# Longer Nano 6W, Nano Pro 12W and Nano Duo presets (Experimental)
 
 - Evidence level: Documentation-based and labelled Experimental. The project
   has never run these presets on a physical machine.
 - Sources checked: December 9, 2026.
 - Scope: stock Nano 6W and Nano Pro 12W over USB serial, base 100 × 100 mm
-  field, no accessories.
-- The Nano Duo is **not** included. See [Nano Duo](#nano-duo) below.
+  field, no accessories. Stock Nano Duo over USB serial, base 160 × 140 mm
+  field, no accessories, with one preset for each laser source.
+- The Nano Duo's laser selection rests on an inference. See
+  [Nano Duo](#nano-duo) below before using either Duo preset.
 
 ## Models and defaults
 
@@ -13,13 +15,16 @@
 | --- | --- | --- | --- | --- | --- |
 | Nano 6W | `longer_nano_6w` | 100 × 100 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` |
 | Nano Pro 12W | `longer_nano_pro_12w` | 100 × 100 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` |
+| Nano Duo, 450 nm blue | `longer_nano_duo_450nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `$nano/laser/type=blue` |
+| Nano Duo, 1064 nm infrared | `longer_nano_duo_1064nm` | 160 × 140 mm | 921600 | S1000, M3 constant power | `$nano/work/mode=1` then `$nano/laser/type=red` |
 
-Both use the existing GRBL adapter, front-left/bottom-left origin, buffered
+All four use the existing GRBL adapter, front-left/bottom-left origin, buffered
 transfer, no homing, no air commands, no footer, no per-move S requirement and
 no G0 overscan. A valid connected controller `$30` takes precedence over the
-preset power scale. The 300000 mm/min profile speed is the manufacturer's
-rated maximum of 5000 mm/s. It is an upper limit, not a material
-recommendation.
+preset power scale. The profile speeds are the manufacturer's rated maximums:
+300000 mm/min (5000 mm/s) for the Nano and Nano Pro, 600000 mm/min
+(10000 mm/s) for the Nano Duo. They are upper limits, not material
+recommendations.
 
 ## Manufacturer evidence
 
@@ -64,9 +69,11 @@ other GRBL rates if the configured one gets no answer.
 ## How Beam Bench uses this
 
 - Each job starts with `$nano/work/mode=1`, sent after the standard `G90`,
-  `G21`, `M5` preamble and before any laser output. Framing from the app
-  sends it too. Frame with the laser on at low power: a machine with no
-  moving head shows nothing when the laser is off.
+  `G21`, `M5` preamble and before any laser output. A Nano Duo job then
+  sends its laser selection. Framing from the app sends the same lines.
+  Frame with the laser on at low power: a machine with no moving head shows
+  nothing when the laser is off. On the Nano Duo's infrared source, framing
+  shows nothing either way, because that beam is invisible.
 - Jobs use `M3`. Homing commands are never sent.
 - Connection uses a status query and does not depend on the controller's
   startup text.
@@ -78,36 +85,76 @@ other GRBL rates if the configured one gets no answer.
 - Slide extension and rotary accessory. Their mode commands are listed above
   for reference. Beam Bench does not send them, and the generic rotary
   workflow has not been matched to this firmware.
+- The Nano Duo's dual-axis extension, conveyor and rotary accessory, and its
+  laser delay setting.
 - Wi-Fi connection, offline SD card jobs, the touch screen, the focus aid and
   the bounds preview built into the machine.
 - Other firmware revisions and replacement laser modules.
 
 ## Nano Duo
 
-The manufacturer documents the Nano Duo (20 W 450 nm diode and 2 W 1064 nm
-infrared) as the same kind of controller: CH340 USB serial at 921600 baud,
-S-value max 1000, constant power, a 160 × 140 mm field with the zero point at
-the lower left, and a required switch to galvo engraving mode before work.
-See its [support page](https://www.longer.net/pages/longer-nano-duo-laser-engraver),
-user manual sections E and F, and FAQ.
+The Nano Duo has two laser sources: a 20 W 450 nm blue diode and a 2 W
+1064 nm infrared laser. The manufacturer documents it as the same kind of
+controller as the Nano: CH340 USB serial at 921600 baud, S-value max 1000,
+constant power, a 160 × 140 mm field with the zero point at the lower left,
+and a required switch to galvo engraving mode before work. See its
+[support page](https://www.longer.net/pages/longer-nano-duo-laser-engraver),
+user manual sections E and F, and FAQ. The manufacturer suggests a 0.05 mm
+line interval.
 
-No Nano Duo preset is added. The commands that select the blue or the
-infrared source are only named in the documentation ("BL 450nm" and
-"IR 1064nm"), never printed, and the infrared beam is invisible. Beam Bench
-will not guess which source fires. A Nano Duo owner can unblock this by
-sending the exact text of those two commands and of "Galvo Engraving Mode"
-through **Request a machine preset**.
+### Laser selection
+
+The manufacturer's documents name the two selection commands ("BL 450nm" and
+"IR 1064nm") and say to use one after switching to galvo engraving mode, but
+never print their text. The text comes from the main-board firmware the
+manufacturer publishes on the same support page (version 0.1.22). Its
+built-in help lists:
+
+| Purpose | Setting | Values |
+| --- | --- | --- |
+| Change laser mode | `$nano/laser/type` | `red`, `blue` |
+| Work mode | `$nano/work/mode` | `1` is galvo engraving |
+
+Only these facts are used. The firmware itself is not copied into Beam Bench.
+
+**What is an inference.** The firmware never states that `red` is the
+1064 nm infrared source. It is the only other source in the machine, and the
+firmware has a separate infrared power setting, so the mapping is very
+likely. It has not been confirmed on a machine.
+
+Because of that:
+
+- Each preset sends its own selection at the start of every job, so a job
+  never depends on what was selected before.
+- Both presets tell the user to wear eye protection rated for 450 nm and
+  1064 nm.
+- The infrared preset states that the beam is invisible.
+
+A Nano Duo owner can settle this with a
+[test report](../machine-presets.md#owner-validation) that says which laser
+fired with each preset.
+
+### Not used
+
+The manufacturer's instructions for one G-code sender add `M98` at the start
+of a job and `M99` at the end, without saying what they do. The device
+configuration the manufacturer publishes for the Nano has empty start and
+end commands, and these presets follow that. If a Nano Duo needs those two
+lines, add them under **Start G-code** and **End G-code** in the machine
+profile and report it.
 
 ## Validation
 
-Backend tests apply both presets, synchronize the project's workspace and run
+Backend tests apply every preset, synchronize the project's workspace and run
 a rectangle through the real planner and GRBL emitter. They check 921600 baud,
-the 100 × 100 mm workspace, the engraving-mode line before any laser output,
-`M3` with S250 at 25 %, no `M4`, and no homing or air commands. A
-connected-controller test preserves `$30=255` through preview and apply.
-Catalog checks validate unique IDs and settings. UI tests preview and apply
-both entries with confirmation. Guidance is localized in all 23 supported
-languages, with the Experimental label kept in each.
+the workspace size, the engraving-mode line before any laser output, `M3`
+with S250 at 25 %, no `M4`, and no homing or air commands. For the Nano Duo
+they also check that the laser selection follows the engraving-mode line,
+comes before any laser output, and that the other source's command never
+appears. A connected-controller test preserves `$30=255` through preview and
+apply. Catalog checks validate unique IDs and settings. UI tests preview and
+apply every entry with confirmation. Guidance is localized in all 23
+supported languages, with the Experimental label kept in each.
 
 No physical machine was connected or operated. Connect and reconnect,
 framing, vector and raster output, pause and resume, and cancel all need

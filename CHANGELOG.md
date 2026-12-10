@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add Experimental presets for the Longer Nano Duo portable laser, one for
+  each of its lasers: **Longer Nano Duo - 450 nm** (blue) and **Longer Nano
+  Duo - 1064 nm** (infrared). Both are 160 × 140 mm over USB at 921600 baud
+  and have not been tested on a machine. Each job first switches the laser
+  into engraving mode and then selects its laser. Which command fires the
+  infrared laser is worked out from the manufacturer's published firmware,
+  not confirmed on a machine, so wear eye protection rated for both 450 nm
+  and 1064 nm. The infrared beam is invisible. Nano Duo owners can help by
+  using **Share machine test results**.
 - G3 (Experimental): the Focus card can now save the focus position that
   autofocus returns to. Focus one source on your material first, with the
   software that came with your laser or by hand. Then open **Focus position**

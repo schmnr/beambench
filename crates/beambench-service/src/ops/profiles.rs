@@ -446,6 +446,32 @@ fn longer_nano_preset(id: &'static str, name: &'static str) -> MachineProfilePre
     }
 }
 
+/// The Nano Duo has two laser sources and one vendor setting that selects
+/// between them. Each Duo preset sends its own selection at the start of every
+/// job, after the engraving-mode setting, so a job never relies on what was
+/// selected before. The firmware calls the 1064 nm infrared source "red".
+const LONGER_NANO_DUO_BLUE_HEADER: &str = "$nano/work/mode=1\n$nano/laser/type=blue";
+const LONGER_NANO_DUO_INFRARED_HEADER: &str = "$nano/work/mode=1\n$nano/laser/type=red";
+
+// One preset per laser source. Scope and sources: docs/machines/longer-nano.md.
+fn longer_nano_duo_preset(
+    id: &'static str,
+    name: &'static str,
+    advisory_text: &'static str,
+    job_header_gcode: &'static str,
+) -> MachineProfilePreset {
+    MachineProfilePreset {
+        id,
+        name,
+        advisory_text: Some(advisory_text),
+        bed_width_mm: 160.0,
+        bed_height_mm: 140.0,
+        max_speed_mm_min: 600_000.0,
+        job_header_gcode,
+        ..longer_nano_preset(id, name)
+    }
+}
+
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
     vec![
         // Exact models and control sources: docs/machines/acmer-usb-presets.md.
@@ -1976,6 +2002,18 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
         // Experimental. Scope and sources: docs/machines/longer-nano.md.
         longer_nano_preset("longer_nano_6w", "Longer Nano 6W"),
         longer_nano_preset("longer_nano_pro_12w", "Longer Nano Pro 12W"),
+        longer_nano_duo_preset(
+            "longer_nano_duo_450nm",
+            "Longer Nano Duo - 450 nm",
+            "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=blue to select engraving mode and the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup.",
+            LONGER_NANO_DUO_BLUE_HEADER,
+        ),
+        longer_nano_duo_preset(
+            "longer_nano_duo_1064nm",
+            "Longer Nano Duo - 1064 nm",
+            "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=red to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup.",
+            LONGER_NANO_DUO_INFRARED_HEADER,
+        ),
         // Stock TT-5.5S is an 8-bit USB machine, not the Wi-Fi TTS-55.
         // Sources and scope: docs/machines/twotrees-tt-5-5s.md.
         MachineProfilePreset {
@@ -5032,6 +5070,8 @@ mod tests {
             "longer_b1_40w",
             "longer_nano_6w",
             "longer_nano_pro_12w",
+            "longer_nano_duo_450nm",
+            "longer_nano_duo_1064nm",
             "twotrees_tt_5_5s",
         ]
         .into_iter()
@@ -5610,6 +5650,171 @@ mod tests {
                 "0.09",
             ] {
                 assert!(advisory.contains(fact), "{id}: {fact}");
+            }
+        }
+    }
+
+    #[test]
+    fn longer_nano_duo_presets_differ_only_in_the_laser_they_select() {
+        let presets = profile_presets();
+        let find = |id: &str| presets.iter().find(|preset| preset.id == id).unwrap();
+        let blue = find("longer_nano_duo_450nm");
+        let infrared = find("longer_nano_duo_1064nm");
+        assert_eq!(blue.name, "Longer Nano Duo - 450 nm");
+        assert_eq!(infrared.name, "Longer Nano Duo - 1064 nm");
+        assert_eq!(
+            blue.job_header_gcode,
+            "$nano/work/mode=1\n$nano/laser/type=blue"
+        );
+        assert_eq!(
+            infrared.job_header_gcode,
+            "$nano/work/mode=1\n$nano/laser/type=red"
+        );
+
+        for preset in [blue, infrared] {
+            let id = preset.id;
+            assert!(preset.description.starts_with("Experimental"), "{id}");
+            assert_eq!(preset.firmware_type, "grbl", "{id}");
+            assert_eq!(preset.default_baud_rate, 921_600, "{id}");
+            assert_eq!(preset.bed_width_mm, 160.0, "{id}");
+            assert_eq!(preset.bed_height_mm, 140.0, "{id}");
+            assert_eq!(preset.s_value_max, 1000, "{id}");
+            assert_eq!(preset.max_power_percent, 100.0, "{id}");
+            assert!(preset.use_constant_power, "{id}");
+            assert!(!preset.homing_enabled, "{id}");
+            assert_eq!(preset.origin, WorkspaceOrigin::BottomLeft, "{id}");
+            assert_eq!(
+                preset.preferred_default_origin,
+                Some(WorkspaceOrigin::BottomLeft),
+                "{id}"
+            );
+            assert_eq!(preset.job_footer_gcode, "", "{id}");
+            assert_eq!(preset.air_assist_on_gcode, "", "{id}");
+            assert_eq!(preset.transfer_mode, TransferMode::Buffered, "{id}");
+            let advisory = preset.advisory_text.unwrap();
+            for fact in [
+                "160 x 140 mm",
+                "S1000",
+                "921600",
+                "$nano/work/mode=1",
+                "has not been confirmed on a machine",
+                "450 nm and 1064 nm",
+            ] {
+                assert!(advisory.contains(fact), "{id}: {fact}");
+            }
+        }
+
+        let blue_advisory = blue.advisory_text.unwrap();
+        let infrared_advisory = infrared.advisory_text.unwrap();
+        assert!(blue_advisory.contains("$nano/laser/type=blue"));
+        assert!(!blue_advisory.contains("type=red"));
+        assert!(infrared_advisory.contains("$nano/laser/type=red"));
+        assert!(!infrared_advisory.contains("type=blue"));
+        assert!(infrared_advisory.contains("The infrared beam is invisible."));
+    }
+
+    #[test]
+    fn longer_nano_duo_jobs_select_mode_and_laser_before_any_laser_output() {
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_plan;
+
+        for (preset_id, selected, other) in [
+            (
+                "longer_nano_duo_450nm",
+                "$nano/laser/type=blue",
+                "$nano/laser/type=red",
+            ),
+            (
+                "longer_nano_duo_1064nm",
+                "$nano/laser/type=red",
+                "$nano/laser/type=blue",
+            ),
+        ] {
+            let ctx = ServiceContext::with_settings(AppSettings::default());
+            let created = save_profile(&ctx, sample_input()).unwrap();
+            set_active_profile(&ctx, Some(created.id)).unwrap();
+            let mut project = Project::new("Nano Duo engraving");
+            project.machine_profile_id = Some(created.id);
+            project.workspace.origin = WorkspaceOrigin::BottomLeft;
+            let mut layer = Layer::new("Line", OperationType::Line);
+            layer.primary_entry_mut().power_percent = 25.0;
+            let layer_id = layer.id;
+            project.layers.push(layer);
+            project.add_object(ProjectObject::new(
+                "rectangle",
+                layer_id,
+                Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 10.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            ));
+            *ctx.project.lock().unwrap() = Some(project);
+
+            apply_profile_preset(&ctx, created.id, preset_id).unwrap();
+            let profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
+            assert_eq!(profile.preset_id.as_deref(), Some(preset_id));
+            assert_eq!(profile.default_baud_rate, 921_600);
+            assert!(!profile.home_on_connect);
+            assert!(
+                profile_preset_diff(&ctx, created.id, preset_id)
+                    .unwrap()
+                    .is_empty()
+            );
+
+            let project = ctx.project.lock().unwrap().as_ref().unwrap().clone();
+            assert_eq!(project.workspace.bed_width_mm, 160.0);
+            assert_eq!(project.workspace.bed_height_mm, 140.0);
+            let plan = build_plan(&project).unwrap();
+            let config = super::super::output::build_gcode_config(&project.optimization, &profile);
+            let gcode = generate_gcode(&plan, &config).unwrap();
+
+            let position = |wanted: &str| {
+                gcode
+                    .iter()
+                    .position(|line| line == wanted)
+                    .unwrap_or_else(|| panic!("{preset_id}: no {wanted} line in {gcode:?}"))
+            };
+            let mode = position("$nano/work/mode=1");
+            let laser = position(selected);
+            let first_output = gcode
+                .iter()
+                .position(|line| {
+                    line.starts_with("M3") || line.starts_with("G0") || line.starts_with("G1")
+                })
+                .unwrap();
+            assert!(mode < laser, "{preset_id}: {gcode:?}");
+            assert!(laser < first_output, "{preset_id}: {gcode:?}");
+            assert_eq!(
+                gcode
+                    .iter()
+                    .filter(|line| line.starts_with("$nano"))
+                    .count(),
+                2,
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(
+                gcode.iter().all(|line| line != other),
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(
+                gcode.iter().any(|line| line.starts_with("M3 S250")),
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(
+                gcode.iter().all(|line| !line.starts_with("M4")),
+                "{preset_id}: {gcode:?}"
+            );
+            assert!(gcode.iter().any(|line| line == "M5"), "{preset_id}");
+            for forbidden in ["M7", "M8", "M9", "$H"] {
+                assert!(
+                    gcode.iter().all(|line| !line.starts_with(forbidden)),
+                    "{preset_id}: {forbidden} in {gcode:?}"
+                );
             }
         }
     }

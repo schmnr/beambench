@@ -2458,6 +2458,14 @@
             "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
             "advisory": "100 x 100 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1, um den Graviermodus zu wählen. Einen Linienabstand von 0,06 oder 0,09 mm verwenden und den Overscan innerhalb des Arbeitsbereichs halten. Referenzfahrt und automatische Luftunterstützung sind aus. Schiebeerweiterung und Rotationsachse müssen separat eingerichtet werden."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und $nano/laser/type=blue, um den Graviermodus und den blauen 450-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und $nano/laser/type=red, um den Graviermodus und den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
           "ortur_lm1": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "150 x 160 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden."

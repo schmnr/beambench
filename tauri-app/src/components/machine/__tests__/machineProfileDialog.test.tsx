@@ -10,7 +10,7 @@ import { FEEDBACK_REPORT_OPEN_EVENT } from '../../../feedbackEvents';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
 import { artilumePresetCases } from '../../../test-utils/artilumePresets';
 import { monportPresetCases } from '../../../test-utils/monportPresets';
-import { longerNanoPresetCases } from '../../../test-utils/longerNanoPresets';
+import { longerNanoDuoPresetCases, longerNanoPresetCases } from '../../../test-utils/longerNanoPresets';
 
 const mockInvoke = vi.fn().mockResolvedValue([]);
 const mockOpen = vi.fn().mockResolvedValue(null);
@@ -624,6 +624,7 @@ describe('MachineProfileDialog', () => {
     ...artilumePresetCases,
     ...monportPresetCases,
     ...longerNanoPresetCases,
+    ...longerNanoDuoPresetCases,
     { presetId: 'algolaser_alpha_mk2_20w', name: 'AlgoLaser Alpha MK2 20W', airOn: 'M8', width: 400, height: 410, maxSpeed: 30000, homing: true, constantPower: false, usbEvidence: true },
     { presetId: 'cnc_3018_pro_awoopecker_v3_1', name: 'CNC 3018 Pro (Awoopecker V3.1, laser)', airOn: '', width: 300, height: 180, maxSpeed: 2000, homing: true, constantPower: false, usbEvidence: true, origin: 'top_left' as const },
     { presetId: 'creality_cr_laser_falcon_5w', name: 'Creality CR-Laser Falcon 5W', airOn: '', width: 400, height: 415, homing: false, constantPower: false, usbEvidence: true },
@@ -763,6 +764,9 @@ describe('MachineProfileDialog', () => {
     if (presetId.startsWith('longer_nano_')) {
       expect(screen.getByText(/^Experimental\. USB preset based on the manufacturer's published settings/)).toBeDefined();
       expect(screen.getByText(/Every job first sends \$nano\/work\/mode=1/).textContent).toContain('921600 baud');
+    }
+    if (presetId.startsWith('longer_nano_duo_')) {
+      expect(screen.getByText(/wear eye protection rated for both 450 nm and 1064 nm/)).toBeDefined();
     }
     if (usbEvidence) {
       expect(screen.getByText(/Documentation-based GRBL 1.1 USB preset/)).toBeDefined();

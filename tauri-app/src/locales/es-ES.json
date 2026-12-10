@@ -2458,6 +2458,14 @@
             "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
             "advisory": "100 x 100 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 para seleccionar el modo de grabado. Usa un intervalo de línea de 0,06 o 0,09 mm y mantén el sobreescaneo dentro del área de trabajo. El retorno al origen y el aire asistido automático están desactivados. La ampliación deslizante y el accesorio rotativo requieren una configuración aparte."
           },
+          "longer_nano_duo_450nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y $nano/laser/type=blue para seleccionar el modo de grabado y el láser azul de 450 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y el aire asistido automático están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "longer_nano_duo_1064nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y $nano/laser/type=red para seleccionar el modo de grabado y el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y el aire asistido automático están desactivados. Los accesorios requieren una configuración aparte."
+          },
           "ortur_lm1": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "150 x 160 mm, origen delantero izquierdo, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados. Otro firmware y las ampliaciones requieren una configuración aparte."
