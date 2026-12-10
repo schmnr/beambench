@@ -7,15 +7,16 @@
 //! controller library reported for the same reply on one Gweike G3 Ultra, in
 //! the idle, running, paused and stopped states.
 //!
-//! Five things here change the controller's state: Stop, a list that holds
+//! Six things here change the controller's state: Stop, a list that holds
 //! nothing but waits, which is how Stop is tested, one step of the focus lift,
-//! a frame that traces a job's outline, and a marking job. Lists travel on a
-//! second pipe. The controller runs a list as it arrives, once it has been
+//! a frame that traces a job's outline, a marking job, and the camera work
+//! light. Lists travel on a second pipe. The controller runs a list as it arrives, once it has been
 //! told that lists may run.
 // Windows reaches the controller through its library, so the reader is unused there.
 #![cfg_attr(windows, allow(dead_code))]
 
 use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
+use super::work_light::{self, G3WorkLight};
 use std::{io, time::Duration};
 
 mod frame;
@@ -482,6 +483,28 @@ fn idle_ports_with(pipe: &mut impl ControlPipe) -> Result<PortLevels, String> {
     Ok(levels)
 }
 
+/// Switch the camera work light of an idle controller with the two commands
+/// the factory software sends. Each needs its own acknowledgement. `exchange`
+/// runs one request: the pipe expects one reply for each exchange, so the
+/// status read and the two commands each get their own.
+fn switch_work_light<P: ControlPipe>(
+    level: G3WorkLight,
+    mut exchange: impl FnMut(&mut dyn FnMut(&mut P) -> Result<(), String>) -> Result<(), String>,
+) -> Result<(), String> {
+    exchange(&mut |pipe| {
+        let reply = query_status(pipe)?;
+        if !reply.ready || reply.list_state() != Ok(ListState::Idle) {
+            return Err("The G3 must be idle before changing the camera work light.".into());
+        }
+        Ok(())
+    })?;
+    for (request, ack) in work_light::protocol::steps(level) {
+        exchange(&mut |pipe| acknowledged_with(pipe, &request, &ack, "the work light command"))
+            .map_err(|error| format!("G3 work-light state is unconfirmed: {error}"))?;
+    }
+    Ok(())
+}
+
 /// True where this build can read the G3 without the Windows controller library.
 pub const fn supported() -> bool {
     cfg!(not(windows))
@@ -490,7 +513,8 @@ pub const fn supported() -> bool {
 pub use usb::{
     begin_session, end_session, fiber_shutdown_pending, poll_session, preview_outline_session,
     read_axes, read_port_levels, read_session_cover, read_session_ports, read_status,
-    run_job_session, run_wait_once, run_wait_session, step_lift_session, stop_session,
+    run_job_session, run_wait_once, run_wait_session, set_work_light, step_lift_session,
+    stop_session,
 };
 
 #[cfg(windows)]
@@ -506,6 +530,12 @@ mod usb {
     const UNAVAILABLE: &str = "The LCS2 runtime requires 64-bit x86 Windows.";
 
     pub fn read_axes(_port: Option<&str>, _z_axis: Option<u8>) -> Result<AxisReadback, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn set_work_light(
+        _port: Option<&str>,
+        _level: crate::bsl::work_light::G3WorkLight,
+    ) -> Result<(), String> {
         Err(UNAVAILABLE.into())
     }
     pub fn step_lift_session(
@@ -587,8 +617,9 @@ mod usb {
         job::{self, Job},
         lift::{self, LiftController},
         ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
-        write_outputs_with,
+        switch_work_light, write_outputs_with,
     };
+    use crate::bsl::work_light::G3WorkLight;
     use crate::bsl::{
         cover::DoorInput,
         sdk::{AxisReadback, BoardStatus, CoverReading, PortLevels},
@@ -1024,6 +1055,29 @@ mod usb {
                     pipe: Some(open(None)?),
                 };
                 lift::read(&mut Link::new(&mut session), z_axis)
+            }
+        }
+    }
+
+    /// Switch the camera work light: on the desktop's connection when `port`
+    /// names it, otherwise on the only connected controller.
+    pub fn set_work_light(port: Option<&str>, level: G3WorkLight) -> Result<(), String> {
+        let on = |session: &mut Session, level| {
+            switch_work_light(level, |request| session.exchange(|pipe| request(pipe)))
+        };
+        let mut controller = wait_lock()?;
+        match (controller.as_mut(), port) {
+            (Some(session), Some(port)) if session.port != port => {
+                Err("The G3 connection is closed.".into())
+            }
+            (Some(session), _) => on(session, level),
+            (None, Some(_)) => Err("The G3 connection is closed.".into()),
+            (None, None) => {
+                let mut session = Session {
+                    port: String::new(),
+                    pipe: Some(open(None)?),
+                };
+                on(&mut session, level)
             }
         }
     }
@@ -1600,6 +1654,99 @@ mod tests {
             error.starts_with("The G3 did not acknowledge the output change"),
             "{error}"
         );
+    }
+
+    /// A controller that answers each request with the next reply, or not at
+    /// all. Like the USB pipe, it takes one request in an exchange.
+    #[derive(Default)]
+    struct Answering {
+        replies: VecDeque<Option<Vec<u8>>>,
+        due: Option<Vec<u8>>,
+        sent: Vec<[u8; FRAME]>,
+        sent_in_exchange: bool,
+    }
+
+    impl ControlPipe for Answering {
+        fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()> {
+            assert!(!self.sent_in_exchange, "a second request in one exchange");
+            self.sent_in_exchange = true;
+            self.sent.push(*frame);
+            self.due = self.replies.pop_front().flatten();
+            Ok(())
+        }
+        fn receive(&mut self) -> io::Result<Vec<u8>> {
+            self.due
+                .take()
+                .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "timed out"))
+        }
+        fn send_list(&mut self, _: &[u8]) -> io::Result<()> {
+            unreachable!("the work light uses the control pipe only")
+        }
+        fn receive_list(&mut self) -> io::Result<Vec<u8>> {
+            unreachable!("the work light uses the control pipe only")
+        }
+    }
+
+    #[test]
+    fn the_work_light_is_two_acknowledged_commands_to_an_idle_controller() {
+        let [(select, select_ack), (on, level_ack)] = work_light::protocol::steps(G3WorkLight::On);
+        let [(_, _), (off, _)] = work_light::protocol::steps(G3WorkLight::Off);
+        // The first command is an ordinary output change: output 4 high.
+        assert_eq!(select, output_request(8, 8));
+        assert_eq!(select_ack, OUTPUT_ACK);
+        for frame in [select, on, off, select_ack, level_ack] {
+            assert_eq!(frame[FRAME - 1], check_byte(&frame));
+        }
+        let run = |level, replies: Vec<Option<Vec<u8>>>| {
+            let mut pipe = Answering {
+                replies: replies.into(),
+                ..Answering::default()
+            };
+            let result = switch_work_light(level, |request| {
+                pipe.sent_in_exchange = false;
+                request(&mut pipe)
+            });
+            (result, pipe.sent)
+        };
+        let idle = || Some(IDLE.to_vec());
+        for (level, command) in [(G3WorkLight::On, on), (G3WorkLight::Off, off)] {
+            let (result, sent) = run(
+                level,
+                vec![idle(), Some(select_ack.to_vec()), Some(level_ack.to_vec())],
+            );
+            assert_eq!(result, Ok(()));
+            assert_eq!(sent, [STATUS_REQUEST, select, command]);
+        }
+        // A controller that runs a list, or is paused, is only asked for its status.
+        for busy in [reply(0, 4), reply(0, 6)] {
+            let (result, sent) = run(G3WorkLight::On, vec![Some(busy)]);
+            assert_eq!(
+                result.unwrap_err(),
+                "The G3 must be idle before changing the camera work light."
+            );
+            assert_eq!(sent, [STATUS_REQUEST]);
+        }
+        // Without the first acknowledgement the level is never sent.
+        let (result, sent) = run(G3WorkLight::On, vec![idle(), Some(level_ack.to_vec())]);
+        assert!(
+            result
+                .unwrap_err()
+                .starts_with("G3 work-light state is unconfirmed"),
+        );
+        assert_eq!(sent, [STATUS_REQUEST, select]);
+        // The level needs its own acknowledgement, not the one of the output change.
+        for last in [Some(select_ack.to_vec()), None] {
+            let (result, sent) = run(
+                G3WorkLight::Off,
+                vec![idle(), Some(select_ack.to_vec()), last],
+            );
+            assert!(
+                result
+                    .unwrap_err()
+                    .starts_with("G3 work-light state is unconfirmed"),
+            );
+            assert_eq!(sent, [STATUS_REQUEST, select, off]);
+        }
     }
 
     #[test]

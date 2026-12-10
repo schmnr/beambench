@@ -420,6 +420,36 @@ describe('LaserPanel', () => {
     expect(on.getAttribute('aria-pressed')).toBe('false');
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
+  it('switches the camera light over USB once a G3 is connected, and only while it is ready', async () => {
+    // This computer has no controller library and reads the G3 directly over USB.
+    const access = [machineService.bslSdkAvailable, machineService.bslStatusAvailable, machineService.g3WorkLightConfigured];
+    const [sdk, status, configured] = access.map((check) => vi.mocked(check).mockReset());
+    sdk.mockResolvedValue(false);
+    status.mockResolvedValue(true);
+    configured.mockResolvedValue(true);
+    try {
+      vi.mocked(machineService.setG3WorkLight).mockResolvedValueOnce(undefined);
+      useG3Profile();
+      useMachineStore.setState({ runtimeControllerModel: 'bsl', sessionState: 'disconnected', capabilities: null });
+      render(<LaserPanel />);
+      // The door check shares the card and is there from the start. The light needs the connection.
+      await screen.findByTestId('g3-console');
+      await waitFor(() => expect(configured).toHaveBeenCalled());
+      expect(screen.queryByRole('group', { name: 'Camera work light' })).toBeNull();
+      act(() => useMachineStore.setState({ sessionState: 'running' }));
+      const group = await screen.findByRole('group', { name: 'Camera work light' }) as HTMLFieldSetElement;
+      expect(group.disabled).toBe(true);
+      act(() => useMachineStore.setState({ sessionState: 'ready' }));
+      expect(group.disabled).toBe(false);
+      const on = within(group).getByRole('button', { name: 'On' });
+      fireEvent.click(on);
+      await waitFor(() => expect(on.getAttribute('aria-pressed')).toBe('true'));
+      expect(machineService.setG3WorkLight).toHaveBeenCalledWith('on');
+      expect(machineService.startJob).not.toHaveBeenCalled();
+    } finally {
+      for (const check of access) vi.mocked(check).mockReset().mockResolvedValue(false);
+    }
+  });
   it('starts a G3 job from the panel only after its preflight passes', async () => {
     setConnectedWithProject();
     const startJob = vi.fn().mockResolvedValue(undefined);

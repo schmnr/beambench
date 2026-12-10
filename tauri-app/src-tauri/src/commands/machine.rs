@@ -248,14 +248,19 @@ pub fn bsl_status_available() -> bool {
 
 #[tauri::command]
 pub fn g3_work_light_configured() -> bool {
-    cfg!(windows) && std::env::var_os("BEAMBENCH_G3_LIGHT_INSTANCE").is_some_and(|s| !s.is_empty())
+    discovery::g3_work_light_configured()
 }
 
 #[tauri::command]
-pub async fn set_g3_work_light(level: discovery::G3WorkLight) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || discovery::set_g3_work_light(level))
+pub async fn set_g3_work_light(
+    svc: State<'_, Arc<ServiceContext>>,
+    level: discovery::G3WorkLight,
+) -> Result<(), String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || discovery::set_session_g3_work_light(&svc, level))
         .await
         .map_err(|e| format!("G3 work-light task failed: {e}"))?
+        .map_err(String::from)
 }
 
 #[tauri::command]

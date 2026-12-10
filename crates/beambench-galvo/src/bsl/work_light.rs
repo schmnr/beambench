@@ -9,12 +9,10 @@ pub enum G3WorkLight {
     On,
 }
 
-#[cfg(any(windows, test))]
-mod protocol {
+pub(super) mod protocol {
     use super::G3WorkLight;
-    use std::io;
 
-    type Frame = [u8; 20];
+    pub(in crate::bsl) type Frame = [u8; 20];
     const SELECT: Frame = [
         0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0, 0, 0xcc,
     ];
@@ -31,15 +29,23 @@ mod protocol {
         0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0xc8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x72,
     ];
 
-    pub(super) fn set(
-        level: G3WorkLight,
-        mut exchange: impl FnMut(Frame) -> io::Result<Frame>,
-    ) -> io::Result<()> {
+    /// The two requests for `level`, in order, each with the one reply that
+    /// acknowledges it.
+    pub(in crate::bsl) fn steps(level: G3WorkLight) -> [(Frame, Frame); 2] {
         let command = match level {
             G3WorkLight::Off => OFF,
             G3WorkLight::On => ON,
         };
-        for (request, ack) in [(SELECT, SELECT_ACK), (command, LEVEL_ACK)] {
+        [(SELECT, SELECT_ACK), (command, LEVEL_ACK)]
+    }
+
+    #[cfg(any(windows, test))]
+    pub(super) fn set(
+        level: G3WorkLight,
+        mut exchange: impl FnMut(Frame) -> std::io::Result<Frame>,
+    ) -> std::io::Result<()> {
+        use std::io;
+        for (request, ack) in steps(level) {
             if exchange(request)? != ack {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -78,8 +84,26 @@ mod protocol {
     }
 }
 
-/// The G3-specific launcher binds this accessory to the PnP instance on which
-/// it was commissioned. A shared BSL VID/PID alone cannot identify a G3 lamp.
+/// True where this computer can switch the work light. On Windows the
+/// G3-specific launcher names the device. Elsewhere the light is switched on
+/// the desktop's own USB connection.
+pub fn configured() -> bool {
+    if cfg!(windows) {
+        std::env::var_os("BEAMBENCH_G3_LIGHT_INSTANCE").is_some_and(|s| !s.is_empty())
+    } else {
+        super::native::supported()
+    }
+}
+
+/// Switch the work light of the G3 the desktop is connected to on `port`.
+/// This is the path of macOS and Linux, directly over USB.
+pub fn set_g3_work_light_at(port: &str, level: G3WorkLight) -> Result<(), String> {
+    super::native::set_work_light(Some(port), level)
+}
+
+/// On Windows the G3-specific launcher binds this accessory to the PnP
+/// instance on which it was commissioned. A shared BSL VID/PID alone cannot
+/// identify a G3 lamp. Elsewhere this is a one-off on the only connected G3.
 pub fn set_g3_work_light(level: G3WorkLight) -> Result<(), String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
@@ -117,9 +141,13 @@ pub fn set_g3_work_light(level: G3WorkLight) -> Result<(), String> {
             .map_err(|e| format!("G3 work-light state is unconfirmed: {e}"))
         })
     }
-    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    #[cfg(all(windows, not(target_arch = "x86_64")))]
     {
         let _ = level;
         Err("Direct G3 work-light control requires 64-bit x86 Windows.".into())
+    }
+    #[cfg(not(windows))]
+    {
+        super::native::set_work_light(None, level)
     }
 }
