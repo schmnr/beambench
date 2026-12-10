@@ -37,6 +37,8 @@
   not confirmed on a machine, so wear eye protection rated for both 450 nm
   and 1064 nm. The infrared beam is invisible. Nano Duo owners can help by
   using **Share machine test results**.
+- Camera panel (macOS): the live view now shows its frame rate. It used to
+  stay on "Waiting for video frames…" while the video was playing.
 - G3 (macOS and Linux): the camera work light can now be
   switched there, directly over USB. **Camera work light** shows on the Laser
   panel once the G3 is connected, with **On** and **Off**, and can be used
