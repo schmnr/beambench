@@ -6,6 +6,9 @@
   area, the same as switching machines does.
 - The canvas no longer shows an origin cross for galvo lasers, which have no
   home corner.
+- Camera live view now shows the corrected picture, the same as the camera
+  overlay, when the camera has a saved lens or alignment correction. Before,
+  it showed the uncorrected video.
 
 ## 0.2.48
 
