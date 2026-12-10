@@ -2449,6 +2449,14 @@
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "450 x 440 mm, nulpunkt forrest til venstre, S1000, luftassistance M8/M9. Kontrollér $30, $32=1, endestop og pumpe. Automatisk hjemkørsel er som standard slået fra. Ændrede maskiner kræver separat opsætning."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "100 x 100 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 for at vælge graveringstilstand. Brug et linjeinterval på 0,06 eller 0,09 mm, og hold overscan inden for arbejdsområdet. Referencesøgning og automatisk luftassistance er slået fra. Glideudvidelse og rotationsenhed kræver separat opsætning."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "100 x 100 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 for at vælge graveringstilstand. Brug et linjeinterval på 0,06 eller 0,09 mm, og hold overscan inden for arbejdsområdet. Referencesøgning og automatisk luftassistance er slået fra. Glideudvidelse og rotationsenhed kræver separat opsætning."
+          },
           "ortur_lm1": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "150 x 160 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."

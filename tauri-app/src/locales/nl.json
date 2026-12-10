@@ -2449,6 +2449,14 @@
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "450 x 440 mm, oorsprong linksvoor, S1000, M8/M9-luchtondersteuning. Controleer $30, $32=1, eindschakelaars en pomp. Automatisch homen staat standaard uit. Aangepaste machines vereisen een aparte configuratie."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "100 x 100 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 om de graveermodus te kiezen. Gebruik een lijninterval van 0,06 of 0,09 mm en houd de overscan binnen het werkgebied. Homen en automatische luchtondersteuning staan uit. De schuifuitbreiding en de rotatie-eenheid moeten apart worden ingesteld."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "100 x 100 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 om de graveermodus te kiezen. Gebruik een lijninterval van 0,06 of 0,09 mm en houd de overscan binnen het werkgebied. Homen en automatische luchtondersteuning staan uit. De schuifuitbreiding en de rotatie-eenheid moeten apart worden ingesteld."
+          },
           "ortur_lm1": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "150 x 160 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld."

@@ -2449,6 +2449,14 @@
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "450 x 440 mm, origo fram till vänster, S1000, luftassistans M8/M9. Kontrollera $30, $32=1, gränslägesbrytare och pump. Automatisk hemkörning är av som standard. Modifierade maskiner kräver separat inställning."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "advisory": "100 x 100 mm, origo fram till vänster, S1000, 921600 baud, Konstant effekt (M3). Varje jobb skickar först $nano/work/mode=1 för att välja graveringsläge. Använd ett linjeintervall på 0,06 eller 0,09 mm och håll overscan inom arbetsområdet. Referenskörning och automatisk luftassistans är avstängda. Glidutbyggnad och rotationsenhet kräver separat inställning."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "advisory": "100 x 100 mm, origo fram till vänster, S1000, 921600 baud, Konstant effekt (M3). Varje jobb skickar först $nano/work/mode=1 för att välja graveringsläge. Använd ett linjeintervall på 0,06 eller 0,09 mm och håll overscan inom arbetsområdet. Referenskörning och automatisk luftassistans är avstängda. Glidutbyggnad och rotationsenhet kräver separat inställning."
+          },
           "ortur_lm1": {
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "150 x 160 mm, origo fram till vänster, S1000. Kontrollera $30 och laserläge $32=1. Referenskörning och automatisk luftassistans är avstängda. Annan firmware och utbyggnader kräver separat inställning."

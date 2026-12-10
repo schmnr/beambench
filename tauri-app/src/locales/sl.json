@@ -2449,6 +2449,14 @@
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "450 x 440 mm, izhodišče spredaj levo, S1000, zračna podpora M8/M9. Preverite $30, $32=1, končna stikala in črpalko. Samodejno referenciranje je privzeto izklopljeno. Spremenjeni stroji zahtevajo ločeno nastavitev."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "100 x 100 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in s tem izbere način graviranja. Uporabite interval med črtami 0,06 ali 0,09 mm in ohranite overscan znotraj delovnega območja. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Drsna razširitev in rotacijska enota zahtevata ločeno nastavitev."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "100 x 100 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in s tem izbere način graviranja. Uporabite interval med črtami 0,06 ali 0,09 mm in ohranite overscan znotraj delovnega območja. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Drsna razširitev in rotacijska enota zahtevata ločeno nastavitev."
+          },
           "ortur_lm1": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "150 x 160 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev."

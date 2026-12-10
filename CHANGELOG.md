@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add Experimental presets for the Longer Nano 6W and Nano Pro 12W portable
+  lasers (100 × 100 mm, USB at 921600 baud). They are built from the
+  manufacturer's published settings and have not been tested on a machine.
+  Each job first switches the laser into engraving mode. Use a line interval
+  of 0.06 or 0.09 mm. The Nano Duo is not included yet: the commands that
+  choose its blue or infrared laser are not published. Nano Duo owners can
+  help through **Request a machine preset**.
 - PDF import now accepts files that use colour profiles. Before, a PDF whose
   colours or pictures were tagged with a colour profile was refused, which
   included every PDF saved through the Mac print dialog. Profiled and
