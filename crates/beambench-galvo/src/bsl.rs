@@ -19,6 +19,7 @@ pub mod native;
 #[cfg(any(test, all(windows, target_arch = "x86_64")))]
 mod progress;
 pub mod pulses;
+pub mod settings_file;
 pub mod sdk;
 pub mod source;
 pub mod staging;
