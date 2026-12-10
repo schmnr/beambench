@@ -54,7 +54,8 @@ the same machine. Otherwise it asks you to run setup again.
    The positioning light draws nothing while that button is off.
 3. Connect to the G3. Open the **Camera** panel and select the G3's own
    camera.
-4. Select **Align Camera**, then **Align automatically**.
+4. Select **Capture New Image**.
+5. Select **Align Camera**, then **Align automatically**.
 
 Beam Bench takes a few pictures, draws an outline about 40 mm across with the
 positioning light for a few seconds, and takes a few more. Only the mirrors

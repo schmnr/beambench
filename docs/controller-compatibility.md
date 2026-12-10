@@ -481,9 +481,13 @@ finds it in pictures from the G3's own camera and saves where the bed lies in
 the picture. It needs the G3's factory camera calibration, which **Set up
 Gweike G3** copies from the laser's saved settings, and the laser-power button
 on the front of the G3 switched on. See
-[Camera calibration](camera-calibration.md) for the steps. The measurement was
-checked on pictures of one G3 framing squares from a Mac. The button itself
-has not been run on a G3 yet.
+[Camera calibration](camera-calibration.md) for the steps. From a Mac, one G3
+with a flat card under the lens aligned its camera this way with the camera
+work light off and on. Squares framed afterwards showed within 0.25 mm of
+their real place in the camera view, and the runs agreed with each other
+within 0.25 mm across the bed. Stop ended a run at once and left the saved
+alignment as it was. It has not been run on Windows and is not offered on
+Linux.
 
 **Set up Gweike G3** adds the G3 as a named machine. It is in Device Settings,
 on the G3's row under Discovery and on the Profiles tab. The machine it adds
