@@ -484,14 +484,22 @@ fn idle_ports_with(pipe: &mut impl ControlPipe) -> Result<PortLevels, String> {
 }
 
 /// Switch the camera work light of an idle controller with the two commands
-/// the factory software sends. Each needs its own acknowledgement.
-fn work_light_with(pipe: &mut impl ControlPipe, level: G3WorkLight) -> Result<(), String> {
-    let reply = query_status(pipe)?;
-    if !reply.ready || reply.list_state() != Ok(ListState::Idle) {
-        return Err("The G3 must be idle before changing the camera work light.".into());
-    }
+/// the factory software sends. Each needs its own acknowledgement. `exchange`
+/// runs one request: the pipe expects one reply for each exchange, so the
+/// status read and the two commands each get their own.
+fn switch_work_light<P: ControlPipe>(
+    level: G3WorkLight,
+    mut exchange: impl FnMut(&mut dyn FnMut(&mut P) -> Result<(), String>) -> Result<(), String>,
+) -> Result<(), String> {
+    exchange(&mut |pipe| {
+        let reply = query_status(pipe)?;
+        if !reply.ready || reply.list_state() != Ok(ListState::Idle) {
+            return Err("The G3 must be idle before changing the camera work light.".into());
+        }
+        Ok(())
+    })?;
     for (request, ack) in work_light::protocol::steps(level) {
-        acknowledged_with(pipe, &request, &ack, "the work light command")
+        exchange(&mut |pipe| acknowledged_with(pipe, &request, &ack, "the work light command"))
             .map_err(|error| format!("G3 work-light state is unconfirmed: {error}"))?;
     }
     Ok(())
@@ -609,7 +617,7 @@ mod usb {
         job::{self, Job},
         lift::{self, LiftController},
         ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
-        work_light_with, write_outputs_with,
+        switch_work_light, write_outputs_with,
     };
     use crate::bsl::work_light::G3WorkLight;
     use crate::bsl::{
@@ -1054,14 +1062,23 @@ mod usb {
     /// Switch the camera work light: on the desktop's connection when `port`
     /// names it, otherwise on the only connected controller.
     pub fn set_work_light(port: Option<&str>, level: G3WorkLight) -> Result<(), String> {
+        let on = |session: &mut Session, level| {
+            switch_work_light(level, |request| session.exchange(|pipe| request(pipe)))
+        };
         let mut controller = wait_lock()?;
         match (controller.as_mut(), port) {
             (Some(session), Some(port)) if session.port != port => {
                 Err("The G3 connection is closed.".into())
             }
-            (Some(session), _) => session.exchange(|pipe| work_light_with(pipe, level)),
+            (Some(session), _) => on(session, level),
             (None, Some(_)) => Err("The G3 connection is closed.".into()),
-            (None, None) => exchange(&mut open(None)?, |pipe| work_light_with(pipe, level)),
+            (None, None) => {
+                let mut session = Session {
+                    port: String::new(),
+                    pipe: Some(open(None)?),
+                };
+                on(&mut session, level)
+            }
         }
     }
 
@@ -1639,16 +1656,20 @@ mod tests {
         );
     }
 
-    /// A controller that answers each request with the next reply, or not at all.
+    /// A controller that answers each request with the next reply, or not at
+    /// all. Like the USB pipe, it takes one request in an exchange.
     #[derive(Default)]
     struct Answering {
         replies: VecDeque<Option<Vec<u8>>>,
         due: Option<Vec<u8>>,
         sent: Vec<[u8; FRAME]>,
+        sent_in_exchange: bool,
     }
 
     impl ControlPipe for Answering {
         fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()> {
+            assert!(!self.sent_in_exchange, "a second request in one exchange");
+            self.sent_in_exchange = true;
             self.sent.push(*frame);
             self.due = self.replies.pop_front().flatten();
             Ok(())
@@ -1681,7 +1702,11 @@ mod tests {
                 replies: replies.into(),
                 ..Answering::default()
             };
-            (work_light_with(&mut pipe, level), pipe.sent)
+            let result = switch_work_light(level, |request| {
+                pipe.sent_in_exchange = false;
+                request(&mut pipe)
+            });
+            (result, pipe.sent)
         };
         let idle = || Some(IDLE.to_vec());
         for (level, command) in [(G3WorkLight::On, on), (G3WorkLight::Off, off)] {
