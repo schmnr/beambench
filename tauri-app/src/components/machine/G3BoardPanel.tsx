@@ -110,7 +110,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
   const speedTimeUnit = useAppStore((state) => state.settings?.speed_time_unit);
   // `available` is full control. Reading status alone needs less.
-  const { control: available, status, statusOnly } = useG3Access();
+  const { control: available, status } = useG3Access();
   const canRead = available || status;
   const [open, setOpen] = useState(storedOpen);
   const toggle = () => {
@@ -195,7 +195,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
           <h4 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_tools_read')}</h4>
           <div className={toolRow}>
             {canRead && <BslUsbInspection hasSdk showDescriptors={false} />}
-            {connected && !statusOnly && <G3AxisReadback />}
+            {connected && <G3AxisReadback />}
             {connected && <G3InputCheck key={coverInputBit} coverInputBit={coverInputBit} />}
           </div>
         </div>}

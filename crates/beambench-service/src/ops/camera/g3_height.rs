@@ -51,6 +51,11 @@ pub(crate) fn lookup_height(table: &str, row: f64) -> Result<f64, String> {
         .ok_or_else(|| "Missing focus row.".into())
 }
 
+/// Whether `table` reads as a G3 height table.
+pub(crate) fn check_table(table: &str) -> Result<(), String> {
+    inspect_text(table, None).map(|_| ())
+}
+
 pub fn measure_spot(table: &Path, camera_id: &str) -> Result<spot::FocusSpot, String> {
     let table = read_table(table)?;
     spot::locate_spot(

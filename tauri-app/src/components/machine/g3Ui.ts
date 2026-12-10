@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { disposeBrowserCameraSession } from '../../services/browserCameraCapture';
 import { machineService } from '../../services/machineService';
+import { useCameraStore } from '../../stores/cameraStore';
 
 /** Shared look of the G3 cards in the Laser panel. */
 export const G3_CARD = 'space-y-2 rounded-md border border-bb-border bg-bb-surface p-2.5 text-xs';
@@ -38,4 +40,17 @@ export function useG3Access(): { control: boolean; status: boolean; statusOnly: 
     return () => { current = false; };
   }, []);
   return { ...access, statusOnly: access.status && !access.control };
+}
+
+/** Run something that needs the G3's focus camera, and let go of the camera after. */
+export async function withFocusCamera<T>(run: () => Promise<T>): Promise<T> {
+  useCameraStore.setState({ autofocusing: true });
+  try {
+    disposeBrowserCameraSession();
+    return await run();
+  } finally {
+    // Where the window took the focus images, let go of the camera again.
+    disposeBrowserCameraSession();
+    useCameraStore.setState({ autofocusing: false });
+  }
 }

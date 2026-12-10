@@ -37,6 +37,8 @@ export interface CameraCaptureSize {
 
 interface BrowserCameraCaptureOptions {
   size?: CameraCaptureSize;
+  /** New frames to let pass before the capture, so it shows the scene as it is now. */
+  settleFrames?: number;
   onStage?: (stage: BrowserCameraCaptureStage) => void;
 }
 
@@ -448,6 +450,10 @@ export const captureBrowserCameraFrame = async (
 
       if (options.size && (widthPx !== options.size.width || heightPx !== options.size.height)) {
         throw new Error(i18n.t('errors.camera.size_unavailable', { width: options.size.width, height: options.size.height }));
+      }
+
+      if (options.settleFrames) {
+        await waitForWarmupFrames(video, options.settleFrames);
       }
 
       options.onStage?.('capturing');

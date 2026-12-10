@@ -133,7 +133,10 @@ fn current_devices(ctx: &ServiceContext) -> ServiceResult<Vec<CameraDeviceInfo>>
         .unwrap_or_else(camera_backend::list_cameras))
 }
 
-fn ensure_device(ctx: &ServiceContext, camera_id: &str) -> ServiceResult<CameraDeviceInfo> {
+pub(crate) fn ensure_device(
+    ctx: &ServiceContext,
+    camera_id: &str,
+) -> ServiceResult<CameraDeviceInfo> {
     current_devices(ctx)?
         .into_iter()
         .find(|camera| camera.camera_id == camera_id)

@@ -409,12 +409,21 @@ export interface G3SetupCandidates {
   library_dirs: G3LibraryDir[];
 }
 
+/** Which sources of the active G3 have a saved focus position. */
+export interface G3FocusReference {
+  /** Beam Bench has this G3's height table. */
+  height_table: boolean;
+  sources: string[];
+}
+
 /** Everything setup read for one G3, before it is saved. */
 export interface G3SetupDraft {
   schema_version: number;
   galvo: GalvoProfileSettings;
   /** Lens settings per source. Passed back unchanged when saving. */
   area?: unknown;
+  /** The autofocus height table setup found. Passed back unchanged when saving. */
+  height_table?: unknown;
   library_dir?: string | null;
   provenance: G3FieldProvenance[];
   unresolved: string[];

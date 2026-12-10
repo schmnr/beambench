@@ -503,8 +503,8 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.queryByTestId('pause-button')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
-    // What does work: board status, the inputs, the offline job check and the Stop test.
+    // What does work: board status, the axis counters, the inputs, the offline job check and the Stop test.
+    expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /12-second wait/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Read G3 board status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check job' })).toBeTruthy();
@@ -517,28 +517,70 @@ describe('LaserPanel', () => {
     expect(machineService.emergencyStop).toHaveBeenCalled();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
-  it('offers Start on a USB-only G3 connection that can run jobs, still without framing and focus', async () => {
-    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
-    setConnectedWithProject();
-    useMachineStore.setState({
-      runtimeControllerModel: 'bsl',
-      capabilities: { ...grblCapabilities, can_run_job: true, can_frame: false },
-    });
-    useG3Profile();
-    useMachineStore.setState((state) => ({
-      profiles: state.profiles.map((profile) => ({
-        ...profile,
-        galvo: { ...profile.galvo, g3_z_axis_index: 1, g3_lift_half_mm_pulses: 3200 } as never,
-      })),
-    }));
-    render(<LaserPanel />);
-    expect((await screen.findByTestId('g3-usb-jobs')).textContent).toMatch(/Jobs and Stop work on this computer/);
-    expect(screen.queryByTestId('g3-status-only')).toBeNull();
-    expect(screen.getByTestId('job-buttons')).toBeTruthy();
-    expect(screen.getByTestId('start-button')).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
-    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
+  it('offers Start, framing and the lift on a USB-only G3 connection that can run jobs, still without autofocus', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+    try {
+      vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
+      setConnectedWithProject();
+      useMachineStore.setState({
+        runtimeControllerModel: 'bsl',
+        capabilities: { ...grblCapabilities, can_run_job: true, can_frame: false },
+      });
+      useG3Profile();
+      useMachineStore.setState((state) => ({
+        profiles: state.profiles.map((profile) => ({
+          ...profile,
+          galvo: {
+            ...profile.galvo, g3_z_axis_index: 1, g3_lift_half_mm_pulses: 3200,
+            sources: [{ id: 'fiber', name: 'Fiber' }],
+          } as never,
+        })),
+      }));
+      // The card is drawn before this computer's G3 access is known, so let
+      // that settle inside act before looking at it.
+      await act(async () => { render(<LaserPanel />); });
+      const focus = screen.getByRole('region', { name: 'Focus' });
+      expect(screen.queryByTestId('g3-status-only')).toBeNull();
+      expect(screen.getByTestId('job-buttons')).toBeTruthy();
+      expect(screen.getByTestId('start-button')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Frame' })).toBeTruthy();
+      expect(within(focus).getByRole('button', { name: 'Raise the lift' })).toBeTruthy();
+      expect(within(focus).getByRole('note').textContent).toBe('Autofocus does not work on this computer yet.');
+      expect(within(focus).queryByRole('button', { name: /Autofocus/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
+    } finally {
+      platform.mockRestore();
+      vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
+    }
+  });
+  it('offers autofocus on a USB-only G3 connection on a Mac', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    try {
+      vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
+      setConnectedWithProject();
+      useMachineStore.setState({
+        runtimeControllerModel: 'bsl',
+        capabilities: { ...grblCapabilities, can_run_job: true, can_frame: false },
+      });
+      useG3Profile();
+      useMachineStore.setState((state) => ({
+        profiles: state.profiles.map((profile) => ({
+          ...profile,
+          galvo: {
+            ...profile.galvo, g3_z_axis_index: 1, g3_lift_half_mm_pulses: 3200,
+            sources: [{ id: 'fiber', name: 'Fiber' }],
+          } as never,
+        })),
+      }));
+      await act(async () => { render(<LaserPanel />); });
+      const focus = screen.getByRole('region', { name: 'Focus' });
+      expect(within(focus).getByRole('button', { name: 'Raise the lift' })).toBeTruthy();
+      expect(within(focus).queryByRole('note')).toBeNull();
+      expect(within(focus).getByRole('button', { name: 'Autofocus · Fiber' })).toBeTruthy();
+    } finally {
+      platform.mockRestore();
+      vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
+    }
   });
   it('keeps the reason the last job stopped until it is dismissed', () => {
     setConnectedWithProject();

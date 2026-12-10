@@ -40,7 +40,7 @@ import i18n from './i18n';
 import { useMachineStore } from './stores/machineStore';
 import { reportedPosition } from './utils/workspaceCoordinates';
 import { consumeSuppressedProfileEvent } from './stores/machineStore';
-import { captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
+import { captureG3FocusFrame, captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
 import { useUpdateStore } from './stores/updateStore';
 import { useWelcomeStore, shouldShowWelcome, hasActivePaidConnection } from './stores/welcomeStore';
 import { useMacroStore } from './stores/macroStore';
@@ -1068,6 +1068,26 @@ function App() {
     }
   }, [resolveCameraDevice]);
 
+  // On macOS the window owns the camera, so G3 autofocus asks it for each
+  // focus image. The image goes straight to the waiting run.
+  const handleG3FocusFrameRequest = useCallback(async (
+    payload: CameraCaptureRequestedPayload,
+  ) => {
+    const requestId = payload.request_id;
+    const cameraId = payload.camera_id;
+    if (!requestId || !cameraId) return;
+    try {
+      const device = await resolveCameraDevice(cameraId);
+      const capture = await captureG3FocusFrame(device, useCameraStore.getState().devices);
+      await machineService.completeG3FocusFrame(requestId, capture.imageData);
+    } catch (error) {
+      // The run may have ended already. Then there is nobody to tell.
+      await machineService
+        .failG3FocusFrame(requestId, error instanceof Error ? error.message : String(error))
+        .catch(() => {});
+    }
+  }, [resolveCameraDevice]);
+
   const handleCameraOverlayRenderBridgeRequest = useCallback(async (
     payload: CameraOverlayRenderRequestedPayload,
   ) => {
@@ -1329,6 +1349,9 @@ function App() {
     if (event.type === 'camera.capture.requested') {
       void handleCameraCaptureBridgeRequest(event.payload as CameraCaptureRequestedPayload);
     }
+    if (event.type === 'g3.focus_frame.requested') {
+      void handleG3FocusFrameRequest(event.payload as CameraCaptureRequestedPayload);
+    }
     if (event.type === 'camera.overlay.render.requested') {
       void handleCameraOverlayRenderBridgeRequest(
         event.payload as CameraOverlayRenderRequestedPayload,
@@ -1347,7 +1370,7 @@ function App() {
     if (import.meta.env.DEV) {
       console.log('[Beam Bench] Event received:', event.type, event.payload);
     }
-  }, [handleCameraCaptureBridgeRequest, handleCameraOverlayRenderBridgeRequest]);
+  }, [handleCameraCaptureBridgeRequest, handleCameraOverlayRenderBridgeRequest, handleG3FocusFrameRequest]);
   const handleAppEventSubscriptionError = useCallback((error: unknown) => {
     console.error('[Beam Bench] Failed to subscribe to app-event bridge', error);
     useNotificationStore

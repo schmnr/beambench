@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- G3 (Experimental): the Focus card can now save the focus position that
+  autofocus returns to. Focus one source on your material first, with the
+  software that came with your laser or by hand. Then open **Focus position**
+  on the Focus card and use **Save focus position** for that source. Beam
+  Bench takes three pictures of the focus spot and saves where it is. The lift
+  does not move. Autofocus is offered for a source once it has a saved
+  position. **Set up Gweike G3** now also copies the height table autofocus
+  needs from the laser's saved settings. A G3 that was added before this
+  version has no height table yet: run setup again to add it anew. Run from a
+  Mac on one G3 with a dark card under the lens: positions saved for both
+  sources agreed within 0.12 mm with positions measured on that machine
+  before, and autofocus returned the lift to within 0.1 mm of each saved
+  position. Not run on Windows. Whether a position saved on one material
+  holds on another has not been checked.
+- G3 (Experimental, macOS): autofocus now runs on a Mac. The Beam Bench
+  window takes each focus picture with the G3's own camera, and every lift
+  step is checked by a new picture. Autofocus needs a saved focus position,
+  see the entry above. Run from a Mac on one G3: it focused both sources, and
+  after the lift was moved 1.5 mm away it returned to the same position. The
+  lift position on the Focus card is also read again without a warning right
+  after a run.
+- G3 (Experimental, macOS): **Frame** and the lift buttons on the Focus card
+  now work on a Mac, directly over USB, for a G3 that setup imported the
+  factory values for. **Read axis counters**, under Service tools, works for
+  any connected G3 there. Run from a Mac on one G3: it framed a 20 mm square
+  and moved its lift by 0.1 mm and by 0.5 mm, up and down. On that G3 the
+  outline is drawn by the machine's blue positioning light, which was on
+  before and after framing as well. Beam Bench does not switch that light, and
+  whether it can mark material has not been checked.
 - PDF import now also converts text set in Type 1 and Type 3 fonts, the two
   kinds of embedded font it still refused. Type 1 is the older font format
   found in PDFs from typesetting and publishing tools. Type 3 fonts store
@@ -49,7 +78,6 @@
   first. That software is built for Intel processors, so a Mac with Apple
   silicon also needs Rosetta. Only one version of that software is recognised
   so far. Other versions are refused with a message and nothing is read.
-  Framing and focus do not work on a Mac yet, and the Laser panel says so.
   Run from a Mac on one G3 with prepared test jobs, where both sources
   marked. A machine set up on the Mac itself has not marked yet.
 - Fix GRBL lasers that could not be reconnected after an alarm with the laser

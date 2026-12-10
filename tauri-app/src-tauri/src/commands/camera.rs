@@ -107,6 +107,24 @@ fn request_header_u32(request: &tauri::ipc::Request<'_>, name: &str) -> Result<u
         .map_err(|_| format!("Invalid camera frame header '{name}'"))
 }
 
+/// The frame a window sent as the request body: raw bytes, or the number
+/// array the IPC falls back to.
+fn request_frame_bytes(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, String> {
+    match request.body() {
+        InvokeBody::Raw(data) => Ok(data.to_vec()),
+        InvokeBody::Json(serde_json::Value::Array(data)) => data
+            .iter()
+            .map(|value| {
+                value
+                    .as_u64()
+                    .and_then(|byte| u8::try_from(byte).ok())
+                    .ok_or_else(|| "Expected camera frame bytes".to_string())
+            })
+            .collect(),
+        _ => Err("Expected raw camera frame bytes".to_string()),
+    }
+}
+
 #[tauri::command]
 pub fn save_camera_frame_bytes(
     request: tauri::ipc::Request<'_>,
@@ -116,20 +134,7 @@ pub fn save_camera_frame_bytes(
     let media_type = request_header(&request, "media-type")?;
     let width_px = request_header_u32(&request, "width-px")?;
     let height_px = request_header_u32(&request, "height-px")?;
-    let image_data = match request.body() {
-        InvokeBody::Raw(data) => data.to_vec(),
-        InvokeBody::Json(serde_json::Value::Array(data)) => {
-            let mut bytes = Vec::with_capacity(data.len());
-            for value in data {
-                let Some(byte) = value.as_u64().filter(|byte| *byte <= u8::MAX as u64) else {
-                    return Err("Expected camera frame bytes".to_string());
-                };
-                bytes.push(byte as u8);
-            }
-            bytes
-        }
-        _ => return Err("Expected raw camera frame bytes".to_string()),
-    };
+    let image_data = request_frame_bytes(&request)?;
     camera::save_camera_frame_bytes(
         &svc,
         camera::SaveCameraFrameBytesInput {
@@ -268,6 +273,30 @@ pub fn complete_camera_capture_request(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
     camera::complete_camera_capture_request(&svc, request_id, frame, error).map_err(Into::into)
+}
+
+/// The window's focus image for a waiting G3 autofocus: the PNG as the
+/// request body, named by the `request-id` header.
+#[tauri::command]
+pub fn complete_g3_focus_frame(
+    request: tauri::ipc::Request<'_>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<(), String> {
+    let request_id = request_header(&request, "request-id")?;
+    let image = request_frame_bytes(&request)?;
+    beambench_service::ops::discovery::complete_g3_focus_frame(&svc, &request_id, Ok(image))
+        .map_err(Into::into)
+}
+
+/// The window could not take the focus image a G3 autofocus is waiting for.
+#[tauri::command]
+pub fn fail_g3_focus_frame(
+    request_id: String,
+    error: String,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<(), String> {
+    beambench_service::ops::discovery::complete_g3_focus_frame(&svc, &request_id, Err(error))
+        .map_err(Into::into)
 }
 
 #[tauri::command]

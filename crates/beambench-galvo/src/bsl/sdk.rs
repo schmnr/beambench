@@ -48,9 +48,8 @@ pub struct AxisCounter {
     pub positive_limit_signal: bool,
 }
 
-#[cfg(any(test, all(windows, target_arch = "x86_64")))]
 impl AxisCounter {
-    fn from_words(position_word: u32, flags: u32) -> Self {
+    pub(super) fn from_words(position_word: u32, flags: u32) -> Self {
         Self {
             position_word,
             pulses_from_sdk_default: i64::from(position_word) - 0x4000_0000,
@@ -368,8 +367,7 @@ pub fn read_axis_counters(
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = port_path;
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::read_axes(port_path, configured_z_axis)
     }
 }
 
@@ -392,8 +390,7 @@ pub fn step_lift_at(
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (port, cancelled);
-        Err("The LCS2 runtime requires 64-bit x86 Windows.".into())
+        super::native::step_lift_session(port, index, pulses, cancelled)
     }
 }
 
@@ -540,8 +537,7 @@ pub fn preview_outline_at(
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
-        let _ = (port, list, grid, cancelled);
-        Err("G3 framing requires the Windows LCS2 runtime.".into())
+        super::native::preview_outline_session(port, list, grid, cancelled)
     }
 }
 

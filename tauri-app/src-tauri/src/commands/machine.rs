@@ -403,6 +403,32 @@ pub async fn autofocus_g3(
         .map_err(String::from)
 }
 
+/// Save where the focus spot is now as one source's focus position.
+#[tauri::command]
+pub async fn save_g3_focus(
+    svc: State<'_, Arc<ServiceContext>>,
+    source: String,
+) -> Result<discovery::FocusReferenceStatus, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::save_g3_focus(&svc, &source, generation)
+    })
+    .await
+    .map_err(|e| format!("Saving the G3 focus position failed: {e}"))?
+    .map_err(String::from)
+}
+
+/// Which sources of the active G3 have a saved focus position.
+#[tauri::command]
+pub async fn g3_focus_reference(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<discovery::FocusReferenceStatus, String> {
+    discovery::g3_focus_reference(&svc).map_err(String::from)
+}
+
 #[tauri::command]
 pub async fn step_bsl_lift(
     svc: State<'_, Arc<ServiceContext>>,

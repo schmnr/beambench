@@ -1,26 +1,158 @@
 use super::{Ordering, SessionState, WaitOwner, sdk};
-use crate::context::ServiceContext;
+use crate::context::{PendingG3FocusFrame, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::{camera::g3_height, machine::active_profile};
 use crate::runtime::MachineSessionHandle;
+use beambench_core::MachineProfile;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
+    cell::Cell,
     collections::BTreeMap,
+    path::PathBuf,
     sync::{Arc, atomic::AtomicBool, mpsc},
     time::{Duration, Instant},
 };
+use uuid::Uuid;
 
-// Each reference row is captured on this machine after factory autofocus for that source.
+const FACTORY_CAMERA: &str = "LP-OCM-G160U2C-J";
+const STOPPED: &str = "The G3 focus measurement was stopped.";
+
+/// The name a camera's focus files are stored under: the part of its id after
+/// the prefix. That is a number on Windows and a short name on macOS.
+fn focus_key(camera: &str) -> Option<String> {
+    let key = camera.strip_prefix("camera-native:")?;
+    if let Ok(index) = key.parse::<u32>() {
+        return Some(index.to_string());
+    }
+    ((1..=64).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .then(|| key.to_owned())
+}
+
+type WindowFrame = Result<Vec<u8>, String>;
+
+/// Ask the window for one fresh image in the height table's native sensor
+/// mode. On macOS the window owns the camera, so the image comes from there.
+fn request_window_frame(
+    ctx: &ServiceContext,
+    camera: &str,
+) -> (String, mpsc::Receiver<WindowFrame>) {
+    let request_id = Uuid::new_v4().to_string();
+    let (tx, rx) = mpsc::sync_channel(1);
+    // Only one autofocus runs at a time, so an older request is a stale one.
+    *ctx.pending_g3_focus_frame
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(PendingG3FocusFrame {
+        request_id: request_id.clone(),
+        tx,
+    });
+    ctx.emit_event(
+        "g3.focus_frame.requested",
+        json!({ "request_id": request_id, "camera_id": camera }),
+    );
+    (request_id, rx)
+}
+
+fn abandon_window_frame(ctx: &ServiceContext, request_id: &str) {
+    let mut pending = ctx
+        .pending_g3_focus_frame
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if pending
+        .as_ref()
+        .is_some_and(|request| request.request_id == request_id)
+    {
+        *pending = None;
+    }
+}
+
+/// The window's answer to a focus image request: the encoded image, or why
+/// it has none.
+pub fn complete_focus_frame(
+    ctx: &ServiceContext,
+    request_id: &str,
+    frame: WindowFrame,
+) -> ServiceResult<()> {
+    const MAX_BYTES: usize = 64 * 1024 * 1024;
+    let request = {
+        let mut pending = ctx
+            .pending_g3_focus_frame
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        match pending.take() {
+            Some(request) if request.request_id == request_id => request,
+            other => {
+                *pending = other;
+                return Err(ServiceError::not_found("No G3 focus image is awaited."));
+            }
+        }
+    };
+    let frame = frame.and_then(|bytes| {
+        if bytes.len() > MAX_BYTES {
+            Err("Invalid G3 camera frame: too large.".into())
+        } else {
+            Ok(bytes)
+        }
+    });
+    let _ = request.tx.try_send(frame);
+    Ok(())
+}
+
+/// Wait for the focus image without holding the controller, so Stop and
+/// disconnect are honoured while the camera is slow.
+fn await_frame<T>(
+    rx: &mpsc::Receiver<Result<T, String>>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<T, String> {
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        if cancelled() {
+            return Err(STOPPED.into());
+        }
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(frame) => return frame,
+            Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < deadline => continue,
+            _ => return Err("Timed out reading the G3 focus camera.".into()),
+        }
+    }
+}
+
+// Each reference is captured on this machine with one source in focus.
 // Working in differences cancels the offset between raw camera rows and the factory software's height readout.
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Calibration {
     controller_port: String,
     table_sha256: String,
     height_increases_up: bool,
+    /// The row of the plain blue spot at focus, for each source that has one.
+    #[serde(default)]
     source_rows_px: BTreeMap<String, f64>,
+    /// The overlapping pilots at focus, for each source that has them.
     #[serde(default)]
     compact_pilots: BTreeMap<String, g3_height::compact::CompactReference>,
+}
+
+impl Calibration {
+    fn sources(&self) -> Vec<String> {
+        let mut sources: Vec<String> = self
+            .source_rows_px
+            .keys()
+            .chain(self.compact_pilots.keys())
+            .cloned()
+            .collect();
+        sources.sort();
+        sources.dedup();
+        sources
+    }
+}
+
+/// Which sources of the active G3 have a saved focus position.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct FocusReferenceStatus {
+    /// Beam Bench has this G3's height table.
+    pub height_table: bool,
+    pub sources: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,11 +223,38 @@ fn converge(
     }
 }
 
-pub fn autofocus_g3(
-    ctx: &ServiceContext,
-    source: &str,
-    generation: u64,
-) -> ServiceResult<FocusResult> {
+/// The active flat G3 profile, its lift and its camera.
+struct Setup {
+    profile: MachineProfile,
+    axis: u8,
+    half_mm: i32,
+    camera: String,
+    /// The window takes the images, as on macOS.
+    window_camera: bool,
+    files: Files,
+}
+
+/// Where one camera's focus reference and its height table are kept.
+struct Files {
+    reference: PathBuf,
+    table: PathBuf,
+}
+
+fn files(profile: &MachineProfile) -> ServiceResult<Files> {
+    let camera = profile.selected_camera_id.as_deref().unwrap_or("");
+    let key = focus_key(camera)
+        .ok_or_else(|| ServiceError::invalid_state("Select the G3 camera first."))?;
+    let dir = crate::persist::config_dir()
+        .ok_or_else(|| ServiceError::invalid_state("Missing configuration directory."))?
+        .join("camera-calibrations")
+        .join(profile.id.to_string());
+    Ok(Files {
+        reference: dir.join(format!("g3-{key}-focus.json")),
+        table: dir.join(format!("g3-{key}-height.cfg")),
+    })
+}
+
+fn setup(ctx: &ServiceContext, source: &str) -> ServiceResult<Setup> {
     let profile = active_profile(ctx)?;
     let galvo = profile
         .galvo
@@ -113,53 +272,80 @@ pub fn autofocus_g3(
         .zip(galvo.g3_lift_half_mm_pulses)
         .filter(|(i, p)| *i <= 1 && (1..=6400).contains(&p.unsigned_abs()))
         .ok_or_else(|| ServiceError::invalid_state("This profile has no calibrated G3 lift."))?;
-    let camera = profile.selected_camera_id.as_deref().unwrap_or("");
-    let index = camera
-        .strip_prefix("camera-native:")
-        .and_then(|s| s.parse::<u32>().ok())
-        .ok_or_else(|| ServiceError::invalid_state("Select the G3 camera before autofocus."))?;
-    let dir = crate::persist::config_dir()
-        .ok_or_else(|| ServiceError::invalid_state("Missing configuration directory."))?
-        .join("camera-calibrations")
-        .join(profile.id.to_string());
-    let read_error = |e| {
-        ServiceError::invalid_state(format!("Cannot load this G3's autofocus calibration: {e}"))
-    };
-    let config: Calibration = serde_json::from_slice(
-        &std::fs::read(dir.join(format!("g3-{index}-focus.json"))).map_err(read_error)?,
-    )
-    .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
-    let table_path = dir.join(format!("g3-{index}-height.cfg"));
-    let bytes = std::fs::read(&table_path).map_err(read_error)?;
-    if format!("{:x}", Sha256::digest(&bytes)) != config.table_sha256 {
+    let files = files(&profile)?;
+    let camera = profile.selected_camera_id.clone().unwrap_or_default();
+    // Where the window takes the image, check here that it is the camera the
+    // height table belongs to. Elsewhere the capture itself checks.
+    let window_camera = cfg!(target_os = "macos");
+    if window_camera
+        && crate::ops::camera::ensure_device(ctx, &camera)?.display_name != FACTORY_CAMERA
+    {
         return Err(ServiceError::invalid_state(
-            "The G3 height table differs from its focus reference.",
+            "Select the G3 factory camera to measure focus.",
         ));
     }
+    Ok(Setup {
+        profile,
+        axis,
+        half_mm,
+        camera,
+        window_camera,
+        files,
+    })
+}
+
+/// A height table that reads as one, as text.
+fn checked_table(bytes: Vec<u8>) -> ServiceResult<String> {
     let table = String::from_utf8(bytes).map_err(|e| ServiceError::invalid_input(e.to_string()))?;
-    let row = config.source_rows_px.get(source).ok_or_else(|| {
-        ServiceError::invalid_state("No verified focus reference for this source.")
-    })?;
-    let target = g3_height::lookup_height(&table, *row).map_err(ServiceError::invalid_input)?;
-    let (cancel, requests) = mpsc::channel();
-    let (release, released) = mpsc::channel();
-    {
+    g3_height::check_table(&table).map_err(ServiceError::invalid_input)?;
+    Ok(table)
+}
+
+/// The idle G3, held for one focus run. Stop and disconnect end the run.
+struct Run<'a> {
+    ctx: &'a ServiceContext,
+    setup: &'a Setup,
+    port: String,
+    generation: u64,
+    requests: mpsc::Receiver<()>,
+    stopped: Cell<bool>,
+    /// Dropping this gives the G3 back.
+    _release: mpsc::Sender<()>,
+}
+
+impl<'a> Run<'a> {
+    /// Take the connected G3 while it is idle. `expected_port` is the port a
+    /// saved focus reference belongs to.
+    fn claim(
+        ctx: &'a ServiceContext,
+        setup: &'a Setup,
+        expected_port: Option<&str>,
+        generation: u64,
+    ) -> ServiceResult<Self> {
+        let (cancel, requests) = mpsc::channel();
+        let (release, released) = mpsc::channel();
         let mut guard = ctx
             .session
             .try_lock()
             .map_err(|_| ServiceError::busy("The G3 is busy."))?;
         let Some(MachineSessionHandle::Bsl(board)) = guard.as_mut() else {
             return Err(ServiceError::invalid_state(
-                "Connect the G3 before autofocus.",
+                "Connect the G3 before measuring focus.",
             ));
         };
         board.reap_wait();
-        if board.state().0 != SessionState::Ready
-            || board.marking_started
-            || board.port_path != config.controller_port
-        {
+        if board.wait.is_none() && board.state().0 != SessionState::Ready {
+            // A run that just ended leaves the board state unread until the next poll.
+            board.poll().map_err(ServiceError::machine)?;
+        }
+        if board.state().0 != SessionState::Ready || board.marking_started {
             return Err(ServiceError::invalid_state(
-                "Autofocus requires the idle G3 associated with this calibration.",
+                "The G3 must be ready and idle to measure focus.",
+            ));
+        }
+        if expected_port.is_some_and(|port| port != board.port_path) {
+            return Err(ServiceError::invalid_state(
+                "The saved focus position belongs to a G3 on another USB port. Save the focus position again.",
             ));
         }
         board.cover_trial = None;
@@ -170,62 +356,129 @@ pub fn autofocus_g3(
             frame_idle: None,
             busy: Arc::new(AtomicBool::new(true)),
         });
+        Ok(Self {
+            ctx,
+            setup,
+            port: board.port_path.clone(),
+            generation,
+            requests,
+            stopped: Cell::new(false),
+            _release: release,
+        })
     }
-    let stopped = std::cell::Cell::new(false);
-    let cancelled = || {
-        if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
-            stopped.set(true);
+
+    fn cancelled(&self) -> bool {
+        if !matches!(self.requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+            self.stopped.set(true);
         }
-        stopped.get()
-            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
-            || ctx.shutting_down.load(Ordering::Acquire)
-    };
-    let check = || -> Result<(), String> {
-        if cancelled() {
-            return Err("G3 autofocus stopped.".into());
+        self.stopped.get()
+            || self.ctx.emergency_stop_generation.load(Ordering::Acquire) != self.generation
+            || self.ctx.shutting_down.load(Ordering::Acquire)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.cancelled() {
+            return Err(STOPPED.into());
         }
-        let current = active_profile(ctx).map_err(String::from)?;
+        let profile = &self.setup.profile;
+        let current = active_profile(self.ctx).map_err(String::from)?;
         if current.id != profile.id
             || current.selected_camera_id != profile.selected_camera_id
             || current.galvo != profile.galvo
             || current.rotary_enabled
         {
-            return Err("The G3 profile changed during autofocus.".into());
+            return Err("The G3 profile changed during the focus measurement.".into());
         }
         Ok(())
-    };
-    let sample_axes = || -> Result<[u32; 2], String> {
-        let reading = sdk::read_axis_counters(Some(&config.controller_port), Some(axis))?;
+    }
+
+    fn sample_axes(&self) -> Result<[u32; 2], String> {
+        let reading = sdk::read_axis_counters(Some(&self.port), Some(self.setup.axis))?;
         if reading.axes.iter().any(|a| !a.stopped) {
             return Err("G3 axis movement during focus measurement.".into());
         }
         Ok([reading.axes[0].position_word, reading.axes[1].position_word])
-    };
-    let sampled = std::cell::Cell::new(None);
-    let compact_locked = std::cell::Cell::new(false);
-    let measure = || {
-        check()?;
-        let before =
-            sample_axes().map_err(|e| format!("Reading axes before the focus image: {e}"))?;
-        // Camera access can block in Windows. This thread owns no controller and
-        // cannot move it if Stop or disconnect occurs while waiting for a frame.
-        let (tx, rx) = mpsc::sync_channel(1);
-        let id = camera.to_owned();
-        std::thread::spawn(move || {
-            let _ = tx.send(beambench_camera::capture_g3_focus_image(&id));
-        });
-        let deadline = Instant::now() + Duration::from_secs(25);
-        let frame = loop {
-            if cancelled() {
-                return Err("G3 autofocus stopped.".into());
-            }
-            match rx.recv_timeout(Duration::from_millis(50)) {
-                Ok(frame) => break frame?,
-                Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() < deadline => continue,
-                _ => return Err("Timed out reading the G3 focus camera.".into()),
-            }
+    }
+
+    /// One fresh image, with the lift at the same rest position before and
+    /// after it. Returns that position too.
+    fn still_frame(&self) -> Result<(image::RgbImage, [u32; 2]), String> {
+        self.check()?;
+        let before = self
+            .sample_axes()
+            .map_err(|e| format!("Reading axes before the focus image: {e}"))?;
+        let cancelled = || self.cancelled();
+        let frame = if self.setup.window_camera {
+            let (request, rx) = request_window_frame(self.ctx, &self.setup.camera);
+            let png = await_frame(&rx, &cancelled)
+                .inspect_err(|_| abandon_window_frame(self.ctx, &request))?;
+            image::load_from_memory_with_format(&png, image::ImageFormat::Png)
+                .map(|im| im.into_rgb8())
+                .map_err(|e| format!("Invalid G3 camera frame: {e}"))?
+        } else {
+            // Camera access can block in Windows. This thread owns no controller and
+            // cannot move it if Stop or disconnect occurs while waiting for a frame.
+            let (tx, rx) = mpsc::sync_channel(1);
+            let id = self.setup.camera.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(beambench_camera::capture_g3_focus_image(&id));
+            });
+            await_frame(&rx, &cancelled)?
         };
-        let compact_error = match config.compact_pilots.get(source) {
+        self.check()?;
+        if self
+            .sample_axes()
+            .map_err(|e| format!("Checking the axes after the focus image: {e}"))?
+            != before
+        {
+            return Err("The lift moved while capturing the G3 focus image.".into());
+        }
+        Ok((frame, before))
+    }
+}
+
+const NOTHING_SAVED: &str = "No focus position is saved for this G3 yet. Focus it once, then use Save focus position on the Focus card.";
+
+pub fn autofocus_g3(
+    ctx: &ServiceContext,
+    source: &str,
+    generation: u64,
+) -> ServiceResult<FocusResult> {
+    let setup = setup(ctx, source)?;
+    let read_error = |e: std::io::Error| match e.kind() {
+        std::io::ErrorKind::NotFound => ServiceError::invalid_state(NOTHING_SAVED),
+        _ => {
+            ServiceError::invalid_state(format!("Cannot load this G3's saved focus position: {e}"))
+        }
+    };
+    let config: Calibration =
+        serde_json::from_slice(&std::fs::read(&setup.files.reference).map_err(read_error)?)
+            .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+    let bytes = std::fs::read(&setup.files.table).map_err(read_error)?;
+    if format!("{:x}", Sha256::digest(&bytes)) != config.table_sha256 {
+        return Err(ServiceError::invalid_state(
+            "The G3 height table differs from its focus reference.",
+        ));
+    }
+    let table = checked_table(bytes)?;
+    let compact = config.compact_pilots.get(source);
+    let spot_row = config.source_rows_px.get(source);
+    // With only the overlapping pilots saved, their own row is the target.
+    let row = spot_row
+        .copied()
+        .or(compact.map(|reference| reference.row_px))
+        .ok_or_else(|| {
+            ServiceError::invalid_state(
+                "No focus position is saved for this source. Focus it once, then use Save focus position on the Focus card.",
+            )
+        })?;
+    let target = g3_height::lookup_height(&table, row).map_err(ServiceError::invalid_input)?;
+    let run = Run::claim(ctx, &setup, Some(&config.controller_port), generation)?;
+    let sampled = Cell::new(None);
+    let compact_locked = Cell::new(false);
+    let measure = || {
+        let (frame, axes) = run.still_frame()?;
+        let compact_error = match compact {
             Some(reference) => reference.height_error(&table, &frame)?,
             None => None,
         };
@@ -234,7 +487,7 @@ pub fn autofocus_g3(
                 compact_locked.set(true);
                 target - error
             }
-            None if compact_locked.get() => {
+            None if compact_locked.get() || spot_row.is_none() => {
                 return Err(
                     "Lost the calibrated red and blue focus spots on the workpiece.".into(),
                 );
@@ -245,18 +498,12 @@ pub fn autofocus_g3(
                     .table_height_mm
             }
         };
-        check()?;
-        if sample_axes().map_err(|e| format!("Checking the axes after the focus image: {e}"))?
-            != before
-        {
-            return Err("The lift moved while capturing the G3 focus image.".into());
-        }
-        sampled.set(Some(before));
+        sampled.set(Some(axes));
         Ok(height)
     };
     let adjust = |delta: f64| {
-        check()?;
-        if sampled.take() != Some(sample_axes()?) {
+        run.check()?;
+        if sampled.take() != Some(run.sample_axes()?) {
             return Err("The lift changed after the G3 focus measurement.".into());
         }
         let signed = if config.height_increases_up {
@@ -264,21 +511,187 @@ pub fn autofocus_g3(
         } else {
             -delta
         };
-        let pulses = (signed * 2. * f64::from(half_mm)).round() as i32;
-        sdk::step_lift_at(&config.controller_port, axis, pulses, &cancelled)
+        let pulses = (signed * 2. * f64::from(setup.half_mm)).round() as i32;
+        sdk::step_lift_at(&run.port, setup.axis, pulses, &|| run.cancelled())
             .map_err(|e| format!("G3 focus lift step ({pulses} pulses): {e}"))?;
         Ok(())
     };
-    let max_step_mm = (3200. / f64::from(half_mm.unsigned_abs())).min(2.);
-    let result = converge(target, max_step_mm, measure, adjust);
-    drop(release);
-    result.map_err(ServiceError::machine)
+    let max_step_mm = (3200. / f64::from(setup.half_mm.unsigned_abs())).min(2.);
+    converge(target, max_step_mm, measure, adjust).map_err(ServiceError::machine)
+}
+
+/// The height table of the active G3: the one already beside its focus
+/// reference, else the one setup imported.
+fn height_table(setup_table: Option<PathBuf>, files: &Files) -> Option<Vec<u8>> {
+    std::fs::read(&files.table)
+        .ok()
+        .or_else(|| std::fs::read(setup_table?).ok())
+}
+
+/// Which sources of the active G3 have a saved focus position.
+pub fn g3_focus_reference(ctx: &ServiceContext) -> ServiceResult<FocusReferenceStatus> {
+    let profile = active_profile(ctx)?;
+    let files = files(&profile)?;
+    let table = height_table(
+        crate::ops::g3_setup::height_table_path(profile.id).ok(),
+        &files,
+    );
+    let saved = table.as_ref().and_then(|bytes| {
+        let saved: Calibration =
+            serde_json::from_slice(&std::fs::read(&files.reference).ok()?).ok()?;
+        (saved.table_sha256 == format!("{:x}", Sha256::digest(bytes))).then_some(saved)
+    });
+    Ok(FocusReferenceStatus {
+        height_table: table.is_some(),
+        sources: saved.map(|saved| saved.sources()).unwrap_or_default(),
+    })
+}
+
+/// What one image taken at focus shows: the plain blue spot's row, and the
+/// overlapping pilots, whichever of the two the image has.
+type FocusSample = (Option<f64>, Option<g3_height::compact::CompactReference>);
+
+/// One reference from several images of the same resting spot. A reading is
+/// kept only if every image has it and the images agree.
+fn agree(samples: &[FocusSample]) -> Result<FocusSample, String> {
+    const MAX_SPREAD_PX: f64 = 1.0;
+    let count = samples.len() as f64;
+    let steady = |values: Vec<f64>| -> Result<f64, String> {
+        let (lo, hi) = values
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
+                (lo.min(*v), hi.max(*v))
+            });
+        if hi - lo > MAX_SPREAD_PX {
+            return Err(
+                "The focus spot moved between pictures. Check that nothing is moving, then save again."
+                    .into(),
+            );
+        }
+        Ok(values.iter().sum::<f64>() / count)
+    };
+    let rows: Option<Vec<f64>> = samples.iter().map(|sample| sample.0).collect();
+    let pilots: Option<Vec<_>> = samples.iter().map(|sample| sample.1).collect();
+    let row = rows.map(steady).transpose()?;
+    let pilots = pilots
+        .map(|pilots| -> Result<_, String> {
+            let mean = |pick: fn(&g3_height::compact::CompactReference) -> f64| {
+                steady(pilots.iter().map(pick).collect())
+            };
+            Ok(g3_height::compact::CompactReference {
+                row_px: mean(|p| p.row_px)?,
+                blue_from_red_px: [
+                    mean(|p| p.blue_from_red_px[0])?,
+                    mean(|p| p.blue_from_red_px[1])?,
+                ],
+            })
+        })
+        .transpose()?;
+    if row.is_none() && pilots.is_none() {
+        return Err("The camera does not show the focus spot on the workpiece. Check the front laser-power button and the workpiece, then save again.".into());
+    }
+    Ok((row, pilots))
+}
+
+/// Put one source's new reference into the saved one. Other sources are kept
+/// when they were measured against the same height table.
+fn merged(
+    saved: Option<Calibration>,
+    port: &str,
+    table_sha256: String,
+    source: &str,
+    (row, pilots): FocusSample,
+) -> Calibration {
+    let mut calibration = saved
+        .filter(|saved| saved.table_sha256 == table_sha256)
+        .unwrap_or(Calibration {
+            controller_port: String::new(),
+            table_sha256,
+            // Autofocus checks the direction with its first, small step.
+            height_increases_up: true,
+            source_rows_px: BTreeMap::new(),
+            compact_pilots: BTreeMap::new(),
+        });
+    port.clone_into(&mut calibration.controller_port);
+    calibration.source_rows_px.remove(source);
+    calibration.compact_pilots.remove(source);
+    if let Some(row) = row {
+        calibration.source_rows_px.insert(source.to_owned(), row);
+    }
+    if let Some(pilots) = pilots {
+        calibration.compact_pilots.insert(source.to_owned(), pilots);
+    }
+    calibration
+}
+
+/// Save where the focus spot is now as the focus position of `source`. The
+/// lift does not move.
+pub fn save_g3_focus(
+    ctx: &ServiceContext,
+    source: &str,
+    generation: u64,
+) -> ServiceResult<FocusReferenceStatus> {
+    const IMAGES: usize = 3;
+    let setup = setup(ctx, source)?;
+    let files = &setup.files;
+    let setup_table = crate::ops::g3_setup::height_table_path(setup.profile.id).ok();
+    let bytes = height_table(setup_table, files).ok_or_else(|| {
+        ServiceError::invalid_state(
+            "Beam Bench has no height table for this G3 yet. Run Set up Gweike G3 again to import it.",
+        )
+    })?;
+    let table_sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let table = checked_table(bytes.clone())?;
+    let run = Run::claim(ctx, &setup, None, generation)?;
+    let mut samples = Vec::with_capacity(IMAGES);
+    let mut rest = None;
+    for _ in 0..IMAGES {
+        let (frame, axes) = run.still_frame().map_err(ServiceError::machine)?;
+        if *rest.get_or_insert(axes) != axes {
+            return Err(ServiceError::machine(
+                "The lift moved while saving the focus position.",
+            ));
+        }
+        samples.push((
+            g3_height::spot::locate_spot(&table, &frame)
+                .ok()
+                .map(|spot| spot.image_row_px),
+            g3_height::compact::CompactReference::measure(&table, &frame)
+                .map_err(ServiceError::machine)?,
+        ));
+    }
+    let sample = agree(&samples).map_err(ServiceError::machine)?;
+    run.check().map_err(ServiceError::machine)?;
+    let saved = std::fs::read(&files.reference)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    let calibration = merged(saved, &run.port, table_sha256, source, sample);
+    let persistence = |e: std::io::Error| {
+        ServiceError::persistence(format!("Saving the G3 focus position failed: {e}"))
+    };
+    if let Some(dir) = files.reference.parent() {
+        std::fs::create_dir_all(dir).map_err(persistence)?;
+    }
+    let text = serde_json::to_string_pretty(&calibration)
+        .map_err(|e| ServiceError::internal(format!("Encoding the focus position: {e}")))?;
+    // Replace each file in one step, so a failed write keeps the old one.
+    let replace = |path: &std::path::Path, contents: &[u8]| {
+        let staged = path.with_extension("tmp");
+        std::fs::write(&staged, contents).and_then(|()| std::fs::rename(&staged, path))
+    };
+    if std::fs::read(&files.table).ok().as_deref() != Some(bytes.as_slice()) {
+        replace(&files.table, &bytes).map_err(persistence)?;
+    }
+    replace(&files.reference, text.as_bytes()).map_err(persistence)?;
+    Ok(FocusReferenceStatus {
+        height_table: true,
+        sources: calibration.sources(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
 
     #[test]
     fn checks_direction_then_closes_the_loop_in_both_directions() {
@@ -349,6 +762,137 @@ mod tests {
         );
         assert!(failed.is_err());
         assert_eq!(moves, 1);
+    }
+
+    fn pilots(row_px: f64) -> g3_height::compact::CompactReference {
+        g3_height::compact::CompactReference {
+            row_px,
+            blue_from_red_px: [4., -5.],
+        }
+    }
+
+    #[test]
+    fn a_focus_position_is_what_every_picture_agrees_on() {
+        // Readings every picture has are averaged.
+        let (row, compact) = agree(&[
+            (Some(900.2), Some(pilots(898.))),
+            (Some(900.4), Some(pilots(898.3))),
+            (Some(900.6), Some(pilots(898.6))),
+        ])
+        .unwrap();
+        assert!((row.unwrap() - 900.4).abs() < 1e-9);
+        assert!((compact.unwrap().row_px - 898.3).abs() < 1e-9);
+        // A reading one picture lacks is left out.
+        let (row, compact) =
+            agree(&[(Some(900.), Some(pilots(898.))), (None, Some(pilots(898.)))]).unwrap();
+        assert_eq!((row, compact), (None, Some(pilots(898.))));
+        // Pictures that disagree, or show no spot at all, save nothing.
+        assert!(agree(&[(Some(900.), None), (Some(901.5), None)]).is_err());
+        assert!(agree(&[(None, Some(pilots(898.))), (None, Some(pilots(899.5)))]).is_err());
+        assert!(agree(&[(None, None), (Some(900.), None)]).is_err());
+    }
+
+    #[test]
+    fn saving_one_source_keeps_the_other_and_replaces_its_own() {
+        let first = merged(None, "port a", "table".into(), "fiber", (Some(900.), None));
+        assert_eq!(first.sources(), ["fiber"]);
+        assert!(first.height_increases_up);
+        let both = merged(
+            Some(first.clone()),
+            "port b",
+            "table".into(),
+            "diode",
+            (None, Some(pilots(898.))),
+        );
+        assert_eq!(both.sources(), ["diode", "fiber"]);
+        assert_eq!(both.controller_port, "port b");
+        assert_eq!(both.source_rows_px["fiber"], 900.);
+        // A source saved again loses the reading the new pictures do not have.
+        let again = merged(
+            Some(both.clone()),
+            "port b",
+            "table".into(),
+            "fiber",
+            (None, Some(pilots(897.))),
+        );
+        assert!(!again.source_rows_px.contains_key("fiber"));
+        assert_eq!(again.compact_pilots["fiber"], pilots(897.));
+        assert_eq!(again.compact_pilots["diode"], pilots(898.));
+        // References for another height table are not carried over.
+        let other = merged(
+            Some(both),
+            "port b",
+            "new table".into(),
+            "fiber",
+            (Some(1.), None),
+        );
+        assert_eq!(other.sources(), ["fiber"]);
+        // What is saved is what autofocus reads back.
+        let text = serde_json::to_string(&again).unwrap();
+        assert_eq!(serde_json::from_str::<Calibration>(&text).unwrap(), again);
+    }
+
+    #[test]
+    fn names_focus_files_after_the_camera() {
+        assert_eq!(focus_key("camera-native:0").as_deref(), Some("0"));
+        assert_eq!(focus_key("camera-native:007").as_deref(), Some("7"));
+        assert_eq!(
+            focus_key("camera-native:0x14aa00c4-2").as_deref(),
+            Some("0x14aa00c4-2")
+        );
+        for camera in [
+            "camera-native:",
+            "camera-native:../up",
+            "camera-native:a b",
+            "camera-mock-overhead",
+        ] {
+            assert_eq!(focus_key(camera), None, "{camera}");
+        }
+        assert_eq!(
+            focus_key(&format!("camera-native:{}", "a".repeat(65))),
+            None
+        );
+    }
+
+    #[test]
+    fn hands_the_windows_focus_image_to_the_waiting_run() {
+        let ctx = ServiceContext::new();
+        let mut events = ctx.events.subscribe();
+        let (request, rx) = request_window_frame(&ctx, "camera-native:g3");
+        let event: serde_json::Value = serde_json::from_str(&events.try_recv().unwrap()).unwrap();
+        assert_eq!(event["type"], "g3.focus_frame.requested");
+        assert_eq!(event["payload"]["request_id"], request.as_str());
+        assert_eq!(event["payload"]["camera_id"], "camera-native:g3");
+
+        // An answer to another request is refused and the run keeps waiting.
+        assert!(complete_focus_frame(&ctx, "other", Ok(vec![1])).is_err());
+        assert!(rx.try_recv().is_err());
+        complete_focus_frame(&ctx, &request, Ok(vec![1, 2, 3])).unwrap();
+        assert_eq!(await_frame(&rx, &|| false).unwrap(), vec![1, 2, 3]);
+        assert!(complete_focus_frame(&ctx, &request, Ok(vec![1])).is_err());
+
+        // The window's own failure reaches the run as it is.
+        let (request, rx) = request_window_frame(&ctx, "camera-native:g3");
+        complete_focus_frame(&ctx, &request, Err("Camera not found.".into())).unwrap();
+        assert_eq!(
+            await_frame(&rx, &|| false).unwrap_err(),
+            "Camera not found."
+        );
+    }
+
+    #[test]
+    fn stops_waiting_for_a_focus_image_on_stop() {
+        let ctx = ServiceContext::new();
+        let (request, rx) = request_window_frame(&ctx, "camera-native:g3");
+        assert_eq!(await_frame(&rx, &|| true).unwrap_err(), STOPPED);
+        abandon_window_frame(&ctx, &request);
+        assert!(complete_focus_frame(&ctx, &request, Ok(vec![1])).is_err());
+        // A newer request replaces a stale one.
+        let (stale, _stale_rx) = request_window_frame(&ctx, "camera-native:g3");
+        let (request, rx) = request_window_frame(&ctx, "camera-native:g3");
+        assert!(complete_focus_frame(&ctx, &stale, Ok(vec![1])).is_err());
+        complete_focus_frame(&ctx, &request, Ok(vec![9])).unwrap();
+        assert_eq!(await_frame(&rx, &|| false).unwrap(), vec![9]);
     }
 
     #[test]

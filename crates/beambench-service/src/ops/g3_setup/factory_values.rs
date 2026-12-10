@@ -31,6 +31,33 @@ pub(super) trait SettingsReader {
     }
 }
 
+/// The autofocus height table as the laser's software names it.
+const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
+
+/// The height table saved beside the settings, with the name of the camera
+/// folder it is in. Left out unless there is exactly one and it reads as one.
+fn height_table(root: &Path) -> Option<(String, G3HeightTableDraft)> {
+    const MAX_BYTES: u64 = 1024 * 1024;
+    let mut found = fs::read_dir(root.join("ccd"))
+        .ok()?
+        .filter_map(|entry| Some(entry.ok()?.path().join(HEIGHT_TABLE_FILE)))
+        .filter(|path| path.is_file());
+    let path = found.next()?;
+    if found.next().is_some() || fs::metadata(&path).ok()?.len() > MAX_BYTES {
+        return None;
+    }
+    let bytes = fs::read(&path).ok()?;
+    crate::ops::camera::g3_height::check_table(std::str::from_utf8(&bytes).ok()?).ok()?;
+    let folder = path.parent()?.file_name()?.to_string_lossy().into_owned();
+    Some((
+        folder,
+        G3HeightTableDraft {
+            path: path.to_string_lossy().into_owned(),
+            sha256: format!("{:x}", Sha256::digest(&bytes)),
+        },
+    ))
+}
+
 pub(super) fn fail(message: impl std::fmt::Display) -> ServiceError {
     ServiceError::invalid_input(format!("Reading the saved G3 setup: {message}"))
 }
@@ -53,6 +80,7 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
         schema_version: SCHEMA_VERSION,
         galvo: basic_galvo(),
         area: None,
+        height_table: None,
         library_dir: None,
         provenance: Vec::new(),
         warnings: Vec::new(),
@@ -385,6 +413,16 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
     draft.galvo.field_width_mm = red.profile.work_area_mm.min(blue.profile.work_area_mm);
     draft.galvo.field_height_mm = draft.galvo.field_width_mm;
     draft.area = Some(G3AreaDrafts { red, blue });
+    if let Some((folder, table)) = height_table(root) {
+        draft.provenance.push(G3FieldProvenance {
+            field: "focus.height_table".into(),
+            file: format!("ccd/{folder}/{HEIGHT_TABLE_FILE}"),
+            key: "SHA-256 of file bytes".into(),
+            units: None,
+            kind: G3ProvenanceKind::Derived,
+        });
+        draft.height_table = Some(table);
+    }
     if !draft.galvo.sources[0].pulse_widths_ns.is_empty() {
         draft.provenance.push(G3FieldProvenance {
             field: "sources.fiber.pulse_widths_ns".into(),
@@ -397,4 +435,39 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
     // The values this reader could not find are listed in `unresolved`, which
     // the setup screen shows in the app language.
     Ok(draft)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_height_table_is_taken_only_when_exactly_one_reads_as_one() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(height_table(root.path()).is_none());
+        let cameras = root.path().join("ccd");
+        let camera = cameras.join("made-up-camera");
+        fs::create_dir_all(&camera).unwrap();
+        fs::create_dir_all(cameras.join("empty")).unwrap();
+        let text = "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0\n";
+        fs::write(camera.join(HEIGHT_TABLE_FILE), text).unwrap();
+
+        let (folder, table) = height_table(root.path()).unwrap();
+
+        assert_eq!(folder, "made-up-camera");
+        assert_eq!(Path::new(&table.path), camera.join(HEIGHT_TABLE_FILE));
+        assert_eq!(
+            table.sha256,
+            format!("{:x}", Sha256::digest(text.as_bytes()))
+        );
+        // A second table leaves it open which camera is the G3's.
+        let other = cameras.join("other-camera");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join(HEIGHT_TABLE_FILE), text).unwrap();
+        assert!(height_table(root.path()).is_none());
+        fs::remove_dir_all(&other).unwrap();
+        // A file that does not read as a height table is left out.
+        fs::write(camera.join(HEIGHT_TABLE_FILE), "[HCALIB]\nPointCount=0\n").unwrap();
+        assert!(height_table(root.path()).is_none());
+    }
 }
