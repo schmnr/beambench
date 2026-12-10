@@ -9,6 +9,9 @@
 - Camera live view now shows the corrected picture, the same as the camera
   overlay, when the camera has a saved lens or alignment correction. Before,
   it showed the uncorrected video.
+- Gweike G3: the Frame control has a Box / Outline button. Outline traces the
+  positioning light tight around the shapes of the design, like a rubber
+  band, where Box goes around its bounds. Not yet run on a physical G3.
 
 ## 0.2.48
 
