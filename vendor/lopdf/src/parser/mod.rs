@@ -582,11 +582,22 @@ fn content_space(input: ParserInput) -> NomResult<()> {
 }
 
 fn operator(input: ParserInput) -> NomResult<String> {
-    map_res(
+    let (rest, mut name) = map_res(
         take_while1(|c: u8| c.is_ascii_alphabetic() || b"*'\"".contains(&c)),
-        |op: ParserInput| str::from_utf8(op).map(Into::into),
+        |op: ParserInput| str::from_utf8(op).map(String::from),
     )
-    .parse(input)
+    .parse(input)?;
+    // `d0` and `d1`, which open a Type 3 glyph description, are the only
+    // operators that contain a digit. Read as `d` they would leave the digit
+    // behind as an operand of the next operation.
+    if name == "d"
+        && let [digit @ (b'0' | b'1'), after @ ..] = rest
+        && after.first().is_none_or(|c| !is_regular(*c))
+    {
+        name.push(char::from(*digit));
+        return Ok((after, name));
+    }
+    Ok((rest, name))
 }
 
 fn operand(input: ParserInput) -> NomResult<Object> {

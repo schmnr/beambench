@@ -51,6 +51,7 @@ tempfile = "3"
 geo = "0.31"
 ab_glyph = "0.2"
 ttf-parser = "0.25"
+read-fonts = { version = "0.47", features = ["type1"] }
 fontdb = "0.23"
 base64 = "0.22"
 barcoders = "2"

@@ -19,6 +19,10 @@ Source: crates.io `lopdf` 0.44.0, MIT license retained in `LICENSE`.
   Beam Bench uses them to map character codes to glyphs when it converts PDF
   text to outlines. Nothing in them is changed.
 
+- The content parser reads `d0` and `d1` as operators. They open a Type 3 glyph
+  description and are the only operators with a digit in their name. They used
+  to be read as the dash operator `d` followed by a stray number.
+
 Beam Bench defers object-stream expansion through the existing filter API and
 charges aggregate decoded bytes in its importer. The upstream general loader
 keeps its existing encryption behavior; Beam Bench calls the restricted method.

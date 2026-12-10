@@ -22,6 +22,7 @@ geo = { workspace = true }
 i_overlay = "~4.0.6"
 ab_glyph = { workspace = true }
 ttf-parser = { workspace = true }
+read-fonts = { workspace = true }
 fontdb = { workspace = true }
 barcoders = { workspace = true }
 qrcodegen = { workspace = true }
