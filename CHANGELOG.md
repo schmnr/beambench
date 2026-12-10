@@ -12,6 +12,10 @@
 - Gweike G3: the Frame control has a Box / Outline button. Outline traces the
   positioning light tight around the shapes of the design, like a rubber
   band, where Box goes around its bounds. Not yet run on a physical G3.
+- Laser Control for galvo lasers is split into titled sections: Machine, Job,
+  Focus, Frame, Light and door, and Options. Controls a galvo does not use are
+  hidden: Job Origin, Show Last Position and Save G-code. Start From shows
+  only when the project needs it changed.
 
 ## 0.2.48
 
