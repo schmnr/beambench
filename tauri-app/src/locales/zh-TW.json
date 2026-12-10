@@ -3577,6 +3577,8 @@
     "serial_device_not_functioning": "Windows 無法啟動 {port} 上的 USB 序列轉接器。請拔下雷射機的 USB 線並重新插入，嘗試更換 USB 連接埠或 USB 線，然後再試一次。如果問題仍然存在，請重新安裝雷射機的 USB 序列驅動程式（大多數二極體雷射機使用 CH340）。",
     "serial_protocol_unrecognized": "雷射機已回應，但 Beam Bench 無法辨識其控制器。請檢查機器設定檔中的鮑率（大多數 GRBL 雷射機使用 115200），並關閉正在使用此連接埠的其他雷射軟體。 如果仍然失敗，請開啟「連線」下方的「手動連線」，自行選擇連接埠和速率。",
     "network_grbl_no_status": "此位址的控制器沒有以 GRBL 雷射機的方式回應。請檢查 IP 位址和連接埠，關閉連線到它的其他應用程式（許多 Wi-Fi 模組一次只允許一個連線），然後重試。",
+    "controller_output_active": "雷射回報光束處於開啟狀態。請關閉雷射電源再重新開啟，然後連線。",
+    "controller_busy_on_connect": "雷射正在執行工作或移動。請在機器上停止，或等待其完成，然後連線。",
     "no_active_machine_profile": "尚未設定任何機器。請先新增或選擇一個機器設定檔。",
     "emergency_stop_unconfirmed": "Beam Bench 無法確認機器已停止。請立即使用機器的實體緊急停止按鈕或切斷雷射電源。詳細資訊：{detail}",
     "controller_connection_lost": "與雷射機的連線已中斷。請檢查線材和電源，然後重新連線。詳細資訊：{detail}",

@@ -3577,6 +3577,8 @@
     "serial_device_not_functioning": "Windows, {port} üzerindeki USB seri bağdaştırıcısını başlatamadı. Lazerin USB kablosunu çıkarıp yeniden takın, başka bir USB bağlantı noktası veya kablosu deneyin ve ardından yeniden deneyin. Sorun devam ederse lazerin USB seri sürücüsünü yeniden yükleyin (çoğu diyot lazerde CH340).",
     "serial_protocol_unrecognized": "Lazer yanıt verdi, ancak Beam Bench denetleyicisini tanımadı. Makine profilindeki baud hızını kontrol edin (çoğu GRBL lazer 115200 kullanır) ve bu bağlantı noktasını kullanan diğer lazer yazılımlarını kapatın. Hâlâ olmuyorsa Bağlan düğmesinin altındaki Elle bağlantı bölümünü açın ve bağlantı noktasını ve hızı kendiniz seçin.",
     "network_grbl_no_status": "Bu adresteki denetleyici bir GRBL lazer olarak yanıt vermedi. IP adresini ve bağlantı noktasını kontrol edin, ona bağlı diğer uygulamaları kapatın (birçok Wi-Fi modülü aynı anda yalnızca bir bağlantıya izin verir) ve yeniden deneyin.",
+    "controller_output_active": "Lazer, ışının açık olduğunu bildiriyor. Lazeri kapatıp yeniden açın, ardından bağlanın.",
+    "controller_busy_on_connect": "Lazer bir iş veya hareketle meşgul. Makineden durdurun veya bitmesini bekleyin, ardından bağlanın.",
     "no_active_machine_profile": "Henüz bir makine ayarlanmadı. Önce bir makine profili ekleyin veya seçin.",
     "emergency_stop_unconfirmed": "Beam Bench makinenin durduğunu doğrulayamadı. Hemen makinenin fiziksel acil durdurma düğmesini kullanın veya lazerin gücünü kesin. Ayrıntılar: {detail}",
     "controller_connection_lost": "Lazerle bağlantı kesildi. Kabloyu ve gücü kontrol edin, ardından yeniden bağlanın. Ayrıntılar: {detail}",

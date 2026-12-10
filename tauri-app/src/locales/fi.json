@@ -3577,6 +3577,8 @@
     "serial_device_not_functioning": "Windows ei voinut käynnistää USB-sarjasovitinta portissa {port}. Irrota laserin USB-kaapeli ja kytke se takaisin, kokeile toista USB-porttia tai -kaapelia ja yritä sitten uudelleen. Jos ongelma jatkuu, asenna laserin USB-sarja-ajuri uudelleen (useimmissa diodilasereissa CH340).",
     "serial_protocol_unrecognized": "Laser vastasi, mutta Beam Bench ei tunnistanut sen ohjainta. Tarkista koneprofiilin baudinopeus (useimmat GRBL-laserit käyttävät arvoa 115200) ja sulje muut tätä porttia käyttävät laserohjelmat. Jos se ei vieläkään onnistu, avaa Manuaalinen yhteys Yhdistä-painikkeen alta ja valitse portti ja nopeus itse.",
     "network_grbl_no_status": "Tämän osoitteen ohjain ei vastannut GRBL-laserina. Tarkista IP-osoite ja portti, sulje muut siihen yhdistetyt sovellukset (monet Wi-Fi-moduulit sallivat vain yhden yhteyden kerrallaan) ja yritä uudelleen.",
+    "controller_output_active": "Laser ilmoittaa, että säde on päällä. Sammuta laser, käynnistä se uudelleen ja yhdistä sitten.",
+    "controller_busy_on_connect": "Laser on varattu työhön tai liikkeeseen. Pysäytä se laitteesta tai odota, että se on valmis, ja yhdistä sitten.",
     "no_active_machine_profile": "Konetta ei ole vielä määritetty. Lisää tai valitse ensin koneprofiili.",
     "emergency_stop_unconfirmed": "Beam Bench ei voinut vahvistaa, että kone pysähtyi. Käytä heti koneen fyysistä hätäpysäytintä tai katkaise laserin virta. Lisätiedot: {detail}",
     "controller_connection_lost": "Yhteys laseriin katkesi. Tarkista kaapeli ja virta ja yhdistä sitten uudelleen. Lisätiedot: {detail}",
