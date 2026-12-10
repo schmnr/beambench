@@ -1452,7 +1452,7 @@ enum ImportCmd {
 }
 
 fn main() {
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
     beambench_service::ops::g3_setup::handle_reader_invocation();
     let cli = Cli::parse();
     let json = cli.json;

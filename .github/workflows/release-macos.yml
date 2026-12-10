@@ -294,7 +294,7 @@ jobs:
             sleep "$delay"
           done
 
-      - name: Verify signed app camera entitlement
+      - name: Verify signed app entitlements
         run: |
           set -euo pipefail
 
@@ -306,10 +306,12 @@ jobs:
 
           entitlements="$RUNNER_TEMP/beam-bench-entitlements.plist"
           /usr/bin/codesign -d --entitlements :- "$app" >"$entitlements" 2>/dev/null
-          if [ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.device.camera' "$entitlements" 2>/dev/null || true)" != "true" ]; then
-            echo "::error::Signed app is missing com.apple.security.device.camera."
-            exit 1
-          fi
+          for key in com.apple.security.device.camera com.apple.security.cs.disable-library-validation; do
+            if [ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$entitlements" 2>/dev/null || true)" != "true" ]; then
+              echo "::error::Signed app is missing $key."
+              exit 1
+            fi
+          done
 
       - name: Notarize, staple, and verify DMGs
         env:
