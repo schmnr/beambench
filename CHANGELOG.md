@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Camera live view now shows the corrected picture, the same as the camera
+  overlay, when the camera has a saved lens or alignment correction. Before,
+  it showed the uncorrected video.
+
 ## 0.2.48
 
 - Add Experimental presets for the **xTool F1** and **F1 Ultra**, one per
