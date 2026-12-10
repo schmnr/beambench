@@ -290,13 +290,9 @@ pub(super) fn source_grid<'a>(
     kind: GalvoSourceKind,
     id: &str,
 ) -> ServiceResult<&'a GridCorrection> {
-    match kind {
-        GalvoSourceKind::Fiber => Ok(&grids.red),
-        GalvoSourceKind::Diode => Ok(&grids.blue),
-        _ => Err(ServiceError::invalid_input(format!(
-            "Source {id} has no matching G3 Area profile."
-        ))),
-    }
+    grids.of_kind(kind).ok_or_else(|| {
+        ServiceError::invalid_input(format!("Source {id} has no matching G3 Area profile."))
+    })
 }
 
 pub(super) struct StrokeSpan {

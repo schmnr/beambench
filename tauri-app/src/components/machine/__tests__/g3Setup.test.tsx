@@ -129,6 +129,42 @@ it('shows what it read from the laser and saves it as a machine', async () => {
   expect(machineService.addBasicG3).not.toHaveBeenCalled();
 });
 
+it('treats settings with one laser source as another laser and saves them as one', async () => {
+  // Made-up: a fiber-only laser. Every G3 has two sources.
+  const single: G3SetupDraft = {
+    ...draft,
+    galvo: {
+      ...draft.galvo, cover_input_bit: undefined, g3_source_selector: undefined, cover_check_disabled: true,
+      sources: [draft.galvo.sources[0]],
+    },
+    area: { red: {} },
+    unresolved: [],
+    findings: ['lcsparam.cfg: 1 source record(s), laser type 3'],
+  };
+  vi.mocked(machineService.inspectG3Import).mockResolvedValue(single);
+  vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
+  show({
+    import_supported: true, jobs_supported: false,
+    parameter_roots: [{ dir: '/Applications/Made Up.app', modified: null, sources: ['fiber', 'diode'] }],
+    library_dirs: [],
+  });
+  const values = await screen.findByTestId('g3-setup-values');
+  expect(values.textContent).toContain('Fiber1 to 4,000 kHz, power curve found');
+  expect(values.textContent).not.toContain('Diode');
+  expect(values.textContent).toContain('Door inputNot found');
+  expect(values.textContent).toContain('Source switchNot found');
+  // The choice is made by what was read, and the owner is told what to expect.
+  const other = screen.getByRole('checkbox', { name: 'This is a different laser with the same board (Experimental)' }) as HTMLInputElement;
+  expect(other.checked).toBe(true);
+  expect(other.disabled).toBe(true);
+  expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+  await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('BSL galvo laser'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.applyG3Import).toHaveBeenCalledExactlyOnceWith(
+    { ...single, library_dir: null }, 'BSL galvo laser', true);
+});
+
 it('asks which settings to read when it finds more than one set', async () => {
   vi.mocked(machineService.inspectG3Import).mockResolvedValue(draft);
   show({
@@ -144,6 +180,19 @@ it('asks which settings to read when it finds more than one set', async () => {
   fireEvent.click(screen.getByRole('button', { name: '/second' }));
   expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
   expect(machineService.inspectG3Import).toHaveBeenCalledExactlyOnceWith('/second', null);
+});
+
+it('still adds a laser whose settings could not be read', async () => {
+  vi.mocked(machineService.inspectG3Import).mockRejectedValue(new Error('Unsupported laser mode 1.'));
+  vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
+  show({ ...nothing, import_supported: true, parameter_roots: [{ dir: '/only', modified: null, sources: [] }] });
+  expect((await screen.findByRole('alert')).textContent).toBe('Unsupported laser mode 1.');
+  expect(screen.getByText(/could not be read.*add the laser now with standard values/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'This is a different laser with the same board (Experimental)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('BSL galvo laser', null, true);
+  expect(machineService.applyG3Import).not.toHaveBeenCalled();
 });
 
 it('offers the settings again when reading them failed', async () => {

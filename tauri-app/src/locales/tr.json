@@ -1169,6 +1169,7 @@
       "g3_setup_choose_folder": "Klasör seç...",
       "g3_setup_not_ready": "Lazerinizin kendi ayarlarını içe aktarma bu sürümde henüz kullanılamıyor. G3 şimdi standart değerlerle eklenebilir. Çerçeveleme, odak ve işler için lazerin kendi ayarları gerekir.",
       "g3_setup_status_only": "Tam kurulum için lazerinizin yazılımının bulunduğu Windows bilgisayar gerekir. Bu bilgisayarda Beam Bench, G3 cihazına yalnızca durum için bağlanabilir.",
+      "g3_setup_read_failed": "Bu ayarlar okunamadı. Yeniden deneyebilir veya lazeri şimdi standart değerlerle ekleyebilirsiniz. Çerçeveleme ve işler için lazerin kendi ayarları gerekir.",
       "g3_setup_name": "İsim",
       "g3_setup_other_laser": "Bu, aynı kontrol kartına sahip başka bir lazer (deneysel)",
       "g3_setup_other_laser_note": "Beam Bench yalnızca bir Gweike G3 üzerinde denendi. Bu karta sahip başka bir lazer bağlanıp durumunu gösterebilir. İşler yalnızca kurulum o lazerin kendi ayarlarını okuyabilirse çalışır. Ne olduğunu bize bildirin: {menu}.",

@@ -351,7 +351,7 @@ pub fn bootstrap_profile(
         && let Some(path) = std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE")
     {
         let grids = super::bsl_calibration::read_source_grids(std::path::Path::new(&path))?;
-        let field = grids.red.work_area_mm().min(grids.blue.work_area_mm());
+        let field = grids.work_area_mm();
         (field, field)
     } else if candidate.controller_family == beambench_common::machine::ControllerFamily::Galvo {
         (110.0, 110.0)

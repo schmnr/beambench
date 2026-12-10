@@ -34,8 +34,11 @@ pub struct BslFrameRehearsal {
 
 #[derive(Debug, Serialize)]
 pub struct FrameCalibration {
-    pub red: CorrectionSetup,
-    pub blue: CorrectionSetup,
+    /// Left out on a laser without that source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub red: Option<CorrectionSetup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blue: Option<CorrectionSetup>,
 }
 
 /// Project coordinates are centered in the workspace, then oriented within the
@@ -209,7 +212,16 @@ pub fn preview_g3_frame(
     let batch =
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, outline)
             .map_err(ServiceError::invalid_input)?;
-    crate::bsl_runtime::preview_frame(ctx, generation, &batch, &grids.blue)
+    crate::bsl_runtime::preview_frame(ctx, generation, &batch, grids.framing()?).inspect_err(
+        |error| {
+            // Kept for a bug report: where framing stopped on this laser.
+            ctx.record_support_diagnostic(
+                machine::BSL_LOG,
+                "failed",
+                serde_json::json!({ "frame": error.message }),
+            );
+        },
+    )
 }
 
 /// Where a position on a G3 profile's bed lands in the scanner's field, in
@@ -325,15 +337,15 @@ fn prepare_frame(
     .map_err(ServiceError::invalid_input)?;
     let calibration = grids
         .map(|grids| -> ServiceResult<_> {
+            let setup = |grid: &Option<GridCorrection>, name: &str| {
+                grid.as_ref()
+                    .map(|grid| grid.for_list(&program))
+                    .transpose()
+                    .map_err(|e| ServiceError::invalid_input(format!("{name} source: {e}")))
+            };
             Ok(FrameCalibration {
-                red: grids
-                    .red
-                    .for_list(&program)
-                    .map_err(|e| ServiceError::invalid_input(format!("Red source: {e}")))?,
-                blue: grids
-                    .blue
-                    .for_list(&program)
-                    .map_err(|e| ServiceError::invalid_input(format!("Blue source: {e}")))?,
+                red: setup(&grids.red, "Red")?,
+                blue: setup(&grids.blue, "Blue")?,
             })
         })
         .transpose()?;

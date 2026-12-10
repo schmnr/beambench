@@ -284,7 +284,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
         height: number.format(reading.frame.height_mm),
         moves: reading.frame.mirror_move_count,
       })}
-      {reading.frame.calibration && <p>{t('dialog.device_settings.g3_grid_verified', {
+      {reading.frame.calibration?.red && reading.frame.calibration.blue && <p>{t('dialog.device_settings.g3_grid_verified', {
         red: number.format(reading.frame.calibration.red.work_area_mm),
         blue: number.format(reading.frame.calibration.blue.work_area_mm),
       })}</p>}

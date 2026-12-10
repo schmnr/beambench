@@ -212,7 +212,7 @@ pub fn align_g3_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<C
         .ok_or_else(|| ServiceError::invalid_state(NO_CALIBRATION))?;
     let corners = OUTLINE_MM.map(|(x, y)| Point2D::new(x, y));
     let (list, grids) = outline_preview(&profile, settings, corners)?;
-    let pictures = frame_and_photograph(ctx, generation, &camera, &list, &grids.blue)?;
+    let pictures = frame_and_photograph(ctx, generation, &camera, &list, grids.framing()?)?;
     if pictures.with.dimensions() != factory.size {
         return Err(ServiceError::invalid_state(
             "The camera did not provide the picture size its calibration was made for.",

@@ -27,6 +27,20 @@ impl BslSourceOutput {
             mask,
         })
     }
+
+    /// A laser with one source has nothing to switch: no output is written
+    /// and none is watched.
+    pub fn unswitched() -> Self {
+        Self {
+            output_bit: 0,
+            value: 0,
+            mask: 0,
+        }
+    }
+
+    pub fn is_switched(&self) -> bool {
+        self.mask != 0
+    }
 }
 
 /// A validated source change for ordinary marking with the output gate disabled.
@@ -53,8 +67,10 @@ impl SourceSetup {
             ));
         }
         let output = output.ok_or("The machine profile is missing the G3 source selector.")?;
-        if 1_u32.checked_shl(u32::from(output.output_bit)) != Some(output.mask)
-            || (output.value != 0 && output.value != output.mask)
+        if output.is_switched()
+            && (1_u32.checked_shl(u32::from(output.output_bit)) != Some(output.mask)
+                || (output.value != 0 && output.value != output.mask))
+            || (!output.is_switched() && output != BslSourceOutput::unswitched())
         {
             return Err(
                 "The G3 selector requires a single output bit and matching masked value.".into(),
@@ -69,5 +85,31 @@ impl SourceSetup {
 
     pub fn output(&self) -> BslSourceOutput {
         self.output
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_laser_with_one_source_switches_no_output() {
+        let single = SourceSetup::new(
+            GalvoSourceKind::Fiber,
+            Some(3),
+            Some(BslSourceOutput::unswitched()),
+        )
+        .unwrap();
+        assert!(!single.output().is_switched());
+        // A value without a mask is not a way to say "nothing to switch".
+        let stray = BslSourceOutput {
+            output_bit: 4,
+            value: 0,
+            mask: 0,
+        };
+        assert!(SourceSetup::new(GalvoSourceKind::Fiber, Some(3), Some(stray)).is_err());
+        // A profile that names no output at all is still refused.
+        let error = SourceSetup::new(GalvoSourceKind::Fiber, Some(3), None).unwrap_err();
+        assert!(error.contains("source selector"), "{error}");
     }
 }

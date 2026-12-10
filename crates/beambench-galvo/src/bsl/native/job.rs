@@ -149,7 +149,10 @@ fn run_group(
     controller.stop()?;
     let port = group.source.output();
     let outputs = (idle(controller)?.outputs & !port.mask) | port.value;
-    controller.write_outputs(port.value, port.mask)?;
+    // A laser with one source has no output to switch.
+    if port.is_switched() {
+        controller.write_outputs(port.value, port.mask)?;
+    }
     let selected = idle(controller)?;
     if selected.outputs != outputs {
         return Err(format!(
@@ -527,16 +530,27 @@ mod tests {
         cover: &DoorInput,
         cancelled: &dyn Fn() -> bool,
     ) -> Run {
-        let grid = GridCorrection::for_test(Some(made_up(9, 5.0)), 40.0);
-        let calls = square(fiber);
         let kind = if fiber {
             GalvoSourceKind::Fiber
         } else {
             GalvoSourceKind::Diode
         };
+        run_with(board, source(kind), groups, cover, cancelled)
+    }
+
+    fn run_with(
+        board: &mut Board,
+        source: SourceSetup,
+        groups: usize,
+        cover: &DoorInput,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Run {
+        let grid = GridCorrection::for_test(Some(made_up(9, 5.0)), 40.0);
+        let fiber = source.mode() == 3;
+        let calls = square(fiber);
         let groups: Vec<_> = (0..groups)
             .map(|_| CalibratedList {
-                source: source(kind),
+                source,
                 grid: &grid,
                 delay: BslDelayMode::default(),
                 calls: &calls,
@@ -581,6 +595,25 @@ mod tests {
         assert!(board.now >= Duration::from_millis(800), "{:?}", board.now);
         assert_eq!(board.outputs, 0x11);
         assert!(!board.run_allowed);
+    }
+
+    #[test]
+    fn a_laser_with_one_source_runs_without_an_output_being_written() {
+        for (kind, mode) in [(GalvoSourceKind::Fiber, 3), (GalvoSourceKind::Diode, 0)] {
+            let mut board = Board::new();
+            board.outputs = 9;
+            let single =
+                SourceSetup::new(kind, Some(mode), Some(BslSourceOutput::unswitched())).unwrap();
+            let unchecked = DoorInput::controller_only(&"a".repeat(64)).unwrap();
+            let done = run_with(&mut board, single, 1, &unchecked, &|| false);
+            assert_eq!(done.result, Ok(JobRun::Completed));
+            assert!(
+                !board.log().iter().any(|line| line.starts_with("outputs")),
+                "{:?}",
+                board.log()
+            );
+            assert_eq!(board.outputs, 9);
+        }
     }
 
     #[test]

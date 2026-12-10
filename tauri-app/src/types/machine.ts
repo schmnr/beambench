@@ -432,6 +432,8 @@ export interface G3SetupDraft {
   provenance: G3FieldProvenance[];
   unresolved: string[];
   warnings: string[];
+  /** What the settings folder held, for a bug report. Passed back unchanged. */
+  findings?: string[];
 }
 
 export type ControllerConnectionResult =

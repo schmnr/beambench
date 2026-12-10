@@ -217,6 +217,7 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
     discard_old_replies(pipe)?;
     pipe.send(&STATUS_REQUEST)
         .map_err(|error| format!("Sending the G3 status request failed: {error}"))?;
+    let mut last = Vec::new();
     for _ in 0..REPLY_ATTEMPTS {
         let frame = pipe
             .receive()
@@ -224,8 +225,30 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
         if let Some(reply) = StatusReply::parse(&frame) {
             return Ok(reply);
         }
+        last = frame;
     }
-    Err("The G3 answered, but not with a status reply.".into())
+    // What came back instead tells a board that speaks differently from one
+    // that is faulty, and nobody has to be asked.
+    Err(format!(
+        "The G3 answered, but not with a status reply (it sent {}).",
+        bytes_shown(&last)
+    ))
+}
+
+/// The length of a reply and its first bytes, for an error message.
+fn bytes_shown(frame: &[u8]) -> String {
+    const SHOWN: usize = 40;
+    let bytes: Vec<String> = frame
+        .iter()
+        .take(SHOWN)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!(
+        "{} bytes: {}{}",
+        frame.len(),
+        bytes.join(" "),
+        if frame.len() > SHOWN { " ..." } else { "" }
+    )
 }
 
 /// Send one command and require the controller's acknowledgement.
@@ -848,7 +871,38 @@ mod usb {
                 })
         });
         if !expected {
-            return Err("This controller's USB layout is not the one Beam Bench knows.".into());
+            // The layout it has instead goes into the message, so a bug
+            // report shows what kind of board this is.
+            let found: Vec<String> = config
+                .interface_alt_settings()
+                .take(8)
+                .map(|i| {
+                    let endpoints: Vec<String> = i
+                        .endpoints()
+                        .take(8)
+                        .map(|e| format!("{:02x} {:?}", e.address(), e.transfer_type()))
+                        .collect();
+                    format!(
+                        "interface {} alt {} class {:02x} with {}",
+                        i.interface_number(),
+                        i.alternate_setting(),
+                        i.class(),
+                        if endpoints.is_empty() {
+                            "no endpoints".to_owned()
+                        } else {
+                            endpoints.join(", ")
+                        }
+                    )
+                })
+                .collect();
+            return Err(format!(
+                "This controller's USB layout is not the one Beam Bench knows (it has {}).",
+                if found.is_empty() {
+                    "no interfaces".to_owned()
+                } else {
+                    found.join("; ")
+                }
+            ));
         }
         let interface = device.claim_interface(0).wait().map_err(|error| {
             format!("The G3 is in use by another program, or USB access was refused: {error}")
@@ -1382,7 +1436,21 @@ mod tests {
             reply(1, 1),
         ]))
         .unwrap_err();
-        assert_eq!(error, "The G3 answered, but not with a status reply.");
+        // The error shows what came back instead, for a bug report.
+        let shown: Vec<String> = junk().iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_eq!(
+            error,
+            format!(
+                "The G3 answered, but not with a status reply (it sent {} bytes: {}).",
+                junk().len(),
+                shown.join(" ")
+            )
+        );
+        assert_eq!(bytes_shown(&[]), "0 bytes: ");
+        assert_eq!(
+            bytes_shown(&[0xab; 41]),
+            format!("41 bytes: {} ...", ["ab"; 40].join(" "))
+        );
     }
 
     #[test]

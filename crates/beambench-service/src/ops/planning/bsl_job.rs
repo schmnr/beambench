@@ -301,12 +301,20 @@ fn planned_sources<Op>(groups: &[BslJobGroup<Op>]) -> ServiceResult<String> {
         if seen.insert(&group.source_id) {
             let output = setup.output();
             let level = if output.value == 0 { "low" } else { "high" };
-            sources.push(format!(
-                "Planned {} with controller mode {} and OUT{} {level}.",
-                group.source_id,
-                setup.mode(),
-                output.output_bit + 1
-            ));
+            sources.push(if output.is_switched() {
+                format!(
+                    "Planned {} with controller mode {} and OUT{} {level}.",
+                    group.source_id,
+                    setup.mode(),
+                    output.output_bit + 1
+                )
+            } else {
+                format!(
+                    "Planned {} with controller mode {}. This laser has one source, so no output is switched.",
+                    group.source_id,
+                    setup.mode()
+                )
+            });
             if let Some(timing) = group.g3_mo_timing {
                 sources.push(format!(
                     "Saved {} master oscillator delays are {} us open and {} us close.",
@@ -408,6 +416,12 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
         .galvo
         .as_ref()
         .and_then(|galvo| galvo.g3_source_selector);
+    // A laser with one source has nothing to switch.
+    let one_source = selector.is_none()
+        && profile
+            .galvo
+            .as_ref()
+            .is_some_and(|galvo| galvo.sources.len() == 1);
     for g in paths.groups {
         let changes = g
             .strokes
@@ -569,7 +583,11 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             source_id: g.source_id,
             focus: g.focus,
             source_kind: g.source_kind,
-            source_output: selector.and_then(|s| BslSourceOutput::for_marking(s, g.source_kind)),
+            source_output: if one_source {
+                Some(BslSourceOutput::unswitched())
+            } else {
+                selector.and_then(|s| BslSourceOutput::for_marking(s, g.source_kind))
+            },
             calibration: g.calibration,
             delay_mode: BslDelayMode::default(),
             operations,
@@ -671,6 +689,27 @@ mod tests {
                 .unwrap_err()
                 .message
                 .contains("missing the saved controller mode")
+        );
+        // A laser with one source, its saved mode and lens settings for that
+        // source alone: the job is planned without an output to switch.
+        let mut fiber_only = profile.clone();
+        fiber_only.galvo.as_mut().unwrap().sources[0].g3_laser_mode = Some(3);
+        let red_only = temp.path().join("red-only.json");
+        std::fs::write(&red_only, json!({"red":scanner}).to_string()).unwrap();
+        let options = SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: vec![project.objects[0].id.to_string()],
+            ..Default::default()
+        };
+        let (mut effective, _) = apply_session_job_options(project.clone(), &options).unwrap();
+        let (_, plan) = offline_galvo_plan(&mut effective, &fiber_only).unwrap();
+        let (planned, _) =
+            check_bsl_job_instructions(&plan, &project, &fiber_only, Some(red_only)).unwrap();
+        assert!(
+            planned
+                .source_selection
+                .unwrap()
+                .contains("This laser has one source, so no output is switched.")
         );
         for layer in &mut project.layers {
             for entry in &mut layer.entries {

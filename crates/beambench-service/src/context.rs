@@ -441,6 +441,30 @@ impl ServiceContext {
     }
 
     pub(crate) fn record_frame_diagnostic(&self, stage: &str, payload: serde_json::Value) {
+        let level = if stage == "rejected" { "WARN" } else { "INFO" };
+        self.record_diagnostic("beambench::frame", level, stage, payload);
+    }
+
+    /// Keep a note for a later bug report about a machine Beam Bench has not
+    /// been run on: what it was sent, what it answered and what setup found.
+    /// Its owner cannot be expected to tell us, so the report has to.
+    pub(crate) fn record_support_diagnostic(
+        &self,
+        target: &str,
+        stage: &str,
+        payload: serde_json::Value,
+    ) {
+        let level = if stage == "failed" { "WARN" } else { "INFO" };
+        self.record_diagnostic(target, level, stage, payload);
+    }
+
+    fn record_diagnostic(
+        &self,
+        target: &str,
+        level: &str,
+        stage: &str,
+        payload: serde_json::Value,
+    ) {
         let message = serde_json::json!({ "stage": stage, "context": payload }).to_string();
         // Keep diagnostic-only memory bounded even for oversized custom commands/errors.
         let message = if message.len() > 32 * 1024 {
@@ -455,8 +479,8 @@ impl ServiceContext {
         if let Ok(mut entries) = self.frame_diagnostics.lock() {
             entries.push_back(DiagnosticLogEntry {
                 ts: Utc::now().to_rfc3339(),
-                level: if stage == "rejected" { "WARN" } else { "INFO" }.into(),
-                target: "beambench::frame".into(),
+                level: level.into(),
+                target: target.into(),
                 message,
             });
             while entries.len() > FRAME_DIAGNOSTICS_CAP
