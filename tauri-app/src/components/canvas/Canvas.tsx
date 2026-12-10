@@ -247,7 +247,7 @@ export function Canvas() {
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   // A galvo has no home corner, so its canvas shows no origin cross.
   const showOrigin = useMachineStore(
-    (s) => !s.profiles.find((profile) => profile.id === s.activeProfileId)?.galvo,
+    (s) => !s.profiles?.find((profile) => profile.id === s.activeProfileId)?.galvo,
   );
   const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
   const cameraOverlayState = useCameraStore((s) => s.overlayState);
