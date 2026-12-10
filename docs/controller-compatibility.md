@@ -59,7 +59,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
-| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows and on macOS, status and Stop only on Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS jobs go directly over USB, without framing or focus so far. The driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows and on macOS, status and Stop only on Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS jobs, framing and the lift go directly over USB, without autofocus so far. The driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -397,9 +397,9 @@ On macOS and Linux, Beam Bench can read the board's status directly over USB,
 with no controller library: whether the board is ready, whether a job list is
 running or paused, and its input and output levels. You can connect to the G3
 there, and the Laser panel then shows its state and marks the connection as
-status and Stop only. **Read G3 board status** and **Read G3 inputs** work, and
-so do `machine read-bsl-board-status` and `machine read-bsl-ports` on the
-command line. This has been run on one G3 from a Mac. It has not been run on
+status and Stop only. **Read G3 board status**, **Read G3 inputs** and **Read
+axis counters** work, and so do `machine read-bsl-board-status` and
+`machine read-bsl-ports` on the command line. This has been run on one G3 from a Mac. It has not been run on
 Linux, where USB access may also need a permission rule.
 
 **Stop** works there too. It sends the controller's stop command, which also
@@ -422,12 +422,22 @@ installed on the same Mac and must have read the laser once: connect to the G3
 in it and use Read Parameters. It is built for Intel processors, so a Mac with
 Apple silicon also needs Rosetta. Setup works out the lens correction with that
 software once and saves it with the machine. Beam Bench does not include any
-part of that software. Framing and focus do not work on a Mac yet. From a Mac,
-one G3 marked with both sources in prepared test jobs. A long job, and a
-machine set up on the Mac itself, have not been run.
+part of that software. From a Mac, one G3 marked with both sources in prepared
+test jobs. A long job, and a job on a machine set up on the Mac itself, have
+not been run.
 
-Framing, focus, the lift, the work light and running jobs do not work on macOS
-or Linux yet.
+On a Mac, **Frame** and the lift buttons on the Focus card work for such a
+machine too. Framing sends the outline as moves only, with no marking moves,
+a batch of laps at a time, and ends with Stop and a move back to the centre.
+A lift step is confirmed on the controller's own counter before Beam Bench
+reports it. From a Mac, one G3 framed a 20 mm square and moved its lift by
+0.1 mm and by 0.5 mm, up and down. On that G3 the outline is drawn by the
+machine's blue positioning light, which was on before and after framing as
+well. Beam Bench does not switch that light, and whether it can mark material
+has not been checked. Stop during a lift step has not been run from a Mac.
+
+Autofocus and the work light do not work on macOS or Linux yet. Framing and
+the lift have not been run on Linux.
 
 **Set up Gweike G3** adds the G3 as a named machine. It is in Device Settings,
 on the G3's row under Discovery and on the Profiles tab. The machine it adds

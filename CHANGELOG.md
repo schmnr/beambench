@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- G3 (Experimental, macOS): **Frame** and the lift buttons on the Focus card
+  now work on a Mac, directly over USB, for a G3 that setup imported the
+  factory values for. **Read axis counters**, under Service tools, works for
+  any connected G3 there. Autofocus does not work on a Mac yet, and the Focus
+  card says so. Run from a Mac on one G3: it framed a 20 mm square and moved
+  its lift by 0.1 mm and by 0.5 mm, up and down. On that G3 the outline is
+  drawn by the machine's blue positioning light, which was on before and after
+  framing as well. Beam Bench does not switch that light, and whether it can
+  mark material has not been checked.
 - G3 (Experimental, macOS): **Set up Gweike G3** can now import a G3's own
   factory values on a Mac, and a G3 set up this way can run jobs from the Mac,
   directly over USB with no controller library. Setup reads the settings
@@ -10,7 +19,6 @@
   first. That software is built for Intel processors, so a Mac with Apple
   silicon also needs Rosetta. Only one version of that software is recognised
   so far. Other versions are refused with a message and nothing is read.
-  Framing and focus do not work on a Mac yet, and the Laser panel says so.
   Run from a Mac on one G3 with prepared test jobs, where both sources
   marked. A machine set up on the Mac itself has not marked yet.
 - Fix GRBL lasers that could not be reconnected after an alarm with the laser
