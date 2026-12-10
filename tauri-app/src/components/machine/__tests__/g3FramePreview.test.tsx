@@ -15,7 +15,7 @@ it('frames the open project and keeps Finish available while the controller is b
   ui.rerender(<G3FramePreview ready={false} projectId="paper" stop={stop} />);
   fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
   expect(stop).toHaveBeenCalledExactlyOnceWith('Framing stopped');
-  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper');
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rectangular');
   expect((await screen.findByRole('button', { name: 'Frame' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
@@ -25,4 +25,13 @@ it('reports the driver error and permits another deliberate frame', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
   expect((await screen.findByRole('alert')).textContent).toContain('USB disconnected');
   expect(screen.getByRole('button', { name: 'Frame' })).toBeDefined();
+});
+
+it('frames around the outline of the design when Outline is chosen', async () => {
+  vi.mocked(machineService.previewG3Frame).mockResolvedValue();
+  render(<G3FramePreview ready projectId="paper" stop={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Box' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rubber_band');
+  expect((await screen.findByRole('button', { name: 'Outline' })).getAttribute('aria-pressed')).toBe('true');
 });

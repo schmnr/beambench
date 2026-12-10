@@ -6887,6 +6887,33 @@ fn frame_objects(
     Ok((bounds_objects, physical_objects))
 }
 
+/// The corners of the outline stretched tight around `objects`, in order.
+/// Empty when the objects have no area to go around.
+fn rubber_band_points(objects: &[beambench_core::ProjectObject]) -> Vec<Point2D> {
+    beambench_core::rubber_band_outline(objects)
+        .subpaths
+        .first()
+        .map(|sp| {
+            sp.commands
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    beambench_common::path::PathCommand::MoveTo { x, y }
+                    | beambench_common::path::PathCommand::LineTo { x, y } => {
+                        Some(Point2D::new(*x, *y))
+                    }
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The outline stretched tight around everything a whole-job frame goes around.
+pub(crate) fn job_rubber_band_points(project: &Project) -> ServiceResult<Vec<Point2D>> {
+    let (_, physical_objects) = frame_objects(project, &[])?;
+    Ok(rubber_band_points(&physical_objects))
+}
+
 fn world_bounds_of(objects: &[beambench_core::ProjectObject]) -> Option<Bounds> {
     objects
         .iter()
@@ -7327,23 +7354,7 @@ fn start_frame_with_policy(
 
     let mut frame_plan = match frame_mode {
         "rubber_band" => {
-            let hull = beambench_core::rubber_band_outline(&physical_objects);
-            let hull_points: Vec<Point2D> = hull
-                .subpaths
-                .first()
-                .map(|sp| {
-                    sp.commands
-                        .iter()
-                        .filter_map(|cmd| match cmd {
-                            beambench_common::path::PathCommand::MoveTo { x, y }
-                            | beambench_common::path::PathCommand::LineTo { x, y } => {
-                                Some(Point2D::new(*x, *y))
-                            }
-                            _ => None,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let hull_points = rubber_band_points(&physical_objects);
             build_hull_frame_plan(&hull_points, &physical_bounds, frame_power, frame_feed_rate)
         }
         _ => build_frame_plan(&physical_bounds, frame_power, frame_feed_rate),

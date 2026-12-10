@@ -4,7 +4,7 @@ import { machineService } from '../../services/machineService';
 import { useCameraStore } from '../../stores/cameraStore';
 
 /** Shared look of the G3 cards in the Laser panel. */
-export const G3_CARD = 'space-y-2 rounded-md border border-bb-border bg-bb-surface p-2.5 text-xs';
+export const G3_CARD = 'space-y-2 rounded-md border border-bb-control-border/45 bg-bb-surface p-2.5 text-xs';
 export const G3_CARD_TITLE = 'text-xs font-medium uppercase tracking-wider text-bb-accent';
 export const G3_BTN =
   'inline-flex items-center justify-center gap-1.5 rounded border border-bb-border bg-bb-surface-2 px-2 py-1.5 text-xs text-bb-text hover:bg-bb-hover disabled:cursor-default disabled:opacity-50';

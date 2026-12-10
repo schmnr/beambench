@@ -62,10 +62,13 @@ export function G3LensField({ project, fieldWidthMm, fieldHeightMm, children }: 
     w: Math.max(outline.width_mm * scale, 1.5),
     h: Math.max(outline.height_mm * scale, 1.5),
   };
-  return <section className={G3_CARD} aria-label={t('dialog.device_settings.g3_lens_field')}>
+  return <section className={G3_CARD} aria-label={t('panels.machine.laser.frame')}>
     <div className="flex items-baseline justify-between gap-2">
-      <h3 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_lens_field')}</h3>
-      <span className="font-mono tabular-nums text-bb-text-muted">{`${length(fieldWidthMm)} × ${length(fieldHeightMm)} ${unit}`}</span>
+      <h3 className={G3_CARD_TITLE}>{t('panels.machine.laser.frame')}</h3>
+      <span className="text-bb-text-muted">
+        {t('dialog.device_settings.g3_lens_field')}{' '}
+        <span className="font-mono tabular-nums">{`${length(fieldWidthMm)} × ${length(fieldHeightMm)} ${unit}`}</span>
+      </span>
     </div>
     <svg viewBox={`0 0 ${VIEW} ${VIEW}`} role="img" aria-label={t('dialog.device_settings.g3_lens_field')}
       className="mx-auto block aspect-square w-full max-w-[240px]" data-testid="g3-lens-field-map">

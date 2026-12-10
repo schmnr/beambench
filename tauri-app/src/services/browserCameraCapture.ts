@@ -274,7 +274,9 @@ export const findVideoInput = async (
 const describeVideoInputs = (videoInputs: MediaDeviceInfo[]): string =>
   videoInputs.map((candidate) => candidate.label || candidate.deviceId || 'Unnamed camera').join(', ');
 
-const requestCameraStream = async (browserDeviceId?: string, size?: CameraCaptureSize) => {
+const requestCameraStream = async (
+  browserDeviceId?: string, size?: CameraCaptureSize, aspectRatio = 16 / 9,
+) => {
   let timedOut = false;
   let timeoutHandle: number | undefined;
   const streamPromise = navigator.mediaDevices.getUserMedia({
@@ -282,7 +284,7 @@ const requestCameraStream = async (browserDeviceId?: string, size?: CameraCaptur
     video: {
       ...(browserDeviceId && { deviceId: { exact: browserDeviceId } }),
       width: size ? { exact: size.width } : { ideal: 1280 },
-      height: size ? { exact: size.height } : { ideal: 720 },
+      height: size ? { exact: size.height } : { ideal: Math.round(1280 / aspectRatio) },
       ...(size?.native && { resizeMode: { exact: 'none' } }),
     },
   }).then((stream) => {
@@ -402,14 +404,19 @@ export const resolveBrowserVideoInput = async (
   );
 };
 
+/**
+ * Open a camera for watching. `aspectRatio` asks for video shaped like the
+ * pictures a saved correction was made for, so the correction fits it.
+ */
 export async function openBrowserCameraMonitor(
   device: CameraDeviceInfo, devices: CameraDeviceInfo[], owner: AbortController,
+  aspectRatio?: number,
 ): Promise<MediaStream> {
   disposeBrowserCameraSession();
   monitorOwner = owner;
   const input = await resolveBrowserVideoInput(device, devices);
   owner.signal.throwIfAborted();
-  const stream = await requestCameraStream(input.deviceId);
+  const stream = await requestCameraStream(input.deviceId, undefined, aspectRatio);
   if (owner.signal.aborted) {
     stopStream(stream);
     owner.signal.throwIfAborted();

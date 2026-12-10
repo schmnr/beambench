@@ -2284,6 +2284,8 @@
         "frame_speed": "Keretezési sebesség",
         "frame_laser_on": "Keret: Laser On",
         "frame_mode_hull": "Outline",
+        "section_job": "Munka",
+        "section_light_door": "Világítás és ajtó",
         "frame_mode_rect": "Box",
         "frame_warning": "A keret a lézerfejet a projekt határain mozgatja kikapcsolt lézer mellett. Győződjön meg arról, hogy a munkaterület tiszta.",
         "go_to_user_origin": "Lépjen a Felhasználói eredetre",

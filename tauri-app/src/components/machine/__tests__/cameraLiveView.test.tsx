@@ -65,3 +65,69 @@ it('stops counting when live view is stopped', async () => {
   expect(presented).toHaveLength(0);
   expect(screen.getByRole('button', { name: 'Start live view' })).toBeDefined();
 });
+
+it('shows the corrected picture when the camera has a saved correction', async () => {
+  const { useCameraStore } = await import('../../../stores/cameraStore');
+  const { openBrowserCameraMonitor } = await import('../../../services/browserCameraCapture');
+  const before = useCameraStore.getState().alignment;
+  const drawImage = vi.fn();
+  const context = new Proxy({ drawImage } as Record<string, unknown>, {
+    get: (target, key: string) => target[key] ?? (target[key] = vi.fn()),
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+  // Video a quarter the size of the pictures the correction was made for.
+  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(800);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(600);
+  useCameraStore.setState({
+    alignment: {
+      image_width_px: 3200,
+      image_height_px: 2400,
+      image_warp: {
+        output_width_px: 2560,
+        output_height_px: 2560,
+        homography: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+        radial_coefficient: 0,
+      },
+    } as never,
+  });
+  try {
+    await start();
+
+    expect(vi.mocked(openBrowserCameraMonitor).mock.lastCall?.[3]).toBeCloseTo(4 / 3);
+    const picture = screen.getByRole('img', { name: 'Made-up camera' }) as HTMLCanvasElement;
+    expect(picture.tagName).toBe('CANVAS');
+    expect([picture.width, picture.height]).toEqual([1280, 1280]);
+    // Each piece is drawn at the size the correction was made for.
+    expect(drawImage).toHaveBeenCalled();
+    expect(drawImage.mock.calls[0].slice(1)).toEqual([0, 0, 3200, 2400]);
+  } finally {
+    cleanup();
+    useCameraStore.setState({ alignment: before });
+  }
+});
+
+it('shows the plain video when it is not shaped like the corrected pictures', async () => {
+  const { useCameraStore } = await import('../../../stores/cameraStore');
+  const before = useCameraStore.getState().alignment;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1280);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(720);
+  useCameraStore.setState({
+    alignment: {
+      image_width_px: 3200,
+      image_height_px: 2400,
+      image_warp: {
+        output_width_px: 2560, output_height_px: 2560,
+        homography: [1, 0, 0, 0, 1, 0, 0, 0, 1], radial_coefficient: 0,
+      },
+    } as never,
+  });
+  try {
+    await start();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByLabelText('Made-up camera').tagName).toBe('VIDEO');
+  } finally {
+    cleanup();
+    useCameraStore.setState({ alignment: before });
+  }
+});

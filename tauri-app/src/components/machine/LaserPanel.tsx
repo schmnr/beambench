@@ -4,12 +4,12 @@ import { G3DoorCheck } from './G3DoorCheck';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
 import { G3WorkLight } from './G3WorkLight';
-import { G3_BTN, G3_CARD, useG3Access } from './g3Ui';
+import { G3_BTN, G3_CARD, G3_CARD_TITLE, useG3Access } from './g3Ui';
 import { G3FramePreview } from './G3FramePreview';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { LaserConnectionMode } from './LaserConnectionMode';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -144,6 +144,20 @@ function CheckboxRow(props: {
       />
       {props.label}
     </label>
+  );
+}
+
+/**
+ * A headed card around one section of the panel. Galvo machines get them so
+ * each section can be told apart. Other machines keep the plain layout.
+ */
+function SectionCard({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <section className={G3_CARD} aria-label={title}>
+      <h3 className={G3_CARD_TITLE}>{title}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -282,6 +296,10 @@ function LocalLaserPanel() {
 
   const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : null;
   const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
+  // A galvo has no head to move or home: its panel leaves out the controls
+  // for that and shows each section as a headed card.
+  const isGalvo = !!activeProfile?.galvo;
+  const galvoTall = isGalvo && orientation !== 'wide';
   const profileLaserOnFraming = !laserOffFrameOnly && (activeProfile?.laser_on_when_framing ?? false);
   const laserOnFramingArmed = !laserOffFrameOnly && (frameConfirm
     ? frameLaserOnConfirm
@@ -498,6 +516,29 @@ function LocalLaserPanel() {
     setShowOptDialog(false);
   };
 
+  const connectionStatus = (
+    <>
+      {/* 1. Connection gradient bar */}
+      <div
+        className={`h-1.5 rounded-full bg-gradient-to-r ${connectionGradient}`}
+        data-testid="connection-bar"
+      />
+
+      {/* 2. Status label */}
+      <div className="text-center text-bb-text-muted text-xs">
+        {CONNECTION_LABEL_KEYS[effectiveSessionState]
+          ? t(CONNECTION_LABEL_KEYS[effectiveSessionState])
+          : effectiveSessionState}
+      </div>
+    </>
+  );
+  const boardPanel = (effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
+    <G3BoardPanel key={activeProfileId} hasBslProfile={!!g3Profile?.galvo}
+      coverInputBit={g3Profile?.galvo?.cover_input_bit}
+      connected={bslSession && effectiveSessionState === 'ready'}
+      stopCheck={bslSession && effectiveSessionState === 'ready'} />
+  );
+
   return (
     <div
       className={
@@ -507,20 +548,10 @@ function LocalLaserPanel() {
       }
     >
       <section className="flex flex-col gap-2" data-laser-region="job">
-        {/* 1. Connection gradient bar */}
-        <div
-          className={`h-1.5 rounded-full bg-gradient-to-r ${connectionGradient}`}
-          data-testid="connection-bar"
-        />
-
-        {/* 2. Status label */}
-        <div className="text-center text-bb-text-muted text-xs">
-          {CONNECTION_LABEL_KEYS[effectiveSessionState]
-            ? t(CONNECTION_LABEL_KEYS[effectiveSessionState])
-            : effectiveSessionState}
-        </div>
+        {!galvoTall && connectionStatus}
 
         {/* 3. Large Pause / Stop / Start buttons (when connected) */}
+        <SectionCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {g3StatusOnly && isConnected && (
           <p role="note" className={G3_CARD} data-testid="g3-status-only">
             {t('dialog.device_settings.g3_status_only')}
@@ -558,16 +589,18 @@ function LocalLaserPanel() {
             )}
           </div>
         )}
+        </SectionCard>
 
-        {/* The G3 controls: machine switches, where the job lands, focus, then the setup tools. */}
+        {/* The G3 controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
         {g3Profile?.galvo && (
           <div className="flex flex-col gap-2" data-testid="g3-console">
-            <div className={G3_CARD}>
-              <G3WorkLight connected={bslSession && isConnected}
-                ready={bslSession && effectiveSessionState === 'ready'} />
-              <G3DoorCheck profileId={g3Profile.id} enabled={!g3Profile.galvo.cover_check_disabled}
-                disabled={isJobActive} />
-            </div>
+            {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
+              <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}`}
+                sources={g3Profile.galvo.sources}
+                autofocus={!g3Access.statusOnly || isMacPlatform()}
+                ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
+                liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
+            )}
             {project && !g3Profile.rotary_enabled && (
               <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}
                 fieldHeightMm={g3Profile.galvo.field_height_mm}>
@@ -582,21 +615,15 @@ function LocalLaserPanel() {
                 )}
               </G3LensField>
             )}
-            {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
-              <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}`}
-                sources={g3Profile.galvo.sources}
-                autofocus={!g3Access.statusOnly || isMacPlatform()}
-                ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
-                liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
-            )}
+            <SectionCard on title={t('panels.machine.laser.section_light_door')}>
+              <G3WorkLight connected={bslSession && isConnected}
+                ready={bslSession && effectiveSessionState === 'ready'} />
+              <G3DoorCheck profileId={g3Profile.id} enabled={!g3Profile.galvo.cover_check_disabled}
+                disabled={isJobActive} />
+            </SectionCard>
           </div>
         )}
-        {(effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
-          <G3BoardPanel key={activeProfileId} hasBslProfile={!!g3Profile?.galvo}
-            coverInputBit={g3Profile?.galvo?.cover_input_bit}
-            connected={bslSession && effectiveSessionState === 'ready'}
-            stopCheck={bslSession && effectiveSessionState === 'ready'} />
-        )}
+        {!isGalvo && boardPanel}
 
         {lastJobFailure && !hasJob && (
           <div
@@ -721,8 +748,9 @@ function LocalLaserPanel() {
 
       {/* 6. Show Last Position + Optimization Settings row */}
       <section className="flex flex-col gap-2" data-laser-region="actions">
+        <SectionCard on={isGalvo} title={t('dialog.grid_array.section_options')}>
         <div className="flex gap-1">
-          <button
+          {!isGalvo && <button
             data-testid="show-last-position-button"
             className={`flex-1 px-2 py-1 rounded border text-xs disabled:opacity-50 ${
               showLastPosition
@@ -733,7 +761,7 @@ function LocalLaserPanel() {
             onClick={toggleShowLastPosition}
           >
             {t('panels.machine.laser.show_last_position')}
-          </button>
+          </button>}
           <button
             data-testid="optimization-settings-button"
             className="flex-1 px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text-muted hover:bg-bb-hover text-xs disabled:cursor-not-allowed disabled:opacity-50"
@@ -743,6 +771,7 @@ function LocalLaserPanel() {
             {t('panels.machine.laser.optimization')}
           </button>
         </div>
+        </SectionCard>
 
         {/* Optimization modal edits a local draft and persists only on OK. */}
         {showOptDialog && (
@@ -1087,8 +1116,8 @@ function LocalLaserPanel() {
         {/* Override controls (when job running/paused) */}
         {isJobActive && <OverrideControls />}
 
-        {/* Save GCode */}
-        {isConnected && project && (
+        {/* Save GCode: a galvo job is not G-code */}
+        {isConnected && project && !isGalvo && (
           <button
             data-testid="save-gcode-button"
             className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
@@ -1097,6 +1126,9 @@ function LocalLaserPanel() {
             {t('panels.machine.laser.save_gcode')}
           </button>
         )}
+
+        {/* Rarely used, so last on a galvo. */}
+        {isGalvo && boardPanel}
       </section>
 
       {/* 8. Divider */}
@@ -1104,11 +1136,14 @@ function LocalLaserPanel() {
         className={
           orientation === 'wide'
             ? 'flex flex-col gap-2'
-            : 'flex flex-col gap-2 border-t border-bb-border pt-2'
+            : galvoTall
+              ? 'order-first flex flex-col gap-2'
+              : 'flex flex-col gap-2 border-t border-bb-border pt-2'
         }
         data-laser-region="machine"
       >
-        {/* 9. Devices row at bottom */}
+        <SectionCard on={isGalvo} title={t('dialog.device_settings.tab_machine')}>
+        {/* 9. Devices row: at the bottom, or first on a galvo */}
         <div className="flex items-center gap-2" data-testid="devices-row">
           <select
             data-testid="profile-select"
@@ -1141,7 +1176,11 @@ function LocalLaserPanel() {
           </button>
         </div>
 
-        {/* 10. Start From */}
+        {galvoTall && connectionStatus}
+
+        {/* 10. Start From. A galvo marks where the job is drawn, so this only
+            shows there when the project is set to something else and needs fixing. */}
+        {(!isGalvo || !isAbsoluteStart) && <>
         <div>
           <label className="block text-bb-text-muted mb-1">
             {t('panels.machine.laser.start_from_label')}
@@ -1197,10 +1236,12 @@ function LocalLaserPanel() {
             </button>
           )}
         </div>
+        </>}
+        </SectionCard>
       </section>
 
-      {/* 11. Job Origin grid */}
-      <section className="flex flex-col gap-2" data-laser-region="origin">
+      {/* 11. Job Origin grid: unused in Absolute Coordinates, which a galvo always uses */}
+      {!isGalvo && <section className="flex flex-col gap-2" data-laser-region="origin">
         <div>
           <label className="block text-bb-text-muted mb-1">
             {t('panels.machine.laser.job_origin')}
@@ -1231,7 +1272,7 @@ function LocalLaserPanel() {
             ))}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* Preflight dialog */}
       {showPreflightDialog && preflightReport && (

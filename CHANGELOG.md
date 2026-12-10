@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Setting up a Gweike G3 now resizes the open drawing to the laser's marking
+  area, the same as switching machines does.
+- The canvas no longer shows an origin cross for galvo lasers, which have no
+  home corner.
+- Camera live view now shows the corrected picture, the same as the camera
+  overlay, when the camera has a saved lens or alignment correction. Before,
+  it showed the uncorrected video.
+- Gweike G3: the Frame control has a Box / Outline button. Outline traces the
+  positioning light tight around the shapes of the design, like a rubber
+  band, where Box goes around its bounds. Not yet run on a physical G3.
+- Laser Control for galvo lasers is split into titled sections: Machine, Job,
+  Focus, Frame, Light and door, and Options. Controls a galvo does not use are
+  hidden: Job Origin, Show Last Position and Save G-code. Start From shows
+  only when the project needs it changed.
+
 ## 0.2.48
 
 - Add Experimental presets for the **xTool F1** and **F1 Ultra**, one per

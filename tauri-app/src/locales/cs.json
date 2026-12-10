@@ -2284,6 +2284,8 @@
         "frame_speed": "Rychlost rámování",
         "frame_laser_on": "Rám: Laser zapnutý",
         "frame_mode_hull": "Outline",
+        "section_job": "Úloha",
+        "section_light_door": "Světlo a dvířka",
         "frame_mode_rect": "Box",
         "frame_warning": "Rám bude pohybovat laserovou hlavou kolem hranic projektu s vypnutým laserem. Zajistěte, aby byl pracovní prostor volný.",
         "go_to_user_origin": "Přejděte na stránku User Origin",

@@ -2284,6 +2284,8 @@
         "frame_speed": "Velocidad de encuadre",
         "frame_laser_on": "Marco: Láser encendido",
         "frame_mode_hull": "Outline",
+        "section_job": "Trabajo",
+        "section_light_door": "Luz y puerta",
         "frame_mode_rect": "Box",
         "frame_warning": "El marco moverá el cabezal del láser alrededor de los límites del proyecto con el láser apagado. Asegúrese de que el área de trabajo esté despejada.",
         "go_to_user_origin": "Ir al origen del usuario",
