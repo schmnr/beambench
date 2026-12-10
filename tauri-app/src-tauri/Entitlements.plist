@@ -4,5 +4,9 @@
 <dict>
   <key>com.apple.security.device.camera</key>
   <true/>
+  <!-- G3 setup reads a laser's saved settings with the libraries of the
+       software that came with it, which another maker built. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
 </dict>
 </plist>

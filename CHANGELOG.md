@@ -9,6 +9,24 @@
   of 0.06 or 0.09 mm. The Nano Duo is not included yet: the commands that
   choose its blue or infrared laser are not published. Nano Duo owners can
   help through **Request a machine preset**.
+- G3 (Experimental, macOS): **Set up Gweike G3** can now import a G3's own
+  factory values on a Mac, and a G3 set up this way can run jobs from the Mac,
+  directly over USB with no controller library. Setup reads the settings
+  through the software that came with your laser, which has to be installed
+  on the same Mac. In that software, connect to the G3 and use Read Parameters
+  first. That software is built for Intel processors, so a Mac with Apple
+  silicon also needs Rosetta. Only one version of that software is recognised
+  so far. Other versions are refused with a message and nothing is read.
+  Framing and focus do not work on a Mac yet, and the Laser panel says so.
+  Run from a Mac on one G3 with prepared test jobs, where both sources
+  marked. A machine set up on the Mac itself has not marked yet.
+- Fix GRBL lasers that could not be reconnected after an alarm with the laser
+  on, for example a limit switch hit while framing. Beam Bench took the power
+  value an alarmed controller keeps repeating for a live beam and refused to
+  connect until the laser was switched off and on. It now connects, shows the
+  alarm, and lets you stop and unlock from the app. A laser that reports its
+  beam on or a job running outside an alarm is still refused, and that message
+  is now translated and says what to do.
 - G3 (Experimental, 64-bit Windows): **Set up Gweike G3** can now import a
   G3's own factory values. It reads the settings the software that came with
   your laser saved on the same PC: field size, both lens correction tables,

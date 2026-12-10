@@ -289,6 +289,9 @@ pub struct BslStatusSession {
     cover_trial: Option<cover::Comparison>,
     last_read: Instant,
     connection: Option<sdk::BoardConnection>,
+    /// Without the controller library a job needs the profile's lens maps.
+    /// Set when the connection is opened for a profile that has them.
+    pub(crate) lens_maps: bool,
 }
 
 impl BslStatusSession {
@@ -297,6 +300,12 @@ impl BslStatusSession {
         let mut session = Self::from_board(port_path, board)?;
         session.connection = Some(connection);
         Ok(session)
+    }
+
+    /// With the controller library every G3 connection can run a job.
+    /// Directly over USB it takes the lens maps of the machine's profile.
+    pub(crate) fn can_run_job(&self) -> bool {
+        cfg!(all(windows, target_arch = "x86_64")) || self.lens_maps
     }
 
     pub(crate) fn disconnect(&mut self) -> Result<(), String> {
@@ -325,6 +334,7 @@ impl BslStatusSession {
             cover_trial: None,
             last_read: Instant::now(),
             connection: None,
+            lens_maps: false,
         })
     }
 
@@ -598,6 +608,20 @@ mod tests {
             );
             assert!(handle.work_to_machine_offset().is_none());
         }
+        // Without the controller library a job needs the profile's lens maps.
+        let idle = BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(ListState::Idle),
+        };
+        let mut with_maps = BslStatusSession::from_board("test".into(), idle).unwrap();
+        with_maps.lens_maps = true;
+        assert!(
+            MachineSessionHandle::Bsl(with_maps)
+                .capabilities()
+                .can_run_job
+        );
         let disconnected = BoardStatus {
             connected: false,
             cache_ready: true,

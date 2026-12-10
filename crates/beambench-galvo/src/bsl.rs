@@ -12,6 +12,7 @@ pub mod calibration;
 pub mod cover;
 #[cfg(windows)]
 mod cypress;
+pub mod lens_map;
 pub mod mark_list;
 pub mod mirror;
 pub mod native;

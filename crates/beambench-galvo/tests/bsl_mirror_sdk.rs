@@ -275,6 +275,7 @@ fn stages_the_centered_rectangle_through_the_windows_abi_without_hardware() {
             offset_y_mm: 0.1,
             grid_file: filename.into(),
             grid_sha256: format!("{:x}", Sha256::digest(&bytes)),
+            lens_map_file: None,
         };
         let path = tmp.path().join(filename);
         std::fs::write(&path, &bytes).unwrap();

@@ -18,6 +18,7 @@ use beambench_core::galvo::{
 };
 use beambench_core::{MachineProfile, MachineProfileId};
 use beambench_galvo::bsl::calibration::AreaProfile;
+use beambench_galvo::bsl::lens_map::LensMap;
 use beambench_galvo::bsl::sdk;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -37,9 +38,20 @@ const AREA_FILE: &str = "area.json";
 const RED_GRID: &str = "red.cor";
 const BLUE_GRID: &str = "blue.cor";
 
+const RED_LENS_MAP: &str = "red.lens.json";
+const BLUE_LENS_MAP: &str = "blue.lens.json";
+
+// The settings are read with the software that wrote them, which exists for
+// 64-bit Intel processors only.
+#[cfg(all(any(windows, target_os = "macos"), target_arch = "x86_64"))]
+mod factory_values;
+#[cfg(target_os = "macos")]
+mod mac_source;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 
+#[cfg(target_os = "macos")]
+pub use mac_source::handle_reader_invocation;
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub use windows_source::handle_reader_invocation;
 
@@ -93,6 +105,9 @@ pub struct G3AreaDraft {
     /// Absolute path of the correction table. The draft never carries the
     /// table itself.
     pub grid_path: String,
+    /// The source's lens map, read on a computer whose jobs need one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens_map: Option<LensMap>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -190,7 +205,11 @@ fn reader() -> Option<Box<dyn G3FactorySource>> {
     {
         Some(Box::new(windows_source::WindowsSource))
     }
-    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    #[cfg(target_os = "macos")]
+    {
+        Some(Box::new(mac_source::MacSource))
+    }
+    #[cfg(not(any(all(windows, target_arch = "x86_64"), target_os = "macos")))]
     {
         None
     }
@@ -297,9 +316,9 @@ fn write_area(staging: &Path, area: &G3AreaDrafts) -> ServiceResult<()> {
     };
     fs::create_dir_all(staging).map_err(|e| persistence("lens settings", e))?;
     let mut profiles = serde_json::Map::new();
-    for (key, name, source) in [
-        ("red", RED_GRID, &area.red),
-        ("blue", BLUE_GRID, &area.blue),
+    for (key, name, lens_name, source) in [
+        ("red", RED_GRID, RED_LENS_MAP, &area.red),
+        ("blue", BLUE_GRID, BLUE_LENS_MAP, &area.blue),
     ] {
         let bytes = fs::read(&source.grid_path).map_err(|e| {
             ServiceError::invalid_input(format!(
@@ -315,6 +334,13 @@ fn write_area(staging: &Path, area: &G3AreaDrafts) -> ServiceResult<()> {
         fs::write(staging.join(name), &bytes).map_err(|e| persistence("lens correction", e))?;
         let mut profile = source.profile.clone();
         profile.grid_file = PathBuf::from(name);
+        profile.lens_map_file = None;
+        if let Some(map) = &source.lens_map {
+            let text = serde_json::to_string(map)
+                .map_err(|e| ServiceError::internal(format!("Encoding the lens map: {e}")))?;
+            fs::write(staging.join(lens_name), text).map_err(|e| persistence("lens map", e))?;
+            profile.lens_map_file = Some(PathBuf::from(lens_name));
+        }
         profiles.insert(
             key.to_owned(),
             serde_json::to_value(profile)
@@ -548,8 +574,10 @@ mod tests {
                 offset_y_mm: 0.0,
                 grid_file: PathBuf::from(file),
                 grid_sha256: format!("{:x}", Sha256::digest(&bytes)),
+                lens_map_file: None,
             },
             grid_path: path.to_string_lossy().into_owned(),
+            lens_map: None,
         }
     }
 
@@ -593,6 +621,66 @@ mod tests {
             .unwrap_or_default();
         names.sort();
         names
+    }
+
+    /// A made-up lens map for the table of `source`: a lattice of four points
+    /// at the corners of its field.
+    fn lens_map(source: &G3AreaDraft) -> LensMap {
+        let half = source.profile.work_area_mm / 2.0;
+        LensMap {
+            format: beambench_galvo::bsl::lens_map::FORMAT.to_owned(),
+            version: 1,
+            grid_sha256: source.profile.grid_sha256.clone(),
+            scanner: source.profile.load(Path::new("/")).unwrap().setup().scanner,
+            origin_mm: -half,
+            step_mm: half * 2.0,
+            points_per_axis: 2,
+            x: vec![1000, 60000, 1000, 60000],
+            y: vec![60000, 60000, 1000, 1000],
+        }
+    }
+
+    #[test]
+    fn lens_maps_in_a_draft_are_saved_beside_the_tables_and_let_this_computer_run_jobs() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        let area = draft.area.as_mut().unwrap();
+        for source in [&mut area.red, &mut area.blue] {
+            source.profile.grid_file = PathBuf::from(&source.grid_path);
+            source.lens_map = Some(lens_map(source));
+        }
+        let (red, blue) = (area.red.lens_map.clone(), area.blue.lens_map.clone());
+
+        let profile = apply_g3_import(&ctx, draft, "With lens maps".to_owned()).unwrap();
+
+        let area = PathBuf::from(profile.galvo.unwrap().g3_area_profile.unwrap());
+        assert!(crate::ops::bsl_calibration::has_lens_maps(&area));
+        let grids = crate::ops::bsl_calibration::read_source_grids(&area).unwrap();
+        assert_eq!(grids.red.lens_map(), red.as_ref());
+        assert_eq!(grids.blue.lens_map(), blue.as_ref());
+        let folder = area.parent().unwrap();
+        assert!(folder.join(RED_LENS_MAP).is_file() && folder.join(BLUE_LENS_MAP).is_file());
+    }
+
+    #[test]
+    fn a_lens_map_for_another_table_is_refused_and_nothing_is_saved() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        let area = draft.area.as_mut().unwrap();
+        area.red.profile.grid_file = PathBuf::from(&area.red.grid_path);
+        let mut map = lens_map(&area.red);
+        map.grid_sha256 = "0".repeat(64);
+        area.red.lens_map = Some(map);
+
+        let error = apply_g3_import(&ctx, draft, "Refused".to_owned()).unwrap_err();
+
+        assert!(error.to_string().contains("another grid"), "{error}");
+        assert!(g3_folders().is_empty());
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
     }
 
     #[test]

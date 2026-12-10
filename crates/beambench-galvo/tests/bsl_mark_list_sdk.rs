@@ -268,6 +268,7 @@ fn calibrated_marking_group_stages_in_order_and_rejects_inconsistent_readback() 
         offset_y_mm: 0.,
         grid_file: "grid.cor".into(),
         grid_sha256: format!("{:x}", Sha256::digest(table)),
+        lens_map_file: None,
     };
     let grid = area.load(dir.path()).unwrap();
     let source = SourceSetup::new(
