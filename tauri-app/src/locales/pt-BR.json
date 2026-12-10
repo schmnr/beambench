@@ -2498,6 +2498,22 @@
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "400 x 390 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada. Antes de cada trabalho, escolha o laser de diodo ou o infravermelho com a chave no cabeçote do laser. O Beam Bench não faz essa troca. O feixe infravermelho é invisível. Use proteção ocular adequada para os dois lasers."
           },
+          "xtool_f1_455nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "115 x 115 mm, origem traseira esquerda, S1000. Conecte com o cabo USB. A máquina aparece como um dispositivo de rede em 201.234.3.1, porta 8780. Máquinas com firmware mais recente recusam esta conexão. Cada trabalho envia primeiro M114S1 para selecionar o laser azul de 455 nm. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 455 nm e 1064 nm. Ajuste o foco com os controles da própria máquina antes de um trabalho. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "115 x 115 mm, origem traseira esquerda, S1000. Conecte com o cabo USB. A máquina aparece como um dispositivo de rede em 201.234.3.1, porta 8780. Máquinas com firmware mais recente recusam esta conexão. Cada trabalho envia primeiro M114S2 para selecionar o laser infravermelho de 1064 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 455 nm e 1064 nm. Ajuste o foco com os controles da própria máquina antes de um trabalho. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "220 x 220 mm, origem traseira esquerda, S1000. Conecte com o cabo USB. A máquina aparece como um dispositivo de rede em 201.234.3.1, porta 8780. Máquinas com firmware mais recente recusam esta conexão. Cada trabalho envia primeiro os comandos de início do fabricante e depois G21 para selecionar o laser azul de 455 nm. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 455 nm e 1064 nm. Ajuste o foco com os controles da própria máquina antes de um trabalho. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "220 x 220 mm, origem traseira esquerda, S1000. Conecte com o cabo USB. A máquina aparece como um dispositivo de rede em 201.234.3.1, porta 8780. Máquinas com firmware mais recente recusam esta conexão. Cada trabalho envia primeiro os comandos de início do fabricante e depois G22 para selecionar o laser infravermelho de 1064 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 455 nm e 1064 nm. Ajuste o foco com os controles da própria máquina antes de um trabalho. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
           "ortur_lm1": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "150 x 160 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada."

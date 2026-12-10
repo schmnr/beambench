@@ -2498,6 +2498,22 @@
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "400 x 390 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning. Vælg diodelaseren eller den infrarøde laser med kontakten på laserhovedet før hvert job. Beam Bench skifter ikke mellem dem. Den infrarøde stråle er usynlig. Brug øjenværn, der er godkendt til begge lasere."
           },
+          "xtool_f1_455nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "115 x 115 mm, nulpunkt bagest til venstre, S1000. Tilslut med USB-kablet. Maskinen vises som en netværksenhed på 201.234.3.1, port 8780. Maskiner med nyere firmware afviser denne forbindelse. Hvert job sender først M114S1 for at vælge den blå 455 nm-laser. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 455 nm og 1064 nm. Stil skarpt med maskinens egne betjeningsknapper før et job. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "115 x 115 mm, nulpunkt bagest til venstre, S1000. Tilslut med USB-kablet. Maskinen vises som en netværksenhed på 201.234.3.1, port 8780. Maskiner med nyere firmware afviser denne forbindelse. Hvert job sender først M114S2 for at vælge den infrarøde 1064 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 455 nm og 1064 nm. Stil skarpt med maskinens egne betjeningsknapper før et job. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "220 x 220 mm, nulpunkt bagest til venstre, S1000. Tilslut med USB-kablet. Maskinen vises som en netværksenhed på 201.234.3.1, port 8780. Maskiner med nyere firmware afviser denne forbindelse. Hvert job sender først producentens startkommandoer og derefter G21 for at vælge den blå 455 nm-laser. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 455 nm og 1064 nm. Stil skarpt med maskinens egne betjeningsknapper før et job. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "220 x 220 mm, nulpunkt bagest til venstre, S1000. Tilslut med USB-kablet. Maskinen vises som en netværksenhed på 201.234.3.1, port 8780. Maskiner med nyere firmware afviser denne forbindelse. Hvert job sender først producentens startkommandoer og derefter G22 for at vælge den infrarøde 1064 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 455 nm og 1064 nm. Stil skarpt med maskinens egne betjeningsknapper før et job. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
           "ortur_lm1": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "150 x 160 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."

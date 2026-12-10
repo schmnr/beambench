@@ -2498,6 +2498,22 @@
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "400 x 390 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Przed każdym zadaniem wybierz przełącznikiem na głowicy lasera laser diodowy albo podczerwony. Beam Bench go nie przełącza. Wiązka podczerwona jest niewidoczna. Noś ochronę oczu przeznaczoną dla obu laserów."
           },
+          "xtool_f1_455nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "115 x 115 mm, początek z tyłu po lewej, S1000. Podłącz kablem USB. Maszyna pojawia się jako urządzenie sieciowe pod adresem 201.234.3.1, port 8780. Maszyny z nowszym oprogramowaniem układowym odrzucają to połączenie. Każde zadanie najpierw wysyła M114S1, aby wybrać laser niebieski 455 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 455 nm i 1064 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "115 x 115 mm, początek z tyłu po lewej, S1000. Podłącz kablem USB. Maszyna pojawia się jako urządzenie sieciowe pod adresem 201.234.3.1, port 8780. Maszyny z nowszym oprogramowaniem układowym odrzucają to połączenie. Każde zadanie najpierw wysyła M114S2, aby wybrać laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 455 nm i 1064 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "220 x 220 mm, początek z tyłu po lewej, S1000. Podłącz kablem USB. Maszyna pojawia się jako urządzenie sieciowe pod adresem 201.234.3.1, port 8780. Maszyny z nowszym oprogramowaniem układowym odrzucają to połączenie. Każde zadanie najpierw wysyła polecenia startowe producenta, a potem G21, aby wybrać laser niebieski 455 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 455 nm i 1064 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "220 x 220 mm, początek z tyłu po lewej, S1000. Podłącz kablem USB. Maszyna pojawia się jako urządzenie sieciowe pod adresem 201.234.3.1, port 8780. Maszyny z nowszym oprogramowaniem układowym odrzucają to połączenie. Każde zadanie najpierw wysyła polecenia startowe producenta, a potem G22, aby wybrać laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 455 nm i 1064 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
           "ortur_lm1": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "150 x 160 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji."

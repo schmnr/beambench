@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { machineSelectedSourcePresetCases, selectableSourcePresetCases } from '../test-utils/dualSourcePresets';
+import {
+  machineSelectedSourcePresetCases,
+  selectableSourcePresetCases,
+  xtoolF1PresetCases,
+} from '../test-utils/dualSourcePresets';
 
 type Locale = {
   panels: { machine: { preset: { catalog: Record<string, { description: string; advisory: string }> } } };
@@ -24,6 +28,28 @@ describe('guidance for machines with two laser sources', () => {
     for (const [blue, infrared] of [
       ['creality_falcon_t1c_450nm', 'creality_falcon_t1c_1030nm'],
       ['wecreat_lumos_455nm', 'wecreat_lumos_1064nm'],
+    ]) {
+      expect(catalog[infrared].advisory.length, infrared).toBeGreaterThan(catalog[blue].advisory.length);
+    }
+  });
+
+  it.each(Object.entries(locales))('gives the xTool F1 address and laser in %s', (_path, locale) => {
+    const catalog = locale.panels.machine.preset.catalog;
+    for (const { presetId, select, otherSelect, width, height } of xtoolF1PresetCases) {
+      const entry = catalog[presetId];
+      expect(entry, presetId).toBeDefined();
+      expect(entry.description, presetId).toBe(catalog.longer_nano_6w.description);
+      for (const setting of [`${width} x ${height}`, 'S1000', 'USB', '201.234.3.1', '8780', select]) {
+        expect(entry.advisory, presetId).toContain(setting);
+      }
+      expect(entry.advisory, presetId).not.toContain(otherSelect);
+      // No serial speed: this machine is not reached through a serial port.
+      expect(entry.advisory, presetId).not.toContain('115200');
+      expect(`${entry.description}${entry.advisory}`, presetId).not.toMatch(/[–—{}]/);
+    }
+    for (const [blue, infrared] of [
+      ['xtool_f1_455nm', 'xtool_f1_1064nm'],
+      ['xtool_f1_ultra_455nm', 'xtool_f1_ultra_1064nm'],
     ]) {
       expect(catalog[infrared].advisory.length, infrared).toBeGreaterThan(catalog[blue].advisory.length);
     }

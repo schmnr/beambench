@@ -39,6 +39,9 @@ import {
   GCODE_DEFAULT_PORT,
   GCODE_HOST_PLACEHOLDER,
   LASERPECKER_HOST_PLACEHOLDER,
+  XTOOL_F1_GCODE_PORT,
+  XTOOL_F1_HOST,
+  isXtoolF1Preset,
   NETWORK_TRANSPORT,
   RUIDA_HOST_PLACEHOLDER,
   SERIAL_TRANSPORT,
@@ -327,6 +330,9 @@ function ConnectionTab({ active }: { active: boolean }) {
   const galvoSelected =
     controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'jcz_galvo';
   const xtoolM1Host = xtoolM1DefaultHost();
+  // Its address is the same as the M1's on Windows and Linux, so the M1
+  // clean-up below must leave it alone.
+  const xtoolF1Preset = isXtoolF1Preset(activeProfile?.preset_id);
   const ruidaSelected =
     controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'ruida';
   const laserPeckerSelected =
@@ -411,6 +417,11 @@ function ConnectionTab({ active }: { active: boolean }) {
         }
       } else {
         setControllerSelection({ mode: 'known_driver', driver: 'grbl' });
+        if (isXtoolF1Preset(activeProfile.preset_id)) {
+          setTransportKind(NETWORK_TRANSPORT);
+          setNetworkHost(XTOOL_F1_HOST);
+          setNetworkPort(XTOOL_F1_GCODE_PORT);
+        }
       }
       return;
     }
@@ -461,13 +472,21 @@ function ConnectionTab({ active }: { active: boolean }) {
       if (
         !laserPeckerSelected &&
         !xtoolM1Selected &&
+        !xtoolF1Preset &&
         (host === LASERPECKER_HOST_PLACEHOLDER || host === xtoolM1Host)
       ) {
         return '';
       }
       return current;
     });
-  }, [laserPeckerSelected, networkController, transportKind, xtoolM1Host, xtoolM1Selected]);
+  }, [
+    laserPeckerSelected,
+    networkController,
+    transportKind,
+    xtoolF1Preset,
+    xtoolM1Host,
+    xtoolM1Selected,
+  ]);
 
   const selectedUsbDevice = galvoSelected
     ? undefined

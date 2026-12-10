@@ -2498,6 +2498,22 @@
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "400 x 390 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen. Valitse ennen jokaista työtä laserpään kytkimellä diodilaser tai infrapunalaser. Beam Bench ei vaihda sitä. Infrapunasäde on näkymätön. Käytä silmäsuojaimia, jotka on hyväksytty molemmille lasereille."
           },
+          "xtool_f1_455nm": {
+            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "115 x 115 mm, origo takana vasemmalla, S1000. Yhdistä USB-kaapelilla. Laite näkyy verkkolaitteena osoitteessa 201.234.3.1, portti 8780. Uudemmalla laiteohjelmistolla varustetut laitteet torjuvat tämän yhteyden. Jokainen työ lähettää ensin komennon M114S1, joka valitsee 455 nm:n sinisen laserin. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 455 nm:n että 1064 nm:n aallonpituudelle. Tarkenna koneen omilla säätimillä ennen työtä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "115 x 115 mm, origo takana vasemmalla, S1000. Yhdistä USB-kaapelilla. Laite näkyy verkkolaitteena osoitteessa 201.234.3.1, portti 8780. Uudemmalla laiteohjelmistolla varustetut laitteet torjuvat tämän yhteyden. Jokainen työ lähettää ensin komennon M114S2, joka valitsee 1064 nm:n infrapunalaserin. Infrapunasäde on näkymätön. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 455 nm:n että 1064 nm:n aallonpituudelle. Tarkenna koneen omilla säätimillä ennen työtä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "220 x 220 mm, origo takana vasemmalla, S1000. Yhdistä USB-kaapelilla. Laite näkyy verkkolaitteena osoitteessa 201.234.3.1, portti 8780. Uudemmalla laiteohjelmistolla varustetut laitteet torjuvat tämän yhteyden. Jokainen työ lähettää ensin valmistajan aloituskomennot ja sitten komennon G21, joka valitsee 455 nm:n sinisen laserin. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 455 nm:n että 1064 nm:n aallonpituudelle. Tarkenna koneen omilla säätimillä ennen työtä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "220 x 220 mm, origo takana vasemmalla, S1000. Yhdistä USB-kaapelilla. Laite näkyy verkkolaitteena osoitteessa 201.234.3.1, portti 8780. Uudemmalla laiteohjelmistolla varustetut laitteet torjuvat tämän yhteyden. Jokainen työ lähettää ensin valmistajan aloituskomennot ja sitten komennon G22, joka valitsee 1064 nm:n infrapunalaserin. Infrapunasäde on näkymätön. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 455 nm:n että 1064 nm:n aallonpituudelle. Tarkenna koneen omilla säätimillä ennen työtä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
+          },
           "ortur_lm1": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "150 x 160 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen."

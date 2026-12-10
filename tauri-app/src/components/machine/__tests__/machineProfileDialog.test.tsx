@@ -11,7 +11,11 @@ import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
 import { artilumePresetCases } from '../../../test-utils/artilumePresets';
 import { monportPresetCases } from '../../../test-utils/monportPresets';
 import { longerNanoDuoPresetCases, longerNanoPresetCases } from '../../../test-utils/longerNanoPresets';
-import { machineSelectedSourcePresetCases, selectableSourcePresetCases } from '../../../test-utils/dualSourcePresets';
+import {
+  machineSelectedSourcePresetCases,
+  selectableSourcePresetCases,
+  xtoolF1PresetCases,
+} from '../../../test-utils/dualSourcePresets';
 
 const mockInvoke = vi.fn().mockResolvedValue([]);
 const mockOpen = vi.fn().mockResolvedValue(null);
@@ -628,6 +632,7 @@ describe('MachineProfileDialog', () => {
     ...longerNanoDuoPresetCases,
     ...selectableSourcePresetCases,
     ...machineSelectedSourcePresetCases,
+    ...xtoolF1PresetCases,
     { presetId: 'algolaser_alpha_mk2_20w', name: 'AlgoLaser Alpha MK2 20W', airOn: 'M8', width: 400, height: 410, maxSpeed: 30000, homing: true, constantPower: false, usbEvidence: true },
     { presetId: 'cnc_3018_pro_awoopecker_v3_1', name: 'CNC 3018 Pro (Awoopecker V3.1, laser)', airOn: '', width: 300, height: 180, maxSpeed: 2000, homing: true, constantPower: false, usbEvidence: true, origin: 'top_left' as const },
     { presetId: 'creality_cr_laser_falcon_5w', name: 'Creality CR-Laser Falcon 5W', airOn: '', width: 400, height: 415, homing: false, constantPower: false, usbEvidence: true },

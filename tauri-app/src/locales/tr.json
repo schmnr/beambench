@@ -2498,6 +2498,22 @@
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "400 x 390 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Her işten önce lazer kafasındaki anahtarla diyot lazeri veya kızılötesi lazeri seçin. Beam Bench bunu değiştirmez. Kızılötesi ışın görünmez. Her iki lazer için uygun göz koruması kullanın."
           },
+          "xtool_f1_455nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "115 x 115 mm, sol arka başlangıç noktası, S1000. USB kablosuyla bağlayın. Makine 201.234.3.1 adresinde, 8780 numaralı bağlantı noktasında bir ağ aygıtı olarak görünür. Daha yeni donanım yazılımına sahip makineler bu bağlantıyı reddeder. Her iş önce M114S1 komutunu göndererek 455 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 455 nm hem de 1064 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "115 x 115 mm, sol arka başlangıç noktası, S1000. USB kablosuyla bağlayın. Makine 201.234.3.1 adresinde, 8780 numaralı bağlantı noktasında bir ağ aygıtı olarak görünür. Daha yeni donanım yazılımına sahip makineler bu bağlantıyı reddeder. Her iş önce M114S2 komutunu göndererek 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 455 nm hem de 1064 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "220 x 220 mm, sol arka başlangıç noktası, S1000. USB kablosuyla bağlayın. Makine 201.234.3.1 adresinde, 8780 numaralı bağlantı noktasında bir ağ aygıtı olarak görünür. Daha yeni donanım yazılımına sahip makineler bu bağlantıyı reddeder. Her iş önce üreticinin başlangıç komutlarını, ardından G21 komutunu göndererek 455 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 455 nm hem de 1064 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "220 x 220 mm, sol arka başlangıç noktası, S1000. USB kablosuyla bağlayın. Makine 201.234.3.1 adresinde, 8780 numaralı bağlantı noktasında bir ağ aygıtı olarak görünür. Daha yeni donanım yazılımına sahip makineler bu bağlantıyı reddeder. Her iş önce üreticinin başlangıç komutlarını, ardından G22 komutunu göndererek 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 455 nm hem de 1064 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
           "ortur_lm1": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "150 x 160 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir."

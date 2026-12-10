@@ -2498,6 +2498,22 @@
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "400 x 390 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Vor jedem Auftrag mit dem Schalter am Laserkopf den Dioden- oder den Infrarotlaser wählen. Beam Bench schaltet nicht um. Der Infrarotstrahl ist unsichtbar. Augenschutz tragen, der für beide Laser ausgelegt ist."
           },
+          "xtool_f1_455nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "115 x 115 mm, Ursprung hinten links, S1000. Mit dem USB-Kabel verbinden. Das Gerät erscheint als Netzwerkgerät unter 201.234.3.1, Port 8780. Geräte mit neuerer Firmware lehnen diese Verbindung ab. Jeder Auftrag sendet zuerst M114S1, um den blauen 455-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 455 nm und 1064 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "115 x 115 mm, Ursprung hinten links, S1000. Mit dem USB-Kabel verbinden. Das Gerät erscheint als Netzwerkgerät unter 201.234.3.1, Port 8780. Geräte mit neuerer Firmware lehnen diese Verbindung ab. Jeder Auftrag sendet zuerst M114S2, um den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 455 nm und 1064 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "220 x 220 mm, Ursprung hinten links, S1000. Mit dem USB-Kabel verbinden. Das Gerät erscheint als Netzwerkgerät unter 201.234.3.1, Port 8780. Geräte mit neuerer Firmware lehnen diese Verbindung ab. Jeder Auftrag sendet zuerst die Startbefehle des Herstellers und dann G21, um den blauen 455-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 455 nm und 1064 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "220 x 220 mm, Ursprung hinten links, S1000. Mit dem USB-Kabel verbinden. Das Gerät erscheint als Netzwerkgerät unter 201.234.3.1, Port 8780. Geräte mit neuerer Firmware lehnen diese Verbindung ab. Jeder Auftrag sendet zuerst die Startbefehle des Herstellers und dann G22, um den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 455 nm und 1064 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
           "ortur_lm1": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "150 x 160 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden."

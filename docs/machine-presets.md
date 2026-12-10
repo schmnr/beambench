@@ -189,6 +189,11 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
   documentation-based USB presets at 1000000 baud, 116 x 116 mm, one per laser
   source (455 nm blue and 1064 nm infrared). Jobs are sent one line at a time.
   Records the known departures from standard GRBL. Physical testing pending.
+- [xTool F1 and F1 Ultra, preset version 1](machines/xtool-f1.md):
+  Experimental documentation-based presets, one per laser source, for machines
+  on older firmware. Connected with the USB cable as a network device. Records
+  what is not known, including whether the machine answers the way Beam Bench
+  needs to connect. Physical testing pending.
 - [Common GRBL USB expansion, 34 presets at version 1](machines/common-grbl-usb-presets.md):
   Ortur/Aufero, AtomStack Pro V2, standard Falcon2, Sculpfun S10/S30/Ultra and
   Two Trees TT, TTS, TS1 Mini, TS2/Max and TS3 flatbed. Includes manual positioning

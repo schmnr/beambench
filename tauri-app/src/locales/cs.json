@@ -2498,6 +2498,22 @@
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "400 x 390 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Před každou úlohou zvolte přepínačem na laserové hlavě diodový nebo infračervený laser. Beam Bench jej nepřepíná. Infračervený paprsek není vidět. Používejte ochranu očí určenou pro oba lasery."
           },
+          "xtool_f1_455nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "115 x 115 mm, počátek vzadu vlevo, S1000. Připojte stroj kabelem USB. Zobrazí se jako síťové zařízení na adrese 201.234.3.1, port 8780. Stroje s novějším firmwarem toto připojení odmítají. Každá úloha nejprve odešle M114S1 a zvolí tím modrý laser 455 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 455 nm i 1064 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "115 x 115 mm, počátek vzadu vlevo, S1000. Připojte stroj kabelem USB. Zobrazí se jako síťové zařízení na adrese 201.234.3.1, port 8780. Stroje s novějším firmwarem toto připojení odmítají. Každá úloha nejprve odešle M114S2 a zvolí tím infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 455 nm i 1064 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "220 x 220 mm, počátek vzadu vlevo, S1000. Připojte stroj kabelem USB. Zobrazí se jako síťové zařízení na adrese 201.234.3.1, port 8780. Stroje s novějším firmwarem toto připojení odmítají. Každá úloha nejprve odešle spouštěcí příkazy výrobce a potom G21, čímž zvolí modrý laser 455 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 455 nm i 1064 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "220 x 220 mm, počátek vzadu vlevo, S1000. Připojte stroj kabelem USB. Zobrazí se jako síťové zařízení na adrese 201.234.3.1, port 8780. Stroje s novějším firmwarem toto připojení odmítají. Každá úloha nejprve odešle spouštěcí příkazy výrobce a potom G22, čímž zvolí infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 455 nm i 1064 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
           "ortur_lm1": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "150 x 160 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."

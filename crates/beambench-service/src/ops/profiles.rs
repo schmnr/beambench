@@ -538,6 +538,32 @@ fn wecreat_lumos_preset(source: SelectableSource) -> MachineProfilePreset {
     }
 }
 
+/// Scope and sources: docs/machines/xtool-f1.md. These machines take G-code
+/// over the network link their USB cable provides, on older firmware only.
+/// The manufacturer's start and end commands are sent as published. Speeds
+/// are the rated maximums, 4000 mm/s and 10000 mm/s: upper limits only.
+const XTOOL_F1_BLUE_HEADER: &str = "M114S1\n$L\nG90\nG0 F240000";
+const XTOOL_F1_INFRARED_HEADER: &str = "M114S2\n$L\nG90\nG0 F240000";
+const XTOOL_F1_ULTRA_BLUE_HEADER: &str = "$L\nG90\nG0 F180000\nG21";
+const XTOOL_F1_ULTRA_INFRARED_HEADER: &str = "$L\nG90\nG0 F180000\nG4M1000\nG22";
+const XTOOL_F1_FOOTER: &str = "M116A127B127\nG90\nM6\n$P";
+
+fn xtool_f1_preset(
+    source: SelectableSource,
+    field_mm: f64,
+    max_speed_mm_min: f64,
+) -> MachineProfilePreset {
+    MachineProfilePreset {
+        bed_width_mm: field_mm,
+        bed_height_mm: field_mm,
+        max_speed_mm_min,
+        origin: WorkspaceOrigin::TopLeft,
+        preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        job_footer_gcode: XTOOL_F1_FOOTER,
+        ..creality_falcon_t1c_preset(source)
+    }
+}
+
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
     vec![
         // Exact models and control sources: docs/machines/acmer-usb-presets.md.
@@ -2124,6 +2150,46 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             advisory: "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Every job first sends the manufacturer's start commands and then M18S0 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time. Homing and automatic air assist are off. Accessories need separate setup.",
             job_header_gcode: WECREAT_LUMOS_INFRARED_HEADER,
         }),
+        xtool_f1_preset(
+            SelectableSource {
+                id: "xtool_f1_455nm",
+                name: "xTool F1 - 455 nm",
+                advisory: "115 x 115 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends M114S1 to select the 455 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
+                job_header_gcode: XTOOL_F1_BLUE_HEADER,
+            },
+            115.0,
+            240_000.0,
+        ),
+        xtool_f1_preset(
+            SelectableSource {
+                id: "xtool_f1_1064nm",
+                name: "xTool F1 - 1064 nm",
+                advisory: "115 x 115 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends M114S2 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
+                job_header_gcode: XTOOL_F1_INFRARED_HEADER,
+            },
+            115.0,
+            240_000.0,
+        ),
+        xtool_f1_preset(
+            SelectableSource {
+                id: "xtool_f1_ultra_455nm",
+                name: "xTool F1 Ultra - 455 nm",
+                advisory: "220 x 220 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends the manufacturer's start commands and then G21 to select the 455 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
+                job_header_gcode: XTOOL_F1_ULTRA_BLUE_HEADER,
+            },
+            220.0,
+            600_000.0,
+        ),
+        xtool_f1_preset(
+            SelectableSource {
+                id: "xtool_f1_ultra_1064nm",
+                name: "xTool F1 Ultra - 1064 nm",
+                advisory: "220 x 220 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends the manufacturer's start commands and then G22 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup.",
+                job_header_gcode: XTOOL_F1_ULTRA_INFRARED_HEADER,
+            },
+            220.0,
+            600_000.0,
+        ),
         // Stock TT-5.5S is an 8-bit USB machine, not the Wi-Fi TTS-55.
         // Sources and scope: docs/machines/twotrees-tt-5-5s.md.
         MachineProfilePreset {
@@ -5954,54 +6020,64 @@ mod tests {
         }
     }
 
-    #[test]
-    fn jobs_for_a_machine_with_two_sources_select_the_laser_before_any_laser_output() {
+    /// Applies a preset to a fresh profile and generates the job for one
+    /// small rectangle, the way a user's first job would be.
+    fn rectangle_job_for_preset(
+        preset_id: &str,
+        origin: WorkspaceOrigin,
+    ) -> (MachineProfile, Project, Vec<String>) {
         use beambench_core::layer::{Layer, OperationType};
         use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
         use beambench_grbl::generate_gcode;
         use beambench_planner::build_plan;
 
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let created = save_profile(&ctx, sample_input()).unwrap();
+        set_active_profile(&ctx, Some(created.id)).unwrap();
+        let mut project = Project::new("Two sources");
+        project.machine_profile_id = Some(created.id);
+        project.workspace.origin = origin;
+        let mut layer = Layer::new("Line", OperationType::Line);
+        layer.primary_entry_mut().power_percent = 25.0;
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        project.add_object(ProjectObject::new(
+            "rectangle",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+        *ctx.project.lock().unwrap() = Some(project);
+
+        apply_profile_preset(&ctx, created.id, preset_id).unwrap();
+        let profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
+        assert_eq!(profile.preset_id.as_deref(), Some(preset_id));
+        assert!(!profile.home_on_connect);
+        assert!(
+            profile_preset_diff(&ctx, created.id, preset_id)
+                .unwrap()
+                .is_empty()
+        );
+
+        let project = ctx.project.lock().unwrap().as_ref().unwrap().clone();
+        let plan = build_plan(&project).unwrap();
+        let config = super::super::output::build_gcode_config(&project.optimization, &profile);
+        let gcode = generate_gcode(&plan, &config).unwrap();
+        (profile, project, gcode)
+    }
+
+    #[test]
+    fn jobs_for_a_machine_with_two_sources_select_the_laser_before_any_laser_output() {
         for &(preset_id, _, baud, bed, origin, _, _, header, other) in SELECTABLE_SOURCE_CASES {
-            let ctx = ServiceContext::with_settings(AppSettings::default());
-            let created = save_profile(&ctx, sample_input()).unwrap();
-            set_active_profile(&ctx, Some(created.id)).unwrap();
-            let mut project = Project::new("Two sources");
-            project.machine_profile_id = Some(created.id);
-            project.workspace.origin = origin;
-            let mut layer = Layer::new("Line", OperationType::Line);
-            layer.primary_entry_mut().power_percent = 25.0;
-            let layer_id = layer.id;
-            project.layers.push(layer);
-            project.add_object(ProjectObject::new(
-                "rectangle",
-                layer_id,
-                Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
-                ObjectData::Shape {
-                    kind: ShapeKind::Rectangle,
-                    width: 10.0,
-                    height: 10.0,
-                    corner_radius: 0.0,
-                },
-            ));
-            *ctx.project.lock().unwrap() = Some(project);
-
-            apply_profile_preset(&ctx, created.id, preset_id).unwrap();
-            let profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
-            assert_eq!(profile.preset_id.as_deref(), Some(preset_id));
+            let (profile, project, gcode) = rectangle_job_for_preset(preset_id, origin);
             assert_eq!(profile.default_baud_rate, baud);
-            assert!(!profile.home_on_connect);
-            assert!(
-                profile_preset_diff(&ctx, created.id, preset_id)
-                    .unwrap()
-                    .is_empty()
-            );
-
-            let project = ctx.project.lock().unwrap().as_ref().unwrap().clone();
             assert_eq!(project.workspace.bed_width_mm, bed);
             assert_eq!(project.workspace.bed_height_mm, bed);
-            let plan = build_plan(&project).unwrap();
-            let config = super::super::output::build_gcode_config(&project.optimization, &profile);
-            let gcode = generate_gcode(&plan, &config).unwrap();
 
             // The start lines arrive in the manufacturer's order, ending with
             // the selection, all before the laser can fire or the head move.
@@ -6032,6 +6108,131 @@ mod tests {
                 "{preset_id}: {gcode:?}"
             );
             assert!(gcode.iter().any(|line| line == "M5"), "{preset_id}");
+            for forbidden in ["M7", "M8", "M9", "$H"] {
+                assert!(
+                    gcode.iter().all(|line| line != forbidden),
+                    "{preset_id}: {forbidden}"
+                );
+            }
+        }
+    }
+
+    /// (id, name, field, max speed, start lines, the other source's command)
+    const XTOOL_F1_CASES: &[(&str, &str, f64, f64, &[&str], &str)] = &[
+        (
+            "xtool_f1_455nm",
+            "xTool F1 - 455 nm",
+            115.0,
+            240_000.0,
+            &["M114S1", "$L", "G90", "G0 F240000"],
+            "M114S2",
+        ),
+        (
+            "xtool_f1_1064nm",
+            "xTool F1 - 1064 nm",
+            115.0,
+            240_000.0,
+            &["M114S2", "$L", "G90", "G0 F240000"],
+            "M114S1",
+        ),
+        (
+            "xtool_f1_ultra_455nm",
+            "xTool F1 Ultra - 455 nm",
+            220.0,
+            600_000.0,
+            &["$L", "G90", "G0 F180000", "G21"],
+            "G22",
+        ),
+        (
+            "xtool_f1_ultra_1064nm",
+            "xTool F1 Ultra - 1064 nm",
+            220.0,
+            600_000.0,
+            &["$L", "G90", "G0 F180000", "G4M1000", "G22"],
+            "M114S1",
+        ),
+    ];
+    const XTOOL_F1_END_LINES: [&str; 4] = ["M116A127B127", "G90", "M6", "$P"];
+
+    #[test]
+    fn xtool_f1_presets_carry_the_manufacturers_network_settings() {
+        let presets = profile_presets();
+        for &(id, name, field, speed, header, _) in XTOOL_F1_CASES {
+            let preset = presets.iter().find(|preset| preset.id == id).unwrap();
+            assert_eq!(preset.name, name);
+            assert!(preset.description.starts_with("Experimental"), "{id}");
+            assert_eq!(preset.firmware_type, "grbl", "{id}");
+            assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (field, field));
+            assert_eq!(preset.origin, WorkspaceOrigin::TopLeft, "{id}");
+            assert_eq!(
+                preset.preferred_default_origin,
+                Some(WorkspaceOrigin::TopLeft),
+                "{id}"
+            );
+            assert_eq!(preset.max_speed_mm_min, speed, "{id}");
+            assert_eq!(preset.s_value_max, 1000, "{id}");
+            assert!(!preset.homing_enabled && !preset.use_constant_power, "{id}");
+            assert_eq!(preset.transfer_mode, TransferMode::Buffered, "{id}");
+            assert_eq!(preset.job_header_gcode, header.join("\n"), "{id}");
+            assert_eq!(
+                preset.job_footer_gcode,
+                XTOOL_F1_END_LINES.join("\n"),
+                "{id}"
+            );
+            assert_eq!(preset.air_assist_on_gcode, "", "{id}");
+
+            let advisory = preset.advisory_text.unwrap();
+            for fact in [
+                "201.234.3.1, port 8780",
+                "Machines with newer firmware refuse this connection.",
+                "has not been confirmed on a machine",
+                "455 nm and 1064 nm",
+            ] {
+                assert!(advisory.contains(fact), "{id}: {fact}");
+            }
+            assert_eq!(
+                advisory.contains("The infrared beam is invisible."),
+                id.ends_with("1064nm"),
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn xtool_f1_jobs_send_the_start_lines_first_and_the_end_lines_last() {
+        for &(preset_id, _, field, _, header, other) in XTOOL_F1_CASES {
+            let (_, project, gcode) = rectangle_job_for_preset(preset_id, WorkspaceOrigin::TopLeft);
+            assert_eq!(project.workspace.bed_width_mm, field);
+            assert_eq!(project.workspace.bed_height_mm, field);
+
+            // Straight after the standard preamble, in the published order,
+            // before the laser can fire or the beam move.
+            assert_eq!(&gcode[..3], ["G90", "G21", "M5"], "{preset_id}");
+            let sent: Vec<&str> = gcode[3..3 + header.len()]
+                .iter()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(sent, header, "{preset_id}");
+            let job = &gcode[3 + header.len()..];
+            assert!(
+                job.iter().any(|line| line.starts_with("G1")),
+                "{preset_id}: {gcode:?}"
+            );
+            // Nothing later undoes the selection.
+            for undo in [other, "G21", "G22", "M114S1", "M114S2"] {
+                assert!(
+                    job.iter().all(|line| line != undo),
+                    "{preset_id}: {undo} in {job:?}"
+                );
+            }
+
+            // The end lines close the job, followed only by laser off.
+            let tail: Vec<&str> = gcode[gcode.len() - 5..]
+                .iter()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(&tail[..4], XTOOL_F1_END_LINES, "{preset_id}");
+            assert_eq!(tail[4], "M5", "{preset_id}");
             for forbidden in ["M7", "M8", "M9", "$H"] {
                 assert!(
                     gcode.iter().all(|line| line != forbidden),
