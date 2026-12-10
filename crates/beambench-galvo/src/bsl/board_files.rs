@@ -490,7 +490,7 @@ mod tests {
                     inner[inner.len() - 2..]
                 );
                 let len = u16::from_le_bytes([inner[6], inner[7]]) as usize;
-                let answer = self.answer(inner[5], &inner[8..8 + len].to_vec());
+                let answer = self.answer(inner[5], &inner[8..8 + len]);
                 if let Some((_, earlier)) = self.working.take() {
                     self.queue.extend(earlier);
                 }
