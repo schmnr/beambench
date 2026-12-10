@@ -108,14 +108,18 @@ impl MirrorList {
     /// parks the scanner after Stop while it still owns the card.
     pub fn preview_outline(width: f64, height: f64, outline: &[Point2D]) -> Result<Self, String> {
         const SPEED_MM_S: f64 = 3000.;
-        if outline.len() != 5 || outline.first() != outline.last() {
-            return Err("The G3 preview needs a closed rectangular perimeter.".into());
+        // The most jumps in one batch: what the smallest rectangle already sends.
+        const BATCH_JUMPS: usize = 512;
+        if outline.len() < 4 || outline.first() != outline.last() {
+            return Err("The G3 preview needs a closed perimeter.".into());
         }
         let length: f64 = outline.windows(2).map(|p| p[0].distance_to(&p[1])).sum();
         if !length.is_finite() || length <= 0. {
             return Err("The G3 preview has an empty or invalid perimeter.".into());
         }
-        let laps = (SPEED_MM_S / length).ceil().clamp(1., 128.) as usize;
+        let laps = ((SPEED_MM_S / length).ceil().clamp(1., 128.) as usize)
+            .min(BATCH_JUMPS / (outline.len() - 1))
+            .max(1);
         let mut points = vec![outline[0]];
         for _ in 0..laps {
             points.extend_from_slice(&outline[1..]);
@@ -338,6 +342,41 @@ mod tests {
         );
         assert!(MirrorList::preview_outline(10., 10., &outline).is_err());
         assert!(MirrorList::preview_outline(170., 170., &[tl; 5]).is_err());
+    }
+
+    #[test]
+    fn preview_traces_an_outline_with_any_number_of_corners() {
+        let triangle = [
+            Point2D::new(0., 10.),
+            Point2D::new(10., -10.),
+            Point2D::new(-10., -10.),
+            Point2D::new(0., 10.),
+        ];
+        let list = MirrorList::preview_outline(170., 170., &triangle).unwrap();
+        let next = list.preview_from_prior_corner();
+        assert!(
+            next.destinations()
+                .chunks_exact(3)
+                .all(|lap| lap == &triangle[1..])
+        );
+        // An open path and a path of two points are not outlines.
+        assert!(MirrorList::preview_outline(170., 170., &triangle[..3]).is_err());
+        assert!(
+            MirrorList::preview_outline(170., 170., &[triangle[0], triangle[1], triangle[0]])
+                .is_err()
+        );
+
+        // Many corners on a short perimeter: fewer laps, never a longer batch
+        // than the smallest rectangle sends.
+        let mut ring: Vec<_> = (0..48)
+            .map(|i| {
+                let a = f64::from(i) * std::f64::consts::TAU / 48.;
+                Point2D::new(2. * a.cos(), 2. * a.sin())
+            })
+            .collect();
+        ring.push(ring[0]);
+        let ring = MirrorList::preview_outline(170., 170., &ring).unwrap();
+        assert_eq!(ring.preview_from_prior_corner().destinations().len(), 480);
     }
 
     #[test]
