@@ -53,13 +53,11 @@ const CAMERA_CALIBRATION_FILE: &str = "calib.calib";
 /// the same camera folder as the camera calibration.
 const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
 
-// The settings are read with the software that wrote them, which exists for
-// 64-bit Intel processors only.
-#[cfg(all(any(windows, target_os = "macos"), target_arch = "x86_64"))]
 mod factory_values;
 mod findings;
 #[cfg(target_os = "macos")]
 mod mac_source;
+mod native_reader;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 

@@ -29,7 +29,9 @@ pub enum SettingsFileError {
 
 /// The settings held in a settings file.
 pub fn decode_settings(bytes: &[u8]) -> Result<Value, SettingsFileError> {
-    let body = bytes.get(HEADER.len()..).ok_or(SettingsFileError::TooShort)?;
+    let body = bytes
+        .get(HEADER.len()..)
+        .ok_or(SettingsFileError::TooShort)?;
     let text = String::from_utf8(scramble(body)).map_err(|_| SettingsFileError::NotText)?;
     serde_json::from_str(&text).map_err(|e| SettingsFileError::NotJson(e.to_string()))
 }
@@ -58,7 +60,10 @@ mod tests {
 
     #[test]
     fn rejects_fewer_than_eight_bytes() {
-        assert_eq!(decode_settings(&[1, 0, 0]), Err(SettingsFileError::TooShort));
+        assert_eq!(
+            decode_settings(&[1, 0, 0]),
+            Err(SettingsFileError::TooShort)
+        );
     }
 
     #[test]
