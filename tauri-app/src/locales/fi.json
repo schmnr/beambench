@@ -2287,6 +2287,8 @@
         "frame_speed": "Rajausnopeus",
         "frame_laser_on": "Runko: Laser päällä",
         "frame_mode_hull": "Outline",
+        "section_job": "Työ",
+        "section_light_door": "Valo ja luukku",
         "frame_mode_rect": "Box",
         "frame_warning": "Kehys liikuttaa laserpäätä projektin rajojen ympäri laserin ollessa pois päältä. Varmista, että työalue on vapaa.",
         "go_to_user_origin": "Siirry kohtaan User Origin",

@@ -2287,6 +2287,8 @@
         "frame_speed": "Rahmengeschwindigkeit",
         "frame_laser_on": "Rahmen: Laser On",
         "frame_mode_hull": "Outline",
+        "section_job": "Auftrag",
+        "section_light_door": "Licht und Tür",
         "frame_mode_rect": "Box",
         "frame_warning": "Der Rahmen bewegt den Laserkopf bei ausgeschaltetem Laser um die Projektgrenzen herum. Stellen Sie sicher, dass der Arbeitsbereich frei ist.",
         "go_to_user_origin": "Gehen Sie zu Benutzerursprung",

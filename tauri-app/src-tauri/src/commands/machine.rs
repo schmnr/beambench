@@ -322,14 +322,18 @@ pub async fn rehearse_bsl_frame(
 #[tauri::command]
 pub async fn preview_g3_frame(
     project_id: Uuid,
+    frame_mode: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
+    let shape = beambench_service::ops::planning::FrameShape::from_mode(
+        frame_mode.as_deref().unwrap_or("rectangular"),
+    );
     let svc = Arc::clone(svc.inner());
     let generation = svc
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::planning::preview_g3_frame(&svc, project_id, generation)
+        beambench_service::ops::planning::preview_g3_frame(&svc, project_id, shape, generation)
     })
     .await
     .map_err(|error| error.to_string())?

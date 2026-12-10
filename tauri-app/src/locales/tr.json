@@ -2287,6 +2287,8 @@
         "frame_speed": "Çerçeveleme hızı",
         "frame_laser_on": "Çerçeve: Lazer Açık",
         "frame_mode_hull": "Outline",
+        "section_job": "İş",
+        "section_light_door": "Işık ve kapak",
         "frame_mode_rect": "Box",
         "frame_warning": "Çerçeve, lazer kapalıyken lazer kafasını proje sınırları etrafında hareket ettirecektir. Çalışma alanının temiz olduğundan emin olun.",
         "go_to_user_origin": "Kullanıcı Kaynağına Git",

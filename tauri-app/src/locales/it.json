@@ -2287,6 +2287,8 @@
         "frame_speed": "Velocità di inquadratura",
         "frame_laser_on": "Telaio: laser acceso",
         "frame_mode_hull": "Outline",
+        "section_job": "Lavoro",
+        "section_light_door": "Luce e sportello",
         "frame_mode_rect": "Box",
         "frame_warning": "Il telaio sposterà la testa del laser attorno ai limiti del progetto con il laser spento. Assicurarsi che l'area di lavoro sia libera.",
         "go_to_user_origin": "Vai a Origine utente",

@@ -2287,6 +2287,8 @@
         "frame_speed": "Kadersnelheid",
         "frame_laser_on": "Kader: Laser aan",
         "frame_mode_hull": "Outline",
+        "section_job": "Taak",
+        "section_light_door": "Licht en deur",
         "frame_mode_rect": "Box",
         "frame_warning": "Het frame beweegt de laserkop rond de projectgrenzen terwijl de laser uitgeschakeld is. Zorg ervoor dat het werkgebied vrij is.",
         "go_to_user_origin": "Ga naar Gebruikersoorsprong",

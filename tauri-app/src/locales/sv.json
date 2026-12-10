@@ -2287,6 +2287,8 @@
         "frame_speed": "Ramhastighet",
         "frame_laser_on": "Ram: Laser On",
         "frame_mode_hull": "Outline",
+        "section_job": "Jobb",
+        "section_light_door": "Ljus och lucka",
         "frame_mode_rect": "Box",
         "frame_warning": "Ram kommer att flytta laserhuvudet runt projektets gränser med lasern avstängd. Se till att arbetsområdet är fritt.",
         "go_to_user_origin": "Gå till User Origin",

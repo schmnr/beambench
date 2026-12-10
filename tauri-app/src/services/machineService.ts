@@ -282,8 +282,8 @@ export const machineService = {
     return invoke<void>('fail_g3_focus_frame', { requestId, error });
   },
 
-  async previewG3Frame(projectId: string) {
-    return invoke<void>('preview_g3_frame', { projectId });
+  async previewG3Frame(projectId: string, frameMode: 'rectangular' | 'rubber_band' = 'rectangular') {
+    return invoke<void>('preview_g3_frame', { projectId, frameMode });
   },
 
   async rehearseBslFrame() {

@@ -5,7 +5,8 @@ use beambench_galvo::bsl::calibration::{CorrectionSetup, GridCorrection};
 use beambench_galvo::bsl::mirror::{MIRROR_SLOT, MirrorCall, MirrorList};
 use beambench_galvo::{GalvoCommand, GalvoCommandList, VirtualGalvoBoard, field_point};
 use beambench_planner::{
-    PlanSegment, apply_workspace_origin_transform, build_frame_plan, calculate_job_origin_bounds,
+    PlanSegment, apply_workspace_origin_transform, build_frame_plan, build_hull_frame_plan,
+    calculate_job_origin_bounds,
 };
 use serde::Serialize;
 use std::path::Path;
@@ -13,6 +14,53 @@ use std::path::Path;
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::bsl_calibration::{SourceGrids, read_source_grids};
 use crate::ops::{machine, project};
+
+/// What a frame goes around.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FrameShape {
+    /// The rectangle around the whole job.
+    #[default]
+    Box,
+    /// The outline stretched tight around the job's shapes, like a rubber band.
+    Outline,
+}
+
+impl FrameShape {
+    /// The shape for a frame mode as the app names it.
+    pub fn from_mode(mode: &str) -> Self {
+        if mode == "rubber_band" {
+            Self::Outline
+        } else {
+            Self::Box
+        }
+    }
+}
+
+/// The most corners a traced outline keeps. A circle the width of the
+/// largest G3 field stays within 0.2 mm of its true edge.
+const OUTLINE_CORNERS: usize = 48;
+
+/// Drop the corners of a convex outline that change it least, until no more
+/// than `keep` are left. `ring` is open: its last corner joins its first.
+fn fewer_corners(mut ring: Vec<Point2D>, keep: usize) -> Vec<Point2D> {
+    ring.dedup();
+    if ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop();
+    }
+    while ring.len() > keep.max(3) {
+        let n = ring.len();
+        // Twice the area the outline loses without corner `i`.
+        let loss = |i: usize| {
+            let (a, b, c) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+            ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)).abs()
+        };
+        let least = (0..n)
+            .min_by(|&i, &j| loss(i).total_cmp(&loss(j)))
+            .expect("the ring has corners");
+        ring.remove(least);
+    }
+    ring
+}
 
 #[derive(Debug, Serialize)]
 pub struct BslFrameRehearsal {
@@ -79,7 +127,13 @@ impl BslFramePlanner {
         let area = super::bsl_artwork::saved_area(self.galvo.as_ref())
             .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(Into::into));
         let grids = area.as_deref().map(read_source_grids).transpose()?;
-        prepare_frame(project, grids.as_ref(), self.galvo.as_ref()).map(|(frame, _)| frame)
+        prepare_frame(
+            project,
+            grids.as_ref(),
+            self.galvo.as_ref(),
+            FrameShape::Box,
+        )
+        .map(|(frame, _)| frame)
     }
 
     pub fn stage(
@@ -115,7 +169,8 @@ impl BslFramePlanner {
     ) -> ServiceResult<StagedBslFrame> {
         let grids = read_source_grids(area_profile)?;
         let correction = source.map(|s| grids.select(s)).transpose()?;
-        let (frame, list) = prepare_frame(project, Some(&grids), self.galvo.as_ref())?;
+        let (frame, list) =
+            prepare_frame(project, Some(&grids), self.galvo.as_ref(), FrameShape::Box)?;
         let last_write_position = write(&list, correction)?;
         Ok(StagedBslFrame {
             slot: MIRROR_SLOT,
@@ -134,7 +189,7 @@ impl BslFramePlanner {
     ) -> ServiceResult<beambench_galvo::bsl::sdk::MirrorRunResult> {
         let grids = read_source_grids(area_profile)?;
         let correction = grids.select(source)?;
-        let (_, list) = prepare_frame(project, Some(&grids), self.galvo.as_ref())?;
+        let (_, list) = prepare_frame(project, Some(&grids), self.galvo.as_ref(), FrameShape::Box)?;
         beambench_galvo::bsl::sdk::run_mirror_list_once(&list, correction, cancelled)
             .map_err(ServiceError::invalid_state)
     }
@@ -180,10 +235,12 @@ pub fn stage_active_bsl_frame(
     })
 }
 
-/// Frame the active project's outer bounds with the G3 guide used by factory Preview.
+/// Frame the active project with the G3 guide used by factory Preview:
+/// around its outer bounds, or around the outline of its shapes.
 pub fn preview_g3_frame(
     ctx: &crate::ServiceContext,
     project_id: uuid::Uuid,
+    shape: FrameShape,
     generation: u64,
 ) -> ServiceResult<()> {
     let project = project::require_project(ctx)?;
@@ -204,7 +261,7 @@ pub fn preview_g3_frame(
         .ok_or_else(|| ServiceError::invalid_state("Missing G3 scanner settings."))?;
     let area = super::bsl_artwork::artwork_area(None, &profile)?;
     let grids = read_source_grids(&area)?;
-    let (frame, _) = prepare_frame(project, Some(&grids), Some(settings))?;
+    let (frame, _) = prepare_frame(project, Some(&grids), Some(settings), shape)?;
     let (_, outline) = frame
         .jumps_from_center_mm
         .split_last()
@@ -273,6 +330,7 @@ fn prepare_frame(
     mut project: Project,
     grids: Option<&SourceGrids>,
     galvo: Option<&GalvoProfileSettings>,
+    shape: FrameShape,
 ) -> ServiceResult<(BslFrameRehearsal, MirrorList)> {
     machine::require_absolute_coordinates_for_galvo(&project)?;
     project::refresh_project_text_caches(&mut project);
@@ -298,7 +356,16 @@ fn prepare_frame(
         ServiceError::invalid_input("The project has no enabled geometry to frame.")
     })?;
     const FRAME_SPEED_MM_MIN: f64 = 600.0;
-    let mut plan = build_frame_plan(&bounds, 0.0, FRAME_SPEED_MM_MIN);
+    let mut plan = match shape {
+        FrameShape::Box => build_frame_plan(&bounds, 0.0, FRAME_SPEED_MM_MIN),
+        // Shapes with no area to go around fall back to the box.
+        FrameShape::Outline => build_hull_frame_plan(
+            &fewer_corners(machine::job_rubber_band_points(&project)?, OUTLINE_CORNERS),
+            &bounds,
+            0.0,
+            FRAME_SPEED_MM_MIN,
+        ),
+    };
     apply_workspace_origin_transform(
         &mut plan.segments,
         workspace.origin,
@@ -311,9 +378,7 @@ fn prepare_frame(
         },
     ] = plan.segments.as_slice()
     else {
-        return Err(ServiceError::invalid_state(
-            "Unexpected rectangular frame segments.",
-        ));
+        return Err(ServiceError::invalid_state("Unexpected frame segments."));
     };
     let center = Point2D::new(workspace.bed_width_mm / 2.0, workspace.bed_height_mm / 2.0);
     let mut jumps_from_center_mm: Vec<_> = path
@@ -324,7 +389,7 @@ fn prepare_frame(
         .iter()
         .map(|&p| Bounds::new(p, p))
         .reduce(|bounds, point| bounds.union(&point))
-        .ok_or_else(|| ServiceError::invalid_state("Empty rectangular frame path."))?;
+        .ok_or_else(|| ServiceError::invalid_state("Empty frame path."))?;
     // The return to field center is a travel move outside the outline on off-center jobs.
     jumps_from_center_mm.push(Point2D::zero());
     let program = MirrorList::new(
@@ -417,6 +482,87 @@ fn prepare_frame(
 mod tests {
     use super::*;
     use beambench_core::{MachineProfile, WorkspaceOrigin};
+
+    fn ellipse_project() -> Project {
+        use beambench_core::object::{ObjectData, ShapeKind};
+        use beambench_core::{Layer, OperationType, ProjectObject};
+        let mut project = Project::new("Frame");
+        project.workspace.bed_width_mm = 110.;
+        project.workspace.bed_height_mm = 110.;
+        project.layers.clear();
+        let layer = Layer::new("Line", OperationType::Line);
+        let layer_id = layer.id;
+        project.add_layer(layer);
+        project.add_object(ProjectObject::new(
+            "Ellipse",
+            layer_id,
+            Bounds::new(Point2D::new(60., 20.), Point2D::new(100., 50.)),
+            ObjectData::Shape {
+                kind: ShapeKind::Ellipse,
+                width: 40.,
+                height: 30.,
+                corner_radius: 0.,
+            },
+        ));
+        project
+    }
+
+    #[test]
+    fn an_outline_frame_goes_around_the_shape_and_a_box_frame_around_its_bounds() {
+        let (boxed, _) = prepare_frame(ellipse_project(), None, None, FrameShape::Box).unwrap();
+        let (outline, list) =
+            prepare_frame(ellipse_project(), None, None, FrameShape::Outline).unwrap();
+
+        // Four corners, the first again, then the field center.
+        assert_eq!(boxed.jumps_from_center_mm.len(), 6);
+        let corners = &outline.jumps_from_center_mm;
+        assert!(corners.len() > 20 && corners.len() <= OUTLINE_CORNERS + 2);
+        assert_eq!(corners[0], corners[corners.len() - 2]);
+        assert_eq!(corners.last(), Some(&Point2D::zero()));
+
+        // The same place and size as the box, to within what dropped corners lose.
+        assert!((outline.width_mm - boxed.width_mm).abs() < 0.2);
+        assert!((outline.height_mm - boxed.height_mm).abs() < 0.2);
+        assert!(
+            outline
+                .outline_center_mm
+                .distance_to(&boxed.outline_center_mm)
+                < 0.2
+        );
+
+        // Every corner is on the ellipse, so none is at a corner of the box.
+        let center = boxed.outline_center_mm;
+        for corner in &corners[..corners.len() - 1] {
+            let (x, y) = ((corner.x - center.x) / 20., (corner.y - center.y) / 15.);
+            assert!((x.hypot(y) - 1.).abs() < 0.02, "{corner:?}");
+        }
+
+        // The guide light can trace it.
+        let (_, outline) = corners.split_last().unwrap();
+        MirrorList::preview_outline(110., 110., outline).unwrap();
+        assert!(!list.destinations().is_empty());
+    }
+
+    #[test]
+    fn dropping_corners_keeps_the_ones_that_shape_the_outline() {
+        // A square with three extra corners along one side.
+        let ring = vec![
+            Point2D::new(0., 0.),
+            Point2D::new(2., 0.),
+            Point2D::new(5., 0.),
+            Point2D::new(8., 0.),
+            Point2D::new(10., 0.),
+            Point2D::new(10., 10.),
+            Point2D::new(0., 10.),
+            Point2D::new(0., 0.),
+        ];
+        assert_eq!(
+            fewer_corners(ring.clone(), 4),
+            [ring[0], ring[4], ring[5], ring[6]]
+        );
+        // Never fewer than a triangle.
+        assert_eq!(fewer_corners(ring, 1).len(), 3);
+    }
 
     #[test]
     fn a_bed_position_lands_in_the_field_where_a_job_puts_it() {
