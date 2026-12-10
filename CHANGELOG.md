@@ -243,6 +243,13 @@
 - Note in bug reports when the computer slept while Beam Bench was open, with
   the time and length of the sleep. A USB connection that fails after sleep
   can then be told apart from a cable or driver fault.
+- Fix mistranslated tab and focus labels. In most languages the **Tabs** tool,
+  its menu item and hint, and **Tab Pulse Width** used the word for a window
+  tab. They now use the word for the small uncut bridges that hold a part in
+  the sheet. **Adjust Tab Height** in Resize Slots now names the joint's tab in
+  French, Polish and Slovenian. **Focus Test** no longer reads as a test of
+  concentration in Japanese, Korean, Polish and Turkish, and its menu item and
+  dialog title now match in every language.
 
 ## 0.2.47
 

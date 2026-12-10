@@ -171,7 +171,7 @@
       "boolean_assistant": "Boole Yardımcısı",
       "adjust_image": "Görüntüyü Ayarla",
       "trace_image": "Görüntüyü İzle",
-      "add_tabs": "Sekme Ekle",
+      "add_tabs": "Köprü Ekle",
       "apply_mask_to_image": "Resme Maske Uygula",
       "apply_path_to_text": "Metne Yol Uygula",
       "boolean_intersection": "Boole Kavşağı",
@@ -264,7 +264,7 @@
     },
     "laser_tools": {
       "label": "Lazer araçları",
-      "focus_test": "Odaklanma Testi...",
+      "focus_test": "Odak Testi...",
       "interval_test": "Aralık Testi...",
       "material_test": "Malzeme Testi...",
       "save_machine_files": "Makine Dosyalarını Kaydet"
@@ -1063,7 +1063,7 @@
       "job_checklist": "İş Kontrol Listesi",
       "frame_continuously": "Sürekli Çerçeveleme",
       "laser_on_framing": "Lazerli Çerçeveleme",
-      "tab_pulse_width": "Sekme Darbe Genişliği (ms)",
+      "tab_pulse_width": "Köprü Darbe Genişliği (ms)",
       "cnc_machine": "CNC Makinesi",
       "camera_metadata": "Kamera Meta Verileri",
       "selected_camera": "Seçilen Kamera",
@@ -1491,7 +1491,7 @@
       "text": "Metin",
       "node_edit": "Düğüm Düzenleme",
       "trim": "Kırpma",
-      "tabs": "Sekmeler",
+      "tabs": "Köprüler",
       "laser_position": "Lazer Konumu",
       "measure": "Ölçü"
     },
