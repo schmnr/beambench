@@ -65,7 +65,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
-| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows and on macOS, status and Stop only on Linux | Supported | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS jobs, framing, the lift, autofocus and the work light go directly over USB.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows and on macOS, status and Stop only on Linux | Supported | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser, and on macOS and Linux from the laser itself. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS jobs, framing, the lift, autofocus and the work light go directly over USB.** See [Gweike G3 Notes](#gweike-g3-notes). |
 | Other lasers with a BSL galvo board | USB (`04b4:1004`, shown as `SEA-LASER`) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the G3 driver: tick **This is a different laser with the same board** in **Set up Gweike G3**. Connecting, status and Stop may work. Framing and jobs need the laser's own settings, which setup reads for a laser with one or two sources (fiber or diode). A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
 
 Auto-detect is also available for Serial and Network connections. Serial
@@ -432,6 +432,15 @@ software once and saves it with the machine. Beam Bench does not include any
 part of that software. From a Mac, one G3 marked with both sources in prepared
 test jobs. A long job, and a job on a machine set up on the Mac itself, have
 not been run.
+
+On macOS and Linux, **Set up Gweike G3** can also read the laser's settings
+from the laser itself: connect it with its USB cable, turn it on and use
+**Read from the laser**. No other software is needed. A G3 that is already
+connected must be idle. Setup reads the same files the laser's own software
+reads, and never writes to the laser. Jobs on a laser set up this way need a
+later update, because the lens correction is not worked out from these files
+yet. This has been checked against files recorded from one G3. It has not been
+run on a G3 yet.
 
 On a Mac, **Frame** and the lift buttons on the Focus card work for such a
 machine too. Framing sends the outline as moves only, with no marking moves,

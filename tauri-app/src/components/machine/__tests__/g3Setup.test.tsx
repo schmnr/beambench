@@ -8,7 +8,7 @@ import type { G3SetupCandidates, G3SetupDraft, MachineProfile } from '../../../t
 vi.mock('../../../services/machineService', () => ({
   machineService: {
     discoverG3Setup: vi.fn(), inspectG3Import: vi.fn(), inspectG3Library: vi.fn(),
-    applyG3Import: vi.fn(), addBasicG3: vi.fn(), pickFolder: vi.fn(),
+    applyG3Import: vi.fn(), addBasicG3: vi.fn(), pickFolder: vi.fn(), readG3FromBoard: vi.fn(),
   },
 }));
 const adoptG3Machine = vi.fn().mockResolvedValue(undefined);
@@ -238,4 +238,43 @@ it('lists where imported values came from', () => {
   expect(screen.getByText('g3_lift_half_mm_pulses')).toBeTruthy();
   expect(screen.getByText('made-up.cfg, lift.step (pulses), calculated')).toBeTruthy();
   expect(screen.getByText('sources.diode.frequency_khz_max')).toBeTruthy();
+});
+
+it('reads the settings from the laser itself where this computer can', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockResolvedValue(draft);
+  vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
+  show({ ...nothing, board_read_supported: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Read from the laser' }));
+  expect(await screen.findByText('A made-up warning from the reader.')).toBeTruthy();
+  expect(machineService.readG3FromBoard).toHaveBeenCalledTimes(1);
+  // Without lens maps this computer cannot run its jobs yet. Say so plainly.
+  expect(screen.getByText(/Jobs on a laser set up this way/)).toBeTruthy();
+  // Not the message for a computer that cannot read the laser.
+  expect(screen.queryByText(/status only/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(machineService.applyG3Import).toHaveBeenCalledTimes(1));
+});
+
+it('offers no laser read where this computer cannot do one', async () => {
+  show(nothing);
+  expect(await screen.findByText(/connect to the G3 for status only/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Read from the laser' })).toBeNull();
+});
+
+it('says why the laser could not be read and still lets it be added', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockRejectedValue('No G3 controller is connected over USB.');
+  vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
+  show({ ...nothing, board_read_supported: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Read from the laser' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('No G3 controller is connected over USB.');
+  // Try again, or add it with standard values.
+  expect(screen.getByRole('button', { name: 'Read from the laser' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Gweike G3 (status only)' }));
+  await waitFor(() => expect(machineService.addBasicG3).toHaveBeenCalledTimes(1));
+});
+
+it('does not send a laser owner without its software to that software', async () => {
+  show({ ...nothing, import_supported: true, board_read_supported: true });
+  expect(await screen.findByRole('button', { name: 'Read from the laser' })).toBeTruthy();
+  expect(screen.queryByText(/Open the software that came with your laser/)).toBeNull();
 });

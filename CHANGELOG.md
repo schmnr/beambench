@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Set up Gweike G3** can read the laser's settings directly from the laser
+  over USB, without the laser's own software, on macOS and Linux. Jobs on a
+  laser set up this way follow in a later update.
+
 ## 0.2.48
 
 - Add Experimental presets for the **xTool F1** and **F1 Ultra**, one per

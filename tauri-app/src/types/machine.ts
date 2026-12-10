@@ -421,11 +421,16 @@ export interface G3FocusReference {
 }
 
 /** Everything setup read for one G3, before it is saved. */
+/** One source's lens settings in a draft. Only whether it has a lens map is read here. */
+export interface G3AreaSourceDraft {
+  lens_map?: unknown;
+}
+
 export interface G3SetupDraft {
   schema_version: number;
   galvo: GalvoProfileSettings;
   /** Lens settings per source. Passed back unchanged when saving. */
-  area?: unknown;
+  area?: { red?: G3AreaSourceDraft | null; blue?: G3AreaSourceDraft | null } | null;
   /** The autofocus height table setup found. Passed back unchanged when saving. */
   height_table?: unknown;
   /** The camera calibration setup found. Passed back unchanged when saving. */
