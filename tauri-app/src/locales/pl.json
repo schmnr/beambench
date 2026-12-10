@@ -2474,6 +2474,30 @@
             "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1 i $nano/laser/type=red, aby wybrać tryb grawerowania i laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "120 x 120 mm, początek z przodu po lewej, S1000, 115200 bodów. Każde zadanie najpierw wysyła M500 D12, aby wybrać laser niebieski 450 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1030 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "120 x 120 mm, początek z przodu po lewej, S1000, 115200 bodów. Każde zadanie najpierw wysyła M500 D11, aby wybrać laser podczerwony 1030 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1030 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "116 x 116 mm, początek z tyłu po lewej, S1000, 1000000 bodów. Każde zadanie najpierw wysyła polecenia startowe producenta, a potem M18S1, aby wybrać laser niebieski 455 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 455 nm i 1064 nm. Zadania są wysyłane wiersz po wierszu. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "116 x 116 mm, początek z tyłu po lewej, S1000, 1000000 bodów. Każde zadanie najpierw wysyła polecenia startowe producenta, a potem M18S0, aby wybrać laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 455 nm i 1064 nm. Zadania są wysyłane wiersz po wierszu. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "USB: 460800 bodów. 500 x 320 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Przed obrysowaniem ustaw ostrość za pomocą elementów sterujących maszyny. Kamera, przystawka obrotowa i podajnik wymagają osobnej konfiguracji. Przed każdym zadaniem wybierz przyciskiem Laser mode na maszynie laser niebieski, podczerwony albo oba. Beam Bench go nie przełącza. Wiązka podczerwona jest niewidoczna. Noś ochronę oczu przeznaczoną dla obu laserów."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "400 x 390 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Przed każdym zadaniem wybierz przełącznikiem na głowicy lasera laser diodowy albo podczerwony. Beam Bench go nie przełącza. Wiązka podczerwona jest niewidoczna. Noś ochronę oczu przeznaczoną dla obu laserów."
+          },
           "ortur_lm1": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "150 x 160 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji."

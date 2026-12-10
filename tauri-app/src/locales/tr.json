@@ -2474,6 +2474,30 @@
             "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve $nano/laser/type=red komutlarını göndererek kazıma modunu ve 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "120 x 120 mm, sol ön başlangıç noktası, S1000, 115200 baud. Her iş önce M500 D12 komutunu göndererek 450 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1030 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "120 x 120 mm, sol ön başlangıç noktası, S1000, 115200 baud. Her iş önce M500 D11 komutunu göndererek 1030 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1030 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "116 x 116 mm, sol arka başlangıç noktası, S1000, 1000000 baud. Her iş önce üreticinin başlangıç komutlarını, ardından M18S1 komutunu göndererek 455 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 455 nm hem de 1064 nm için uygun göz koruması kullanın. İşler satır satır gönderilir. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "116 x 116 mm, sol arka başlangıç noktası, S1000, 1000000 baud. Her iş önce üreticinin başlangıç komutlarını, ardından M18S0 komutunu göndererek 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 455 nm hem de 1064 nm için uygun göz koruması kullanın. İşler satır satır gönderilir. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Çerçeveleme öncesinde makinenin kontrolleriyle odak ayarını yapın. Kamera, döner aparat ve konveyör ayrı kurulum gerektirir. Her işten önce makinedeki Laser mode düğmesiyle mavi, kızılötesi veya ikisini birden seçin. Beam Bench bunu değiştirmez. Kızılötesi ışın görünmez. Her iki lazer için uygun göz koruması kullanın."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "400 x 390 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Her işten önce lazer kafasındaki anahtarla diyot lazeri veya kızılötesi lazeri seçin. Beam Bench bunu değiştirmez. Kızılötesi ışın görünmez. Her iki lazer için uygun göz koruması kullanın."
+          },
           "ortur_lm1": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "150 x 160 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir."

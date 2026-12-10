@@ -2474,6 +2474,30 @@
             "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
             "advisory": "160 x 140 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in $nano/laser/type=red ter s tem izbere način graviranja in infrardeči laser 1064 nm. Infrardeči žarek ni viden. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1064 nm. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "120 x 120 mm, izhodišče spredaj levo, S1000, 115200 baud. Vsako opravilo najprej pošlje M500 D12 in s tem izbere modri laser 450 nm. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1030 nm. Pred opravilom izostrite z upravljalnimi elementi naprave. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "120 x 120 mm, izhodišče spredaj levo, S1000, 115200 baud. Vsako opravilo najprej pošlje M500 D11 in s tem izbere infrardeči laser 1030 nm. Infrardeči žarek ni viden. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1030 nm. Pred opravilom izostrite z upravljalnimi elementi naprave. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "116 x 116 mm, izhodišče zadaj levo, S1000, 1000000 baud. Vsako opravilo najprej pošlje zagonske ukaze proizvajalca in nato M18S1 ter s tem izbere modri laser 455 nm. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 455 nm in 1064 nm. Opravila se pošiljajo vrstico za vrstico. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "116 x 116 mm, izhodišče zadaj levo, S1000, 1000000 baud. Vsako opravilo najprej pošlje zagonske ukaze proizvajalca in nato M18S0 ter s tem izbere infrardeči laser 1064 nm. Infrardeči žarek ni viden. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 455 nm in 1064 nm. Opravila se pošiljajo vrstico za vrstico. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "USB: 460800 baudov. 500 x 320 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev. Pred obrisovanjem nastavite ostrenje s krmilniki stroja. Kamera, rotacijska naprava in tekoči trak zahtevajo ločeno nastavitev. Pred vsakim opravilom z gumbom Laser mode na napravi izberite modri laser, infrardeči laser ali oba. Beam Bench ga ne preklaplja. Infrardeči žarek ni viden. Uporabljajte zaščito za oči, primerno za oba laserja."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "400 x 390 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev. Pred vsakim opravilom s stikalom na laserski glavi izberite diodni ali infrardeči laser. Beam Bench ga ne preklaplja. Infrardeči žarek ni viden. Uporabljajte zaščito za oči, primerno za oba laserja."
+          },
           "ortur_lm1": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "150 x 160 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev."

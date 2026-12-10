@@ -2474,6 +2474,30 @@
             "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
             "advisory": "160 x 140 mm, origine à l'avant gauche, S1000, 921600 bauds, Puissance constante (M3). Chaque travail envoie d'abord $nano/work/mode=1 et $nano/laser/type=red pour sélectionner le mode gravure et le laser infrarouge 1064 nm. Le faisceau infrarouge est invisible. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1064 nm. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
+            "advisory": "120 x 120 mm, origine à l'avant gauche, S1000, 115200 bauds. Chaque travail envoie d'abord M500 D12 pour sélectionner le laser bleu 450 nm. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1030 nm. Faites la mise au point avec les commandes de la machine avant un travail. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
+            "advisory": "120 x 120 mm, origine à l'avant gauche, S1000, 115200 bauds. Chaque travail envoie d'abord M500 D11 pour sélectionner le laser infrarouge 1030 nm. Le faisceau infrarouge est invisible. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 450 nm et à 1030 nm. Faites la mise au point avec les commandes de la machine avant un travail. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
+            "advisory": "116 x 116 mm, origine à l'arrière gauche, S1000, 1000000 bauds. Chaque travail envoie d'abord les commandes de démarrage du fabricant, puis M18S1 pour sélectionner le laser bleu 455 nm. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 455 nm et à 1064 nm. Les travaux sont envoyés ligne par ligne. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Préréglage USB basé sur les réglages publiés par le fabricant. Tests sur machine en attente.",
+            "advisory": "116 x 116 mm, origine à l'arrière gauche, S1000, 1000000 bauds. Chaque travail envoie d'abord les commandes de démarrage du fabricant, puis M18S0 pour sélectionner le laser infrarouge 1064 nm. Le faisceau infrarouge est invisible. La sélection du laser n'a pas encore été confirmée sur une machine : portez une protection oculaire adaptée à 455 nm et à 1064 nm. Les travaux sont envoyés ligne par ligne. La prise d'origine et l'assistance d'air automatique sont désactivées. Les accessoires nécessitent une configuration distincte."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
+            "advisory": "USB : 460800 bauds. 500 x 320 mm, origine à l'avant gauche, S1000. Vérifiez $30 et le mode laser $32=1. La prise d'origine et l'assistance d'air automatique sont désactivées. Les autres firmwares et les extensions nécessitent une configuration distincte. Réglez la mise au point avec les commandes de la machine avant le cadrage. La caméra, le module rotatif et le convoyeur nécessitent une configuration distincte. Avant chaque travail, choisissez bleu, infrarouge ou les deux avec le bouton Laser mode de la machine. Beam Bench ne le change pas. Le faisceau infrarouge est invisible. Portez une protection oculaire adaptée aux deux lasers."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
+            "advisory": "400 x 390 mm, origine à l'avant gauche, S1000. Vérifiez $30 et le mode laser $32=1. La prise d'origine et l'assistance d'air automatique sont désactivées. Les autres firmwares et les extensions nécessitent une configuration distincte. Avant chaque travail, choisissez le laser à diode ou le laser infrarouge avec l'interrupteur de la tête laser. Beam Bench ne le change pas. Le faisceau infrarouge est invisible. Portez une protection oculaire adaptée aux deux lasers."
+          },
           "ortur_lm1": {
             "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
             "advisory": "150 x 160 mm, origine à l'avant gauche, S1000. Vérifiez $30 et le mode laser $32=1. La prise d'origine et l'assistance d'air automatique sont désactivées. Les autres firmwares et les extensions nécessitent une configuration distincte."

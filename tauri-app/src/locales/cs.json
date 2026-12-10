@@ -2474,6 +2474,30 @@
             "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
             "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a $nano/laser/type=red a zvolí tím režim gravírování a infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "120 x 120 mm, počátek vpředu vlevo, S1000, 115200 baud. Každá úloha nejprve odešle M500 D12 a zvolí tím modrý laser 450 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1030 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "120 x 120 mm, počátek vpředu vlevo, S1000, 115200 baud. Každá úloha nejprve odešle M500 D11 a zvolí tím infračervený laser 1030 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1030 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "116 x 116 mm, počátek vzadu vlevo, S1000, 1000000 baud. Každá úloha nejprve odešle spouštěcí příkazy výrobce a potom M18S1, čímž zvolí modrý laser 455 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 455 nm i 1064 nm. Úlohy se odesílají po jednom řádku. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "116 x 116 mm, počátek vzadu vlevo, S1000, 1000000 baud. Každá úloha nejprve odešle spouštěcí příkazy výrobce a potom M18S0, čímž zvolí infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 455 nm i 1064 nm. Úlohy se odesílají po jednom řádku. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "USB: 460800 baudů. 500 x 320 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Před obkreslením rámečku zaostřete pomocí ovládání stroje. Kamera, rotační zařízení a dopravník vyžadují samostatné nastavení. Před každou úlohou zvolte tlačítkem Laser mode na stroji modrý laser, infračervený laser nebo oba. Beam Bench jej nepřepíná. Infračervený paprsek není vidět. Používejte ochranu očí určenou pro oba lasery."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "400 x 390 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Před každou úlohou zvolte přepínačem na laserové hlavě diodový nebo infračervený laser. Beam Bench jej nepřepíná. Infračervený paprsek není vidět. Používejte ochranu očí určenou pro oba lasery."
+          },
           "ortur_lm1": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "150 x 160 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."

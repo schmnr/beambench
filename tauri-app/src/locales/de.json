@@ -2474,6 +2474,30 @@
             "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
             "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und $nano/laser/type=red, um den Graviermodus und den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "120 x 120 mm, Ursprung vorne links, S1000, 115200 Baud. Jeder Auftrag sendet zuerst M500 D12, um den blauen 450-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1030 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "120 x 120 mm, Ursprung vorne links, S1000, 115200 Baud. Jeder Auftrag sendet zuerst M500 D11, um den 1030-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1030 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "116 x 116 mm, Ursprung hinten links, S1000, 1000000 Baud. Jeder Auftrag sendet zuerst die Startbefehle des Herstellers und dann M18S1, um den blauen 455-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 455 nm und 1064 nm ausgelegt ist. Aufträge werden Zeile für Zeile gesendet. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "advisory": "116 x 116 mm, Ursprung hinten links, S1000, 1000000 Baud. Jeder Auftrag sendet zuerst die Startbefehle des Herstellers und dann M18S0, um den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 455 nm und 1064 nm ausgelegt ist. Aufträge werden Zeile für Zeile gesendet. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "advisory": "USB: 460800 Baud. 500 x 320 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Vor dem Rahmenlauf mit den Bedienelementen der Maschine fokussieren. Kamera, Drehvorrichtung und Förderband müssen separat eingerichtet werden. Vor jedem Auftrag mit der Taste Laser mode am Gerät Blau, Infrarot oder beide wählen. Beam Bench schaltet nicht um. Der Infrarotstrahl ist unsichtbar. Augenschutz tragen, der für beide Laser ausgelegt ist."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "advisory": "400 x 390 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Vor jedem Auftrag mit dem Schalter am Laserkopf den Dioden- oder den Infrarotlaser wählen. Beam Bench schaltet nicht um. Der Infrarotstrahl ist unsichtbar. Augenschutz tragen, der für beide Laser ausgelegt ist."
+          },
           "ortur_lm1": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "150 x 160 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden."

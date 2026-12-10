@@ -2474,6 +2474,30 @@
             "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
             "advisory": "160 x 140 mm, nulpunkt forrest til venstre, S1000, 921600 baud, Konstant strøm (M3). Hvert job sender først $nano/work/mode=1 og $nano/laser/type=red for at vælge graveringstilstand og den infrarøde 1064 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1064 nm. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "120 x 120 mm, nulpunkt forrest til venstre, S1000, 115200 baud. Hvert job sender først M500 D12 for at vælge den blå 450 nm-laser. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1030 nm. Stil skarpt med maskinens egne betjeningsknapper før et job. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "120 x 120 mm, nulpunkt forrest til venstre, S1000, 115200 baud. Hvert job sender først M500 D11 for at vælge den infrarøde 1030 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 450 nm og 1030 nm. Stil skarpt med maskinens egne betjeningsknapper før et job. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "116 x 116 mm, nulpunkt bagest til venstre, S1000, 1000000 baud. Hvert job sender først producentens startkommandoer og derefter M18S1 for at vælge den blå 455 nm-laser. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 455 nm og 1064 nm. Job sendes én linje ad gangen. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. USB-forudindstilling baseret på producentens offentliggjorte indstillinger. Test på maskinen mangler.",
+            "advisory": "116 x 116 mm, nulpunkt bagest til venstre, S1000, 1000000 baud. Hvert job sender først producentens startkommandoer og derefter M18S0 for at vælge den infrarøde 1064 nm-laser. Den infrarøde stråle er usynlig. Laservalget er endnu ikke bekræftet på en maskine: brug øjenværn, der er godkendt til både 455 nm og 1064 nm. Job sendes én linje ad gangen. Referencesøgning og automatisk luftassistance er slået fra. Tilbehør kræver separat opsætning."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning. Indstil fokus med maskinens betjening før indramning. Kamera, rotationsenhed og transportbånd kræver separat opsætning. Vælg blå, infrarød eller begge med knappen Laser mode på maskinen før hvert job. Beam Bench skifter ikke mellem dem. Den infrarøde stråle er usynlig. Brug øjenværn, der er godkendt til begge lasere."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "advisory": "400 x 390 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning. Vælg diodelaseren eller den infrarøde laser med kontakten på laserhovedet før hvert job. Beam Bench skifter ikke mellem dem. Den infrarøde stråle er usynlig. Brug øjenværn, der er godkendt til begge lasere."
+          },
           "ortur_lm1": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "150 x 160 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."

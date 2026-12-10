@@ -2474,6 +2474,30 @@
             "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
             "advisory": "160 x 140 mm, origo fram till vänster, S1000, 921600 baud, Konstant effekt (M3). Varje jobb skickar först $nano/work/mode=1 och $nano/laser/type=red för att välja graveringsläge och den infraröda 1064 nm-lasern. Den infraröda strålen är osynlig. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 450 nm och 1064 nm. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "advisory": "120 x 120 mm, origo fram till vänster, S1000, 115200 baud. Varje jobb skickar först M500 D12 för att välja den blå 450 nm-lasern. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 450 nm och 1030 nm. Fokusera med maskinens egna reglage före ett jobb. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "advisory": "120 x 120 mm, origo fram till vänster, S1000, 115200 baud. Varje jobb skickar först M500 D11 för att välja den infraröda 1030 nm-lasern. Den infraröda strålen är osynlig. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 450 nm och 1030 nm. Fokusera med maskinens egna reglage före ett jobb. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "advisory": "116 x 116 mm, origo bak till vänster, S1000, 1000000 baud. Varje jobb skickar först tillverkarens startkommandon och sedan M18S1 för att välja den blå 455 nm-lasern. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 455 nm och 1064 nm. Jobb skickas en rad i taget. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "advisory": "116 x 116 mm, origo bak till vänster, S1000, 1000000 baud. Varje jobb skickar först tillverkarens startkommandon och sedan M18S0 för att välja den infraröda 1064 nm-lasern. Den infraröda strålen är osynlig. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 455 nm och 1064 nm. Jobb skickas en rad i taget. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, origo fram till vänster, S1000. Kontrollera $30 och laserläge $32=1. Referenskörning och automatisk luftassistans är avstängda. Annan firmware och utbyggnader kräver separat inställning. Ställ in fokus med maskinens reglage före inramning. Kamera, rotationsenhet och transportband måste ställas in separat. Välj blå, infraröd eller båda med knappen Laser mode på maskinen före varje jobb. Beam Bench växlar inte mellan dem. Den infraröda strålen är osynlig. Använd ögonskydd som är godkända för båda lasrarna."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
+            "advisory": "400 x 390 mm, origo fram till vänster, S1000. Kontrollera $30 och laserläge $32=1. Referenskörning och automatisk luftassistans är avstängda. Annan firmware och utbyggnader kräver separat inställning. Välj diodlasern eller den infraröda lasern med omkopplaren på laserhuvudet före varje jobb. Beam Bench växlar inte mellan dem. Den infraröda strålen är osynlig. Använd ögonskydd som är godkända för båda lasrarna."
+          },
           "ortur_lm1": {
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "150 x 160 mm, origo fram till vänster, S1000. Kontrollera $30 och laserläge $32=1. Referenskörning och automatisk luftassistans är avstängda. Annan firmware och utbyggnader kräver separat inställning."

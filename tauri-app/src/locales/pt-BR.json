@@ -2474,6 +2474,30 @@
             "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
             "advisory": "160 x 140 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 e $nano/laser/type=red para selecionar o modo de gravação e o laser infravermelho de 1064 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1064 nm. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "120 x 120 mm, origem frontal esquerda, S1000, 115200 baud. Cada trabalho envia primeiro M500 D12 para selecionar o laser azul de 450 nm. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1030 nm. Ajuste o foco com os controles da própria máquina antes de um trabalho. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "120 x 120 mm, origem frontal esquerda, S1000, 115200 baud. Cada trabalho envia primeiro M500 D11 para selecionar o laser infravermelho de 1030 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 450 nm e 1030 nm. Ajuste o foco com os controles da própria máquina antes de um trabalho. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "116 x 116 mm, origem traseira esquerda, S1000, 1000000 baud. Cada trabalho envia primeiro os comandos de início do fabricante e depois M18S1 para selecionar o laser azul de 455 nm. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 455 nm e 1064 nm. Os trabalhos são enviados uma linha por vez. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "116 x 116 mm, origem traseira esquerda, S1000, 1000000 baud. Cada trabalho envia primeiro os comandos de início do fabricante e depois M18S0 para selecionar o laser infravermelho de 1064 nm. O feixe infravermelho é invisível. A seleção do laser ainda não foi confirmada em uma máquina: use proteção ocular adequada para 455 nm e 1064 nm. Os trabalhos são enviados uma linha por vez. A busca de origem e a assistência de ar automática estão desativadas. Os acessórios precisam de configuração separada."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada. Ajuste o foco pelos controles da máquina antes de delimitar a área. Câmera, acessório rotativo e esteira precisam de configuração separada. Antes de cada trabalho, escolha azul, infravermelho ou ambos com o botão Laser mode da máquina. O Beam Bench não faz essa troca. O feixe infravermelho é invisível. Use proteção ocular adequada para os dois lasers."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
+            "advisory": "400 x 390 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada. Antes de cada trabalho, escolha o laser de diodo ou o infravermelho com a chave no cabeçote do laser. O Beam Bench não faz essa troca. O feixe infravermelho é invisível. Use proteção ocular adequada para os dois lasers."
+          },
           "ortur_lm1": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "150 x 160 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada."

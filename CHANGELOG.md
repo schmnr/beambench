@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add presets for more machines with two lasers in one unit. Experimental,
+  one preset per laser, each job selecting its laser first: **Creality Falcon
+  T1C** (450 nm blue and 1030 nm infrared) and **WeCreat Lumos** (455 nm blue
+  and 1064 nm infrared). The Lumos is sent one line at a time, and Beam Bench
+  may show its jobs as finished early. Documentation-based, with the laser
+  chosen on the machine itself: **AtomStack Kraft Dual Laser** and **ACMER P3
+  IR & Diode**. None has been run on a physical machine by the project. The
+  infrared beams are invisible: wear eye protection rated for both lasers.
 - The Gweike G3 is no longer labelled Experimental. It has been run on one G3,
   where it framed, focused, marked with both laser sources and aligned its
   camera. On Windows, jobs still need the controller library, which Beam Bench
