@@ -159,6 +159,10 @@ pub fn read_axes(ctx: &ServiceContext) -> ServiceResult<sdk::AxisReadback> {
         ));
     };
     session.reap_wait();
+    if session.wait.is_none() && session.state().0 != SessionState::Ready {
+        // A run that just ended leaves the board state unread until the next poll.
+        session.poll().map_err(ServiceError::machine)?;
+    }
     if session.state().0 != SessionState::Ready {
         return Err(ServiceError::invalid_state(
             "The G3 must be ready and idle to read its extension axes.",

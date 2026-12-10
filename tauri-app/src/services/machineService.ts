@@ -24,6 +24,7 @@ import type {
   GalvoSourceLimitsInput,
   G3LibraryDir,
   G3SetupCandidates,
+  G3FocusReference,
   G3SetupDraft,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
@@ -242,6 +243,25 @@ export const machineService = {
 
   async autofocusG3(source: string) {
     return invoke<{ moves: number; travel_mm: number; residual_mm: number }>('autofocus_g3', { source });
+  },
+
+  /** Save where the focus spot is now as one source's focus position. */
+  async saveG3Focus(source: string) {
+    return invoke<G3FocusReference>('save_g3_focus', { source });
+  },
+
+  /** Which sources of the active G3 have a saved focus position. */
+  async g3FocusReference() {
+    return invoke<G3FocusReference>('g3_focus_reference');
+  },
+
+  /** Hand the window's focus image to the autofocus run that asked for it. */
+  async completeG3FocusFrame(requestId: string, image: Uint8Array) {
+    return invoke<void>('complete_g3_focus_frame', image, { headers: { 'request-id': requestId } });
+  },
+
+  async failG3FocusFrame(requestId: string, error: string) {
+    return invoke<void>('fail_g3_focus_frame', { requestId, error });
   },
 
   async previewG3Frame(projectId: string) {

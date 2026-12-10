@@ -11,9 +11,11 @@ import { G3_CARD, G3_CARD_TITLE, G3_ICON_BTN, G3_READOUT } from './g3Ui';
  * counter turned into millimetres with the profile's measured lift step, and
  * it is only read when asked: on a click, after a lift step or after autofocus.
  */
-export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses }: {
+export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, autofocus = true }: {
   sources: { id: string; name?: string }[]; ready: boolean;
   zAxisIndex: number; liftHalfMmPulses?: number | null;
+  /** False where this computer can move the lift but cannot autofocus yet. */
+  autofocus?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [pulses, setPulses] = useState<number | null>(null);
@@ -68,7 +70,9 @@ export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses }: {
       {t('dialog.device_settings.g3_lift_step', { step: (0.5).toLocaleString(i18n.language) })}
     </p>}
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-    <G3Autofocus sources={sources} ready={ready && !pending}
-      onMoved={liftHalfMmPulses ? () => void read() : undefined} />
+    {autofocus
+      ? <G3Autofocus sources={sources} ready={ready && !pending}
+        onMoved={liftHalfMmPulses ? () => void read() : undefined} />
+      : <p role="note" className="text-bb-text-muted">{t('dialog.device_settings.g3_autofocus_not_here')}</p>}
   </section>;
 }

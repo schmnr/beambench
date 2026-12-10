@@ -1,51 +1,129 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Focus } from 'lucide-react';
+import { Focus, Save } from 'lucide-react';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import { disposeBrowserCameraSession } from '../../services/browserCameraCapture';
-import { useCameraStore } from '../../stores/cameraStore';
-import { G3_BTN } from './g3Ui';
+import type { G3FocusReference } from '../../types/machine';
+import { G3_BTN, withFocusCamera } from './g3Ui';
 
+type Result = { text: string; failed: boolean } | null;
+
+/**
+ * Autofocus, and saving the position it returns to. Autofocus brings the lift
+ * back to where the focus spot was when the source's position was saved.
+ */
 export function G3Autofocus({ sources, ready, onMoved }: {
   sources: { id: string; name?: string }[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
   onMoved?(): void;
 }) {
   const { t, i18n } = useTranslation();
-  const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<{ text: string; failed: boolean } | null>(null);
+  const [pending, setPending] = useState<'focus' | 'save' | null>(null);
+  const [result, setResult] = useState<Result>(null);
+  const [saveResult, setSaveResult] = useState<Result>(null);
+  // Null until it is known, and then every button stays usable.
+  const [reference, setReference] = useState<G3FocusReference | null>(null);
+  const [open, setOpen] = useState(false);
+  // Counts saves, so an older answer never replaces what a save just reported.
+  const saves = useRef(0);
+
+  // The saved positions belong to the machine and its camera. The Focus card
+  // is shown anew when either changes, so this reads them again.
+  useEffect(() => {
+    let current = true;
+    const asked = saves.current;
+    void (async () => {
+      try {
+        const found = await machineService.g3FocusReference();
+        if (current && saves.current === asked) setReference(found);
+      } catch {
+        if (current && saves.current === asked) setReference(null);
+      }
+    })();
+    return () => { current = false; };
+  }, [ready]);
+
+  const name = (source: { id: string; name?: string }) => source.name || source.id;
+  const saved = (id: string) => reference === null || reference.sources.includes(id);
+
   async function focus(source: string) {
     if (!ready || pending) return;
-    setPending(true);
-    useCameraStore.setState({ autofocusing: true });
+    setPending('focus');
     setResult(null);
     try {
-      disposeBrowserCameraSession();
-      const report = await machineService.autofocusG3(source);
+      const report = await withFocusCamera(() => machineService.autofocusG3(source));
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
       setResult({ text: t('panels.machine.camera.focus_verified', { error }), failed: false });
     } catch (e) {
       setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
     } finally {
-      useCameraStore.setState({ autofocusing: false });
-      setPending(false);
+      setPending(null);
       onMoved?.();
     }
   }
+
+  async function save(source: { id: string; name?: string }) {
+    if (!ready || pending) return;
+    setPending('save');
+    setSaveResult(null);
+    try {
+      const now = await withFocusCamera(() => machineService.saveG3Focus(source.id));
+      saves.current += 1;
+      setReference(now);
+      setSaveResult({ text: t('panels.machine.camera.focus_saved', { source: name(source) }), failed: false });
+    } catch (e) {
+      setSaveResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
+    } finally {
+      setPending(null);
+    }
+  }
+
   const label = t('panels.machine.camera.autofocus');
+  const saveLabel = t('panels.machine.camera.focus_save');
+  const noneSaved = reference !== null && reference.sources.length === 0;
+  const savedNames = sources.filter(source => reference?.sources.includes(source.id)).map(name);
   return <div className="space-y-1.5">
     <p className="text-bb-text-muted">{label}</p>
     <div className="flex flex-wrap gap-1.5">
-      {sources.map(source => <button key={source.id} type="button" disabled={!ready || pending}
-        aria-label={`${label} · ${source.name || source.id}`}
+      {sources.map(source => <button key={source.id} type="button"
+        disabled={!ready || pending !== null || !saved(source.id)}
+        aria-label={`${label} · ${name(source)}`}
+        title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}
         className={`${G3_BTN} flex-1`} onClick={() => void focus(source.id)}>
         <Focus size={14} aria-hidden />
-        {source.name || source.id}
+        {name(source)}
       </button>)}
     </div>
     <p role="status" className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
-      {pending ? t('panels.machine.camera.focus_measuring') : result?.text}
+      {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>
+    <details className="space-y-1.5" open={open || noneSaved}
+      onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer select-none text-bb-text-muted hover:text-bb-text">
+        {t('panels.machine.camera.focus_position')}
+      </summary>
+      <p className="text-bb-text-muted">{t('panels.machine.camera.focus_position_help')}</p>
+      {reference !== null && <p className="text-bb-text-muted">
+        {savedNames.length > 0
+          ? t('panels.machine.camera.focus_saved_for', { sources: savedNames.join(', ') })
+          : t('panels.machine.camera.focus_none_saved')}
+      </p>}
+      {reference?.height_table === false
+        ? <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_no_height_table')}</p>
+        : <>
+          <p className="text-bb-text-muted">{saveLabel}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {sources.map(source => <button key={source.id} type="button" disabled={!ready || pending !== null}
+              aria-label={`${saveLabel} · ${name(source)}`}
+              className={`${G3_BTN} flex-1`} onClick={() => void save(source)}>
+              <Save size={14} aria-hidden />
+              {name(source)}
+            </button>)}
+          </div>
+        </>}
+      <p role="status" className={saveResult?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
+        {pending === 'save' ? t('panels.machine.camera.focus_saving') : saveResult?.text}
+      </p>
+    </details>
   </div>;
 }

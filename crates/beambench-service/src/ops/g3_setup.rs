@@ -3,8 +3,9 @@
 //! Each G3 carries its own factory values: lens field and correction, power
 //! curves, lift step, door input and the output that selects the source. A
 //! [`G3FactorySource`] reads them from where they are saved on this computer
-//! into a [`G3SetupDraft`]. Saving a draft copies the two lens tables into the
-//! app's data folder and creates the profile. Setup only reads: it sends
+//! into a [`G3SetupDraft`]. Saving a draft copies the two lens tables, and the
+//! autofocus height table when the draft has one, into the app's data folder
+//! and creates the profile. Setup only reads: it sends
 //! nothing to the laser and changes no file it did not create.
 //!
 //! Where no reader is available, [`add_basic_g3`] still adds a named G3 with
@@ -40,6 +41,7 @@ const BLUE_GRID: &str = "blue.cor";
 
 const RED_LENS_MAP: &str = "red.lens.json";
 const BLUE_LENS_MAP: &str = "blue.lens.json";
+const HEIGHT_TABLE: &str = "focus-height.cfg";
 
 // The settings are read with the software that wrote them, which exists for
 // 64-bit Intel processors only.
@@ -110,6 +112,16 @@ pub struct G3AreaDraft {
     pub lens_map: Option<LensMap>,
 }
 
+/// Where the G3's autofocus height table is now. The draft never carries the
+/// table itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct G3HeightTableDraft {
+    /// Absolute path of the table.
+    pub path: String,
+    /// SHA-256 of the table, so a later change is seen before it is saved.
+    pub sha256: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct G3AreaDrafts {
     pub red: G3AreaDraft,
@@ -124,6 +136,9 @@ pub struct G3SetupDraft {
     pub galvo: GalvoProfileSettings,
     #[serde(default)]
     pub area: Option<G3AreaDrafts>,
+    /// The table autofocus reads heights from, when the reader found it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_table: Option<G3HeightTableDraft>,
     #[serde(default)]
     pub library_dir: Option<String>,
     #[serde(default)]
@@ -308,9 +323,19 @@ fn g3_dir(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
         .join(profile_id.to_string()))
 }
 
-/// Copy both correction tables beside a new Area file in `staging`, each
-/// checked against the fingerprint the draft recorded for it.
-fn write_area(staging: &Path, area: &G3AreaDrafts) -> ServiceResult<()> {
+/// Where setup keeps a profile's autofocus height table.
+pub(crate) fn height_table_path(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
+    Ok(g3_dir(profile_id)?.join(HEIGHT_TABLE))
+}
+
+/// Copy both correction tables beside a new Area file in `staging`, and the
+/// height table when there is one, each checked against the fingerprint the
+/// draft recorded for it.
+fn write_area(
+    staging: &Path,
+    area: &G3AreaDrafts,
+    height_table: Option<&G3HeightTableDraft>,
+) -> ServiceResult<()> {
     let persistence = |what: &str, e: std::io::Error| {
         ServiceError::persistence(format!("Saving the G3 {what} failed: {e}"))
     };
@@ -350,6 +375,26 @@ fn write_area(staging: &Path, area: &G3AreaDrafts) -> ServiceResult<()> {
     let text = serde_json::to_string_pretty(&serde_json::Value::Object(profiles))
         .map_err(|e| ServiceError::internal(format!("Encoding lens settings: {e}")))?;
     fs::write(staging.join(AREA_FILE), text).map_err(|e| persistence("lens settings", e))?;
+    if let Some(table) = height_table {
+        let unusable = |why: &dyn std::fmt::Display| {
+            ServiceError::invalid_input(format!("Reading the autofocus height table failed: {why}"))
+        };
+        let bytes = fs::read(&table.path).map_err(|e| unusable(&e))?;
+        if !table
+            .sha256
+            .eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
+        {
+            return Err(ServiceError::invalid_input(
+                "The autofocus height table changed since it was read. Run G3 setup again.",
+            ));
+        }
+        std::str::from_utf8(&bytes)
+            .map_err(|e| e.to_string())
+            .and_then(super::camera::g3_height::check_table)
+            .map_err(|e| unusable(&e))?;
+        fs::write(staging.join(HEIGHT_TABLE), bytes)
+            .map_err(|e| persistence("autofocus height table", e))?;
+    }
     // Read the copy back the way a job will, so a table that does not cover
     // its field is refused here and not at the first job.
     super::bsl_calibration::read_source_grids(&staging.join(AREA_FILE)).map(|_| ())
@@ -377,6 +422,7 @@ fn install(
     name: &str,
     mut galvo: GalvoProfileSettings,
     area: Option<&G3AreaDrafts>,
+    height_table: Option<&G3HeightTableDraft>,
     library_dir: Option<String>,
     notes: &str,
 ) -> ServiceResult<MachineProfile> {
@@ -401,7 +447,7 @@ fn install(
         Some(area) => {
             let staging = dir.with_extension("tmp");
             let _ = fs::remove_dir_all(&staging);
-            let staged = write_area(&staging, area).and_then(|()| {
+            let staged = write_area(&staging, area, height_table).and_then(|()| {
                 fs::rename(&staging, &dir).map_err(|e| {
                     ServiceError::persistence(format!("Saving the G3 lens settings failed: {e}"))
                 })
@@ -482,6 +528,7 @@ pub fn apply_g3_import(
         &name,
         galvo,
         draft.area.as_ref(),
+        draft.height_table.as_ref(),
         draft.library_dir,
         "Added by G3 setup from this laser's own saved settings.",
     )
@@ -515,6 +562,7 @@ pub fn add_basic_g3(
         ctx,
         &name,
         basic_galvo(),
+        None,
         None,
         library_dir,
         "Added by G3 setup with standard values. Jobs need this laser's own settings.",
@@ -597,6 +645,7 @@ mod tests {
                 red: area_draft(dir, "one.cor", 110.0),
                 blue: area_draft(dir, "two.cor", 100.0),
             }),
+            height_table: None,
             library_dir: None,
             provenance: vec![G3FieldProvenance {
                 field: "g3_z_axis_index".to_owned(),
@@ -720,6 +769,52 @@ mod tests {
         let saved = crate::persist::load_settings_with_notices().0;
         assert_eq!(saved.active_profile_id, Some(profile.id));
         assert_eq!(saved.machine_profiles, vec![profile]);
+    }
+
+    /// A made-up height table file and the draft entry for it.
+    fn height_table(dir: &Path) -> G3HeightTableDraft {
+        let path = dir.join("made-up-heights.cfg");
+        let text = "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0\n";
+        fs::write(&path, text).unwrap();
+        G3HeightTableDraft {
+            path: path.to_string_lossy().into_owned(),
+            sha256: format!("{:x}", Sha256::digest(text.as_bytes())),
+        }
+    }
+
+    #[test]
+    fn a_height_table_in_a_draft_is_saved_with_the_profile() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        let table = height_table(source.path());
+        draft.height_table = Some(table.clone());
+
+        let profile = apply_g3_import(&ctx, draft, "With heights".to_owned()).unwrap();
+
+        let saved = fs::read(height_table_path(profile.id).unwrap()).unwrap();
+        assert_eq!(saved, fs::read(&table.path).unwrap());
+    }
+
+    #[test]
+    fn a_height_table_that_changed_after_the_review_saves_nothing() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        let table = height_table(source.path());
+        fs::write(&table.path, "[HCALIB]\nPointCount=0\n").unwrap();
+        draft.height_table = Some(table);
+
+        let error = apply_g3_import(&ctx, draft, "Changed".to_owned()).unwrap_err();
+
+        assert!(
+            error.to_string().contains("height table changed"),
+            "{error}"
+        );
+        assert!(g3_folders().is_empty());
+        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
     }
 
     #[test]

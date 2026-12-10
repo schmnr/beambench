@@ -86,6 +86,8 @@ it('shows what it read from the laser and saves it as a machine', async () => {
   expect(machineService.inspectG3Import).toHaveBeenCalledExactlyOnceWith('C:\\settings', 'C:\\library');
   expect(values.textContent).toContain('Lens field110 x 110 mm');
   expect(values.textContent).toContain('Lens correctionFound');
+  // This made-up draft has no height table for autofocus.
+  expect(values.textContent).toContain('Autofocus height tableNot found');
   expect(values.textContent).toContain('Fiber1 to 4,000 kHz, power curve found');
   expect(values.textContent).toContain('Diode20 to 100 kHz');
   expect(values.textContent).toContain('LiftFound');

@@ -1,0 +1,399 @@
+//! Read the focus lift's counters and move it by one step, over USB.
+//!
+//! The request, its reply and the move record are the ones the Windows
+//! controller library sent on one Gweike G3 Ultra for a 0.1 mm step of its
+//! lift, up and back. Only what was seen there is sent or decoded here: the
+//! lift on axis 1, and steps large enough for the acceleration the record
+//! names.
+use super::{Controller, FRAME, LIST_TRAILER, check_byte, confirm_idle, list_transfers};
+use crate::bsl::sdk::{AxisCounter, AxisReadback, ListState};
+use std::time::Duration;
+
+pub(super) const AXIS_REQUEST: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xb1,
+];
+const AXIS_REPLY: usize = 52;
+const AXIS_REPLY_HEADER: [u8; 8] = [0xfe, 0xff, 0, 52, 0x80, 1, 0xaa, 0x07];
+/// Set in the reply's flag byte while the lift moves.
+const LIFT_MOVING: u8 = 0x10;
+/// The flag bytes of the one state that was compared with the library: both
+/// axes at rest and no limit reported for the lift.
+const KNOWN_FLAGS: (u8, u8) = (0xc2, 0x02);
+/// What the library reported for that state, with its bit for a lift at rest.
+const LIBRARY_FLAGS: u32 = 0x20d;
+const LIBRARY_LIFT_STOPPED: u32 = 0x100;
+/// The one axis whose move record was recorded.
+const LIFT_AXIS: u8 = 1;
+/// Pulses per second at the start and at full speed, and the time to get
+/// from one to the other. The values of the Windows driver.
+const START_SPEED: u16 = 800;
+const RUN_SPEED: u16 = 3200;
+const RAMP_MS: u8 = 100;
+/// The pulses the ramp takes. The record carries the number, and a step must
+/// have room for a ramp at each end.
+const RAMP_PULSES: u16 = 200;
+const LARGEST_STEP: u32 = 6400;
+
+/// One reply to the axis request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct AxisReply {
+    positions: [u32; 2],
+    flags: (u8, u8),
+}
+
+impl AxisReply {
+    pub(super) fn parse(frame: &[u8]) -> Option<Self> {
+        if frame.len() != AXIS_REPLY
+            || frame[..8] != AXIS_REPLY_HEADER
+            || frame[AXIS_REPLY - 1] != check_byte(frame)
+            || frame[AXIS_REPLY - LIST_TRAILER] != 0
+        {
+            return None;
+        }
+        let word = |at: usize| {
+            u32::from_be_bytes([frame[at], frame[at + 1], frame[at + 2], frame[at + 3]])
+        };
+        Some(Self {
+            positions: [word(18), word(22)],
+            flags: (frame[46], frame[48]),
+        })
+    }
+
+    /// Whether the lift is at rest. A state that was never compared with the
+    /// library is reported, not guessed.
+    fn lift_stopped(self) -> Result<bool, String> {
+        if (self.flags.0 & !LIFT_MOVING, self.flags.1) != KNOWN_FLAGS {
+            return Err(format!(
+                "The G3 lift reported a state Beam Bench does not know yet ({:#04x}, {:#04x}).",
+                self.flags.0, self.flags.1
+            ));
+        }
+        Ok(self.flags.0 & LIFT_MOVING == 0)
+    }
+
+    fn readback(
+        self,
+        configured_z_axis: Option<u8>,
+        board_after_read: crate::bsl::sdk::BoardStatus,
+    ) -> Result<AxisReadback, String> {
+        let stopped = if self.lift_stopped()? {
+            LIBRARY_LIFT_STOPPED
+        } else {
+            0
+        };
+        let flags = LIBRARY_FLAGS | stopped;
+        Ok(AxisReadback {
+            status_word: flags,
+            configured_z_axis,
+            axes: [
+                AxisCounter::from_words(self.positions[0], flags),
+                AxisCounter::from_words(self.positions[1], flags >> 8),
+            ],
+            board_after_read,
+        })
+    }
+}
+
+/// A controller that also answers the axis request.
+pub(super) trait LiftController: Controller {
+    fn axes(&mut self) -> Result<AxisReply, String>;
+}
+
+fn idle(controller: &mut impl Controller) -> Result<crate::bsl::sdk::BoardStatus, String> {
+    let reply = controller.status()?;
+    if !reply.ready || reply.list_state() != Ok(ListState::Idle) {
+        return Err("The G3 must be connected, ready and idle to read its extension axes.".into());
+    }
+    reply.board()
+}
+
+/// Both counters, read between two idle status reads.
+pub(super) fn read(
+    controller: &mut impl LiftController,
+    configured_z_axis: Option<u8>,
+) -> Result<AxisReadback, String> {
+    idle(controller)?;
+    let reply = controller.axes()?;
+    reply.readback(configured_z_axis, idle(controller)?)
+}
+
+/// The record for one step. A positive count raises the counter.
+fn move_record(pulses: i32) -> Vec<u8> {
+    let mut record = vec![0x03, 0xa0, 28, 0];
+    record.push(if pulses > 0 { 2 } else { 0 });
+    record.extend([0; 7]);
+    record.extend((pulses.unsigned_abs() as u16).to_be_bytes());
+    record.extend([0; 5]);
+    record.extend(START_SPEED.to_be_bytes());
+    record.extend(RUN_SPEED.to_be_bytes());
+    record.push(RAMP_MS);
+    record.extend([0; 2]);
+    record.extend(RAMP_PULSES.to_be_bytes());
+    record
+}
+
+/// Move the lift by `pulses` and confirm the step on its counter. The list
+/// holds the one move and nothing else, and laser output is switched off
+/// before and after it.
+pub(super) fn step(
+    controller: &mut impl LiftController,
+    index: u8,
+    pulses: i32,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<AxisReadback, String> {
+    if index != LIFT_AXIS {
+        return Err("From this computer Beam Bench can only move a lift on axis 1.".into());
+    }
+    let size = pulses.unsigned_abs();
+    if size > LARGEST_STEP {
+        return Err("Invalid G3 lift axis or step size.".into());
+    }
+    if size < 2 * u32::from(RAMP_PULSES) {
+        return Err("A lift step this small cannot be sent from this computer yet.".into());
+    }
+    idle(controller)?;
+    let before = controller.axes()?;
+    if !before.lift_stopped()? {
+        return Err("The lift is moving.".into());
+    }
+    let lift = usize::from(index);
+    let target = before.positions[lift]
+        .checked_add_signed(pulses)
+        .ok_or("G3 lift position would overflow its counter.")?;
+    let interrupted = || -> Result<(), String> {
+        if cancelled() {
+            Err("G3 lift step interrupted.".into())
+        } else {
+            Ok(())
+        }
+    };
+    interrupted()?;
+    let transfers = list_transfers([move_record(pulses)]);
+    controller.stop()?;
+    let started = controller.elapsed();
+    // Time for the step at full speed, both ramps and a margin.
+    let timeout = Duration::from_millis(u64::from(size) * 1000 / u64::from(RUN_SPEED) + 2000);
+    let mut run = || -> Result<AxisReply, String> {
+        interrupted()?;
+        controller.allow_run()?;
+        for transfer in &transfers {
+            controller.send_list(transfer)?;
+        }
+        loop {
+            interrupted()?;
+            let now = controller.axes()?;
+            if now.positions[1 - lift] != before.positions[1 - lift] {
+                return Err("The other G3 axis changed during the lift step.".into());
+            }
+            if now.lift_stopped()? && now.positions[lift] == target {
+                return Ok(now);
+            }
+            if controller.elapsed() - started >= timeout {
+                return Err("G3 lift counter did not confirm the requested step.".into());
+            }
+            controller.pause(Duration::from_millis(10));
+        }
+    };
+    let run = run();
+    // Every ending sends Stop, which also switches laser output off.
+    let stopped = controller.stop().and_then(|()| confirm_idle(controller));
+    match (run, stopped) {
+        (Ok(reply), Ok(board)) => reply.readback(Some(index), board),
+        (Ok(_), Err(stop)) => Err(format!("Lift stop unconfirmed: {stop}")),
+        (Err(error), Ok(_)) => Err(error),
+        (Err(error), Err(stop)) => Err(format!("{error} Lift stop unconfirmed: {stop}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::StatusReply;
+    use super::*;
+    use std::cell::Cell;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// A reply shaped like the controller's, with made-up counters.
+    fn reply(positions: [u32; 2], moving: bool) -> Vec<u8> {
+        let mut frame = vec![0; AXIS_REPLY];
+        frame[..8].copy_from_slice(&AXIS_REPLY_HEADER);
+        frame[18..22].copy_from_slice(&positions[0].to_be_bytes());
+        frame[22..26].copy_from_slice(&positions[1].to_be_bytes());
+        frame[46] = if moving { 0xd2 } else { 0xc2 };
+        frame[48] = 2;
+        frame[AXIS_REPLY - 1] = check_byte(&frame);
+        frame
+    }
+
+    /// A lift that moves 160 pulses between two axis reads.
+    struct Board {
+        log: Vec<String>,
+        positions: [u32; 2],
+        target: u32,
+        allowed: bool,
+        clock: Duration,
+        stuck: bool,
+        flags: Option<(u8, u8)>,
+    }
+
+    impl Board {
+        fn new() -> Self {
+            Self {
+                log: Vec::new(),
+                positions: [0x4000_0000; 2],
+                target: 0x4000_0000,
+                allowed: false,
+                clock: Duration::ZERO,
+                stuck: false,
+                flags: None,
+            }
+        }
+    }
+
+    impl Controller for Board {
+        fn status(&mut self) -> Result<StatusReply, String> {
+            Ok(StatusReply {
+                ready: true,
+                activity: 1,
+                free_4k_blocks: 255,
+                inputs: u32::MAX,
+                outputs: 1,
+                mark_count: 0,
+            })
+        }
+        fn stop(&mut self) -> Result<(), String> {
+            self.log.push("stop".into());
+            self.allowed = false;
+            self.target = self.positions[1];
+            Ok(())
+        }
+        fn allow_run(&mut self) -> Result<(), String> {
+            self.log.push("run".into());
+            self.allowed = true;
+            Ok(())
+        }
+        fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
+            self.log.push(hex(transfer));
+            assert!(self.allowed);
+            let pulses = u32::from(u16::from_be_bytes([transfer[18], transfer[19]]));
+            if !self.stuck {
+                self.target = if transfer[10] == 2 {
+                    self.positions[1] + pulses
+                } else {
+                    self.positions[1] - pulses
+                };
+            }
+            Ok(())
+        }
+        fn write_outputs(&mut self, _value: u32, _mask: u32) -> Result<(), String> {
+            unreachable!()
+        }
+        fn fingerprint(&mut self) -> Result<String, String> {
+            unreachable!()
+        }
+        fn elapsed(&self) -> Duration {
+            self.clock
+        }
+        fn pause(&mut self, time: Duration) {
+            self.clock += time;
+        }
+    }
+
+    impl LiftController for Board {
+        fn axes(&mut self) -> Result<AxisReply, String> {
+            let now = self.positions[1];
+            let moving = now != self.target;
+            self.positions[1] = if self.target > now {
+                now + (self.target - now).min(160)
+            } else {
+                now - (now - self.target).min(160)
+            };
+            let mut frame = reply([self.positions[0], now], moving);
+            if let Some((first, second)) = self.flags {
+                (frame[46], frame[48]) = (first, second);
+                frame[AXIS_REPLY - 1] = check_byte(&frame);
+            }
+            AxisReply::parse(&frame).ok_or_else(|| "not an axis reply".into())
+        }
+    }
+
+    #[test]
+    fn a_step_is_sent_as_the_library_sends_it_and_confirmed_on_the_counter() {
+        // The two transfers the library sent for 640 pulses up and back.
+        for (pulses, transfer) in [
+            (
+                -640,
+                "feff0024010003a01c0000000000000000000280000000000003200c8064000000c8006b",
+            ),
+            (
+                640,
+                "feff0024010003a01c0002000000000000000280000000000003200c8064000000c8006b",
+            ),
+        ] {
+            let mut board = Board::new();
+            let after = step(&mut board, 1, pulses, &|| false).unwrap();
+            assert_eq!(board.log, ["stop", "run", transfer, "stop"]);
+            assert_eq!(after.axes[1].pulses_from_sdk_default, i64::from(pulses));
+            assert_eq!(after.axes[0].pulses_from_sdk_default, 0);
+            assert!(after.axes[1].stopped);
+            assert_eq!(after.status_word, 0x30d);
+        }
+    }
+
+    #[test]
+    fn a_step_that_the_counter_does_not_confirm_is_an_error_and_ends_with_stop() {
+        let mut board = Board::new();
+        board.stuck = true;
+        let error = step(&mut board, 1, 3200, &|| false).unwrap_err();
+        assert_eq!(error, "G3 lift counter did not confirm the requested step.");
+        assert_eq!(board.log.last().unwrap(), "stop");
+    }
+
+    #[test]
+    fn a_stop_during_the_step_ends_it() {
+        let mut board = Board::new();
+        let reads = Cell::new(0);
+        let cancelled = || {
+            reads.set(reads.get() + 1);
+            reads.get() > 3
+        };
+        let error = step(&mut board, 1, 6400, &cancelled).unwrap_err();
+        assert_eq!(error, "G3 lift step interrupted.");
+        assert_eq!(board.log.last().unwrap(), "stop");
+        // The lift stayed where Stop found it.
+        assert_ne!(board.positions[1], 0x4000_0000 + 6400);
+    }
+
+    #[test]
+    fn what_was_never_recorded_is_refused_before_anything_is_sent() {
+        for (index, pulses) in [(0, 3200), (1, 399), (1, -32), (1, 6401), (2, 640)] {
+            let mut board = Board::new();
+            assert!(step(&mut board, index, pulses, &|| false).is_err());
+            assert!(board.log.is_empty());
+        }
+        let mut board = Board::new();
+        board.flags = Some((0xc6, 0x02));
+        let error = step(&mut board, 1, 640, &|| false).unwrap_err();
+        assert!(error.contains("does not know yet"), "{error}");
+        assert!(board.log.is_empty());
+        assert!(read(&mut board, Some(1)).is_err());
+    }
+
+    #[test]
+    fn a_reading_reports_both_counters_and_whether_the_lift_moves() {
+        let mut board = Board::new();
+        board.positions = [0x4000_0000, 0x4000_0000 - 3200];
+        board.target = board.positions[1];
+        let reading = read(&mut board, Some(1)).unwrap();
+        assert_eq!(reading.axes[1].pulses_from_sdk_default, -3200);
+        assert!(reading.axes[1].stopped);
+        assert_eq!(reading.configured_z_axis, Some(1));
+        assert!(AxisReply::parse(&reply([1, 2], true)).is_some());
+        let mut cut = reply([1, 2], false);
+        cut[AXIS_REPLY - 1] ^= 1;
+        assert!(AxisReply::parse(&cut).is_none());
+        assert!(AxisReply::parse(&AXIS_REQUEST).is_none());
+    }
+}

@@ -1,10 +1,14 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { G3Autofocus } from '../G3Autofocus';
 import { machineService } from '../../../services/machineService';
 
-vi.mock('../../../services/machineService', () => ({ machineService: { autofocusG3: vi.fn() } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+vi.mock('../../../services/machineService', () => ({
+  machineService: { autofocusG3: vi.fn(), saveG3Focus: vi.fn(), g3FocusReference: vi.fn() },
+}));
+// Unless a test says otherwise, which positions are saved is not known.
+beforeEach(() => { vi.mocked(machineService.g3FocusReference).mockRejectedValue('not known'); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it('runs the chosen source once and reports the measured residual', async () => {
   vi.mocked(machineService.autofocusG3).mockResolvedValue({ moves: 2, travel_mm: 1, residual_mm: -0.12 });
@@ -21,4 +25,60 @@ it('keeps movement disabled when the controller is busy', () => {
   render(<G3Autofocus sources={[{ id: 'fiber' }]} ready={false} />);
   fireEvent.click(screen.getByRole('button', { name: 'Autofocus · fiber' }));
   expect(machineService.autofocusG3).not.toHaveBeenCalled();
+});
+
+const both = [{ id: 'fiber', name: 'Fiber' }, { id: 'diode', name: 'Blue diode' }];
+const autofocusButton = (name: string) => screen.getByRole('button', { name: `Autofocus · ${name}` }) as HTMLButtonElement;
+const saveButton = (name: string) => screen.getByRole('button', { name: `Save focus position · ${name}` }) as HTMLButtonElement;
+
+it('offers autofocus only for a source with a saved focus position', async () => {
+  vi.mocked(machineService.g3FocusReference).mockResolvedValue({ height_table: true, sources: ['fiber'] });
+  render(<G3Autofocus sources={both} ready />);
+  expect(await screen.findByText('Saved for: Fiber')).toBeDefined();
+  expect(autofocusButton('Fiber').disabled).toBe(false);
+  expect(autofocusButton('Blue diode').disabled).toBe(true);
+  fireEvent.click(autofocusButton('Blue diode'));
+  expect(machineService.autofocusG3).not.toHaveBeenCalled();
+});
+
+it('opens the save step when nothing is saved, saves one source and then offers its autofocus', async () => {
+  vi.mocked(machineService.g3FocusReference).mockResolvedValue({ height_table: true, sources: [] });
+  vi.mocked(machineService.saveG3Focus).mockResolvedValue({ height_table: true, sources: ['diode'] });
+  const { container } = render(<G3Autofocus sources={both} ready />);
+  expect(await screen.findByText('No focus position saved yet.')).toBeDefined();
+  expect(container.querySelector('details')?.open).toBe(true);
+  expect(autofocusButton('Blue diode').disabled).toBe(true);
+  fireEvent.click(saveButton('Blue diode'));
+  fireEvent.click(saveButton('Blue diode'));
+  expect(await screen.findByText('Focus position saved for Blue diode.')).toBeDefined();
+  expect(machineService.saveG3Focus).toHaveBeenCalledExactlyOnceWith('diode');
+  expect(screen.getByText('Saved for: Blue diode')).toBeDefined();
+  expect(autofocusButton('Blue diode').disabled).toBe(false);
+  expect(autofocusButton('Fiber').disabled).toBe(true);
+});
+
+it('says what is missing when setup has not imported the height table', async () => {
+  vi.mocked(machineService.g3FocusReference).mockResolvedValue({ height_table: false, sources: [] });
+  render(<G3Autofocus sources={both} ready />);
+  expect(await screen.findByText(/has no height table for this G3 yet/)).toBeDefined();
+  expect(screen.queryByRole('button', { name: /Save focus position/ })).toBeNull();
+});
+
+it('shows why a save failed and keeps what was saved before', async () => {
+  vi.mocked(machineService.g3FocusReference).mockResolvedValue({ height_table: true, sources: ['fiber'] });
+  vi.mocked(machineService.saveG3Focus).mockRejectedValue('The camera does not show the focus spot on the workpiece.');
+  render(<G3Autofocus sources={both} ready />);
+  await screen.findByText('Saved for: Fiber');
+  fireEvent.click(saveButton('Fiber'));
+  expect(await screen.findByText('The camera does not show the focus spot on the workpiece.')).toBeDefined();
+  expect(screen.getByText('Saved for: Fiber')).toBeDefined();
+  expect(autofocusButton('Fiber').disabled).toBe(false);
+});
+
+it('keeps every button usable while the saved positions are not known', async () => {
+  vi.mocked(machineService.g3FocusReference).mockRejectedValue('Select the G3 camera first.');
+  render(<G3Autofocus sources={both} ready />);
+  await waitFor(() => expect(machineService.g3FocusReference).toHaveBeenCalled());
+  expect(autofocusButton('Fiber').disabled).toBe(false);
+  expect(saveButton('Fiber').disabled).toBe(false);
 });

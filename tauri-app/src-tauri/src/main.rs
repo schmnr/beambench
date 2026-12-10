@@ -375,6 +375,8 @@ fn main() {
             commands::camera::save_camera_overlay_alignment,
             commands::camera::commit_camera_overlay_transform,
             commands::camera::complete_camera_capture_request,
+            commands::camera::complete_g3_focus_frame,
+            commands::camera::fail_g3_focus_frame,
             commands::camera::complete_camera_overlay_render_request,
             // Project (existing)
             commands::project::create_project,
@@ -593,6 +595,8 @@ fn main() {
             commands::machine::read_bsl_axes,
             commands::machine::step_bsl_lift,
             commands::machine::autofocus_g3,
+            commands::machine::save_g3_focus,
+            commands::machine::g3_focus_reference,
             commands::machine::rehearse_bsl_frame,
             commands::machine::preview_g3_frame,
             commands::machine::stage_bsl_frame,

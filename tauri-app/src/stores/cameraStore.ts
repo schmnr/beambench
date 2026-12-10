@@ -53,6 +53,14 @@ export async function captureProfileCameraFrame(
   return captureBrowserCameraFrame(device, devices, { size, onStage });
 }
 
+/**
+ * One fresh image for G3 autofocus, in the sensor mode the machine's height
+ * table was made in. It is not kept and does not change the camera overlay.
+ */
+export function captureG3FocusFrame(device: CameraDeviceInfo, devices: CameraDeviceInfo[]) {
+  return captureBrowserCameraFrame(device, devices, { size: G3_FACTORY_CAMERA_SIZE, settleFrames: 6 });
+}
+
 const notifyError = (msg: string) => useNotificationStore.getState().push(wrapBackendError(msg), 'error');
 const notifySuccess = (msg: string) => useNotificationStore.getState().push(msg, 'success');
 
