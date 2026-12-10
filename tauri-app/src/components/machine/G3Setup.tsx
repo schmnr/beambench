@@ -12,12 +12,16 @@ import { G3_BTN, G3_CARD, G3_PRIMARY_BTN } from './g3Ui';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 const DEFAULT_NAME = 'Gweike G3';
+const OTHER_LASER_NAME = 'BSL galvo laser';
 
 /**
  * Adds a Gweike G3 as a machine. Where this computer can read the laser's own
  * saved settings it shows what it found and saves a complete machine. Where it
  * cannot, it still adds a named G3 with standard values. `onAdded` runs after
  * the machine is saved, so the caller can show where it went.
+ *
+ * The board cannot say which laser it is in. The owner of another laser with
+ * the same board says so here, and that machine is saved as Experimental.
  */
 export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: () => void }) {
   const { t, i18n } = useTranslation();
@@ -27,6 +31,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   const [draft, setDraft] = useState<G3SetupDraft | null>(null);
   const [library, setLibrary] = useState<G3LibraryDir | null>(null);
   const [name, setName] = useState(DEFAULT_NAME);
+  const [otherLaser, setOtherLaser] = useState(false);
   const [busy, setBusy] = useState<'look' | 'read' | 'save' | null>('look');
   const [error, setError] = useState('');
   const titleId = useId();
@@ -98,8 +103,8 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     try {
       const libraryDir = found.jobs_supported ? library?.dir ?? null : null;
       const profile = draft
-        ? await machineService.applyG3Import({ ...draft, library_dir: libraryDir ?? draft.library_dir ?? null }, name)
-        : await machineService.addBasicG3(name, libraryDir);
+        ? await machineService.applyG3Import({ ...draft, library_dir: libraryDir ?? draft.library_dir ?? null }, name, otherLaser)
+        : await machineService.addBasicG3(name, libraryDir, otherLaser);
       await adoptG3Machine(profile);
       onClose();
       onAdded?.();
@@ -137,9 +142,17 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
 
   const roots = found?.parameter_roots ?? [];
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0);
-  const addLabel = draft
+  const addLabel = draft || otherLaser
     ? t('common.save')
     : t(found?.jobs_supported ? k('add') : k('add_status_only'));
+
+  /** Swap the suggested name with the choice, unless the owner typed their own. */
+  function chooseOtherLaser(other: boolean) {
+    setOtherLaser(other);
+    setName((current) => current === (other ? DEFAULT_NAME : OTHER_LASER_NAME)
+      ? (other ? OTHER_LASER_NAME : DEFAULT_NAME)
+      : current);
+  }
 
   return <section ref={card} role="group" aria-labelledby={titleId} className={G3_CARD} data-testid="g3-setup">
     <h3 id={titleId} className="text-sm font-semibold text-bb-text">{t('dialog.device_settings.g3_setup')}</h3>
@@ -201,6 +214,17 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
       {library && found.library_dirs.length > 0 && found.library_dirs[0].dir !== library.dir && (
         <p className="text-bb-text-muted">{t(k('library_restart'))}</p>
       )}
+    </div>}
+
+    {found && busy !== 'look' && <div className="space-y-1">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={otherLaser}
+          onChange={(event) => chooseOtherLaser(event.currentTarget.checked)} />
+        <span>{t(k('other_laser'))}</span>
+      </label>
+      {otherLaser && <p className="text-bb-text-muted">
+        {t(k('other_laser_note'), { menu: `${t('menus.help.label')} > ${t('dialog.feedback.title_bug')}` })}
+      </p>}
     </div>}
 
     {found && busy !== 'look' && <label htmlFor={nameId} className="flex items-center gap-2">

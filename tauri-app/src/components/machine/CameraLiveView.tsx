@@ -5,6 +5,28 @@ import { openBrowserCameraMonitor } from '../../services/browserCameraCapture';
 import { useCameraStore } from '../../stores/cameraStore';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 
+/**
+ * How many frames the video has shown so far. Where the webview reports each
+ * frame as it is presented, those are counted: on macOS the playback quality
+ * never counts the frames of a camera stream.
+ */
+function frameCounter(player: HTMLVideoElement, signal: AbortSignal): () => number {
+  const frameVideo = player as HTMLVideoElement & {
+    requestVideoFrameCallback?: (callback: () => void) => number;
+  };
+  if (typeof frameVideo.requestVideoFrameCallback !== 'function') {
+    return () => player.getVideoPlaybackQuality().totalVideoFrames;
+  }
+  let frames = 0;
+  const count = () => {
+    if (signal.aborted) return;
+    frames += 1;
+    frameVideo.requestVideoFrameCallback?.(count);
+  };
+  frameVideo.requestVideoFrameCallback(count);
+  return () => frames;
+}
+
 export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; devices: CameraDeviceInfo[] }) {
   const { t } = useTranslation();
   const video = useRef<HTMLVideoElement>(null);
@@ -47,10 +69,11 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
       }
       await player.play();
       controller.signal.throwIfAborted();
-      let previousFrames = player.getVideoPlaybackQuality().totalVideoFrames;
+      const shown = frameCounter(player, controller.signal);
+      let previousFrames = shown();
       let previousTime = performance.now();
       timer = setInterval(() => {
-        const frames = player.getVideoPlaybackQuality().totalVideoFrames;
+        const frames = shown();
         const now = performance.now();
         setFps(Math.round(1000 * (frames - previousFrames) / (now - previousTime)));
         previousFrames = frames;

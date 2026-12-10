@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-- G3 (Experimental): the camera can now be aligned without clicking marks.
+- The Gweike G3 is no longer labelled Experimental. It has been run on one G3,
+  where it framed, focused, marked with both laser sources and aligned its
+  camera. On Windows, jobs still need the controller library, which Beam Bench
+  does not include. Linux has status and Stop only.
+- Other lasers with the same BSL galvo board as the G3 can now be tried, as
+  Experimental. In **Set up Gweike G3**, tick **This is a different laser with
+  the same board**. Connecting, status and Stop may work. Jobs work only if
+  setup can read the laser's own settings, which it expects in the form a G3
+  saves them, with two laser sources. None of this has been run on a laser
+  other than a G3. Owners can help by using **Help > Report a Bug...**.
+- G3: the camera can now be aligned without clicking marks.
   **Align automatically**, in the camera alignment dialog, draws a small
   outline with the positioning light, finds it in pictures from the G3's own
   camera and saves where the bed lies in the picture. Only the mirrors move.
@@ -27,7 +37,9 @@
   not confirmed on a machine, so wear eye protection rated for both 450 nm
   and 1064 nm. The infrared beam is invisible. Nano Duo owners can help by
   using **Share machine test results**.
-- G3 (Experimental, macOS and Linux): the camera work light can now be
+- Camera panel (macOS): the live view now shows its frame rate. It used to
+  stay on "Waiting for video frames…" while the video was playing.
+- G3 (macOS and Linux): the camera work light can now be
   switched there, directly over USB. **Camera work light** shows on the Laser
   panel once the G3 is connected, with **On** and **Off**, and can be used
   while the G3 is idle. `machine g3-work-light` on the command line does the
@@ -35,7 +47,7 @@
   the light went on and off through the panel and from the command line,
   checked each time with a picture from the G3's own camera. Not run on
   Linux. A job after switching the light has not been run from a Mac.
-- G3 (Experimental): the Focus card can now save the focus position that
+- G3: the Focus card can now save the focus position that
   autofocus returns to. Focus one source on your material first, with the
   software that came with your laser or by hand. Then open **Focus position**
   on the Focus card and use **Save focus position** for that source. Beam
@@ -49,14 +61,14 @@
   before, and autofocus returned the lift to within 0.1 mm of each saved
   position. Not run on Windows. Whether a position saved on one material
   holds on another has not been checked.
-- G3 (Experimental, macOS): autofocus now runs on a Mac. The Beam Bench
+- G3 (macOS): autofocus now runs on a Mac. The Beam Bench
   window takes each focus picture with the G3's own camera, and every lift
   step is checked by a new picture. Autofocus needs a saved focus position,
   see the entry above. Run from a Mac on one G3: it focused both sources, and
   after the lift was moved 1.5 mm away it returned to the same position. The
   lift position on the Focus card is also read again without a warning right
   after a run.
-- G3 (Experimental, macOS): **Frame** and the lift buttons on the Focus card
+- G3 (macOS): **Frame** and the lift buttons on the Focus card
   now work on a Mac, directly over USB, for a G3 that setup imported the
   factory values for. **Read axis counters**, under Service tools, works for
   any connected G3 there. Run from a Mac on one G3: it framed a 20 mm square
@@ -103,7 +115,7 @@
   included in the file or a character cannot be matched to a shape in the
   font, so letters are never dropped or drawn wrong. The other limits of PDF
   import are unchanged.
-- G3 (Experimental, macOS): **Set up Gweike G3** can now import a G3's own
+- G3 (macOS): **Set up Gweike G3** can now import a G3's own
   factory values on a Mac, and a G3 set up this way can run jobs from the Mac,
   directly over USB with no controller library. Setup reads the settings
   through the software that came with your laser, which has to be installed
@@ -120,7 +132,7 @@
   alarm, and lets you stop and unlock from the app. A laser that reports its
   beam on or a job running outside an alarm is still refused, and that message
   is now translated and says what to do.
-- G3 (Experimental, 64-bit Windows): **Set up Gweike G3** can now import a
+- G3 (64-bit Windows): **Set up Gweike G3** can now import a
   G3's own factory values. It reads the settings the software that came with
   your laser saved on the same PC: field size, both lens correction tables,
   power curves, pulse settings, the door input, the source switch and the lift
@@ -135,28 +147,28 @@
   one hold on the controller for the whole connection.
 - G3: an imported fiber source offers the pulse widths the G3 manual lists,
   including 100 ns, as well as the width saved on the laser.
-- G3 (Experimental): add **Set up Gweike G3** to Device Settings, on the G3's
+- G3: add **Set up Gweike G3** to Device Settings, on the G3's
   row under Discovery and on the Profiles tab. It adds the G3 as a named
   machine with a standard 110 mm field and its fiber and diode sources, so a
   connected G3 shows up by name with its panel. On Windows it is also where
   you choose the controller library folder, which is then saved with the
   machine. A G3's lens settings and library folder are now read from its
   machine profile.
-- G3 (Experimental): **Stop** now works on macOS and Linux. It sends the
+- G3: **Stop** now works on macOS and Linux. It sends the
   controller's stop command directly over USB, which also switches laser
   output off, and waits for the controller to report idle. **Test Stop with a
   12-second wait** works there too. It runs a list that only waits, so nothing
   moves and nothing fires. Run from a Mac on one G3, idle and during such a
   wait. Stopping a job that marks has not been run from a Mac, because jobs
   cannot be started there yet.
-- G3 (Experimental): connect to the G3 on macOS and Linux for status only.
+- G3: connect to the G3 on macOS and Linux for status only.
   Beam Bench finds the controller, connects directly over USB with no
   controller library, and shows whether it is idle, running or paused.
   **Read G3 board status** and **Read G3 inputs** work there, as do
   `machine read-bsl-board-status` and `machine read-bsl-ports`. Framing, focus
   and jobs still need Windows, and the Laser panel says so. Run on one G3
   from a Mac, not yet on Linux.
-- G3 (Experimental): rearrange the Laser panel for the G3. Job controls stay
+- G3: rearrange the Laser panel for the G3. Job controls stay
   at the top. Below them are the work light and door check, a **Lens field**
   map that shows where the job sits in the field with its size and center,
   **Frame** and **Check job**, and a **Focus** card with the lift position,
@@ -166,7 +178,7 @@
   The lift position is a relative counter, not a height, and is labelled
   that way. **Finish Framing** now reports "Framing stopped" in place of
   "Emergency stop sent".
-- G3 (Experimental): add a **Door check** switch to the Laser panel. Turn it
+- G3: add a **Door check** switch to the Laser panel. Turn it
   off to engrave items that do not fit under the cover. It is saved with the
   machine profile, and the panel shows a warning for as long as it is off.
 - JCZ galvo (Experimental): replace the three first-use steps with one
@@ -177,14 +189,12 @@
   first-use checks** button and the matching command-line and Local API
   commands are removed. A board whose notice was already accepted is not
   asked again.
-- Add Experimental Windows USB support for the Gweike G3: board status, job
+- Add Windows USB support for the Gweike G3: board status, job
   start and stop, framing, lift and autofocus controls, camera positioning and
   the work light. On one G3 it has cut paper with the diode source and marked
-  black aluminum with the fiber source. For now it needs a manually prepared
-  Windows PC and a separate controller library that Beam Bench does not
-  include, so it is not ready for general use. A setup that any G3 owner can
-  follow is being built. The door input check has not been shown to detect an
-  open cover, so do not rely on it.
+  black aluminum with the fiber source. On Windows, jobs need a separate
+  controller library that Beam Bench does not include. The door input check
+  has not been shown to detect an open cover, so do not rely on it.
 - Camera panel: add a live view of the selected local camera.
 
 - Galvo machines: new Experimental "3D Sliced" image mode. It engraves a

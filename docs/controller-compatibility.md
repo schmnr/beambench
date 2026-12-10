@@ -62,7 +62,8 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
-| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows and on macOS, status and Stop only on Linux | Experimental | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS jobs, framing, the lift, autofocus and the work light go directly over USB. The driver is not ready for general use.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows and on macOS, status and Stop only on Linux | Supported | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS jobs, framing, the lift, autofocus and the work light go directly over USB.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Other lasers with a BSL galvo board | USB (`04b4:1004`, shown as `SEA-LASER`) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the G3 driver: tick **This is a different laser with the same board** in **Set up Gweike G3**. Connecting, status and Stop may work. Jobs work only if setup can read the laser's own settings, which it expects in the form a G3 saves them, with two laser sources. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -385,7 +386,7 @@ plus its current [firmware compatibility table](https://support.laserpecker.net/
 
 ### Gweike G3 Notes
 
-The G3 driver is Experimental. It has been run on one G3, where it framed,
+The G3 driver has been run on one G3, where it framed,
 focused, cut paper with the diode source and marked a black aluminum card with
 the fiber source. Other materials, other G3s, other firmware versions and other
 lenses have not been tried.
@@ -523,7 +524,8 @@ Limits to know about:
 - The import has been run on one G3, where the imported machine framed, moved
   the lift and marked with both sources.
 - Jobs still need the controller library. Beam Bench does not include it and
-  setup cannot supply it, so the driver is not ready for general use.
+  setup cannot supply it, so on Windows a G3 cannot run jobs until that
+  library is in place.
 
 What is in place for a prepared PC:
 
@@ -545,6 +547,42 @@ What is in place for a prepared PC:
 To report a result, use **Help > Report a Bug...** and say which G3 model and
 sources you have and what each step did.
 
+### Other lasers with a BSL board
+
+Some other galvo lasers use the same board as the Gweike G3. It shows in
+**Device Settings → Discovery → Scan** as `SEA-LASER` (`04b4:1004`). The board
+cannot say which laser it is in, and Beam Bench has been run on a Gweike G3
+only. These lasers can be tried, as Experimental:
+
+1. On the board's row under Discovery, choose **Set up Gweike G3**.
+2. Tick **This is a different laser with the same board (Experimental)** and
+   give the machine a name.
+3. Save, then connect.
+
+What to expect:
+
+- A laser whose board takes the same commands as the G3's can connect, show
+  its status and take **Stop**. A board that takes different commands does not
+  answer, and connecting fails.
+- Jobs, framing and the lift need the laser's own settings. Setup reads them
+  from what the software that came with the laser saved on this computer, and
+  it expects them in the form a G3 saves them, with two laser sources. A laser
+  with one source is added with standard values and cannot run jobs yet.
+- The lift, the work light and the switch between laser sources drive outputs
+  of the board. They were worked out on a G3. On another laser those outputs
+  may be wired to something else, so try them with care.
+
+None of this has been run on a laser other than a G3. To report what happens,
+use **Help > Report a Bug...** and name the laser's make and model.
+
+To read a board's USB layout without sending it any command, select **Inspect
+BSL USB**, or run `beambench-cli machine inspect-bsl-usb` (add `--json` for a
+structured report). The inspection lists each advertised interface, alternate
+setting, and endpoint with its transfer type, direction, and maximum packet
+size. It works without a running Beam Bench host. If a configuration read
+fails, the report retains the device identity and the error. Reading these
+descriptors does not claim an interface or send controller commands.
+
 ## Reporting A Controller Problem
 
 Use **Help > Report a Bug...** when a controller fails to connect or an action
@@ -556,20 +594,8 @@ are available to the app.
 ## Not Included In This Release
 
 Trocen and TopWisdom controllers are deferred, and so are galvo boards other
-than JCZ LMC and the Gweike G3, including JCZ DLC boards and other machines
-with a BSL board. They are not presented as live controller choices in this
-release.
-
-For a BSL-family board, open **Device Settings → Discovery → Scan**. A matching
-USB ID appears as a candidate even while its machine model is unknown. Select
-**Inspect BSL USB** to read the local board's active USB configuration, or run
-`beambench-cli machine inspect-bsl-usb` (add `--json` for a structured report).
-The inspection lists each advertised interface, alternate setting, and endpoint
-with its transfer type, direction, and maximum packet size. It works without a
-running Beam Bench host. If a configuration read fails, the report retains the
-device identity and the error. Reading these descriptors does not claim an
-interface or send controller commands. For any BSL machine other than the
-Gweike G3, machine status and job execution are not available.
+than JCZ LMC and BSL boards, including JCZ DLC boards. They are not presented
+as live controller choices in this release.
 
 Detailed interoperability and licensing boundaries are recorded in the
 [Ruida feasibility decision](ruida-feasibility.md) and

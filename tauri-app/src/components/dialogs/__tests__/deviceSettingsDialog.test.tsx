@@ -1930,7 +1930,7 @@ describe('DeviceSettingsDialog', () => {
     // The Discovery tab looks the same before and after, so setup moves on to
     // the tab that shows the new machine.
     await waitFor(() => expect(screen.getByTestId('tab-connection').getAttribute('aria-selected')).toBe('true'));
-    expect(mockInvoke).toHaveBeenCalledWith('add_basic_g3', { name: 'Gweike G3', libraryDir: null });
+    expect(mockInvoke).toHaveBeenCalledWith('add_basic_g3', { name: 'Gweike G3', libraryDir: null, otherMachine: false });
     expect(screen.queryByTestId('g3-setup')).toBeNull();
   });
 

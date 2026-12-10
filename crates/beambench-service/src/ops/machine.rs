@@ -2732,6 +2732,7 @@ fn connect_from_candidate(
                 .ok()
                 .flatten()
                 .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area));
+            session.other_machine = active_profile_is_another_bsl_laser(ctx);
             Ok((MachineSessionHandle::Bsl(session), None))
         }
         (ControllerFamily::Gcode, ControllerModel::Grbl, TransportKind::Serial) => {
@@ -2749,6 +2750,18 @@ fn connect_from_candidate(
             candidate.controller_family, candidate.controller_model, candidate.transport_kind
         ))),
     }
+}
+
+/// The active profile's owner said its laser is not a Gweike G3.
+fn active_profile_is_another_bsl_laser(ctx: &ServiceContext) -> bool {
+    ctx.settings.lock().is_ok_and(|settings| {
+        settings
+            .machine_profiles
+            .iter()
+            .find(|profile| Some(profile.id) == settings.active_profile_id)
+            .and_then(|profile| profile.galvo.as_ref())
+            .is_some_and(|galvo| galvo.other_bsl_machine)
+    })
 }
 
 fn serial_device_identity(port_name: &str) -> DeviceIdentity {

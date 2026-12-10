@@ -868,9 +868,14 @@ pub async fn inspect_g3_import(
 pub async fn apply_g3_import(
     draft: g3_setup::G3SetupDraft,
     name: String,
+    other_machine: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
-    let saved = g3_setup_task(&svc, move |svc| g3_setup::apply_g3_import(svc, draft, name)).await;
+    let other = other_machine.unwrap_or(false);
+    let saved = g3_setup_task(&svc, move |svc| {
+        g3_setup::apply_g3_import(svc, draft, name, other)
+    })
+    .await;
     log_g3_added(&saved, "imported");
     saved
 }
@@ -880,10 +885,12 @@ pub async fn apply_g3_import(
 pub async fn add_basic_g3(
     name: String,
     library_dir: Option<String>,
+    other_machine: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
+    let other = other_machine.unwrap_or(false);
     let saved = g3_setup_task(&svc, move |svc| {
-        g3_setup::add_basic_g3(svc, name, library_dir)
+        g3_setup::add_basic_g3(svc, name, library_dir, other)
     })
     .await;
     log_g3_added(&saved, "standard values");

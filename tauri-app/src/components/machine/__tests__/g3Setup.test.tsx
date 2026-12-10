@@ -55,9 +55,34 @@ it('adds a named status-only G3 where this computer cannot import or run jobs', 
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bench G3' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add Gweike G3 (status only)' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Bench G3', null);
+  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Bench G3', null, false);
   expect(adoptG3Machine).toHaveBeenCalledExactlyOnceWith(saved);
   expect(machineService.applyG3Import).not.toHaveBeenCalled();
+});
+
+it('saves another laser with the same board as one, under its own suggested name', async () => {
+  vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
+  show(nothing);
+  const other = await screen.findByRole('checkbox', { name: 'This is a different laser with the same board (Experimental)' });
+  expect(screen.queryByText(/has been run on a Gweike G3 only/)).toBeNull();
+  fireEvent.click(other);
+  expect(screen.getByText(/has been run on a Gweike G3 only.*use Help > Report a Bug\./)).toBeTruthy();
+  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('BSL galvo laser');
+  // Unticking it brings the G3 back, name included.
+  fireEvent.click(other);
+  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Gweike G3');
+  fireEvent.click(other);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('BSL galvo laser', null, true);
+});
+
+it('keeps a name the owner typed when the laser choice changes', async () => {
+  show(nothing);
+  const other = await screen.findByRole('checkbox', { name: /different laser/ });
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Shop laser' } });
+  fireEvent.click(other);
+  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Shop laser');
 });
 
 it('offers the controller library folder where jobs can run and saves the chosen one', async () => {
@@ -71,7 +96,7 @@ it('offers the controller library folder where jobs can run and saves the chosen
   expect(await screen.findByText('C:\\library')).toBeTruthy();
   expect(screen.queryByText(/cannot connect to the G3/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Add Gweike G3' }));
-  await waitFor(() => expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Gweike G3', 'C:\\library'));
+  await waitFor(() => expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Gweike G3', 'C:\\library', false));
 });
 
 it('shows what it read from the laser and saves it as a machine', async () => {
@@ -100,7 +125,7 @@ it('shows what it read from the laser and saves it as a machine', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(machineService.applyG3Import).toHaveBeenCalledExactlyOnceWith(
-    { ...draft, library_dir: 'C:\\library' }, 'Gweike G3');
+    { ...draft, library_dir: 'C:\\library' }, 'Gweike G3', false);
   expect(machineService.addBasicG3).not.toHaveBeenCalled();
 });
 
