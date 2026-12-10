@@ -584,6 +584,18 @@ mod tests {
     }
 
     #[test]
+    fn a_job_leaves_the_work_light_line_as_it_was() {
+        // Output 4 is high once the camera work light has been switched.
+        for (fiber, after) in [(false, 0x19), (true, 9)] {
+            let mut board = Board::new();
+            board.outputs = 9;
+            let done = run(&mut board, fiber, 1, &door_on_input_8(), &|| false);
+            assert_eq!(done.result, Ok(JobRun::Completed));
+            assert_eq!(board.outputs, after);
+        }
+    }
+
+    #[test]
     fn a_fiber_job_starts_its_oscillator_and_switches_it_off_in_a_list_of_its_own() {
         let mut board = Board::new();
         board.outputs = 0x11;
