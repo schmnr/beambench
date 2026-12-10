@@ -11,38 +11,20 @@ use std::path::Path;
 
 /// The settings files setup reads, one for each laser source.
 const FILES: [&str; 2] = ["lcsparam.cfg", "lcsparam_red.cfg"];
-/// The reader is built for Intel only. Elsewhere the survey is still tested.
-macro_rules! reader_only {
-    ($item:item) => {
-        #[cfg_attr(
-            not(all(any(windows, target_os = "macos"), target_arch = "x86_64")),
-            allow(dead_code)
-        )]
-        $item
-    };
-}
-
 /// Starts the line that carries the notes behind the message of a failure.
 /// The reader runs in a program of its own, and that program's error text is
 /// all that comes back from it.
 const MARK: &str = "\n#found ";
-reader_only! {
-    const MAX_LINE: usize = 600;
-}
-reader_only! {
-    const MAX_NAMES: usize = 24;
-}
+const MAX_LINE: usize = 600;
+const MAX_NAMES: usize = 24;
 
-reader_only! {
 fn clip(text: &str) -> String {
     text.chars()
         .filter(|character| !character.is_control())
         .take(MAX_LINE)
         .collect()
 }
-}
 
-reader_only! {
 /// A name the software chose, as it is, or a placeholder for anything else.
 fn plain(name: &str) -> String {
     let ok = !name.is_empty()
@@ -56,9 +38,7 @@ fn plain(name: &str) -> String {
         "(other)".to_owned()
     }
 }
-}
 
-reader_only! {
 fn shown(value: Option<&Value>) -> String {
     match value {
         Some(Value::Bool(b)) => b.to_string(),
@@ -67,9 +47,7 @@ fn shown(value: Option<&Value>) -> String {
         None => "missing".to_owned(),
     }
 }
-}
 
-reader_only! {
 /// The inputs and outputs the software has switched on, by its own names.
 fn ports(io: Option<&Value>) -> String {
     let Some(entries) = io.and_then(Value::as_object) else {
@@ -94,9 +72,7 @@ fn ports(io: Option<&Value>) -> String {
         on.join("; ")
     }
 }
-}
 
-reader_only! {
 fn describe(doc: &Value) -> String {
     let records = doc.pointer("/lmcPars/params").and_then(Value::as_array);
     let pens = doc.pointer("/penPars/params").and_then(Value::as_array);
@@ -152,9 +128,7 @@ fn describe(doc: &Value) -> String {
     ));
     parts.join(", ")
 }
-}
 
-reader_only! {
 /// Note what the settings folder holds. Never fails: what cannot be read is
 /// itself a note. `has` says whether a settings file is there and `read`
 /// gives it as JSON, or says why it could not.
@@ -202,7 +176,6 @@ pub(super) fn survey(
         found.push(clip(&format!("{file}: {note}")));
     }
     found
-}
 }
 
 /// Put the notes behind the message of a failure.

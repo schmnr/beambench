@@ -30,8 +30,10 @@ pub const NAMES: [&str; 8] = [
     "config/uiparam.cfg",
 ];
 
-/// The largest file Beam Bench accepts, before and after unpacking.
-pub const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
+/// The largest file Beam Bench accepts, before and after unpacking. The
+/// largest seen on a G3 was 64 KiB unpacked. The cap bounds how long a read
+/// can hold the connection.
+pub const MAX_FILE_BYTES: usize = 256 * 1024;
 
 const CLOSE: u8 = 0x15;
 const OPEN: u8 = 0x11;
@@ -52,26 +54,35 @@ const POLLS: usize = 200;
 /// Every file the board holds, in the order the laser's software reads them.
 pub fn read_all(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
     let mut board = Board { link, sequence: 0 };
+    let files = read_files(&mut board);
+    // Leave no file open on the board, whatever happened.
+    let closed = board.call(CLOSE, &[]);
+    let files = files?;
+    closed?;
+    if files.is_empty() {
+        return Err("The laser has no settings files to read.".into());
+    }
+    Ok(files)
+}
+
+fn read_files(board: &mut Board<'_>) -> Result<Vec<BoardFile>, String> {
     let mut files = Vec::new();
     for (index, name) in NAMES.iter().enumerate() {
         // The software closes before every open, whether or not a file is open.
         board.call(CLOSE, &[])?;
-        // A board with fewer files refuses to open the next one.
+        // A laser without a camera, or with one source, lacks some files.
         if !board.open(index)? {
-            break;
+            continue;
         }
-        let bytes = board
-            .read_file()
-            .and_then(|data| unpack(&data))
-            .map_err(|error| format!("Reading {name} from the laser: {error}"))?;
+        let bytes = board.read_file().and_then(|data| unpack(&data)).map_err(|error| {
+            format!(
+                "Beam Bench could not read {name} from the laser: {error}. Check the USB cable, then try again."
+            )
+        })?;
         files.push(BoardFile {
             path: (*name).to_owned(),
             bytes,
         });
-    }
-    board.call(CLOSE, &[])?;
-    if files.is_empty() {
-        return Err("The laser has no settings files to read.".into());
     }
     Ok(files)
 }
@@ -280,6 +291,7 @@ mod tests {
         reading: Option<(usize, usize)>,
         answers_left: Option<usize>,
         slow_polls: usize,
+        missing: Vec<usize>,
         sent: Vec<Vec<u8>>,
     }
 
@@ -307,6 +319,7 @@ mod tests {
                 reading: None,
                 answers_left: None,
                 slow_polls: 0,
+                missing: Vec::new(),
                 sent: Vec::new(),
             }
         }
@@ -330,7 +343,7 @@ mod tests {
                 }
                 0x11 => {
                     let index = u32::from_le_bytes(payload[..4].try_into().unwrap()) as usize;
-                    if index >= self.streams.len() {
+                    if index >= self.streams.len() || self.missing.contains(&index) {
                         (0x65, 0, Vec::new())
                     } else {
                         self.reading = Some((index, 0));
@@ -416,6 +429,34 @@ mod tests {
                 (NAMES[2], CONTENTS[2])
             ]
         );
+    }
+
+    #[test]
+    fn a_missing_file_does_not_hide_the_ones_after_it() {
+        // A laser without a camera, or with one source, has gaps in the table.
+        let mut board = FakeBoard::new(&CONTENTS);
+        board.missing = vec![0];
+        let files = read_all(&mut board).unwrap();
+        let names: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(names, [NAMES[1], NAMES[2]]);
+    }
+
+    #[test]
+    fn a_laser_with_no_files_says_so() {
+        let mut board = FakeBoard::new(&CONTENTS);
+        board.missing = vec![0, 1, 2];
+        let error = read_all(&mut board).unwrap_err();
+        assert!(error.contains("no settings files"), "{error}");
+    }
+
+    #[test]
+    fn the_file_is_closed_when_a_read_fails() {
+        let mut board = FakeBoard::new(&CONTENTS);
+        let last = board.streams[0].len() - 1;
+        board.streams[0][last] ^= 0xff;
+        read_all(&mut board).unwrap_err();
+        let last_request = board.sent.iter().rev().find(|f| f[8] > 4).unwrap();
+        assert_eq!(last_request[15], 0x15, "{last_request:02x?}");
     }
 
     #[test]

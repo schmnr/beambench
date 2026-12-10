@@ -27,10 +27,16 @@ pub(super) fn read_with(
         )),
         Ok(files) => {
             // Names and sizes only: a bug report never carries the files.
-            let listed: Vec<String> = files
+            let mut listed: Vec<String> = files
                 .iter()
                 .map(|file| format!("from the laser: {} {} bytes", file.path, file.bytes.len()))
                 .collect();
+            listed.extend(
+                beambench_galvo::bsl::board_files::NAMES
+                    .iter()
+                    .filter(|name| !files.iter().any(|file| file.path == **name))
+                    .map(|name| format!("not on the laser: {name}")),
+            );
             stage(data, &files)
                 .and_then(|root| read_folder(&root, &NativeReader))
                 .map(|mut draft| {
@@ -169,6 +175,19 @@ mod tests {
         assert!(Path::new(&draft.height_table.unwrap().path).starts_with(&staged));
         assert!(Path::new(&draft.camera_calibration.unwrap().path).starts_with(&staged));
         assert!(!data.path().join(format!("{STAGING}.partial")).exists());
+        // What the laser did not have is said too, for a bug report.
+        assert!(
+            draft
+                .findings
+                .iter()
+                .any(|f| f == "not on the laser: config/uiparam.cfg")
+        );
+        assert!(
+            draft
+                .findings
+                .iter()
+                .any(|f| f == "from the laser: lcsparam.cor 256 bytes")
+        );
     }
 
     #[test]

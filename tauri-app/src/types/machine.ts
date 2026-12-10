@@ -420,12 +420,12 @@ export interface G3FocusReference {
   sources: string[];
 }
 
-/** Everything setup read for one G3, before it is saved. */
 /** One source's lens settings in a draft. Only whether it has a lens map is read here. */
 export interface G3AreaSourceDraft {
   lens_map?: unknown;
 }
 
+/** Everything setup read for one G3, before it is saved. */
 export interface G3SetupDraft {
   schema_version: number;
   galvo: GalvoProfileSettings;

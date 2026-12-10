@@ -1162,7 +1162,12 @@ mod usb {
     pub fn read_board_files(
         port: Option<&str>,
     ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
-        let read = |pipe: &mut UsbPipe| crate::bsl::board_files::read_all(&mut FileLink(pipe));
+        let read = |pipe: &mut UsbPipe| {
+            // An answer left from an earlier, interrupted read must not be
+            // taken for the first answer of this one.
+            super::discard_old_replies(pipe)?;
+            crate::bsl::board_files::read_all(&mut FileLink(pipe))
+        };
         let mut controller = wait_lock()?;
         match (controller.as_mut(), port) {
             (Some(session), Some(port)) if session.port != port => {
