@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "Na tym komputerze można odczytać bieżący stan kontrolera G3. Sterowanie zadaniami jest eksperymentalne.",
       "bsl_status_read_only": "Na tym komputerze można odczytać bieżący stan kontrolera G3. Uruchamianie zadań nie jest jeszcze możliwe.",
       "g3_status_only": "Na tym komputerze tylko stan i Stop. Ramka, ostrość i zadania jeszcze tu nie działają.",
-      "g3_jobs_no_framing": "Zadania i Stop działają na tym komputerze. Ramka i ostrość jeszcze tu nie działają.",
+      "g3_autofocus_not_here": "Automatyczne ustawianie ostrości jeszcze nie działa na tym komputerze.",
       "g3_setup": "Skonfiguruj Gweike G3",
       "g3_setup_looking": "Szukanie na tym komputerze...",
       "g3_setup_reading": "Odczytywanie ustawień lasera...",

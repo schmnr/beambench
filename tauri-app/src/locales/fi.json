@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa. Töiden ohjaus on kokeellinen.",
       "bsl_status_read_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa. Töitä ei voi vielä ajaa tältä tietokoneelta.",
       "g3_status_only": "Vain tila ja Pysäytä tällä tietokoneella. Kehystys, tarkennus ja työt eivät vielä toimi täällä.",
-      "g3_jobs_no_framing": "Työt ja Pysäytä toimivat tällä tietokoneella. Kehystys ja tarkennus eivät vielä toimi täällä.",
+      "g3_autofocus_not_here": "Automaattitarkennus ei vielä toimi tällä tietokoneella.",
       "g3_setup": "Määritä Gweike G3",
       "g3_setup_looking": "Etsitään tältä tietokoneelta...",
       "g3_setup_reading": "Luetaan laserisi asetuksia...",

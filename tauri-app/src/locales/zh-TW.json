@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "此電腦可讀取 G3 控制器的即時狀態。工作控制為實驗性功能。",
       "bsl_status_read_only": "此電腦可讀取 G3 控制器的即時狀態。目前還不能從此電腦執行工作。",
       "g3_status_only": "此電腦上僅可查看狀態和停止。邊框預覽、對焦和工作在此尚不可用。",
-      "g3_jobs_no_framing": "此電腦上可以執行工作和停止。邊框預覽和對焦在此尚不可用。",
+      "g3_autofocus_not_here": "自動對焦在此電腦上尚不可用。",
       "g3_setup": "設定 Gweike G3",
       "g3_setup_looking": "正在此電腦上尋找...",
       "g3_setup_reading": "正在讀取雷射的設定...",

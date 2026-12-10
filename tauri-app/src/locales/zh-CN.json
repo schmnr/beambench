@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "此电脑可读取 G3 控制器的实时状态。作业控制为实验性功能。",
       "bsl_status_read_only": "此电脑可读取 G3 控制器的实时状态。目前还不能从此电脑运行作业。",
       "g3_status_only": "此电脑上仅可查看状态和停止。边框预览、对焦和作业在此尚不可用。",
-      "g3_jobs_no_framing": "此电脑上可以运行作业和停止。边框预览和对焦在此尚不可用。",
+      "g3_autofocus_not_here": "自动对焦在此电脑上尚不可用。",
       "g3_setup": "设置 Gweike G3",
       "g3_setup_looking": "正在此电脑上查找...",
       "g3_setup_reading": "正在读取激光器的设置...",

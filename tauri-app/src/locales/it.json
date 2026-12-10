@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "Su questo PC è disponibile lo stato in tempo reale del controller G3. Il controllo dei lavori è sperimentale.",
       "bsl_status_read_only": "Su questo computer è disponibile lo stato in tempo reale del controller G3. Non è ancora possibile eseguire lavori da qui.",
       "g3_status_only": "Solo stato e Arresta su questo computer. Inquadratura, messa a fuoco e lavori non funzionano ancora qui.",
-      "g3_jobs_no_framing": "Lavori e Arresta funzionano su questo computer. Inquadratura e messa a fuoco non funzionano ancora qui.",
+      "g3_autofocus_not_here": "La messa a fuoco automatica non funziona ancora su questo computer.",
       "g3_setup": "Configura Gweike G3",
       "g3_setup_looking": "Ricerca su questo computer...",
       "g3_setup_reading": "Lettura delle impostazioni del tuo laser...",

@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "V tem računalniku je mogoče spremljati stanje krmilnika G3. Upravljanje opravil je poskusno.",
       "bsl_status_read_only": "V tem računalniku je mogoče spremljati stanje krmilnika G3. Opravil iz njega še ni mogoče zagnati.",
       "g3_status_only": "Na tem računalniku samo stanje in Stop. Okvirjanje, ostrenje in opravila tukaj še ne delujejo.",
-      "g3_jobs_no_framing": "Opravila in Stop na tem računalniku delujejo. Okvirjanje in ostrenje tukaj še ne delujeta.",
+      "g3_autofocus_not_here": "Samodejno ostrenje na tem računalniku še ne deluje.",
       "g3_setup": "Nastavi Gweike G3",
       "g3_setup_looking": "Iskanje na tem računalniku...",
       "g3_setup_reading": "Branje nastavitev vašega laserja...",

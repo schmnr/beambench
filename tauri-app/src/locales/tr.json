@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir. İş denetimi deneyseldir.",
       "bsl_status_read_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir. İşler henüz buradan çalıştırılamaz.",
       "g3_status_only": "Bu bilgisayarda yalnızca durum ve Durdur. Çerçeveleme, odak ve işler burada henüz çalışmıyor.",
-      "g3_jobs_no_framing": "Bu bilgisayarda işler ve Durdur çalışıyor. Çerçeveleme ve odak burada henüz çalışmıyor.",
+      "g3_autofocus_not_here": "Otomatik odaklama bu bilgisayarda henüz çalışmıyor.",
       "g3_setup": "Gweike G3 kurulumu",
       "g3_setup_looking": "Bu bilgisayarda aranıyor...",
       "g3_setup_reading": "Lazerinizin ayarları okunuyor...",

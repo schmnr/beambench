@@ -503,8 +503,8 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.queryByTestId('pause-button')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
-    // What does work: board status, the inputs, the offline job check and the Stop test.
+    // What does work: board status, the axis counters, the inputs, the offline job check and the Stop test.
+    expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /12-second wait/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Read G3 board status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check job' })).toBeTruthy();
@@ -517,7 +517,7 @@ describe('LaserPanel', () => {
     expect(machineService.emergencyStop).toHaveBeenCalled();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
-  it('offers Start on a USB-only G3 connection that can run jobs, still without framing and focus', async () => {
+  it('offers Start, framing and the lift on a USB-only G3 connection that can run jobs, still without autofocus', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     setConnectedWithProject();
     useMachineStore.setState({
@@ -532,12 +532,15 @@ describe('LaserPanel', () => {
       })),
     }));
     render(<LaserPanel />);
-    expect((await screen.findByTestId('g3-usb-jobs')).textContent).toMatch(/Jobs and Stop work on this computer/);
+    const focus = await screen.findByRole('region', { name: 'Focus' });
     expect(screen.queryByTestId('g3-status-only')).toBeNull();
     expect(screen.getByTestId('job-buttons')).toBeTruthy();
     expect(screen.getByTestId('start-button')).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Frame' })).toBeTruthy();
+    expect(within(focus).getByRole('button', { name: 'Raise the lift' })).toBeTruthy();
+    expect(within(focus).getByRole('note').textContent).toBe('Autofocus does not work on this computer yet.');
+    expect(within(focus).queryByRole('button', { name: /Autofocus/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
   it('keeps the reason the last job stopped until it is dismissed', () => {

@@ -7,17 +7,20 @@
 //! controller library reported for the same reply on one Gweike G3 Ultra, in
 //! the idle, running, paused and stopped states.
 //!
-//! Three things here change the controller's state: Stop, a list that holds
-//! nothing but waits, which is how Stop is tested, and a marking job. Lists
-//! travel on a second pipe. The controller runs a list as it arrives, once it
-//! has been told that lists may run.
+//! Five things here change the controller's state: Stop, a list that holds
+//! nothing but waits, which is how Stop is tested, one step of the focus lift,
+//! a frame that traces a job's outline, and a marking job. Lists travel on a
+//! second pipe. The controller runs a list as it arrives, once it has been
+//! told that lists may run.
 // Windows reaches the controller through its library, so the reader is unused there.
 #![cfg_attr(windows, allow(dead_code))]
 
 use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
 use std::{io, time::Duration};
 
+mod frame;
 mod job;
+mod lift;
 mod records;
 
 pub use job::JobRun;
@@ -441,6 +444,21 @@ fn run_wait(
     }
 }
 
+fn axes_with(pipe: &mut impl ControlPipe) -> Result<lift::AxisReply, String> {
+    discard_old_replies(pipe)?;
+    pipe.send(&lift::AXIS_REQUEST)
+        .map_err(|error| format!("Sending the G3 axis request failed: {error}"))?;
+    for _ in 0..REPLY_ATTEMPTS {
+        let frame = pipe
+            .receive()
+            .map_err(|error| format!("The G3 did not answer the axis request: {error}"))?;
+        if let Some(reply) = lift::AxisReply::parse(&frame) {
+            return Ok(reply);
+        }
+    }
+    Err("The G3 answered, but not with its axis counters.".into())
+}
+
 fn status_with(pipe: &mut impl ControlPipe) -> Result<BoardStatus, String> {
     query_status(pipe)?.board()
 }
@@ -470,9 +488,9 @@ pub const fn supported() -> bool {
 }
 
 pub use usb::{
-    begin_session, end_session, fiber_shutdown_pending, poll_session, read_port_levels,
-    read_session_cover, read_session_ports, read_status, run_job_session, run_wait_once,
-    run_wait_session, stop_session,
+    begin_session, end_session, fiber_shutdown_pending, poll_session, preview_outline_session,
+    read_axes, read_port_levels, read_session_cover, read_session_ports, read_status,
+    run_job_session, run_wait_once, run_wait_session, step_lift_session, stop_session,
 };
 
 #[cfg(windows)]
@@ -480,12 +498,32 @@ mod usb {
     use super::{JobRun, WaitRun};
     use crate::bsl::{
         cover::DoorInput,
-        sdk::{BoardStatus, CoverReading, PortLevels},
+        sdk::{AxisReadback, BoardStatus, CoverReading, PortLevels},
         staging::CalibratedList,
     };
     use std::time::Duration;
 
     const UNAVAILABLE: &str = "The LCS2 runtime requires 64-bit x86 Windows.";
+
+    pub fn read_axes(_port: Option<&str>, _z_axis: Option<u8>) -> Result<AxisReadback, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn step_lift_session(
+        _port: &str,
+        _index: u8,
+        _pulses: i32,
+        _cancelled: &dyn Fn() -> bool,
+    ) -> Result<AxisReadback, String> {
+        Err(UNAVAILABLE.into())
+    }
+    pub fn preview_outline_session(
+        _port: &str,
+        _list: &crate::bsl::mirror::MirrorList,
+        _grid: &crate::bsl::calibration::GridCorrection,
+        _cancelled: &dyn Fn() -> bool,
+    ) -> Result<BoardStatus, String> {
+        Err(UNAVAILABLE.into())
+    }
 
     pub fn read_status() -> Result<BoardStatus, String> {
         Err(UNAVAILABLE.into())
@@ -544,15 +582,16 @@ mod usb {
 #[cfg(not(windows))]
 mod usb {
     use super::{
-        ControlPipe, Controller, FRAME, JobRun, StatusReply, WaitRun, allow_run_with, confirm_idle,
-        idle_ports_with,
+        ControlPipe, Controller, FRAME, JobRun, StatusReply, WaitRun, allow_run_with, axes_with,
+        confirm_idle, frame, idle_ports_with,
         job::{self, Job},
+        lift::{self, LiftController},
         ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
         write_outputs_with,
     };
     use crate::bsl::{
         cover::DoorInput,
-        sdk::{BoardStatus, CoverReading, PortLevels},
+        sdk::{AxisReadback, BoardStatus, CoverReading, PortLevels},
         staging::CalibratedList,
     };
     use crate::usb_identity::{GalvoUsbBoardHint, native_identity};
@@ -920,6 +959,12 @@ mod usb {
         }
     }
 
+    impl LiftController for Link<'_> {
+        fn axes(&mut self) -> Result<lift::AxisReply, String> {
+            self.session.exchange(axes_with)
+        }
+    }
+
     /// The desktop's connection, waited for. A stop is never refused as busy.
     fn held<'a>(
         controller: &'a mut MutexGuard<'static, Option<Session>>,
@@ -946,6 +991,53 @@ mod usb {
             pending().get_or_insert_default().remove(&id);
         }
         Ok(board)
+    }
+
+    /// Both axis counters of the idle controller: on the desktop's connection
+    /// when `port` names it, otherwise on the only connected controller.
+    pub fn read_axes(port: Option<&str>, z_axis: Option<u8>) -> Result<AxisReadback, String> {
+        let mut controller = lock().ok_or(BUSY)?;
+        match (controller.as_mut(), port) {
+            (Some(session), Some(port)) if session.port != port => {
+                Err("The G3 connection is closed.".into())
+            }
+            (Some(session), _) => lift::read(&mut Link::new(session), z_axis),
+            (None, Some(_)) => Err("The G3 connection is closed.".into()),
+            (None, None) => {
+                let mut session = Session {
+                    port: String::new(),
+                    pipe: Some(open(None)?),
+                };
+                lift::read(&mut Link::new(&mut session), z_axis)
+            }
+        }
+    }
+
+    /// Move the focus lift by one step on the desktop's connection, which it
+    /// keeps until the lift is at rest and the controller is idle again.
+    pub fn step_lift_session(
+        port: &str,
+        index: u8,
+        pulses: i32,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<AxisReadback, String> {
+        let mut controller = lock().ok_or(BUSY)?;
+        lift::step(&mut held(&mut controller, port)?, index, pulses, cancelled)
+    }
+
+    /// Trace a job's outline on the desktop's connection until `cancelled`.
+    /// It takes the lens map of the machine's profile.
+    pub fn preview_outline_session(
+        port: &str,
+        list: &crate::bsl::mirror::MirrorList,
+        grid: &crate::bsl::calibration::GridCorrection,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<BoardStatus, String> {
+        let map = grid.lens_map().ok_or(
+            "This machine's profile has no lens map yet. Beam Bench needs one to frame from this computer.",
+        )?;
+        let mut controller = lock().ok_or(BUSY)?;
+        frame::preview(&mut held(&mut controller, port)?, list, map, cancelled)
     }
 
     /// Two equal input readings of the idle controller, with its identity.

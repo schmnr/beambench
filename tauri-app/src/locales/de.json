@@ -1155,7 +1155,7 @@
       "bsl_sdk_status_only": "Der G3-Controllerstatus ist auf diesem PC abrufbar. Die Auftragssteuerung ist experimentell.",
       "bsl_status_read_only": "Der G3-Controllerstatus ist auf diesem Computer abrufbar. Aufträge können von hier noch nicht ausgeführt werden.",
       "g3_status_only": "Auf diesem Computer nur Status und Stopp. Rahmen, Fokus und Aufträge funktionieren hier noch nicht.",
-      "g3_jobs_no_framing": "Aufträge und Stopp funktionieren auf diesem Computer. Rahmen und Fokus funktionieren hier noch nicht.",
+      "g3_autofocus_not_here": "Autofokus funktioniert auf diesem Computer noch nicht.",
       "g3_setup": "Gweike G3 einrichten",
       "g3_setup_looking": "Suche auf diesem Computer...",
       "g3_setup_reading": "Einstellungen Ihres Lasers werden gelesen...",

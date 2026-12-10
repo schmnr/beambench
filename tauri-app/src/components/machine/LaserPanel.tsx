@@ -320,8 +320,10 @@ function LocalLaserPanel() {
   // A G3 can still report idle while the desktop writes a list.
   // Where the G3 can only be read, there is nothing here to frame, focus or run. Stop still works.
   // Directly over USB a job runs once the machine's profile has its lens maps.
+  // Framing and the lift work there too. Autofocus does not.
   const g3UsbJobs = bslSession && g3Access.statusOnly && capabilities?.can_run_job === true;
   const g3StatusOnly = bslSession && g3Access.statusOnly && !g3UsbJobs;
+  const g3Controls = bslSession && (!g3Access.statusOnly || g3UsbJobs);
   const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
   const canStop = isJobActive || bslCanStop;
   const stopButton = (
@@ -523,11 +525,6 @@ function LocalLaserPanel() {
             {t('dialog.device_settings.g3_status_only')}
           </p>
         )}
-        {g3UsbJobs && isConnected && (
-          <p role="note" className={G3_CARD} data-testid="g3-usb-jobs">
-            {t('dialog.device_settings.g3_jobs_no_framing')}
-          </p>
-        )}
         {g3StatusOnly && bslCanStop && stopButton}
         {(isConnected || bslCanStop) && !g3StatusOnly && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
@@ -572,7 +569,7 @@ function LocalLaserPanel() {
             {project && !g3Profile.rotary_enabled && (
               <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}
                 fieldHeightMm={g3Profile.galvo.field_height_mm}>
-                {bslSession && !g3Access.statusOnly && <G3FramePreview projectId={project.metadata.project_id}
+                {g3Controls && <G3FramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
                 {bslSession && effectiveSessionState === 'ready' && (
                   <button type="button" disabled={loading || !isIdleState || isJobActive}
@@ -583,8 +580,9 @@ function LocalLaserPanel() {
                 )}
               </G3LensField>
             )}
-            {bslSession && !g3Access.statusOnly && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
+            {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
               <G3FocusCard key={`focus-${g3Profile.id}`} sources={g3Profile.galvo.sources}
+                autofocus={!g3Access.statusOnly}
                 ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
                 liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
             )}
