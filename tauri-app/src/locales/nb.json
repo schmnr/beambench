@@ -1155,6 +1155,7 @@
       "bsl_sdk_status_only": "Denne PC-en kan lese status for G3-kontrolleren direkte. Jobbstyring er eksperimentell.",
       "bsl_status_read_only": "Denne datamaskinen kan lese status for G3-kontrolleren direkte. Jobber kan ikke kjøres herfra ennå.",
       "g3_status_only": "Kun status og Stopp på denne datamaskinen. Innramming, fokus og jobber virker ikke her ennå.",
+      "g3_jobs_no_framing": "Jobber og Stopp virker på denne datamaskinen. Innramming og fokus virker ikke her ennå.",
       "g3_setup": "Sett opp Gweike G3",
       "g3_setup_looking": "Søker på denne datamaskinen...",
       "g3_setup_reading": "Leser innstillingene til laseren din...",

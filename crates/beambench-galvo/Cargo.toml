@@ -12,6 +12,7 @@ beambench-planner = { path = "../beambench-planner" }
 chrono = { workspace = true }
 nusb = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 sha2 = "0.10"
 thiserror = { workspace = true }
 uuid = { workspace = true }
@@ -23,6 +24,4 @@ windows-sys = { version = "0.61", features = ["Win32_Devices_DeviceAndDriverInst
 
 [dev-dependencies]
 beambench-project = { path = "../beambench-project" }
-
-[target.'cfg(all(windows, target_arch = "x86_64"))'.dev-dependencies]
 tempfile = { workspace = true }
