@@ -31,6 +31,7 @@ export const atomstackPresetCases = [
   { presetId: 'atomstack_x70_max', name: 'AtomStack X70 Max', airOn: '', width: 850, height: 800, baud: 115200, maxSpeed: 6000, homing: false, constantPower: false, usbEvidence: true },
   { presetId: 'atomstack_p1_5w', name: 'AtomStack P1 5W diode', airOn: '', width: 110, height: 110, baud: 460800, maxSpeed: 6000, homing: false, constantPower: false, usbEvidence: true },
   { presetId: 'atomstack_kraft_lite_40w', name: 'AtomStack Kraft Lite 40W', airOn: '', width: 500, height: 320, baud: 460800, maxSpeed: 6000, homing: false, constantPower: false, usbEvidence: true },
+  { presetId: 'atomstack_kraft_dual_20w_ir', name: 'AtomStack Kraft Dual Laser (20W + IR)', airOn: '', width: 500, height: 320, baud: 460800, maxSpeed: 6000, homing: false, constantPower: false, usbEvidence: true },
   { presetId: 'atomstack_hurricane_55w', name: 'AtomStack Hurricane 55W CO2', airOn: '', width: 500, height: 300, baud: 460800, maxSpeed: 6000, homing: false, constantPower: false, usbEvidence: true },
   { presetId: 'atomstack_glacier_90w', name: 'AtomStack Glacier 90W', airOn: '', width: 800, height: 800, baud: 460800, maxSpeed: 6000, homing: false, constantPower: false, usbEvidence: true },
   { presetId: 'atomstack_glacier_120w', name: 'AtomStack Glacier 120W', airOn: '', width: 800, height: 800, baud: 460800, maxSpeed: 6000, homing: false, constantPower: false, usbEvidence: true },

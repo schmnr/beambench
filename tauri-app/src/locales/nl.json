@@ -2474,6 +2474,46 @@
             "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en $nano/laser/type=red om de graveermodus en de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "120 x 120 mm, oorsprong linksvoor, S1000, 115200 baud. Elke taak stuurt eerst M500 D12 om de blauwe 450 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1030 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "120 x 120 mm, oorsprong linksvoor, S1000, 115200 baud. Elke taak stuurt eerst M500 D11 om de infrarode 1030 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1030 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "116 x 116 mm, oorsprong linksachter, S1000, 1000000 baud. Elke taak stuurt eerst de startopdrachten van de fabrikant en daarna M18S1 om de blauwe 455 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 455 nm als 1064 nm. Taken worden regel voor regel verzonden. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "116 x 116 mm, oorsprong linksachter, S1000, 1000000 baud. Elke taak stuurt eerst de startopdrachten van de fabrikant en daarna M18S0 om de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 455 nm als 1064 nm. Taken worden regel voor regel verzonden. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld. Stel vóór het kaderen scherp met de bediening van de machine. Camera, rotatiemodule en transportband moeten afzonderlijk worden ingesteld. Kies vóór elke taak blauw, infrarood of beide met de knop Laser mode op de machine. Beam Bench schakelt dit niet om. De infrarode straal is onzichtbaar. Draag oogbescherming die geschikt is voor beide lasers."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "400 x 390 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld. Kies vóór elke taak de diodelaser of de infraroodlaser met de schakelaar op de laserkop. Beam Bench schakelt dit niet om. De infrarode straal is onzichtbaar. Draag oogbescherming die geschikt is voor beide lasers."
+          },
+          "xtool_f1_455nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "115 x 115 mm, oorsprong linksachter, S1000. Verbind met de USB-kabel. De machine verschijnt als netwerkapparaat op 201.234.3.1, poort 8780. Machines met nieuwere firmware weigeren deze verbinding. Elke taak stuurt eerst M114S1 om de blauwe 455 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 455 nm als 1064 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "115 x 115 mm, oorsprong linksachter, S1000. Verbind met de USB-kabel. De machine verschijnt als netwerkapparaat op 201.234.3.1, poort 8780. Machines met nieuwere firmware weigeren deze verbinding. Elke taak stuurt eerst M114S2 om de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 455 nm als 1064 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "220 x 220 mm, oorsprong linksachter, S1000. Verbind met de USB-kabel. De machine verschijnt als netwerkapparaat op 201.234.3.1, poort 8780. Machines met nieuwere firmware weigeren deze verbinding. Elke taak stuurt eerst de startopdrachten van de fabrikant en daarna G21 om de blauwe 455 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 455 nm als 1064 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "220 x 220 mm, oorsprong linksachter, S1000. Verbind met de USB-kabel. De machine verschijnt als netwerkapparaat op 201.234.3.1, poort 8780. Machines met nieuwere firmware weigeren deze verbinding. Elke taak stuurt eerst de startopdrachten van de fabrikant en daarna G22 om de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 455 nm als 1064 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
+          },
           "ortur_lm1": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "150 x 160 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld."

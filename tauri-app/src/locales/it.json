@@ -2474,6 +2474,46 @@
             "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
             "advisory": "160 x 140 mm, origine anteriore sinistra, S1000, 921600 baud, Potenza costante (M3). Ogni lavoro invia prima $nano/work/mode=1 e $nano/laser/type=red per selezionare la modalità di incisione e il laser a infrarossi a 1064 nm. Il fascio a infrarossi è invisibile. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 450 nm e 1064 nm. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "120 x 120 mm, origine anteriore sinistra, S1000, 115200 baud. Ogni lavoro invia prima M500 D12 per selezionare il laser blu a 450 nm. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 450 nm e 1030 nm. Mettere a fuoco con i comandi della macchina prima di un lavoro. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "120 x 120 mm, origine anteriore sinistra, S1000, 115200 baud. Ogni lavoro invia prima M500 D11 per selezionare il laser a infrarossi a 1030 nm. Il fascio a infrarossi è invisibile. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 450 nm e 1030 nm. Mettere a fuoco con i comandi della macchina prima di un lavoro. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "116 x 116 mm, origine posteriore sinistra, S1000, 1000000 baud. Ogni lavoro invia prima i comandi di avvio del produttore e poi M18S1 per selezionare il laser blu a 455 nm. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 455 nm e 1064 nm. I lavori vengono inviati una riga alla volta. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "116 x 116 mm, origine posteriore sinistra, S1000, 1000000 baud. Ogni lavoro invia prima i comandi di avvio del produttore e poi M18S0 per selezionare il laser a infrarossi a 1064 nm. Il fascio a infrarossi è invisibile. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 455 nm e 1064 nm. I lavori vengono inviati una riga alla volta. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata. Regolare la messa a fuoco dai comandi della macchina prima del tracciamento del riquadro. Fotocamera, dispositivo rotante e nastro trasportatore richiedono una configurazione separata. Prima di ogni lavoro scegliere blu, infrarossi o entrambi con il pulsante Laser mode sulla macchina. Beam Bench non lo commuta. Il fascio a infrarossi è invisibile. Indossare una protezione per gli occhi adatta a entrambi i laser."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "400 x 390 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata. Prima di ogni lavoro scegliere il laser a diodo o quello a infrarossi con l'interruttore sulla testa laser. Beam Bench non lo commuta. Il fascio a infrarossi è invisibile. Indossare una protezione per gli occhi adatta a entrambi i laser."
+          },
+          "xtool_f1_455nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "115 x 115 mm, origine posteriore sinistra, S1000. Collega la macchina con il cavo USB. Compare come dispositivo di rete all'indirizzo 201.234.3.1, porta 8780. Le macchine con firmware più recente rifiutano questa connessione. Ogni lavoro invia prima M114S1 per selezionare il laser blu a 455 nm. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 455 nm e 1064 nm. Mettere a fuoco con i comandi della macchina prima di un lavoro. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "115 x 115 mm, origine posteriore sinistra, S1000. Collega la macchina con il cavo USB. Compare come dispositivo di rete all'indirizzo 201.234.3.1, porta 8780. Le macchine con firmware più recente rifiutano questa connessione. Ogni lavoro invia prima M114S2 per selezionare il laser a infrarossi a 1064 nm. Il fascio a infrarossi è invisibile. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 455 nm e 1064 nm. Mettere a fuoco con i comandi della macchina prima di un lavoro. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "220 x 220 mm, origine posteriore sinistra, S1000. Collega la macchina con il cavo USB. Compare come dispositivo di rete all'indirizzo 201.234.3.1, porta 8780. Le macchine con firmware più recente rifiutano questa connessione. Ogni lavoro invia prima i comandi di avvio del produttore e poi G21 per selezionare il laser blu a 455 nm. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 455 nm e 1064 nm. Mettere a fuoco con i comandi della macchina prima di un lavoro. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "220 x 220 mm, origine posteriore sinistra, S1000. Collega la macchina con il cavo USB. Compare come dispositivo di rete all'indirizzo 201.234.3.1, porta 8780. Le macchine con firmware più recente rifiutano questa connessione. Ogni lavoro invia prima i comandi di avvio del produttore e poi G22 per selezionare il laser a infrarossi a 1064 nm. Il fascio a infrarossi è invisibile. La selezione del laser non è ancora stata confermata su una macchina: indossare una protezione per gli occhi adatta a 455 nm e 1064 nm. Mettere a fuoco con i comandi della macchina prima di un lavoro. Homing e assistenza aria automatica sono disattivati. Gli accessori richiedono una configurazione separata."
+          },
           "ortur_lm1": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "150 x 160 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."

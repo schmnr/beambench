@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Add Experimental presets for the **xTool F1** and **F1 Ultra**, one per
+  laser, for machines on older firmware. They connect with the USB cable as a
+  network device, and Device Settings fills in the address and port. Newer
+  machine firmware refuses this connection. None has been run on a physical
+  machine by the project.
+- When a network laser answers but not the way Beam Bench expects, a bug
+  report now includes what it answered.
+- Add presets for more machines with two lasers in one unit. Experimental,
+  one preset per laser, each job selecting its laser first: **Creality Falcon
+  T1C** (450 nm blue and 1030 nm infrared) and **WeCreat Lumos** (455 nm blue
+  and 1064 nm infrared). The Lumos is sent one line at a time, and Beam Bench
+  may show its jobs as finished early. Documentation-based, with the laser
+  chosen on the machine itself: **AtomStack Kraft Dual Laser** and **ACMER P3
+  IR & Diode**. None has been run on a physical machine by the project. The
+  infrared beams are invisible: wear eye protection rated for both lasers.
 - The Gweike G3 is no longer labelled Experimental. It has been run on one G3,
   where it framed, focused, marked with both laser sources and aligned its
   camera. On Windows, jobs still need the controller library, which Beam Bench

@@ -17,6 +17,7 @@
 | `acmer_p2_33w` | P2 33W | 420 x 400 |
 | `acmer_s2_pro_36w` | S2 Pro 36W | 400 x 400 |
 | `acmer_s2_pro_48w` | S2 Pro 48W | 400 x 400 |
+| `acmer_p3_ir_diode` | P3 IR & Diode, 10W diode and 2W 1064 nm infrared in one head | 400 x 390 |
 
 These are separate model entries even where settings match, so the selected
 module and its future evidence remain explicit. They do not replace the existing
@@ -72,6 +73,24 @@ instructions and is not used as travel evidence.
   origin. The [product page](https://acmerlaser.com/products/acmer-s2-pro-laser-engraver)
   confirms both modules and the 400 x 400 mm workspace.
 
+### P3 IR & Diode
+
+Added December 10, 2026. The P3 IR & Diode has a 10W 455 nm diode and a 2W
+1064 nm infrared laser in one head.
+
+- The [P3 manual](https://www.manualslib.com/manual/3563151/Acmer-P3.html)
+  describes a GRBL machine over USB serial at 115200 baud with a 400 x 390 mm
+  work area.
+- A [published review](https://www.techradar.com/pro/acmer-p3-ir-diode-enclosed-dual-laser-engraver-review)
+  describes how the source is chosen: a switch on the laser head, down for the
+  diode and up for the infrared laser, with a blue or red light showing which
+  is active.
+
+No command selects the source, so the preset sends none: set the switch before
+each job. The infrared beam is invisible. This entry is the one exception to
+the IR exclusion in the scope above, because the source is switched on the
+machine and the controller settings are the same for both.
+
 ## Shared defaults and deliberate limits
 
 All seven presets use 115200 baud, front-left/bottom-left coordinates,
@@ -113,7 +132,8 @@ pump, network, focus or accessory compatibility.
   [English manual](https://drive.google.com/file/d/1owTeh_uJkgfUMpDTB3CmTOk8lb7etuHU/view)
   describes a 130 x 130 mm mini engraver with 2.5W/3.5W modules. That does not
   establish defaults for the separately reported S1 6W configuration.
-- K1, P3 and X1 need their own control, module and geometry review. GE1 and
+- K1, the single-source P3 models and X1 need their own control, module and
+  geometry review. GE1 and
   fiber/galvo models must not be represented by a generic GRBL diode preset.
 - The older ACMER S2 entry is retained unchanged. Its existing defaults do not
   establish new-model compatibility.

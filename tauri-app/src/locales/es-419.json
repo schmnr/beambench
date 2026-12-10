@@ -2474,6 +2474,46 @@
             "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
             "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y $nano/laser/type=red para seleccionar el modo de grabado y el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "120 x 120 mm, origen delantero izquierdo, S1000, 115200 baudios. Cada trabajo envía primero M500 D12 para seleccionar el láser azul de 450 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1030 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "120 x 120 mm, origen delantero izquierdo, S1000, 115200 baudios. Cada trabajo envía primero M500 D11 para seleccionar el láser infrarrojo de 1030 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1030 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "116 x 116 mm, origen trasero izquierdo, S1000, 1000000 baudios. Cada trabajo envía primero los comandos de inicio del fabricante y después M18S1 para seleccionar el láser azul de 455 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 455 nm y 1064 nm. Los trabajos se envían línea por línea. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "116 x 116 mm, origen trasero izquierdo, S1000, 1000000 baudios. Cada trabajo envía primero los comandos de inicio del fabricante y después M18S0 para seleccionar el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 455 nm y 1064 nm. Los trabajos se envían línea por línea. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "advisory": "USB: 460800 baudios. 500 x 320 mm, origen delantero izquierdo, S1000. Verifica $30 y el modo láser $32=1. El retorno al origen y la asistencia de aire automática están desactivados. Otro firmware y las extensiones requieren una configuración aparte. Enfoque con los controles de la máquina antes de enmarcar. La cámara, el accesorio giratorio y la banda transportadora requieren una configuración independiente. Antes de cada trabajo, elige azul, infrarrojo o ambos con el botón Laser mode de la máquina. Beam Bench no lo cambia. El haz infrarrojo es invisible. Usa protección ocular apta para ambos láseres."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "advisory": "400 x 390 mm, origen delantero izquierdo, S1000. Verifica $30 y el modo láser $32=1. El retorno al origen y la asistencia de aire automática están desactivados. Otro firmware y las extensiones requieren una configuración aparte. Antes de cada trabajo, elige el láser de diodo o el infrarrojo con el interruptor del cabezal láser. Beam Bench no lo cambia. El haz infrarrojo es invisible. Usa protección ocular apta para ambos láseres."
+          },
+          "xtool_f1_455nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "115 x 115 mm, origen trasero izquierdo, S1000. Conecta con el cable USB. La máquina aparece como un dispositivo de red en 201.234.3.1, puerto 8780. Las máquinas con firmware más reciente rechazan esta conexión. Cada trabajo envía primero M114S1 para seleccionar el láser azul de 455 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 455 nm y 1064 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "115 x 115 mm, origen trasero izquierdo, S1000. Conecta con el cable USB. La máquina aparece como un dispositivo de red en 201.234.3.1, puerto 8780. Las máquinas con firmware más reciente rechazan esta conexión. Cada trabajo envía primero M114S2 para seleccionar el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 455 nm y 1064 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "220 x 220 mm, origen trasero izquierdo, S1000. Conecta con el cable USB. La máquina aparece como un dispositivo de red en 201.234.3.1, puerto 8780. Las máquinas con firmware más reciente rechazan esta conexión. Cada trabajo envía primero los comandos de inicio del fabricante y después G21 para seleccionar el láser azul de 455 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 455 nm y 1064 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "advisory": "220 x 220 mm, origen trasero izquierdo, S1000. Conecta con el cable USB. La máquina aparece como un dispositivo de red en 201.234.3.1, puerto 8780. Las máquinas con firmware más reciente rechazan esta conexión. Cada trabajo envía primero los comandos de inicio del fabricante y después G22 para seleccionar el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 455 nm y 1064 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y la asistencia de aire automática están desactivados. Los accesorios requieren una configuración aparte."
+          },
           "ortur_lm1": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "150 x 160 mm, origen delantero izquierdo, S1000. Verifica $30 y el modo láser $32=1. El retorno al origen y la asistencia de aire automática están desactivados. Otro firmware y las extensiones requieren una configuración aparte."

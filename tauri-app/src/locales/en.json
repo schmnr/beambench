@@ -2626,6 +2626,46 @@
             "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
             "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=red to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "120 x 120 mm, front-left origin, S1000, 115200 baud. Every job first sends M500 D12 to select the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1030 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "120 x 120 mm, front-left origin, S1000, 115200 baud. Every job first sends M500 D11 to select the 1030 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1030 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Every job first sends the manufacturer's start commands and then M18S1 to select the 455 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "116 x 116 mm, rear-left origin, S1000, 1000000 baud. Every job first sends the manufacturer's start commands and then M18S0 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Jobs are sent one line at a time. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Choose blue, infrared or both with the Laser mode button on the machine before each job. Beam Bench does not switch it. The infrared beam is invisible. Wear eye protection rated for both lasers."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            "advisory": "400 x 390 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Choose the diode or the infrared laser with the switch on the laser head before each job. Beam Bench does not switch it. The infrared beam is invisible. Wear eye protection rated for both lasers."
+          },
+          "xtool_f1_455nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "115 x 115 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends M114S1 to select the 455 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "115 x 115 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends M114S2 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "220 x 220 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends the manufacturer's start commands and then G21 to select the 455 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "220 x 220 mm, rear-left origin, S1000. Connect with the USB cable. The machine appears as a network device at 201.234.3.1, port 8780. Machines with newer firmware refuse this connection. Every job first sends the manufacturer's start commands and then G22 to select the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 455 nm and 1064 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
+          },
           "ortur_lm1": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "150 x 160 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup."

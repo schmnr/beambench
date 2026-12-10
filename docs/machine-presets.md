@@ -156,7 +156,8 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 - [Creality Falcon A1 10W, preset version 1](machines/creality-falcon-a1-10w.md):
   documentation-based USB preset, X 381 x Y 305 mm, physical testing pending.
 - [ACMER USB presets, version 1](machines/acmer-usb-presets.md):
-  P1 S Pro 6W/10W, P2 10W/20W/33W and S2 Pro 36W/48W.
+  P1 S Pro 6W/10W, P2 10W/20W/33W, S2 Pro 36W/48W and the P3 IR & Diode,
+  whose laser is chosen with the switch on its head.
   Documentation-based, physical testing pending.
 - [Sculpfun S9, preset version 1](machines/sculpfun-s9.md): documentation-based,
   physical testing pending.
@@ -180,13 +181,27 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
   engraving-mode job header. Nano and Nano Pro are 100 x 100 mm. The Nano Duo
   is 160 x 140 mm with one preset per laser source. Physical testing pending.
   Records what is inferred about the Nano Duo's laser selection.
+- [Creality Falcon T1C, preset version 1](machines/creality-falcon-t1c.md):
+  Experimental documentation-based USB presets, 120 x 120 mm, one per laser
+  source (450 nm blue and 1030 nm infrared). Each job starts by selecting its
+  laser. Physical testing pending.
+- [WeCreat Lumos, preset version 1](machines/wecreat-lumos.md): Experimental
+  documentation-based USB presets at 1000000 baud, 116 x 116 mm, one per laser
+  source (455 nm blue and 1064 nm infrared). Jobs are sent one line at a time.
+  Records the known departures from standard GRBL. Physical testing pending.
+- [xTool F1 and F1 Ultra, preset version 1](machines/xtool-f1.md):
+  Experimental documentation-based presets, one per laser source, for machines
+  on older firmware. Connected with the USB cable as a network device. Records
+  what is not known, including whether the machine answers the way Beam Bench
+  needs to connect. Physical testing pending.
 - [Common GRBL USB expansion, 34 presets at version 1](machines/common-grbl-usb-presets.md):
   Ortur/Aufero, AtomStack Pro V2, standard Falcon2, Sculpfun S10/S30/Ultra and
   Two Trees TT, TTS, TS1 Mini, TS2/Max and TS3 flatbed. Includes manual positioning
   for the TTS-55 Pro. Documentation-based, physical testing pending.
-- [AtomStack USB catalog, 36 presets at version 1](machines/atomstack-usb-presets.md):
+- [AtomStack USB catalog, 37 presets at version 1](machines/atomstack-usb-presets.md):
   Swift, original A5/M-series, Pro/V2/Max revisions, P1 blue diode, Kraft Lite,
-  Hurricane and Glacier. Includes exact baud, travel and air-command differences.
+  Kraft Dual Laser (laser chosen with the button on the machine), Hurricane
+  and Glacier. Includes exact baud, travel and air-command differences.
   Documentation-based, physical testing pending.
 - [xTool D1/D1 Pro](machines/xtool-d1.md): eight Experimental stock-module
   presets at version 1 in 0.2.32, four USB and four Wi-Fi. Physical testing pending.

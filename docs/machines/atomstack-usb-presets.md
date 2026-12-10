@@ -1,6 +1,6 @@
 # AtomStack USB preset evidence
 
-- Catalog: 36 exact configurations at preset version 1; 33 new entries and the
+- Catalog: 37 exact configurations at preset version 1; 34 new entries and the
   three existing Pro V2 entries retained unchanged.
 - Evidence level: Documentation-based. Physical Beam Bench testing is pending.
 - Sources checked: November 11, 2026.
@@ -49,6 +49,7 @@ original A5 input ratings are explicitly distinguished from optical output.
 | `atomstack_x70_max` | X70 Max | 850 x 800 | 115200 | M4 | None |
 | `atomstack_p1_5w` | P1 5W blue diode | 110 x 110 | 460800 | M4 | None |
 | `atomstack_kraft_lite_40w` | Kraft Lite 40W | 500 x 320 | 460800 | M4 | None |
+| `atomstack_kraft_dual_20w_ir` | Kraft Dual Laser, 20W blue and 1.2W infrared | 500 x 320 | 460800 | M4 | None |
 | `atomstack_hurricane_55w` | Hurricane 55W CO2 | 500 x 300 | 460800 | M4 | None |
 | `atomstack_glacier_90w` | Glacier 90W | 800 x 800 | 460800 | M4 | None |
 | `atomstack_glacier_120w` | Glacier 120W | 800 x 800 | 460800 | M4 | None |
@@ -200,6 +201,16 @@ defaults for each of these configurations:
   The [Kraft usage guide](https://wiki.atomstack.com/en/Kraft/usage) covers manual
   or physical-button focusing. The Lite 40W entry excludes the Dual model's
   blue/IR/combined switching macros.
+- Kraft Dual Laser: the same frame and controller as the Kraft Lite, with a
+  20W blue diode and a 1.2W 1064 nm infrared laser combined into one beam. The
+  [Kraft overview](https://wiki.atomstack.com/en/Kraft) and
+  [usage guide](https://wiki.atomstack.com/en/Kraft/usage) give 460800 baud,
+  500 x 320 mm and a fixed S1000 scale. The manual documents a **Laser mode**
+  button on the machine that cycles blue, infrared and both, with blue active
+  after connecting. The command the manufacturer's own software uses to pick a
+  source is not published, so the preset sends none: choose the source with
+  the button before each job. With cross-cursor positioning on, the usable
+  area is 500 x 284 mm. The infrared beam is invisible.
 - [Hurricane profile](https://ncstatic.clewm.net/rsrc/2025/1212/09/39c59d4928804fbcb6e34323bace2091.lbdev):
   GRBL despite this being a CO2 machine, 460800, 500 x 300 mm, S1000, front-left,
   buffered and no automatic homing. The
@@ -236,8 +247,7 @@ or classify its firmware as stock gnea/grbl.
 Original A10 Pro, X7/S10 Pro, X20/S20, X30/S30 and A20 Max need their own revision
 and settings evidence. Their names or shared USB chips do not establish aliases.
 Swift Mini, Fusion, extension frames, Ultra revisions and replacement modules
-also need separate records. Kraft Dual and P1 IR need their distinct optical-mode
-workflows. Atelier/P2 galvo and 1064 nm fiber machines need verified protocols;
+also need separate records. P1 IR needs its distinct optical-mode workflow. Atelier/P2 galvo and 1064 nm fiber machines need verified protocols;
 a generic GRBL preset does not establish support. iKier is outside this batch.
 
 ## Validation

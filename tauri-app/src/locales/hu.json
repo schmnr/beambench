@@ -2474,6 +2474,46 @@
             "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 és a $nano/laser/type=red parancsot a gravírozási mód és az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
           },
+          "creality_falcon_t1c_450nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "120 x 120 mm, elöl bal oldali origó, S1000, 115200 baud. Minden munka először elküldi az M500 D12 parancsot a 450 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1030 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "creality_falcon_t1c_1030nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "120 x 120 mm, elöl bal oldali origó, S1000, 115200 baud. Minden munka először elküldi az M500 D11 parancsot az 1030 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1030 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "wecreat_lumos_455nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "116 x 116 mm, hátul bal oldali origó, S1000, 1000000 baud. Minden munka először elküldi a gyártó indítóparancsait, majd az M18S1 parancsot a 455 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 455 nm-re és 1064 nm-re is alkalmas szemvédőt. A munkák soronként kerülnek elküldésre. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "wecreat_lumos_1064nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "116 x 116 mm, hátul bal oldali origó, S1000, 1000000 baud. Minden munka először elküldi a gyártó indítóparancsait, majd az M18S0 parancsot az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 455 nm-re és 1064 nm-re is alkalmas szemvédőt. A munkák soronként kerülnek elküldésre. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "atomstack_kraft_dual_20w_ir": {
+            "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "USB: 460800 baud. 500 x 320 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek. A keretezés előtt állítsa be a fókuszt a gép kezelőszerveivel. A kamera, a forgató és a szállítószalag külön beállítást igényel. Minden munka előtt válassza ki a gép Laser mode gombjával a kéket, az infravöröset vagy mindkettőt. A Beam Bench nem váltja át. Az infravörös sugár láthatatlan. Viseljen mindkét lézerhez alkalmas szemvédőt."
+          },
+          "acmer_p3_ir_diode": {
+            "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "400 x 390 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek. Minden munka előtt válassza ki a lézerfejen lévő kapcsolóval a dióda- vagy az infravörös lézert. A Beam Bench nem váltja át. Az infravörös sugár láthatatlan. Viseljen mindkét lézerhez alkalmas szemvédőt."
+          },
+          "xtool_f1_455nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "115 x 115 mm, hátul bal oldali origó, S1000. Csatlakoztassa az USB-kábellel. A gép hálózati eszközként jelenik meg a 201.234.3.1 címen, a 8780-as porton. Az újabb firmware-rel rendelkező gépek elutasítják ezt a kapcsolatot. Minden munka először elküldi az M114S1 parancsot a 455 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 455 nm-re és 1064 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "xtool_f1_1064nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "115 x 115 mm, hátul bal oldali origó, S1000. Csatlakoztassa az USB-kábellel. A gép hálózati eszközként jelenik meg a 201.234.3.1 címen, a 8780-as porton. Az újabb firmware-rel rendelkező gépek elutasítják ezt a kapcsolatot. Minden munka először elküldi az M114S2 parancsot az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 455 nm-re és 1064 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "xtool_f1_ultra_455nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "220 x 220 mm, hátul bal oldali origó, S1000. Csatlakoztassa az USB-kábellel. A gép hálózati eszközként jelenik meg a 201.234.3.1 címen, a 8780-as porton. Az újabb firmware-rel rendelkező gépek elutasítják ezt a kapcsolatot. Minden munka először elküldi a gyártó indítóparancsait, majd az G21 parancsot a 455 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 455 nm-re és 1064 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
+          "xtool_f1_ultra_1064nm": {
+            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "220 x 220 mm, hátul bal oldali origó, S1000. Csatlakoztassa az USB-kábellel. A gép hálózati eszközként jelenik meg a 201.234.3.1 címen, a 8780-as porton. Az újabb firmware-rel rendelkező gépek elutasítják ezt a kapcsolatot. Minden munka először elküldi a gyártó indítóparancsait, majd az G22 parancsot az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 455 nm-re és 1064 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
+          },
           "ortur_lm1": {
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "150 x 160 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek."

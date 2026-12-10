@@ -1182,6 +1182,31 @@ describe('DeviceSettingsDialog', () => {
     if (transport === 'usb') expect((screen.getByLabelText('Baud Rate') as HTMLSelectElement).value).toBe('230400');
   });
 
+  it.each(['xtool_f1_455nm', 'xtool_f1_ultra_1064nm'])(
+    'offers the network link of the USB cable for a new %s preset', async (presetId) => {
+    const connectNetwork = vi.fn();
+    const profile = makeProfile({ firmware_type: 'grbl', preset_id: presetId });
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      connectedPort: null, availablePorts: [], loading: false,
+      controllerConnectionChallenge: null, controllerSelection: { mode: 'known_driver', driver: 'grbl' },
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+      connectNetwork,
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    await waitFor(() => {
+      expect((screen.getByLabelText('Controller') as HTMLSelectElement).value).toBe('grbl');
+      expect((screen.getByLabelText('Connection') as HTMLSelectElement).value).toBe('tcp');
+      expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8780');
+    });
+    // The address survives the clean-up that removes another machine's default.
+    expect((screen.getByLabelText('Host') as HTMLInputElement).value).toBe('201.234.3.1');
+    fireEvent.click(screen.getByText('Connect'));
+    await waitFor(() => {
+      expect(connectNetwork).toHaveBeenCalledWith('201.234.3.1', 8780);
+    });
+  });
+
   it.each(['grbl', 'generic_grbl_compatible', 'auto_detect'])(
     'connects a network controller using %s from the Devices connection tab', async (controller) => {
     const connectNetwork = vi.fn();

@@ -98,6 +98,9 @@ const CONTROLLER_CONNECTION_CHALLENGE_TTL: Duration = Duration::from_secs(120);
 const CONTROLLER_COMPATIBILITY_STATUS_TIMEOUT: Duration = Duration::from_secs(1);
 const NETWORK_STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const NETWORK_STATUS_RETRY_INTERVAL: Duration = Duration::from_millis(250);
+const GRBL_NETWORK_LOG: &str = "beambench::grbl_network";
+const NETWORK_REPLY_LINES_KEPT: usize = 12;
+const NETWORK_REPLY_CHARS_KEPT: usize = 160;
 const CONTROLLER_SETTINGS_QUERY_TIMEOUT: Duration = Duration::from_secs(3);
 const CONTROLLER_QUERY_POLL_INTERVAL: Duration = Duration::from_millis(20);
 const IDLE_STATUS_RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -2607,6 +2610,32 @@ fn open_grbl_network_for_connection(
             }
             None => "TCP connected, but no recognizable GRBL status reply was found",
         };
+        // A machine that answers, but not the way GRBL does, is one Beam
+        // Bench has not met. Keep what it said for a bug report.
+        let received: Vec<String> = session
+            .get_console_log(NETWORK_REPLY_LINES_KEPT)
+            .into_iter()
+            .rev()
+            .filter(|entry| entry.direction == beambench_common::ConsoleDirection::Received)
+            .map(|entry| {
+                entry
+                    .content
+                    .chars()
+                    .take(NETWORK_REPLY_CHARS_KEPT)
+                    .collect()
+            })
+            .collect();
+        ctx.record_support_diagnostic(
+            GRBL_NETWORK_LOG,
+            "failed",
+            json!({
+                "no_status_reply": {
+                    "port": port,
+                    "received_bytes": session.received_byte_count(),
+                    "received_lines": received,
+                }
+            }),
+        );
         let _ = session.disconnect();
         return Err(ServiceError::machine(format!(
             "[network_grbl_no_status] The network controller did not return a GRBL status report: {detail}"
@@ -10909,6 +10938,54 @@ mod tests {
         assert!(bytes.len() >= 2 && bytes.len() <= 12, "{bytes:?}");
         assert!(bytes.iter().all(|byte| *byte == b'?'));
         assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn grbl_tcp_controller_that_answers_differently_is_kept_for_a_bug_report() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            // Answers every status query, but never with a status report.
+            let mut byte = [0u8; 1];
+            while matches!(stream.read(&mut byte), Ok(1)) {
+                if stream.write_all(b"ok\r\n[MADE-UP:reply]\r\n").is_err() {
+                    break;
+                }
+            }
+        });
+        let ctx = ServiceContext::new();
+        let error = open_grbl_network_for_connection(&ctx, "127.0.0.1", port)
+            .err()
+            .expect("a controller without status reports must be rejected");
+        assert!(
+            error.message.starts_with("[network_grbl_no_status] "),
+            "{error}"
+        );
+        server.join().unwrap();
+
+        let entries = ctx.frame_diagnostics.lock().unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.target == GRBL_NETWORK_LOG)
+            .expect("the failed connection is recorded");
+        assert_eq!(entry.level, "WARN");
+        let message: serde_json::Value = serde_json::from_str(&entry.message).unwrap();
+        let kept = &message["context"]["no_status_reply"];
+        assert_eq!(kept["port"], port);
+        assert!(kept["received_bytes"].as_u64().unwrap() > 0);
+        let lines: Vec<&str> = kept["received_lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line.as_str().unwrap())
+            .collect();
+        assert!(lines.contains(&"ok"), "{lines:?}");
+        assert!(lines.contains(&"[MADE-UP:reply]"), "{lines:?}");
+        assert!(lines.len() <= NETWORK_REPLY_LINES_KEPT);
     }
 
     #[test]
