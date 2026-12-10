@@ -2449,6 +2449,14 @@
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "450 x 440 mm, origem frontal esquerda, S1000, assistência de ar M8/M9. Verifique $30, $32=1, os fins de curso e a bomba. O retorno automático à origem vem desativado. Máquinas modificadas precisam de configuração separada."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "100 x 100 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 para selecionar o modo de gravação. Use um intervalo de linha de 0,06 ou 0,09 mm e mantenha o overscan dentro da área de trabalho. A busca de origem e a assistência de ar automática estão desativadas. A extensão deslizante e o acessório rotativo precisam de configuração separada."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. Predefinição USB baseada nas configurações publicadas pelo fabricante. Testes na máquina pendentes.",
+            "advisory": "100 x 100 mm, origem frontal esquerda, S1000, 921600 baud, Potência Constante (M3). Cada trabalho envia primeiro $nano/work/mode=1 para selecionar o modo de gravação. Use um intervalo de linha de 0,06 ou 0,09 mm e mantenha o overscan dentro da área de trabalho. A busca de origem e a assistência de ar automática estão desativadas. A extensão deslizante e o acessório rotativo precisam de configuração separada."
+          },
           "ortur_lm1": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "150 x 160 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada."

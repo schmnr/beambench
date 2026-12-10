@@ -2449,6 +2449,14 @@
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "450 x 440 mm, origine anteriore sinistra, S1000, assistenza aria M8/M9. Verifica $30, $32=1, finecorsa e pompa. Il ritorno automatico all’origine è disattivato per impostazione predefinita. Le macchine modificate richiedono una configurazione separata."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "100 x 100 mm, origine anteriore sinistra, S1000, 921600 baud, Potenza costante (M3). Ogni lavoro invia prima $nano/work/mode=1 per selezionare la modalità di incisione. Usare un intervallo di linea di 0,06 o 0,09 mm e mantenere l'overscan all'interno dell'area di lavoro. Homing e assistenza aria automatica sono disattivati. L'estensione scorrevole e l'accessorio rotativo richiedono una configurazione separata."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. Preset USB basato sulle impostazioni pubblicate dal produttore. Test sulla macchina ancora da eseguire.",
+            "advisory": "100 x 100 mm, origine anteriore sinistra, S1000, 921600 baud, Potenza costante (M3). Ogni lavoro invia prima $nano/work/mode=1 per selezionare la modalità di incisione. Usare un intervallo di linea di 0,06 o 0,09 mm e mantenere l'overscan all'interno dell'area di lavoro. Homing e assistenza aria automatica sono disattivati. L'estensione scorrevole e l'accessorio rotativo richiedono una configurazione separata."
+          },
           "ortur_lm1": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "150 x 160 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."

@@ -175,6 +175,10 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 - [Longer RAY5 5W/20W/40W and Laser B1 20W/30W/40W, preset version 1](machines/longer-usb-presets.md):
   documentation-based USB presets with model-specific workspaces and controls,
   physical testing pending. Includes the remaining LONGER candidates and blockers.
+- [Longer Nano 6W and Nano Pro 12W, preset version 1](machines/longer-nano.md):
+  Experimental documentation-based USB presets at 921600 baud, 100 x 100 mm, with
+  the engraving-mode job header. Physical testing pending. Records why the
+  Nano Duo is not included.
 - [Common GRBL USB expansion, 34 presets at version 1](machines/common-grbl-usb-presets.md):
   Ortur/Aufero, AtomStack Pro V2, standard Falcon2, Sculpfun S10/S30/Ultra and
   Two Trees TT, TTS, TS1 Mini, TS2/Max and TS3 flatbed. Includes manual positioning

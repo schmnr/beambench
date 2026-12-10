@@ -120,9 +120,6 @@ vendor profile with console macros and contains differing constant-power
 instructions. Mini and miniS wattage/firmware revisions need exact profile,
 workspace and command review before adding entries.
 
-[The Nano guide](https://wiki.longer3d.com/en/nano-6w) requires a switch to
-carving mode and specific raster intervals, and gives an unusual serial baud
-value. Nano, Nano Pro and Nano Duo need their vendor profiles, mode commands
-and galvo behavior verified against Beam Bench's output and streaming. Their
-LightBurn compatibility alone does not establish support here. No Nano preset
-is added by this work.
+The Nano 6W and Nano Pro 12W now have their own Experimental presets and
+[evidence record](longer-nano.md). The Nano Duo remains out because the
+commands that select its blue or infrared source are not published.

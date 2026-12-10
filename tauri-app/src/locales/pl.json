@@ -2449,6 +2449,14 @@
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "450 x 440 mm, początek z przodu po lewej, S1000, nadmuch M8/M9. Sprawdź $30, $32=1, krańcówki i pompę. Automatyczne bazowanie jest domyślnie wyłączone. Zmodyfikowane maszyny wymagają osobnej konfiguracji."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "100 x 100 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1, aby wybrać tryb grawerowania. Użyj odstępu między liniami 0,06 lub 0,09 mm i utrzymuj overscan w obszarze roboczym. Bazowanie i automatyczny nadmuch są wyłączone. Rozszerzenie przesuwne i przystawka obrotowa wymagają osobnej konfiguracji."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "100 x 100 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1, aby wybrać tryb grawerowania. Użyj odstępu między liniami 0,06 lub 0,09 mm i utrzymuj overscan w obszarze roboczym. Bazowanie i automatyczny nadmuch są wyłączone. Rozszerzenie przesuwne i przystawka obrotowa wymagają osobnej konfiguracji."
+          },
           "ortur_lm1": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "150 x 160 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji."

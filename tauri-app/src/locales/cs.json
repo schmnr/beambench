@@ -2449,6 +2449,14 @@
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "450 x 440 mm, počátek vpředu vlevo, S1000, ofuk M8/M9. Ověřte $30, $32=1, koncové spínače a čerpadlo. Automatické najetí do výchozí polohy je ve výchozím nastavení vypnuté. Upravené stroje vyžadují samostatné nastavení."
           },
+          "longer_nano_6w": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "100 x 100 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a zvolí tím režim gravírování. Použijte interval čáry 0,06 nebo 0,09 mm a udržujte overscan uvnitř pracovní plochy. Referování a automatický ofuk jsou vypnuté. Posuvné rozšíření a rotační nástavec vyžadují samostatné nastavení."
+          },
+          "longer_nano_pro_12w": {
+            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "advisory": "100 x 100 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a zvolí tím režim gravírování. Použijte interval čáry 0,06 nebo 0,09 mm a udržujte overscan uvnitř pracovní plochy. Referování a automatický ofuk jsou vypnuté. Posuvné rozšíření a rotační nástavec vyžadují samostatné nastavení."
+          },
           "ortur_lm1": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "150 x 160 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."
