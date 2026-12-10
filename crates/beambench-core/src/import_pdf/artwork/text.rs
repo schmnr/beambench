@@ -1,6 +1,6 @@
 //! PDF text objects, converted to filled outlines from embedded fonts.
 
-use super::fonts::{FontCache, FontError};
+use super::fonts::{self, FontError};
 use super::*;
 use lopdf::Dictionary;
 
@@ -45,11 +45,13 @@ pub(super) struct TextObject {
     /// Outlines drawn so far, one path for each paint. They join the artwork
     /// when the text object ends, so a line set letter by letter is one shape.
     painted: Vec<PdfPaintedPath>,
+    /// Where the paths that later glyphs may join begin.
+    joinable: usize,
 }
 
 /// Where converted text goes, and what it is charged against.
 pub(super) struct Sink<'s> {
-    pub fonts: &'s mut FontCache,
+    pub shared: &'s mut Shared,
     pub budget: &'s mut Budget,
     pub output: &'s mut PdfArtwork,
 }
@@ -78,7 +80,28 @@ impl TextObject {
             line: Transform2D::identity(),
             position_known: true,
             painted: Vec::new(),
+            joinable: 0,
         }
+    }
+
+    /// Add glyph outlines to the shape of the same paint, or start one.
+    fn join(&mut self, glyphs: Vec<PdfPaintedPath>) {
+        for glyph in glyphs {
+            match self.painted[self.joinable..].iter_mut().find(|path| {
+                (path.paint_mode, path.fill_color, path.stroke_color)
+                    == (glyph.paint_mode, glyph.fill_color, glyph.stroke_color)
+            }) {
+                Some(path) => path.path.subpaths.extend(glyph.path.subpaths),
+                None => self.painted.push(glyph),
+            }
+        }
+    }
+
+    /// Add shapes that stay as they were painted, in order. Joining them
+    /// with others could change what overlapping parts look like.
+    fn keep_apart(&mut self, paths: Vec<PdfPaintedPath>) {
+        self.painted.extend(paths);
+        self.joinable = self.painted.len();
     }
 
     fn set(&mut self, matrix: Transform2D) -> Result<(), String> {
@@ -178,6 +201,7 @@ pub(super) fn operator<'a>(
                     };
                     show(
                         doc,
+                        resources,
                         &[Item::Text(string(value)?)],
                         name,
                         state,
@@ -196,7 +220,7 @@ pub(super) fn operator<'a>(
                             value => Ok(Item::Adjust(numbers(std::slice::from_ref(value), 1)?[0])),
                         })
                         .collect::<Result<Vec<_>, String>>()?;
-                    show(doc, &items, name, state, object, sink)?;
+                    show(doc, resources, &items, name, state, object, sink)?;
                 }
                 "'" => {
                     let [value] = op.operands.as_slice() else {
@@ -205,6 +229,7 @@ pub(super) fn operator<'a>(
                     object.next_line(0.0, -text.leading)?;
                     show(
                         doc,
+                        resources,
                         &[Item::Text(string(value)?)],
                         "Tj",
                         state,
@@ -222,6 +247,7 @@ pub(super) fn operator<'a>(
                     object.next_line(0.0, -text.leading)?;
                     show(
                         doc,
+                        resources,
                         &[Item::Text(string(value)?)],
                         "Tj",
                         state,
@@ -237,32 +263,37 @@ pub(super) fn operator<'a>(
 }
 
 /// Convert shown strings to outlines and move the text position past them.
-fn show(
-    doc: &Document,
+fn show<'a>(
+    doc: &'a Document,
+    resources: Option<&'a Object>,
     items: &[Item],
     operator: &str,
-    state: &State,
+    state: &State<'a>,
     object: &mut TextObject,
     sink: Sink,
 ) -> Result<(), String> {
     let text = state.text;
     let visible = text.render_mode != 3;
+    // Viewers disagree on whether the render mode hides glyphs that are
+    // drawing procedures. Such text is read as if it were visible, and
+    // accepted while hidden only if it draws nothing.
+    let needed = visible || text.font.is_some_and(|font| fonts::is_type3(doc, font));
     let shows_text = items
         .iter()
         .any(|item| matches!(item, Item::Text(bytes) if !bytes.is_empty()));
     let font = if shows_text {
         // Modes 4 to 7 add the glyphs to the clipping path.
-        if text.render_mode > 3 || (visible && !object.position_known) {
+        if text.render_mode > 3 || (needed && !object.position_known) {
             return Err(refusal(operator));
         }
         let loaded = match text.font {
-            Some(font) => sink.fonts.load(doc, font, sink.budget),
+            Some(font) => sink.shared.fonts.load(doc, font, sink.budget),
             None => Err(FontError::Unsupported),
         };
         match loaded {
             Ok(font) => Some(font),
             Err(FontError::Other(error)) => return Err(error),
-            Err(FontError::Unsupported) if visible => return Err(refusal(operator)),
+            Err(FontError::Unsupported) if needed => return Err(refusal(operator)),
             Err(FontError::Unsupported) => {
                 // Hidden text draws nothing, but without the font its width
                 // is unknown, so the position after it is too.
@@ -286,12 +317,13 @@ fn show(
         ),
         _ => (PdfPaintMode::Fill, Some(state.graphics.fill_color), None),
     };
-    // Glyphs are clipped one at a time, then gathered by paint.
-    let mut glyphs = PdfArtwork {
+    let scratch = || PdfArtwork {
         page_to_canvas: Transform2D::identity(),
         paths: Vec::new(),
         images: Vec::new(),
     };
+    // Glyphs are clipped one at a time, then gathered by paint.
+    let mut glyphs = scratch();
     for item in items {
         let bytes = match item {
             Item::Adjust(amount) => {
@@ -301,10 +333,11 @@ fn show(
             Item::Text(bytes) => *bytes,
         };
         let Some(font) = &font else { continue };
+        let procedures = font.procedures();
         for shown in font.glyphs(bytes) {
             // Glyph space to the page: font size, scaling and rise, then the
             // text matrix, then the current transform.
-            let placement = state
+            let mut placement = state
                 .graphics
                 .ctm
                 .compose(&object.matrix)
@@ -316,41 +349,95 @@ fn show(
                     tx: 0.0,
                     ty: text.rise,
                 });
+            if let Some(procedures) = procedures {
+                placement = placement.compose(&procedures.matrix);
+            }
             // Text of no size draws nothing, like hidden text.
-            let drawn = visible && placement.determinant() != 0.0;
-            let outline = shown.and_then(|shown| {
-                let outline = drawn.then(|| font.outline(shown.glyph)).transpose()?;
-                Ok((shown, outline))
+            let sized = placement.determinant() != 0.0;
+            let found = shown.and_then(|shown| {
+                let shape = if !sized {
+                    Shape::Blank
+                } else if let Some(procedures) = procedures {
+                    Shape::Procedure(procedures.procedure(doc, shown.glyph, sink.budget)?)
+                } else if visible {
+                    Shape::Outline(font.outline(shown.glyph)?)
+                } else {
+                    Shape::Blank
+                };
+                Ok((shown, shape))
             });
-            let (shown, outline) = match outline {
+            let (shown, shape) = match found {
                 Ok(found) => found,
                 Err(FontError::Other(error)) => return Err(error),
-                Err(FontError::Unsupported) if visible => return Err(refusal(operator)),
+                Err(FontError::Unsupported) if needed => return Err(refusal(operator)),
                 Err(FontError::Unsupported) => {
                     object.position_known = false;
                     return Ok(());
                 }
             };
-            if let Some(outline) = outline.filter(|outline| !outline.is_empty()) {
-                charge(
-                    &mut sink.budget.text,
-                    outline.command_count(),
-                    "text outline",
-                )?;
-                within_limit(placement)?;
-                let painted = PdfPaintedPath {
-                    path: crate::vector::transform::bake_transform(&outline, &placement),
-                    stroke_color,
-                    fill_color,
-                    paint_mode,
-                };
-                append_path(
-                    painted,
-                    state.clip.as_ref(),
-                    false,
-                    sink.budget,
-                    &mut glyphs,
-                )?;
+            match shape {
+                Shape::Blank => {}
+                Shape::Outline(outline) if outline.is_empty() => {}
+                Shape::Outline(outline) => {
+                    charge(
+                        &mut sink.budget.text,
+                        outline.command_count(),
+                        "text outline",
+                    )?;
+                    within_limit(placement)?;
+                    let painted = PdfPaintedPath {
+                        path: crate::vector::transform::bake_transform(&outline, &placement),
+                        stroke_color,
+                        fill_color,
+                        paint_mode,
+                    };
+                    append_path(
+                        painted,
+                        state.clip.as_ref(),
+                        false,
+                        sink.budget,
+                        &mut glyphs,
+                    )?;
+                }
+                Shape::Procedure(procedure) => {
+                    // The procedure draws in glyph space with the colours of
+                    // the text. The render mode does not change what it paints.
+                    let glyph = State {
+                        graphics: PdfGraphicsState {
+                            ctm: within_limit(placement)?,
+                            ..state.graphics
+                        },
+                        clip: state.clip.clone(),
+                        text: TextState::default(),
+                        glyph: Some(Glyph::Start),
+                    };
+                    let resources = text
+                        .font
+                        .and_then(|font| fonts::entry(doc, font, b"Resources"))
+                        .or(resources);
+                    let mut drawn = scratch();
+                    walk(
+                        doc,
+                        resources,
+                        &procedure,
+                        glyph,
+                        sink.shared,
+                        sink.budget,
+                        &mut drawn,
+                    )?;
+                    match drawn.paths.as_slice() {
+                        [] => {}
+                        _ if !visible => return Err(refusal(operator)),
+                        // One filled shape, as an outline font would give.
+                        [path] if path.paint_mode == PdfPaintMode::Fill => {
+                            glyphs.paths.append(&mut drawn.paths);
+                        }
+                        _ => {
+                            object.join(std::mem::take(&mut glyphs.paths));
+                            object.keep_apart(drawn.paths);
+                        }
+                    }
+                }
             }
             let mut advance = shown.advance * text.size + text.character_spacing;
             if shown.word_space {
@@ -359,14 +446,15 @@ fn show(
             object.advance(advance * text.scale)?;
         }
     }
-    for glyph in glyphs.paths {
-        match object.painted.iter_mut().find(|path| {
-            (path.paint_mode, path.fill_color, path.stroke_color)
-                == (glyph.paint_mode, glyph.fill_color, glyph.stroke_color)
-        }) {
-            Some(path) => path.path.subpaths.extend(glyph.path.subpaths),
-            None => object.painted.push(glyph),
-        }
-    }
+    object.join(glyphs.paths);
     Ok(())
+}
+
+/// What one shown character draws.
+enum Shape {
+    /// Nothing: hidden text, or text of no size.
+    Blank,
+    Outline(std::rc::Rc<VecPath>),
+    /// A Type 3 glyph procedure.
+    Procedure(std::rc::Rc<Vec<u8>>),
 }

@@ -29,6 +29,19 @@ struct State<'a> {
     graphics: PdfGraphicsState,
     clip: Option<MultiPolygon<f64>>,
     text: text::TextState<'a>,
+    /// Set while a Type 3 glyph procedure runs, and in the forms it draws.
+    glyph: Option<Glyph>,
+}
+
+/// How far a Type 3 glyph procedure has come.
+#[derive(Clone, Copy, PartialEq)]
+enum Glyph {
+    /// Nothing has run. The first operator must state the glyph's width.
+    Start,
+    /// After `d0`: the procedure sets its own colours.
+    Coloured,
+    /// After `d1`: a shape only, painted in the colours of the text.
+    Shape,
 }
 
 pub(super) struct Budget {
@@ -211,7 +224,23 @@ fn walk<'a>(
     let mut text_object = None;
     for op in content.operations {
         let operator = op.operator.as_str();
+        if state.glyph == Some(Glyph::Start) && !matches!(operator, "d0" | "d1") {
+            return Err(refusal(operator));
+        }
         match operator {
+            "d0" | "d1" => {
+                if state.glyph != Some(Glyph::Start) {
+                    return Err(refusal(operator));
+                }
+                // The width is read from the font, and the bounding box that
+                // `d1` adds does not clip.
+                let shape = operator == "d1";
+                numbers(&op.operands, if shape { 6 } else { 2 })?;
+                state.glyph = Some(if shape { Glyph::Shape } else { Glyph::Coloured });
+            }
+            // A glyph that is only a shape ignores every colour it sets.
+            "G" | "g" | "RG" | "rg" | "K" | "k" | "SC" | "sc" | "SCN" | "scn" | "CS" | "cs"
+                if state.glyph == Some(Glyph::Shape) => {}
             "q" => {
                 if stack.len() >= 64 {
                     return Err("PDF graphics state nesting limit exceeded".into());
@@ -455,6 +484,11 @@ fn walk<'a>(
                         shared.active.remove(&id);
                     }
                     b"Image" => {
+                        if state.glyph.is_some() {
+                            // A picture is not an outline, and a glyph that
+                            // is one cannot become a vector shape.
+                            return Err(refusal(operator));
+                        }
                         if let Some(image) = decode_image(doc, stream, &state, budget)? {
                             output.images.push(image);
                         }
@@ -511,18 +545,25 @@ fn walk<'a>(
                 numbers(&op.operands, 0)?;
             }
             "BT" | "ET" | "Tc" | "Tw" | "Tz" | "TL" | "Ts" | "Tr" | "Tf" | "Td" | "TD" | "Tm"
-            | "T*" | "Tj" | "TJ" | "'" | "\"" => text::operator(
-                doc,
-                resources,
-                &op,
-                &mut state,
-                &mut text_object,
-                text::Sink {
-                    fonts: &mut shared.fonts,
-                    budget,
-                    output,
-                },
-            )?,
+            | "T*" | "Tj" | "TJ" | "'" | "\"" => {
+                if state.glyph.is_some() {
+                    // Text inside a glyph could show the glyph's own font
+                    // without end, and would depend on the text around it.
+                    return Err(refusal(operator));
+                }
+                text::operator(
+                    doc,
+                    resources,
+                    &op,
+                    &mut state,
+                    &mut text_object,
+                    text::Sink {
+                        shared,
+                        budget,
+                        output,
+                    },
+                )?;
+            }
             _ => return Err(refusal(operator)),
         }
     }
@@ -531,6 +572,10 @@ fn walk<'a>(
     }
     if text_object.is_some() {
         return Err("Unbalanced PDF text object".into());
+    }
+    if state.glyph.is_some() {
+        // A glyph's path that is never painted draws nothing.
+        return Ok(());
     }
     // Retain the legacy path-only fallback, including clipping within Forms.
     for painted in path_from_operations(&path, state.graphics, None)? {

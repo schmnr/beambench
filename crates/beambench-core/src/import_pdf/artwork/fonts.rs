@@ -4,6 +4,9 @@
 //! embedded, or whose character codes cannot be mapped with certainty, is
 //! reported as unsupported so the importer refuses the page instead of drawing
 //! different letters.
+//!
+//! A Type 3 font has no font program. Its glyphs are drawing procedures in
+//! the document, which the caller runs like any other drawing.
 
 use super::*;
 use lopdf::Dictionary;
@@ -55,13 +58,54 @@ enum Widths {
 }
 
 pub(super) struct Font {
-    program: Vec<u8>,
-    bare_cff: bool,
+    shapes: Shapes,
     glyph_count: u16,
     codes: Codes,
     widths: Widths,
     /// Outlines in em units, with the font's own scale already applied.
     outlines: RefCell<HashMap<u16, Rc<VecPath>>>,
+}
+
+/// Where the glyphs of a font come from.
+enum Shapes {
+    /// An embedded TrueType, OpenType or CFF program.
+    Program {
+        bytes: Vec<u8>,
+        bare_cff: bool,
+    },
+    Procedures(Procedures),
+}
+
+/// The glyphs of a Type 3 font: drawing procedures kept in the document.
+pub(super) struct Procedures {
+    /// Glyph space to text space.
+    pub matrix: Transform2D,
+    streams: Vec<lopdf::ObjectId>,
+    decoded: RefCell<HashMap<u16, Rc<Vec<u8>>>>,
+}
+
+impl Procedures {
+    /// The content of one glyph's procedure.
+    pub(super) fn procedure(
+        &self,
+        doc: &Document,
+        glyph: u16,
+        budget: &mut Budget,
+    ) -> Result<Rc<Vec<u8>>, FontError> {
+        if let Some(decoded) = self.decoded.borrow().get(&glyph) {
+            return Ok(decoded.clone());
+        }
+        let stream = self
+            .streams
+            .get(usize::from(glyph))
+            .and_then(|id| doc.get_object(*id).ok()?.as_stream().ok())
+            .ok_or(Unsupported)?;
+        let bytes = decode_artwork_stream(stream, budget.bytes).map_err(FontError::Other)?;
+        charge(&mut budget.bytes, bytes.len(), "expanded content").map_err(FontError::Other)?;
+        let decoded = Rc::new(bytes);
+        self.decoded.borrow_mut().insert(glyph, decoded.clone());
+        Ok(decoded)
+    }
 }
 
 /// Loaded fonts, keyed by the address of their dictionary in the document.
@@ -143,7 +187,11 @@ impl Font {
         };
         Ok(ShownGlyph {
             glyph,
-            advance: width / 1000.0,
+            advance: match &self.shapes {
+                // Type 3 widths are in glyph space.
+                Shapes::Procedures(procedures) => width * procedures.matrix.a,
+                Shapes::Program { .. } => width / 1000.0,
+            },
             word_space: code == b" ",
         })
     }
@@ -153,15 +201,33 @@ impl Font {
         if let Some(outline) = self.outlines.borrow().get(&glyph) {
             return Ok(outline.clone());
         }
-        let program = Program::parse(&self.program, self.bare_cff).ok_or(Unsupported)?;
-        let outline = Rc::new(program.outline(glyph)?);
+        let outline = match &self.shapes {
+            Shapes::Program { bytes, bare_cff } => Program::parse(bytes, *bare_cff)
+                .ok_or(Unsupported)?
+                .outline(glyph)?,
+            Shapes::Procedures(_) => return Err(Unsupported),
+        };
+        let outline = Rc::new(outline);
         self.outlines.borrow_mut().insert(glyph, outline.clone());
         Ok(outline)
     }
+
+    /// The drawing procedures of a Type 3 font, which has no outlines.
+    pub(super) fn procedures(&self) -> Option<&Procedures> {
+        match &self.shapes {
+            Shapes::Procedures(procedures) => Some(procedures),
+            Shapes::Program { .. } => None,
+        }
+    }
+}
+
+/// Whether a font's glyphs are drawing procedures.
+pub(super) fn is_type3(doc: &Document, font: &Dictionary) -> bool {
+    matches!(entry(doc, font, b"Subtype"), Some(Object::Name(name)) if name == b"Type3")
 }
 
 /// A dictionary entry with references followed. Null counts as absent.
-fn entry<'a>(doc: &'a Document, dict: &'a Dictionary, key: &[u8]) -> Option<&'a Object> {
+pub(super) fn entry<'a>(doc: &'a Document, dict: &'a Dictionary, key: &[u8]) -> Option<&'a Object> {
     let value = doc.dereference(dict.get(key).ok()?).ok()?.1;
     (!matches!(value, Object::Null)).then_some(value)
 }
@@ -175,7 +241,7 @@ fn load(doc: &Document, font: &Dictionary, budget: &mut Budget) -> Result<Font, 
     match entry(doc, font, b"Subtype").and_then(|value| value.as_name().ok()) {
         Some(b"TrueType" | b"Type1" | b"MMType1") => load_simple(doc, font, budget),
         Some(b"Type0") => load_composite(doc, font, budget),
-        // Type 3 glyphs are drawing procedures, not outlines.
+        Some(b"Type3") => load_type3(doc, font, budget),
         _ => Err(Unsupported),
     }
 }
@@ -236,6 +302,21 @@ fn load_simple(doc: &Document, font: &Dictionary, budget: &mut Budget) -> Result
         // Glyph zero is the font's "missing character" shape.
         *code = code.filter(|glyph| *glyph != 0 && *glyph < glyph_count);
     }
+    Ok(Font {
+        shapes: Shapes::Program { bytes, bare_cff },
+        glyph_count,
+        codes: Codes::Simple(codes),
+        widths: simple_widths(doc, font, Some(descriptor))?,
+        outlines: RefCell::default(),
+    })
+}
+
+/// The widths of a simple font, one for each code from `FirstChar`.
+fn simple_widths(
+    doc: &Document,
+    font: &Dictionary,
+    descriptor: Option<&Dictionary>,
+) -> Result<Widths, FontError> {
     let first = entry(doc, font, b"FirstChar")
         .and_then(|value| value.as_i64().ok())
         .and_then(|value| usize::try_from(value).ok())
@@ -246,20 +327,67 @@ fn load_simple(doc: &Document, font: &Dictionary, budget: &mut Budget) -> Result
         .iter()
         .map(|width| number(doc, width).ok_or(Unsupported))
         .collect::<Result<Vec<_>, _>>()?;
-    let missing = entry(doc, descriptor, b"MissingWidth")
+    let missing = descriptor
+        .and_then(|descriptor| entry(doc, descriptor, b"MissingWidth"))
         .and_then(|value| number(doc, value))
         .unwrap_or(0.0);
+    Ok(Widths::Simple {
+        first,
+        widths,
+        missing,
+    })
+}
+
+fn load_type3(doc: &Document, font: &Dictionary, budget: &mut Budget) -> Result<Font, FontError> {
+    let matrix = entry(doc, font, b"FontMatrix")
+        .and_then(|value| value.as_array().ok())
+        .ok_or(Unsupported)?
+        .iter()
+        .map(|value| number(doc, value).ok_or(Unsupported))
+        .collect::<Result<Vec<_>, _>>()?;
+    let [a, b, c, d, tx, ty] = matrix[..] else {
+        return Err(Unsupported);
+    };
+    let matrix = Transform2D { a, b, c, d, tx, ty };
+    if matrix.determinant() == 0.0 {
+        return Err(Unsupported);
+    }
+    let procedures = entry(doc, font, b"CharProcs")
+        .and_then(|value| value.as_dict().ok())
+        .ok_or(Unsupported)?;
+    charge(&mut budget.glyphs, procedures.len(), "font glyph").map_err(FontError::Other)?;
+    // The encoding of a Type 3 font names the procedure of every code it
+    // uses. A code it does not name has no glyph.
+    let encoding = Encoding::read(doc, font)?.ok_or(Unsupported)?;
+    let mut streams = Vec::new();
+    let mut glyphs = HashMap::new();
+    let mut codes = Box::new([None; 256]);
+    for (code, name) in &encoding.differences {
+        let Some((Some(id), Object::Stream(_))) = procedures
+            .get(name)
+            .ok()
+            .and_then(|value| doc.dereference(value).ok())
+        else {
+            continue;
+        };
+        // Codes that share a procedure share a glyph.
+        let glyph = *glyphs.entry(id).or_insert_with(|| {
+            streams.push(id);
+            (streams.len() - 1) as u16
+        });
+        codes[usize::from(*code)] = Some(glyph);
+    }
+    let descriptor = entry(doc, font, b"FontDescriptor").and_then(|value| value.as_dict().ok());
     Ok(Font {
-        program: bytes,
-        bare_cff,
-        glyph_count,
+        glyph_count: streams.len() as u16,
         codes: Codes::Simple(codes),
-        widths: Widths::Simple {
-            first,
-            widths,
-            missing,
-        },
+        widths: simple_widths(doc, font, descriptor)?,
         outlines: RefCell::default(),
+        shapes: Shapes::Procedures(Procedures {
+            matrix,
+            streams,
+            decoded: RefCell::default(),
+        }),
     })
 }
 
@@ -369,8 +497,7 @@ fn load_composite(
     }
     Ok(Font {
         glyph_count: program.glyph_count(),
-        program: bytes,
-        bare_cff,
+        shapes: Shapes::Program { bytes, bare_cff },
         codes,
         widths: Widths::Composite { default, widths },
         outlines: RefCell::default(),

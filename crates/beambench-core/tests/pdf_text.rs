@@ -1103,6 +1103,539 @@ fn composite_cff_maps_character_identifiers_through_the_font() {
 }
 
 // ---------------------------------------------------------------------------
+// Type 3: glyphs drawn by small procedures
+// ---------------------------------------------------------------------------
+
+/// The box and bar glyphs as drawing procedures in a 1000 unit em.
+const BOX_PROCEDURE: &str = "700 0 100 0 600 700 d1 100 0 500 700 re f";
+const BAR_PROCEDURE: &str = "250 0 0 -200 200 500 d1 0 -200 200 700 re f";
+const RED: PdfRgbColor = PdfRgbColor { r: 255, g: 0, b: 0 };
+const BLUE: PdfRgbColor = PdfRgbColor { r: 0, g: 0, b: 255 };
+const YELLOW: PdfRgbColor = PdfRgbColor {
+    r: 255,
+    g: 255,
+    b: 0,
+};
+
+/// A Type 3 font dictionary. Each glyph is a character code, a glyph name,
+/// a width and the procedure that draws it.
+fn type3(pdf: &mut Pdf, glyphs: &[(u8, &str, i64, &str)]) -> Dictionary {
+    let first = glyphs.iter().map(|glyph| glyph.0).min().unwrap();
+    let last = glyphs.iter().map(|glyph| glyph.0).max().unwrap();
+    let mut widths = vec![Object::Integer(0); usize::from(last - first) + 1];
+    let mut procedures = Dictionary::new();
+    let mut differences = Vec::new();
+    for (code, glyph, width, procedure) in glyphs {
+        let id = pdf.stream(dictionary! {}, procedure.as_bytes().to_vec());
+        procedures.set(*glyph, id);
+        differences.extend([Object::Integer((*code).into()), name(glyph)]);
+        widths[usize::from(code - first)] = (*width).into();
+    }
+    dictionary! {
+        "Type" => "Font", "Subtype" => "Type3",
+        "FontBBox" => vec![0.into(), 0.into(), 1000.into(), 1000.into()],
+        "FontMatrix" => vec![0.001.into(), 0.into(), 0.into(), 0.001.into(), 0.into(), 0.into()],
+        "CharProcs" => procedures,
+        "Encoding" => dictionary! {"Type" => "Encoding", "Differences" => differences},
+        "FirstChar" => i64::from(first), "LastChar" => i64::from(last), "Widths" => widths,
+    }
+}
+
+/// A page whose font F1 is a Type 3 font, after `adjust` has changed it.
+fn type3_with(
+    glyphs: &[(u8, &str, i64, &str)],
+    adjust: impl FnOnce(&mut Pdf, &mut Dictionary),
+    content: &str,
+) -> Result<PdfArtwork, String> {
+    let mut pdf = Pdf::new();
+    let mut font = type3(&mut pdf, glyphs);
+    adjust(&mut pdf, &mut font);
+    let id = pdf.doc.add_object(font);
+    pdf.fonts.set("F1", id);
+    parse_pdf_artwork(&pdf.finish(content))
+}
+
+fn type3_page(glyphs: &[(u8, &str, i64, &str)], content: &str) -> Result<PdfArtwork, String> {
+    type3_with(glyphs, |_, _| {}, content)
+}
+
+/// A is the box, B the bar and space is blank.
+const TYPE3_LATIN: &[(u8, &str, i64, &str)] = &[
+    (b' ', "space", 300, "300 0 d0"),
+    (b'A', "box", 700, BOX_PROCEDURE),
+    (b'B', "bar", 250, BAR_PROCEDURE),
+];
+
+fn box_form(pdf: &mut Pdf, content: &str) -> ObjectId {
+    pdf.stream(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![(-1000).into(), (-1000).into(), 1000.into(), 1000.into()],
+        },
+        content.as_bytes().to_vec(),
+    )
+}
+
+#[test]
+fn type3_glyph_procedures_become_shapes_at_the_text_position() {
+    let artwork = type3_page(TYPE3_LATIN, "BT /F1 10 Tf 20 30 Td (A) Tj ET").unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert!(artwork.images.is_empty());
+    let path = &artwork.paths[0];
+    assert_eq!(path.paint_mode, PdfPaintMode::Fill);
+    assert_eq!(path.fill_color, Some(BLACK));
+    assert_eq!(path.stroke_color, None);
+    assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+}
+
+#[test]
+fn type3_width_operators_do_not_disturb_the_dash_operator() {
+    // `d0` and `d1` are the only operators with a digit in their name. The
+    // dash operator `d` beside them still reads as itself.
+    let glyphs = [
+        (b'A', "box", 700, "700 0 d0 [] 0 d 1 w 100 0 500 700 re f"),
+        (
+            b'B',
+            "box2",
+            700,
+            "700 0 0 0 7 7 d1\n[]0 d 100 0 500 700 re f",
+        ),
+    ];
+    let artwork = type3_page(&glyphs, "[] 0 d 1 w BT /F1 10 Tf 20 30 Td (AB) Tj ET").unwrap();
+    assert_glyphs(
+        &artwork,
+        0,
+        &[[21.0, 30.0, 26.0, 37.0], [28.0, 30.0, 33.0, 37.0]],
+    );
+    // A dash pattern still has to be solid.
+    assert!(type3_page(&glyphs, "[2] 0 d 0 0 5 5 re f").is_err());
+}
+
+#[test]
+fn type3_letters_of_one_colour_join_into_one_shape() {
+    let artwork = type3_page(TYPE3_LATIN, "BT /F1 10 Tf 20 30 Td (AB) Tj (A) Tj ET").unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert_glyphs(
+        &artwork,
+        0,
+        &[
+            [21.0, 30.0, 26.0, 37.0],
+            [27.0, 28.0, 29.0, 35.0],
+            [30.5, 30.0, 35.5, 37.0],
+        ],
+    );
+}
+
+#[test]
+fn type3_widths_and_shapes_are_scaled_by_the_font_matrix() {
+    // A 100 unit em: the same box, drawn and spaced in units ten times larger.
+    let glyphs = [(b'A', "box", 70, "70 0 10 0 60 70 d1 10 0 50 70 re f")];
+    let artwork = type3_with(
+        &glyphs,
+        |_, font| {
+            let matrix = [0.01, 0.0, 0.0, 0.01, 0.0, 0.0];
+            font.set("FontMatrix", matrix.map(Object::from).to_vec());
+        },
+        "BT /F1 10 Tf 20 30 Td (AA) Tj ET",
+    )
+    .unwrap();
+    assert_glyphs(
+        &artwork,
+        0,
+        &[[21.0, 30.0, 26.0, 37.0], [28.0, 30.0, 33.0, 37.0]],
+    );
+    // A matrix that also moves and flips the glyph.
+    let artwork = type3_with(
+        &glyphs,
+        |_, font| {
+            let matrix = [0.01, 0.0, 0.0, -0.01, 0.2, 1.0];
+            font.set("FontMatrix", matrix.map(Object::from).to_vec());
+        },
+        "BT /F1 10 Tf 20 30 Td (A) Tj ET",
+    )
+    .unwrap();
+    assert_bounds(&artwork, 0, [23.0, 33.0, 28.0, 40.0]);
+}
+
+#[test]
+fn type3_text_follows_spacing_scaling_and_rise() {
+    let artwork = type3_page(
+        TYPE3_LATIN,
+        "BT /F1 10 Tf 2 Tc 4 Tw 50 Tz 3 Ts 20 30 Td [(A) -1000 (A A)] TJ ET",
+    )
+    .unwrap();
+    // Each box is 2.5 wide at half scale and advances (7 + 2) / 2. The
+    // adjustment adds 5 and the space (3 + 2 + 4) / 2.
+    assert_glyphs(
+        &artwork,
+        0,
+        &[
+            [20.5, 33.0, 23.0, 40.0],
+            [30.0, 33.0, 32.5, 40.0],
+            [39.0, 33.0, 41.5, 40.0],
+        ],
+    );
+}
+
+#[test]
+fn type3_blank_glyphs_advance_without_drawing() {
+    // A procedure that only states its width, and one with nothing in it.
+    let glyphs = [
+        (b' ', "space", 300, "300 0 d0"),
+        (b'!', "empty", 200, ""),
+        (b'A', "box", 700, BOX_PROCEDURE),
+    ];
+    let artwork = type3_page(&glyphs, "BT /F1 10 Tf 20 30 Td (A !A) Tj ET").unwrap();
+    assert_glyphs(
+        &artwork,
+        0,
+        &[[21.0, 30.0, 26.0, 37.0], [33.0, 30.0, 38.0, 37.0]],
+    );
+}
+
+#[test]
+fn type3_uncoloured_glyphs_take_the_current_colours() {
+    // After `d1` a procedure describes a shape only: colours it sets are
+    // ignored and the text colours are used.
+    let glyphs = [(
+        b'A',
+        "box",
+        700,
+        "700 0 0 0 700 700 d1 1 0 0 rg 0 1 0 RG /DeviceCMYK cs 0 0 0 1 sc \
+         100 0 500 700 re f 0 0 m 700 700 l S",
+    )];
+    let artwork = type3_page(&glyphs, "0 0 1 rg 1 1 0 RG BT /F1 10 Tf 20 30 Td (A) Tj ET").unwrap();
+    // A glyph that paints more than once keeps its shapes apart and in order.
+    assert_eq!(artwork.paths.len(), 2);
+    let fill = &artwork.paths[0];
+    assert_eq!(
+        (fill.paint_mode, fill.fill_color, fill.stroke_color),
+        (PdfPaintMode::Fill, Some(BLUE), None)
+    );
+    assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+    let stroke = &artwork.paths[1];
+    assert_eq!(
+        (stroke.paint_mode, stroke.fill_color, stroke.stroke_color),
+        (PdfPaintMode::Stroke, None, Some(YELLOW))
+    );
+    assert_bounds(&artwork, 1, [20.0, 30.0, 27.0, 37.0]);
+}
+
+#[test]
+fn type3_coloured_glyphs_set_their_own_colours() {
+    // After `d0` a procedure may set colours. Until it does, the text
+    // colour applies, and nothing it sets outlives the glyph.
+    let glyphs = [(
+        b'A',
+        "box",
+        700,
+        "700 0 d0 100 0 500 700 re f 1 0 0 rg 0 0 50 50 re f",
+    )];
+    let artwork = type3_page(
+        &glyphs,
+        "0 0 1 rg BT /F1 10 Tf 20 30 Td (A) Tj ET 0 0 5 5 re f",
+    )
+    .unwrap();
+    assert_eq!(artwork.paths.len(), 3);
+    assert_eq!(artwork.paths[0].fill_color, Some(BLUE));
+    assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+    assert_eq!(artwork.paths[1].fill_color, Some(RED));
+    assert_bounds(&artwork, 1, [20.0, 30.0, 20.5, 30.5]);
+    assert_eq!(artwork.paths[2].fill_color, Some(BLUE));
+}
+
+#[test]
+fn type3_glyphs_ignore_the_stroke_render_modes() {
+    // The render mode does not change how a glyph procedure paints.
+    let filled = type3_page(TYPE3_LATIN, "BT /F1 10 Tf 20 30 Td (A) Tj ET").unwrap();
+    for mode in [1, 2] {
+        let artwork = type3_page(
+            TYPE3_LATIN,
+            &format!("BT /F1 10 Tf {mode} Tr 20 30 Td (A) Tj ET"),
+        )
+        .unwrap();
+        assert_eq!(artwork, filled, "{mode}");
+    }
+}
+
+#[test]
+fn type3_glyph_procedures_use_the_fonts_own_resources() {
+    let glyphs = [(b'A', "shape", 700, "700 0 d0 /Shape Do")];
+    let build = |own: bool| {
+        let mut pdf = Pdf::new();
+        let mut font = type3(&mut pdf, &glyphs);
+        let page_shape = box_form(&mut pdf, "0 -200 200 700 re f");
+        pdf.resources
+            .set("XObject", dictionary! {"Shape" => page_shape});
+        if own {
+            let shape = box_form(&mut pdf, "100 0 500 700 re f");
+            font.set(
+                "Resources",
+                dictionary! {"XObject" => dictionary! {"Shape" => shape}},
+            );
+        }
+        let id = pdf.doc.add_object(font);
+        pdf.fonts.set("F1", id);
+        parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (A) Tj ET")).unwrap()
+    };
+    assert_bounds(&build(true), 0, [21.0, 30.0, 26.0, 37.0]);
+    // Without its own, the names are looked up where the text is shown.
+    assert_bounds(&build(false), 0, [20.0, 28.0, 22.0, 35.0]);
+}
+
+#[test]
+fn type3_text_is_clipped_like_other_artwork() {
+    let artwork = type3_page(
+        TYPE3_LATIN,
+        "q 0 0 23 100 re W n BT /F1 10 Tf 20 30 Td (A) Tj ET Q",
+    )
+    .unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert_bounds(&artwork, 0, [21.0, 30.0, 23.0, 37.0]);
+    // A clip set inside one glyph ends with that glyph.
+    let glyphs = [(
+        b'A',
+        "box",
+        700,
+        "700 0 d0 0 0 300 1000 re W n 100 0 500 700 re f",
+    )];
+    let artwork = type3_page(&glyphs, "BT /F1 10 Tf 20 30 Td (AA) Tj ET").unwrap();
+    assert_glyphs(
+        &artwork,
+        0,
+        &[[21.0, 30.0, 23.0, 37.0], [28.0, 30.0, 30.0, 37.0]],
+    );
+}
+
+#[test]
+fn type3_paths_that_are_never_painted_draw_nothing() {
+    let glyphs = [(b'A', "box", 700, "700 0 d0 100 0 500 700 re")];
+    let drawing = "0 0 10 10 re f";
+    let expected = type3_page(&glyphs, drawing).unwrap();
+    let artwork = type3_page(
+        &glyphs,
+        &format!("{drawing} BT /F1 10 Tf 20 30 Td (A) Tj ET"),
+    )
+    .unwrap();
+    assert_eq!(artwork, expected);
+}
+
+#[test]
+fn type3_hidden_text_is_accepted_only_when_it_draws_nothing() {
+    // Scanned pages may carry a hidden text layer in a font of blank glyphs.
+    let blank = [(b'A', "blank", 700, "700 0 0 0 0 0 d1")];
+    let drawing = "0 0 10 10 re f";
+    let expected = type3_page(&blank, drawing).unwrap();
+    let hidden = format!("{drawing} BT /F1 10 Tf 3 Tr 20 30 Td (AA) Tj ET");
+    assert_eq!(type3_page(&blank, &hidden).unwrap(), expected);
+    // Viewers disagree on whether hidden text in such a font is drawn.
+    assert_refused(type3_page(TYPE3_LATIN, &hidden));
+    // A font that cannot be read may draw something too.
+    assert_refused(type3_with(
+        &blank,
+        |_, font| {
+            font.remove(b"FontMatrix");
+        },
+        &hidden,
+    ));
+}
+
+#[test]
+fn type3_glyph_procedures_that_paint_images_are_refused() {
+    for start in ["700 0 d0", "700 0 0 0 700 700 d1"] {
+        let procedure = format!("{start} /Picture Do");
+        let glyphs = [(b'A', "picture", 700, procedure.as_str())];
+        let result = type3_with(
+            &glyphs,
+            |pdf, font| {
+                let image = pdf.stream(
+                    dictionary! {
+                        "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+                        "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+                    },
+                    vec![0],
+                );
+                font.set(
+                    "Resources",
+                    dictionary! {"XObject" => dictionary! {"Picture" => image}},
+                );
+            },
+            "BT /F1 10 Tf 20 30 Td (A) Tj ET",
+        );
+        assert_refused(result);
+    }
+    // An image written inside the procedure itself.
+    let glyphs = [(
+        b'A',
+        "picture",
+        700,
+        "700 0 0 0 8 8 d1 BI /W 8 /H 1 /BPC 1 /IM true ID \x55 EI",
+    )];
+    assert!(type3_page(&glyphs, "BT /F1 10 Tf 20 30 Td (A) Tj ET").is_err());
+}
+
+#[test]
+fn type3_glyph_procedures_must_start_with_their_width() {
+    for procedure in [
+        "100 0 500 700 re f",
+        "q 700 0 d0 Q 100 0 500 700 re f",
+        "700 0 d0 100 0 500 700 re f 700 0 d0",
+        "700 0 d0 700 0 0 0 700 700 d1 100 0 500 700 re f",
+    ] {
+        let glyphs = [(b'A', "box", 700, procedure)];
+        assert_refused(type3_page(&glyphs, "BT /F1 10 Tf 20 30 Td (A) Tj ET"));
+    }
+    // The wrong number of operands.
+    for procedure in [
+        "700 d0 100 0 500 700 re f",
+        "700 0 0 0 d1 100 0 500 700 re f",
+    ] {
+        let glyphs = [(b'A', "box", 700, procedure)];
+        assert!(type3_page(&glyphs, "BT /F1 10 Tf 20 30 Td (A) Tj ET").is_err());
+    }
+    // The width operators mean nothing outside a glyph procedure.
+    assert_refused(type3_page(TYPE3_LATIN, "700 0 d0 0 0 10 10 re f"));
+    let mut pdf = Pdf::new();
+    let form = box_form(&mut pdf, "700 0 0 0 700 700 d1 0 0 10 10 re f");
+    pdf.resources.set("XObject", dictionary! {"Form" => form});
+    assert_refused(parse_pdf_artwork(&pdf.finish("/Form Do")));
+}
+
+#[test]
+fn type3_glyph_procedures_cannot_show_text() {
+    // A glyph drawn with its own font would never finish.
+    let show = "BT /F1 10 Tf (A) Tj ET";
+    let build = |procedure: &str, through_form: bool| {
+        let mut pdf = Pdf::new();
+        let glyphs = [(b'A', "loop", 700, procedure)];
+        let mut font = type3(&mut pdf, &glyphs);
+        let id = pdf.doc.new_object_id();
+        let mut resources = dictionary! {"Font" => dictionary! {"F1" => id}};
+        if through_form {
+            let form = box_form(&mut pdf, show);
+            resources.set("XObject", dictionary! {"Form" => form});
+        }
+        font.set("Resources", resources);
+        pdf.doc.objects.insert(id, font.into());
+        pdf.fonts.set("F1", id);
+        parse_pdf_artwork(&pdf.finish(&format!("0 0 10 10 re f {show}")))
+    };
+    assert_refused(build(&format!("700 0 d0 {show}"), false));
+    assert_refused(build("700 0 d0 /Form Do", true));
+    // Text operators that show nothing are refused as well, so a glyph never
+    // depends on the text settings around it.
+    assert_refused(build("700 0 d0 BT ET 100 0 500 700 re f", false));
+}
+
+#[test]
+fn type3_characters_without_a_procedure_are_refused() {
+    let show = "0 0 10 10 re f BT /F1 10 Tf 20 30 Td (AB) Tj ET";
+    // A code the encoding does not name.
+    let glyphs = [(b'A', "box", 700, BOX_PROCEDURE)];
+    assert_refused(type3_page(&glyphs, show));
+    // A name with no procedure.
+    assert_refused(type3_with(
+        &glyphs,
+        |_, font| {
+            let differences = vec![65.into(), name("box"), name("missing")];
+            font.set("Encoding", dictionary! {"Differences" => differences});
+            font.set("LastChar", 66);
+            font.set("Widths", vec![700.into(), 700.into()]);
+        },
+        show,
+    ));
+    // A procedure that is not a stream.
+    assert_refused(type3_with(
+        TYPE3_LATIN,
+        |_, font| {
+            font.set(
+                "CharProcs",
+                dictionary! {"box" => 7, "bar" => 7, "space" => 7},
+            );
+        },
+        show,
+    ));
+}
+
+#[test]
+fn type3_fonts_missing_what_places_their_glyphs_are_refused() {
+    let show = "0 0 10 10 re f BT /F1 10 Tf 20 30 Td (A) Tj ET";
+    let zero = [0.0; 6].map(Object::from).to_vec();
+    let short = [0.001, 0.0, 0.0, 0.001].map(Object::from).to_vec();
+    let adjustments: [(&str, Box<dyn FnOnce(&mut Dictionary)>); 8] = [
+        (
+            "no matrix",
+            Box::new(|font| drop(font.remove(b"FontMatrix"))),
+        ),
+        ("flat matrix", Box::new(|font| font.set("FontMatrix", zero))),
+        (
+            "short matrix",
+            Box::new(|font| font.set("FontMatrix", short)),
+        ),
+        (
+            "no encoding",
+            Box::new(|font| drop(font.remove(b"Encoding"))),
+        ),
+        (
+            "named encoding",
+            Box::new(|font| font.set("Encoding", "WinAnsiEncoding")),
+        ),
+        (
+            "no procedures",
+            Box::new(|font| drop(font.remove(b"CharProcs"))),
+        ),
+        ("no widths", Box::new(|font| drop(font.remove(b"Widths")))),
+        (
+            "no first code",
+            Box::new(|font| drop(font.remove(b"FirstChar"))),
+        ),
+    ];
+    for (case, adjust) in adjustments {
+        let result = type3_with(TYPE3_LATIN, |_, font| adjust(font), show);
+        let error = result.unwrap_err();
+        assert!(
+            error.starts_with("[pdf_unsupported_operator] "),
+            "{case}: {error}"
+        );
+    }
+}
+
+#[test]
+fn type3_text_is_charged_against_the_drawing_limits() {
+    // 60 operators in each glyph, shown 4,000 times.
+    let procedure = format!("700 0 d0 {}", "0 0 m 700 700 l S ".repeat(20));
+    let glyphs = [(b'A', "busy", 700, procedure.as_str())];
+    let line = format!("({}) Tj ", "A".repeat(1000));
+    let started = std::time::Instant::now();
+    let error = type3_page(&glyphs, &format!("BT /F1 0.001 Tf {} ET", line.repeat(4))).unwrap_err();
+    assert!(error.contains("drawing operation limit"), "{error}");
+    assert!(started.elapsed().as_secs() < 20);
+}
+
+#[test]
+fn type3_fonts_cannot_claim_more_glyphs_than_a_page_may_read() {
+    // Eleven fonts that share one table of 100,000 procedures.
+    let mut pdf = Pdf::new();
+    let procedure = pdf.stream(dictionary! {}, b"0 0 d0".to_vec());
+    let mut procedures = Dictionary::new();
+    for glyph in 0..100_000 {
+        procedures.set(format!("g{glyph}"), procedure);
+    }
+    procedures.set("box", procedure);
+    let procedures = pdf.doc.add_object(procedures);
+    let mut content = String::from("BT ");
+    for index in 0..11 {
+        let mut font = type3(&mut pdf, TYPE3_LATIN);
+        font.set("CharProcs", procedures);
+        let id = pdf.doc.add_object(font);
+        pdf.fonts.set(format!("F{index}"), id);
+        content += &format!("/F{index} 10 Tf (A) Tj ");
+    }
+    let error = parse_pdf_artwork(&pdf.finish(&(content + "ET"))).unwrap_err();
+    assert!(error.contains("font glyph limit"), "{error}");
+}
+
+// ---------------------------------------------------------------------------
 // Refusals: never drop text or draw the wrong letters
 // ---------------------------------------------------------------------------
 
@@ -1137,34 +1670,16 @@ fn fonts_that_are_not_embedded_are_refused() {
 }
 
 #[test]
-fn unsupported_font_kinds_are_refused() {
-    // An embedded Type 1 program.
-    let mut pdf = Pdf::new();
-    let descriptor = pdf.descriptor(
-        NONSYMBOLIC,
-        "FontFile",
-        None,
-        b"%!PS-AdobeFont-1.0".to_vec(),
-    );
-    pdf.simple("F1", "Type1", Some(descriptor), None, 65, &[700]);
-    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
-    // A Type 3 font, whose glyphs are drawing procedures.
-    let mut pdf = Pdf::new();
-    let glyph = pdf.stream(dictionary! {}, b"700 0 d0 100 0 500 700 re f".to_vec());
-    let id = pdf.doc.add_object(dictionary! {
-        "Type" => "Font", "Subtype" => "Type3",
-        "FontBBox" => vec![0.into(), 0.into(), 1000.into(), 1000.into()],
-        "FontMatrix" => vec![0.001.into(), 0.into(), 0.into(), 0.001.into(), 0.into(), 0.into()],
-        "CharProcs" => dictionary! {"A" => glyph},
-        "Encoding" => dictionary! {"Differences" => vec![65.into(), name("A")]},
-        "FirstChar" => 65, "LastChar" => 65, "Widths" => vec![700.into()],
-    });
-    pdf.fonts.set("F1", id);
-    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+fn font_programs_that_cannot_be_read_are_refused() {
     // Bytes that are not a font at all.
     let mut pdf = Pdf::new();
     let descriptor = pdf.descriptor(SYMBOLIC, "FontFile2", None, b"not a font".to_vec());
     pdf.simple("F1", "TrueType", Some(descriptor), None, 65, &[700]);
+    assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
+    // A font kind that does not exist.
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(SYMBOLIC, "FontFile2", None, truetype(&[]));
+    pdf.simple("F1", "Type9", Some(descriptor), None, 65, &[700]);
     assert_refused(parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf (A) Tj ET")));
 }
 
