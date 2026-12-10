@@ -3533,7 +3533,7 @@
     "camera_not_found": "Kamere ni mogoče najti. Preverite, ali je priključena, in poskusite znova.",
     "camera_permission_denied": "Beam Bench nima dovoljenja za uporabo kamere. V nastavitvah zasebnosti operacijskega sistema dovolite programu Beam Bench dostop do kamere in poskusite znova.",
     "pdf_unsupported_operator": "Ta PDF uporablja funkcijo risanja, ki je Beam Bench ne more uvoziti ({operator}). V programu za oblikovanje pretvorite besedilo v krivulje in sploščite učinke, nato PDF izvozite znova.",
-    "pdf_page_geometry_unsupported": "Ta stran PDF je zasukana, obrezana ali uporablja enote po meri, česar Beam Bench še ne more uvoziti. Izvozite stran brez zasuka in obrezovanja ter poskusite znova.",
+    "pdf_page_geometry_unsupported": "Ta stran PDF je zasukana ali uporablja enote po meri, česar Beam Bench še ne more uvoziti. Izvozite stran brez zasuka in poskusite znova.",
     "pdf_encrypted": "Ta PDF je zaščiten z geslom. Shranite kopijo brez zaščite in uvozite to kopijo.",
     "manual_connect_no_status": "{port} je bil odprt s hitrostjo {baud} baudov, vendar laser ni odgovoril. Preverite, ali je laser vklopljen in ali je {baud} njegova hitrost, ali poskusite drugo hitrost.",
     "manual_connect_power_scale_unconfirmed": "Največja vrednost moči v profilu stroja se je spremenila, potem ko ste jo potrdili. Preverite jo znova in se nato povežite.",

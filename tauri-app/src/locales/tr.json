@@ -3533,7 +3533,7 @@
     "camera_not_found": "Kamera bulunamadı. Bağlı olduğunu kontrol edin, sonra yeniden deneyin.",
     "camera_permission_denied": "Beam Bench’in kamerayı kullanma izni yok. İşletim sisteminizin gizlilik ayarlarında Beam Bench için kamera erişimine izin verin, sonra yeniden deneyin.",
     "pdf_unsupported_operator": "Bu PDF, Beam Bench’in içe aktaramadığı bir çizim özelliği kullanıyor ({operator}). Tasarım programınızda metni eğrilere çevirin ve efektleri düzleştirin, sonra PDF’yi yeniden dışa aktarın.",
-    "pdf_page_geometry_unsupported": "Bu PDF sayfası döndürülmüş, kırpılmış veya özel birimler kullanıyor. Beam Bench bunu henüz içe aktaramıyor. Sayfayı döndürme ve kırpma olmadan dışa aktarıp yeniden deneyin.",
+    "pdf_page_geometry_unsupported": "Bu PDF sayfası döndürülmüş veya özel birimler kullanıyor. Beam Bench bunu henüz içe aktaramıyor. Sayfayı döndürme olmadan dışa aktarıp yeniden deneyin.",
     "pdf_encrypted": "Bu PDF parola korumalı. Korumasız bir kopya kaydedin ve onu içe aktarın.",
     "manual_connect_no_status": "{port} {baud} baud hızında açıldı, ancak lazer yanıt vermedi. Lazerin açık olduğunu ve hızının {baud} olduğunu kontrol edin ya da başka bir hız deneyin.",
     "manual_connect_power_scale_unconfirmed": "Makine profilindeki en yüksek güç değeri siz onayladıktan sonra değişti. Yeniden kontrol edin, sonra bağlanın.",

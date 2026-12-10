@@ -3533,7 +3533,7 @@
     "camera_not_found": "A kamera nem található. Ellenőrizze, hogy csatlakoztatva van-e, majd próbálja újra.",
     "camera_permission_denied": "A Beam Bench nem használhatja a kamerát. Engedélyezze a Beam Bench kamerahozzáférését az operációs rendszer adatvédelmi beállításaiban, majd próbálja újra.",
     "pdf_unsupported_operator": "Ez a PDF olyan rajzolási funkciót használ, amelyet a Beam Bench nem tud importálni ({operator}). A tervezőprogramban alakítsa a szöveget görbékké, és olvassza össze az effektusokat, majd exportálja újra a PDF-et.",
-    "pdf_page_geometry_unsupported": "Ez a PDF-oldal el van forgatva, körül van vágva, vagy egyéni mértékegységet használ, amit a Beam Bench még nem tud importálni. Exportálja az oldalt forgatás és körülvágás nélkül, majd próbálja újra.",
+    "pdf_page_geometry_unsupported": "Ez a PDF-oldal el van forgatva, vagy egyéni mértékegységet használ, amit a Beam Bench még nem tud importálni. Exportálja az oldalt forgatás nélkül, majd próbálja újra.",
     "pdf_encrypted": "Ez a PDF jelszóval védett. Mentsen egy védelem nélküli másolatot, és azt importálja.",
     "manual_connect_no_status": "A(z) {port} megnyílt {baud} baudon, de a lézer nem válaszolt. Ellenőrizze, hogy a lézer be van-e kapcsolva, és hogy {baud}-e a sebessége, vagy próbáljon másik sebességet.",
     "manual_connect_power_scale_unconfirmed": "A gépprofil legnagyobb teljesítményértéke megváltozott, miután megerősítette. Ellenőrizze újra, majd csatlakozzon.",

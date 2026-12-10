@@ -3533,7 +3533,7 @@
     "camera_not_found": "カメラが見つかりません。接続されていることを確認してから、もう一度お試しください。",
     "camera_permission_denied": "Beam Bench にカメラの使用が許可されていません。オペレーティングシステムのプライバシー設定で Beam Bench のカメラへのアクセスを許可してから、もう一度お試しください。",
     "pdf_unsupported_operator": "この PDF には Beam Bench が読み込めない描画機能が使われています（{operator}）。デザインソフトでテキストをアウトライン化し、効果を分割・統合してから、PDF を書き出し直してください。",
-    "pdf_page_geometry_unsupported": "この PDF ページは回転またはトリミングされているか、カスタム単位を使用しており、Beam Bench ではまだ読み込めません。回転やトリミングなしでページを書き出して、もう一度お試しください。",
+    "pdf_page_geometry_unsupported": "この PDF ページは回転されているか、カスタム単位を使用しており、Beam Bench ではまだ読み込めません。回転なしでページを書き出して、もう一度お試しください。",
     "pdf_encrypted": "この PDF はパスワードで保護されています。保護なしのコピーを保存して、それを読み込んでください。",
     "manual_connect_no_status": "{port} を {baud} ボーで開きましたが、レーザーが応答しませんでした。レーザーの電源が入っていること、速度が {baud} であることを確認するか、別の速度を試してください。",
     "manual_connect_power_scale_unconfirmed": "確認した後にマシンプロファイルの最大出力値が変わりました。もう一度確認してから接続してください。",

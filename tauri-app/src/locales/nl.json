@@ -3533,7 +3533,7 @@
     "camera_not_found": "Camera niet gevonden. Controleer of hij is aangesloten en probeer het opnieuw.",
     "camera_permission_denied": "Beam Bench mag de camera niet gebruiken. Geef Beam Bench toegang tot de camera in de privacy-instellingen van je besturingssysteem en probeer het opnieuw.",
     "pdf_unsupported_operator": "Deze pdf gebruikt een tekenfunctie die Beam Bench niet kan importeren ({operator}). Zet in je ontwerpprogramma tekst om naar contouren en voeg effecten samen, en exporteer de pdf opnieuw.",
-    "pdf_page_geometry_unsupported": "Deze pdf-pagina is gedraaid, bijgesneden of gebruikt aangepaste eenheden. Dat kan Beam Bench nog niet importeren. Exporteer de pagina zonder draaiing of bijsnijden en probeer het opnieuw.",
+    "pdf_page_geometry_unsupported": "Deze pdf-pagina is gedraaid of gebruikt aangepaste eenheden. Dat kan Beam Bench nog niet importeren. Exporteer de pagina zonder draaiing en probeer het opnieuw.",
     "pdf_encrypted": "Deze pdf is beveiligd met een wachtwoord. Sla een kopie zonder beveiliging op en importeer die.",
     "manual_connect_no_status": "{port} is geopend op {baud} baud, maar de laser antwoordde niet. Controleer of de laser aan staat en of {baud} de juiste snelheid is, of probeer een andere snelheid.",
     "manual_connect_power_scale_unconfirmed": "De maximale vermogenswaarde in het machineprofiel is gewijzigd nadat je die bevestigde. Controleer hem opnieuw en maak dan verbinding.",

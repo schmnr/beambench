@@ -3533,7 +3533,7 @@
     "camera_not_found": "找不到攝影機。請檢查它是否已連接，然後再試一次。",
     "camera_permission_denied": "Beam Bench 沒有使用攝影機的權限。請在作業系統的隱私權設定中允許 Beam Bench 存取攝影機，然後再試一次。",
     "pdf_unsupported_operator": "此 PDF 使用了 Beam Bench 無法匯入的繪圖功能（{operator}）。請在設計軟體中將文字轉為外框並平面化效果，然後重新匯出 PDF。",
-    "pdf_page_geometry_unsupported": "此 PDF 頁面經過旋轉或裁切，或使用了自訂單位，Beam Bench 目前無法匯入。請匯出未旋轉、未裁切的頁面後再試一次。",
+    "pdf_page_geometry_unsupported": "此 PDF 頁面經過旋轉，或使用了自訂單位，Beam Bench 目前無法匯入。請匯出未旋轉的頁面後再試一次。",
     "pdf_encrypted": "此 PDF 受密碼保護。請儲存一份不含保護的副本，然後匯入該副本。",
     "manual_connect_no_status": "已以 {baud} 鮑率開啟 {port}，但雷射沒有回應。請檢查雷射是否已開機、速率是否為 {baud}，或嘗試其他速率。",
     "manual_connect_power_scale_unconfirmed": "確認後，機器設定檔中的最大功率值已變更。請再次檢查，然後連線。",

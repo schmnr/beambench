@@ -3533,7 +3533,7 @@
     "camera_not_found": "Caméra introuvable. Vérifiez qu’elle est branchée, puis réessayez.",
     "camera_permission_denied": "Beam Bench n’est pas autorisé à utiliser la caméra. Autorisez l’accès à la caméra pour Beam Bench dans les réglages de confidentialité de votre système, puis réessayez.",
     "pdf_unsupported_operator": "Ce PDF utilise une fonction de dessin que Beam Bench ne peut pas importer ({operator}). Dans votre logiciel de dessin, vectorisez le texte et aplatissez les effets, puis exportez de nouveau le PDF.",
-    "pdf_page_geometry_unsupported": "Cette page PDF est pivotée, recadrée ou utilise des unités personnalisées, ce que Beam Bench ne peut pas encore importer. Exportez la page sans rotation ni recadrage, puis réessayez.",
+    "pdf_page_geometry_unsupported": "Cette page PDF est pivotée ou utilise des unités personnalisées, ce que Beam Bench ne peut pas encore importer. Exportez la page sans rotation, puis réessayez.",
     "pdf_encrypted": "Ce PDF est protégé par un mot de passe. Enregistrez une copie sans protection et importez celle-ci.",
     "manual_connect_no_status": "{port} a été ouvert à {baud} bauds, mais le laser n’a pas répondu. Vérifiez que le laser est allumé et que {baud} est sa vitesse, ou essayez une autre vitesse.",
     "manual_connect_power_scale_unconfirmed": "La valeur de puissance maximale du profil de machine a changé après votre confirmation. Vérifiez-la de nouveau, puis connectez-vous.",

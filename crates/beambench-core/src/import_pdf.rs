@@ -198,6 +198,10 @@ const PDF_CONTENT_LIMIT: usize = 32 * 1024 * 1024;
 
 // Eager xref/metadata streams have a smaller limit than page artwork.
 const PDF_EAGER_STREAM_LIMIT: usize = 1024 * 1024;
+/// Page boxes closer than this, in points, are the same box written with
+/// different rounding.
+const PDF_BOX_TOLERANCE: f64 = 0.01;
+const PDF_PAGE_GEOMETRY_REFUSAL: &str = "[pdf_page_geometry_unsupported] PDF page rotation or custom units cannot be preserved. Export an unrotated vector page first.";
 
 /// Accept graphics state settings that preserve our vector centerlines and
 /// device colors. Do not discard opacity, masks, dashes or compositing effects:
@@ -250,7 +254,9 @@ fn validate_pdf_graphics_state(
                     if doc.dereference(pattern).is_ok_and(|(_, p)| p.as_array().is_ok_and(Vec::is_empty))
                     && doc.dereference(phase).is_ok_and(|(_, p)| p.as_float().is_ok_and(|v| v.is_finite() && v >= 0.0)))
             }),
-            b"OP" | b"op" => value.as_bool().is_ok_and(|enabled| !enabled),
+            // Overprint decides how inks mix on a press. The shapes and
+            // their own colours are the same either way.
+            b"OP" | b"op" => value.as_bool().is_ok(),
             b"OPM" => value.as_i64().is_ok_and(|v| (0..=1).contains(&v)),
             b"TR" => name == Some(b"Identity"),
             b"TR2" => matches!(name, Some(b"Identity" | b"Default")),
@@ -384,6 +390,7 @@ pub fn parse_pdf_artwork_page(
     let mut ancestor = Some(page_id);
     let mut resources = None;
     let mut media_box = None;
+    let mut crop_box = None;
     let mut visited = std::collections::HashSet::new();
     while let Some(id) = ancestor {
         if !visited.insert(id) {
@@ -419,9 +426,21 @@ pub fn parse_pdf_artwork_page(
             || page
                 .get(b"UserUnit")
                 .is_ok_and(|value| value.as_float().unwrap_or(0.0) != 1.0)
-            || page.has(b"CropBox")
         {
-            return Err("[pdf_page_geometry_unsupported] PDF page rotation, custom units, or cropping cannot be preserved. Export an uncropped, unrotated vector page first.".into());
+            return Err(PDF_PAGE_GEOMETRY_REFUSAL.into());
+        }
+        if crop_box.is_none()
+            && let Ok(value) = page.get(b"CropBox")
+        {
+            let (_, value) = doc.dereference(value).map_err(|e| e.to_string())?;
+            if !matches!(value, lopdf::Object::Null) {
+                let values = value
+                    .as_array()
+                    .map_err(|_| "Invalid PDF CropBox".to_string())
+                    .and_then(|values| artwork::numbers(values, 4))
+                    .map_err(|_| "Invalid PDF CropBox")?;
+                crop_box = Some([values[0], values[1], values[2], values[3]]);
+            }
         }
         ancestor = page
             .get(b"Parent")
@@ -445,12 +464,33 @@ pub fn parse_pdf_artwork_page(
         decoded.extend_from_slice(&bytes);
         decoded.push(b'\n');
     }
+    let media_box = media_box.ok_or("Missing PDF MediaBox")?;
+    // A crop box is the part of the page a viewer shows. Artwork is cut off
+    // at its edges, like at the edges of the page itself.
+    let mut shown = media_box;
+    if let Some(crop) = crop_box {
+        let crop = [
+            crop[0].min(crop[2]),
+            crop[1].min(crop[3]),
+            crop[0].max(crop[2]),
+            crop[1].max(crop[3]),
+        ];
+        for (edge, (shown, crop)) in shown.iter_mut().zip(crop).enumerate() {
+            // Many programs repeat the page size with different rounding.
+            if (*shown - crop).abs() > PDF_BOX_TOLERANCE {
+                *shown = if edge < 2 {
+                    shown.max(crop)
+                } else {
+                    shown.min(crop)
+                };
+            }
+        }
+        if shown[2] <= shown[0] || shown[3] <= shown[1] {
+            return Err("Invalid PDF CropBox".into());
+        }
+    }
     Ok(artwork::extract(
-        &doc,
-        resources,
-        &decoded,
-        remaining,
-        media_box.ok_or("Missing PDF MediaBox")?,
+        &doc, resources, &decoded, remaining, shown,
     )?)
 }
 
@@ -1571,8 +1611,8 @@ mod document_regressions {
             ("CA", 0.into()),
             ("BM", "Multiply".into()),
             ("SMask", dictionary! {"S" => "Alpha"}.into()),
-            ("OP", true.into()),
-            ("op", true.into()),
+            ("OP", 1.into()),
+            ("op", "true".into()),
             (
                 "D",
                 vec![Object::Array(vec![2.into(), 3.into()]), 0.into()].into(),
@@ -1946,17 +1986,17 @@ mod document_regressions {
             "{operator}"
         );
 
-        // A cropped page.
+        // A rotated page.
         let mut doc = Document::load_mem(&document(b"0 0 m 10 10 l S")).unwrap();
         let page_id = *doc.get_pages().values().next().unwrap();
         doc.get_object_mut(page_id)
             .unwrap()
             .as_dict_mut()
             .unwrap()
-            .set("CropBox", vec![0.into(), 0.into(), 50.into(), 50.into()]);
-        let mut cropped = Vec::new();
-        doc.save_to(&mut cropped).unwrap();
-        let geometry = parse_pdf_artwork(&cropped).unwrap_err();
+            .set("Rotate", 90);
+        let mut rotated = Vec::new();
+        doc.save_to(&mut rotated).unwrap();
+        let geometry = parse_pdf_artwork(&rotated).unwrap_err();
         assert!(
             geometry.starts_with("[pdf_page_geometry_unsupported] "),
             "{geometry}"

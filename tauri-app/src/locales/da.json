@@ -3533,7 +3533,7 @@
     "camera_not_found": "Kameraet blev ikke fundet. Kontrollér, at det er tilsluttet, og prøv igen.",
     "camera_permission_denied": "Beam Bench har ikke tilladelse til at bruge kameraet. Giv Beam Bench adgang til kameraet i styresystemets indstillinger for anonymitet, og prøv igen.",
     "pdf_unsupported_operator": "Denne PDF bruger en tegnefunktion, som Beam Bench ikke kan importere ({operator}). Konverter tekst til konturer, og saml effekter i dit designprogram, og eksportér derefter PDF-filen igen.",
-    "pdf_page_geometry_unsupported": "Denne PDF-side er roteret, beskåret eller bruger brugerdefinerede enheder, hvilket Beam Bench ikke kan importere endnu. Eksportér siden uden rotation og beskæring, og prøv igen.",
+    "pdf_page_geometry_unsupported": "Denne PDF-side er roteret eller bruger brugerdefinerede enheder, hvilket Beam Bench ikke kan importere endnu. Eksportér siden uden rotation, og prøv igen.",
     "pdf_encrypted": "Denne PDF er beskyttet med adgangskode. Gem en kopi uden beskyttelse, og importér den.",
     "manual_connect_no_status": "{port} blev åbnet med {baud} baud, men laseren svarede ikke. Kontrollér, at laseren er tændt, og at {baud} er dens hastighed, eller prøv en anden hastighed.",
     "manual_connect_power_scale_unconfirmed": "Den maksimale effektværdi i maskinprofilen blev ændret, efter du bekræftede den. Kontrollér den igen, og forbind derefter.",

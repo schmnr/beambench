@@ -9,6 +9,29 @@
   of 0.06 or 0.09 mm. The Nano Duo is not included yet: the commands that
   choose its blue or infrared laser are not published. Nano Duo owners can
   help through **Request a machine preset**.
+- PDF import now accepts files that use colour profiles. Before, a PDF whose
+  colours or pictures were tagged with a colour profile was refused, which
+  included every PDF saved through the Mac print dialog. Profiled and
+  calibrated gray, RGB and CMYK colours are read as the plain colour with the
+  same numbers. Lab, palette, spot and pattern colours are still refused.
+- PDF import now accepts cropped pages. Before, any PDF page with a crop
+  box was refused, even when the crop showed the whole page. Beam Bench now
+  imports the part of the page a PDF viewer shows and cuts artwork off at
+  the crop edge. Rotated pages are still refused.
+- PDF import no longer refuses a file over settings that do not change its
+  shapes: curve smoothness and colour conversion hints, overprint, and a
+  form box written with its corners in reverse order.
+- PDF import now converts text to outlines by itself when the PDF contains
+  its fonts. Before, any PDF with live text was refused with a message asking
+  you to convert the text to paths first. This works for TrueType and CFF
+  (OpenType) fonts, including the two-byte kind that web browsers and office
+  programs write, and keeps position, size, spacing, rotation and colour.
+  Each block of text arrives as one shape per colour. Hidden text is skipped,
+  and the structure tags those programs put around text no longer block the
+  import. A PDF is still refused with the same message when a font is not
+  included in the file, is a Type 1 or Type 3 font, or a character cannot be
+  matched to a shape in the font, so letters are never dropped or drawn
+  wrong. The other limits of PDF import are unchanged.
 - G3 (Experimental, macOS): **Set up Gweike G3** can now import a G3's own
   factory values on a Mac, and a G3 set up this way can run jobs from the Mac,
   directly over USB with no controller library. Setup reads the settings

@@ -14,7 +14,13 @@ Source: crates.io `lopdf` 0.44.0, MIT license retained in `LICENSE`.
 - A strict content decoder bounds operation allocation before parsing the whole
   stream and rejects malformed trailing content instead of returning partial artwork.
 
+- The Latin encoding tables and the glyph-name list (`Glyph`,
+  `WIN_ANSI_ENCODING`, `MAC_ROMAN_ENCODING`, `STANDARD_ENCODING`) are exported.
+  Beam Bench uses them to map character codes to glyphs when it converts PDF
+  text to outlines. Nothing in them is changed.
+
 Beam Bench defers object-stream expansion through the existing filter API and
 charges aggregate decoded bytes in its importer. The upstream general loader
 keeps its existing encryption behavior; Beam Bench calls the restricted method.
-Regression coverage is in `beambench-core::import_pdf` and `tests/pdf_artwork.rs`.
+Regression coverage is in `beambench-core::import_pdf`, `tests/pdf_artwork.rs` and
+`tests/pdf_text.rs`.

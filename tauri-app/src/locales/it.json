@@ -3533,7 +3533,7 @@
     "camera_not_found": "Fotocamera non trovata. Controlla che sia collegata, poi riprova.",
     "camera_permission_denied": "Beam Bench non è autorizzato a usare la fotocamera. Consenti a Beam Bench di accedere alla fotocamera nelle impostazioni di privacy del sistema operativo, poi riprova.",
     "pdf_unsupported_operator": "Questo PDF usa una funzione di disegno che Beam Bench non può importare ({operator}). Nel tuo programma di grafica converti il testo in tracciati e appiattisci gli effetti, poi esporta di nuovo il PDF.",
-    "pdf_page_geometry_unsupported": "Questa pagina PDF è ruotata, ritagliata o usa unità personalizzate, cosa che Beam Bench non può ancora importare. Esporta la pagina senza rotazione né ritaglio e riprova.",
+    "pdf_page_geometry_unsupported": "Questa pagina PDF è ruotata o usa unità personalizzate, cosa che Beam Bench non può ancora importare. Esporta la pagina senza rotazione e riprova.",
     "pdf_encrypted": "Questo PDF è protetto da password. Salva una copia senza protezione e importa quella.",
     "manual_connect_no_status": "{port} è stata aperta a {baud} baud, ma il laser non ha risposto. Controlla che il laser sia acceso e che {baud} sia la sua velocità, oppure prova un’altra velocità.",
     "manual_connect_power_scale_unconfirmed": "Il valore di potenza massima nel profilo macchina è cambiato dopo la tua conferma. Controllalo di nuovo, poi connettiti.",
