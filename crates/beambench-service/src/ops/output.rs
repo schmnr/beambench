@@ -64,6 +64,22 @@ pub fn apply_project_gcode_metadata(config: &mut GcodeConfig, project: &Project)
         .collect();
 }
 
+/// The Start From mode a job, frame, preview or export uses with this machine.
+/// A rotary on a gantry laser always starts where the laser head is, so the
+/// attachment is anchored to the controller's live position. The project keeps
+/// its own choice for when rotary is switched off again. A galvo always marks
+/// at its absolute coordinates.
+pub fn machine_start_from(
+    project_choice: StartFromMode,
+    profile: &MachineProfile,
+) -> StartFromMode {
+    if profile.rotary_enabled && profile.galvo.is_none() {
+        StartFromMode::CurrentPosition
+    } else {
+        project_choice
+    }
+}
+
 /// Attach the live coordinate anchor required by rotary output. Rotary jobs
 /// deliberately require Current Position mode so a dedicated Z rotary and an
 /// X/Y substitution both start from the controller's reported work position

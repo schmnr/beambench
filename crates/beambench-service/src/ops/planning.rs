@@ -86,12 +86,17 @@ pub fn is_cached_plan_valid(ctx: &ServiceContext, project: &Project) -> bool {
         .is_some_and(|p| p.project_id == current_project_id && p.revision_hash == current_hash)
 }
 
+/// A copy of the open project as jobs, frames, previews and exports use it on
+/// the active machine.
 pub fn current_project(ctx: &ServiceContext) -> ServiceResult<Project> {
-    let guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
-    let mut project = guard
-        .clone()
-        .ok_or_else(|| ServiceError::not_found("No project open"))?;
+    let mut project = {
+        let guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        guard
+            .clone()
+            .ok_or_else(|| ServiceError::not_found("No project open"))?
+    };
     project::refresh_project_text_caches(&mut project);
+    project.start_from = output::machine_start_from(project.start_from, &active_profile(ctx)?);
     Ok(project)
 }
 
@@ -389,6 +394,7 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
             None => return Ok(()),
         }
     };
+    let start_from = output::machine_start_from(start_from, &active_profile(ctx)?);
 
     let (live_pos, coordinates_trusted) = if start_from == StartFromMode::CurrentPosition {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -1006,6 +1012,46 @@ mod tests {
         translate_segments(&mut plan.segments, 100.0, 0.0);
         let bed = bsl_plan_for_bed_checks(&plan, &project, &profile);
         assert!(beambench_planner::validate::validate_bounds(&bed.segments, 170.0, 170.0).is_err());
+    }
+
+    fn set_active_profile_rotary(ctx: &ServiceContext, rotary: bool, galvo: bool) {
+        let mut settings = ctx.settings.lock().unwrap();
+        let profile = &mut settings.machine_profiles[0];
+        profile.rotary_enabled = rotary;
+        profile.galvo = galvo.then(beambench_core::galvo::GalvoProfileSettings::default);
+    }
+
+    #[test]
+    fn gantry_rotary_jobs_start_from_the_head_and_keep_the_project_choice() {
+        let ctx = create_test_ctx_with_project();
+        ctx.project.lock().unwrap().as_mut().unwrap().start_from = StartFromMode::UserOrigin;
+
+        set_active_profile_rotary(&ctx, true, false);
+        assert_eq!(
+            current_project(&ctx).unwrap().start_from,
+            StartFromMode::CurrentPosition
+        );
+        assert_eq!(
+            ctx.project.lock().unwrap().as_ref().unwrap().start_from,
+            StartFromMode::UserOrigin
+        );
+
+        // Switching rotary off brings the project's own choice back.
+        set_active_profile_rotary(&ctx, false, false);
+        assert_eq!(
+            current_project(&ctx).unwrap().start_from,
+            StartFromMode::UserOrigin
+        );
+    }
+
+    #[test]
+    fn galvo_rotary_keeps_the_project_start_from() {
+        let ctx = create_test_ctx_with_project();
+        set_active_profile_rotary(&ctx, true, true);
+        assert_eq!(
+            current_project(&ctx).unwrap().start_from,
+            StartFromMode::AbsoluteCoords
+        );
     }
 
     #[test]

@@ -2326,6 +2326,7 @@
           "user_origin": "Uživatelský původ"
         },
         "start_from_label": "Začít od",
+        "start_from_rotary_note": "Rotační režim je zapnutý, takže úlohy začínají tam, kde je laserová hlava.",
         "start_from_status": {
           "absolute_coords": "Job Origin je ignorován. Kresba běží na souřadnicích svého pracovního prostoru.",
           "current_position": "Počátek úlohy ukotvuje výstup vzhledem k aktuální poloze hlavy.",

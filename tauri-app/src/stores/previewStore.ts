@@ -4,6 +4,7 @@ import { previewService } from '../services/previewService';
 import { useNotificationStore } from './notificationStore';
 import { backendErrorMessage, backendErrorReportContext, wrapBackendError } from '../i18n/errors';
 import { formatWorkspaceBoundsError } from '../i18n/previewBoundsError';
+import { effectiveStartFrom, rotaryUsesCurrentPosition } from '../utils/startFrom';
 import i18n from '../i18n';
 import { sessionJobOptions } from '../types/jobOptions';
 
@@ -234,13 +235,18 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
         });
         return false;
       }
-      const [{ useProjectStore }, { useAppStore }] = await Promise.all([
+      const [{ useProjectStore }, { useAppStore }, { useMachineStore }] = await Promise.all([
         import('./projectStore'),
         import('./appStore'),
+        import('./machineStore'),
       ]);
+      const { profiles, activeProfileId } = useMachineStore.getState();
+      const activeProfile = profiles.find((profile) => profile.id === activeProfileId);
+      const currentProject = useProjectStore.getState().project;
+      const startFrom = effectiveStartFrom(currentProject, activeProfile);
       const boundsError = formatWorkspaceBoundsError(
         e,
-        useProjectStore.getState().project,
+        currentProject ? { ...currentProject, start_from: startFrom } : null,
         useAppStore.getState().settings?.display_unit ?? 'mm',
       );
       if (boundsError) {
@@ -254,7 +260,9 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
           previewGenerationDialogVisible: false,
           previewGenerationDialogTitle: DEFAULT_PREVIEW_GENERATION_DIALOG_TITLE,
         });
-        const canUseAbsoluteCoordinates = projectStore.project?.start_from !== 'absolute_coords';
+        // Rotary always starts at the head, so Absolute Coords cannot help.
+        const canUseAbsoluteCoordinates = startFrom !== 'absolute_coords'
+          && !rotaryUsesCurrentPosition(activeProfile);
         useNotificationStore.getState().push(boundsError.message, 'error', {
           // The artwork is outside the workspace. That is for the user to fix.
           instruction: true,

@@ -18,6 +18,7 @@ import { usePreviewStore } from '../../stores/previewStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { isMacPlatform } from '../../utils/platform';
+import { effectiveStartFrom, rotaryUsesCurrentPosition } from '../../utils/startFrom';
 import { useAppStore } from '../../stores/appStore';
 import {
   mmToDisplay,
@@ -272,7 +273,11 @@ function LocalLaserPanel() {
     };
   }, []);
 
-  const startFrom = project?.start_from ?? 'absolute_coords';
+  const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : null;
+  // Rotary jobs always start where the head is. The project keeps its own
+  // choice for when rotary is switched off.
+  const rotaryLocksStartFrom = rotaryUsesCurrentPosition(activeProfile);
+  const startFrom = effectiveStartFrom(project, activeProfile);
   const jobOrigin = project?.job_origin ?? 'top_left';
   const isAbsoluteStart = startFrom === 'absolute_coords';
   const isAlarmState = sessionState === 'alarm' || machineStatus?.run_state === 'alarm';
@@ -294,7 +299,6 @@ function LocalLaserPanel() {
           ? 'from-red-500 to-red-700'
           : 'from-gray-500 to-gray-700';
 
-  const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : null;
   const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
   // A galvo has no head to move or home: its panel leaves out the controls
   // for that and shows each section as a headed card.
@@ -1186,8 +1190,9 @@ function LocalLaserPanel() {
             {t('panels.machine.laser.start_from_label')}
           </label>
           <select
-            className="w-fit min-w-40 max-w-full rounded bg-bb-panel border border-bb-border text-bb-text px-1.5 py-1 focus:outline-none focus:border-bb-accent"
+            className="w-fit min-w-40 max-w-full rounded bg-bb-panel border border-bb-border text-bb-text px-1.5 py-1 focus:outline-none focus:border-bb-accent disabled:cursor-not-allowed disabled:opacity-60"
             value={startFrom}
+            disabled={rotaryLocksStartFrom}
             onChange={(e) => void setStartFrom(e.target.value as StartFromMode)}
           >
             {START_FROM_OPTIONS.map((opt) => (
@@ -1203,6 +1208,11 @@ function LocalLaserPanel() {
           role="status"
           className="rounded border border-bb-border bg-bb-bg/50 px-2 py-1 text-bb-text-muted"
         >
+          {rotaryLocksStartFrom && (
+            <div data-testid="start-from-rotary-note" className="mb-1 text-bb-text">
+              {t('panels.machine.laser.start_from_rotary_note')}
+            </div>
+          )}
           <div>{t(START_FROM_STATUS_KEYS[startFrom])}</div>
           {startFrom === 'user_origin' && (
             <div className="mt-1.5 flex flex-wrap items-center gap-2 border-t border-bb-border pt-1.5">

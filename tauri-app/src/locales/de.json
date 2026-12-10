@@ -2326,6 +2326,7 @@
           "user_origin": "Benutzerherkunft"
         },
         "start_from_label": "Beginnen Sie mit",
+        "start_from_rotary_note": "Der Drehmodus ist aktiv, daher starten Aufträge dort, wo der Laserkopf steht.",
         "start_from_status": {
           "absolute_coords": "Jobherkunft wird ignoriert. Das Kunstwerk wird an seinen Arbeitsbereichskoordinaten ausgeführt.",
           "current_position": "Job Origin verankert die Ausgabe relativ zur aktuellen Kopfposition.",

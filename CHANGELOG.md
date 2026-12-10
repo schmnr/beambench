@@ -16,6 +16,12 @@
   Focus, Frame, Light and door, and Options. Controls a galvo does not use are
   hidden: Job Origin, Show Last Position and Save G-code. Start From shows
   only when the project needs it changed.
+- With Rotary Mode on, jobs, frames and previews now always start where the
+  laser head is. Laser Control shows Start From as Current Position, locked,
+  with a note saying why. Before, a project set to User Origin or Absolute
+  Coords could not be framed or run until Start From was changed by hand,
+  and the error explaining this was in English only. The project keeps its
+  own Start From setting, which comes back when Rotary Mode is switched off.
 
 ## 0.2.48
 

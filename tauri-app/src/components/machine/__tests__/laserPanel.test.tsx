@@ -181,6 +181,37 @@ describe('LaserPanel', () => {
     expect(screen.queryByText('Job Origin')).toBeNull();
   });
 
+  it('locks Start From to Current Position while rotary is on and restores the project choice after', () => {
+    // Feedback 103: rotary was on and the project used User Origin, so Frame
+    // was refused with no way forward in the panel.
+    setConnectedWithProject();
+    useProjectStore.setState({
+      project: makeProject({ start_from: 'user_origin', user_origin: [140, 0] }),
+    });
+    useMachineStore.setState({
+      activeProfileId: 'rotary',
+      profiles: [makeMachineProfile({ id: 'rotary', rotary_enabled: true })],
+    });
+    const { rerender } = render(<LaserPanel />);
+
+    const select = screen.getByDisplayValue('Current Position') as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    expect(screen.getByTestId('start-from-rotary-note').textContent).toBe(
+      'Rotary Mode is on, so jobs start where the laser head is.',
+    );
+    expect(screen.queryByText('Set here')).toBeNull();
+
+    act(() => {
+      useMachineStore.setState({
+        profiles: [makeMachineProfile({ id: 'rotary', rotary_enabled: false })],
+      });
+    });
+    rerender(<LaserPanel />);
+    const restored = screen.getByDisplayValue('User Origin') as HTMLSelectElement;
+    expect(restored.disabled).toBe(false);
+    expect(screen.queryByTestId('start-from-rotary-note')).toBeNull();
+  });
+
   it('keeps the gantry panel flat with its gantry controls', () => {
     setConnectedWithProject();
     render(<LaserPanel />);

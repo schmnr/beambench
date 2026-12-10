@@ -33,6 +33,7 @@ import { useAppStore } from './appStore';
 import { sessionJobOptions } from '../types/jobOptions';
 import { backendErrorMessage, backendErrorReportContext, wrapBackendError } from '../i18n/errors';
 import { formatWorkspaceBoundsError } from '../i18n/previewBoundsError';
+import { effectiveStartFrom, rotaryUsesCurrentPosition } from '../utils/startFrom';
 import i18n from '../i18n';
 
 /**
@@ -1059,9 +1060,12 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       const msg = backendErrorMessage(e);
       set({ error: msg, loading: false, activeJobPurpose: null });
       const projectStore = useProjectStore.getState();
+      const { profiles, activeProfileId } = get();
+      const activeProfile = profiles.find((profile) => profile.id === activeProfileId);
+      const startFrom = effectiveStartFrom(projectStore.project, activeProfile);
       const boundsError = formatWorkspaceBoundsError(
         e,
-        projectStore.project,
+        projectStore.project ? { ...projectStore.project, start_from: startFrom } : null,
         useAppStore.getState().settings?.display_unit ?? 'mm',
       );
       const feedbackContext = {
@@ -1077,7 +1081,9 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         if (boundsError.sourceObjectId) {
           projectStore.selectObjects([boundsError.sourceObjectId]);
         }
-        const canUseAbsoluteCoordinates = projectStore.project?.start_from !== 'absolute_coords';
+        // Rotary always starts at the head, so Absolute Coords cannot help.
+        const canUseAbsoluteCoordinates = startFrom !== 'absolute_coords'
+          && !rotaryUsesCurrentPosition(activeProfile);
         useNotificationStore.getState().push(boundsError.message, 'error', {
           // The artwork is outside the workspace. That is for the user to fix.
           instruction: true,

@@ -2326,6 +2326,7 @@
           "user_origin": "User Origin"
         },
         "start_from_label": "Start From",
+        "start_from_rotary_note": "旋转模式已开启，因此作业从激光头当前所在位置开始。",
         "start_from_status": {
           "absolute_coords": "Job Origin is ignored.图稿在其工作空间坐标上运行。",
           "current_position": "作业原点相对于当前头部位置锚定输出。",

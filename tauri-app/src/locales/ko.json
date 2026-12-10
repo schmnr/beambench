@@ -2326,6 +2326,7 @@
           "user_origin": "사용자 출처"
         },
         "start_from_label": "시작 위치",
+        "start_from_rotary_note": "회전 모드가 켜져 있으므로 작업은 레이저 헤드가 있는 위치에서 시작됩니다.",
         "start_from_status": {
           "absolute_coords": "작업 원본은 무시됩니다. 아트워크는 작업 공간 좌표에서 실행됩니다.",
           "current_position": "Job Origin은 현재 헤드 위치를 기준으로 출력을 고정합니다.",
