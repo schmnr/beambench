@@ -3525,7 +3525,7 @@
     "camera_not_found": "未找到摄像头。请检查它是否已连接，然后重试。",
     "camera_permission_denied": "Beam Bench 没有使用摄像头的权限。请在操作系统的隐私设置中允许 Beam Bench 访问摄像头，然后重试。",
     "pdf_unsupported_operator": "此 PDF 使用了 Beam Bench 无法导入的绘图功能（{operator}）。请在设计软件中将文字转为轮廓并拼合效果，然后重新导出 PDF。",
-    "pdf_page_geometry_unsupported": "此 PDF 页面经过旋转或裁剪，或使用了自定义单位，Beam Bench 暂时无法导入。请导出未旋转、未裁剪的页面后重试。",
+    "pdf_page_geometry_unsupported": "此 PDF 页面经过旋转，或使用了自定义单位，Beam Bench 暂时无法导入。请导出未旋转的页面后重试。",
     "pdf_encrypted": "此 PDF 受密码保护。请保存一份不带保护的副本，然后导入该副本。",
     "manual_connect_no_status": "已以 {baud} 波特率打开 {port}，但激光器没有应答。请检查激光器是否已开机、速率是否为 {baud}，或尝试其他速率。",
     "manual_connect_power_scale_unconfirmed": "确认后，机器配置文件中的最大功率值发生了变化。请再次检查，然后连接。",

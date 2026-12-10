@@ -3525,7 +3525,7 @@
     "camera_not_found": "카메라를 찾을 수 없습니다. 연결되어 있는지 확인한 뒤 다시 시도하세요.",
     "camera_permission_denied": "Beam Bench에 카메라 사용 권한이 없습니다. 운영 체제의 개인정보 보호 설정에서 Beam Bench의 카메라 접근을 허용한 뒤 다시 시도하세요.",
     "pdf_unsupported_operator": "이 PDF는 Beam Bench가 가져올 수 없는 그리기 기능을 사용합니다({operator}). 디자인 프로그램에서 텍스트를 윤곽선으로 변환하고 효과를 병합한 뒤 PDF를 다시 내보내세요.",
-    "pdf_page_geometry_unsupported": "이 PDF 페이지는 회전되었거나 잘렸거나 사용자 지정 단위를 사용하며, Beam Bench는 아직 이를 가져올 수 없습니다. 회전과 자르기 없이 페이지를 내보낸 뒤 다시 시도하세요.",
+    "pdf_page_geometry_unsupported": "이 PDF 페이지는 회전되었거나 사용자 지정 단위를 사용하며, Beam Bench는 아직 이를 가져올 수 없습니다. 회전 없이 페이지를 내보낸 뒤 다시 시도하세요.",
     "pdf_encrypted": "이 PDF는 암호로 보호되어 있습니다. 보호되지 않은 사본을 저장하여 그 사본을 가져오세요.",
     "manual_connect_no_status": "{port}를 {baud} 보드로 열었지만 레이저가 응답하지 않았습니다. 레이저가 켜져 있고 속도가 {baud}인지 확인하거나 다른 속도를 시도하세요.",
     "manual_connect_power_scale_unconfirmed": "확인한 뒤 머신 프로필의 최대 출력 값이 바뀌었습니다. 다시 확인한 다음 연결하세요.",

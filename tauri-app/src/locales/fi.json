@@ -3525,7 +3525,7 @@
     "camera_not_found": "Kameraa ei löytynyt. Tarkista, että se on kytketty, ja yritä uudelleen.",
     "camera_permission_denied": "Beam Benchillä ei ole lupaa käyttää kameraa. Salli Beam Benchin käyttää kameraa käyttöjärjestelmän tietosuoja-asetuksissa ja yritä uudelleen.",
     "pdf_unsupported_operator": "Tämä PDF käyttää piirtotoimintoa, jota Beam Bench ei osaa tuoda ({operator}). Muunna teksti ääriviivoiksi ja yhdistä tehosteet suunnitteluohjelmassasi ja vie PDF sitten uudelleen.",
-    "pdf_page_geometry_unsupported": "Tämä PDF-sivu on kierretty, rajattu tai käyttää mukautettuja yksiköitä, eikä Beam Bench osaa vielä tuoda sitä. Vie sivu ilman kiertoa ja rajausta ja yritä uudelleen.",
+    "pdf_page_geometry_unsupported": "Tämä PDF-sivu on kierretty tai käyttää mukautettuja yksiköitä, eikä Beam Bench osaa vielä tuoda sitä. Vie sivu ilman kiertoa ja yritä uudelleen.",
     "pdf_encrypted": "Tämä PDF on suojattu salasanalla. Tallenna kopio ilman suojausta ja tuo se.",
     "manual_connect_no_status": "Portti {port} avattiin nopeudella {baud} baudia, mutta laser ei vastannut. Tarkista, että laser on päällä ja että {baud} on sen nopeus, tai kokeile toista nopeutta.",
     "manual_connect_power_scale_unconfirmed": "Koneprofiilin suurin tehoarvo muuttui vahvistuksesi jälkeen. Tarkista se uudelleen ja yhdistä sitten.",

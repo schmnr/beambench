@@ -3525,7 +3525,7 @@
     "camera_not_found": "Kamera nebyla nalezena. Zkontrolujte, zda je připojená, a zkuste to znovu.",
     "camera_permission_denied": "Beam Bench nemá povolení používat kameru. Povolte aplikaci Beam Bench přístup ke kameře v nastavení soukromí operačního systému a zkuste to znovu.",
     "pdf_unsupported_operator": "Toto PDF používá kreslicí funkci, kterou Beam Bench neumí importovat ({operator}). Ve svém grafickém programu převeďte text na křivky a slučte efekty, potom PDF exportujte znovu.",
-    "pdf_page_geometry_unsupported": "Tato stránka PDF je otočená, oříznutá nebo používá vlastní jednotky, což Beam Bench zatím neumí importovat. Exportujte stránku bez otočení a oříznutí a zkuste to znovu.",
+    "pdf_page_geometry_unsupported": "Tato stránka PDF je otočená nebo používá vlastní jednotky, což Beam Bench zatím neumí importovat. Exportujte stránku bez otočení a zkuste to znovu.",
     "pdf_encrypted": "Toto PDF je chráněno heslem. Uložte kopii bez ochrany a importujte ji.",
     "manual_connect_no_status": "{port} byl otevřen rychlostí {baud} Bd, ale laser neodpověděl. Zkontrolujte, zda je laser zapnutý a zda je {baud} jeho rychlost, nebo zkuste jinou rychlost.",
     "manual_connect_power_scale_unconfirmed": "Hodnota maximálního výkonu v profilu stroje se po vašem potvrzení změnila. Zkontrolujte ji znovu a pak se připojte.",

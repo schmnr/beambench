@@ -1,6 +1,6 @@
 //! PDF features that do not change the shapes a laser needs: colour spaces
-//! that reduce to a device colour, rendering hints, and page or form boxes
-//! written in an unusual but valid way.
+//! that reduce to a device colour, rendering hints, page crop boxes and form
+//! boxes written in an unusual but valid way.
 //!
 //! Every page here is 200 pt square.
 use beambench_core::{PdfArtwork, PdfRgbColor, parse_pdf_artwork};
@@ -532,42 +532,108 @@ fn a_crop_box_that_shows_the_whole_page_is_accepted() {
     }
 }
 
+/// Three squares: one inside the middle of the page, one across its upper
+/// right edge and one in the far corner.
+const SQUARES: &str = "60 60 40 40 re f 120 120 60 60 re f 160 20 30 30 re f";
+
+#[test]
+fn a_crop_box_shows_only_its_part_of_the_page() {
+    for crop in [[50.0, 50.0, 150.0, 150.0], [150.0, 150.0, 50.0, 50.0]] {
+        let mut pdf = Pdf::new();
+        pdf.page.set("CropBox", boxed(crop));
+        let artwork = pdf.import(SQUARES).unwrap();
+        // The square in the far corner is outside the crop.
+        assert_eq!(artwork.paths.len(), 2, "{crop:?}");
+        assert_bounds(&artwork, 0, [60.0, 60.0, 100.0, 100.0]);
+        // The square across the edge is cut off there.
+        assert_bounds(&artwork, 1, [120.0, 120.0, 150.0, 150.0]);
+        // The top left corner of the crop becomes the corner of the import.
+        let corner = artwork.page_to_canvas;
+        assert!((corner.tx + 50.0 * MM).abs() < 1e-9, "{corner:?}");
+        assert!((corner.ty - 150.0 * MM).abs() < 1e-9, "{corner:?}");
+    }
+}
+
+#[test]
+fn a_crop_box_cannot_show_more_than_the_page() {
+    let mut pdf = Pdf::new();
+    pdf.page.set("CropBox", boxed([100.0, 100.0, 300.0, 300.0]));
+    let artwork = pdf.import(SQUARES).unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    assert_bounds(&artwork, 0, [120.0, 120.0, 180.0, 180.0]);
+    let corner = artwork.page_to_canvas;
+    assert!((corner.tx + 100.0 * MM).abs() < 1e-9, "{corner:?}");
+    assert!((corner.ty - 200.0 * MM).abs() < 1e-9, "{corner:?}");
+}
+
 #[test]
 fn a_crop_box_on_the_page_tree_applies_unless_the_page_has_its_own() {
     let mut pdf = Pdf::new();
-    pdf.parent.set("CropBox", boxed([0.0, 0.0, 200.0, 200.0]));
-    assert!(pdf.import("10 10 50 50 re f").is_ok());
+    pdf.parent.set("CropBox", boxed([50.0, 50.0, 150.0, 150.0]));
+    assert_eq!(pdf.import(SQUARES).unwrap().paths.len(), 2);
 
+    // The page's own box replaces the inherited one.
     let mut pdf = Pdf::new();
-    pdf.parent.set("CropBox", boxed([0.0, 0.0, 100.0, 100.0]));
-    let error = pdf.import("10 10 50 50 re f").unwrap_err();
+    pdf.parent.set("CropBox", boxed([50.0, 50.0, 150.0, 150.0]));
+    pdf.page.set("CropBox", boxed([0.0, 0.0, 200.0, 200.0]));
+    assert_eq!(pdf.import(SQUARES).unwrap().paths.len(), 3);
+}
+
+#[test]
+fn a_crop_box_that_shows_nothing_is_an_error() {
+    for crop in [
+        // Beside the page.
+        [300.0, 0.0, 400.0, 200.0],
+        // No width, no height.
+        [50.0, 50.0, 50.0, 150.0],
+        [50.0, 50.0, 150.0, 50.0],
+    ] {
+        let mut pdf = Pdf::new();
+        pdf.page.set("CropBox", boxed(crop));
+        let error = pdf.import(SQUARES).unwrap_err();
+        assert!(error.contains("CropBox"), "{crop:?}: {error}");
+    }
+    // A crop that holds no artwork leaves nothing to import.
+    let mut pdf = Pdf::new();
+    pdf.page.set("CropBox", boxed([0.0, 100.0, 50.0, 200.0]));
+    let error = pdf.import(SQUARES).unwrap_err();
+    assert!(error.contains("No artwork"), "{error}");
+}
+
+#[test]
+fn pictures_are_cropped_with_the_page() {
+    let mut pdf = Pdf::new();
+    let id = pdf.doc.add_object(image("DeviceRGB", vec![255, 0, 0]));
+    pdf.resource("XObject", "Im", id);
+    pdf.page.set("CropBox", boxed([50.0, 50.0, 150.0, 150.0]));
+    let artwork = pdf.import("q 100 0 0 100 100 100 cm /Im Do Q").unwrap();
+    let clip = artwork.images[0]
+        .clip
+        .as_ref()
+        .unwrap()
+        .visual_bounds()
+        .unwrap();
+    let clip = [
+        clip.min.x / MM,
+        clip.min.y / MM,
+        clip.max.x / MM,
+        clip.max.y / MM,
+    ];
+    for (a, e) in clip.iter().zip([100.0, 100.0, 150.0, 150.0]) {
+        assert!((a - e).abs() < 1e-3, "{clip:?}");
+    }
+}
+
+#[test]
+fn a_rotated_page_is_still_refused() {
+    let mut pdf = Pdf::new();
+    pdf.page.set("Rotate", 90);
+    let error = pdf.import(SQUARES).unwrap_err();
     assert!(
         error.starts_with("[pdf_page_geometry_unsupported] "),
         "{error}"
     );
-
-    // The page's own box replaces the inherited one.
-    let mut pdf = Pdf::new();
-    pdf.parent.set("CropBox", boxed([0.0, 0.0, 100.0, 100.0]));
-    pdf.page.set("CropBox", boxed([0.0, 0.0, 200.0, 200.0]));
-    assert!(pdf.import("10 10 50 50 re f").is_ok());
-}
-
-#[test]
-fn a_crop_box_that_hides_part_of_the_page_is_still_refused() {
-    for crop in [
-        [0.0, 0.0, 100.0, 200.0],
-        [0.5, 0.0, 200.0, 200.0],
-        [0.0, 0.0, 200.0, 199.9],
-    ] {
-        let mut pdf = Pdf::new();
-        pdf.page.set("CropBox", boxed(crop));
-        let error = pdf.import("10 10 50 50 re f").unwrap_err();
-        assert!(
-            error.starts_with("[pdf_page_geometry_unsupported] "),
-            "{crop:?}: {error}"
-        );
-    }
+    assert!(!error.contains("crop"), "{error}");
 }
 
 #[test]
