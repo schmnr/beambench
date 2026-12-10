@@ -901,10 +901,10 @@ impl MachineSessionHandle {
             Self::Smoothieware(_) => true,
             Self::Ruida(_)
             | Self::Lihuiyu(_)
-            | Self::Bsl(_)
             | Self::Jcz(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_) => true,
+            Self::Bsl(session) => session.other_machine,
             Self::Dsp(_) | Self::Galvo(_) => false,
         }
     }
@@ -916,7 +916,13 @@ impl MachineSessionHandle {
             Self::Smoothieware(session) => Some(session.product_tier()),
             Self::Ruida(session) => Some(session.product_tier()),
             Self::Lihuiyu(session) => Some(session.product_tier()),
-            Self::Bsl(_) => Some(ControllerProductTier::Experimental),
+            // Run on a Gweike G3 only. Another laser with the same board is
+            // there to be tried.
+            Self::Bsl(session) => Some(if session.other_machine {
+                ControllerProductTier::Experimental
+            } else {
+                ControllerProductTier::Supported
+            }),
             Self::Jcz(session) => Some(session.product_tier()),
             Self::XToolD1(session) => Some(session.product_tier()),
             Self::XToolM1(session) => Some(session.product_tier()),
@@ -931,7 +937,11 @@ impl MachineSessionHandle {
             Self::Smoothieware(session) => Some(session.evidence_state()),
             Self::Ruida(session) => Some(session.evidence_state()),
             Self::Lihuiyu(session) => Some(session.evidence_state()),
-            Self::Bsl(_) => Some(ControllerEvidenceState::HardwareObserved),
+            Self::Bsl(session) => Some(if session.other_machine {
+                ControllerEvidenceState::Emulated
+            } else {
+                ControllerEvidenceState::HardwareObserved
+            }),
             Self::Jcz(session) => Some(session.evidence_state()),
             Self::XToolD1(session) => Some(session.evidence_state()),
             Self::XToolM1(session) => Some(session.evidence_state()),

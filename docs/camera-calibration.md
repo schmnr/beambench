@@ -39,7 +39,6 @@ fields; it does not close the alignment dialog.
 ## Gweike G3: automatic alignment
 
 A Gweike G3 can place its camera picture by itself, with no marks to click.
-This is Experimental, like the rest of the G3 driver.
 
 Each G3 has its own factory camera calibration. It describes the lens and
 where the camera sits over the work surface. **Set up Gweike G3** copies it

@@ -368,6 +368,8 @@ export interface GalvoProfileSettings {
   /** Folder on this computer that holds the G3 controller library. */
   g3_library_dir?: string | null;
   g3_import?: G3ImportRecord | null;
+  /** The owner said this laser is not a Gweike G3: Experimental. */
+  other_bsl_machine?: boolean;
 }
 
 /** Where one value of a G3 profile came from during setup. */

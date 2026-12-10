@@ -172,14 +172,17 @@ export const machineService = {
     });
   },
 
-  /** Save a reviewed draft as a new, active G3 machine. */
-  async applyG3Import(draft: G3SetupDraft, name: string): Promise<MachineProfile> {
-    return invoke<MachineProfile>('apply_g3_import', { draft, name });
+  /**
+   * Save a reviewed draft as a new, active G3 machine. `otherMachine` says the
+   * laser is not a Gweike G3 but another laser with the same board.
+   */
+  async applyG3Import(draft: G3SetupDraft, name: string, otherMachine = false): Promise<MachineProfile> {
+    return invoke<MachineProfile>('apply_g3_import', { draft, name, otherMachine });
   },
 
   /** Add a named G3 with standard values and make it the active machine. */
-  async addBasicG3(name: string, libraryDir: string | null): Promise<MachineProfile> {
-    return invoke<MachineProfile>('add_basic_g3', { name, libraryDir });
+  async addBasicG3(name: string, libraryDir: string | null, otherMachine = false): Promise<MachineProfile> {
+    return invoke<MachineProfile>('add_basic_g3', { name, libraryDir, otherMachine });
   },
 
   async pickFolder(title: string): Promise<string | null> {

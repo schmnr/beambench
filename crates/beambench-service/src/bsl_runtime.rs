@@ -323,6 +323,9 @@ pub struct BslStatusSession {
     /// Without the controller library a job needs the profile's lens maps.
     /// Set when the connection is opened for a profile that has them.
     pub(crate) lens_maps: bool,
+    /// The profile says this laser is not a Gweike G3. Set when the
+    /// connection is opened.
+    pub(crate) other_machine: bool,
 }
 
 impl BslStatusSession {
@@ -366,6 +369,7 @@ impl BslStatusSession {
             last_read: Instant::now(),
             connection: None,
             lens_maps: false,
+            other_machine: false,
         })
     }
 
@@ -494,7 +498,7 @@ impl BslStatusSession {
 mod tests {
     use super::*;
     use crate::runtime::MachineSessionHandle;
-    use beambench_common::machine::DeviceCapabilities;
+    use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
 
     #[test]
     fn input_comparisons_use_the_selected_port_and_reset_on_error_or_reconnect() {
@@ -640,19 +644,35 @@ mod tests {
             assert!(handle.work_to_machine_offset().is_none());
         }
         // Without the controller library a job needs the profile's lens maps.
-        let idle = BoardStatus {
+        let idle = || BoardStatus {
             connected: true,
             cache_ready: true,
             free_4k_blocks: 255,
             list_state: Some(ListState::Idle),
         };
-        let mut with_maps = BslStatusSession::from_board("test".into(), idle).unwrap();
+        let mut with_maps = BslStatusSession::from_board("test".into(), idle()).unwrap();
         with_maps.lens_maps = true;
         assert!(
             MachineSessionHandle::Bsl(with_maps)
                 .capabilities()
                 .can_run_job
         );
+        // Run on a Gweike G3 only: another laser with the board is Experimental.
+        let g3 =
+            MachineSessionHandle::Bsl(BslStatusSession::from_board("test".into(), idle()).unwrap());
+        assert_eq!(
+            g3.controller_product_tier(),
+            Some(ControllerProductTier::Supported)
+        );
+        assert!(!g3.experimental_mode());
+        let mut other = BslStatusSession::from_board("test".into(), idle()).unwrap();
+        other.other_machine = true;
+        let other = MachineSessionHandle::Bsl(other);
+        assert_eq!(
+            other.controller_product_tier(),
+            Some(ControllerProductTier::Experimental)
+        );
+        assert!(other.experimental_mode());
         let disconnected = BoardStatus {
             connected: false,
             cache_ready: true,

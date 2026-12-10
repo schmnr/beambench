@@ -251,6 +251,10 @@ pub struct GalvoProfileSettings {
     pub g3_library_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_import: Option<G3ImportRecord>,
+    /// The owner said this laser is not a Gweike G3. It has the same board,
+    /// and Beam Bench has been run on a G3 only, so it counts as Experimental.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub other_bsl_machine: bool,
 }
 
 impl Default for GalvoProfileSettings {
@@ -275,6 +279,7 @@ impl Default for GalvoProfileSettings {
             g3_area_profile: None,
             g3_library_dir: None,
             g3_import: None,
+            other_bsl_machine: false,
         }
     }
 }

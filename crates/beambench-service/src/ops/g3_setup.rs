@@ -639,13 +639,17 @@ fn install(
 }
 
 /// Save a reviewed draft as a new machine profile and make it active.
+///
+/// `other_machine` records that the owner said the laser is not a Gweike G3.
 pub fn apply_g3_import(
     ctx: &ServiceContext,
     draft: G3SetupDraft,
     name: String,
+    other_machine: bool,
 ) -> ServiceResult<MachineProfile> {
     check_draft(&draft)?;
     let mut galvo = draft.galvo;
+    galvo.other_bsl_machine = other_machine;
     galvo.g3_import = Some(G3ImportRecord {
         schema_version: draft.schema_version,
         imported_at: Utc::now().to_rfc3339(),
@@ -685,15 +689,21 @@ fn basic_galvo() -> GalvoProfileSettings {
 
 /// Add a named G3 with standard values and make it active. It can connect and
 /// read status. Framing, the lift and jobs need the machine's own values.
+///
+/// `other_machine` records that the owner said the laser is not a Gweike G3.
 pub fn add_basic_g3(
     ctx: &ServiceContext,
     name: String,
     library_dir: Option<String>,
+    other_machine: bool,
 ) -> ServiceResult<MachineProfile> {
     install(
         ctx,
         &name,
-        basic_galvo(),
+        GalvoProfileSettings {
+            other_bsl_machine: other_machine,
+            ..basic_galvo()
+        },
         None,
         library_dir,
         "Added by G3 setup with standard values. Jobs need this laser's own settings.",
@@ -834,7 +844,7 @@ mod tests {
         }
         let (red, blue) = (area.red.lens_map.clone(), area.blue.lens_map.clone());
 
-        let profile = apply_g3_import(&ctx, draft, "With lens maps".to_owned()).unwrap();
+        let profile = apply_g3_import(&ctx, draft, "With lens maps".to_owned(), false).unwrap();
 
         let area = PathBuf::from(profile.galvo.unwrap().g3_area_profile.unwrap());
         assert!(crate::ops::bsl_calibration::has_lens_maps(&area));
@@ -857,7 +867,7 @@ mod tests {
         map.grid_sha256 = "0".repeat(64);
         area.red.lens_map = Some(map);
 
-        let error = apply_g3_import(&ctx, draft, "Refused".to_owned()).unwrap_err();
+        let error = apply_g3_import(&ctx, draft, "Refused".to_owned(), false).unwrap_err();
 
         assert!(error.to_string().contains("another grid"), "{error}");
         assert!(g3_folders().is_empty());
@@ -871,7 +881,7 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let draft = draft(source.path());
 
-        let profile = apply_g3_import(&ctx, draft.clone(), "  ".to_owned()).unwrap();
+        let profile = apply_g3_import(&ctx, draft.clone(), "  ".to_owned(), false).unwrap();
 
         assert_eq!(profile.name, DEFAULT_NAME);
         assert_eq!(profile.firmware_type, "bsl");
@@ -923,7 +933,7 @@ mod tests {
         let table = height_table(source.path());
         draft.height_table = Some(table.clone());
 
-        let profile = apply_g3_import(&ctx, draft, "With heights".to_owned()).unwrap();
+        let profile = apply_g3_import(&ctx, draft, "With heights".to_owned(), false).unwrap();
 
         let saved = fs::read(height_table_path(profile.id).unwrap()).unwrap();
         assert_eq!(saved, fs::read(&table.path).unwrap());
@@ -939,7 +949,7 @@ mod tests {
         fs::write(&table.path, "[HCALIB]\nPointCount=0\n").unwrap();
         draft.height_table = Some(table);
 
-        let error = apply_g3_import(&ctx, draft, "Changed".to_owned()).unwrap_err();
+        let error = apply_g3_import(&ctx, draft, "Changed".to_owned(), false).unwrap_err();
 
         assert!(
             error.to_string().contains("height table changed"),
@@ -969,7 +979,7 @@ mod tests {
         let calibration = camera_calibration(source.path());
         draft.camera_calibration = Some(calibration.clone());
 
-        let profile = apply_g3_import(&ctx, draft, "With camera".to_owned()).unwrap();
+        let profile = apply_g3_import(&ctx, draft, "With camera".to_owned(), false).unwrap();
 
         let saved = fs::read(camera_calibration_path(profile.id).unwrap()).unwrap();
         assert_eq!(saved, fs::read(&calibration.path).unwrap());
@@ -985,7 +995,7 @@ mod tests {
         fs::write(&calibration.path, b"{}").unwrap();
         draft.camera_calibration = Some(calibration);
 
-        let error = apply_g3_import(&ctx, draft, "Changed".to_owned()).unwrap_err();
+        let error = apply_g3_import(&ctx, draft, "Changed".to_owned(), false).unwrap_err();
 
         assert!(
             error.to_string().contains("camera calibration changed"),
@@ -1047,7 +1057,7 @@ mod tests {
         let draft = draft(source.path());
         fs::write(source.path().join("two.cor"), grid(185.0, 171.0)).unwrap();
 
-        let error = apply_g3_import(&ctx, draft.clone(), "G3".to_owned()).unwrap_err();
+        let error = apply_g3_import(&ctx, draft.clone(), "G3".to_owned(), false).unwrap_err();
 
         assert!(error.to_string().contains("changed since it was read"));
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
@@ -1055,7 +1065,7 @@ mod tests {
 
         // A table that is gone is the same refusal.
         fs::remove_file(source.path().join("one.cor")).unwrap();
-        assert!(apply_g3_import(&ctx, draft, "G3".to_owned()).is_err());
+        assert!(apply_g3_import(&ctx, draft, "G3".to_owned(), false).is_err());
         assert!(g3_folders().is_empty());
     }
 
@@ -1067,7 +1077,7 @@ mod tests {
         let mut draft = draft(source.path());
         draft.area.as_mut().unwrap().red.profile.work_area_mm = 175.0;
 
-        assert!(apply_g3_import(&ctx, draft, "G3".to_owned()).is_err());
+        assert!(apply_g3_import(&ctx, draft, "G3".to_owned(), false).is_err());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
         assert!(g3_folders().is_empty());
     }
@@ -1088,7 +1098,7 @@ mod tests {
         let mut version = good;
         version.schema_version = 2;
         for bad in [lift_axis, door, field, version] {
-            assert!(apply_g3_import(&ctx, bad, "G3".to_owned()).is_err());
+            assert!(apply_g3_import(&ctx, bad, "G3".to_owned(), false).is_err());
         }
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
         assert!(g3_folders().is_empty());
@@ -1099,9 +1109,9 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let first = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None).unwrap();
-        let second = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None).unwrap();
-        let third = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None).unwrap();
+        let first = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None, false).unwrap();
+        let second = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None, false).unwrap();
+        let third = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None, false).unwrap();
 
         assert_eq!(first.name, "Gweike G3");
         assert_eq!(second.name, "Gweike G3 2");
@@ -1116,7 +1126,7 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let profile = add_basic_g3(&ctx, "Bench".to_owned(), None).unwrap();
+        let profile = add_basic_g3(&ctx, "Bench".to_owned(), None, false).unwrap();
 
         assert_eq!(profile.firmware_type, "bsl");
         assert_eq!(
@@ -1130,7 +1140,25 @@ mod tests {
         assert_eq!(galvo.g3_import, None);
         assert_eq!(galvo.g3_z_axis_index, None);
         assert_eq!(galvo.cover_input_bit, None);
+        assert!(!galvo.other_bsl_machine);
         assert!(g3_folders().is_empty());
+    }
+
+    #[test]
+    fn another_laser_with_the_same_board_is_saved_as_one() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        let profile = add_basic_g3(&ctx, "Made-up laser".to_owned(), None, true).unwrap();
+
+        assert_eq!(profile.firmware_type, "bsl");
+        assert!(profile.galvo.as_ref().unwrap().other_bsl_machine);
+        // A G3 keeps a profile with no such entry, as saved before this choice existed.
+        let saved = serde_json::to_value(profile.galvo.unwrap()).unwrap();
+        assert_eq!(saved["other_bsl_machine"], true);
+        let g3 = add_basic_g3(&ctx, "G3".to_owned(), None, false).unwrap();
+        let saved = serde_json::to_value(g3.galvo.unwrap()).unwrap();
+        assert!(saved.get("other_bsl_machine").is_none());
     }
 
     #[test]
@@ -1141,7 +1169,7 @@ mod tests {
         let dir = folder.path().to_string_lossy().into_owned();
 
         assert!(inspect_g3_library(folder.path()).is_err());
-        assert!(add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone())).is_err());
+        assert!(add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone()), false).is_err());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
 
         fs::write(folder.path().join(sdk::LIBRARY_FILE), b"made-up library").unwrap();
@@ -1150,7 +1178,7 @@ mod tests {
             found.sha256,
             format!("{:x}", Sha256::digest(b"made-up library"))
         );
-        let profile = add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone())).unwrap();
+        let profile = add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone()), false).unwrap();
         assert_eq!(profile.galvo.unwrap().g3_library_dir, Some(dir.clone()));
         assert_eq!(sdk::library_dir(), Some(PathBuf::from(&dir)));
 
@@ -1165,8 +1193,9 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let source = tempfile::tempdir().unwrap();
         let ctx = ServiceContext::with_settings(AppSettings::default());
-        let kept = apply_g3_import(&ctx, draft(source.path()), "Kept".to_owned()).unwrap();
-        let removed = apply_g3_import(&ctx, draft(source.path()), "Removed".to_owned()).unwrap();
+        let kept = apply_g3_import(&ctx, draft(source.path()), "Kept".to_owned(), false).unwrap();
+        let removed =
+            apply_g3_import(&ctx, draft(source.path()), "Removed".to_owned(), false).unwrap();
         assert_eq!(g3_folders().len(), 2);
 
         crate::ops::profiles::delete_profile(&ctx, removed.id).unwrap();
