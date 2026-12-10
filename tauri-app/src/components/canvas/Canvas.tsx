@@ -245,6 +245,10 @@ export function Canvas() {
   const setArtLibraryDragState = useArtLibraryStore((s) => s.setDragState);
 
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
+  // A galvo has no home corner, so its canvas shows no origin cross.
+  const showOrigin = useMachineStore(
+    (s) => !s.profiles.find((profile) => profile.id === s.activeProfileId)?.galvo,
+  );
   const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
   const cameraOverlayState = useCameraStore((s) => s.overlayState);
   const cameraOverlayVisible = useCameraStore((s) => s.overlayVisible);
@@ -686,6 +690,7 @@ export function Canvas() {
       vp,
       gridVisible,
       gridSpacingMm,
+      showOrigin,
       toolOverlay: effectiveOverlay,
       previewData: previewData,
       // Run is a read-only workspace, not an implicit toolpath preview.
@@ -717,6 +722,7 @@ export function Canvas() {
     vp,
     gridVisible,
     gridSpacingMm,
+    showOrigin,
     previewData,
     showPreview,
     workspaceMode,
@@ -768,6 +774,7 @@ export function Canvas() {
       vp,
       gridVisible,
       gridSpacingMm,
+      showOrigin,
       toolOverlay: effectiveOverlay,
       previewData: previewData,
       showPreview,
@@ -812,6 +819,7 @@ export function Canvas() {
     vp,
     gridVisible,
     gridSpacingMm,
+    showOrigin,
     previewData,
     showPreview,
     workspaceMode,

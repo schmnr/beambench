@@ -128,6 +128,24 @@ describe('CanvasRenderer camera overlay', () => {
     expect(ctx.globalAlpha).toBe(1);
   });
 
+  it('leaves the origin cross off when the machine has no home corner', () => {
+    const renderer = new CanvasRenderer(mockContext());
+
+    renderer.renderBaseScene({
+      workspace: { bed_width_mm: 110, bed_height_mm: 110, origin: 'top_left' },
+      objects: [],
+      layers: [],
+      selectedObjectIds: [],
+      vp: { offset: { x: 0, y: 0 }, zoom: 100, canvasWidth: 800, canvasHeight: 600 },
+      gridVisible: true,
+      gridSpacingMm: 10,
+      showOrigin: false,
+      toolOverlay: { type: 'none' },
+    });
+
+    expect(drawOrder).toEqual(['bed', 'grid', 'rulers']);
+  });
+
   it('draws camera adjustment handles as tool overlay content', () => {
     const ctx = mockContext();
     const renderer = new CanvasRenderer(ctx);

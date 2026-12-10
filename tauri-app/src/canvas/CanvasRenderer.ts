@@ -207,6 +207,8 @@ export interface RenderParams {
   vp: ViewportParams;
   gridVisible: boolean;
   gridSpacingMm: number;
+  /** False for machines with no home corner, such as a galvo. */
+  showOrigin?: boolean;
   toolOverlay: ToolOverlay;
   previewData?: PreviewData | null;
   showPreview?: boolean;
@@ -1127,6 +1129,7 @@ export class CanvasRenderer {
       params.vp.canvasWidth,
       params.vp.canvasHeight,
       params.gridVisible ? 1 : 0,
+      params.showOrigin !== false ? 1 : 0,
       params.gridSpacingMm,
       params.theme?.canvasBg ?? DARK_THEME.canvasBg,
       params.antialiasing !== false ? 1 : 0,
@@ -1634,7 +1637,7 @@ export class CanvasRenderer {
       drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit);
     }
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);
-    drawOrigin(ctx, workspace, vp);
+    if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp);
 
     const layerMap = new Map(layers.map((l) => [l.id, l]));
     const objectsByLayer = new Map<string, ProjectObject[]>();
@@ -1873,7 +1876,7 @@ export class CanvasRenderer {
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);
 
     // 5. Origin crosshair
-    drawOrigin(ctx, workspace, vp);
+    if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp);
 
     // 6. Objects (layer stack first, then z-order within each visible layer)
     const layerMap = new Map(layers.map((l) => [l.id, l]));

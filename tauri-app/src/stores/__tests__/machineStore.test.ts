@@ -955,6 +955,26 @@ describe('machineStore frame-selected toggle', () => {
     }
   });
 
+  it('adoptG3Machine sizes the open project to the new machine', async () => {
+    const profile = makeProfile({ id: 'prof-g3', name: 'Gweike G3' });
+    mockedMachine.getMachineProfiles.mockResolvedValue([profile]);
+    const bindMachineProfile = vi.fn().mockResolvedValue(undefined);
+    const originalBindMachineProfile = useProjectStore.getState().bindMachineProfile;
+    useProjectStore.setState({ project: makeProject(), bindMachineProfile });
+
+    try {
+      await useMachineStore.getState().adoptG3Machine(profile);
+
+      expect(useMachineStore.getState().activeProfileId).toBe('prof-g3');
+      expect(bindMachineProfile).toHaveBeenCalledTimes(1);
+    } finally {
+      useProjectStore.setState({
+        project: null,
+        bindMachineProfile: originalBindMachineProfile,
+      });
+    }
+  });
+
   it('deleteProfile does not invalidate preview for inactive profiles', async () => {
     useMachineStore.setState({ activeProfileId: 'prof-active' });
     mockedMachine.deleteMachineProfile.mockResolvedValue(undefined);

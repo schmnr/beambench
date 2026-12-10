@@ -1360,6 +1360,10 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   adoptG3Machine: async (profile) => {
     const profiles = await machineService.getMachineProfiles();
     set({ profiles, activeProfileId: profile.id, error: null });
+    // Size the open drawing to the new machine, as switching machines does.
+    if (useProjectStore.getState().project) {
+      await useProjectStore.getState().bindMachineProfile();
+    }
     invalidateMachinePreview();
     notifySuccess(i18n.t('dialog.device_settings.g3_setup_added', { name: profile.name }));
   },

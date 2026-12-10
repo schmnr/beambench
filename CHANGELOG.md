@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Setting up a Gweike G3 now resizes the open drawing to the laser's marking
+  area, the same as switching machines does.
+- The canvas no longer shows an origin cross for galvo lasers, which have no
+  home corner.
+
 ## 0.2.48
 
 - Add Experimental presets for the **xTool F1** and **F1 Ultra**, one per
