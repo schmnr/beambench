@@ -12,6 +12,7 @@
 //! | 4     | blank  | empty                                              |
 //!
 //! All fonts use 1000 units per em, so at 10 pt one unit is 0.01 pt.
+use beambench_common::path::PathCommand;
 use beambench_core::{PdfArtwork, PdfPaintMode, PdfRgbColor, parse_pdf_artwork};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 
@@ -1633,6 +1634,495 @@ fn type3_fonts_cannot_claim_more_glyphs_than_a_page_may_read() {
     }
     let error = parse_pdf_artwork(&pdf.finish(&(content + "ET"))).unwrap_err();
     assert!(error.contains("font glyph limit"), "{error}");
+}
+
+// ---------------------------------------------------------------------------
+// Type 1: an encrypted program of named glyphs
+// ---------------------------------------------------------------------------
+
+/// A Type 1 glyph procedure, written as its numbers and operator names.
+fn type1_charstring(source: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for token in source.split_whitespace() {
+        if let Ok(number) = token.parse::<i32>() {
+            match number {
+                -107..=107 => out.push((number + 139) as u8),
+                108..=1131 => out.extend([((number - 108) >> 8) as u8 + 247, (number - 108) as u8]),
+                -1131..=-108 => {
+                    out.extend([((-number - 108) >> 8) as u8 + 251, (-number - 108) as u8]);
+                }
+                _ => {
+                    out.push(255);
+                    out.extend(number.to_be_bytes());
+                }
+            }
+            continue;
+        }
+        let operator: &[u8] = match token {
+            "hstem" => &[1],
+            "rlineto" => &[5],
+            "hlineto" => &[6],
+            "vlineto" => &[7],
+            "rrcurveto" => &[8],
+            "closepath" => &[9],
+            "callsubr" => &[10],
+            "return" => &[11],
+            "hsbw" => &[13],
+            "endchar" => &[14],
+            "rmoveto" => &[21],
+            "seac" => &[12, 6],
+            "div" => &[12, 12],
+            "callothersubr" => &[12, 16],
+            "pop" => &[12, 17],
+            "setcurrentpoint" => &[12, 33],
+            // Not an operator in any font.
+            "nonsense" => &[2],
+            _ => panic!("unknown charstring operator {token}"),
+        };
+        out.extend_from_slice(operator);
+    }
+    out
+}
+
+/// The cipher that hides the private part of a Type 1 font and each glyph.
+fn type1_encrypt(plain: &[u8], mut key: u16) -> Vec<u8> {
+    [0u8; 4]
+        .iter()
+        .chain(plain)
+        .map(|plain| {
+            let cipher = plain ^ (key >> 8) as u8;
+            key = (u16::from(cipher).wrapping_add(key))
+                .wrapping_mul(52845)
+                .wrapping_add(22719);
+            cipher
+        })
+        .collect()
+}
+
+/// The built-in encoding of a Type 1 font, from codes to glyph names.
+fn type1_encoding(codes: &[(u8, &str)]) -> String {
+    let mut out = String::from("256 array\n0 1 255 {1 index exch /.notdef put} for\n");
+    for (code, glyph) in codes {
+        out += &format!("dup {code} /{glyph} put\n");
+    }
+    out + "readonly"
+}
+
+/// The first four subroutines are the ones every Type 1 font carries for
+/// flex and hint changes. The fifth draws the box from its lower left corner.
+const TYPE1_SUBROUTINES: [&str; 6] = [
+    "3 0 callothersubr pop pop setcurrentpoint return",
+    "0 1 callothersubr return",
+    "0 2 callothersubr return",
+    "return",
+    "500 hlineto 1400 2 div vlineto -500 hlineto closepath return",
+    // A mistake that no font should carry: a subroutine that calls itself.
+    "5 callsubr return",
+];
+
+/// The usual glyphs, as Type 1 procedures:
+///
+/// - `A` is the box, drawn by a subroutine with a division in it.
+/// - `B` is the bar, starting from a left sidebearing of 50.
+/// - `C` is the arch, one curve peaking at y 750.
+/// - `flexed` is an arch with a flat top at y 300, drawn as a flex.
+/// - `Aacute` is `A` with `acute` (the bar) placed at 700, 300.
+const TYPE1_GLYPHS: &[(&str, &str)] = &[
+    (".notdef", "0 500 hsbw endchar"),
+    ("A", "0 700 hsbw 100 0 rmoveto 4 callsubr endchar"),
+    (
+        "B",
+        "50 250 hsbw -50 -200 rmoveto 200 hlineto 700 vlineto -200 hlineto closepath endchar",
+    ),
+    (
+        "C",
+        "0 1000 hsbw 0 0 rmoveto 0 1000 1000 0 0 -1000 rrcurveto closepath endchar",
+    ),
+    ("space", "0 300 hsbw endchar"),
+    (
+        "flexed",
+        "0 1000 hsbw 0 0 rmoveto 1 callsubr 500 0 rmoveto 2 callsubr \
+         -500 300 rmoveto 2 callsubr 250 0 rmoveto 2 callsubr 250 0 rmoveto 2 callsubr \
+         250 0 rmoveto 2 callsubr 250 0 rmoveto 2 callsubr 0 -300 rmoveto 2 callsubr \
+         50 1000 0 0 callsubr -1000 hlineto closepath endchar",
+    ),
+    (
+        "acute",
+        "0 0 hsbw 0 -200 rmoveto 200 hlineto 700 vlineto -200 hlineto closepath endchar",
+    ),
+    ("Aacute", "0 700 hsbw 0 700 300 65 194 seac"),
+];
+
+const TYPE1_MATRIX: &str = "[0.001 0 0 0.001 0 0]";
+
+/// A Type 1 font program as a PDF embeds it: a readable header, then the
+/// encrypted private part, then the fixed trailer.
+fn type1_from(matrix: &str, encoding: &str, header: &str, glyphs: &[(&str, &str)]) -> Vec<u8> {
+    let mut private = b"dup /Private 8 dict dup begin\n\
+        /RD {string currentfile exch readstring pop} executeonly def\n\
+        /ND {noaccess def} executeonly def\n\
+        /NP {noaccess put} executeonly def\n\
+        /BlueValues [] def\n/lenIV 4 def\n"
+        .to_vec();
+    private.extend(format!("/Subrs {} array\n", TYPE1_SUBROUTINES.len()).bytes());
+    for (index, subroutine) in TYPE1_SUBROUTINES.iter().enumerate() {
+        let bytes = type1_encrypt(&type1_charstring(subroutine), 4330);
+        private.extend(format!("dup {index} {} RD ", bytes.len()).bytes());
+        private.extend(bytes);
+        private.extend(b" NP\n");
+    }
+    private.extend(format!("ND\n2 index /CharStrings {} dict dup begin\n", glyphs.len()).bytes());
+    for (glyph, procedure) in glyphs {
+        let bytes = type1_encrypt(&type1_charstring(procedure), 4330);
+        private.extend(format!("/{glyph} {} RD ", bytes.len()).bytes());
+        private.extend(bytes);
+        private.extend(b" ND\n");
+    }
+    private.extend(
+        b"end\nend\nreadonly put\nnoaccess put\n\
+          dup /FontName get exch definefont pop\nmark currentfile closefile\n",
+    );
+    let mut program = format!(
+        "%!PS-AdobeFont-1.0: Tiny 001.000\n12 dict begin\n\
+         /FontInfo 1 dict dup begin /FullName (Tiny) readonly def end readonly def\n\
+         /FontName /Tiny def\n/PaintType 0 def\n/FontType 1 def\n\
+         /FontMatrix {matrix} readonly def\n/Encoding {encoding} def\n\
+         /FontBBox {{0 -200 1000 1000}} readonly def\n{header}\n\
+         currentdict end\ncurrentfile eexec\n"
+    )
+    .into_bytes();
+    program.extend(type1_encrypt(&private, 55665));
+    program.extend(
+        format!(
+            "\n{}cleartomark\n",
+            format!("{}\n", "0".repeat(64)).repeat(8)
+        )
+        .bytes(),
+    );
+    program
+}
+
+/// The usual Type 1 font. Its own encoding has the space, A, B and C at
+/// their Latin codes, the flex glyph at F and the accented A at code 200.
+fn type1() -> Vec<u8> {
+    let encoding = type1_encoding(&[
+        (b' ', "space"),
+        (b'A', "A"),
+        (b'B', "B"),
+        (b'C', "C"),
+        (b'F', "flexed"),
+        (200, "Aacute"),
+    ]);
+    type1_from(TYPE1_MATRIX, &encoding, "", TYPE1_GLYPHS)
+}
+
+/// Widths for codes 32..=200, matching the usual Type 1 font.
+fn type1_widths() -> Vec<i64> {
+    let mut widths = vec![0; 169];
+    for (code, width) in [(b' ', 300), (b'A', 700), (b'B', 250), (b'C', 1000)] {
+        widths[usize::from(code - 32)] = width;
+    }
+    widths[usize::from(b'F' - 32)] = 1000;
+    widths[200 - 32] = 700;
+    widths
+}
+
+fn type1_simple(program: Vec<u8>, encoding: Option<Object>) -> Pdf {
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(NONSYMBOLIC, "FontFile", None, program);
+    pdf.simple(
+        "F1",
+        "Type1",
+        Some(descriptor),
+        encoding,
+        32,
+        &type1_widths(),
+    );
+    pdf
+}
+
+fn type1_page(content: &str) -> Result<PdfArtwork, String> {
+    parse_pdf_artwork(&type1_simple(type1(), None).finish(content))
+}
+
+fn curve_count(artwork: &PdfArtwork, index: usize) -> usize {
+    artwork.paths[index]
+        .path
+        .subpaths
+        .iter()
+        .flat_map(|subpath| &subpath.commands)
+        .filter(|command| matches!(command, PathCommand::CubicTo { .. }))
+        .count()
+}
+
+#[test]
+fn type1_text_becomes_a_filled_outline_at_the_text_position() {
+    let artwork = type1_page("BT /F1 10 Tf 20 30 Td (A) Tj ET").unwrap();
+    assert_eq!(artwork.paths.len(), 1);
+    let path = &artwork.paths[0];
+    assert_eq!(path.paint_mode, PdfPaintMode::Fill);
+    assert_eq!(path.fill_color, Some(BLACK));
+    assert_eq!(path.stroke_color, None);
+    assert!(path.path.subpaths.iter().all(|subpath| subpath.closed));
+    assert_bounds(&artwork, 0, [21.0, 30.0, 26.0, 37.0]);
+}
+
+#[test]
+fn type1_glyphs_start_from_their_sidebearing_and_advance_by_the_pdf_widths() {
+    let artwork = type1_page("BT /F1 10 Tf 20 30 Td (AB A) Tj ET").unwrap();
+    assert_glyphs(
+        &artwork,
+        0,
+        &[
+            [21.0, 30.0, 26.0, 37.0],
+            [27.0, 28.0, 29.0, 35.0],
+            [33.5, 30.0, 38.5, 37.0],
+        ],
+    );
+}
+
+#[test]
+fn type1_curves_are_kept_as_curves() {
+    let artwork = type1_page("BT /F1 10 Tf 20 30 Td (C) Tj ET").unwrap();
+    assert_eq!(curve_count(&artwork, 0), 1);
+    assert_bounds(&artwork, 0, [20.0, 30.0, 30.0, 37.5]);
+}
+
+#[test]
+fn type1_flex_becomes_two_curves() {
+    let artwork = type1_page("BT /F1 10 Tf 20 30 Td (F) Tj ET").unwrap();
+    assert_eq!(curve_count(&artwork, 0), 2);
+    assert_bounds(&artwork, 0, [20.0, 30.0, 30.0, 33.0]);
+}
+
+#[test]
+fn type1_accented_letters_are_built_from_two_glyphs() {
+    let artwork = type1_page("BT /F1 10 Tf 20 30 Td <C8> Tj ET").unwrap();
+    assert_glyphs(
+        &artwork,
+        0,
+        &[[21.0, 30.0, 26.0, 37.0], [27.0, 31.0, 29.0, 38.0]],
+    );
+}
+
+#[test]
+fn type1_outlines_are_scaled_by_the_programs_font_matrix() {
+    // A 2000 unit em: the box drawn twice as large in glyph units.
+    let glyphs = [
+        (".notdef", "0 1000 hsbw endchar"),
+        (
+            "A",
+            "0 1400 hsbw 200 0 rmoveto 1000 hlineto 1400 vlineto -1000 hlineto closepath endchar",
+        ),
+    ];
+    let program = type1_from(
+        "[0.0005 0 0 0.0005 0 0]",
+        &type1_encoding(&[(b'A', "A")]),
+        "",
+        &glyphs,
+    );
+    let pdf = type1_simple(program, None);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (AA) Tj ET")).unwrap();
+    // Widths in the PDF are always in thousandths.
+    assert_glyphs(
+        &artwork,
+        0,
+        &[[21.0, 30.0, 26.0, 37.0], [28.0, 30.0, 33.0, 37.0]],
+    );
+}
+
+#[test]
+fn type1_without_a_pdf_encoding_uses_the_programs_own() {
+    // A subset with its own code for the box.
+    let program = type1_from(
+        TYPE1_MATRIX,
+        &type1_encoding(&[(33, "A")]),
+        "",
+        TYPE1_GLYPHS,
+    );
+    let pdf = type1_simple(program, None);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (!) Tj ET")).unwrap();
+    assert_bounds(&artwork, 0, [20.0 + 1.0, 30.0, 26.0, 37.0]);
+    // The standard encoding, named instead of listed.
+    let program = type1_from(TYPE1_MATRIX, "StandardEncoding", "", TYPE1_GLYPHS);
+    let pdf = type1_simple(program, None);
+    let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (B) Tj ET")).unwrap();
+    assert_bounds(&artwork, 0, [20.0, 28.0, 22.0, 35.0]);
+}
+
+#[test]
+fn type1_named_encoding_maps_codes_to_glyph_names() {
+    // The program's own encoding would draw the bar for A.
+    let program = type1_from(
+        TYPE1_MATRIX,
+        &type1_encoding(&[(b'A', "B")]),
+        "",
+        TYPE1_GLYPHS,
+    );
+    let pdf = type1_simple(program, Some(name("WinAnsiEncoding")));
+    let artwork =
+        parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (A) Tj <C1> Tj ET")).unwrap();
+    // Code C1 is the accented A in the Windows encoding: the box again,
+    // then the bar as its accent.
+    assert_glyphs(
+        &artwork,
+        0,
+        &[
+            [21.0, 30.0, 26.0, 37.0],
+            [28.0, 30.0, 33.0, 37.0],
+            [34.0, 31.0, 36.0, 38.0],
+        ],
+    );
+}
+
+#[test]
+fn type1_encoding_differences_choose_glyphs_by_name() {
+    let show = |text: &str| {
+        let encoding = dictionary! {"Differences" => vec![65.into(), name("B"), name("flexed")]};
+        let pdf = type1_simple(type1(), Some(encoding.into()));
+        parse_pdf_artwork(&pdf.finish(&format!("BT /F1 10 Tf 20 30 Td ({text}) Tj ET"))).unwrap()
+    };
+    assert_bounds(&show("A"), 0, [20.0, 28.0, 22.0, 35.0]);
+    assert_bounds(&show("B"), 0, [20.0, 30.0, 30.0, 33.0]);
+    // Codes the differences leave alone keep the program's own encoding.
+    assert_bounds(&show("C"), 0, [20.0, 30.0, 30.0, 37.5]);
+}
+
+#[test]
+fn type1_programs_that_cannot_be_read_are_refused() {
+    let show = "0 0 10 10 re f BT /F1 10 Tf 20 30 Td (A) Tj ET";
+    let good = type1();
+    let split = good.windows(5).position(|bytes| bytes == b"eexec").unwrap() + 6;
+    let mut wrong_key = good.clone();
+    for byte in &mut wrong_key[split..split + 64] {
+        *byte ^= 0x5A;
+    }
+    let programs = [
+        ("only a header", b"%!PS-AdobeFont-1.0".to_vec()),
+        ("not a font", b"not a font at all".to_vec()),
+        ("no private part", good[..split].to_vec()),
+        ("cut short", good[..split + 40].to_vec()),
+        ("scrambled", wrong_key),
+        (
+            "no glyphs",
+            type1_from(TYPE1_MATRIX, &type1_encoding(&[(b'A', "A")]), "", &[]),
+        ),
+    ];
+    for (case, program) in programs {
+        let result = parse_pdf_artwork(&type1_simple(program, None).finish(show));
+        let error = result.unwrap_err();
+        assert!(
+            error.starts_with("[pdf_unsupported_operator] "),
+            "{case}: {error}"
+        );
+    }
+    // A Type 1 program under a font of another kind.
+    let mut pdf = Pdf::new();
+    let descriptor = pdf.descriptor(NONSYMBOLIC, "FontFile", None, type1());
+    pdf.simple(
+        "F1",
+        "TrueType",
+        Some(descriptor),
+        None,
+        32,
+        &type1_widths(),
+    );
+    assert_refused(parse_pdf_artwork(&pdf.finish(show)));
+}
+
+#[test]
+fn type1_characters_the_font_cannot_draw_are_refused() {
+    let show = |text: &str| format!("0 0 10 10 re f BT /F1 10 Tf 20 30 Td {text} Tj ET");
+    // A code the program's encoding leaves empty.
+    assert_refused(type1_page(&show("(D)")));
+    // A name the program does not contain.
+    let encoding = dictionary! {"Differences" => vec![65.into(), name("missing")]};
+    let pdf = type1_simple(type1(), Some(encoding.into()));
+    assert_refused(parse_pdf_artwork(&pdf.finish(&show("(A)"))));
+    // The "missing character" glyph, asked for by name.
+    let encoding = dictionary! {"Differences" => vec![65.into(), name(".notdef")]};
+    let pdf = type1_simple(type1(), Some(encoding.into()));
+    assert_refused(parse_pdf_artwork(&pdf.finish(&show("(A)"))));
+    // A named encoding with a letter the program lacks.
+    let pdf = type1_simple(type1(), Some(name("WinAnsiEncoding")));
+    assert_refused(parse_pdf_artwork(&pdf.finish(&show("(D)"))));
+    // A program with no encoding of its own.
+    let program = type1_from(TYPE1_MATRIX, "bogus", "", TYPE1_GLYPHS);
+    let pdf = type1_simple(program, None);
+    assert_refused(parse_pdf_artwork(&pdf.finish(&show("(A)"))));
+}
+
+#[test]
+fn type1_glyph_procedures_that_cannot_be_followed_are_refused() {
+    let show = "0 0 10 10 re f BT /F1 10 Tf 20 30 Td (A) Tj ET";
+    for procedure in [
+        // A subroutine the program does not have.
+        "0 700 hsbw 100 0 rmoveto 99 callsubr endchar",
+        // An accented letter whose parts are missing.
+        "0 700 hsbw 0 700 300 68 69 seac",
+        // A subroutine that calls itself.
+        "0 700 hsbw 100 0 rmoveto 5 callsubr endchar",
+    ] {
+        let glyphs = [(".notdef", "0 500 hsbw endchar"), ("A", procedure)];
+        let program = type1_from(TYPE1_MATRIX, &type1_encoding(&[(b'A', "A")]), "", &glyphs);
+        let result = parse_pdf_artwork(&type1_simple(program, None).finish(show));
+        let error = result.unwrap_err();
+        assert!(
+            error.starts_with("[pdf_unsupported_operator] "),
+            "{procedure}: {error}"
+        );
+    }
+}
+
+#[test]
+fn type1_stray_bytes_in_a_glyph_are_read_the_way_viewers_read_them() {
+    // The common font engine treats a missing number as zero and skips an
+    // operator that does not exist. The same reading is used here, so the
+    // import matches what a viewer shows for such a font.
+    for (procedure, expected) in [
+        (
+            "0 700 hsbw rmoveto 500 hlineto 700 vlineto -500 hlineto closepath endchar",
+            [20.0, 30.0, 25.0, 37.0],
+        ),
+        (
+            "0 700 hsbw 100 0 rmoveto 500 hlineto nonsense 700 vlineto -500 hlineto closepath endchar",
+            [21.0, 30.0, 26.0, 37.0],
+        ),
+    ] {
+        let glyphs = [(".notdef", "0 500 hsbw endchar"), ("A", procedure)];
+        let program = type1_from(TYPE1_MATRIX, &type1_encoding(&[(b'A', "A")]), "", &glyphs);
+        let pdf = type1_simple(program, None);
+        let artwork = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (A) Tj ET")).unwrap();
+        assert_bounds(&artwork, 0, expected);
+    }
+}
+
+#[test]
+fn type1_fonts_with_blended_masters_are_refused() {
+    // A multiple master font draws a blend of several designs. Which blend
+    // a PDF means is not certain, so it is not guessed.
+    let header = "/BlendAxisTypes [/Weight] def\n/BlendDesignPositions [[0] [1]] def\n\
+                  /BlendDesignMap [[[100 0] [900 1]]] def\n/WeightVector [0.75 0.25] def";
+    let encoding = type1_encoding(&[(b'A', "A")]);
+    let program = type1_from(TYPE1_MATRIX, &encoding, header, TYPE1_GLYPHS);
+    let pdf = type1_simple(program, None);
+    assert_refused(parse_pdf_artwork(
+        &pdf.finish("0 0 10 10 re f BT /F1 10 Tf 20 30 Td (A) Tj ET"),
+    ));
+}
+
+#[test]
+fn a_type1_glyph_with_an_enormous_outline_stops_at_a_limit() {
+    // 120,000 line segments in one glyph, going back and forth in place.
+    let procedure = format!(
+        "0 700 hsbw 0 0 rmoveto {}endchar",
+        "500 700 rlineto -500 -700 rlineto ".repeat(60_000)
+    );
+    let glyphs = [(".notdef", "0 500 hsbw endchar"), ("A", procedure.as_str())];
+    let program = type1_from(TYPE1_MATRIX, &type1_encoding(&[(b'A', "A")]), "", &glyphs);
+    let pdf = type1_simple(program, None);
+    let error = parse_pdf_artwork(&pdf.finish("BT /F1 10 Tf 20 30 Td (A) Tj ET")).unwrap_err();
+    assert!(error.contains("text outline limit"), "{error}");
 }
 
 // ---------------------------------------------------------------------------

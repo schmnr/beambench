@@ -5,11 +5,16 @@
 //! reported as unsupported so the importer refuses the page instead of drawing
 //! different letters.
 //!
+//! TrueType, OpenType and CFF programs are read with `ttf-parser`, Type 1
+//! programs with `read-fonts`.
+//!
 //! A Type 3 font has no font program. Its glyphs are drawing procedures in
 //! the document, which the caller runs like any other drawing.
 
 use super::*;
 use lopdf::Dictionary;
+use read_fonts::model::glyph::outline::PathSink;
+use read_fonts::ps::type1::Type1Font;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::num::NonZeroU16;
@@ -73,6 +78,8 @@ enum Shapes {
         bytes: Vec<u8>,
         bare_cff: bool,
     },
+    /// An embedded Type 1 program, already decrypted and read.
+    Type1(Box<Type1Font>),
     Procedures(Procedures),
 }
 
@@ -190,7 +197,7 @@ impl Font {
             advance: match &self.shapes {
                 // Type 3 widths are in glyph space.
                 Shapes::Procedures(procedures) => width * procedures.matrix.a,
-                Shapes::Program { .. } => width / 1000.0,
+                Shapes::Program { .. } | Shapes::Type1(_) => width / 1000.0,
             },
             word_space: code == b" ",
         })
@@ -205,6 +212,7 @@ impl Font {
             Shapes::Program { bytes, bare_cff } => Program::parse(bytes, *bare_cff)
                 .ok_or(Unsupported)?
                 .outline(glyph)?,
+            Shapes::Type1(font) => type1_outline(font, glyph)?,
             Shapes::Procedures(_) => return Err(Unsupported),
         };
         let outline = Rc::new(outline);
@@ -216,7 +224,7 @@ impl Font {
     pub(super) fn procedures(&self) -> Option<&Procedures> {
         match &self.shapes {
             Shapes::Procedures(procedures) => Some(procedures),
-            Shapes::Program { .. } => None,
+            Shapes::Program { .. } | Shapes::Type1(_) => None,
         }
     }
 }
@@ -252,20 +260,24 @@ fn embedded_program(
     descriptor: &Dictionary,
     budget: &mut Budget,
 ) -> Result<(Vec<u8>, bool), FontError> {
-    // `FontFile` holds a Type 1 program, which is not converted.
     let stream = [b"FontFile2".as_slice(), b"FontFile3"]
         .into_iter()
         .find_map(|key| entry(doc, descriptor, key))
         .and_then(|value| value.as_stream().ok())
         .ok_or(Unsupported)?;
-    let bytes = decode_artwork_stream(stream, budget.bytes).map_err(FontError::Other)?;
-    charge(&mut budget.bytes, bytes.len(), "expanded content").map_err(FontError::Other)?;
+    let bytes = font_file(stream, budget)?;
     let bare_cff = match bytes.get(..4) {
         Some([0, 1, 0, 0] | b"true" | b"OTTO") => false,
         Some([1, ..]) => true,
         _ => return Err(Unsupported),
     };
     Ok((bytes, bare_cff))
+}
+
+fn font_file(stream: &Stream, budget: &mut Budget) -> Result<Vec<u8>, FontError> {
+    let bytes = decode_artwork_stream(stream, budget.bytes).map_err(FontError::Other)?;
+    charge(&mut budget.bytes, bytes.len(), "expanded content").map_err(FontError::Other)?;
+    Ok(bytes)
 }
 
 /// Mapping codes to glyphs reads the font's glyph list, so the glyphs of all
@@ -283,6 +295,9 @@ fn load_simple(doc: &Document, font: &Dictionary, budget: &mut Budget) -> Result
     let descriptor = entry(doc, font, b"FontDescriptor")
         .and_then(|value| value.as_dict().ok())
         .ok_or(Unsupported)?;
+    if let Some(file) = entry(doc, descriptor, b"FontFile") {
+        return load_type1(doc, font, descriptor, file, budget);
+    }
     let (bytes, bare_cff) = embedded_program(doc, descriptor, budget)?;
     let program = Program::parse(&bytes, bare_cff).ok_or(Unsupported)?;
     charge_glyphs(&program, budget)?;
@@ -309,6 +324,77 @@ fn load_simple(doc: &Document, font: &Dictionary, budget: &mut Budget) -> Result
         widths: simple_widths(doc, font, Some(descriptor))?,
         outlines: RefCell::default(),
     })
+}
+
+/// A simple font whose glyphs come from an embedded Type 1 program.
+fn load_type1(
+    doc: &Document,
+    font: &Dictionary,
+    descriptor: &Dictionary,
+    file: &Object,
+    budget: &mut Budget,
+) -> Result<Font, FontError> {
+    if matches!(entry(doc, font, b"Subtype"), Some(Object::Name(name)) if name == b"TrueType") {
+        return Err(Unsupported);
+    }
+    let bytes = font_file(file.as_stream().map_err(|_| Unsupported)?, budget)?;
+    let program = Type1Font::new(&bytes).map_err(|_| Unsupported)?;
+    // A multiple master program draws a blend of several designs, and one
+    // keyed by character identifier has no glyph names for a simple font.
+    if program.multiple_master().is_some() || program.is_cid_keyed() {
+        return Err(Unsupported);
+    }
+    let glyph_count = u16::try_from(program.num_glyphs()).map_err(|_| Unsupported)?;
+    charge(&mut budget.glyphs, usize::from(glyph_count), "font glyph").map_err(FontError::Other)?;
+    let encoding = Encoding::read(doc, font)?;
+    let number = |glyph: read_fonts::types::GlyphId| u16::try_from(glyph.to_u32()).ok();
+    let mut by_name = HashMap::new();
+    let mut by_unicode = HashMap::new();
+    for (glyph, name) in program.glyph_names() {
+        let Some(glyph) = number(glyph) else { continue };
+        by_name.entry(name).or_insert(glyph);
+        if let Some(unicode) = unicode_of(name.as_bytes()) {
+            by_unicode.entry(unicode).or_insert(glyph);
+        }
+    }
+    let own = program.encoding();
+    let mut codes = Box::new([None; 256]);
+    for (code, slot) in (0..=255u8).zip(codes.iter_mut()) {
+        let encoding = encoding.as_ref();
+        let named = encoding.and_then(|encoding| encoding.differences.get(&code));
+        let found = if let Some(name) = named {
+            std::str::from_utf8(name)
+                .ok()
+                .and_then(|name| by_name.get(name))
+                .copied()
+        } else if let Some(base) = encoding.and_then(|encoding| encoding.base) {
+            base[usize::from(code)]
+                .and_then(|glyph| by_unicode.get(&u32::from(glyph.utf16_code_unit())))
+                .copied()
+        } else {
+            own.as_ref().and_then(|own| own.map(code)).and_then(number)
+        };
+        // Glyph zero is the font's "missing character" shape.
+        *slot = found.filter(|glyph| *glyph != 0 && *glyph < glyph_count);
+    }
+    Ok(Font {
+        shapes: Shapes::Type1(Box::new(program)),
+        glyph_count,
+        codes: Codes::Simple(codes),
+        widths: simple_widths(doc, font, Some(descriptor))?,
+        outlines: RefCell::default(),
+    })
+}
+
+fn type1_outline(font: &Type1Font, glyph: u16) -> Result<VecPath, FontError> {
+    // Unscaled, the glyph is drawn in the units of the program's em.
+    let scale = 1.0 / f64::from(font.upem());
+    let mut pen = Pen::new([scale, 0.0, 0.0, scale, 0.0, 0.0]);
+    let glyph = read_fonts::types::GlyphId::new(glyph.into());
+    match font.draw(glyph, None, &mut pen) {
+        Ok(_) => pen.finish(),
+        Err(_) => pen.finish().and(Err(Unsupported)),
+    }
 }
 
 /// The widths of a simple font, one for each code from `FirstChar`.
@@ -806,6 +892,28 @@ impl Pen {
         Ok(VecPath {
             subpaths: self.subpaths,
         })
+    }
+}
+
+impl PathSink for Pen {
+    fn move_to(&mut self, x: f32, y: f32) {
+        OutlineBuilder::move_to(self, x, y);
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        OutlineBuilder::line_to(self, x, y);
+    }
+
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        OutlineBuilder::quad_to(self, cx0, cy0, x, y);
+    }
+
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        OutlineBuilder::curve_to(self, cx0, cy0, cx1, cy1, x, y);
+    }
+
+    fn close(&mut self) {
+        OutlineBuilder::close(self);
     }
 }
 
