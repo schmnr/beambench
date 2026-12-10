@@ -437,7 +437,9 @@ reports it. From a Mac, one G3 framed a 20 mm square and moved its lift by
 0.1 mm and by 0.5 mm, up and down. On that G3 the outline is drawn by the
 machine's blue positioning light, which was on before and after framing as
 well. Beam Bench does not switch that light, and whether it can mark material
-has not been checked. Stop during a lift step has not been run from a Mac.
+has not been checked. With the laser-power button on the front of that G3
+switched off, framing drew nothing. Stop during a lift step has not been run
+from a Mac.
 
 Autofocus runs on a Mac too. There the Beam Bench window takes each focus
 picture with the G3's own camera, so the G3's camera must be the selected
@@ -473,6 +475,16 @@ the light has not been run from a Mac.
 Autofocus does not work on Linux yet. Framing, the lift and the work light
 have not been run on Linux.
 
+The camera can be aligned without clicking marks. **Align automatically**, in
+the camera alignment dialog, draws a small outline with the positioning light,
+finds it in pictures from the G3's own camera and saves where the bed lies in
+the picture. It needs the G3's factory camera calibration, which **Set up
+Gweike G3** copies from the laser's saved settings, and the laser-power button
+on the front of the G3 switched on. See
+[Camera calibration](camera-calibration.md) for the steps. The measurement was
+checked on pictures of one G3 framing squares from a Mac. The button itself
+has not been run on a G3 yet.
+
 **Set up Gweike G3** adds the G3 as a named machine. It is in Device Settings,
 on the G3's row under Discovery and on the Profiles tab. The machine it adds
 has a standard 110 mm field and the fiber and diode sources, which is enough to
@@ -490,9 +502,10 @@ your laser saved on the same PC:
    finds nothing, choose the folder that software is installed in.
 3. Check the values, choose the controller library folder, and save.
 
-Setup only reads. It copies the two lens correction tables into Beam Bench's
-own data folder and records where each value came from, which you can open
-under the profile on the Connection tab.
+Setup only reads. It copies the two lens correction tables, the autofocus
+height table and the camera calibration into Beam Bench's own data folder and
+records where each value came from, which you can open under the profile on
+the Connection tab.
 
 Limits to know about:
 

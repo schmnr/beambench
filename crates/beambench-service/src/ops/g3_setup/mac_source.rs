@@ -40,6 +40,10 @@ fn applications(dir: &Path) -> Vec<PathBuf> {
 }
 
 impl G3FactorySource for MacSource {
+    fn data_dir(&self, root: &Path) -> PathBuf {
+        root.join(DATA)
+    }
+
     fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
         let mut folders = vec![PathBuf::from("/Applications")];
         if let Some(home) = std::env::var_os("HOME") {

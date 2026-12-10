@@ -212,6 +212,41 @@ pub fn preview_g3_frame(
     crate::bsl_runtime::preview_frame(ctx, generation, &batch, &grids.blue)
 }
 
+/// Where a position on a G3 profile's bed lands in the scanner's field, in
+/// millimeters from the field center, the way a job places it.
+pub(crate) fn bed_field_point(
+    profile: &beambench_core::MachineProfile,
+    settings: &GalvoProfileSettings,
+    bed: Point2D,
+) -> Point2D {
+    let mut centered = Point2D::new(
+        bed.x - profile.bed_width_mm / 2.,
+        bed.y - profile.bed_height_mm / 2.,
+    );
+    if profile.origin != beambench_core::WorkspaceOrigin::TopLeft {
+        centered.y = -centered.y;
+    }
+    beambench_galvo::compiler::oriented_centered_mm(centered, settings)
+}
+
+/// The mirror moves that draw a closed four-sided outline with the
+/// positioning light, and this G3's lens tables. The corners are in field
+/// millimeters from the field center.
+pub(crate) fn outline_preview(
+    profile: &beambench_core::MachineProfile,
+    settings: &GalvoProfileSettings,
+    corners: [Point2D; 4],
+) -> ServiceResult<(MirrorList, SourceGrids)> {
+    let area = super::bsl_artwork::artwork_area(None, profile)?;
+    let grids = read_source_grids(&area)?;
+    let mut outline = corners.to_vec();
+    outline.push(corners[0]);
+    let list =
+        MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
+            .map_err(ServiceError::invalid_input)?;
+    Ok((list, grids))
+}
+
 /// Execute only a newly rehearsed outline, using the same saved Area data that was validated.
 pub fn run_bsl_frame_once(
     project: Project,
@@ -364,4 +399,53 @@ fn prepare_frame(
         },
         program,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_core::{MachineProfile, WorkspaceOrigin};
+
+    #[test]
+    fn a_bed_position_lands_in_the_field_where_a_job_puts_it() {
+        for (origin, swap_xy, flip_x, flip_y) in [
+            (WorkspaceOrigin::BottomLeft, false, false, false),
+            (WorkspaceOrigin::TopLeft, false, false, false),
+            (WorkspaceOrigin::BottomLeft, true, false, true),
+            (WorkspaceOrigin::TopLeft, false, true, false),
+        ] {
+            let settings = GalvoProfileSettings {
+                field_width_mm: 170.,
+                field_height_mm: 170.,
+                swap_xy,
+                flip_x,
+                flip_y,
+                ..Default::default()
+            };
+            let profile = MachineProfile {
+                bed_width_mm: 170.,
+                bed_height_mm: 170.,
+                origin,
+                ..MachineProfile::default()
+            };
+            for bed in [Point2D::new(30., 50.), Point2D::new(160., 5.)] {
+                // What a job does with the same point of a drawing on that bed.
+                let mut segments = [PlanSegment::Travel {
+                    start: bed,
+                    end: bed,
+                }];
+                apply_workspace_origin_transform(&mut segments, origin, 170.);
+                let PlanSegment::Travel { start, .. } = segments[0] else {
+                    unreachable!()
+                };
+                let (_, job) = super::super::bsl_artwork::field_destination(
+                    start,
+                    Point2D::new(85., 85.),
+                    &settings,
+                )
+                .unwrap();
+                assert_eq!(bed_field_point(&profile, &settings, bed), job);
+            }
+        }
+    }
 }

@@ -597,6 +597,7 @@ fn main() {
             commands::machine::autofocus_g3,
             commands::machine::save_g3_focus,
             commands::machine::g3_focus_reference,
+            commands::machine::align_g3_camera,
             commands::machine::rehearse_bsl_frame,
             commands::machine::preview_g3_frame,
             commands::machine::stage_bsl_frame,

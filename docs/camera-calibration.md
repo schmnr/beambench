@@ -36,12 +36,44 @@ Beam Bench keeps unfinished alignment points for the current captured image if
 the dialog is closed accidentally. Pressing Enter advances between numeric
 fields; it does not close the alignment dialog.
 
-## Gweike G3 factory camera calibration
+## Gweike G3: automatic alignment
 
-the factory software's **Read Parameters** operation retrieves the connected G3's
-`ccd/calib1/calib.calib`. Beam Bench can use this file with the
-`LP-OCM-G160U2C-J` camera and a BSL machine profile. Each G3 has its own
-lens calibration.
+A Gweike G3 can place its camera picture by itself, with no marks to click.
+This is Experimental, like the rest of the G3 driver.
+
+Each G3 has its own factory camera calibration. It describes the lens and
+where the camera sits over the work surface. **Set up Gweike G3** copies it
+from the settings the software that came with your laser saved on the same
+computer. For a G3 that was added earlier, Beam Bench looks for it the first
+time you align, and takes it only when it finds exactly one.
+
+1. Put something flat and plain under the middle of the lens, at least the
+   size of a postcard, and focus on it.
+2. Close the lid and switch on the laser-power button on the front of the G3.
+   The positioning light draws nothing while that button is off.
+3. Connect to the G3. Open the **Camera** panel and select the G3's own
+   camera.
+4. Select **Align Camera**, then **Align automatically**.
+
+Beam Bench takes a few pictures, draws an outline about 40 mm across with the
+positioning light for a few seconds, and takes a few more. Only the mirrors
+move. It finds the outline in the pictures, saves the alignment and captures a
+new image. Stop ends it at once.
+
+If the camera does not see the whole outline, Beam Bench says so and changes
+nothing. The usual causes are the laser-power button being off, and a
+workpiece that is too small, uneven or patterned.
+
+The alignment is measured on the surface that was in focus. Check it against
+a framed job before relying on it, and align again after focusing on material
+of a different height. The point-by-point steps above still work for a G3 and
+replace the automatic result.
+
+### Using a calibration file by hand
+
+The **Read Parameters** operation of the software that came with your laser
+retrieves the connected G3's `ccd/calib1/calib.calib`. Beam Bench can use this
+file with the `LP-OCM-G160U2C-J` camera and a BSL machine profile.
 
 In the Beam Bench configuration directory, copy the file to
 `camera-calibrations/<machine-profile-id>/g3-<camera-index>.calib`.

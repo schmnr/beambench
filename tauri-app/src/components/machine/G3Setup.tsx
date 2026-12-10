@@ -119,6 +119,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     [t(k('lens_field')), `${length(galvo.field_width_mm)} x ${length(galvo.field_height_mm)} ${lengthUnitLabel(displayUnit)}`],
     [t(k('lens_correction')), draft.area ? foundValue : missingValue],
     [t(k('height_table')), draft.height_table ? foundValue : missingValue],
+    [t(k('camera_calibration')), draft.camera_calibration ? foundValue : missingValue],
     ...galvo.sources.map((source): [string, ReactNode] => [
       source.name || source.id,
       [

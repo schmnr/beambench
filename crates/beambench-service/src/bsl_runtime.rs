@@ -1,4 +1,5 @@
 pub(crate) mod autofocus;
+pub(crate) mod camera_align;
 pub(crate) mod cover;
 mod job;
 pub use job::BslRuntimeJob;

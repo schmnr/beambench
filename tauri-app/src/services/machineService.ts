@@ -30,6 +30,7 @@ import type {
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
 import type { SavedPosition } from '../types/commands';
+import type { CameraAlignment } from '../types/camera';
 
 export interface LaserFireStartResult {
   token: string;
@@ -253,6 +254,14 @@ export const machineService = {
   /** Which sources of the active G3 have a saved focus position. */
   async g3FocusReference() {
     return invoke<G3FocusReference>('g3_focus_reference');
+  },
+
+  /**
+   * Place the G3 camera picture on the bed: frame one outline with the
+   * positioning light, find it in the camera and save the alignment.
+   */
+  async alignG3Camera() {
+    return invoke<CameraAlignment>('align_g3_camera');
   },
 
   /** Hand the window's focus image to the autofocus run that asked for it. */

@@ -10,6 +10,15 @@ import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { makeMachineProfile, makeProject } from '../../../test-utils/projectFixtures';
 import type { CameraAlignment } from '../../../types/camera';
+import { machineService } from '../../../services/machineService';
+
+vi.mock('../../../services/machineService', () => ({
+  machineService: { alignG3Camera: vi.fn() },
+}));
+vi.mock('../../../services/browserCameraCapture', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../services/browserCameraCapture')>()),
+  disposeBrowserCameraSession: vi.fn(),
+}));
 
 vi.mock('../../../services/cameraFrameAsset', () => ({
   cameraFrameAssetUrl: (filePath: string) => `asset://${filePath}`,
@@ -291,6 +300,61 @@ describe('CameraAlignmentDialog', () => {
     expect(physicalBed).toBe(true);
     expect(input.points[0]).toMatchObject({ workspace_x_mm: 17, workspace_y_mm: 17 });
     expect(input.points[8]).toMatchObject({ workspace_x_mm: 153, workspace_y_mm: 153 });
+  });
+
+  it('aligns a flat G3 by itself, takes the result over and shows a new picture', async () => {
+    const adoptSavedAlignment = vi.fn().mockResolvedValue(undefined);
+    const captureFrame = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    vi.mocked(machineService.alignG3Camera).mockResolvedValue(solvedAlignment as CameraAlignment);
+    useCameraStore.setState({ adoptSavedAlignment, captureFrame });
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ id: 'g3', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170 })],
+      activeProfileId: 'g3',
+    });
+    render(<CameraAlignmentDialog onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Align automatically' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(adoptSavedAlignment).toHaveBeenCalledWith(solvedAlignment);
+    expect(captureFrame).toHaveBeenCalled();
+    expect(useCameraStore.getState().autofocusing).toBe(false);
+  });
+
+  it('says why a G3 could not align itself and stays open', async () => {
+    const adoptSavedAlignment = vi.fn();
+    const onClose = vi.fn();
+    vi.mocked(machineService.alignG3Camera).mockRejectedValue('The camera did not see the framed outline.');
+    useCameraStore.setState({ adoptSavedAlignment });
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ id: 'g3', firmware_type: 'bsl' })],
+      activeProfileId: 'g3',
+    });
+    render(<CameraAlignmentDialog onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Align automatically' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('did not see the framed outline');
+    expect(adoptSavedAlignment).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Align automatically' }).disabled).toBe(false);
+  });
+
+  it('offers automatic alignment for a flat G3 only', () => {
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ id: 'gantry', firmware_type: 'grbl' })],
+      activeProfileId: 'gantry',
+    });
+    render(<CameraAlignmentDialog onClose={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Align automatically' })).toBeNull();
+    cleanup();
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ id: 'rotary', firmware_type: 'bsl', rotary_enabled: true })],
+      activeProfileId: 'rotary',
+    });
+    render(<CameraAlignmentDialog onClose={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Align automatically' })).toBeNull();
   });
 
   it('offers quick four-point and recommended wide-angle layouts', () => {

@@ -12,6 +12,9 @@ import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { canvasToMachinePoint, machineToCanvasPoint } from '../../utils/workspaceCoordinates';
 import { NumberInput } from '../shared/NumberInput';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
+import { machineService } from '../../services/machineService';
+import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
+import { withFocusCamera } from '../machine/g3Ui';
 
 interface CameraAlignmentDialogProps {
   onClose: () => void;
@@ -84,6 +87,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const [draftWasRestored] = useState(Boolean(restoredDraft));
   const [draftDirty, setDraftDirty] = useState(Boolean(restoredDraft));
   const [solvedAlignment, setSolvedAlignment] = useState<CameraAlignment | null>(alignment);
+  const [autoAligning, setAutoAligning] = useState(false);
+  const [autoError, setAutoError] = useState<string | null>(null);
   const manualAlignment = solvedAlignment?.source === 'manual_adjust';
   const imageViewport = useRef<HTMLDivElement>(null);
   const [zoomCenter, setZoomCenter] = useState<Point2D | null>(null);
@@ -273,6 +278,26 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     setSolvedAlignment(next);
   };
 
+  // The G3 frames an outline and finds it in its own camera, so no points
+  // are clicked. The result is saved, and a new picture shows it.
+  const handleAutoAlign = async () => {
+    if (autoAligning) return;
+    setAutoAligning(true);
+    setAutoError(null);
+    try {
+      const measured = await withFocusCamera(() => machineService.alignG3Camera());
+      const camera = useCameraStore.getState();
+      await camera.adoptSavedAlignment(measured);
+      if (draftKey) alignmentDrafts.delete(draftKey);
+      onClose();
+      void camera.captureFrame(projectWorkspace);
+    } catch (error) {
+      setAutoError(localizeBackendMessage(backendErrorMessage(error)));
+    } finally {
+      setAutoAligning(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!solvedAlignment) return;
     try {
@@ -314,6 +339,26 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
         <div className="text-xs text-bb-text-muted mb-3">
           {t('dialog.camera_alignment.help')}
         </div>
+
+        {physicalBed && (
+          <div className="mb-3 rounded border border-bb-border px-3 py-2 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-medium text-bb-text">{t('dialog.camera_alignment.auto_title')}</div>
+                <div className="text-bb-text-muted">{t('dialog.camera_alignment.auto_help')}</div>
+              </div>
+              <button
+                type="button"
+                disabled={autoAligning}
+                className="shrink-0 px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
+                onClick={() => void handleAutoAlign()}
+              >
+                {autoAligning ? t('dialog.camera_alignment.auto_running') : t('dialog.camera_alignment.auto_button')}
+              </button>
+            </div>
+            {autoError && <p role="alert" className="mt-2 text-bb-warning-fg">{autoError}</p>}
+          </div>
+        )}
 
         {draftWasRestored && (
           <div className="mb-3 rounded border border-bb-info-border bg-bb-info-bg px-3 py-2 text-xs text-bb-info-fg">

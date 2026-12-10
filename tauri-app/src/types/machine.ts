@@ -424,6 +424,8 @@ export interface G3SetupDraft {
   area?: unknown;
   /** The autofocus height table setup found. Passed back unchanged when saving. */
   height_table?: unknown;
+  /** The camera calibration setup found. Passed back unchanged when saving. */
+  camera_calibration?: unknown;
   library_dir?: string | null;
   provenance: G3FieldProvenance[];
   unresolved: string[];
