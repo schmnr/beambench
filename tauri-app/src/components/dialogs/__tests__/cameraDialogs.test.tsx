@@ -322,6 +322,31 @@ describe('CameraAlignmentDialog', () => {
     expect(useCameraStore.getState().autofocusing).toBe(false);
   });
 
+  it('offers Stop and stays open while a G3 aligns itself', async () => {
+    let finish: (alignment: CameraAlignment) => void = () => {};
+    vi.mocked(machineService.alignG3Camera).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const emergencyStop = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    useCameraStore.setState({ adoptSavedAlignment: vi.fn().mockResolvedValue(undefined), captureFrame: vi.fn() });
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ id: 'g3', firmware_type: 'bsl' })],
+      activeProfileId: 'g3',
+      emergencyStop,
+    });
+    render(<CameraAlignmentDialog onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Align automatically' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Aligning…');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(emergencyStop).toHaveBeenCalled();
+
+    finish(solvedAlignment as CameraAlignment);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   it('says why a G3 could not align itself and stays open', async () => {
     const adoptSavedAlignment = vi.fn();
     const onClose = vi.fn();

@@ -45,7 +45,8 @@ Each G3 has its own factory camera calibration. It describes the lens and
 where the camera sits over the work surface. **Set up Gweike G3** copies it
 from the settings the software that came with your laser saved on the same
 computer. For a G3 that was added earlier, Beam Bench looks for it the first
-time you align, and takes it only when it finds exactly one.
+time you align, and takes it only when it finds exactly one and it belongs to
+the same machine. Otherwise it asks you to run setup again.
 
 1. Put something flat and plain under the middle of the lens, at least the
    size of a postcard, and focus on it.
@@ -58,7 +59,8 @@ time you align, and takes it only when it finds exactly one.
 Beam Bench takes a few pictures, draws an outline about 40 mm across with the
 positioning light for a few seconds, and takes a few more. Only the mirrors
 move. It finds the outline in the pictures, saves the alignment and captures a
-new image. Stop ends it at once.
+new image. The dialog stays open while this runs, and **Stop** in it ends the
+run. Automatic alignment is not offered on Linux.
 
 If the camera does not see the whole outline, Beam Bench says so and changes
 nothing. The usual causes are the laser-power button being off, and a

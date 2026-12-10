@@ -11,9 +11,10 @@
   the whole outline, Beam Bench says so and changes nothing. This uses the
   G3's factory camera calibration, which **Set up Gweike G3** now copies from
   the laser's saved settings. For a G3 added before this version, Beam Bench
-  looks for that file the first time you align. The measurement was checked
-  on pictures of one G3 framing squares from a Mac. The button itself has not
-  been run on a G3 yet. Not run on Windows or Linux.
+  looks for that file the first time you align, and takes it only when it is
+  of the same machine. The measurement was checked on pictures of one G3
+  framing squares from a Mac. The button itself has not been run on a G3 yet.
+  Not run on Windows. Not offered on Linux.
 - Add Experimental presets for the Longer Nano Duo portable laser, one for
   each of its lasers: **Longer Nano Duo - 450 nm** (blue) and **Longer Nano
   Duo - 1064 nm** (infrared). Both are 160 × 140 mm over USB at 921600 baud

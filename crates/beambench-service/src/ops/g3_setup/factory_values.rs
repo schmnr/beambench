@@ -31,8 +31,7 @@ pub(super) trait SettingsReader {
     }
 }
 
-/// The autofocus height table as the laser's software names it.
-const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
+use super::HEIGHT_TABLE_FILE;
 
 /// The height table saved beside the settings, with the name of the camera
 /// folder it is in. Left out unless there is exactly one and it reads as one.

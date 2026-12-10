@@ -47,6 +47,9 @@ const CAMERA_CALIBRATION: &str = "camera.calib";
 /// for each camera.
 const CAMERA_FOLDERS: &str = "ccd";
 const CAMERA_CALIBRATION_FILE: &str = "calib.calib";
+/// The autofocus height table as the laser's software names it. It lies in
+/// the same camera folder as the camera calibration.
+const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
 
 // The settings are read with the software that wrote them, which exists for
 // 64-bit Intel processors only.
@@ -382,9 +385,21 @@ fn camera_calibration_in(data: &Path) -> Option<(String, G3CameraCalibrationDraf
     ))
 }
 
+/// The camera calibration in `data`, when it is of the machine whose height
+/// table setup saved at `saved_table`: the two lie side by side in the
+/// installation, and every machine has its own height table.
+fn calibration_of_the_same_machine(data: &Path, saved_table: &Path) -> Option<Vec<u8>> {
+    let (_, found) = camera_calibration_in(data)?;
+    let beside = Path::new(&found.path).with_file_name(HEIGHT_TABLE_FILE);
+    if fs::read(saved_table).ok()? != fs::read(beside).ok()? {
+        return None;
+    }
+    fs::read(&found.path).ok()
+}
+
 /// The camera calibration for a profile that setup saved before it copied
-/// one: taken from this computer's installation when there is exactly one,
-/// and saved with the profile.
+/// one: taken from this computer's installation when there is exactly one
+/// and it is of the same machine, and saved with the profile.
 pub(crate) fn fetch_camera_calibration(
     profile_id: MachineProfileId,
 ) -> ServiceResult<Option<Vec<u8>>> {
@@ -395,10 +410,10 @@ pub(crate) fn fetch_camera_calibration(
     let [root] = roots.as_slice() else {
         return Ok(None);
     };
-    let Some((_, found)) = camera_calibration_in(&reader.data_dir(Path::new(&root.dir))) else {
-        return Ok(None);
-    };
-    let Ok(bytes) = fs::read(&found.path) else {
+    let Some(bytes) = calibration_of_the_same_machine(
+        &reader.data_dir(Path::new(&root.dir)),
+        &height_table_path(profile_id)?,
+    ) else {
         return Ok(None);
     };
     let path = camera_calibration_path(profile_id)?;
@@ -1000,6 +1015,28 @@ mod tests {
         // With two cameras there is no telling which one is selected.
         fs::write(folder("two"), made_up(true)).unwrap();
         assert!(camera_calibration_in(data.path()).is_none());
+    }
+
+    #[test]
+    fn an_older_profile_takes_the_camera_calibration_of_its_own_machine_only() {
+        let data = tempfile::tempdir().unwrap();
+        let camera = data.path().join(CAMERA_FOLDERS).join("one");
+        fs::create_dir_all(&camera).unwrap();
+        let made_up = crate::ops::camera::g3_lens::made_up_calibration(true);
+        fs::write(camera.join(CAMERA_CALIBRATION_FILE), &made_up).unwrap();
+        fs::write(camera.join(HEIGHT_TABLE_FILE), "made-up table").unwrap();
+        let saved = data.path().join("saved.cfg");
+
+        // A profile added with standard values has no height table.
+        assert_eq!(calibration_of_the_same_machine(data.path(), &saved), None);
+        // Another machine's table differs.
+        fs::write(&saved, "another made-up table").unwrap();
+        assert_eq!(calibration_of_the_same_machine(data.path(), &saved), None);
+        fs::write(&saved, "made-up table").unwrap();
+        assert_eq!(
+            calibration_of_the_same_machine(data.path(), &saved),
+            Some(made_up)
+        );
     }
 
     #[test]

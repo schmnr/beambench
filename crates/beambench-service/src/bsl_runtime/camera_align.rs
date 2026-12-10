@@ -33,6 +33,15 @@ struct Pictures {
     with: RgbImage,
 }
 
+/// Ends the framing when the run leaves early, also by a panic.
+struct StopOnDrop<'a>(&'a AtomicBool);
+
+impl Drop for StopOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 /// Frame `list` on the idle G3 and photograph the bed before and during.
 /// Stop, Emergency Stop and disconnect end it and park the mirrors.
 fn frame_and_photograph(
@@ -75,55 +84,59 @@ fn frame_and_photograph(
         board.previous_inputs = None;
         board.port_path.clone()
     };
-    // Stop reaches this thread. The framing thread watches the flag.
+    // Set by Stop, and whenever this run leaves early, so the framing ends.
     let stop = AtomicBool::new(false);
     let ended = || {
         ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
     };
-    let cancelled = || {
-        if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
-            stop.store(true, Ordering::Release);
-        }
-        stop.load(Ordering::Acquire) || ended()
-    };
     let window_camera = cfg!(target_os = "macos");
-    let brightest_of = |count: usize| -> Result<RgbImage, String> {
-        let mut picture = autofocus::fresh_frame(ctx, camera, window_camera, &cancelled)?;
+    let brightest_of = |count: usize, cancelled: &dyn Fn() -> bool| -> Result<RgbImage, String> {
+        let mut picture = autofocus::fresh_frame(ctx, camera, window_camera, cancelled)?;
         for _ in 1..count {
-            let next = autofocus::fresh_frame(ctx, camera, window_camera, &cancelled)?;
+            let next = autofocus::fresh_frame(ctx, camera, window_camera, cancelled)?;
             keep_brightest(&mut picture, &next)?;
         }
         Ok(picture)
     };
     let result = std::thread::scope(|scope| -> Result<Pictures, String> {
-        let without = brightest_of(PICTURES_WITHOUT)?;
-        let framing = scope.spawn(|| {
+        let without = brightest_of(PICTURES_WITHOUT, &|| {
+            if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                stop.store(true, Ordering::Release);
+            }
+            stop.load(Ordering::Acquire) || ended()
+        })?;
+        let _end = StopOnDrop(&stop);
+        let (stop, ended) = (&stop, &ended);
+        // The framing thread hears Stop itself, between two laps, however
+        // long a picture takes.
+        let framing = scope.spawn(move || {
             sdk::preview_outline_at(&port, list, grid, &|| {
+                if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                    stop.store(true, Ordering::Release);
+                }
                 stop.load(Ordering::Acquire) || ended()
             })
         });
+        let over = || stop.load(Ordering::Acquire) || ended() || framing.is_finished();
         // Let the mirrors reach the outline before the first picture.
         let started = Instant::now();
-        while started.elapsed() < Duration::from_millis(400)
-            && !cancelled()
-            && !framing.is_finished()
-        {
+        while started.elapsed() < Duration::from_millis(400) && !over() {
             std::thread::sleep(Duration::from_millis(25));
         }
-        let with = if framing.is_finished() {
-            Err("The G3 stopped framing the outline.".into())
-        } else {
-            brightest_of(PICTURES_WITH)
-        };
-        let stopped_by_request = cancelled();
+        let with = brightest_of(PICTURES_WITH, &over);
+        let stopped = stop.load(Ordering::Acquire) || ended();
+        let ended_early = framing.is_finished();
         stop.store(true, Ordering::Release);
         let idle = framing
             .join()
             .map_err(|_| "Framing the outline failed.".to_owned())??;
         let _ = confirmed.send(idle);
-        if stopped_by_request {
+        if stopped {
             return Err(STOPPED.into());
+        }
+        if ended_early {
+            return Err("The G3 stopped framing the outline.".into());
         }
         Ok(Pictures {
             without,
