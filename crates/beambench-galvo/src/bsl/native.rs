@@ -89,7 +89,7 @@ trait ControlPipe {
 /// The last byte of every frame: the sum of bytes 6 and 7 and of the two
 /// bytes in front of the two-byte trailer. It held for every frame recorded
 /// on one G3, on both pipes and in both directions.
-fn check_byte(frame: &[u8]) -> u8 {
+pub(super) fn check_byte(frame: &[u8]) -> u8 {
     let end = frame.len() - LIST_TRAILER;
     [frame[6], frame[7], frame[end - 2], frame[end - 1]]
         .iter()
@@ -535,9 +535,9 @@ pub const fn supported() -> bool {
 
 pub use usb::{
     begin_session, end_session, fiber_shutdown_pending, poll_session, preview_outline_session,
-    read_axes, read_port_levels, read_session_cover, read_session_ports, read_status,
-    run_job_session, run_wait_once, run_wait_session, set_work_light, step_lift_session,
-    stop_session,
+    read_axes, read_board_files, read_port_levels, read_session_cover, read_session_ports,
+    read_status, run_job_session, run_wait_once, run_wait_session, set_work_light,
+    step_lift_session, stop_session,
 };
 
 #[cfg(windows)]
@@ -551,6 +551,12 @@ mod usb {
     use std::time::Duration;
 
     const UNAVAILABLE: &str = "The LCS2 runtime requires 64-bit x86 Windows.";
+
+    pub fn read_board_files(
+        _port: Option<&str>,
+    ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
+        Err(UNAVAILABLE.into())
+    }
 
     pub fn read_axes(_port: Option<&str>, _z_axis: Option<u8>) -> Result<AxisReadback, String> {
         Err(UNAVAILABLE.into())
@@ -747,6 +753,22 @@ mod usb {
                 io::Error::new(io::ErrorKind::NotConnected, "the G3 was unplugged")
             }
             other => io::Error::other(other.to_string()),
+        }
+    }
+
+    impl UsbPipe {
+        /// One control frame of any length. File requests are longer than
+        /// the other commands.
+        fn send_frame(&mut self, frame: &[u8]) -> io::Result<()> {
+            let done = self.out.transfer_blocking(Buffer::from(frame), TIMEOUT);
+            self.sent = true;
+            self.broken = true;
+            done.status.map_err(transfer_error)?;
+            if done.actual_len != frame.len() {
+                return Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"));
+            }
+            self.broken = false;
+            Ok(())
         }
     }
 
@@ -1110,6 +1132,45 @@ mod usb {
                 };
                 lift::read(&mut Link::new(&mut session), z_axis)
             }
+        }
+    }
+
+    /// The control pipe as the board-file reader uses it.
+    struct FileLink<'a>(&'a mut UsbPipe);
+
+    impl crate::bsl::board_files::ControlLink for FileLink<'_> {
+        fn exchange(&mut self, request: &[u8]) -> Result<Vec<u8>, String> {
+            let failed = |error: io::Error| format!("Reading from the laser failed: {error}");
+            self.0.send_frame(request).map_err(failed)?;
+            // A reply to a file request is an aac1 frame. Anything else that
+            // arrives first is left behind, as for the other requests.
+            for _ in 0..super::REPLY_ATTEMPTS {
+                let reply = self.0.receive().map_err(failed)?;
+                if reply.get(4..8) == Some(&[0x80, 1, 0xaa, 0xc1][..]) {
+                    return Ok(reply);
+                }
+            }
+            Err("The laser answered, but not to the file request.".into())
+        }
+        fn pause(&mut self, time: Duration) {
+            std::thread::sleep(time);
+        }
+    }
+
+    /// Every file the board keeps for its laser: on the desktop's connection
+    /// when `port` names it, otherwise on the only connected controller.
+    pub fn read_board_files(
+        port: Option<&str>,
+    ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
+        let read = |pipe: &mut UsbPipe| crate::bsl::board_files::read_all(&mut FileLink(pipe));
+        let mut controller = wait_lock()?;
+        match (controller.as_mut(), port) {
+            (Some(session), Some(port)) if session.port != port => {
+                Err("The G3 connection is closed.".into())
+            }
+            (Some(session), _) => session.exchange(read),
+            (None, Some(_)) => Err("The G3 connection is closed.".into()),
+            (None, None) => exchange(&mut open(None)?, read),
         }
     }
 
