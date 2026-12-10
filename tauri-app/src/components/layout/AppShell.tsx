@@ -19,6 +19,7 @@ import { ImportDropZone } from '../import/ImportDropZone';
 import { FloatingPanelLayer } from './FloatingPanelLayer';
 import { PanelDndProvider, usePanelDnd } from '../../panels/DndContext';
 import { isNativeMenuActive } from '../../utils/platform';
+import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import {
   COLUMN_ZONES,
   DEFAULT_LEFT_PANEL_WIDTH,
@@ -147,6 +148,7 @@ export function AppShell() {
     useUiStore.getState().closeModifierProperties();
   }, [modifierPropertiesSession, selectionKey]);
   const panelLayout = useUiStore((s) => s.panelLayout);
+  const galvo = useActiveMachineIsGalvo();
   const toolbarVisibility = panelLayout.toolbarVisibility;
   const [openedEmptyDocks, setOpenedEmptyDocks] = useState<Record<string, boolean>>({});
   const [bottomDockRequested, setBottomDockRequested] = useState(false);
@@ -168,16 +170,14 @@ export function AppShell() {
 
   const workspaceLayout = getWorkspacePanelLayout(panelLayout, workspaceMode);
   const sideDocksEnabled = runMode || sidePanelsVisible;
+  const shownPanel = (panelId: string) => !workspaceLayout.hiddenPanelIds.includes(panelId)
+    && !panelUnusedByMachine(panelId, galvo);
   const columnHasContent = (side: 'left' | 'right') => sideDocksEnabled && COLUMN_ZONES[side].some(
-    (zone) => workspaceLayout.zones[zone].panelIds.some(
-      (panelId) => !workspaceLayout.hiddenPanelIds.includes(panelId),
-    ),
+    (zone) => workspaceLayout.zones[zone].panelIds.some(shownPanel),
   );
   const leftHasContent = columnHasContent('left');
   const rightHasContent = columnHasContent('right');
-  const bottomHasContent = workspaceLayout.zones.bottom.panelIds.some(
-    (panelId) => !workspaceLayout.hiddenPanelIds.includes(panelId),
-  );
+  const bottomHasContent = workspaceLayout.zones.bottom.panelIds.some(shownPanel);
   const leftDockOpen = leftPanelWidth > 0
     && (leftHasContent || (sideDocksEnabled && openedEmptyDocks[getDockRecoveryKey(workspaceMode, 'left')]));
   const rightDockOpen = rightPanelWidth > 0

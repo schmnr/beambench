@@ -7,7 +7,6 @@ import {
   getPanelComponent,
   getPanelById,
   getWorkspacePanelLayout,
-  PANEL_REGISTRY,
   PanelHost,
 } from '../../panels';
 import type { ColumnDockZone, PanelColumnSide } from '../../panels';
@@ -18,6 +17,7 @@ import { usePanelDnd } from '../../panels/DndContext';
 import { ContextMenu } from '../shared/ContextMenu';
 import { usePanelTabContextMenu } from '../panels/usePanelTabContextMenu';
 import { DeviceSettingsDialog } from '../dialogs/DeviceSettingsDialog';
+import { panelsForActiveMachine, panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 
 const MACHINE_PROFILE_SYMBOL = '⌗';
 const TOP_PANEL_EDGE = 'top' as const;
@@ -33,8 +33,9 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
   const { menuState, handleTabContextMenu, closeMenu } = usePanelTabContextMenu(zone);
   const workspaceLayout = getWorkspacePanelLayout(panelLayout, workspaceMode);
   const zoneState = workspaceLayout.zones[zone];
+  const galvo = useActiveMachineIsGalvo();
   const visiblePanelIds = zoneState.panelIds.filter(
-    (panelId) => !workspaceLayout.hiddenPanelIds.includes(panelId),
+    (panelId) => !workspaceLayout.hiddenPanelIds.includes(panelId) && !panelUnusedByMachine(panelId, galvo),
   );
   const tabs = visiblePanelIds.map((panelId) => {
     const definition = getPanelById(panelId);
@@ -77,7 +78,7 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
           data-testid={`empty-zone-panel-picker-${zone}`}
         >
           <option value="">+ {t('context_menu.panels')}</option>
-          {PANEL_REGISTRY.map((panel) => (
+          {panelsForActiveMachine(galvo).map((panel) => (
             <option key={panel.id} value={panel.id}>{t(panel.titleKey)}</option>
           ))}
         </select>

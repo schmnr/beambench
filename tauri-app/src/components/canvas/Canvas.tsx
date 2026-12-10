@@ -54,6 +54,7 @@ import { LaserPositionTool } from '../../canvas/tools/LaserPositionTool';
 import { TwoPointRotateScaleTool } from '../../canvas/tools/TwoPointRotateScaleTool';
 import { WarpTool } from '../../canvas/tools/SelectionMeshDeformTool';
 import { useMachineStore } from '../../stores/machineStore';
+import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { hitTestPoint } from '../../canvas/hitTest';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
@@ -246,9 +247,7 @@ export function Canvas() {
 
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   // A galvo has no home corner, so its canvas shows no origin cross.
-  const showOrigin = useMachineStore(
-    (s) => !s.profiles?.find((profile) => profile.id === s.activeProfileId)?.galvo,
-  );
+  const showOrigin = !useActiveMachineIsGalvo();
   const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
   const cameraOverlayState = useCameraStore((s) => s.overlayState);
   const cameraOverlayVisible = useCameraStore((s) => s.overlayVisible);

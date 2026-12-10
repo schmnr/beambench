@@ -34,10 +34,13 @@ import { AppShell } from '../AppShell';
 import { useUiStore } from '../../../stores/uiStore';
 import { usePreviewStore } from '../../../stores/previewStore';
 import { useProjectStore } from '../../../stores/projectStore';
+import { useMachineStore } from '../../../stores/machineStore';
+import { makeMachineProfile } from '../../../test-utils/projectFixtures';
 
 const initialUiState = useUiStore.getState();
 const initialPreviewState = usePreviewStore.getState();
 const initialProjectState = useProjectStore.getState();
+const initialMachineState = useMachineStore.getState();
 
 afterEach(() => {
   cleanup();
@@ -45,6 +48,7 @@ afterEach(() => {
   useUiStore.setState(initialUiState, true);
   usePreviewStore.setState(initialPreviewState, true);
   useProjectStore.setState(initialProjectState, true);
+  useMachineStore.setState(initialMachineState, true);
   dndMocks.registerDropZone.mockClear();
 });
 
@@ -285,6 +289,19 @@ describe('AppShell workspace modes', () => {
     expect(screen.getByText('PanelColumn-left')).toBeDefined();
     expect(screen.getByText('RightPanel')).toBeDefined();
     expect(screen.getByText('FloatingPanelLayer')).toBeDefined();
+  });
+
+  it('folds the Run left dock away for a galvo, which has no Move panel', () => {
+    useMachineStore.setState({
+      activeProfileId: 'g3',
+      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+    });
+    useUiStore.setState({ workspaceMode: 'run' });
+
+    render(<AppShell />);
+
+    expect(screen.queryByText('PanelColumn-left')).toBeNull();
+    expect(screen.getByText('RightPanel')).toBeDefined();
   });
 
   it('widens the untouched default left dock for the Run Move panel', () => {

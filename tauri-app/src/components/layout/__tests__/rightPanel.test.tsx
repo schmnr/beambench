@@ -7,7 +7,8 @@ import { useProjectStore } from '../../../stores/projectStore';
 import { appService } from '../../../services/appService';
 import { createDefaultLayout } from '../../../panels';
 import { PanelDndProvider } from '../../../panels/DndContext';
-import { makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
+import { makeMachineProfile, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
+import { useMachineStore } from '../../../stores/machineStore';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn().mockReturnValue(new Promise(() => {})),
@@ -19,6 +20,12 @@ vi.mock('../../../services/appService', () => ({
 
 const initialUiState = useUiStore.getState();
 const initialProjectState = useProjectStore.getState();
+const initialMachineState = useMachineStore.getState();
+
+const useGalvo = () => useMachineStore.setState({
+  activeProfileId: 'g3',
+  profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+});
 
 function renderWithDnd(ui: React.ReactElement) {
   return render(<PanelDndProvider>{ui}</PanelDndProvider>);
@@ -28,6 +35,7 @@ afterEach(() => {
   cleanup();
   useUiStore.setState(initialUiState, true);
   useProjectStore.setState(initialProjectState, true);
+  useMachineStore.setState(initialMachineState, true);
   vi.clearAllMocks();
 });
 
@@ -151,6 +159,32 @@ describe('RightPanel', () => {
     for (const card of screen.getAllByTestId('run-inspector-card')) {
       expect(card.className).toContain('border-bb-accent/40');
     }
+  });
+
+  it('leaves Macros and Console out of the Run tabs for a galvo', () => {
+    useGalvo();
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<RightPanel />);
+
+    expect(screen.getByText('Laser Control')).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Camera' })).toBeDefined();
+    expect(screen.queryByRole('tab', { name: 'Macros' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Console' })).toBeNull();
+    // The saved layout keeps them for when a gantry machine is chosen again.
+    expect(useUiStore.getState().panelLayout.runZones['middle-right'].panelIds).toEqual(['camera', 'macros', 'console']);
+  });
+
+  it('does not offer Move, Console or Macros in an empty dock for a galvo', () => {
+    useGalvo();
+    useUiStore.getState().setUpperSplitRatio(0.62);
+    renderWithDnd(<RightPanel />);
+
+    const picker = screen.getByTestId('empty-zone-panel-picker-middle-right');
+    const options = Array.from(picker.querySelectorAll('option')).map((option) => option.value);
+    expect(options).toContain('camera');
+    expect(options).not.toContain('move');
+    expect(options).not.toContain('console');
+    expect(options).not.toContain('macros');
   });
 
   it('keeps Design and Run active tabs independent', () => {

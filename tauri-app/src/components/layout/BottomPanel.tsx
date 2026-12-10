@@ -1,13 +1,14 @@
 import { useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUiStore } from '../../stores/uiStore';
-import { getPanelById, getPanelComponent, getWorkspacePanelLayout, PANEL_REGISTRY, PanelHost } from '../../panels';
+import { getPanelById, getPanelComponent, getWorkspacePanelLayout, PanelHost } from '../../panels';
 import type { PhysicalDockZone } from '../../panels';
 import { TabBar } from '../shared/TabBar';
 import { appService } from '../../services/appService';
 import { usePanelDnd } from '../../panels/DndContext';
 import { ContextMenu } from '../shared/ContextMenu';
 import { usePanelTabContextMenu } from '../panels/usePanelTabContextMenu';
+import { panelsForActiveMachine, panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 
 export function BottomPanel() {
   const { t } = useTranslation();
@@ -22,8 +23,11 @@ export function BottomPanel() {
   const workspaceLayout = getWorkspacePanelLayout(panelLayout, workspaceMode);
   const zoneState = workspaceLayout.zones[zone];
   const hiddenIds = workspaceLayout.hiddenPanelIds;
+  const galvo = useActiveMachineIsGalvo();
 
-  const visiblePanelIds = zoneState.panelIds.filter((id) => !hiddenIds.includes(id));
+  const visiblePanelIds = zoneState.panelIds.filter(
+    (id) => !hiddenIds.includes(id) && !panelUnusedByMachine(id, galvo),
+  );
   const tabs = visiblePanelIds.map((id) => {
     const def = getPanelById(id);
     const suffix = id.includes('::') ? ` ${id.split('::').slice(-1)[0]}` : '';
@@ -71,7 +75,7 @@ export function BottomPanel() {
           data-testid="empty-bottom-panel-picker"
         >
           <option value="">+ {t('context_menu.panels')}</option>
-          {PANEL_REGISTRY.map((panel) => (
+          {panelsForActiveMachine(galvo).map((panel) => (
             <option key={panel.id} value={panel.id}>{t(panel.titleKey)}</option>
           ))}
         </select>

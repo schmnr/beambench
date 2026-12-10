@@ -13,6 +13,7 @@ import { useUndoStore } from '../stores/undoStore';
 import { guardUnsavedChanges } from '../stores/unsavedGuardStore';
 import { useMachineStore } from '../stores/machineStore';
 import { reportedPosition } from '../utils/workspaceCoordinates';
+import { activeMachineIsGalvo, panelUnusedByMachine } from '../utils/galvoUi';
 import { getPanelTypeId, getWorkspacePanelLayout } from '../panels';
 import {
   clearClipboard,
@@ -362,6 +363,7 @@ function setWindowArtworkDisplay(commandId: AppCommandId): boolean {
 function toggleWindowPanel(commandId: AppCommandId): boolean {
   const panelId = WINDOW_PANEL_BY_COMMAND[commandId];
   if (!panelId) return false;
+  if (panelUnusedByMachine(panelId, activeMachineIsGalvo())) return true;
   const ui = useUiStore.getState();
   if (panelId === 'camera') {
     ui.toggleCameraWindow();
@@ -801,6 +803,7 @@ export async function executeAppCommand(
       ui.setActiveTool('star');
       return;
     case APP_COMMANDS.TOOLS_POSITION_LASER:
+      if (activeMachineIsGalvo()) return;
       ui.setActiveTool('laser_position');
       return;
     case APP_COMMANDS.TOOLS_MEASURE:
@@ -1179,7 +1182,9 @@ export function getAppCommandState(): NativeMenuStateUpdate {
   const projectLoaded = ps.project !== null;
   const designMode = ui.workspaceMode === 'design';
   const machine = useMachineStore.getState();
+  const galvo = activeMachineIsGalvo(machine);
   const canPositionLaser = ui.workspaceMode === 'run'
+    && !galvo
     && machine.sessionState === 'ready'
     && machine.machineStatus?.run_state === 'idle';
   const selectedIds = ps.selectedObjectIds;
@@ -1245,7 +1250,7 @@ export function getAppCommandState(): NativeMenuStateUpdate {
   const activePanelLayout = getWorkspacePanelLayout(ui.panelLayout, ui.workspaceMode);
   const panelItems = WINDOW_PANEL_MENU_ITEMS.map((item) => ({
     id: item.commandId,
-    enabled: true,
+    enabled: !panelUnusedByMachine(item.panelId, galvo),
     checked: !activePanelLayout.hiddenPanelIds.includes(item.panelId),
   }));
   const toolbarItems = WINDOW_TOOLBAR_MENU_ITEMS.map((item) => ({

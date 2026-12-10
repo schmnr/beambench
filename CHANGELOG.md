@@ -16,6 +16,10 @@
   Focus, Frame, Light and door, and Options. Controls a galvo does not use are
   hidden: Job Origin, Show Last Position and Save G-code. Start From shows
   only when the project needs it changed.
+- With a galvo laser active, the Move, Console and Macros panels, the Laser
+  Position tool and the toolbar macro buttons are hidden, since a galvo has no
+  head to move and takes no G-code. They come back, where you had them, when
+  a gantry laser is chosen again.
 
 ## 0.2.48
 

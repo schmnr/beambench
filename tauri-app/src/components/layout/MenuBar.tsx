@@ -7,6 +7,7 @@ import type { AlignmentType, DistributionDirection } from '../../types/project';
 import { useProjectStore } from '../../stores/projectStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { reportedPosition } from '../../utils/workspaceCoordinates';
+import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useAppStore } from '../../stores/appStore';
@@ -97,6 +98,7 @@ export function MenuBar() {
   const sessionState = useMachineStore((s) => s.sessionState);
   const machineStatus = useMachineStore((s) => s.machineStatus);
   const hasLaserPosition = useMachineStore((s) => reportedPosition(s, 'machine_position') !== null);
+  const galvo = useActiveMachineIsGalvo();
   const jobProgress = useMachineStore((s) => s.jobProgress);
   const loading = useMachineStore((s) => s.loading);
   const refreshPorts = useMachineStore((s) => s.refreshPorts);
@@ -445,7 +447,9 @@ export function MenuBar() {
     && selectedObjects.every((o) => !o.locked && isEffectiveVectorType(effectiveType(o)));
   const canDeform = unlockedSelection
     && selectedObjects.every((object) => isMeshDeformCompatible(object, allObjects));
+  // A galvo has no head to move to a spot.
   const canPositionLaser = workspaceMode === 'run'
+    && !galvo
     && sessionState === 'ready'
     && machineStatus?.run_state === 'idle';
   return (
@@ -1306,7 +1310,7 @@ export function MenuBar() {
                 />
               ))}
               <div className="border-t border-bb-border my-1" />
-              {WINDOW_PANEL_MENU_ITEMS.map((item) => (
+              {WINDOW_PANEL_MENU_ITEMS.filter((item) => !panelUnusedByMachine(item.panelId, galvo)).map((item) => (
                 <MenuCheckItem
                   key={item.commandId}
                   label={mlDynamic(item.label)}
