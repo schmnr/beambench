@@ -15,6 +15,9 @@ use beambench_common::machine::{
 };
 use beambench_core::{CutEntry, MachineProfile, MachineProfileId, MacroDefinition, MaterialPreset};
 use beambench_grbl::GrblSettingId;
+use beambench_service::ops::job_recovery::continue_job::{
+    self, JobContinuePlan, JobRecoverySummary,
+};
 use beambench_service::ops::planning::SessionJobOptions;
 use beambench_service::ops::{discovery, g3_setup, machine, profiles};
 use beambench_service::persist;
@@ -638,6 +641,46 @@ pub fn resume_job(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
 #[tauri::command]
 pub fn cancel_job(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
     machine::cancel_job(&svc).map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn get_job_recovery(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<JobRecoverySummary>, ServiceError> {
+    continue_job::get_job_recovery(&svc)
+}
+
+#[tauri::command]
+pub fn discard_job_recovery(svc: State<'_, Arc<ServiceContext>>) -> Result<(), ServiceError> {
+    continue_job::discard_job_recovery(&svc)
+}
+
+/// Returns the structured error so the refusal details (`blocker`,
+/// `needs_home`) reach the frontend.
+#[tauri::command]
+pub async fn check_job_continue(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<JobContinuePlan, ServiceError> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || continue_job::check_job_continue(&svc))
+        .await
+        .map_err(|error| ServiceError::internal(format!("Continue check task failed: {error}")))?
+}
+
+#[tauri::command]
+pub async fn start_job_continue(
+    svc: State<'_, Arc<ServiceContext>>,
+    restart_line: usize,
+) -> Result<JobProgress, ServiceError> {
+    let svc = svc.inner().clone();
+    let tick_svc = svc.clone();
+    let progress = tauri::async_runtime::spawn_blocking(move || {
+        continue_job::start_job_continue(&svc, restart_line)
+    })
+    .await
+    .map_err(|error| ServiceError::internal(format!("Continue start task failed: {error}")))??;
+    machine::spawn_job_tick_loop(tick_svc);
+    Ok(progress)
 }
 
 #[tauri::command(async)]
