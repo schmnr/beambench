@@ -51,10 +51,21 @@ pub(crate) fn reported_position_mm(
         Some(1.0) => MM_PER_INCH,
         _ => return Err("report units unknown"),
     };
-    Ok(LineEnd {
+    let end = LineEnd {
         x: status.work_position.x * factor,
         y: status.work_position.y * factor,
-    })
+    };
+    if !status.work_position.x.is_finite()
+        || !status.work_position.y.is_finite()
+        || !is_finite_end(&end)
+    {
+        return Err("work position not valid");
+    }
+    Ok(end)
+}
+
+fn is_finite_end(end: &LineEnd) -> bool {
+    end.x.is_finite() && end.y.is_finite()
 }
 
 /// Why the unacknowledged lines must not be resent, or `None` if they may be.
@@ -72,12 +83,18 @@ pub(crate) fn resend_refusal(
     let Some(last) = last_acked else {
         return unknown();
     };
+    if !is_finite_end(&last) {
+        return unknown();
+    }
     let mut ends = Vec::with_capacity(unacked.len());
     for line in unacked {
         match line.end {
-            Some(end) => ends.push(end),
-            None => return unknown(),
+            Some(end) if is_finite_end(&end) => ends.push(end),
+            _ => return unknown(),
         }
+    }
+    if !is_finite_end(&position) || !tolerance_mm.is_finite() {
+        return Some("work position not valid".to_string());
     }
     if (position.x - last.x).abs() > tolerance_mm || (position.y - last.y).abs() > tolerance_mm {
         return Some("head not at the last acknowledged end point".to_string());
@@ -219,6 +236,50 @@ mod tests {
             resend_refusal(Some(p(60.0, 1.0)), &refs(&lost), p(60.0, 1.0), 0.03).as_deref(),
             Some("end point unknown")
         );
+    }
+
+    #[test]
+    fn non_finite_values_are_refused() {
+        let nan = f64::NAN;
+        let good = [line("G1 X61 S500", Some(p(61.0, 1.0)))];
+        let r = |last: Option<LineEnd>, lost: &[SentLine], pos: LineEnd, tol: f64| {
+            resend_refusal(last, &refs(lost), pos, tol)
+        };
+        assert_eq!(
+            r(Some(p(60.0, 1.0)), &good, p(nan, 1.0), 0.03).as_deref(),
+            Some("work position not valid")
+        );
+        assert_eq!(
+            r(Some(p(60.0, 1.0)), &good, p(60.0, f64::INFINITY), 0.03).as_deref(),
+            Some("work position not valid")
+        );
+        assert_eq!(
+            r(Some(p(60.0, 1.0)), &good, p(60.0, 1.0), nan).as_deref(),
+            Some("work position not valid")
+        );
+        assert_eq!(
+            r(Some(p(nan, 1.0)), &good, p(60.0, 1.0), 0.03).as_deref(),
+            Some("end point unknown")
+        );
+        let bad_end = [line("G1 X61 S500", Some(p(61.0, f64::INFINITY)))];
+        assert_eq!(
+            r(Some(p(60.0, 1.0)), &bad_end, p(60.0, 1.0), 0.03).as_deref(),
+            Some("end point unknown")
+        );
+    }
+
+    #[test]
+    fn non_finite_reports_are_invalid() {
+        for (x, y) in [(f64::NAN, 1.0), (1.0, f64::INFINITY), (f64::MAX, 0.0)] {
+            let status = MachineStatus {
+                work_position: MachinePosition { x, y, z: 0.0 },
+                ..Default::default()
+            };
+            assert_eq!(
+                reported_position_mm(&status, true, Some(1.0)),
+                Err("work position not valid")
+            );
+        }
     }
 
     #[test]
