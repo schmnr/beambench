@@ -1,8 +1,8 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Wrench } from 'lucide-react';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
-import { machineService, type BslAreaSource } from '../../services/machineService';
+import { machineService } from '../../services/machineService';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
@@ -14,7 +14,7 @@ import { G3_BTN, G3_CARD_TITLE, G3ResultsSlot, useG3Access } from './g3Ui';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 
-type FrameAction = 'frame' | 'artwork' | 'stage';
+type FrameAction = 'frame' | 'artwork';
 
 /** Remembers whether the owner left the Service tools open. */
 export const G3_TOOLS_OPEN_KEY = 'beambench.g3ServiceToolsOpen';
@@ -109,9 +109,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
   const project = useProjectStore((state) => state.project);
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
   const speedTimeUnit = useAppStore((state) => state.settings?.speed_time_unit);
-  // `available` is full control. Reading status alone needs less.
-  const { control: available, status } = useG3Access();
-  const canRead = available || status;
+  const { status: canRead } = useG3Access();
   const [open, setOpen] = useState(storedOpen);
   const toggle = () => {
     setOpen(!open);
@@ -122,16 +120,11 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
     }
   };
   const [results, setResults] = useState<HTMLElement | null>(null);
-  const [pending, setPending] = useState<FrameAction | 'stageArtwork' | null>(null);
-  const [selection, setSelection] = useState<{ projectId: string; source: BslAreaSource } | null>(null);
-  const areaSource = selection && selection.projectId === project?.metadata.project_id ? selection.source : null;
-  const stageHint = useId();
+  const [pending, setPending] = useState<FrameAction | null>(null);
   const [result, setResult] = useState<{
     project: typeof project;
     frame?: Awaited<ReturnType<typeof machineService.rehearseBslFrame>>;
-    staged?: Awaited<ReturnType<typeof machineService.stageBslFrame>>;
     artwork?: Awaited<ReturnType<typeof machineService.rehearseBslArtwork>>;
-    stagedGroup?: Awaited<ReturnType<typeof machineService.stageBslArtwork>>;
     error?: string;
   } | null>(null);
   async function run(mode: FrameAction) {
@@ -139,9 +132,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
     setPending(mode);
     setResult(null);
     try {
-      if (mode === 'stage') {
-        setResult({ project, staged: await machineService.stageBslFrame(project.metadata.project_id, areaSource) });
-      } else if (mode === 'frame') {
+      if (mode === 'frame') {
         setResult({ project, frame: await machineService.rehearseBslFrame() });
       } else {
         setResult({ project, artwork: await machineService.rehearseBslArtwork() });
@@ -153,25 +144,9 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
     }
   }
 
-  async function stageGroup(group: number) {
-    if (!project || pending || !available || !connected || !reading?.artwork) return;
-    const artwork = reading.artwork;
-    setPending('stageArtwork');
-    setResult({ project, artwork });
-    try {
-      const selected = artwork.groups[group - 1];
-      const stagedGroup = await machineService.stageBslArtwork(project.metadata.project_id, group, selected.source_id, selected.focus);
-      setResult({ project, artwork, stagedGroup });
-    } catch (error) {
-      setResult({ project, artwork, error: failure(error) });
-    } finally {
-      setPending(null);
-    }
-  }
-
   if (!canRead && !stopCheck && !(hasBslProfile && project)) return null;
   const reading = result?.project === project ? result : null;
-  const frame = reading?.frame ?? reading?.staged?.frame;
+  const frame = reading?.frame;
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
   const pulseTime = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 4 });
   const formatOffset = (mm: number) => roundDisplayLength(mmToDisplay(mm, displayUnit), displayUnit)
@@ -209,43 +184,12 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
               {t('dialog.device_settings.g3_rehearse_artwork')}
             </button>
           </div>
-          {available && <div className="space-y-1.5">
-      <label className="flex flex-wrap items-center gap-2">
-        {t('dialog.device_settings.g3_calibration_to_apply')}
-        <select value={areaSource ?? ''} disabled={!!pending}
-          className="min-w-0 rounded border border-bb-border bg-bb-surface-2 px-1.5 py-1 text-bb-text"
-          onChange={(event) => {
-            const source = event.currentTarget.value;
-            setSelection(source === 'red' || source === 'blue' ? { projectId: project.metadata.project_id, source } : null);
-            setResult(null);
-          }}>
-          <option value="">{t('dialog.device_settings.g3_keep_settings')}</option>
-          <option value="red">{t('panels.color_palette.colors.red')}</option>
-          <option value="blue">{t('panels.color_palette.colors.blue')}</option>
-        </select>
-      </label>
-      <button type="button" disabled={!!pending} aria-busy={pending === 'stage'} aria-describedby={stageHint}
-        onClick={() => void run('stage')} className={G3_BTN}>
-        {t('dialog.device_settings.g3_stage_frame')}
-      </button>
-      <p id={stageHint} className="text-bb-text-muted">{t('dialog.device_settings.g3_stage_hint')}</p>
-          </div>}
         </div>}
         {stopCheck && <div className={toolGroup}>
           <h4 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_tools_stop')}</h4>
           <div className={toolRow}><G3StopCheck ready={connected} /></div>
         </div>}
-        {reading && (reading.staged || reading.artwork || reading.frame || reading.error) && <G3Result title={practiceTitle}>
-    {reading?.staged && <div role="status"><p>{t('dialog.device_settings.g3_staged_frame', {
-      width: number.format(reading.staged.frame.width_mm),
-      height: number.format(reading.staged.frame.height_mm),
-      slot: number.format(reading.staged.slot),
-    })}</p>
-      {reading.staged.applied_area_source && <dl className="flex flex-wrap gap-x-2">
-        <dt>{t('dialog.device_settings.g3_applied_calibration')}</dt>
-        <dd>{t(`panels.color_palette.colors.${reading.staged.applied_area_source}`)}</dd>
-      </dl>}
-    </div>}
+        {reading && (reading.artwork || reading.frame || reading.error) && <G3Result title={practiceTitle}>
     {reading?.artwork && <div role="status">
       {reading.artwork.groups.length === 0 && <p>{t('dialog.device_settings.g3_empty_artwork')}</p>}
       {reading.artwork.groups.map((group, i) => <div key={i}>
@@ -265,15 +209,6 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
         </dl>}
         {group.estimated_pwm_high_us && <p>{t('dialog.device_settings.g3_pwm_high_time', {
           range: [...new Set(group.estimated_pwm_high_us.map(time => pulseTime.format(time)))].join('–'),
-        })}</p>}
-        {available && connected && <button type="button" disabled={!!pending} aria-describedby={stageHint}
-          onClick={() => void stageGroup(i + 1)}
-          className={G3_BTN}>
-          {t('dialog.device_settings.g3_stage_group', { group: i + 1, source: group.source_id })}
-        </button>}
-        {reading.stagedGroup?.group === i + 1 && <p>{t('dialog.device_settings.g3_staged_group', {
-          source: reading.stagedGroup.source_id, moves: number.format(reading.stagedGroup.mirror_moves),
-          slot: reading.stagedGroup.slot,
         })}</p>}
       </div>)}
       {reading.artwork.warnings.map((warning, i) => <p key={i}>{warning.message}</p>)}

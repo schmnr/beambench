@@ -1,9 +1,6 @@
 use crate::error::{ServiceError, ServiceResult};
 use beambench_core::galvo::GalvoSourceKind;
-use beambench_galvo::bsl::{
-    calibration::{AreaProfile, GridCorrection},
-    sdk::{GridLoadResult, load_grid_only},
-};
+use beambench_galvo::bsl::calibration::{AreaProfile, GridCorrection};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -39,21 +36,6 @@ pub(crate) struct SourceGrids {
 }
 
 impl SourceGrids {
-    pub(crate) fn select(&self, source: &str) -> ServiceResult<&GridCorrection> {
-        let grid = match source {
-            "red" => &self.red,
-            "blue" => &self.blue,
-            _ => {
-                return Err(ServiceError::invalid_input(
-                    "Choose the red or blue G3 Area profile.",
-                ));
-            }
-        };
-        grid.as_ref().ok_or_else(|| {
-            ServiceError::invalid_input(format!("This laser has no {source} Area profile."))
-        })
-    }
-
     /// The lens settings of a source of this kind, when the machine has one.
     pub(crate) fn of_kind(&self, kind: GalvoSourceKind) -> Option<&GridCorrection> {
         match kind {
@@ -107,31 +89,10 @@ pub(crate) fn read_source_grids(path: &Path) -> ServiceResult<SourceGrids> {
     })
 }
 
-/// An explicit live diagnostic, separate from the offline frame and artwork rehearsals.
-/// Whether every source of this area file comes with a lens map, which is
-/// what a job needs on a computer without the controller library.
+/// Whether every source of this area file comes with a lens map, which every
+/// job needs.
 pub(crate) fn has_lens_maps(path: &Path) -> bool {
     read_source_grids(path).is_ok_and(|grids| grids.all().all(|grid| grid.lens_map().is_some()))
-}
-
-pub fn load_board_grid(path: &Path, source: &str) -> ServiceResult<GridLoadResult> {
-    let profiles = profiles(path)?;
-    let selected = match source {
-        "red" => profiles.red,
-        "blue" => profiles.blue,
-        _ => {
-            return Err(ServiceError::invalid_input(
-                "Choose the red or blue G3 Area profile.",
-            ));
-        }
-    }
-    .ok_or_else(|| {
-        ServiceError::invalid_input(format!("This laser has no {source} Area profile."))
-    })?;
-    let grid = selected
-        .load(path.parent().unwrap_or(Path::new(".")))
-        .map_err(ServiceError::invalid_input)?;
-    load_grid_only(&grid).map_err(ServiceError::invalid_state)
 }
 
 #[cfg(test)]
@@ -207,11 +168,6 @@ mod tests {
             grids.framing().unwrap(),
             grids.red.as_ref().unwrap()
         ));
-        let Err(error) = grids.select("blue") else {
-            panic!("a source the laser does not have was selected");
-        };
-        assert_eq!(error.message, "This laser has no blue Area profile.");
-        assert!(load_board_grid(&path, "blue").is_err());
         // On a G3 the outline is traced with the diode's settings.
         let both = read_source_grids(&area(folder.path(), &["red", "blue"])).unwrap();
         assert!(std::ptr::eq(

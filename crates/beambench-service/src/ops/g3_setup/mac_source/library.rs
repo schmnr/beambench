@@ -185,6 +185,7 @@ impl SettingsReader for Installed {
         galvo: &Value,
         grid: &Path,
         table: &CorrectionSetup,
+        _warnings: &mut Vec<String>,
     ) -> ServiceResult<Option<LensMap>> {
         // The scanner settings of this one source, as a settings file of its own.
         const INFORMATION: &str = "__SERIALIZE__INFORMATION__";

@@ -1166,6 +1166,11 @@ function App() {
       || event.type === 'profile.activated'
       || event.type === 'profile.deactivated'
     ) {
+      // A laser set up or chosen while connected may now run jobs: ask the
+      // connection again, also when this window made the change itself.
+      if (useMachineStore.getState().capabilities !== null) {
+        void useMachineStore.getState().loadRuntimeCapabilities();
+      }
       if (consumeSuppressedProfileEvent(event.type, profileId)) {
         return;
       }

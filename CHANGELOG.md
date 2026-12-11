@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- On Windows, a Gweike G3 now works directly over USB: status, Stop, reading
+  the laser's settings, framing, the lift, autofocus, the work light and jobs.
+  It uses the USB driver that came with the laser or WinUSB. Run on one G3
+  from Windows with the laser's own USB driver and with WinUSB, where it
+  marked and autofocused.
+- Beam Bench no longer uses the separate G3 controller library on Windows,
+  and **Set up Gweike G3** no longer asks for its folder. A G3 set up with
+  that library in an earlier version shows status and Stop only until
+  **Set up Gweike G3** is run again. Stage frame and Stage group are gone
+  from the G3 service tools, and so are the command-line commands
+  `machine stage-bsl-frame`, `machine stage-bsl-artwork`,
+  `machine run-bsl-frame-once`, `machine load-bsl-grid` and
+  `machine test-bsl-job-queue --sequence`.
+- A Gweike G3 set up while it is connected can run jobs straight away.
+  Before, Start appeared only after connecting again.
+- After a Gweike G3 finishes a job, saving a focus position, autofocus,
+  framing, the lift and the work light work straight away. Before, they said
+  the G3 must be idle until Stop was pressed or the laser was connected again.
+- **Set up Gweike G3** can read the laser's settings directly from the laser
+  over USB, without the laser's own software, on macOS and Linux. Setup now
+  works out the lens correction itself, so a G3 set up this way can run jobs
+  on macOS and Linux. On one G3 the result matched the laser's own software
+  exactly. Jobs have not been run from Linux.
 - Setting up a Gweike G3 now resizes the open drawing to the laser's marking
   area, the same as switching machines does.
 - The canvas no longer shows an origin cross for galvo lasers, which have no

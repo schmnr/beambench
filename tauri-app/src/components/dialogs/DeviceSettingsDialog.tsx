@@ -1753,27 +1753,20 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
       void startDiscovery();
     }
   }, [bslProfile, startDiscovery]);
-  const [hasBslSdk, setHasBslSdk] = useState(false);
-  // Status can be read without the controller library on some computers.
+  // Status is read directly over USB.
   const [hasBslStatus, setHasBslStatus] = useState(false);
   useEffect(() => {
     if (!hasBslCandidate) return;
     let current = true;
-    void machineService.bslSdkAvailable().then(
-      available => { if (current) setHasBslSdk(available); },
-      () => { if (current) setHasBslSdk(false); },
-    );
     void machineService.bslStatusAvailable().then(
       available => { if (current) setHasBslStatus(available); },
       () => { if (current) setHasBslStatus(false); },
     );
     return () => { current = false; };
   }, [hasBslCandidate]);
-  const bslNoControlLabel = hasBslSdk
-    ? 'dialog.device_settings.bsl_sdk_status_only'
-    : hasBslStatus
-      ? 'dialog.device_settings.bsl_status_read_only'
-      : 'dialog.device_settings.bsl_identification_only';
+  const bslNoControlLabel = hasBslStatus
+    ? 'dialog.device_settings.bsl_status_read_only'
+    : 'dialog.device_settings.bsl_identification_only';
   const [pendingCandidateId, setPendingCandidateId] = useState<string | null>(null);
   const [g3SetupOpen, setG3SetupOpen] = useState(false);
 
@@ -1840,7 +1833,7 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
       ) : (
         <div className="space-y-2">
           {hasBslCandidate && !bslProfile && (
-            <BslUsbInspection key={discoveryState.completed_at} hasSdk={hasBslSdk || hasBslStatus} />
+            <BslUsbInspection key={discoveryState.completed_at} hasSdk={hasBslStatus} />
           )}
           {candidates.map((candidate) => {
             // The backend words this entry in English. Use the catalog so the

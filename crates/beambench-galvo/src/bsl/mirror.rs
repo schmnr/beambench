@@ -3,9 +3,6 @@
 use beambench_common::geometry::Point2D;
 use serde::Serialize;
 
-#[cfg(all(windows, target_arch = "x86_64"))]
-pub mod lcs2;
-
 pub const MIRROR_SLOT: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -126,16 +123,6 @@ impl MirrorList {
         }
         points.dedup();
         Self::from_points(width, height, SPEED_MM_S * 60., points)
-    }
-
-    /// The scanner starts each subsequent batch on the prior batch's last corner.
-    /// LCS2 does not advance its write cursor for a repeated first destination.
-    #[cfg(any(test, all(windows, target_arch = "x86_64")))]
-    pub(crate) fn preview_from_prior_corner(&self) -> Self {
-        Self {
-            speed_mm_s: self.speed_mm_s,
-            points: self.points[1..].to_vec(),
-        }
     }
 
     /// Divide the planned center-to-outline, perimeter and return legs before
@@ -325,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_repeats_the_off_center_perimeter_without_retracing_the_approach() {
+    fn preview_starts_at_the_first_corner_of_an_off_center_outline() {
         let tl = Point2D::new(-12., 13.);
         let tr = Point2D::new(8., 13.);
         let br = Point2D::new(8., 3.);
@@ -333,13 +320,6 @@ mod tests {
         let outline = [tl, tr, br, bl, tl];
         let first = MirrorList::preview_outline(170., 170., &outline).unwrap();
         assert_eq!(first.destinations()[0], tl);
-        let next = first.preview_from_prior_corner();
-        assert_eq!(next.destinations().len(), 4 * 50);
-        assert!(
-            next.destinations()
-                .chunks_exact(4)
-                .all(|lap| lap == [tr, br, bl, tl])
-        );
         assert!(MirrorList::preview_outline(10., 10., &outline).is_err());
         assert!(MirrorList::preview_outline(170., 170., &[tl; 5]).is_err());
     }
@@ -352,31 +332,13 @@ mod tests {
             Point2D::new(-10., -10.),
             Point2D::new(0., 10.),
         ];
-        let list = MirrorList::preview_outline(170., 170., &triangle).unwrap();
-        let next = list.preview_from_prior_corner();
-        assert!(
-            next.destinations()
-                .chunks_exact(3)
-                .all(|lap| lap == &triangle[1..])
-        );
+        assert!(MirrorList::preview_outline(170., 170., &triangle).is_ok());
         // An open path and a path of two points are not outlines.
         assert!(MirrorList::preview_outline(170., 170., &triangle[..3]).is_err());
         assert!(
             MirrorList::preview_outline(170., 170., &[triangle[0], triangle[1], triangle[0]])
                 .is_err()
         );
-
-        // Many corners on a short perimeter: fewer laps, never a longer batch
-        // than the smallest rectangle sends.
-        let mut ring: Vec<_> = (0..48)
-            .map(|i| {
-                let a = f64::from(i) * std::f64::consts::TAU / 48.;
-                Point2D::new(2. * a.cos(), 2. * a.sin())
-            })
-            .collect();
-        ring.push(ring[0]);
-        let ring = MirrorList::preview_outline(170., 170., &ring).unwrap();
-        assert_eq!(ring.preview_from_prior_corner().destinations().len(), 480);
     }
 
     #[test]

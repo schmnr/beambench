@@ -8,9 +8,6 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-#[cfg(all(windows, target_arch = "x86_64"))]
-pub(super) mod windows;
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AreaProfile {
@@ -149,27 +146,6 @@ impl AreaProfile {
 }
 
 impl GridCorrection {
-    // AreaProfile::load accepts only BSLCLDT. LCS2's type 2 expects BSLGRID.
-    #[cfg(all(windows, target_arch = "x86_64"))]
-    pub(crate) const SDK_FILE_TYPE: i32 = 1;
-
-    #[cfg(all(windows, target_arch = "x86_64"))]
-    pub(crate) fn sdk_file(&self) -> Result<(tempfile::TempPath, std::ffi::CString), String> {
-        use std::io::Write;
-        let mut file = tempfile::Builder::new()
-            .suffix(".cor")
-            .tempfile()
-            .map_err(|e| e.to_string())?;
-        file.write_all(&self.bytes).map_err(|e| e.to_string())?;
-        let file = file.into_temp_path();
-        let path = std::ffi::CString::new(
-            file.to_str()
-                .ok_or("The SDK needs a UTF-8 correction file path.")?,
-        )
-        .map_err(|e| e.to_string())?;
-        Ok((file, path))
-    }
-
     pub fn sha256(&self) -> &str {
         &self.digest
     }

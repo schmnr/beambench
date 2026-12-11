@@ -20,7 +20,6 @@ use beambench_core::galvo::{
 use beambench_core::{MachineProfile, MachineProfileId};
 use beambench_galvo::bsl::calibration::AreaProfile;
 use beambench_galvo::bsl::lens_map::LensMap;
-use beambench_galvo::bsl::sdk;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -53,16 +52,16 @@ const CAMERA_CALIBRATION_FILE: &str = "calib.calib";
 /// the same camera folder as the camera calibration.
 const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
 
-// The settings are read with the software that wrote them, which exists for
-// 64-bit Intel processors only.
-#[cfg(all(any(windows, target_os = "macos"), target_arch = "x86_64"))]
+mod board_read;
 mod factory_values;
 mod findings;
 #[cfg(target_os = "macos")]
 mod mac_source;
+mod native_reader;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 
+pub use board_read::read_g3_from_board;
 #[cfg(target_os = "macos")]
 pub use mac_source::handle_reader_invocation;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -84,31 +83,20 @@ pub struct G3ParameterRoot {
     pub sources: Vec<String>,
 }
 
-/// A folder that holds the G3 controller library.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3LibraryDir {
-    pub dir: String,
-    /// SHA-256 of the library file, recorded so a later change can be seen.
-    pub sha256: String,
-}
-
 /// What setup found on this computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct G3SetupCandidates {
     /// A reader for a G3's saved settings exists on this computer.
     pub import_supported: bool,
-    /// This computer can run G3 jobs once it has the controller library.
-    pub jobs_supported: bool,
+    /// This computer can read a G3's own settings from the laser over USB.
+    pub board_read_supported: bool,
     pub parameter_roots: Vec<G3ParameterRoot>,
-    pub library_dirs: Vec<G3LibraryDir>,
 }
 
 /// The owner's choice among the candidates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct G3SetupSelection {
     pub parameter_root: String,
-    #[serde(default)]
-    pub library_dir: Option<String>,
 }
 
 /// Lens settings of one source and where its correction table is now.
@@ -186,8 +174,6 @@ pub struct G3SetupDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera_calibration: Option<G3CameraCalibrationDraft>,
     #[serde(default)]
-    pub library_dir: Option<String>,
-    #[serde(default)]
     pub provenance: Vec<G3FieldProvenance>,
     #[serde(default)]
     pub unresolved: Vec<String>,
@@ -254,12 +240,8 @@ impl G3FactorySource for FixtureSource {
         }])
     }
 
-    fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
-        let mut draft = self.draft()?;
-        if selection.library_dir.is_some() {
-            draft.library_dir.clone_from(&selection.library_dir);
-        }
-        Ok(draft)
+    fn inspect(&self, _selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+        self.draft()
     }
 }
 
@@ -291,57 +273,17 @@ fn file_sha256(path: &Path) -> std::io::Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-/// Check that a folder holds the controller library and fingerprint it. Any
-/// build of the library is accepted.
-pub fn inspect_g3_library(dir: &Path) -> ServiceResult<G3LibraryDir> {
-    let file = dir.join(sdk::LIBRARY_FILE);
-    if !dir.is_absolute() || !file.is_file() {
-        return Err(ServiceError::invalid_input(format!(
-            "This folder does not contain the G3 controller library ({}).",
-            sdk::LIBRARY_FILE
-        )));
-    }
-    let sha256 = file_sha256(&file).map_err(|e| {
-        ServiceError::invalid_input(format!("Reading the G3 controller library failed: {e}"))
-    })?;
-    Ok(G3LibraryDir {
-        dir: dir.to_string_lossy().into_owned(),
-        sha256,
-    })
-}
-
-/// Look for a G3's saved settings and for the controller library on this
-/// computer.
-pub fn discover_g3_setup(ctx: &ServiceContext) -> ServiceResult<G3SetupCandidates> {
+/// Look for a G3's saved settings on this computer.
+pub fn discover_g3_setup(_ctx: &ServiceContext) -> ServiceResult<G3SetupCandidates> {
     let reader = reader();
     let parameter_roots = match &reader {
         Some(reader) => reader.discover()?,
         None => Vec::new(),
     };
-    let mut known: Vec<PathBuf> = sdk::library_dir().into_iter().collect();
-    {
-        let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
-        known.extend(
-            settings
-                .machine_profiles
-                .iter()
-                .filter_map(|profile| profile.galvo.as_ref()?.g3_library_dir.as_deref())
-                .map(PathBuf::from),
-        );
-    }
-    let mut library_dirs: Vec<G3LibraryDir> = Vec::new();
-    for dir in known {
-        if let Ok(found) = inspect_g3_library(&dir)
-            && !library_dirs.iter().any(|seen| seen.dir == found.dir)
-        {
-            library_dirs.push(found);
-        }
-    }
     Ok(G3SetupCandidates {
         import_supported: reader.is_some(),
-        jobs_supported: cfg!(all(windows, target_arch = "x86_64")),
+        board_read_supported: beambench_galvo::bsl::native::supported(),
         parameter_roots,
-        library_dirs,
     })
 }
 
@@ -389,7 +331,16 @@ fn inspect_with(
     reader: &dyn G3FactorySource,
     selection: &G3SetupSelection,
 ) -> ServiceResult<G3SetupDraft> {
-    let read = reader.inspect(selection).and_then(|draft| {
+    record_read(ctx, reader.inspect(selection))
+}
+
+/// Check a read draft and keep what was found for a bug report, whether or
+/// not it could be read.
+fn record_read(
+    ctx: &ServiceContext,
+    read: ServiceResult<G3SetupDraft>,
+) -> ServiceResult<G3SetupDraft> {
+    let read = read.and_then(|draft| {
         check_draft(&draft).map_err(|mut error| {
             error.message = findings::attach(&error.message, &draft.findings);
             error
@@ -411,6 +362,7 @@ fn inspect_with(
                     "door_input": draft.galvo.cover_input_bit.is_some(),
                     "source_switch": draft.galvo.g3_source_selector.is_some(),
                     "not_found": draft.unresolved,
+                    "warnings": draft.warnings,
                 }),
             );
             Ok(draft)
@@ -641,16 +593,11 @@ fn install(
     name: &str,
     mut galvo: GalvoProfileSettings,
     files: Option<FactoryFiles>,
-    library_dir: Option<String>,
     notes: &str,
 ) -> ServiceResult<MachineProfile> {
     galvo.validate().map_err(|e| {
         ServiceError::invalid_input(format!("The G3 settings are not usable: {e}."))
     })?;
-    if let Some(dir) = library_dir.as_deref() {
-        inspect_g3_library(Path::new(dir))?;
-    }
-    galvo.g3_library_dir = library_dir;
 
     let settings_edit = ctx.lock_settings_edits();
     let (id, name) = {
@@ -714,7 +661,7 @@ fn install(
     }
     drop(settings_edit);
 
-    sync_library_dir(ctx);
+    super::machine::refresh_bsl_session(ctx);
     super::planning::invalidate_plan_cache(ctx)?;
     ctx.emit_event(
         "profile.saved",
@@ -753,7 +700,6 @@ pub fn apply_g3_import(
             height_table: draft.height_table.as_ref(),
             camera_calibration: draft.camera_calibration.as_ref(),
         }),
-        draft.library_dir,
         "Added by G3 setup from this laser's own saved settings.",
     )
 }
@@ -782,7 +728,6 @@ fn basic_galvo() -> GalvoProfileSettings {
 pub fn add_basic_g3(
     ctx: &ServiceContext,
     name: String,
-    library_dir: Option<String>,
     other_machine: bool,
 ) -> ServiceResult<MachineProfile> {
     install(
@@ -793,19 +738,8 @@ pub fn add_basic_g3(
             ..basic_galvo()
         },
         None,
-        library_dir,
         "Added by G3 setup with standard values. Jobs need this laser's own settings.",
     )
-}
-
-/// Point the controller library at the folder saved on the active profile.
-/// Without one, the library falls back to its environment variable.
-pub fn sync_library_dir(ctx: &ServiceContext) {
-    let dir = super::machine::active_profile(ctx)
-        .ok()
-        .and_then(|profile| profile.galvo?.g3_library_dir)
-        .map(PathBuf::from);
-    sdk::set_library_dir(dir);
 }
 
 /// Remove the lens files setup saved for a profile that no longer exists.
@@ -876,7 +810,6 @@ mod tests {
             }),
             height_table: None,
             camera_calibration: None,
-            library_dir: None,
             provenance: vec![G3FieldProvenance {
                 field: "g3_z_axis_index".to_owned(),
                 file: "made-up.cfg".to_owned(),
@@ -1218,7 +1151,9 @@ mod tests {
         }
     }
 
-    fn setup_notes(ctx: &ServiceContext) -> Vec<(String, serde_json::Value)> {
+    pub(in crate::ops::g3_setup) fn setup_notes(
+        ctx: &ServiceContext,
+    ) -> Vec<(String, serde_json::Value)> {
         ctx.frame_diagnostics
             .lock()
             .unwrap()
@@ -1239,7 +1174,6 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let selection = G3SetupSelection {
             parameter_root: "/made-up".to_owned(),
-            library_dir: None,
         };
         let found = vec!["lcsparam.cfg: 1 source record(s), laser type 1".to_owned()];
 
@@ -1338,9 +1272,9 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let first = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None, false).unwrap();
-        let second = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None, false).unwrap();
-        let third = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), None, false).unwrap();
+        let first = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
+        let second = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
+        let third = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
 
         assert_eq!(first.name, "Gweike G3");
         assert_eq!(second.name, "Gweike G3 2");
@@ -1355,7 +1289,7 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let profile = add_basic_g3(&ctx, "Bench".to_owned(), None, false).unwrap();
+        let profile = add_basic_g3(&ctx, "Bench".to_owned(), false).unwrap();
 
         assert_eq!(profile.firmware_type, "bsl");
         assert_eq!(
@@ -1378,43 +1312,16 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let profile = add_basic_g3(&ctx, "Made-up laser".to_owned(), None, true).unwrap();
+        let profile = add_basic_g3(&ctx, "Made-up laser".to_owned(), true).unwrap();
 
         assert_eq!(profile.firmware_type, "bsl");
         assert!(profile.galvo.as_ref().unwrap().other_bsl_machine);
         // A G3 keeps a profile with no such entry, as saved before this choice existed.
         let saved = serde_json::to_value(profile.galvo.unwrap()).unwrap();
         assert_eq!(saved["other_bsl_machine"], true);
-        let g3 = add_basic_g3(&ctx, "G3".to_owned(), None, false).unwrap();
+        let g3 = add_basic_g3(&ctx, "G3".to_owned(), false).unwrap();
         let saved = serde_json::to_value(g3.galvo.unwrap()).unwrap();
         assert!(saved.get("other_bsl_machine").is_none());
-    }
-
-    #[test]
-    fn a_library_folder_must_hold_the_library() {
-        let _guard = PersistTestGuard::new();
-        let ctx = ServiceContext::with_settings(AppSettings::default());
-        let folder = tempfile::tempdir().unwrap();
-        let dir = folder.path().to_string_lossy().into_owned();
-
-        assert!(inspect_g3_library(folder.path()).is_err());
-        assert!(add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone()), false).is_err());
-        assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
-
-        fs::write(folder.path().join(sdk::LIBRARY_FILE), b"made-up library").unwrap();
-        let found = inspect_g3_library(folder.path()).unwrap();
-        assert_eq!(
-            found.sha256,
-            format!("{:x}", Sha256::digest(b"made-up library"))
-        );
-        let profile = add_basic_g3(&ctx, "G3".to_owned(), Some(dir.clone()), false).unwrap();
-        assert_eq!(profile.galvo.unwrap().g3_library_dir, Some(dir.clone()));
-        assert_eq!(sdk::library_dir(), Some(PathBuf::from(&dir)));
-
-        // Setup offers a folder an existing G3 profile already uses.
-        let found = discover_g3_setup(&ctx).unwrap();
-        assert!(found.library_dirs.iter().any(|library| library.dir == dir));
-        sdk::set_library_dir(None);
     }
 
     #[test]
@@ -1448,16 +1355,10 @@ mod tests {
         let read = reader
             .inspect(&G3SetupSelection {
                 parameter_root: roots[0].dir.clone(),
-                library_dir: Some("/chosen".to_owned()),
             })
             .unwrap();
 
-        assert_eq!(read.library_dir.as_deref(), Some("/chosen"));
-        assert_eq!(read, {
-            let mut expected = draft(folder.path());
-            expected.library_dir = Some("/chosen".to_owned());
-            expected
-        });
+        assert_eq!(read, draft(folder.path()));
         check_draft(&read).unwrap();
     }
 }

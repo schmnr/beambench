@@ -15,6 +15,19 @@ impl SettingsReader for Installed<'_> {
     fn read(&self, file: &Path) -> ServiceResult<Value> {
         serializer::read(self.0, file)
     }
+
+    /// Jobs need lens maps, worked out the same way as for a laser read over
+    /// USB.
+    fn lens_map(
+        &self,
+        doc: &Value,
+        galvo: &Value,
+        grid: &Path,
+        table: &beambench_galvo::bsl::calibration::CorrectionSetup,
+        warnings: &mut Vec<String>,
+    ) -> ServiceResult<Option<beambench_galvo::bsl::lens_map::LensMap>> {
+        super::native_reader::NativeReader.lens_map(doc, galvo, grid, table, warnings)
+    }
 }
 
 fn candidates() -> BTreeSet<PathBuf> {
@@ -80,8 +93,8 @@ impl G3FactorySource for WindowsSource {
 
     fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
         use std::os::windows::process::CommandExt;
-        // The controller library and the reader have dependencies with identical
-        // names but different ABIs. Never load them into the same process.
+        // The reader loads the maker's own libraries. Keep them out of the
+        // desktop's process.
         let child = std::process::Command::new(std::env::current_exe().map_err(fail)?)
             .arg(READER_ARG)
             .arg(&selection.parameter_root)
@@ -95,9 +108,7 @@ impl G3FactorySource for WindowsSource {
                 String::from_utf8_lossy(&child.stderr).trim()
             )));
         }
-        let mut draft: G3SetupDraft = serde_json::from_slice(&child.stdout).map_err(fail)?;
-        draft.library_dir.clone_from(&selection.library_dir);
-        Ok(draft)
+        serde_json::from_slice(&child.stdout).map_err(fail)
     }
 }
 

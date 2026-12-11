@@ -365,8 +365,6 @@ export interface GalvoProfileSettings {
   correction_file?: string | null;
   /** This G3's lens settings file on this computer, written by G3 setup. */
   g3_area_profile?: string | null;
-  /** Folder on this computer that holds the G3 controller library. */
-  g3_library_dir?: string | null;
   g3_import?: G3ImportRecord | null;
   /** The owner said this laser is not a Gweike G3: Experimental. */
   other_bsl_machine?: boolean;
@@ -396,19 +394,13 @@ export interface G3ParameterRoot {
   sources: string[];
 }
 
-export interface G3LibraryDir {
-  dir: string;
-  sha256: string;
-}
-
 /** What G3 setup found on this computer. */
 export interface G3SetupCandidates {
   /** A reader for a G3's saved settings exists on this computer. */
   import_supported: boolean;
-  /** This computer can run G3 jobs once it has the controller library. */
-  jobs_supported: boolean;
+  /** This computer can read a G3's own settings from the laser over USB. */
+  board_read_supported: boolean;
   parameter_roots: G3ParameterRoot[];
-  library_dirs: G3LibraryDir[];
 }
 
 /** Which sources of the active G3 have a saved focus position. */
@@ -418,17 +410,21 @@ export interface G3FocusReference {
   sources: string[];
 }
 
+/** One source's lens settings in a draft. Only whether it has a lens map is read here. */
+export interface G3AreaSourceDraft {
+  lens_map?: unknown;
+}
+
 /** Everything setup read for one G3, before it is saved. */
 export interface G3SetupDraft {
   schema_version: number;
   galvo: GalvoProfileSettings;
   /** Lens settings per source. Passed back unchanged when saving. */
-  area?: unknown;
+  area?: { red?: G3AreaSourceDraft | null; blue?: G3AreaSourceDraft | null } | null;
   /** The autofocus height table setup found. Passed back unchanged when saving. */
   height_table?: unknown;
   /** The camera calibration setup found. Passed back unchanged when saving. */
   camera_calibration?: unknown;
-  library_dir?: string | null;
   provenance: G3FieldProvenance[];
   unresolved: string[];
   warnings: string[];

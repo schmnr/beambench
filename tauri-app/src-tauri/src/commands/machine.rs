@@ -235,12 +235,7 @@ pub async fn list_lihuiyu_usb_devices() -> Result<serde_json::Value, String> {
     .map_err(|error| format!("USB controller enumeration task failed: {error}"))?
 }
 
-#[tauri::command]
-pub fn bsl_sdk_available() -> bool {
-    discovery::bsl_sdk_available()
-}
-
-/// True where a G3 status read can work, with or without the controller library.
+/// True where a G3 status read can work: everywhere, directly over USB.
 #[tauri::command]
 pub fn bsl_status_available() -> bool {
     discovery::bsl_status_available()
@@ -280,32 +275,6 @@ pub async fn rehearse_bsl_artwork(
 }
 
 #[tauri::command]
-pub async fn stage_bsl_artwork(
-    project_id: Uuid,
-    group: std::num::NonZeroUsize,
-    source_id: String,
-    focus: Option<beambench_service::ops::planning::BslFocusSetting>,
-    svc: State<'_, Arc<ServiceContext>>,
-) -> Result<beambench_service::ops::planning::StagedBslArtwork, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-        let project = beambench_service::ops::project::require_project(&svc)?;
-        if project.metadata.project_id.as_uuid() != &project_id {
-            return Err("The open project changed. Simulate the current artwork first.".into());
-        }
-        beambench_service::ops::planning::stage_active_bsl_artwork(
-            &svc, project, group, &source_id, focus, generation,
-        )
-        .map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("G3 artwork staging task failed: {error}"))?
-}
-
-#[tauri::command]
 pub async fn rehearse_bsl_frame(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_service::ops::planning::BslFrameRehearsal, String> {
@@ -338,38 +307,6 @@ pub async fn preview_g3_frame(
     .await
     .map_err(|error| error.to_string())?
     .map_err(String::from)
-}
-
-#[tauri::command]
-pub async fn stage_bsl_frame(
-    project_id: Uuid,
-    apply_area: Option<String>,
-    svc: State<'_, Arc<ServiceContext>>,
-) -> Result<beambench_service::ops::planning::StagedBslFrame, String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-        let project = beambench_service::ops::project::require_project(&svc)?;
-        if project.metadata.project_id.as_uuid() != &project_id {
-            return Err(
-                "The open project changed. Choose Stage frame on the current project.".into(),
-            );
-        }
-        let area = beambench_service::ops::planning::active_bsl_area(&svc)?
-            .ok_or("Run G3 setup to import this laser's lens settings before framing.")?;
-        beambench_service::ops::planning::stage_active_bsl_frame(
-            &svc,
-            project,
-            &area,
-            apply_area.as_deref(),
-            generation,
-        )
-        .map_err(String::from)
-    })
-    .await
-    .map_err(|error| format!("G3 frame staging task failed: {error}"))?
 }
 
 #[tauri::command]
@@ -829,7 +766,7 @@ fn log_g3_added(saved: &Result<MachineProfile, String>, kind: &str) {
     }
 }
 
-/// Look for a G3's saved settings and the controller library on this computer.
+/// Look for a G3's saved settings on this computer.
 #[tauri::command]
 pub async fn discover_g3_setup(
     svc: State<'_, Arc<ServiceContext>>,
@@ -846,18 +783,6 @@ pub async fn discover_g3_setup(
     found
 }
 
-/// Check that a chosen folder holds the G3 controller library.
-#[tauri::command]
-pub async fn inspect_g3_library(
-    dir: String,
-    svc: State<'_, Arc<ServiceContext>>,
-) -> Result<g3_setup::G3LibraryDir, String> {
-    g3_setup_task(&svc, move |_| {
-        g3_setup::inspect_g3_library(&PathBuf::from(dir))
-    })
-    .await
-}
-
 /// Read one G3's saved settings into a draft. Nothing is saved.
 #[tauri::command]
 pub async fn inspect_g3_import(
@@ -865,6 +790,23 @@ pub async fn inspect_g3_import(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<g3_setup::G3SetupDraft, String> {
     g3_setup_task(&svc, move |ctx| g3_setup::inspect_g3_import(ctx, selection)).await
+}
+
+/// Read the connected G3's own settings from the laser into a draft. Nothing
+/// is saved.
+#[tauri::command]
+pub async fn read_g3_from_board(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<g3_setup::G3SetupDraft, String> {
+    let read = g3_setup_task(&svc, g3_setup::read_g3_from_board).await;
+    match &read {
+        Ok(draft) => tracing::info!(
+            sources = draft.galvo.sources.len(),
+            "G3 setup read the laser's own settings"
+        ),
+        Err(error) => tracing::warn!(%error, "G3 setup could not read the laser's own settings"),
+    }
+    read
 }
 
 /// Save a reviewed draft as a new, active G3 machine.
@@ -888,15 +830,11 @@ pub async fn apply_g3_import(
 #[tauri::command]
 pub async fn add_basic_g3(
     name: String,
-    library_dir: Option<String>,
     other_machine: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
     let other = other_machine.unwrap_or(false);
-    let saved = g3_setup_task(&svc, move |svc| {
-        g3_setup::add_basic_g3(svc, name, library_dir, other)
-    })
-    .await;
+    let saved = g3_setup_task(&svc, move |svc| g3_setup::add_basic_g3(svc, name, other)).await;
     log_g3_added(&saved, "standard values");
     saved
 }

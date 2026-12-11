@@ -36,48 +36,6 @@ pub struct InputReading {
     pub previous_mask: Option<u32>,
 }
 
-/// Hold the selected connection until the list writer has closed its slot.
-/// Emergency Stop advances its generation before waiting for this lock.
-pub(crate) fn stage_mirrors(
-    ctx: &ServiceContext,
-    generation: u64,
-    list: &beambench_galvo::bsl::mirror::MirrorList,
-    grid: Option<&beambench_galvo::bsl::calibration::GridCorrection>,
-    allow_disconnected_frame: bool,
-) -> ServiceResult<u32> {
-    let handle = ctx
-        .session
-        .lock()
-        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
-    let port = match handle.as_ref() {
-        Some(MachineSessionHandle::Bsl(board)) if board.state().0 == SessionState::Ready => {
-            Some(board.port_path.as_str())
-        }
-        Some(MachineSessionHandle::Bsl(_)) => {
-            return Err(ServiceError::invalid_state(
-                "The G3 must be ready to stage a list.",
-            ));
-        }
-        None if allow_disconnected_frame => None,
-        _ => {
-            return Err(ServiceError::invalid_state(
-                "Connect to the G3 before staging artwork.",
-            ));
-        }
-    };
-    let cancelled = || {
-        ctx.shutting_down.load(Ordering::Acquire)
-            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
-    };
-    if cancelled() {
-        return Err(ServiceError::invalid_state(
-            "G3 list staging was interrupted.",
-        ));
-    }
-    sdk::stage_mirror_list_interruptible_at(port, list, grid, &cancelled)
-        .map_err(ServiceError::machine)
-}
-
 pub(crate) fn preview_frame(
     ctx: &ServiceContext,
     generation: u64,
@@ -220,13 +178,9 @@ pub fn step_lift(
     .map_err(ServiceError::machine)
 }
 
-/// Switch the G3's camera work light. On Windows the light has its own
-/// configured device. Elsewhere it is switched on the desktop's connection,
-/// which must be idle.
+/// Switch the G3's camera work light on the desktop's connection, which must
+/// be idle.
 pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult<()> {
-    if cfg!(windows) {
-        return work_light::set_g3_work_light(level).map_err(ServiceError::machine);
-    }
     let mut handle = ctx.session.try_lock().map_err(|_| {
         ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
     })?;
@@ -243,6 +197,33 @@ pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult
         ));
     }
     work_light::set_g3_work_light_at(&session.port_path, level).map_err(ServiceError::machine)
+}
+
+/// The files a G3 keeps on its board. Read on the desktop's connection when
+/// it is to a G3, which must then be idle, otherwise from the only G3 plugged in.
+pub fn read_board_files(
+    ctx: &ServiceContext,
+) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>> {
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
+    })?;
+    let port = match handle.as_mut() {
+        Some(MachineSessionHandle::Bsl(session)) => {
+            session.reap_wait();
+            if session.state().0 != SessionState::Ready
+                || session.marking_started
+                || session.wait.is_some()
+            {
+                return Err(ServiceError::invalid_state(
+                    "The G3 must be idle to read its settings.",
+                ));
+            }
+            Some(session.port_path.clone())
+        }
+        _ => None,
+    };
+    // The connection stays locked for the read, so nothing else starts.
+    beambench_galvo::bsl::native::read_board_files(port.as_deref()).map_err(ServiceError::machine)
 }
 
 pub fn read_inputs(ctx: &ServiceContext) -> ServiceResult<InputReading> {
@@ -320,8 +301,8 @@ pub struct BslStatusSession {
     cover_trial: Option<cover::Comparison>,
     last_read: Instant,
     connection: Option<sdk::BoardConnection>,
-    /// Without the controller library a job needs the profile's lens maps.
-    /// Set when the connection is opened for a profile that has them.
+    /// A job needs the profile's lens maps. Set when the connection is opened
+    /// for a profile that has them.
     pub(crate) lens_maps: bool,
     /// The profile says this laser is not a Gweike G3. Set when the
     /// connection is opened.
@@ -336,10 +317,9 @@ impl BslStatusSession {
         Ok(session)
     }
 
-    /// With the controller library every G3 connection can run a job.
-    /// Directly over USB it takes the lens maps of the machine's profile.
+    /// A G3 connection can run a job with the lens maps of the machine's profile.
     pub(crate) fn can_run_job(&self) -> bool {
-        cfg!(all(windows, target_arch = "x86_64")) || self.lens_maps
+        self.lens_maps
     }
 
     pub(crate) fn disconnect(&mut self) -> Result<(), String> {
@@ -501,6 +481,39 @@ mod tests {
     use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
 
     #[test]
+    fn a_profile_chosen_while_connected_reaches_the_connection() {
+        use beambench_core::galvo::GalvoProfileSettings;
+        let ctx = crate::ServiceContext::new();
+        let profile = beambench_core::MachineProfile {
+            firmware_type: "bsl".to_owned(),
+            galvo: Some(GalvoProfileSettings {
+                other_bsl_machine: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let id = profile.id;
+        ctx.settings.lock().unwrap().machine_profiles.push(profile);
+        let idle = BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(ListState::Idle),
+        };
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(
+            BslStatusSession::from_board("test".into(), idle).unwrap(),
+        ));
+
+        crate::ops::profiles::set_active_profile(&ctx, Some(id)).unwrap();
+
+        let handle = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Bsl(session)) = handle.as_ref() else {
+            panic!("the connection is still open");
+        };
+        assert!(session.other_machine);
+    }
+
+    #[test]
     fn input_comparisons_use_the_selected_port_and_reset_on_error_or_reconnect() {
         let idle = || BoardStatus {
             connected: true,
@@ -637,13 +650,13 @@ mod tests {
             assert_eq!(
                 handle.capabilities(),
                 DeviceCapabilities {
-                    can_run_job: cfg!(all(windows, target_arch = "x86_64")),
+                    can_run_job: false,
                     ..DeviceCapabilities::disabled()
                 }
             );
             assert!(handle.work_to_machine_offset().is_none());
         }
-        // Without the controller library a job needs the profile's lens maps.
+        // A job needs the profile's lens maps.
         let idle = || BoardStatus {
             connected: true,
             cache_ready: true,

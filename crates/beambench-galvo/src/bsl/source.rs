@@ -2,9 +2,6 @@
 use beambench_core::galvo::{G3SourceSelector, GalvoSourceKind};
 use serde::Serialize;
 
-#[cfg(all(windows, target_arch = "x86_64"))]
-pub mod windows;
-
 /// Value and Mask in the LCS2 masked-port convention.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize)]
 pub struct BslSourceOutput {
