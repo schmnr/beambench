@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { ContextMenuEntry } from '../shared/ContextMenu';
-import { PANEL_REGISTRY, getPanelById } from '../../panels/panelRegistry';
+import { getPanelById } from '../../panels/panelRegistry';
+import { panelsForActiveMachine } from '../../utils/galvoUi';
 
 export type PanelTabMenuMode = 'docked' | 'floating';
 
@@ -25,7 +26,7 @@ function buildPanelsSubmenu(t: TFunction, ctx: PanelTabMenuContext): ContextMenu
       onClick: () => ctx.onToggleSidePanels(),
     },
     { type: 'separator' },
-    ...PANEL_REGISTRY.map((def) => ({
+    ...panelsForActiveMachine().map((def) => ({
       id: `panel-tab-add-${def.id}`,
       label: def.titleKey ? t(def.titleKey) : def.title,
       onClick: () => ctx.onAddPanel(def.id),

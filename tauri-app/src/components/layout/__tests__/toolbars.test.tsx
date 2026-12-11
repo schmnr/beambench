@@ -12,7 +12,7 @@ import { useMacroStore } from '../../../stores/macroStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useAppStore } from '../../../stores/appStore';
-import { makeAppSettings, makeLayer, makeProject, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
+import { makeAppSettings, makeLayer, makeMachineProfile, makeProject, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -250,6 +250,21 @@ describe('MainToolbar', () => {
     fireEvent.click(screen.getByTestId('mode-design'));
     expect(screen.queryByTitle('Laser Position')).toBeNull();
     expect(useUiStore.getState().activeTool).toBe('select');
+  });
+
+  it('leaves Laser Position and macro buttons off the toolbar for a galvo', () => {
+    useMachineStore.setState({
+      activeProfileId: 'g3',
+      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+    });
+    useMacroStore.setState({
+      macros: [{ id: 'macro-1', name: 'Home All', description: '', commands: ['G28'], show_in_toolbar: true }],
+    });
+    render(<MainToolbar />);
+
+    fireEvent.click(screen.getByTestId('mode-run'));
+    expect(screen.queryByTitle('Laser Position')).toBeNull();
+    expect(screen.queryByTitle('1. Home All')).toBeNull();
   });
 
   it('Mirror Across Line is disabled when normalized arrangement selection has fewer than two objects', () => {

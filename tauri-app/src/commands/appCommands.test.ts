@@ -18,7 +18,7 @@ import { usePreviewStore } from '../stores/previewStore';
 import { useUiStore } from '../stores/uiStore';
 import { useUndoStore } from '../stores/undoStore';
 import { useAppStore } from '../stores/appStore';
-import { makeAppSettings, makeProject, makeProjectObject, makeTextObjectData } from '../test-utils/projectFixtures';
+import { makeAppSettings, makeMachineProfile, makeProject, makeProjectObject, makeTextObjectData } from '../test-utils/projectFixtures';
 import { clearCanvasViewportSize, setCanvasViewportSize } from '../canvas/canvasViewportRegistry';
 import { DEFAULT_TOOLBAR_VISIBILITY } from '../panels';
 import i18n, { SUPPORTED_LOCALES } from '../i18n';
@@ -189,6 +189,30 @@ describe('app command bridge', () => {
       },
     });
     expect(positionLaserState()?.enabled).toBe(true);
+  });
+
+  it('turns off laser positioning and the Move, Console and Macros panels for a galvo', async () => {
+    useProjectStore.setState({ project: makeProject() });
+    useUiStore.getState().setWorkspaceMode('run');
+    useMachineStore.setState({
+      sessionState: 'ready',
+      machineStatus: { ...initialMachineState.machineStatus, run_state: 'idle' } as never,
+      activeProfileId: 'g3',
+      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+    });
+    const enabled = (id: string) => [...getAppCommandState().items].reverse().find((item) => item.id === id)?.enabled;
+
+    expect(enabled(APP_COMMANDS.TOOLS_POSITION_LASER)).toBe(false);
+    expect(enabled(APP_COMMANDS.WINDOW_PANEL_MOVE)).toBe(false);
+    expect(enabled(APP_COMMANDS.WINDOW_PANEL_CONSOLE)).toBe(false);
+    expect(enabled(APP_COMMANDS.WINDOW_PANEL_MACROS)).toBe(false);
+    expect(enabled(APP_COMMANDS.WINDOW_PANEL_CAMERA_CONTROL)).toBe(true);
+
+    await executeAppCommand(APP_COMMANDS.TOOLS_POSITION_LASER);
+    expect(useUiStore.getState().activeTool).not.toBe('laser_position');
+    const hiddenBefore = useUiStore.getState().panelLayout.runHiddenPanelIds;
+    await executeAppCommand(APP_COMMANDS.WINDOW_PANEL_MOVE);
+    expect(useUiStore.getState().panelLayout.runHiddenPanelIds).toEqual(hiddenBefore);
   });
 
   it('blocks design tools and object arrangement while Run mode is active', async () => {

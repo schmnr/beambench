@@ -14,7 +14,8 @@ import { useProjectStore } from '../../stores/projectStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useNotificationStore } from '../../stores/notificationStore';
-import { PANEL_REGISTRY, type PhysicalDockZone } from '../../panels/panelRegistry';
+import { type PhysicalDockZone } from '../../panels/panelRegistry';
+import { panelsForActiveMachine } from '../../utils/galvoUi';
 import { appService } from '../../services/appService';
 import { useAppStore } from '../../stores/appStore';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
@@ -49,7 +50,7 @@ export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext,
         onClick: () => useUiStore.getState().toggleSidePanels(),
       },
       { type: 'separator' },
-      ...PANEL_REGISTRY.map((panel) => ({
+      ...panelsForActiveMachine().map((panel) => ({
         type: 'check' as const,
         id: `window-${panel.id}`,
         label: panel.titleKey ? t(panel.titleKey) : panel.title,

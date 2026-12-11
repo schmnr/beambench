@@ -28,3 +28,21 @@ export function canvasToMachinePoint(point: Point2D, workspace: Workspace): Poin
 export function machineToCanvasPoint(point: Point2D, workspace: Workspace): Point2D {
   return canvasToMachinePoint(point, workspace);
 }
+
+/**
+ * The position people read and type. It counts from the workspace origin
+ * corner, or from the middle of the bed when `centered` (a galvo's field
+ * middle), the same as the rulers.
+ */
+export function canvasToDisplayPoint(point: Point2D, workspace: Workspace, centered = false): Point2D {
+  const machine = canvasToMachinePoint(point, workspace);
+  if (!centered) return machine;
+  return { x: machine.x - workspace.bed_width_mm / 2, y: machine.y - workspace.bed_height_mm / 2 };
+}
+
+export function displayToCanvasPoint(point: Point2D, workspace: Workspace, centered = false): Point2D {
+  const machine = centered
+    ? { x: point.x + workspace.bed_width_mm / 2, y: point.y + workspace.bed_height_mm / 2 }
+    : point;
+  return machineToCanvasPoint(machine, workspace);
+}

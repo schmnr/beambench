@@ -6,7 +6,8 @@ import { useMachineStore } from '../../stores/machineStore';
 import { useMeasurementStore } from '../../stores/measurementStore';
 import { zoomToFitBounds } from '../../canvas/ViewportTransform';
 import { getCanvasViewportSize } from '../../canvas/canvasViewportRegistry';
-import { canvasToMachinePoint } from '../../utils/workspaceCoordinates';
+import { canvasToDisplayPoint } from '../../utils/workspaceCoordinates';
+import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 
 const TOOL_HINT_KEYS: Record<ToolType, string> = {
   select: 'status.tool_hint.select',
@@ -54,8 +55,9 @@ export function StatusBar() {
   const unit = settings?.display_unit ?? 'mm';
   const unitLabel = unit === 'inches' ? 'in' : 'mm';
 
+  const galvo = useActiveMachineIsGalvo();
   const displayPoint = (point: { x: number; y: number }) => (
-    project ? canvasToMachinePoint(point, project.workspace) : point
+    project ? canvasToDisplayPoint(point, project.workspace, galvo) : point
   );
 
   const cursorDisplayPos = cursorWorldPos ? displayPoint(cursorWorldPos) : null;

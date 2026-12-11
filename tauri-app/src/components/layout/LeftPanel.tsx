@@ -10,6 +10,7 @@ import { ContextMenu } from '../shared/ContextMenu';
 import { usePanelTabContextMenu } from '../panels/usePanelTabContextMenu';
 import { buildPanelTabMenuItems } from '../panels/panelTabMenuItems';
 import type { ContextMenuEntry } from '../shared/ContextMenu';
+import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 
 interface CompactMenuState {
   visible: boolean;
@@ -37,8 +38,11 @@ export function LeftPanel({ compact }: LeftPanelProps) {
 
   const zoneState = panelLayout.zones[zone];
   const hiddenIds = panelLayout.hiddenPanelIds;
+  const galvo = useActiveMachineIsGalvo();
 
-  const visiblePanelIds = zoneState.panelIds.filter((id) => !hiddenIds.includes(id));
+  const visiblePanelIds = zoneState.panelIds.filter(
+    (id) => !hiddenIds.includes(id) && !panelUnusedByMachine(id, galvo),
+  );
   const tabs = visiblePanelIds.map((id) => {
     const def = getPanelById(id);
     const suffix = id.includes('::') ? ` ${id.split('::').slice(-1)[0]}` : '';

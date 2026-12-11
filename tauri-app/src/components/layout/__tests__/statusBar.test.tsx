@@ -6,7 +6,7 @@ import { useAppStore } from '../../../stores/appStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useMeasurementStore } from '../../../stores/measurementStore';
 import { useMachineStore } from '../../../stores/machineStore';
-import { makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
+import { makeMachineProfile, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -63,6 +63,26 @@ describe('StatusBar', () => {
     render(<StatusBar />);
 
     expect(screen.getByText(/X:\s*25\.0 mm\s*Y:\s*0\.0 mm/)).toBeDefined();
+  });
+
+  it('shows galvo cursor coordinates from the middle of the field', () => {
+    useMachineStore.setState({
+      activeProfileId: 'g3',
+      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+    });
+    useProjectStore.setState({
+      project: makeProject({
+        workspace: { bed_width_mm: 110, bed_height_mm: 110, origin: 'top_left' },
+        layers: [],
+        objects: [],
+      }),
+      selectedObjectIds: [],
+    });
+    useUiStore.setState({ cursorWorldPos: { x: 65, y: 45 } });
+
+    render(<StatusBar />);
+
+    expect(screen.getByText(/X:\s*10\.0 mm\s*Y:\s*-10\.0 mm/)).toBeDefined();
   });
 
   it('shows selection bounds relative to a bottom-left machine origin', () => {

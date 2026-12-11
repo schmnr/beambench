@@ -21,6 +21,8 @@ export type ResolveCanvasPointerSnapArgs = {
   preferredTargetKey?: string | null;
   excludedPoints?: Point[];
   snapToWorkspace?: boolean;
+  /** Where the grid counts from: the bed corner unless given (a galvo's field middle). */
+  gridOrigin?: Point;
 };
 
 export type ResolveCanvasPointerSnapResult = {
@@ -42,6 +44,7 @@ export function resolveCanvasPointerSnap({
   preferredTargetKey,
   excludedPoints,
   snapToWorkspace = false,
+  gridOrigin,
 }: ResolveCanvasPointerSnapArgs): ResolveCanvasPointerSnapResult {
   return measureCanvasPerf('snap-resolution', () => {
     if (ctrlKey) {
@@ -52,7 +55,7 @@ export function resolveCanvasPointerSnap({
     }
 
     const gridSnapped =
-      snapEnabled && gridVisible ? snapPointToGrid(world, effectiveSnapSpacing) : world;
+      snapEnabled && gridVisible ? snapPointToGrid(world, effectiveSnapSpacing, gridOrigin) : world;
     if (!project) {
       return {
         snapped: gridSnapped,
