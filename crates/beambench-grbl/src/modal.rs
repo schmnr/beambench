@@ -17,6 +17,8 @@ pub struct LineEnd {
 pub struct ModalTracker {
     absolute: bool,
     mm: bool,
+    /// Active motion mode is G0 or G1. Unknown at start counts as false.
+    linear: bool,
     known: bool,
     x: f64,
     y: f64,
@@ -48,6 +50,7 @@ impl ModalTracker {
                 let value = parse_number(chars.as_str());
                 match letter {
                     'G' => match value {
+                        Some(0.0 | 1.0) => self.linear = true,
                         Some(90.0) => self.absolute = true,
                         Some(21.0) => self.mm = true,
                         Some(91.0) => {
@@ -58,7 +61,13 @@ impl ModalTracker {
                             self.mm = false;
                             uncertain = true;
                         }
-                        Some(g) if is_uncertain_g(g) => uncertain = true,
+                        Some(g) if is_uncertain_g(g) => {
+                            if is_non_linear_motion(g) {
+                                self.linear = false;
+                            }
+                            uncertain = true;
+                        }
+                        Some(g) if is_non_linear_motion(g) => self.linear = false,
                         Some(_) => {}
                         None => uncertain = true,
                     },
@@ -77,6 +86,9 @@ impl ModalTracker {
             }
         }
 
+        if !self.linear && (new_x.is_some() || new_y.is_some()) {
+            uncertain = true;
+        }
         if uncertain {
             self.known = false;
             return None;
@@ -138,7 +150,15 @@ pub fn is_plain_motion_line(line: &str) -> bool {
 }
 
 fn is_uncertain_g(g: f64) -> bool {
-    matches!(g, 2.0 | 3.0 | 10.0 | 28.0 | 30.0 | 53.0 | 92.0) || (38.0..39.0).contains(&g)
+    matches!(
+        g.floor() as i64,
+        2 | 3 | 10 | 28 | 30 | 38 | 53 | 54..=59 | 92
+    )
+}
+
+/// Motion modes other than G0/G1 (arcs, probing, canned cycles, cancel).
+fn is_non_linear_motion(g: f64) -> bool {
+    matches!(g.floor() as i64, 2 | 3 | 38 | 80..=89)
 }
 
 fn parse_number(text: &str) -> Option<f64> {
@@ -268,5 +288,33 @@ mod tests {
         assert_eq!(t.apply("G00 X1 Y2"), Some(LineEnd { x: 1.0, y: 2.0 }));
         assert_eq!(t.apply("G91.0"), None);
         assert_eq!(t.apply("G02 X1 Y1"), None);
+    }
+
+    #[test]
+    fn bare_xy_after_a_non_linear_motion_mode_stays_unknown() {
+        for mode in ["G38.2 X10 F50", "G2 X5 Y5 I1", "G80"] {
+            let mut t = ModalTracker::new();
+            t.apply("G90 G21 G0 X1 Y1");
+            t.apply(mode);
+            assert_eq!(t.apply("X20 Y20"), None, "{mode}");
+            assert_eq!(
+                t.apply("G1 X20 Y20"),
+                Some(LineEnd { x: 20.0, y: 20.0 }),
+                "{mode}"
+            );
+        }
+        let mut t = ModalTracker::new();
+        t.apply("G90 G21");
+        assert_eq!(t.apply("X1 Y1"), None);
+    }
+
+    #[test]
+    fn coordinate_system_words_make_the_end_point_unknown() {
+        for line in ["G54", "G55 G1 X10 Y10", "G59.3", "G92.1", "G28.1", "G30.1"] {
+            let mut t = ModalTracker::new();
+            t.apply("G90 G21");
+            t.apply("G0 X1 Y1");
+            assert_eq!(t.apply(line), None, "{line}");
+        }
     }
 }
