@@ -1,5 +1,6 @@
 //! Continuing a stopped job from where it stopped.
 
+pub mod continue_job;
 pub mod eligibility;
 pub(crate) mod live;
 pub mod recorder;

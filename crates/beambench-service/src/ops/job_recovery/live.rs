@@ -84,18 +84,41 @@ pub(crate) struct NewGrblJob<'a> {
 }
 
 /// The recorder of a job that is being started. Dropping it before the job
-/// is installed removes the set: a set is only kept for a job that started.
-pub(crate) struct NewJobRecording(Option<JobRecoveryRecorder>);
+/// is installed removes the set of a new job, which is only kept for a job
+/// that started. A continuation never removes the set it continues.
+pub(crate) struct NewJobRecording {
+    recorder: Option<JobRecoveryRecorder>,
+    discard_on_drop: bool,
+}
 
 impl NewJobRecording {
     pub(crate) fn none() -> Self {
-        Self(None)
+        Self {
+            recorder: None,
+            discard_on_drop: false,
+        }
+    }
+
+    fn new_job(recorder: JobRecoveryRecorder) -> Self {
+        Self {
+            recorder: Some(recorder),
+            discard_on_drop: true,
+        }
+    }
+
+    /// The recorder of a job that continues the set already on disk. If the
+    /// job does not start, the set stays as it was.
+    pub(crate) fn continuation(recorder: JobRecoveryRecorder) -> Self {
+        Self {
+            recorder: Some(recorder),
+            discard_on_drop: false,
+        }
     }
 
     /// The job is in the job slot: keep its set and record its ticks. Call
     /// while holding `ctx.job`, so no tick runs before the recorder is in place.
     pub(crate) fn install(mut self, ctx: &ServiceContext) {
-        let Some(recorder) = self.0.take() else {
+        let Some(recorder) = self.recorder.take() else {
             return;
         };
         if let Some(stale) = slot(ctx).replace(recorder) {
@@ -106,13 +129,15 @@ impl NewJobRecording {
 
 impl Drop for NewJobRecording {
     fn drop(&mut self) {
-        if let Some(recorder) = self.0.take() {
+        if let Some(recorder) = self.recorder.take() {
             let job_id = recorder.job_id();
             recorder.finish();
-            log_failure(
-                "remove the set of a job that did not start",
-                store::discard_job(job_id),
-            );
+            if self.discard_on_drop {
+                log_failure(
+                    "remove the set of a job that did not start",
+                    store::discard_job(job_id),
+                );
+            }
         }
     }
 }
@@ -221,7 +246,7 @@ fn prepare_recorded(
         },
         dir,
     );
-    Ok((controller, NewJobRecording(Some(recorder))))
+    Ok((controller, NewJobRecording::new_job(recorder)))
 }
 
 /// Distill and save the Preview on a thread of its own, so Start never waits

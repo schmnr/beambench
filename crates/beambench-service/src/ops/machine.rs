@@ -8354,6 +8354,65 @@ pub fn laser_fire_stop(ctx: &ServiceContext, token: &str) -> ServiceResult<()> {
     force_laser_fire_stop(ctx, "frontend_release")
 }
 
+/// Presses of the "10 percent" and "1 percent" override keys that take an
+/// override from 100 to `target`. Negative counts press the decrease keys.
+fn override_presses(target: u8) -> (i32, i32) {
+    let change = i32::from(target.clamp(10, 200)) - 100;
+    let tens = change / 10;
+    (tens, change - tens * 10)
+}
+
+/// Bring the controller's feed and spindle overrides to the given percentages,
+/// as they were when a stopped job stopped: reset, then step to the target.
+pub fn restore_overrides(ctx: &ServiceContext, feed: u8, spindle: u8) -> ServiceResult<()> {
+    let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Overrides are only supported on GCode/GRBL controllers",
+        ));
+    };
+    let keys: [(u8, [&'static [u8]; 5]); 2] = [
+        (
+            feed,
+            [
+                grbl_commands::feed_override_reset(),
+                grbl_commands::feed_override_increase_10(),
+                grbl_commands::feed_override_decrease_10(),
+                grbl_commands::feed_override_increase_1(),
+                grbl_commands::feed_override_decrease_1(),
+            ],
+        ),
+        (
+            spindle,
+            [
+                grbl_commands::spindle_override_reset(),
+                grbl_commands::spindle_override_increase_10(),
+                grbl_commands::spindle_override_decrease_10(),
+                grbl_commands::spindle_override_increase_1(),
+                grbl_commands::spindle_override_decrease_1(),
+            ],
+        ),
+    ];
+    for (target, [reset, up_10, down_10, up_1, down_1]) in keys {
+        let (tens, ones) = override_presses(target);
+        let presses = std::iter::once(reset)
+            .chain(std::iter::repeat_n(
+                if tens >= 0 { up_10 } else { down_10 },
+                tens.unsigned_abs() as usize,
+            ))
+            .chain(std::iter::repeat_n(
+                if ones >= 0 { up_1 } else { down_1 },
+                ones.unsigned_abs() as usize,
+            ));
+        for key in presses {
+            session
+                .send_realtime(key)
+                .map_err(|e| ServiceError::machine(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn set_feed_override(ctx: &ServiceContext, action: &str) -> ServiceResult<()> {
     let bytes = match action {
         "reset" => grbl_commands::feed_override_reset(),
@@ -9168,11 +9227,11 @@ fn send_xtool_independent_stop(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 
     /// Cancel as test cleanup. A mock that never answers a reset leaves the
     /// stop unconfirmed, which still releases the job.
-    fn cancel_job_for_cleanup(ctx: &ServiceContext) {
+    pub(crate) fn cancel_job_for_cleanup(ctx: &ServiceContext) {
         if let Err(error) = cancel_job(ctx) {
             assert!(
                 error.message.contains("[emergency_stop_unconfirmed]"),
@@ -12737,7 +12796,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct RecordingTransportState {
+    pub(crate) struct RecordingTransportState {
         open: bool,
         initial_write_delay: Duration,
         writable_at: Option<Instant>,
@@ -12745,10 +12804,10 @@ mod tests {
         fail_open_attempts: usize,
         fail_open_reason: Option<&'static str>,
         close_count: usize,
-        rx: VecDeque<String>,
-        status_on_query: VecDeque<String>,
-        lines: Vec<String>,
-        bytes: Vec<Vec<u8>>,
+        pub(crate) rx: VecDeque<String>,
+        pub(crate) status_on_query: VecDeque<String>,
+        pub(crate) lines: Vec<String>,
+        pub(crate) bytes: Vec<Vec<u8>>,
         motion_write_gate: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
         fail_m5_writes: usize,
         fail_line_writes: usize,
@@ -12761,12 +12820,12 @@ mod tests {
         panic_on_next_read: bool,
     }
 
-    struct RecordingTransport {
+    pub(crate) struct RecordingTransport {
         state: Arc<Mutex<RecordingTransportState>>,
     }
 
     impl RecordingTransport {
-        fn new(state: Arc<Mutex<RecordingTransportState>>) -> Self {
+        pub(crate) fn new(state: Arc<Mutex<RecordingTransportState>>) -> Self {
             Self { state }
         }
     }
@@ -13918,7 +13977,7 @@ mod tests {
         false
     }
 
-    fn frame_project() -> Project {
+    pub(crate) fn frame_project() -> Project {
         let mut project = Project::new("Frame");
         let layer_id = project.ensure_default_layer();
         project.add_object(ProjectObject::new(
@@ -17857,15 +17916,15 @@ mod tests {
 
     use crate::ops::job_recovery::store as recovery_store;
 
-    const RECOVERY_IDLE: &str =
+    pub(crate) const RECOVERY_IDLE: &str =
         "<Idle|MPos:0.000,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>";
-    const RECOVERY_RUN: &str = "<Run|MPos:5.000,6.000,0.000|FS:1000,0|Ov:110,100,100>";
+    pub(crate) const RECOVERY_RUN: &str = "<Run|MPos:5.000,6.000,0.000|FS:1000,0|Ov:110,100,100>";
     /// Where the head came to rest after a cancel.
-    const RECOVERY_STOPPED: &str = "<Idle|MPos:5.500,6.500,0.000|FS:0,0|Ov:110,100,100>";
+    pub(crate) const RECOVERY_STOPPED: &str = "<Idle|MPos:5.500,6.500,0.000|FS:0,0|Ov:110,100,100>";
 
     /// A connected GRBL laser that homed on this connection, with a small
     /// project open. The profile has home switches when `homing_enabled`.
-    fn homed_grbl_context(
+    pub(crate) fn homed_grbl_context(
         homing_enabled: bool,
     ) -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>) {
         let profile = MachineProfile {
@@ -17912,7 +17971,7 @@ mod tests {
     }
 
     /// Acknowledge every line in flight, report `status`, then tick once.
-    fn ack_and_tick(
+    pub(crate) fn ack_and_tick(
         ctx: &ServiceContext,
         wire: &Arc<Mutex<RecordingTransportState>>,
         progress: &JobProgress,
@@ -17927,7 +17986,7 @@ mod tests {
         tick_job(ctx).unwrap().expect("job progress")
     }
 
-    fn run_job_to_completion(
+    pub(crate) fn run_job_to_completion(
         ctx: &ServiceContext,
         wire: &Arc<Mutex<RecordingTransportState>>,
         mut progress: JobProgress,
@@ -17942,7 +18001,7 @@ mod tests {
     }
 
     /// Start an eligible job, acknowledge some of it, then cancel it.
-    fn cancelled_recorded_job(
+    pub(crate) fn cancelled_recorded_job(
         ctx: &ServiceContext,
         wire: &Arc<Mutex<RecordingTransportState>>,
     ) -> (recovery_store::LoadedRecovery, JobProgress) {
@@ -17980,7 +18039,7 @@ mod tests {
         (saved, running)
     }
 
-    fn recovery_folder() -> std::path::PathBuf {
+    pub(crate) fn recovery_folder() -> std::path::PathBuf {
         crate::persist::data_dir().unwrap().join("job-recovery")
     }
 

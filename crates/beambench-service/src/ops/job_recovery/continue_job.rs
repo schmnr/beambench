@@ -1,0 +1,1125 @@
+//! Continuing a stopped job: report its recovery set, check that the
+//! machine is still the same machine in the same place, and stream the rest
+//! of the saved G-code from a restart point. The job is never regenerated
+//! from the drawing.
+//!
+//! Lock rule: the session is read in short steps and dropped. The G-code
+//! file is hashed and read with no `ctx.job`, `ctx.session` or
+//! `ctx.job_recovery` held, and nothing here takes `ctx.job` or
+//! `ctx.session` while holding `ctx.job_recovery`. Every refusal happens
+//! before anything is sent to the machine and leaves the recovery set as it
+//! was. Only "nothing left to burn" removes it.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use beambench_common::machine::{JobProgress, MachinePosition};
+use beambench_core::MachineProfile;
+use beambench_grbl::resume::{
+    AirAssistOn, choose_restart_point, rebuilt_start, running_line_lower_bound,
+};
+use beambench_grbl::{GcodeSpool, GrblError};
+use beambench_preview::PreviewData;
+use beambench_streamer::JobController;
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use super::ContinueBlocker;
+use super::live::{NewJobRecording, controller_settings_snapshot};
+use super::recorder::{JobRecoveryRecorder, LineMap};
+use super::store::{self, JobRecoveryRecord, LoadedRecovery};
+use crate::context::ServiceContext;
+use crate::ops::machine;
+use crate::runtime::MachineSessionHandle;
+use crate::{ServiceError, ServiceResult};
+
+/// How far the homing endpoint may differ from the one recorded.
+const POSITION_TOLERANCE_MM: f64 = 0.2;
+/// How far the work offset may differ from the one recorded.
+const OFFSET_TOLERANCE_MM: f64 = 0.01;
+/// How long to wait for a work offset reported after homing. The controller
+/// sends it in the first report after a reset and again every few reports.
+const OFFSET_WAIT: Duration = Duration::from_secs(10);
+const OFFSET_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// Raster rows to back up so the first row of the continuation is a full one.
+const RASTER_MARGIN_ROWS: usize = 2;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct JobRecoverySummary {
+    pub job_id: Option<Uuid>,
+    pub project_name: Option<String>,
+    pub percent_done: Option<u8>,
+    pub stopped_at: Option<DateTime<Utc>>,
+    pub blocker: Option<ContinueBlocker>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RestartPointView {
+    pub line: usize,
+    pub sequence: usize,
+    pub fraction: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct JobContinuePlan {
+    pub preview: PreviewData,
+    pub restart_points: Vec<RestartPointView>,
+    pub suggested: usize,
+}
+
+fn refuse(blocker: ContinueBlocker, message: &str) -> ServiceError {
+    ServiceError::invalid_state(message).with_details(json!({ "blocker": blocker }))
+}
+
+fn needs_home() -> ServiceError {
+    ServiceError::invalid_state("Home the machine before continuing the job.")
+        .with_details(json!({ "needs_home": true }))
+}
+
+fn refuse_loaded(blocker: ContinueBlocker) -> ServiceError {
+    let message = match blocker {
+        ContinueBlocker::UnsupportedVersion => {
+            "The saved job was made by a different version of Beam Bench."
+        }
+        _ => "The saved job is damaged and cannot be continued.",
+    };
+    refuse(blocker, message)
+}
+
+fn active_profile_id(ctx: &ServiceContext) -> ServiceResult<Option<String>> {
+    let settings = ctx
+        .settings
+        .lock()
+        .map_err(|e| ServiceError::internal(format!("settings lock poisoned: {e}")))?;
+    Ok(settings.active_profile_id.map(|id| id.to_string()))
+}
+
+/// What the stopped job left behind, and whether it can be continued.
+pub fn get_job_recovery(ctx: &ServiceContext) -> ServiceResult<Option<JobRecoverySummary>> {
+    let loaded = match store::load() {
+        Ok(None) => return Ok(None),
+        Ok(Some(loaded)) => loaded,
+        // Unusable files: nothing to show, but the set can still be discarded.
+        Err(blocker) => {
+            return Ok(Some(JobRecoverySummary {
+                job_id: None,
+                project_name: None,
+                percent_done: None,
+                stopped_at: None,
+                blocker: Some(blocker),
+            }));
+        }
+    };
+    let LoadedRecovery {
+        record, bookmark, ..
+    } = loaded;
+    let blocker = if active_profile_id(ctx)?.as_deref() != Some(record.profile_id.as_str()) {
+        Some(ContinueBlocker::DifferentMachine)
+    } else if bookmark.stopped_by_job_content {
+        Some(ContinueBlocker::JobContent)
+    } else {
+        None
+    };
+    let percent_done = (bookmark.acked_line.saturating_mul(100) / record.line_count.max(1)).min(99);
+    Ok(Some(JobRecoverySummary {
+        job_id: Some(record.job_id),
+        project_name: Some(record.project_name),
+        percent_done: Some(percent_done as u8),
+        stopped_at: Some(bookmark.written_at),
+        blocker,
+    }))
+}
+
+pub fn discard_job_recovery(_ctx: &ServiceContext) -> ServiceResult<()> {
+    store::discard()
+}
+
+/// What the session says right now.
+struct SessionFacts {
+    epoch: u64,
+    homed: MachinePosition,
+    /// From a status report received after the latest homing.
+    offset: Option<MachinePosition>,
+    settings: BTreeMap<String, String>,
+}
+
+/// Read the session. The position must be trusted and the machine idle.
+fn read_session(ctx: &ServiceContext) -> ServiceResult<SessionFacts> {
+    // Brings the session up to date, including a homing that just finished.
+    machine::machine_status(ctx)?;
+    let session_lock = ctx
+        .session
+        .lock()
+        .map_err(|e| ServiceError::internal(format!("session lock poisoned: {e}")))?;
+    let epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let session = session_lock
+        .as_ref()
+        .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    let MachineSessionHandle::Grbl(grbl) = session else {
+        return Err(refuse(
+            ContinueBlocker::NotGrbl,
+            "Only a GRBL machine can continue a stopped job.",
+        ));
+    };
+    if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+        return Err(needs_home());
+    }
+    machine::require_idle_ready_for_motion(session, "Continue")?;
+    let homed = grbl.homed_position().ok_or_else(needs_home)?;
+    Ok(SessionFacts {
+        epoch,
+        homed,
+        offset: grbl.work_offset_since_homing(),
+        settings: controller_settings_snapshot(grbl.settings()),
+    })
+}
+
+/// The work offset reported after the latest homing, asking the controller
+/// for status until one arrives or `wait` is over.
+fn offset_after_homing(
+    ctx: &ServiceContext,
+    mut facts: SessionFacts,
+    wait: Duration,
+) -> ServiceResult<(SessionFacts, MachinePosition)> {
+    let deadline = Instant::now() + wait;
+    loop {
+        if let Some(offset) = facts.offset {
+            return Ok((facts, offset));
+        }
+        if Instant::now() >= deadline {
+            return Err(refuse(
+                ContinueBlocker::OffsetChanged,
+                "The controller did not report its work offset after homing, so it cannot be confirmed.",
+            ));
+        }
+        std::thread::sleep(OFFSET_POLL_INTERVAL);
+        let epoch = facts.epoch;
+        facts = read_session(ctx)?;
+        if facts.epoch != epoch {
+            return Err(ServiceError::invalid_state(
+                "The machine connection changed. Check the job again.",
+            ));
+        }
+    }
+}
+
+fn file_sha256(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn read_lines(path: &Path) -> std::io::Result<Vec<String>> {
+    BufReader::new(std::fs::File::open(path)?).lines().collect()
+}
+
+/// A set that passed every check against the machine that is connected now.
+struct Verified {
+    loaded: LoadedRecovery,
+    lines: Vec<String>,
+    epoch: u64,
+    profile: MachineProfile,
+    lower_bound: usize,
+}
+
+fn differs(a: f64, b: f64, tolerance: f64) -> bool {
+    (a - b).abs() > tolerance
+}
+
+/// Run every check, in order, without sending anything to the machine.
+fn verify(ctx: &ServiceContext, offset_wait: Duration) -> ServiceResult<Verified> {
+    let loaded = match store::load() {
+        Ok(Some(loaded)) => loaded,
+        Ok(None) => {
+            return Err(ServiceError::not_found(
+                "There is no stopped job to continue.",
+            ));
+        }
+        Err(blocker) => return Err(refuse_loaded(blocker)),
+    };
+    let record = &loaded.record;
+    let facts = read_session(ctx)?;
+
+    let profile = machine::active_profile(ctx)?;
+    if profile.id.to_string() != record.profile_id {
+        return Err(refuse(
+            ContinueBlocker::DifferentMachine,
+            "This job was started on a different machine profile.",
+        ));
+    }
+    if loaded.bookmark.stopped_by_job_content {
+        return Err(refuse(
+            ContinueBlocker::JobContent,
+            "The controller refused this job, so continuing it would stop it again.",
+        ));
+    }
+    if facts.settings != record.controller_settings {
+        return Err(refuse(
+            ContinueBlocker::SettingsChanged,
+            "The controller settings changed since the job stopped.",
+        ));
+    }
+    if differs(
+        facts.homed.x,
+        record.homed_position[0],
+        POSITION_TOLERANCE_MM,
+    ) || differs(
+        facts.homed.y,
+        record.homed_position[1],
+        POSITION_TOLERANCE_MM,
+    ) {
+        return Err(refuse(
+            ContinueBlocker::PositionMismatch,
+            "The machine homed to a different place than when the job started.",
+        ));
+    }
+    let (facts, offset) = offset_after_homing(ctx, facts, offset_wait)?;
+    if differs(offset.x, record.work_offset[0], OFFSET_TOLERANCE_MM)
+        || differs(offset.y, record.work_offset[1], OFFSET_TOLERANCE_MM)
+    {
+        return Err(refuse(
+            ContinueBlocker::OffsetChanged,
+            "The work origin changed since the job stopped.",
+        ));
+    }
+
+    // No lock is held while the file is read.
+    let damaged = || refuse_loaded(ContinueBlocker::FileDamaged);
+    match file_sha256(&loaded.gcode_path) {
+        Ok(sha) if sha.eq_ignore_ascii_case(&record.gcode_sha256) => {}
+        _ => return Err(damaged()),
+    }
+    let lines = read_lines(&loaded.gcode_path).map_err(|_| damaged())?;
+    if lines.len() != record.line_count {
+        return Err(damaged());
+    }
+
+    let last_work_xy = loaded
+        .bookmark
+        .last_machine_xy
+        .map(|[x, y]| (x - offset.x, y - offset.y));
+    let lower_bound = running_line_lower_bound(&lines, loaded.bookmark.acked_line, last_work_xy);
+    if lower_bound >= record.index.body_end_line {
+        // Everything that burns was already done.
+        if let Err(error) = store::discard_job(record.job_id) {
+            tracing::warn!(%error, "could not remove the recovery set of a finished job");
+        }
+        return Err(ServiceError::invalid_state("Nothing is left to burn.")
+            .with_details(json!({ "nothing_left": true })));
+    }
+    Ok(Verified {
+        epoch: facts.epoch,
+        loaded,
+        lines,
+        profile,
+        lower_bound,
+    })
+}
+
+/// The preview sequence of a plan segment. A segment the Preview does not
+/// draw takes the nearest drawn one before it.
+fn preview_sequence(sequences: &[Option<usize>], segment: usize) -> usize {
+    sequences
+        .get(segment)
+        .copied()
+        .flatten()
+        .or_else(|| sequences.iter().take(segment).rev().find_map(|s| *s))
+        .or_else(|| sequences.iter().skip(segment).find_map(|s| *s))
+        .unwrap_or(0)
+}
+
+fn restart_point_views(
+    record: &JobRecoveryRecord,
+    acked_line: usize,
+    suggested: usize,
+) -> Vec<RestartPointView> {
+    let index = &record.index;
+    let reached = index
+        .restart_points
+        .iter()
+        .take_while(|point| point.line <= acked_line)
+        .count()
+        .max(suggested + 1);
+    index
+        .restart_points
+        .iter()
+        .take(reached)
+        .map(|point| {
+            let first = index
+                .segment_first_line
+                .get(point.segment)
+                .copied()
+                .unwrap_or(point.line);
+            let next = index
+                .segment_first_line
+                .get(point.segment + 1)
+                .copied()
+                .unwrap_or(index.body_end_line);
+            let fraction = if next > first {
+                ((point.line.saturating_sub(first)) as f64 / (next - first) as f64).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            RestartPointView {
+                line: point.line,
+                sequence: preview_sequence(&record.segment_preview_sequence, point.segment),
+                fraction,
+            }
+        })
+        .collect()
+}
+
+/// Check that the stopped job can be continued on this machine now, and
+/// offer where to restart. Sends nothing to the machine.
+pub fn check_job_continue(ctx: &ServiceContext) -> ServiceResult<JobContinuePlan> {
+    check_job_continue_waiting(ctx, OFFSET_WAIT)
+}
+
+fn check_job_continue_waiting(
+    ctx: &ServiceContext,
+    offset_wait: Duration,
+) -> ServiceResult<JobContinuePlan> {
+    let verified = verify(ctx, offset_wait)?;
+    let record = &verified.loaded.record;
+    let suggested = choose_restart_point(
+        &record.index.restart_points,
+        verified.lower_bound,
+        RASTER_MARGIN_ROWS,
+    )
+    .ok_or_else(|| refuse_loaded(ContinueBlocker::FileDamaged))?;
+    let preview = store::load_preview(record.job_id)
+        .map_err(|_| refuse_loaded(ContinueBlocker::FileDamaged))?;
+    Ok(JobContinuePlan {
+        preview,
+        restart_points: restart_point_views(record, verified.loaded.bookmark.acked_line, suggested),
+        suggested,
+    })
+}
+
+/// Stream the rest of the stopped job from the restart point at
+/// `restart_line`. The saved G-code is sent as it was; the open project is
+/// never read.
+pub fn start_job_continue(ctx: &ServiceContext, restart_line: usize) -> ServiceResult<JobProgress> {
+    start_job_continue_with(ctx, restart_line, &|| {})
+}
+
+/// `start_job_continue`, calling `between` once everything is checked and
+/// before the job is launched.
+fn start_job_continue_with(
+    ctx: &ServiceContext,
+    restart_line: usize,
+    between: &dyn Fn(),
+) -> ServiceResult<JobProgress> {
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let verified = verify(ctx, OFFSET_WAIT)?;
+    let record = &verified.loaded.record;
+    let point = record
+        .index
+        .restart_points
+        .iter()
+        .find(|point| point.line == restart_line)
+        .ok_or_else(|| {
+            ServiceError::invalid_input("That line is not a place where the job can restart.")
+        })?;
+    let air_assist = point.air_assist_on.then(|| AirAssistOn {
+        gcode: &record.air_assist_on_gcode,
+        delay_ms: record.air_assist_on_delay_ms,
+    });
+    let preamble = rebuilt_start(&verified.lines, restart_line, air_assist)
+        .ok_or_else(|| refuse_loaded(ContinueBlocker::FileDamaged))?;
+    // Hashes the file again: it must be the one that was checked.
+    let spool = GcodeSpool::open_continuation(
+        &verified.loaded.gcode_path,
+        &record.gcode_sha256,
+        &preamble,
+        restart_line + 1,
+    )
+    .map_err(|error| match error {
+        GrblError::GcodeError(_) => refuse_loaded(ContinueBlocker::FileDamaged),
+        other => ServiceError::machine(format!("Could not prepare the saved job: {other}")),
+    })?;
+    let job = JobController::from_continuation(spool, verified.profile.transfer_mode);
+    // The folder is resolved here, on the calling thread.
+    let recorder = JobRecoveryRecorder::new(
+        record.job_id,
+        LineMap {
+            preamble_len: preamble.len(),
+            first_original_line: restart_line + 1,
+        },
+        store::recovery_dir()?,
+    );
+    let recording = NewJobRecording::continuation(recorder);
+
+    between();
+    let gate = machine::begin_job_launch(ctx, estop_generation)?;
+    let progress = machine::launch_grbl_job(
+        ctx,
+        gate,
+        job,
+        estop_generation,
+        verified.epoch,
+        &verified.profile,
+        recording,
+    )?;
+    let bookmark = &verified.loaded.bookmark;
+    if let Err(error) =
+        machine::restore_overrides(ctx, bookmark.feed_override, bookmark.spindle_override)
+    {
+        tracing::warn!(%error, "could not restore the overrides of the continued job");
+    }
+    Ok(progress)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ops::machine::tests::{
+        RECOVERY_IDLE, RECOVERY_RUN, RECOVERY_STOPPED, RecordingTransportState, ack_and_tick,
+        cancel_job_for_cleanup, cancelled_recorded_job, homed_grbl_context, run_job_to_completion,
+    };
+    use crate::test_support::PersistTestGuard;
+    use beambench_common::machine::JobState;
+    use beambench_core::{MachineProfile, Project};
+    use beambench_grbl::resume::rebuilt_start;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    type Wire = Arc<Mutex<RecordingTransportState>>;
+
+    struct Stopped {
+        _guard: PersistTestGuard,
+        ctx: Arc<ServiceContext>,
+        wire: Wire,
+        saved: store::LoadedRecovery,
+    }
+
+    /// An eligible job that ran a little and was cancelled; the machine was
+    /// homed again afterwards and its position is trusted.
+    fn stopped_job() -> Stopped {
+        let guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let (saved, _running) = cancelled_recorded_job(&ctx, &wire);
+        wait_for_preview(saved.record.job_id);
+        Stopped {
+            _guard: guard,
+            ctx,
+            wire,
+            saved,
+        }
+    }
+
+    fn wait_for_preview(job_id: Uuid) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while store::load_preview(job_id).is_err() {
+            assert!(Instant::now() < deadline, "the preview was never saved");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Home again and let the controller report `report` when it finishes.
+    fn rehome_reporting(stopped: &Stopped, report: &str) {
+        let mut lock = stopped.ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+            panic!("a connected GRBL session");
+        };
+        session.home().unwrap();
+        stopped
+            .wire
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", report].map(String::from));
+        session.poll().unwrap();
+        assert!(session.homed_position().is_some());
+    }
+
+    /// What the machine has been sent so far.
+    fn wire_mark(wire: &Wire) -> (usize, usize) {
+        let state = wire.lock().unwrap();
+        (state.lines.len(), state.bytes.len())
+    }
+
+    /// Nothing but status queries went out since `mark`.
+    fn assert_nothing_sent(wire: &Wire, mark: (usize, usize)) {
+        let state = wire.lock().unwrap();
+        assert_eq!(state.lines.len(), mark.0, "a line was sent");
+        for bytes in &state.bytes[mark.1..] {
+            assert_eq!(bytes.as_slice(), b"?", "a realtime or motion byte was sent");
+        }
+    }
+
+    fn file_lines(saved: &store::LoadedRecovery) -> Vec<String> {
+        std::fs::read_to_string(&saved.gcode_path)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    fn blocker_of(error: &ServiceError) -> Option<ContinueBlocker> {
+        serde_json::from_value(error.details.as_ref()?.get("blocker")?.clone()).ok()
+    }
+
+    fn expect_blocker(result: ServiceResult<impl std::fmt::Debug>, blocker: ContinueBlocker) {
+        let error = result.expect_err("the continuation should be refused");
+        assert_eq!(blocker_of(&error), Some(blocker), "{error}");
+    }
+
+    fn set_bookmark(stopped: &Stopped, change: impl FnOnce(&mut store::Bookmark)) {
+        let mut bookmark = stopped.saved.bookmark.clone();
+        change(&mut bookmark);
+        store::write_bookmark(&bookmark).unwrap();
+    }
+
+    fn set_record(stopped: &Stopped, change: impl FnOnce(&mut store::JobRecoveryRecord)) {
+        let mut record = stopped.saved.record.clone();
+        change(&mut record);
+        let dir = store::recovery_dir().unwrap();
+        store::write_atomic(
+            &dir.join("record.json"),
+            &serde_json::to_vec(&record).unwrap(),
+        )
+        .unwrap();
+    }
+
+    /// The set on disk is exactly what it was after the stop.
+    fn assert_set_untouched(stopped: &Stopped) {
+        let after = store::load().unwrap().expect("the set is still there");
+        assert_eq!(after.record, stopped.saved.record);
+        assert_eq!(after.bookmark, stopped.saved.bookmark);
+        assert_eq!(
+            std::fs::read(&after.gcode_path).unwrap(),
+            std::fs::read(&stopped.saved.gcode_path).unwrap()
+        );
+    }
+
+    /// The lines a continuation from `restart_line` has to send.
+    fn expected_stream(saved: &store::LoadedRecovery, restart_line: usize) -> Vec<String> {
+        let lines = file_lines(saved);
+        let point = saved
+            .record
+            .index
+            .restart_points
+            .iter()
+            .find(|p| p.line == restart_line)
+            .unwrap();
+        let air = point
+            .air_assist_on
+            .then(|| beambench_grbl::resume::AirAssistOn {
+                gcode: &saved.record.air_assist_on_gcode,
+                delay_ms: saved.record.air_assist_on_delay_ms,
+            });
+        let mut expected = rebuilt_start(&lines, restart_line, air).expect("a restartable line");
+        expected.extend(lines[restart_line + 1..].iter().cloned());
+        expected
+    }
+
+    #[test]
+    fn summary_reports_progress_and_no_blocker() {
+        let stopped = stopped_job();
+
+        let summary = get_job_recovery(&stopped.ctx).unwrap().expect("a set");
+
+        let record = &stopped.saved.record;
+        assert_eq!(summary.job_id, Some(record.job_id));
+        assert_eq!(summary.project_name.as_deref(), Some("Frame"));
+        let expected = (stopped.saved.bookmark.acked_line * 100 / record.line_count).min(99);
+        assert_eq!(summary.percent_done, Some(expected as u8));
+        assert_eq!(summary.stopped_at, Some(stopped.saved.bookmark.written_at));
+        assert_eq!(summary.blocker, None);
+    }
+
+    #[test]
+    fn summary_without_a_set_is_none() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, _wire) = homed_grbl_context(true);
+
+        assert!(get_job_recovery(&ctx).unwrap().is_none());
+    }
+
+    #[test]
+    fn summary_reports_different_machine() {
+        let stopped = stopped_job();
+        {
+            let mut settings = stopped.ctx.settings.lock().unwrap();
+            let other = MachineProfile::default();
+            settings.active_profile_id = Some(other.id);
+            settings.machine_profiles.push(other);
+        }
+
+        let summary = get_job_recovery(&stopped.ctx).unwrap().expect("a set");
+
+        assert_eq!(summary.blocker, Some(ContinueBlocker::DifferentMachine));
+        assert_eq!(summary.job_id, Some(stopped.saved.record.job_id));
+    }
+
+    #[test]
+    fn summary_reports_a_job_that_stopped_itself() {
+        let stopped = stopped_job();
+        set_bookmark(&stopped, |b| b.stopped_by_job_content = true);
+
+        let summary = get_job_recovery(&stopped.ctx).unwrap().expect("a set");
+
+        assert_eq!(summary.blocker, Some(ContinueBlocker::JobContent));
+    }
+
+    #[test]
+    fn summary_for_unreadable_set_offers_only_discard() {
+        let stopped = stopped_job();
+        std::fs::write(
+            store::recovery_dir().unwrap().join("record.json"),
+            b"{ not json",
+        )
+        .unwrap();
+
+        let summary = get_job_recovery(&stopped.ctx).unwrap().expect("a set");
+
+        assert_eq!(summary.job_id, None);
+        assert_eq!(summary.project_name, None);
+        assert_eq!(summary.percent_done, None);
+        assert_eq!(summary.stopped_at, None);
+        assert_eq!(summary.blocker, Some(ContinueBlocker::FileDamaged));
+        discard_job_recovery(&stopped.ctx).unwrap();
+        assert!(get_job_recovery(&stopped.ctx).unwrap().is_none());
+    }
+
+    #[test]
+    fn check_requires_homing_first() {
+        let stopped = stopped_job();
+        {
+            let mut lock = stopped.ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+                panic!("a connected GRBL session");
+            };
+            // The homing was never acted on: the position is not trusted.
+            session.take_homing_completed();
+        }
+        stopped
+            .ctx
+            .machine_coordinates_valid
+            .store(false, std::sync::atomic::Ordering::Release);
+        let mark = wire_mark(&stopped.wire);
+
+        let error = check_job_continue(&stopped.ctx).expect_err("homing comes first");
+
+        assert_eq!(error.details.as_ref().unwrap()["needs_home"], true);
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+    }
+
+    #[test]
+    fn check_refuses_position_mismatch() {
+        let stopped = stopped_job();
+        rehome_reporting(
+            &stopped,
+            "<Idle|MPos:0.500,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>",
+        );
+        let mark = wire_mark(&stopped.wire);
+
+        expect_blocker(
+            check_job_continue(&stopped.ctx),
+            ContinueBlocker::PositionMismatch,
+        );
+
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+    }
+
+    #[test]
+    fn check_refuses_changed_offset() {
+        let stopped = stopped_job();
+        rehome_reporting(
+            &stopped,
+            "<Idle|MPos:0.000,0.000,0.000|WCO:0.500,0.000,0.000|FS:0,0|Ov:100,100,100>",
+        );
+        let mark = wire_mark(&stopped.wire);
+
+        expect_blocker(
+            check_job_continue(&stopped.ctx),
+            ContinueBlocker::OffsetChanged,
+        );
+
+        assert_nothing_sent(&stopped.wire, mark);
+    }
+
+    #[test]
+    fn check_refuses_an_offset_older_than_the_homing() {
+        let stopped = stopped_job();
+        // The report that ends homing carries no offset; the cached one is
+        // from before. Nothing later arrives, so the check cannot confirm it.
+        rehome_reporting(&stopped, "<Idle|MPos:0.000,0.000,0.000|FS:0,0>");
+        let mark = wire_mark(&stopped.wire);
+
+        let started = Instant::now();
+        let result = check_job_continue_waiting(&stopped.ctx, Duration::from_millis(300));
+
+        expect_blocker(result, ContinueBlocker::OffsetChanged);
+        assert!(started.elapsed() >= Duration::from_millis(300));
+        assert_nothing_sent(&stopped.wire, mark);
+    }
+
+    #[test]
+    fn check_accepts_an_offset_reported_after_the_homing() {
+        let stopped = stopped_job();
+        rehome_reporting(&stopped, "<Idle|MPos:0.000,0.000,0.000|FS:0,0>");
+        stopped
+            .wire
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back(RECOVERY_IDLE.into());
+
+        check_job_continue_waiting(&stopped.ctx, Duration::from_secs(5)).unwrap();
+    }
+
+    #[test]
+    fn check_refuses_changed_controller_settings() {
+        let stopped = stopped_job();
+        {
+            let mut lock = stopped.ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+                panic!("a connected GRBL session");
+            };
+            stopped
+                .wire
+                .lock()
+                .unwrap()
+                .rx
+                .push_back("$30=900".to_string());
+            session.poll().unwrap();
+            assert!(session.homed_position().is_some());
+        }
+        let mark = wire_mark(&stopped.wire);
+
+        expect_blocker(
+            check_job_continue(&stopped.ctx),
+            ContinueBlocker::SettingsChanged,
+        );
+
+        assert_nothing_sent(&stopped.wire, mark);
+    }
+
+    #[test]
+    fn check_refuses_different_machine() {
+        let stopped = stopped_job();
+        {
+            let mut settings = stopped.ctx.settings.lock().unwrap();
+            let other = MachineProfile::default();
+            settings.active_profile_id = Some(other.id);
+            settings.machine_profiles.push(other);
+        }
+
+        expect_blocker(
+            check_job_continue(&stopped.ctx),
+            ContinueBlocker::DifferentMachine,
+        );
+    }
+
+    #[test]
+    fn check_refuses_checksum_mismatch() {
+        let stopped = stopped_job();
+        let mut bytes = std::fs::read(&stopped.saved.gcode_path).unwrap();
+        bytes.extend_from_slice(b"G1 X1 Y1\n");
+        std::fs::write(&stopped.saved.gcode_path, bytes).unwrap();
+        let mark = wire_mark(&stopped.wire);
+
+        expect_blocker(
+            check_job_continue(&stopped.ctx),
+            ContinueBlocker::FileDamaged,
+        );
+
+        assert_nothing_sent(&stopped.wire, mark);
+    }
+
+    #[test]
+    fn check_suggests_restart_before_stop() {
+        let stopped = stopped_job();
+
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+
+        let suggested = &plan.restart_points[plan.suggested];
+        assert!(
+            suggested.line <= stopped.saved.bookmark.acked_line,
+            "{} vs {}",
+            suggested.line,
+            stopped.saved.bookmark.acked_line
+        );
+        assert!((0.0..=1.0).contains(&suggested.fraction));
+        assert_eq!(
+            plan.preview.stats.segment_count,
+            stopped.saved.record.segment_preview_sequence.len()
+        );
+        assert!(
+            plan.restart_points
+                .windows(2)
+                .all(|w| w[0].line < w[1].line)
+        );
+    }
+
+    #[test]
+    fn continue_streams_rebuilt_start_then_tail() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        // The set goes when the job finishes, so work this out first.
+        let expected = expected_stream(&stopped.saved, restart_line);
+        let mark = wire_mark(&stopped.wire);
+
+        let progress = start_job_continue(&stopped.ctx, restart_line).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        let sent: Vec<String> = stopped.wire.lock().unwrap().lines[mark.0..].to_vec();
+        assert_eq!(sent, expected);
+        assert!(sent[..3] == ["G90", "G21", "M5"]);
+        // The job finished: its set goes, as for any finished job.
+        assert!(store::load().unwrap().is_none());
+    }
+
+    #[test]
+    fn continue_ignores_edited_project() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        *stopped.ctx.project.lock().unwrap() = Some(Project::new("Something else"));
+        let expected = expected_stream(&stopped.saved, restart_line);
+        let mark = wire_mark(&stopped.wire);
+
+        let progress = start_job_continue(&stopped.ctx, restart_line).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        let sent: Vec<String> = stopped.wire.lock().unwrap().lines[mark.0..].to_vec();
+        assert_eq!(sent, expected);
+    }
+
+    #[test]
+    fn second_stop_maps_back_to_original_lines() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let preamble_len = {
+            let lines = file_lines(&stopped.saved);
+            let point = stopped
+                .saved
+                .record
+                .index
+                .restart_points
+                .iter()
+                .find(|p| p.line == restart_line)
+                .unwrap();
+            let air = point
+                .air_assist_on
+                .then(|| beambench_grbl::resume::AirAssistOn {
+                    gcode: &stopped.saved.record.air_assist_on_gcode,
+                    delay_ms: stopped.saved.record.air_assist_on_delay_ms,
+                });
+            rebuilt_start(&lines, restart_line, air).unwrap().len()
+        };
+
+        let started = start_job_continue(&stopped.ctx, restart_line).unwrap();
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_some());
+        let running = ack_and_tick(&stopped.ctx, &stopped.wire, &started, RECOVERY_RUN);
+        assert_eq!(running.state, JobState::Running);
+        assert!(running.acknowledged_lines > preamble_len);
+        stopped
+            .wire
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back(RECOVERY_STOPPED.into());
+        cancel_job_for_cleanup(&stopped.ctx);
+
+        let after = store::load()
+            .unwrap()
+            .expect("the second stop keeps the set");
+        assert_eq!(after.record, stopped.saved.record);
+        let expected = restart_line + (running.acknowledged_lines - preamble_len);
+        assert_eq!(after.bookmark.acked_line, expected + 1);
+        assert!(after.bookmark.acked_line >= restart_line);
+        assert_eq!(after.bookmark.last_machine_xy, Some([5.5, 6.5]));
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn nothing_left_discards_recovery() {
+        let stopped = stopped_job();
+        // Everything that burns was acknowledged.
+        set_record(&stopped, |r| r.index.body_end_line = 1);
+        set_bookmark(&stopped, |b| b.acked_line = 300);
+        let mark = wire_mark(&stopped.wire);
+
+        let error = check_job_continue(&stopped.ctx).expect_err("nothing is left");
+
+        assert_eq!(error.details.as_ref().unwrap()["nothing_left"], true);
+        assert!(store::load().unwrap().is_none());
+        assert!(!store::recovery_dir().unwrap().join("job.gcode").exists());
+        assert_nothing_sent(&stopped.wire, mark);
+    }
+
+    #[test]
+    fn refused_continue_keeps_the_set() {
+        let stopped = stopped_job();
+        rehome_reporting(
+            &stopped,
+            "<Idle|MPos:0.500,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>",
+        );
+        let restart_line = stopped.saved.record.index.restart_points[0].line;
+        let mark = wire_mark(&stopped.wire);
+
+        expect_blocker(
+            check_job_continue(&stopped.ctx),
+            ContinueBlocker::PositionMismatch,
+        );
+        expect_blocker(
+            start_job_continue(&stopped.ctx, restart_line),
+            ContinueBlocker::PositionMismatch,
+        );
+
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn start_requires_homing_first() {
+        let stopped = stopped_job();
+        {
+            let mut lock = stopped.ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+                panic!("a connected GRBL session");
+            };
+            session.take_homing_completed();
+        }
+        stopped
+            .ctx
+            .machine_coordinates_valid
+            .store(false, std::sync::atomic::Ordering::Release);
+        let restart_line = stopped.saved.record.index.restart_points[0].line;
+        let mark = wire_mark(&stopped.wire);
+
+        let error = start_job_continue(&stopped.ctx, restart_line).expect_err("home first");
+
+        assert_eq!(error.details.as_ref().unwrap()["needs_home"], true);
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+    }
+
+    #[test]
+    fn start_refuses_a_line_that_is_not_a_restart_point() {
+        let stopped = stopped_job();
+        let points = &stopped.saved.record.index.restart_points;
+        let not_a_point = (0..stopped.saved.record.line_count)
+            .find(|line| points.iter().all(|p| p.line != *line))
+            .unwrap();
+        let mark = wire_mark(&stopped.wire);
+
+        assert!(start_job_continue(&stopped.ctx, not_a_point).is_err());
+
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+    }
+
+    #[test]
+    fn continue_after_reconnect_refuses() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+
+        let result = start_job_continue_with(&stopped.ctx, restart_line, &|| {
+            // The connection is replaced after the checks passed.
+            stopped
+                .ctx
+                .session_epoch
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        });
+
+        let error = result.expect_err("a reconnect refuses the launch");
+        assert!(error.message.contains("connection changed"), "{error}");
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn launch_refused_after_the_checks_keeps_the_set() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+
+        // The app starts shutting down after the checks passed and the
+        // continuation was prepared: the launch is refused.
+        let result = start_job_continue_with(&stopped.ctx, restart_line, &|| {
+            stopped
+                .ctx
+                .shutting_down
+                .store(true, std::sync::atomic::Ordering::Release);
+        });
+
+        assert!(result.is_err());
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn overrides_are_restored() {
+        let stopped = stopped_job();
+        set_bookmark(&stopped, |b| {
+            b.feed_override = 80;
+            b.spindle_override = 100;
+        });
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+
+        let progress = start_job_continue(&stopped.ctx, restart_line).unwrap();
+
+        let realtime: Vec<u8> = stopped.wire.lock().unwrap().bytes[mark.1..]
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|byte| *byte >= 0x80)
+            .collect();
+        // Feed reset, two steps of ten down, spindle reset.
+        assert_eq!(realtime, vec![0x90, 0x92, 0x92, 0x99]);
+        assert_eq!(progress.state, JobState::Running);
+        cancel_job_for_cleanup(&stopped.ctx);
+    }
+
+    #[test]
+    fn restore_overrides_uses_tens_then_ones() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let mark = wire_mark(&wire);
+
+        crate::ops::machine::restore_overrides(&ctx, 85, 112).unwrap();
+
+        let state = wire.lock().unwrap();
+        let bytes: Vec<u8> = state.bytes[mark.1..].iter().flatten().copied().collect();
+        assert_eq!(
+            bytes,
+            vec![
+                0x90, 0x92, 0x94, 0x94, 0x94, 0x94, 0x94, // feed 85
+                0x99, 0x9A, 0x9C, 0x9C, // spindle 112
+            ]
+        );
+    }
+}
