@@ -300,7 +300,7 @@ pub fn solve_pattern_alignment(
     } else {
         None
     };
-    let fit = fit_camera(&pairs, size, start_lens).map_err(ServiceError::invalid_state)?;
+    let fit = fit_camera(&pairs, size, start_lens).map_err(|reason| plain_fit_error(&reason))?;
     let kept = kept_pairs(&fit, &pairs);
     let area = measured_area(&kept);
     let inside = area[0] >= -1e-6
@@ -318,7 +318,7 @@ pub fn solve_pattern_alignment(
         "Camera lined up from a lasered pattern"
     );
     let mut alignment = alignment_from_fit(&fit, area, kept.len() as u32, size, frame)
-        .map_err(ServiceError::invalid_state)?;
+        .map_err(|reason| plain_fit_error(&reason))?;
     if bsl {
         alignment.centered_bed_mm = Some([frame.0, frame.1]);
     }
@@ -508,6 +508,13 @@ fn rings_on_canvas(project: &Project) -> ServiceResult<(PatternLayout, RingPosit
         }
     }
     Ok((layout, rings))
+}
+
+/// A fit that could not be turned into an alignment, told in one plain
+/// sentence with what to do. The technical reason goes to the log.
+fn plain_fit_error(reason: &str) -> ServiceError {
+    tracing::warn!(%reason, "Camera pattern line-up could not be fitted");
+    ServiceError::invalid_state(FIT_FAILED)
 }
 
 /// Validation refuses only what the canvas cannot draw. A lens model that
@@ -1476,6 +1483,16 @@ mod tests {
         assert_eq!(
             plain_validation_error(other).message,
             beambench_camera::camera_fit::FIT_FAILED
+        );
+    }
+
+    #[test]
+    fn a_fit_that_fails_is_told_plainly_with_what_to_do() {
+        let error = plain_fit_error("Workspace points must span a non-zero area");
+        assert_eq!(error.message, FIT_FAILED);
+        assert_eq!(
+            FIT_FAILED,
+            "Beam Bench could not line up the camera from this pattern. Burn the pattern again on a flat board and keep it still."
         );
     }
 

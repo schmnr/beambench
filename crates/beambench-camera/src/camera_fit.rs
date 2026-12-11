@@ -6,7 +6,7 @@ use beambench_common::camera::{
 };
 
 /// Shown when the ring centres cannot be explained by one camera.
-pub const FIT_FAILED: &str = "The camera picture could not be lined up from this pattern.";
+pub const FIT_FAILED: &str = "Beam Bench could not line up the camera from this pattern. Burn the pattern again on a flat board and keep it still.";
 
 /// Largest typical error, in mm, a usable fit may have.
 const MAX_TYPICAL_ERROR_MM: f64 = 1.0;

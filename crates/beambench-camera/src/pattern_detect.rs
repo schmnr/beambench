@@ -39,8 +39,9 @@ impl fmt::Display for PatternDetectError {
 
 impl std::error::Error for PatternDetectError {}
 
-/// Fewest numbered rings a line-up can use.
-const MIN_NUMBERED_RINGS: usize = 20;
+/// Fewest numbered rings a line-up can use: as many as the camera fit
+/// needs, so too few rings are told as such rather than as a failed fit.
+const MIN_NUMBERED_RINGS: usize = 30;
 /// Least burn threshold in robust noise sigmas above the background.
 const NOISE_SIGMAS: f32 = 1.5;
 /// Least darkening, as a fraction of the local brightness, that counts as burned.
@@ -1282,6 +1283,33 @@ mod tests {
         assert_eq!(
             detect(&after, Some(&before), &scene.layout),
             Err(PatternDetectError::TooFewRings { found: 12 })
+        );
+    }
+
+    #[test]
+    fn fewer_rings_than_the_fit_needs_are_too_few() {
+        // A close-up straight down that shows between 20 and 29 rings: more
+        // than the old floor, fewer than a camera is fitted from.
+        let layout = PatternLayout::for_area(300.0, 300.0).unwrap();
+        let mut scene = Scene {
+            layout,
+            lens: LensModel::Pinhole(PinholeLens {
+                focal_px: [4200.0, 4200.0],
+                center_px: [400.0, 290.0],
+                distortion: [0.0; 5],
+            }),
+            pose: look_at((0.0, 0.0), 400.0, 0.0, 0.0, true),
+            origin_mm: (50.0, 50.0),
+            size_px: (800, 580),
+        };
+        let middle = gap_mm(&scene, (0, 0));
+        scene.pose = look_at(middle, 400.0, 0.0, 0.0, true);
+        let (after, before) = render(&scene, &RenderOptions::default());
+        let shown = visible(&scene, None).len();
+        assert!((20..30).contains(&shown), "{shown} rings in view");
+        assert_eq!(
+            detect(&after, Some(&before), &scene.layout),
+            Err(PatternDetectError::TooFewRings { found: shown })
         );
     }
 

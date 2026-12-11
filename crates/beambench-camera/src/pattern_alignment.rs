@@ -13,7 +13,8 @@ const GRID: usize = 9;
 /// `measured_area_mm` (x, y, width, height) is projected into the picture
 /// with the fit, and the picture correction is solved from those pairs with
 /// the fitted lens, so the canvas draws the camera the way the fit sees it.
-/// `point_count` is the number of rings the fit was made from.
+/// `point_count` is the number of rings the fit was made from. An error is
+/// the technical reason, for the log; the caller tells the user in plain words.
 pub fn alignment_from_fit(
     fit: &CameraFit,
     measured_area_mm: [f64; 4],
@@ -30,7 +31,7 @@ pub fn alignment_from_fit(
                 y + height * row as f64 / (GRID - 1) as f64,
             );
             let pixel = project_bed_point(&fit.lens, &fit.pose, bed)
-                .ok_or("The measured area does not show in the camera picture.")?;
+                .ok_or("Measured area does not project into the camera picture")?;
             points.push(AlignmentPoint {
                 camera_x: pixel.0,
                 camera_y: pixel.1,
@@ -47,7 +48,7 @@ pub fn alignment_from_fit(
         workspace_mm.1,
         Some(fit.lens),
     )
-    .map_err(|reason| format!("The camera picture could not be lined up. {reason}."))?;
+    .map_err(|reason| format!("Picture correction could not be solved: {reason}"))?;
     alignment.source = CameraAlignmentSource::Pattern;
     alignment.image_width_px = Some(image_size.0);
     alignment.image_height_px = Some(image_size.1);
@@ -205,7 +206,7 @@ mod tests {
     }
 
     #[test]
-    fn a_grid_that_misses_the_picture_is_refused_in_plain_words() {
+    fn a_grid_that_misses_the_picture_is_refused() {
         let mut fit = pinhole_fit();
         // Camera below the bed: every point is behind it.
         fit.pose = pose_over_bed(0.0, [150.0, 100.0, -420.0]);
@@ -216,5 +217,19 @@ mod tests {
         fit.pose = pose_over_bed(0.0, [150.0, 100.0, 60.0]);
         let message = alignment_from_fit(&fit, AREA, 77, IMAGE, BED).unwrap_err();
         assert!(!message.contains('\u{2014}') && !message.is_empty());
+    }
+
+    #[test]
+    fn a_solver_refusal_keeps_only_its_reason_for_the_log() {
+        // A measured area with no width: the picture correction cannot be solved.
+        let reason = alignment_from_fit(&pinhole_fit(), [40.0, 30.0, 0.0, 140.0], 77, IMAGE, BED)
+            .unwrap_err();
+        assert!(
+            reason.contains("Workspace points must span a non-zero area"),
+            "{reason}"
+        );
+        // The service tells the user in its own words; this is only the reason.
+        assert!(!reason.contains("could not be lined up"), "{reason}");
+        assert!(!reason.contains(".."), "{reason}");
     }
 }
