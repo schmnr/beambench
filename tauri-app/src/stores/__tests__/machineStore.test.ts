@@ -246,6 +246,22 @@ describe('machineStore frame-selected toggle', () => {
     expect(mockedMachine.emergencyStop).toHaveBeenCalledTimes(2);
   });
 
+  it('says which pass a sliced job reached when Stop ends it', async () => {
+    mockedMachine.emergencyStop.mockResolvedValue(undefined);
+    mockedMachine.getSessionState.mockResolvedValue('ready');
+    useMachineStore.setState({
+      jobProgress: makeJobProgress({ state: 'running', depth_pass: { pass: 2, total: 5 } }),
+    });
+
+    await useMachineStore.getState().emergencyStop();
+
+    expect(useMachineStore.getState().jobProgress).toBeNull();
+    const messages = useNotificationStore.getState().notifications.map((n) => n.message);
+    expect(messages).toContain(
+      i18n.t('panels.machine.job_progress.depth_stopped', { pass: 2, total: 5 }),
+    );
+  });
+
   it('emergency stop reflects an automatic reopen recovery as disconnected', async () => {
     mockedMachine.emergencyStop.mockResolvedValue(undefined);
     mockedMachine.getSessionState.mockResolvedValue('disconnected');

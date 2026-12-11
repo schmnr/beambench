@@ -11,6 +11,14 @@ use serde::{Deserialize, Serialize};
 /// Typed ID for machine profiles.
 pub type MachineProfileId = Id<MachineProfileMarker>;
 
+/// The top speed of a laser with a BSL galvo board, such as the Gweike G3:
+/// 15000 mm/s, the G3 Ultra's rating. Jobs are planned no faster than this.
+pub const BSL_MAX_SPEED_MM_MIN: f64 = 900_000.0;
+
+/// The top speed BSL profiles were first created with, a gantry figure
+/// that held galvo jobs to 200 mm/s.
+pub const OLD_BSL_MAX_SPEED_MM_MIN: f64 = 12_000.0;
+
 fn default_air_assist_on_gcode() -> String {
     "M7".to_string()
 }
