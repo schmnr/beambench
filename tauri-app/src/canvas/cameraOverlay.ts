@@ -1,4 +1,10 @@
-import type { CameraImageWarp, SimilarityTransform } from '../types/camera';
+import type {
+  CameraAlignment,
+  CameraCalibration,
+  CameraImageWarp,
+  CameraOverlayState,
+  SimilarityTransform,
+} from '../types/camera';
 import type { Point2D } from '../types/project';
 import { pxPerMm, worldToScreen, type ViewportParams } from './ViewportTransform';
 
@@ -269,6 +275,79 @@ export function cameraBedOffset(
 
 export function offsetCameraTransform(transform: SimilarityTransform, dx: number, dy: number): SimilarityTransform {
   return { ...transform, translation_x: transform.translation_x + dx, translation_y: transform.translation_y + dy };
+}
+
+/** Where the camera picture sits on the work area, as the canvas places it. */
+export interface CameraWorkAreaPlacement {
+  /** The picture size the correction and placement were made for. */
+  sourceWidthPx: number;
+  sourceHeightPx: number;
+  /** The size of the picture that `transform` places: corrected if `warp` is set. */
+  pictureWidthPx: number;
+  pictureHeightPx: number;
+  warp: CameraImageWarp | null;
+  /** From picture pixels to work area millimetres, the same as on the canvas. */
+  transform: SimilarityTransform;
+  bedWidthMm: number;
+  bedHeightMm: number;
+}
+
+/**
+ * The placement the canvas uses for the saved camera alignment, or null when
+ * the camera has no saved placement or there is no work area.
+ */
+export function cameraWorkAreaPlacement({ overlay, alignment, calibration, workspace }: {
+  overlay: CameraOverlayState | null;
+  alignment: CameraAlignment | null;
+  calibration: CameraCalibration | null;
+  workspace: { bed_width_mm: number; bed_height_mm: number } | null | undefined;
+}): CameraWorkAreaPlacement | null {
+  const savedAlignment = overlay?.alignment ?? alignment;
+  const saved = savedAlignment ?? overlay?.calibration ?? calibration;
+  if (!saved?.transform || !workspace || workspace.bed_width_mm <= 0 || workspace.bed_height_mm <= 0) return null;
+  const sourceWidthPx = saved.image_width_px ?? overlay?.frame?.width_px;
+  const sourceHeightPx = saved.image_height_px ?? overlay?.frame?.height_px;
+  if (!sourceWidthPx || !sourceHeightPx) return null;
+  const warp = savedAlignment?.image_warp ?? null;
+  const offset = cameraBedOffset(overlay?.centered_bed_mm ?? savedAlignment?.centered_bed_mm, workspace);
+  return {
+    sourceWidthPx,
+    sourceHeightPx,
+    pictureWidthPx: warp?.output_width_px ?? sourceWidthPx,
+    pictureHeightPx: warp?.output_height_px ?? sourceHeightPx,
+    warp,
+    transform: offsetCameraTransform(saved.transform, offset.x, offset.y),
+    bedWidthMm: workspace.bed_width_mm,
+    bedHeightMm: workspace.bed_height_mm,
+  };
+}
+
+/**
+ * Draw a camera picture as the canvas shows it on the work area, cut to the
+ * work area, at `pxPerMm` context units per millimetre.
+ */
+export function drawCameraWorkArea(
+  context: CanvasRenderingContext2D,
+  image: CanvasImageSource,
+  placement: CameraWorkAreaPlacement,
+  pxPerMm: number,
+  columns?: number,
+): void {
+  const { transform, warp } = placement;
+  context.save();
+  context.beginPath();
+  context.rect(0, 0, placement.bedWidthMm * pxPerMm, placement.bedHeightMm * pxPerMm);
+  context.clip();
+  context.scale(pxPerMm, pxPerMm);
+  context.translate(transform.translation_x, transform.translation_y);
+  context.rotate((transform.rotation_deg * Math.PI) / 180);
+  context.scale(transform.scale, transform.scale);
+  if (warp) {
+    drawCorrectedCameraImage(context, image, placement.sourceWidthPx, placement.sourceHeightPx, warp, columns);
+  } else {
+    context.drawImage(image, 0, 0, placement.pictureWidthPx, placement.pictureHeightPx);
+  }
+  context.restore();
 }
 
 export function fitCameraOverlayToWorkspace(

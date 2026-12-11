@@ -93,7 +93,7 @@ it('shows the corrected picture when the camera has a saved correction', async (
   try {
     await start();
 
-    expect(vi.mocked(openBrowserCameraMonitor).mock.lastCall?.[3]).toBeCloseTo(4 / 3);
+    expect(vi.mocked(openBrowserCameraMonitor).mock.lastCall?.[3]).toEqual({ width: 3200, height: 2400 });
     const picture = screen.getByRole('img', { name: 'Made-up camera' }) as HTMLCanvasElement;
     expect(picture.tagName).toBe('CANVAS');
     expect([picture.width, picture.height]).toEqual([1280, 1280]);
@@ -129,5 +129,46 @@ it('shows the plain video when it is not shaped like the corrected pictures', as
   } finally {
     cleanup();
     useCameraStore.setState({ alignment: before });
+  }
+});
+
+it('shows the work area the way the canvas does when the camera has a saved placement', async () => {
+  const { useCameraStore } = await import('../../../stores/cameraStore');
+  const { useProjectStore } = await import('../../../stores/projectStore');
+  const { makeProject } = await import('../../../test-utils/projectFixtures');
+  const before = { camera: useCameraStore.getState().alignment, project: useProjectStore.getState().project };
+  const drawImage = vi.fn();
+  const rect = vi.fn();
+  const context = new Proxy({ drawImage, rect } as Record<string, unknown>, {
+    get: (target, key: string) => target[key] ?? (target[key] = vi.fn()),
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(3200);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(2400);
+  useProjectStore.setState({ project: makeProject({
+    workspace: { ...makeProject().workspace, bed_width_mm: 150, bed_height_mm: 100 },
+  }) });
+  useCameraStore.setState({
+    alignment: {
+      image_width_px: 3200,
+      image_height_px: 2400,
+      transform: { scale: 0.1, rotation_deg: 0, translation_x: -20, translation_y: -30 },
+      image_warp: {
+        output_width_px: 2560, output_height_px: 2560,
+        homography: [1, 0, 0, 0, 1, 0, 0, 0, 1], radial_coefficient: 0,
+      },
+    } as never,
+  });
+  try {
+    await start();
+    const picture = screen.getByRole('img', { name: 'Made-up camera' }) as HTMLCanvasElement;
+    // Shaped like the work area, not like the whole camera picture.
+    expect([picture.width, picture.height]).toEqual([1280, 853]);
+    expect(rect).toHaveBeenCalledWith(0, 0, 1280, 1280 * 100 / 150);
+    expect(drawImage.mock.calls[0].slice(1)).toEqual([0, 0, 3200, 2400]);
+  } finally {
+    cleanup();
+    useCameraStore.setState({ alignment: before.camera });
+    useProjectStore.setState({ project: before.project });
   }
 });

@@ -4,7 +4,8 @@ import type { CameraDeviceInfo } from '../../types/camera';
 import { openBrowserCameraMonitor } from '../../services/browserCameraCapture';
 import { useCameraStore } from '../../stores/cameraStore';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
-import { drawCorrectedCameraImage } from '../../canvas/cameraOverlay';
+import { drawCameraWorkArea, drawCorrectedCameraImage } from '../../canvas/cameraOverlay';
+import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 
 /** Widest corrected picture drawn per frame. The panel shows it smaller. */
 const CORRECTED_VIEW_MAX_WIDTH_PX = 1280;
@@ -43,6 +44,8 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
     const saved = overlay?.alignment ?? s.alignment;
     return saved?.image_warp && saved.image_width_px && saved.image_height_px ? saved : null;
   });
+  // Where the canvas places this camera's picture on the work area, if anywhere.
+  const placement = useCameraWorkArea(device.camera_id);
   const owner = useRef<AbortController | null>(null);
   const [watching, setWatching] = useState(false);
   const [error, setError] = useState('');
@@ -74,8 +77,12 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
       const warp = correction?.image_warp;
       const sourceWidth = correction?.image_width_px ?? 0;
       const sourceHeight = correction?.image_height_px ?? 0;
-      const stream = await openBrowserCameraMonitor(
-        device, devices, controller, warp ? sourceWidth / sourceHeight : undefined);
+      // Open the camera in the mode its stills are taken in, so the picture
+      // has the framing and exposure the canvas shows.
+      const mode = placement
+        ? { width: placement.sourceWidthPx, height: placement.sourceHeightPx }
+        : warp ? { width: sourceWidth, height: sourceHeight } : undefined;
+      const stream = await openBrowserCameraMonitor(device, devices, controller, mode);
       controller.signal.throwIfAborted();
       player.srcObject = stream;
       const disconnected = () => {
@@ -92,24 +99,42 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
       const sameShape = warp && player.videoWidth > 0 && player.videoHeight > 0 && Math.abs(
         player.videoWidth / player.videoHeight - sourceWidth / sourceHeight,
       ) < 0.01 * sourceWidth / sourceHeight;
-      const context = warp && sameShape ? canvas?.getContext('2d') : null;
-      if (warp && canvas && context) {
+      const onWorkArea = placement && fitsCameraWorkArea(placement, player.videoWidth, player.videoHeight);
+      const context = onWorkArea || (warp && sameShape) ? canvas?.getContext('2d') : null;
+      const frameVideo = player as HTMLVideoElement & {
+        requestVideoFrameCallback?: (callback: () => void) => number;
+      };
+      const nextFrame = (draw: () => void) => {
+        if (typeof frameVideo.requestVideoFrameCallback === 'function') {
+          frameVideo.requestVideoFrameCallback(draw);
+        } else {
+          setTimeout(draw, 66);
+        }
+      };
+      if (onWorkArea && placement && canvas && context) {
+        // The same picture as the canvas: placed on the work area and cut to it.
+        const pxPerMm = CORRECTED_VIEW_MAX_WIDTH_PX / placement.bedWidthMm;
+        canvas.width = CORRECTED_VIEW_MAX_WIDTH_PX;
+        canvas.height = Math.round(placement.bedHeightMm * pxPerMm);
+        const draw = () => {
+          if (controller.signal.aborted) return;
+          context.setTransform(1, 0, 0, 1, 0, 0);
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          drawCameraWorkArea(context, player, placement, pxPerMm, 24);
+          nextFrame(draw);
+        };
+        draw();
+        setShowCorrected(true);
+      } else if (warp && canvas && context) {
         const scale = Math.min(1, CORRECTED_VIEW_MAX_WIDTH_PX / warp.output_width_px);
         canvas.width = Math.round(warp.output_width_px * scale);
         canvas.height = Math.round(warp.output_height_px * scale);
-        const frameVideo = player as HTMLVideoElement & {
-          requestVideoFrameCallback?: (callback: () => void) => number;
-        };
         const draw = () => {
           if (controller.signal.aborted) return;
           context.setTransform(scale, 0, 0, scale, 0, 0);
           context.clearRect(0, 0, warp.output_width_px, warp.output_height_px);
           drawCorrectedCameraImage(context, player, sourceWidth, sourceHeight, warp, 24);
-          if (typeof frameVideo.requestVideoFrameCallback === 'function') {
-            frameVideo.requestVideoFrameCallback(draw);
-          } else {
-            setTimeout(draw, 66);
-          }
+          nextFrame(draw);
         };
         draw();
         setShowCorrected(true);

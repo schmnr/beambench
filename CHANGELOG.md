@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Camera live view and the latest capture in the Camera panel now show the
+  same picture as the camera overlay on the canvas: corrected, placed on the
+  work area and cut to it. Live view also opens the camera in the mode the
+  overlay's captures are taken in, so framing and brightness match them.
+  Before, live view showed the whole camera picture in a smaller camera mode,
+  which could look darker, and the latest capture was shown uncorrected.
 - Importing a file into a drawing with no layers works after a palette color
   has been picked. Before, Import failed with "Invalid ID".
 - When an Ortur's motion sensor stops a job, Beam Bench now says so and
