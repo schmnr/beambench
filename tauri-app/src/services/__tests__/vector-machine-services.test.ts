@@ -330,6 +330,43 @@ describe('cameraService methods', () => {
     });
     expect(result).toEqual(frame);
   });
+
+  it('placePattern sends the area and the camera it is sized for', async () => {
+    vi.mocked(invoke).mockResolvedValue({ project: {}, layer_id: 'layer-1', ring_count: 117 });
+
+    const placed = await cameraService.placePattern(220, 150, 'cam-1');
+    await cameraService.placePattern(220, 150);
+
+    expect(invoke).toHaveBeenNthCalledWith(1, 'place_camera_pattern', {
+      widthMm: 220,
+      heightMm: 150,
+      cameraId: 'cam-1',
+    });
+    expect(invoke).toHaveBeenNthCalledWith(2, 'place_camera_pattern', {
+      widthMm: 220,
+      heightMm: 150,
+      cameraId: null,
+    });
+    expect(placed.ring_count).toBe(117);
+  });
+
+  it('solvePatternAlignment sends the after and before pictures', async () => {
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await cameraService.solvePatternAlignment('after-1', 'before-1', 'cam-1');
+    await cameraService.solvePatternAlignment('after-2');
+
+    expect(invoke).toHaveBeenNthCalledWith(1, 'solve_pattern_alignment', {
+      afterFrameId: 'after-1',
+      beforeFrameId: 'before-1',
+      cameraId: 'cam-1',
+    });
+    expect(invoke).toHaveBeenNthCalledWith(2, 'solve_pattern_alignment', {
+      afterFrameId: 'after-2',
+      beforeFrameId: null,
+      cameraId: null,
+    });
+  });
 });
 
 describe('persistenceService methods', () => {

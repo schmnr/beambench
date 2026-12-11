@@ -75,6 +75,35 @@ function undistortPixel(point: Point2D, lens: NonNullable<CameraImageWarp['pinho
   return null;
 }
 
+// Same inverse as FisheyeLens::undistort_pixel: returns the pinhole-equivalent pixel.
+function undistortFisheyePixel(point: Point2D, lens: NonNullable<CameraImageWarp['fisheye_lens']>): Point2D | null {
+  const [fx, fy] = lens.focal_px;
+  const [cx, cy] = lens.center_px;
+  const [k1, k2, k3, k4] = lens.distortion;
+  if (!(fx > 0 && fy > 0 && Number.isFinite(fx) && Number.isFinite(fy))) return null;
+  const dx = (point.x - cx) / fx;
+  const dy = (point.y - cy) / fy;
+  const rd = Math.hypot(dx, dy);
+  if (!Number.isFinite(rd)) return null;
+  if (rd < 1e-12) return { x: cx, y: cy };
+  const maxTheta = (89 * Math.PI) / 180;
+  let theta = rd;
+  for (let i = 0; i < 64; i++) {
+    const t2 = theta * theta;
+    const residual = theta * (1 + t2 * (k1 + t2 * (k2 + t2 * (k3 + t2 * k4)))) - rd;
+    const slope = 1 + t2 * (3 * k1 + t2 * (5 * k2 + t2 * (7 * k3 + t2 * 9 * k4)));
+    if (!Number.isFinite(residual) || !Number.isFinite(slope) || slope <= 0) return null;
+    if (Math.abs(residual * Math.max(fx, fy)) <= 1e-5) {
+      if (theta < 0 || theta > maxTheta) return null;
+      const r = Math.tan(theta);
+      return { x: cx + (fx * r * dx) / rd, y: cy + (fy * r * dy) / rd };
+    }
+    theta -= residual / slope;
+    if (theta < 0 || theta > maxTheta * 1.5) return null;
+  }
+  return null;
+}
+
 export function mapCameraPixelThroughWarp(
   point: Point2D,
   sourceWidthPx: number,
@@ -82,7 +111,11 @@ export function mapCameraPixelThroughWarp(
   warp: CameraImageWarp,
 ): Point2D | null {
   if (sourceWidthPx <= 0 || sourceHeightPx <= 0) return null;
-  const pixel = warp.pinhole_lens ? undistortPixel(point, warp.pinhole_lens) : point;
+  const pixel = warp.pinhole_lens
+    ? undistortPixel(point, warp.pinhole_lens)
+    : warp.fisheye_lens
+      ? undistortFisheyePixel(point, warp.fisheye_lens)
+      : point;
   if (!pixel) return null;
   const x = (pixel.x * 2) / sourceWidthPx - 1;
   const y = (pixel.y * 2) / sourceHeightPx - 1;

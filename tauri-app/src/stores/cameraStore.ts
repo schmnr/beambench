@@ -87,6 +87,27 @@ interface CameraStoreState {
   loading: boolean;
   captureStage: CameraCaptureStage;
   error: string | null;
+  /**
+   * The area a pattern line-up measured, x, y, width, height in mm, while its
+   * result is shown in the Align Camera dialog and for a while after Save. It is in the alignment's own
+   * frame: the work area, or with `measuredAreaField` that centred field.
+   * The canvas applies the same centring as the camera picture when drawing.
+   */
+  measuredArea: [number, number, number, number] | null;
+  /** The pattern alignment's `centered_bed_mm`, when it measured in a centred field. */
+  measuredAreaField: [number, number] | null;
+  /** Whether the outline is one left on the canvas after its result was saved. */
+  measuredAreaLingers: boolean;
+  /** Outline the measured area of a pattern line-up result, or clear it with null. */
+  showMeasuredArea: (alignment: CameraAlignment | null) => void;
+  /**
+   * Keep the measured area of a just-saved pattern alignment on the canvas,
+   * where the person can see it, for about 15 seconds or until the next
+   * press on the canvas.
+   */
+  lingerMeasuredArea: (alignment: CameraAlignment) => void;
+  /** Put away an outline left after Save; a result still shown stays. */
+  endLingeringMeasuredArea: () => void;
   refreshDevices: () => Promise<void>;
   selectCamera: (cameraId: string | null) => Promise<void>;
   refreshOverlayState: () => Promise<void>;
@@ -142,6 +163,23 @@ function applyAgentState(state: CameraAgentState) {
  */
 let selectionGeneration = 0;
 
+/** How long the measured area stays on the canvas after Save. */
+export const MEASURED_AREA_LINGER_MS = 15_000;
+let measuredAreaTimer: ReturnType<typeof setTimeout> | null = null;
+
+function stopMeasuredAreaTimer() {
+  if (measuredAreaTimer !== null) clearTimeout(measuredAreaTimer);
+  measuredAreaTimer = null;
+}
+
+function measuredAreaOf(alignment: CameraAlignment | null) {
+  const area = alignment?.pattern_fit?.measured_area_mm ?? null;
+  return {
+    measuredArea: area ? [...area] as [number, number, number, number] : null,
+    measuredAreaField: area && alignment?.centered_bed_mm ? [...alignment.centered_bed_mm] as [number, number] : null,
+  };
+}
+
 function captureCameraSelection(): () => boolean {
   const generation = selectionGeneration;
   const cameraId = useCameraStore.getState().selectedCameraId;
@@ -170,6 +208,31 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   autofocusing: false,
   captureStage: 'idle',
   error: null,
+  measuredArea: null,
+  measuredAreaField: null,
+  measuredAreaLingers: false,
+
+  showMeasuredArea: (alignment) => {
+    stopMeasuredAreaTimer();
+    set({ ...measuredAreaOf(alignment), measuredAreaLingers: false });
+  },
+
+  lingerMeasuredArea: (alignment) => {
+    stopMeasuredAreaTimer();
+    const shown = measuredAreaOf(alignment);
+    set({ ...shown, measuredAreaLingers: shown.measuredArea !== null });
+    if (!shown.measuredArea) return;
+    measuredAreaTimer = setTimeout(() => {
+      measuredAreaTimer = null;
+      get().endLingeringMeasuredArea();
+    }, MEASURED_AREA_LINGER_MS);
+  },
+
+  endLingeringMeasuredArea: () => {
+    if (!get().measuredAreaLingers) return;
+    stopMeasuredAreaTimer();
+    set({ measuredArea: null, measuredAreaField: null, measuredAreaLingers: false });
+  },
 
   refreshDevices: async () => {
     try {

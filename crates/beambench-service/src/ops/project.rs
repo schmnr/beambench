@@ -465,7 +465,7 @@ fn workspace_from_machine_profile(profile: &MachineProfile) -> Workspace {
     }
 }
 
-fn new_project_workspace_from_machine_profile(profile: &MachineProfile) -> Workspace {
+pub(crate) fn new_project_workspace_from_machine_profile(profile: &MachineProfile) -> Workspace {
     Workspace {
         bed_width_mm: profile.bed_width_mm,
         bed_height_mm: profile.bed_height_mm,
@@ -1381,14 +1381,101 @@ pub fn get_layers(ctx: &ServiceContext) -> ServiceResult<Vec<Layer>> {
     Ok(require_project(ctx)?.layers)
 }
 
-pub fn add_layer(ctx: &ServiceContext, input: AddLayerInput) -> ServiceResult<Layer> {
-    // Read before the project lock is taken, to keep one lock order.
-    let galvo_connected = ctx.session.lock().is_ok_and(|session| {
+/// Whether a galvo laser is connected, which changes a new layer's power and
+/// speed. Read before the project lock is taken, to keep one lock order.
+pub(crate) fn galvo_connected(ctx: &ServiceContext) -> bool {
+    ctx.session.lock().is_ok_and(|session| {
         matches!(
             session.as_ref(),
             Some(crate::runtime::MachineSessionHandle::Jcz(_))
         )
-    });
+    })
+}
+
+/// A layer as the app makes a new one: the next palette color, and on a
+/// connected galvo laser a weak, fast start.
+pub(crate) fn default_new_layer(
+    layer_count: usize,
+    name: impl Into<String>,
+    operation: OperationType,
+    galvo_connected: bool,
+) -> Layer {
+    let standard_count = PALETTE_COLORS.iter().filter(|p| !p.is_tool_layer).count();
+    let palette_idx = layer_count % standard_count;
+    let mut layer = Layer::new_single_entry(name, operation);
+    layer.color_tag = ColorTag(PALETTE_COLORS[palette_idx].hex.to_string());
+    if layer.primary_entry().operation == OperationType::Tool {
+        layer.canonicalize_tool_layer();
+    } else if galvo_connected {
+        // A new layer on a galvo machine starts weak and fast. The user
+        // raises power on purpose.
+        let entry = layer.primary_entry_mut();
+        entry.power_percent = beambench_core::galvo::GALVO_NEW_LAYER_POWER_PERCENT;
+        entry.speed_mm_min = beambench_core::galvo::GALVO_NEW_LAYER_SPEED_MM_MIN;
+    }
+    layer
+}
+
+/// Put generated layers and objects on the canvas as one undo step. With a
+/// project open, `prepare` runs on it and the parts first, then the parts
+/// are added after its layers. Without one, the parts open as a new, unsaved
+/// project named `new_project_name`. Returns the project and whether it is new.
+pub(crate) fn append_generated_to_canvas(
+    ctx: &ServiceContext,
+    mut generated: Project,
+    new_project_name: &str,
+    prepare: impl FnOnce(&mut Project, &mut Project),
+) -> ServiceResult<(Project, bool)> {
+    ctx.atomic_edit(|| {
+        let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        if let Some(project) = project_guard.as_mut() {
+            ctx.push_project_undo_snapshot(project)
+                .map_err(ServiceError::internal)?;
+            prepare(project, &mut generated);
+            let layer_offset = project.layers.len() as u32;
+            for (index, layer) in generated.layers.iter_mut().enumerate() {
+                layer.order_index = layer_offset + index as u32;
+            }
+            project.layers.extend(generated.layers);
+            project.objects.extend(generated.objects);
+            refresh_project_text_caches(project);
+            project.dirty = true;
+            let project = project.clone();
+            drop(project_guard);
+            invalidate_plan(ctx)?;
+            return Ok((project, false));
+        }
+        let mut project = Project::new(new_project_name);
+        project.workspace = generated.workspace;
+        project.machine_profile_id = generated.machine_profile_id;
+        project.machine_profile_snapshot = generated.machine_profile_snapshot;
+        project.layers = generated.layers;
+        project.objects = generated.objects;
+        project.start_from = beambench_common::StartFromMode::AbsoluteCoords;
+        project.job_origin = beambench_common::AnchorPoint::TopLeft;
+        project.user_origin = None;
+        refresh_project_text_caches(&mut project);
+        project.dirty = true;
+        *project_guard = Some(project.clone());
+        *ctx.project_path
+            .lock()
+            .map_err(|e| lock_err("project_path", e))? = None;
+        ctx.clear_project_history()
+            .map_err(ServiceError::internal)?;
+        drop(project_guard);
+        ctx.emit_event(
+            "project.created",
+            json!({
+                "project": events::project_summary(&project, None),
+            }),
+        );
+        invalidate_plan(ctx)?;
+        Ok((project, true))
+    })
+}
+
+pub fn add_layer(ctx: &ServiceContext, input: AddLayerInput) -> ServiceResult<Layer> {
+    let galvo_connected = galvo_connected(ctx);
     ctx.atomic_edit(|| {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = project_guard
@@ -1396,19 +1483,12 @@ pub fn add_layer(ctx: &ServiceContext, input: AddLayerInput) -> ServiceResult<La
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
-        let standard_count = PALETTE_COLORS.iter().filter(|p| !p.is_tool_layer).count();
-        let palette_idx = project.layers.len() % standard_count;
-        let mut layer = Layer::new_single_entry(input.name, input.operation);
-        layer.color_tag = ColorTag(PALETTE_COLORS[palette_idx].hex.to_string());
-        if layer.primary_entry().operation == OperationType::Tool {
-            layer.canonicalize_tool_layer();
-        } else if galvo_connected {
-            // A new layer on a galvo machine starts weak and fast. The user
-            // raises power on purpose.
-            let entry = layer.primary_entry_mut();
-            entry.power_percent = beambench_core::galvo::GALVO_NEW_LAYER_POWER_PERCENT;
-            entry.speed_mm_min = beambench_core::galvo::GALVO_NEW_LAYER_SPEED_MM_MIN;
-        }
+        let layer = default_new_layer(
+            project.layers.len(),
+            input.name,
+            input.operation,
+            galvo_connected,
+        );
         let added = project.add_layer(layer).clone();
         drop(project_guard);
         invalidate_plan(ctx)?;

@@ -258,6 +258,8 @@ export function Canvas() {
   const cameraDraftOverlayTransform = useCameraStore((s) => s.draftOverlayTransform);
   const cameraOverlayAdjustMode = useCameraStore((s) => s.overlayAdjustMode);
   const cameraOverlayDraftDirty = useCameraStore((s) => s.overlayDraftDirty);
+  const cameraMeasuredAreaMm = useCameraStore((s) => s.measuredArea);
+  const cameraMeasuredAreaField = useCameraStore((s) => s.measuredAreaField);
   const refreshCameraOverlayState = useCameraStore((s) => s.refreshOverlayState);
   const setCameraDraftOverlayTransform = useCameraStore((s) => s.setDraftOverlayTransform);
   const commitCameraDraftOverlayTransform = useCameraStore((s) => s.commitDraftOverlayTransform);
@@ -407,6 +409,12 @@ export function Canvas() {
     cameraOverlayVisible,
     cameraOverlayWidthPx,
   ]);
+
+  // Outlined while a pattern line-up result is shown, and for a while after Save;
+  // the renderer centres it like the picture.
+  const cameraMeasuredArea = useMemo(() => cameraMeasuredAreaMm
+    ? { areaMm: cameraMeasuredAreaMm, centeredBedMm: cameraMeasuredAreaField }
+    : null, [cameraMeasuredAreaMm, cameraMeasuredAreaField]);
 
   useEffect(() => {
     if (cameraFrame?.file_path) {
@@ -707,6 +715,7 @@ export function Canvas() {
       // Canvas preview visibility is controlled independently of workspace mode.
       showPreview,
       cameraOverlay,
+      cameraMeasuredArea,
       theme,
       antialiasing,
       filledRendering,
@@ -738,6 +747,7 @@ export function Canvas() {
     showPreview,
     workspaceMode,
     cameraOverlay,
+    cameraMeasuredArea,
     theme,
     antialiasing,
     filledRendering,
@@ -1310,6 +1320,8 @@ export function Canvas() {
   // Pointer handlers (pointer events + capture so drags work beyond canvas bounds)
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
+      // An outline left after a pattern line-up was saved goes at the next press.
+      useCameraStore.getState().endLingeringMeasuredArea();
       if (pointerGestureRef.current) cancelPointerGesture();
       pointerGestureRef.current = { id: e.pointerId, button: e.button, tool: null };
       pendingPointerMoveRef.current = null;
