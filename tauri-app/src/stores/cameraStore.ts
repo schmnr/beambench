@@ -87,6 +87,17 @@ interface CameraStoreState {
   loading: boolean;
   captureStage: CameraCaptureStage;
   error: string | null;
+  /**
+   * The area a pattern line-up measured, x, y, width, height in mm, while its
+   * result is shown in the Align Camera dialog. It is in the alignment's own
+   * frame: the work area, or with `measuredAreaField` that centred field.
+   * The canvas applies the same centring as the camera picture when drawing.
+   */
+  measuredArea: [number, number, number, number] | null;
+  /** The pattern alignment's `centered_bed_mm`, when it measured in a centred field. */
+  measuredAreaField: [number, number] | null;
+  /** Outline the measured area of a pattern line-up result, or clear it with null. */
+  showMeasuredArea: (alignment: CameraAlignment | null) => void;
   refreshDevices: () => Promise<void>;
   selectCamera: (cameraId: string | null) => Promise<void>;
   refreshOverlayState: () => Promise<void>;
@@ -170,6 +181,16 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   autofocusing: false,
   captureStage: 'idle',
   error: null,
+  measuredArea: null,
+  measuredAreaField: null,
+
+  showMeasuredArea: (alignment) => {
+    const area = alignment?.pattern_fit?.measured_area_mm ?? null;
+    set({
+      measuredArea: area ? [...area] : null,
+      measuredAreaField: area && alignment?.centered_bed_mm ? [...alignment.centered_bed_mm] : null,
+    });
+  },
 
   refreshDevices: async () => {
     try {

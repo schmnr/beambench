@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CanvasRenderer } from '../CanvasRenderer';
+import { CanvasRenderer, type RenderParams } from '../CanvasRenderer';
+import { worldToScreen } from '../ViewportTransform';
+import { makeLayer, makeProjectObject } from '../../test-utils/projectFixtures';
 
 const drawOrder = vi.hoisted(() => [] as string[]);
 
@@ -233,5 +235,96 @@ describe('CanvasRenderer camera overlay', () => {
     });
 
     expect(drawOrder.filter((item) => item === 'cameraAdjustHandle')).toHaveLength(4);
+  });
+  describe('measured area outline', () => {
+    function recordingContext() {
+      const calls: Array<{ name: string; args: unknown[]; dash: number[] }> = [];
+      let dash: number[] = [];
+      const ctx = new Proxy({ canvas: {}, globalAlpha: 1 } as Record<string, unknown>, {
+        get(obj, prop) {
+          if (prop in obj) return obj[prop as string];
+          if (prop === 'setLineDash') return (next: number[]) => { dash = next; };
+          return (...args: unknown[]) => { calls.push({ name: String(prop), args, dash }); };
+        },
+        set(obj, prop, value) {
+          obj[prop as string] = value;
+          return true;
+        },
+      }) as unknown as CanvasRenderingContext2D;
+      return { ctx, calls };
+    }
+
+    const vp = { offset: { x: 150, y: 100 }, zoom: 100, canvasWidth: 800, canvasHeight: 600 };
+    const base = (workspace: RenderParams['workspace']): RenderParams => ({
+      workspace,
+      objects: [],
+      layers: [],
+      selectedObjectIds: [],
+      vp,
+      gridVisible: false,
+      gridSpacingMm: 10,
+      toolOverlay: { type: 'none' },
+    });
+    const dashedRects = (calls: ReturnType<typeof recordingContext>['calls']) =>
+      calls.filter((call) => call.name === 'strokeRect' && call.dash.length > 0);
+
+    it('outlines the measured area on the canvas only while the result is shown', () => {
+      const workspace = { bed_width_mm: 300, bed_height_mm: 200, origin: 'top_left' as const };
+      const shown = recordingContext();
+      new CanvasRenderer(shown.ctx).renderBaseScene({
+        ...base(workspace),
+        cameraMeasuredArea: { areaMm: [20, 30, 100, 50] },
+      });
+      const topLeft = worldToScreen({ x: 20, y: 30 }, vp);
+      const bottomRight = worldToScreen({ x: 120, y: 80 }, vp);
+      const rects = dashedRects(shown.calls);
+      expect(rects).toHaveLength(1);
+      const [x, y, w, h] = rects[0].args as number[];
+      expect(x).toBeCloseTo(topLeft.x);
+      expect(y).toBeCloseTo(topLeft.y);
+      expect(w).toBeCloseTo(bottomRight.x - topLeft.x);
+      expect(h).toBeCloseTo(bottomRight.y - topLeft.y);
+
+      const hidden = recordingContext();
+      new CanvasRenderer(hidden.ctx).renderBaseScene({ ...base(workspace), cameraMeasuredArea: null });
+      expect(dashedRects(hidden.calls)).toHaveLength(0);
+    });
+
+    it('centres a field-sized measured area on the work area like the camera overlay', () => {
+      // A G3 measures in its 170 mm field; the canvas centres the field on the work area.
+      const workspace = { bed_width_mm: 400, bed_height_mm: 300, origin: 'top_left' as const };
+      const recorded = recordingContext();
+      new CanvasRenderer(recorded.ctx).renderBaseScene({
+        ...base(workspace),
+        cameraMeasuredArea: { areaMm: [10, 10, 100, 100], centeredBedMm: [170, 170] },
+      });
+      const topLeft = worldToScreen({ x: 10 + 115, y: 10 + 65 }, vp);
+      const bottomRight = worldToScreen({ x: 110 + 115, y: 110 + 65 }, vp);
+      const [x, y, w, h] = dashedRects(recorded.calls)[0].args as number[];
+      expect(x).toBeCloseTo(topLeft.x);
+      expect(y).toBeCloseTo(topLeft.y);
+      expect(w).toBeCloseTo(bottomRight.x - topLeft.x);
+      expect(h).toBeCloseTo(bottomRight.y - topLeft.y);
+    });
+
+    it('redraws the whole scene when the measured area goes away', () => {
+      const workspace = { bed_width_mm: 300, bed_height_mm: 200, origin: 'top_left' as const };
+      const recorded = recordingContext();
+      const renderer = new CanvasRenderer(recorded.ctx);
+      const layers = [makeLayer()];
+      renderer.renderBaseScene({
+        ...base(workspace), layers, objects: [makeProjectObject()],
+        cameraMeasuredArea: { areaMm: [20, 30, 100, 50] },
+      });
+      recorded.calls.length = 0;
+      // A moved object alone would only repaint its own small area and leave the outline behind.
+      const moved = makeProjectObject({
+        transform: { a: 1, b: 0, c: 0, d: 1, tx: 5, ty: 0 },
+        bounds: { min: { x: 5, y: 0 }, max: { x: 15, y: 10 } },
+      });
+      renderer.renderBaseScene({ ...base(workspace), layers, objects: [moved], cameraMeasuredArea: null });
+      expect(recorded.calls.some((call) => call.name === 'clip')).toBe(false);
+      expect(dashedRects(recorded.calls)).toHaveLength(0);
+    });
   });
 });

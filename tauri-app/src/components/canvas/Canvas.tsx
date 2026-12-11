@@ -258,6 +258,8 @@ export function Canvas() {
   const cameraDraftOverlayTransform = useCameraStore((s) => s.draftOverlayTransform);
   const cameraOverlayAdjustMode = useCameraStore((s) => s.overlayAdjustMode);
   const cameraOverlayDraftDirty = useCameraStore((s) => s.overlayDraftDirty);
+  const cameraMeasuredAreaMm = useCameraStore((s) => s.measuredArea);
+  const cameraMeasuredAreaField = useCameraStore((s) => s.measuredAreaField);
   const refreshCameraOverlayState = useCameraStore((s) => s.refreshOverlayState);
   const setCameraDraftOverlayTransform = useCameraStore((s) => s.setDraftOverlayTransform);
   const commitCameraDraftOverlayTransform = useCameraStore((s) => s.commitDraftOverlayTransform);
@@ -407,6 +409,11 @@ export function Canvas() {
     cameraOverlayVisible,
     cameraOverlayWidthPx,
   ]);
+
+  // Outlined while a pattern line-up result is shown; the renderer centres it like the picture.
+  const cameraMeasuredArea = useMemo(() => cameraMeasuredAreaMm
+    ? { areaMm: cameraMeasuredAreaMm, centeredBedMm: cameraMeasuredAreaField }
+    : null, [cameraMeasuredAreaMm, cameraMeasuredAreaField]);
 
   useEffect(() => {
     if (cameraFrame?.file_path) {
@@ -707,6 +714,7 @@ export function Canvas() {
       // Canvas preview visibility is controlled independently of workspace mode.
       showPreview,
       cameraOverlay,
+      cameraMeasuredArea,
       theme,
       antialiasing,
       filledRendering,
@@ -738,6 +746,7 @@ export function Canvas() {
     showPreview,
     workspaceMode,
     cameraOverlay,
+    cameraMeasuredArea,
     theme,
     antialiasing,
     filledRendering,
