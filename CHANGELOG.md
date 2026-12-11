@@ -4,7 +4,8 @@
 
 - Camera: line up the camera from a pattern the laser burns on cardboard or
   wood. Beam Bench measures every ring it sees, works out the lens and camera
-  position, and shows how accurate the result is and where.
+  position, and shows how accurate the result is and where. Choose
+  **Laser a pattern** in Align Camera. Not yet run on a laser.
 - Camera live view and the latest capture in the Camera panel now show the
   same picture as the camera overlay on the canvas: corrected, placed on the
   work area and cut to it. Live view also opens the camera in the mode the
