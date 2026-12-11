@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use beambench_grbl::GcodeIndex;
 use beambench_preview::PreviewData;
@@ -58,7 +59,16 @@ pub struct LoadedRecovery {
 
 const RECORD_FILE: &str = "record.json";
 const BOOKMARK_FILE: &str = "bookmark.json";
-const GCODE_FILE: &str = "job.gcode";
+pub(crate) const GCODE_FILE: &str = "job.gcode";
+
+/// Held by every change to the folder for its whole check and write, so a
+/// late writer of one job cannot slip between a discard and the next job's
+/// `begin`, or between its own check and its write.
+static STORE_LOCK: Mutex<()> = Mutex::new(());
+
+fn store_lock() -> MutexGuard<'static, ()> {
+    STORE_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn folder_path() -> ServiceResult<PathBuf> {
     crate::persist::data_dir()
@@ -90,53 +100,71 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+fn encode<T: Serialize>(value: &T) -> ServiceResult<Vec<u8>> {
+    serde_json::to_vec(value)
+        .map_err(|e| ServiceError::persistence(format!("could not encode recovery file: {e}")))
+}
+
 fn write_json<T: Serialize>(path: &Path, value: &T) -> ServiceResult<()> {
-    let bytes = serde_json::to_vec(value)
-        .map_err(|e| ServiceError::persistence(format!("could not encode recovery file: {e}")))?;
-    write_atomic(path, &bytes)?;
+    write_atomic(path, &encode(value)?)?;
     Ok(())
 }
 
 /// Save the record and an initial bookmark. `job.gcode` is already in place.
 pub fn begin(record: &JobRecoveryRecord) -> ServiceResult<()> {
+    let _lock = store_lock();
     let dir = recovery_dir()?;
     write_json(&dir.join(RECORD_FILE), record)?;
-    write_bookmark_unchecked(&Bookmark {
-        format_version: FORMAT_VERSION,
-        job_id: record.job_id,
-        written_at: Utc::now(),
-        acked_line: 0,
-        last_machine_xy: None,
-        feed_override: 100,
-        spindle_override: 100,
-        stopped_by_job_content: false,
-    })
+    write_json(
+        &dir.join(BOOKMARK_FILE),
+        &Bookmark {
+            format_version: FORMAT_VERSION,
+            job_id: record.job_id,
+            written_at: Utc::now(),
+            acked_line: 0,
+            last_machine_xy: None,
+            feed_override: 100,
+            spindle_override: 100,
+            stopped_by_job_content: false,
+        },
+    )
 }
 
 /// Save the Preview of a job. Does not create the folder, so a writer that
 /// finishes after a discard leaves nothing behind.
 pub fn write_preview(job_id: Uuid, preview: &PreviewData) -> ServiceResult<()> {
-    let dir = folder_path()?;
+    write_preview_in(&folder_path()?, job_id, preview)
+}
+
+/// `write_preview` for a background thread, given the folder `recovery_dir`
+/// returned on the thread that started the job.
+pub(crate) fn write_preview_in(dir: &Path, job_id: Uuid, preview: &PreviewData) -> ServiceResult<()> {
+    // A large Preview is encoded before taking the lock.
+    let bytes = encode(preview)?;
+    let _lock = store_lock();
     if !dir.is_dir() {
         return Err(ServiceError::not_found("job recovery folder is gone"));
     }
-    write_json(&preview_path(&dir, job_id), preview)
-}
-
-fn write_bookmark_unchecked(bookmark: &Bookmark) -> ServiceResult<()> {
-    let dir = recovery_dir()?;
-    write_json(&dir.join(BOOKMARK_FILE), bookmark)
+    write_atomic(&preview_path(dir, job_id), &bytes)?;
+    Ok(())
 }
 
 /// Save a bookmark for the job that is currently recorded. Never creates the
 /// folder, and refuses when `record.json` is missing, unreadable or belongs to
 /// another job, so a late writer of an older job cannot touch a newer one.
 pub fn write_bookmark(bookmark: &Bookmark) -> ServiceResult<()> {
+    write_bookmark_in(&folder_path()?, bookmark)
+}
+
+/// `write_bookmark` for a background thread, given the folder `recovery_dir`
+/// returned on the thread that started the job.
+pub(crate) fn write_bookmark_in(dir: &Path, bookmark: &Bookmark) -> ServiceResult<()> {
     #[derive(Deserialize)]
     struct Header {
         job_id: Uuid,
     }
-    let dir = folder_path()?;
+    let encoded = encode(bookmark)?;
+    let _lock = store_lock();
     if !dir.is_dir() {
         return Err(ServiceError::not_found("job recovery folder is gone"));
     }
@@ -149,7 +177,8 @@ pub fn write_bookmark(bookmark: &Bookmark) -> ServiceResult<()> {
             "bookmark belongs to a different job than the recorded one",
         ));
     }
-    write_json(&dir.join(BOOKMARK_FILE), bookmark)
+    write_atomic(&dir.join(BOOKMARK_FILE), &encoded)?;
+    Ok(())
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, ContinueBlocker> {
@@ -173,6 +202,8 @@ fn check_version(path: &Path) -> Result<(), ContinueBlocker> {
 }
 
 pub fn load() -> Result<Option<LoadedRecovery>, ContinueBlocker> {
+    // Read the record and bookmark of one job, never one of each.
+    let _lock = store_lock();
     let dir = folder_path().map_err(|_| ContinueBlocker::FileDamaged)?;
     let record_path = dir.join(RECORD_FILE);
     match record_path.try_exists() {
@@ -208,6 +239,7 @@ pub fn load_preview(job_id: Uuid) -> ServiceResult<PreviewData> {
 
 /// Remove every recovery file. An absent folder is fine.
 pub fn discard() -> ServiceResult<()> {
+    let _lock = store_lock();
     match std::fs::remove_dir_all(folder_path()?) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -469,6 +501,61 @@ mod tests {
         discard().unwrap();
         assert!(!dir.exists());
         assert!(load().unwrap().is_none());
+    }
+
+    #[test]
+    fn store_lock_serializes_begin_discard_and_writes() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let _guard = PersistTestGuard::new();
+        for _ in 0..200 {
+            let stale = record(Uuid::new_v4());
+            write_gcode();
+            begin(&stale).unwrap();
+            // A late writer of the previous job keeps writing on its own
+            // thread while the next job replaces the set.
+            let dir = recovery_dir().unwrap();
+            let stop = Arc::new(AtomicBool::new(false));
+            let writer = {
+                let stop = Arc::clone(&stop);
+                let late = bookmark(stale.job_id, 9);
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Acquire) {
+                        let _ = write_bookmark_in(&dir, &late);
+                    }
+                })
+            };
+            discard().unwrap();
+            write_gcode();
+            let fresh = record(Uuid::new_v4());
+            begin(&fresh).unwrap();
+            stop.store(true, Ordering::Release);
+            writer.join().unwrap();
+            let loaded = load()
+                .expect("the new job's set stays loadable")
+                .expect("the new job's set is present");
+            assert_eq!(loaded.record.job_id, fresh.job_id);
+            assert_eq!(loaded.bookmark.job_id, fresh.job_id);
+        }
+    }
+
+    #[test]
+    fn path_writers_keep_the_public_guards() {
+        let _guard = PersistTestGuard::new();
+        let rec = record(Uuid::new_v4());
+        write_gcode();
+        begin(&rec).unwrap();
+        let dir = recovery_dir().unwrap();
+        write_bookmark_in(&dir, &bookmark(rec.job_id, 4)).unwrap();
+        assert_eq!(load().unwrap().unwrap().bookmark.acked_line, 4);
+        assert!(write_bookmark_in(&dir, &bookmark(Uuid::new_v4(), 5)).is_err());
+        write_preview_in(&dir, rec.job_id, &preview()).unwrap();
+        assert!(load_preview(rec.job_id).is_ok());
+        discard().unwrap();
+        assert!(write_bookmark_in(&dir, &bookmark(rec.job_id, 6)).is_err());
+        assert!(write_preview_in(&dir, rec.job_id, &preview()).is_err());
+        assert!(!dir.exists());
     }
 
     #[test]

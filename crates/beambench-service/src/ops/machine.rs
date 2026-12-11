@@ -70,6 +70,7 @@ use crate::jcz_runtime::{
     JczRuntimeSession, build_jcz_frame_job, build_jcz_mark_job,
 };
 use crate::lihuiyu_runtime::LihuiyuRuntimeSession;
+use crate::ops::job_recovery::live as job_recovery;
 use crate::ops::{controller_choice, discovery, planning};
 use crate::persist::persist_settings_to_disk;
 use crate::ruida_runtime::RuidaRuntimeSession;
@@ -5236,19 +5237,27 @@ fn raster_runs_over(plan: &ExecutionPlan, limit: usize) -> Option<usize> {
     None
 }
 
+/// GRBL work-to-machine offset, used only while machine coordinates are trusted.
+fn trusted_grbl_work_offset(
+    ctx: &ServiceContext,
+    session: &MachineSessionHandle,
+) -> Option<(f64, f64)> {
+    if ctx.machine_coordinates_valid.load(Ordering::Acquire)
+        && matches!(session, MachineSessionHandle::Grbl(_))
+    {
+        session.work_to_machine_offset()
+    } else {
+        None
+    }
+}
+
 fn controller_output_plan(
     ctx: &ServiceContext,
     plan: &ExecutionPlan,
     project: &Project,
     session: &MachineSessionHandle,
 ) -> ExecutionPlan {
-    let offset = if ctx.machine_coordinates_valid.load(Ordering::Acquire)
-        && matches!(session, MachineSessionHandle::Grbl(_))
-    {
-        session.work_to_machine_offset()
-    } else {
-        None
-    };
+    let offset = trusted_grbl_work_offset(ctx, session);
     planning::plan_in_grbl_coordinates(plan, project, offset).into_owned()
 }
 
@@ -5775,7 +5784,7 @@ fn run_preflight_check_with_plan(
 /// What job output depends on from the connected session, read under the
 /// session lock so the output can be built without it.
 enum JobSessionInputs {
-    Grbl,
+    Grbl(Box<job_recovery::GrblRecoveryFacts>),
     Marlin(ControllerDriverId),
     Smoothieware(Option<f64>),
     Ruida,
@@ -5905,6 +5914,7 @@ pub fn start_job_at_generation(
             .as_ref()
             .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
         let output_plan = controller_output_plan(ctx, &plan, &project_for_gcode, session);
+        let work_offset = trusted_grbl_work_offset(ctx, session);
         let inputs = match session {
             MachineSessionHandle::Grbl(session) => {
                 if profile.rotary_enabled && !session.capabilities().supports_rotary {
@@ -5919,7 +5929,11 @@ pub fn start_job_at_generation(
                     session.last_status(),
                 )
                 .map_err(ServiceError::invalid_state)?;
-                JobSessionInputs::Grbl
+                JobSessionInputs::Grbl(Box::new(job_recovery::GrblRecoveryFacts::read(
+                    session,
+                    ctx.machine_coordinates_valid.load(Ordering::Acquire),
+                    work_offset,
+                )))
             }
             MachineSessionHandle::Marlin(session) => JobSessionInputs::Marlin(session.driver()),
             MachineSessionHandle::Smoothieware(session) => {
@@ -5944,12 +5958,24 @@ pub fn start_job_at_generation(
         (output_plan, inputs)
     };
 
+    // The previous job's recovery files go now that this job passed its
+    // checks: a refused Start keeps them.
+    job_recovery::discard_for_new_job(ctx);
+    let mut recording = job_recovery::NewJobRecording::none();
     let built = match session_inputs {
         JobSessionInputs::Bsl(prepared) => BuiltJob::Bsl(prepared),
-        JobSessionInputs::Grbl => BuiltJob::Grbl(Box::new(
-            JobController::prepare(&output_plan, &gcode_config)
-                .map_err(|e| ServiceError::machine(format!("Job prepare failed: {e}")))?,
-        )),
+        JobSessionInputs::Grbl(facts) => {
+            let new_job = job_recovery::NewGrblJob {
+                plan: &plan,
+                output_plan: &output_plan,
+                project: &project_for_gcode,
+                profile: &profile,
+                config: &gcode_config,
+            };
+            let (job, new_recording) = job_recovery::prepare_grbl_job(&new_job, *facts)?;
+            recording = new_recording;
+            BuiltJob::Grbl(Box::new(job))
+        }
         JobSessionInputs::Marlin(driver) => BuiltJob::Marlin(
             driver,
             acknowledged_gcode_commands(driver, &output_plan, gcode_config)
@@ -6127,6 +6153,7 @@ pub fn start_job_at_generation(
     let progress = job.progress();
     *job_lock = Some(job);
     drop(session_lock);
+    recording.install(ctx);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
     ctx.emit_event("job.started", events::job_summary(&progress));
@@ -6171,6 +6198,8 @@ fn drop_stale_machine_session_reporting(ctx: &ServiceContext) -> Option<String> 
 }
 
 fn handle_fatal_job_tick_error(ctx: &ServiceContext, message: String) {
+    // Taken before the cleanup below; finished once the machine is stopped.
+    let recording = job_recovery::take_recorder(ctx);
     let stop_warning = drop_stale_machine_session(ctx);
 
     if let Ok(mut job) = ctx.job.lock() {
@@ -6189,6 +6218,11 @@ fn handle_fatal_job_tick_error(ctx: &ServiceContext, message: String) {
         "machine.disconnected",
         json!({ "reason": "job_tick_failed", "stop_warning": stop_warning }),
     );
+    // The last periodic bookmark, at most about a second old, is a safe
+    // place to continue from.
+    if let Some(recorder) = recording {
+        recorder.finish();
+    }
 }
 
 fn disconnect_failed_active_job(ctx: &ServiceContext, message: String) {
@@ -6531,6 +6565,9 @@ fn tick_job_step(
         },
         _ => None,
     };
+    if let Some(progress) = progress.as_ref() {
+        job_recovery::note_tick(ctx, progress, session_lock.as_ref());
+    }
 
     if progress
         .as_ref()
@@ -6602,6 +6639,7 @@ fn tick_job_step(
         })
     });
 
+    let mut ended_recording = None;
     if let Some(progress) = progress.as_mut() {
         progress.continuous_frame = continuous_frame_progress(ctx)?;
         emit_job_progress_if_changed(ctx, progress)?;
@@ -6640,6 +6678,7 @@ fn tick_job_step(
                     .lock()
                     .map_err(|e| lock_err("relative_frame_confirmation", e))? = Some(fingerprint);
             }
+            ended_recording = job_recovery::take_ended(ctx, progress, session_lock.as_ref());
             *job_lock = None;
             clear_job_resources(ctx);
         }
@@ -6654,6 +6693,9 @@ fn tick_job_step(
 
     drop(session_lock);
     drop(job_lock);
+    if let Some(ended) = ended_recording {
+        ended.close();
+    }
     if terminal_event.is_some() {
         remember_job_progress(ctx, None)?;
     }
@@ -6837,10 +6879,14 @@ pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
         Some(job),
         Some(session),
     );
+    let ended_recording = job_recovery::take_cancelled(ctx, &progress, Some(session));
     *job_lock = None;
     clear_job_resources(ctx);
     drop(session_lock);
     drop(job_lock);
+    if let Some(ended) = ended_recording {
+        ended.close();
+    }
     remember_job_progress(ctx, None)?;
     ctx.emit_event("job.cancelled", events::job_summary(&progress));
     if let Some(error) = unconfirmed {
@@ -7011,6 +7057,9 @@ fn clear_job_resources(ctx: &ServiceContext) {
     if let Ok(mut resources) = ctx.job_resources.lock() {
         *resources = Default::default();
     }
+    // A recorder never outlives its job. The paths with their own hook have
+    // already taken it; on the others its set keeps the last bookmark.
+    job_recovery::release_after_job_cleared(ctx);
 }
 
 pub(crate) enum PreparedFrame {
@@ -8595,7 +8644,7 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // Lock-order invariant: job is always acquired BEFORE session (see
     // tick_job), so the session lock must drop first.
     drop(session_lock);
-    {
+    let recording = {
         let mut job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
         let session = ctx.session.try_lock().ok();
         retain_frame_stop_diagnostic(
@@ -8605,8 +8654,15 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
             session.as_deref().and_then(Option::as_ref),
             stop_result.as_ref().err().cloned(),
         );
+        let recording = job_recovery::take_recorder(ctx);
         *job_lock = None;
         clear_job_resources(ctx);
+        recording
+    };
+    // The last periodic bookmark, at most about a second old, is a safe
+    // place to continue from.
+    if let Some(recorder) = recording {
+        recorder.finish();
     }
     remember_job_progress(ctx, None)?;
     if disconnect_session {
@@ -17559,6 +17615,282 @@ mod tests {
                 .any(|check| check.category == "bounds" && !check.passed)
         );
     }
+
+    // ---- Recording jobs so they can be continued ----
+
+    use crate::ops::job_recovery::store as recovery_store;
+
+    const RECOVERY_IDLE: &str =
+        "<Idle|MPos:0.000,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>";
+    const RECOVERY_RUN: &str = "<Run|MPos:5.000,6.000,0.000|FS:1000,0|Ov:110,100,100>";
+
+    /// A connected GRBL laser that homed on this connection, with a small
+    /// project open. The profile has home switches when `homing_enabled`.
+    fn homed_grbl_context(
+        homing_enabled: bool,
+    ) -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>) {
+        let profile = MachineProfile {
+            bed_width_mm: 500.0,
+            bed_height_mm: 500.0,
+            homing_enabled,
+            ..MachineProfile::default()
+        };
+        let ctx = Arc::new(ServiceContext::with_settings(AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..AppSettings::default()
+        }));
+        let wire = Arc::new(Mutex::new(RecordingTransportState {
+            rx: VecDeque::from(
+                [
+                    "Grbl 1.1h",
+                    "$13=0",
+                    "$22=1",
+                    "$32=1",
+                    "$130=500",
+                    "$131=500",
+                    RECOVERY_IDLE,
+                ]
+                .map(String::from),
+            ),
+            ..RecordingTransportState::default()
+        }));
+        let mut session = GrblSession::new(Box::new(RecordingTransport::new(Arc::clone(&wire))));
+        session.connect().unwrap();
+        session.poll().unwrap();
+        session.mark_ready().unwrap();
+        session.home().unwrap();
+        wire.lock()
+            .unwrap()
+            .rx
+            .extend(["ok", RECOVERY_IDLE].map(String::from));
+        session.poll().unwrap();
+        assert!(session.homed_position().is_some());
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Grbl(session.into()));
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        *ctx.project.lock().unwrap() = Some(frame_project());
+        (ctx, wire)
+    }
+
+    /// Acknowledge every line in flight, report `status`, then tick once.
+    fn ack_and_tick(
+        ctx: &ServiceContext,
+        wire: &Arc<Mutex<RecordingTransportState>>,
+        progress: &JobProgress,
+        status: &str,
+    ) -> JobProgress {
+        let mut state = wire.lock().unwrap();
+        state
+            .rx
+            .extend((progress.acknowledged_lines..progress.sent_lines).map(|_| "ok".to_string()));
+        state.rx.push_back(status.to_string());
+        drop(state);
+        tick_job(ctx).unwrap().expect("job progress")
+    }
+
+    fn run_job_to_completion(
+        ctx: &ServiceContext,
+        wire: &Arc<Mutex<RecordingTransportState>>,
+        mut progress: JobProgress,
+    ) {
+        for _ in 0..200 {
+            progress = ack_and_tick(ctx, wire, &progress, RECOVERY_IDLE);
+            if progress.state == JobState::Completed {
+                return;
+            }
+        }
+        panic!("the job never completed: {progress:?}");
+    }
+
+    /// Start an eligible job, acknowledge some of it, then cancel it.
+    fn cancelled_recorded_job(
+        ctx: &ServiceContext,
+        wire: &Arc<Mutex<RecordingTransportState>>,
+    ) -> (recovery_store::LoadedRecovery, JobProgress) {
+        let started = start_job(ctx).unwrap();
+        let running = ack_and_tick(ctx, wire, &started, RECOVERY_RUN);
+        assert_eq!(running.state, JobState::Running);
+        assert!(running.acknowledged_lines > 0);
+        wire.lock()
+            .unwrap()
+            .status_on_query
+            .push_back(RECOVERY_IDLE.into());
+        cancel_job_for_cleanup(ctx);
+        let saved = recovery_store::load()
+            .unwrap()
+            .expect("a cancelled job keeps its set");
+        (saved, running)
+    }
+
+    fn recovery_folder() -> std::path::PathBuf {
+        crate::persist::data_dir().unwrap().join("job-recovery")
+    }
+
+    #[test]
+    fn eligible_job_start_writes_recovery_set() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, _wire) = homed_grbl_context(true);
+
+        let progress = start_job(&ctx).unwrap();
+
+        assert_eq!(progress.state, JobState::Running);
+        let saved = recovery_store::load().unwrap().expect("a recovery set");
+        let record = &saved.record;
+        assert_eq!(record.line_count, progress.total_lines);
+        assert_eq!(
+            record.segment_preview_sequence.len(),
+            record.index.segment_first_line.len()
+        );
+        assert!(record.segment_preview_sequence.iter().any(Option::is_some));
+        assert!(saved.gcode_path.is_file());
+        assert_eq!(saved.bookmark.job_id, record.job_id);
+        assert_eq!(saved.bookmark.acked_line, 0);
+        assert_eq!(record.homed_position, [0.0, 0.0, 0.0]);
+        assert_eq!(record.work_offset, [0.0, 0.0, 0.0]);
+        assert_eq!(
+            record.controller_settings.get("$22").map(String::as_str),
+            Some("1")
+        );
+        assert_eq!(
+            record.controller_settings.get("$130").map(String::as_str),
+            Some("500")
+        );
+        assert!(!record.controller_settings.contains_key("$110"));
+        let profile_id = ctx.settings.lock().unwrap().active_profile_id.unwrap();
+        assert_eq!(record.profile_id, profile_id.to_string());
+        assert_eq!(record.project_name, "Frame");
+        assert!(ctx.job_recovery.lock().unwrap().is_some());
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let preview = loop {
+            if let Ok(preview) = recovery_store::load_preview(record.job_id) {
+                break preview;
+            }
+            assert!(Instant::now() < deadline, "the preview was never saved");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(
+            preview.stats.segment_count,
+            record.segment_preview_sequence.len()
+        );
+
+        cancel_job_for_cleanup(&ctx);
+    }
+
+    #[test]
+    fn ineligible_job_start_runs_without_recovery() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, _wire) = homed_grbl_context(false);
+
+        let progress = start_job(&ctx).unwrap();
+
+        assert_eq!(progress.state, JobState::Running);
+        assert!(!recovery_folder().exists());
+        assert!(ctx.job_recovery.lock().unwrap().is_none());
+        cancel_job_for_cleanup(&ctx);
+    }
+
+    #[test]
+    fn cancelled_job_keeps_recovery_with_bookmark() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+
+        let (saved, running) = cancelled_recorded_job(&ctx, &wire);
+
+        assert_eq!(saved.bookmark.job_id, saved.record.job_id);
+        assert_eq!(saved.bookmark.acked_line, running.acknowledged_lines);
+        assert_eq!(saved.bookmark.last_machine_xy, Some([5.0, 6.0]));
+        assert_eq!(saved.bookmark.feed_override, 110);
+        assert!(!saved.bookmark.stopped_by_job_content);
+        assert!(ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn completed_job_discards_recovery() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let progress = start_job(&ctx).unwrap();
+        assert!(recovery_store::load().unwrap().is_some());
+
+        run_job_to_completion(&ctx, &wire, progress);
+
+        assert!(recovery_store::load().unwrap().is_none());
+        assert!(!recovery_folder().exists());
+        assert!(ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn job_refused_by_the_controller_is_marked_as_stopped_by_its_content() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        start_job(&ctx).unwrap();
+        wire.lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "error:20"].map(String::from));
+
+        let failed = tick_job(&ctx).unwrap().unwrap();
+
+        assert_eq!(failed.state, JobState::Failed);
+        let saved = recovery_store::load().unwrap().expect("a failed job keeps its set");
+        assert!(saved.bookmark.stopped_by_job_content);
+        assert_eq!(saved.bookmark.acked_line, 1);
+        assert!(ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn refused_start_keeps_old_recovery() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let (before, _) = cancelled_recorded_job(&ctx, &wire);
+        // Far beyond the 500 mm bed: preflight refuses this one.
+        ctx.project.lock().unwrap().as_mut().unwrap().objects[0].bounds =
+            Bounds::new(Point2D::new(900.0, 900.0), Point2D::new(910.0, 910.0));
+
+        assert!(start_job(&ctx).is_err());
+
+        let after = recovery_store::load().unwrap().expect("the old set stays");
+        assert_eq!(after.record, before.record);
+        assert_eq!(after.bookmark, before.bookmark);
+    }
+
+    #[test]
+    fn frame_does_not_touch_recovery() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let (before, _) = cancelled_recorded_job(&ctx, &wire);
+        std::fs::write(recovery_folder().join("frame-probe"), b"").unwrap();
+
+        let framed = frame_job(&ctx, "rectangular", &[], false, Some(1000.0)).unwrap();
+        run_job_to_completion(&ctx, &wire, framed);
+
+        let after = recovery_store::load().unwrap().expect("the set survives a frame");
+        assert_eq!(after.record, before.record);
+        assert_eq!(after.bookmark, before.bookmark);
+        assert!(recovery_folder().join("frame-probe").exists());
+    }
+
+    #[test]
+    fn new_job_replaces_recovery() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let (first, _) = cancelled_recorded_job(&ctx, &wire);
+        let first_preview = recovery_folder().join(format!("preview-{}.json", first.record.job_id));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !first_preview.exists() {
+            assert!(Instant::now() < deadline, "the first preview was never saved");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        start_job(&ctx).unwrap();
+
+        let second = recovery_store::load().unwrap().expect("the new job's set");
+        assert_ne!(second.record.job_id, first.record.job_id);
+        assert_eq!(second.bookmark.job_id, second.record.job_id);
+        assert_eq!(second.bookmark.acked_line, 0);
+        assert!(!first_preview.exists());
+        cancel_job_for_cleanup(&ctx);
+    }
 }
 
 #[cfg(test)]
@@ -17594,6 +17926,7 @@ mod worker_handoff_regressions {
         }
         assert!(ctx.job.lock().unwrap().is_none());
     }
+
 }
 
 #[cfg(test)]

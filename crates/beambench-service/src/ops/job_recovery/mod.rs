@@ -1,6 +1,8 @@
 //! Continuing a stopped job from where it stopped.
 
 pub mod eligibility;
+pub(crate) mod live;
+pub mod recorder;
 pub mod store;
 
 pub use eligibility::{

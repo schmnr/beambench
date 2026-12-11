@@ -104,6 +104,12 @@ impl GrblSession {
         self.homed_position
     }
 
+    /// Work coordinate offset (`WCO`) from the latest status report that
+    /// carried one since connect or the controller's last restart.
+    pub fn last_work_coordinate_offset(&self) -> Option<MachinePosition> {
+        self.last_work_coordinate_offset
+    }
+
     pub fn is_homing(&self) -> bool {
         self.homing_started_at.is_some()
     }
