@@ -59,11 +59,15 @@ pub struct CameraPatternPlaced {
     pub project: Project,
     pub layer_id: LayerRef,
     pub ring_count: u32,
+    /// Something to fix before the burn, told as information: the pattern
+    /// is placed all the same.
+    pub notice: Option<String>,
 }
 
 /// Put a ring pattern of `width_mm` x `height_mm` in the middle of the work
-/// area, on its own line layer, sized so the camera can see its rings. A
-/// pattern placed before is replaced, keeping its layer's power and speed.
+/// area, on its own line layer, sized so the camera can see its rings. On a
+/// G3 it must also fit the field the laser reaches. A pattern placed before
+/// is replaced, keeping its layer's power and speed.
 pub fn place_camera_pattern(
     ctx: &ServiceContext,
     camera_id: Option<String>,
@@ -80,8 +84,17 @@ pub fn place_camera_pattern(
     let workspace =
         open_workspace.unwrap_or_else(|| new_project_workspace_from_machine_profile(&profile));
     let (bed_w, bed_h) = (workspace.bed_width_mm, workspace.bed_height_mm);
-    let fits = |size: f64, bed: f64| size.is_finite() && size > 0.0 && size <= bed + 1e-9;
-    if !(fits(width_mm, bed_w) && fits(height_mm, bed_h)) {
+    // The G3's field is centred on the work area, as the pattern is.
+    let (max_w, max_h) = if profile.firmware_type == "bsl" {
+        (
+            bed_w.min(profile.bed_width_mm),
+            bed_h.min(profile.bed_height_mm),
+        )
+    } else {
+        (bed_w, bed_h)
+    };
+    let fits = |size: f64, most: f64| size.is_finite() && size > 0.0 && size <= most + 1e-9;
+    if !(fits(width_mm, max_w) && fits(height_mm, max_h)) {
         return Err(ServiceError::invalid_input(AREA_OFF_BED));
     }
     let layout = match camera_mm_per_px(ctx, &profile, camera_id.as_deref(), &workspace) {
@@ -150,11 +163,21 @@ pub fn place_camera_pattern(
         "project.layer.added",
         json!({ "layer": crate::events::layer_summary(&added) }),
     );
+    let notice = (!burns_where_placed(&profile, &project)).then(|| NOT_ABSOLUTE.to_string());
     Ok(CameraPatternPlaced {
         project,
         layer_id,
         ring_count,
+        notice,
     })
+}
+
+/// Whether a job of `project` burns where its circles are. A galvo laser
+/// marks only at absolute positions; a gantry job from elsewhere, or around
+/// a rotary, lands away from the circles.
+fn burns_where_placed(profile: &MachineProfile, project: &Project) -> bool {
+    let galvo = profile.galvo.is_some() || profile.firmware_type == "bsl";
+    !profile.rotary_enabled && (galvo || project.start_from == StartFromMode::AbsoluteCoords)
 }
 
 fn circle(layer_id: LayerRef, centre: (f64, f64), diameter: f64) -> ProjectObject {
@@ -176,9 +199,10 @@ fn circle(layer_id: LayerRef, centre: (f64, f64), diameter: f64) -> ProjectObjec
 }
 
 /// About how many millimetres of the board one camera pixel shows: from the
-/// saved alignment when the camera has one, else from its picture size as
-/// if the picture just spanned the work area, with a margin. `None` when
-/// nothing is known about the camera.
+/// saved alignment when the camera has one (scaled to the picture size the
+/// camera takes now), else from its picture size as if the picture just
+/// spanned the work area, with a margin. `None` when nothing is known about
+/// the camera.
 fn camera_mm_per_px(
     ctx: &ServiceContext,
     profile: &MachineProfile,
@@ -199,6 +223,17 @@ fn camera_mm_per_px(
                 scale * f64::from(warp.output_width_px) / f64::from(width)
             }
             _ => scale,
+        };
+        // That is per pixel of the picture size the alignment was made at;
+        // a camera now set to take larger pictures has smaller pixels.
+        let now = super::camera_dimensions_for_profile(ctx, profile, camera)
+            .ok()
+            .flatten();
+        let per_px = match (alignment.image_width_px, now) {
+            (Some(then), Some((now_width, _))) if then > 0 && now_width > 0 => {
+                per_px * f64::from(then) / f64::from(now_width)
+            }
+            _ => per_px,
         };
         if let Some(per_px) = usable(per_px) {
             return Some(per_px);
@@ -246,10 +281,7 @@ pub fn solve_pattern_alignment(
         .map_err(|e| super::lock_err("project", e))?
         .clone()
         .ok_or_else(|| ServiceError::invalid_state(NO_PATTERN))?;
-    let galvo = profile.galvo.is_some() || profile.firmware_type == "bsl";
-    // A galvo laser marks only at absolute positions; a gantry job from
-    // elsewhere, or around a rotary, lands away from the circles.
-    if profile.rotary_enabled || (!galvo && project.start_from != StartFromMode::AbsoluteCoords) {
+    if !burns_where_placed(&profile, &project) {
         return Err(ServiceError::invalid_state(NOT_ABSOLUTE));
     }
     let (layout, canvas_rings) = rings_on_canvas(&project)?;
@@ -430,9 +462,14 @@ fn rings_on_canvas(project: &Project) -> ServiceResult<(PatternLayout, RingPosit
     let pitch = layout.pitch_mm;
     let matches = |value: f64, expected: f64| (value - expected).abs() <= SIZE_TOLERANCE * expected;
 
-    // Every object on the layer is a ring or a key's inner ring.
+    // Every object on the layer is a ring or a key's inner ring. A group
+    // only gathers them; its children are objects of their own.
     let (mut outer, mut inner) = (Vec::new(), Vec::new());
-    for object in project.objects.iter().filter(|o| o.layer_id == layer.id) {
+    for object in project
+        .objects
+        .iter()
+        .filter(|o| o.layer_id == layer.id && !matches!(o.data, ObjectData::Group { .. }))
+    {
         let path = object_to_world_vecpath(object).ok_or_else(edited)?;
         let bounds = path
             .visual_bounds()
@@ -721,6 +758,7 @@ mod tests {
             .objects
             .iter()
             .filter(|object| object.layer_id == layer.id)
+            .filter(|object| !matches!(object.data, ObjectData::Group { .. }))
             .map(|object| {
                 assert!(matches!(
                     object.data,
@@ -1185,6 +1223,148 @@ mod tests {
             fit.typical_error_mm, fit.worst_error_mm, fit.point_count, fit.measured_area_mm
         );
         assert!(worst < 0.25, "{worst}");
+    }
+
+    #[test]
+    fn a_grouped_and_moved_pattern_still_lines_up() {
+        let bench = gantry();
+        let placed = place_camera_pattern(&bench.ctx, None, 200.0, 140.0).unwrap();
+        {
+            let mut guard = bench.ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let ids: Vec<_> = project
+                .objects
+                .iter()
+                .filter(|object| object.layer_id == placed.layer_id)
+                .map(|object| object.id)
+                .collect();
+            let group = crate::ops::vector::group_objects_in_project(
+                project,
+                crate::ops::vector::GroupObjectsInput { object_ids: ids },
+            )
+            .unwrap();
+            assert_eq!(group.layer_id, placed.layer_id);
+            beambench_core::operations::nudge_objects(project, &[group.id], 15.0, -10.0);
+        }
+        let keys = key_centres(&project(&bench.ctx));
+        assert!(keys.iter().any(|k| (k.0 - 175.0).hypot(k.1 - 110.0) < 1e-6));
+
+        let alignment = line_up(&bench, CAMERA).unwrap();
+        let worst = worst_overlay_error(&bench, &alignment);
+        assert!(worst < 0.25, "{worst}");
+        let layout = layout_of(&project(&bench.ctx));
+        assert_eq!(
+            alignment.pattern_fit.unwrap().point_count,
+            layout.cols * layout.rows
+        );
+    }
+
+    #[test]
+    fn placing_tells_a_gantry_profile_to_burn_from_absolute_coords() {
+        let bench = gantry();
+        let placed = place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        assert_eq!(placed.notice, None);
+        for mode in [StartFromMode::UserOrigin, StartFromMode::CurrentPosition] {
+            bench
+                .ctx
+                .project
+                .lock()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .start_from = mode;
+            // Placed all the same, with the sentence as information.
+            let placed = place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+            assert_eq!(placed.notice.as_deref(), Some(NOT_ABSOLUTE));
+            assert_eq!(pattern_layer(&placed.project).id, placed.layer_id);
+        }
+        bench
+            .ctx
+            .project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .start_from = StartFromMode::AbsoluteCoords;
+        crate::ops::camera::update_active_profile(&bench.ctx, |profile| {
+            profile.rotary_enabled = true;
+            Ok(())
+        })
+        .unwrap();
+        let placed = place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        assert_eq!(placed.notice.as_deref(), Some(NOT_ABSOLUTE));
+    }
+
+    #[test]
+    fn placing_on_a_galvo_ignores_start_from() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let bench = g3();
+        bench
+            .ctx
+            .project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .start_from = StartFromMode::UserOrigin;
+        let placed = place_camera_pattern(&bench.ctx, None, 150.0, 150.0).unwrap();
+        assert_eq!(placed.notice, None);
+    }
+
+    #[test]
+    fn a_g3_pattern_must_fit_its_field() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        // The 190 mm work area is wider than the 170 mm field the laser reaches.
+        let bench = g3();
+        let before = project(&bench.ctx);
+        for (w, h) in [(180.0, 150.0), (150.0, 180.0)] {
+            let error = place_camera_pattern(&bench.ctx, None, w, h).unwrap_err();
+            assert_eq!(error.message, AREA_OFF_BED, "{w} x {h}");
+        }
+        assert_eq!(project(&bench.ctx), before);
+        place_camera_pattern(&bench.ctx, None, 170.0, 170.0).unwrap();
+    }
+
+    #[test]
+    fn ring_size_follows_a_change_of_picture_size() {
+        let bench = gantry();
+        // Saved at half the width the camera now takes (1280 px): 0.8 mm per
+        // pixel then is 0.4 mm per pixel now, a 20 mm pitch.
+        let mut alignment = saved_alignment();
+        alignment.transform.scale = 0.8;
+        alignment.image_width_px = Some(SIZE.0 / 2);
+        alignment.image_height_px = Some(SIZE.1 / 2);
+        // Saved before the camera's picture size was changed.
+        crate::ops::camera::update_active_profile(&bench.ctx, |profile| {
+            profile.camera_alignment = Some(alignment);
+            Ok(())
+        })
+        .unwrap();
+        let placed = place_camera_pattern(&bench.ctx, None, 300.0, 200.0).unwrap();
+        let tag = pattern_layer(&placed.project).camera_pattern.unwrap();
+        assert_eq!((tag.pitch_mm, tag.cols, tag.rows), (20.0, 15, 9));
+    }
+
+    #[test]
+    fn removing_the_pattern_layer_is_one_undo_step() {
+        let bench = gantry();
+        let before = project(&bench.ctx);
+        let placed = place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        let with_pattern = project(&bench.ctx);
+        crate::ops::project::remove_layer(&bench.ctx, placed.layer_id).unwrap();
+        let removed = project(&bench.ctx);
+        assert_eq!(removed.layers.len(), before.layers.len());
+        assert!(removed.layers.iter().all(|l| l.camera_pattern.is_none()));
+        assert!(
+            removed
+                .objects
+                .iter()
+                .all(|object| object.layer_id != placed.layer_id)
+        );
+        crate::ops::project::undo_project(&bench.ctx).unwrap();
+        let restored = project(&bench.ctx);
+        assert_eq!(restored.layers, with_pattern.layers);
+        assert_eq!(restored.objects, with_pattern.objects);
     }
 
     #[test]

@@ -376,7 +376,9 @@ pub fn bed_point_from_pixel(
 pub struct PatternFit {
     pub lens: LensModel,
     pub pose: CameraPose,
-    /// Measured area in workspace millimetres: x, y, width, height.
+    /// Measured area in millimetres: x, y, width, height. In work-area
+    /// millimetres, or on centred-field (BSL) profiles in field millimetres,
+    /// the field being centred on the work area (see `centered_bed_mm`).
     pub measured_area_mm: [f64; 4],
     pub typical_error_mm: f64,
     pub worst_error_mm: f64,
