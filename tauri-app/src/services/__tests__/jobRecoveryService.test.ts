@@ -35,25 +35,33 @@ describe('jobRecoveryService', () => {
     expect(invoke).toHaveBeenCalledWith('start_job_continue', { restartLine: 42 });
   });
 
-  it('registers all four commands as local machine commands', () => {
+  it('frame passes restartLine', async () => {
+    vi.mocked(invoke).mockResolvedValue({});
+    await jobRecoveryService.frame(42);
+    expect(invoke).toHaveBeenCalledWith('frame_job_continue_remainder', { restartLine: 42 });
+  });
+
+  it('registers all five commands as local machine commands', () => {
     const source = readFileSync(`${process.cwd()}/src/services/invoke.ts`, 'utf8');
     for (const name of [
       'get_job_recovery',
       'discard_job_recovery',
       'check_job_continue',
       'start_job_continue',
+      'frame_job_continue_remainder',
     ]) {
       expect(source).toContain(`'${name}'`);
     }
   });
 
-  it('registers all four commands with Tauri', () => {
+  it('registers all five commands with Tauri', () => {
     const source = readFileSync(`${process.cwd()}/src-tauri/src/main.rs`, 'utf8');
     for (const name of [
       'get_job_recovery',
       'discard_job_recovery',
       'check_job_continue',
       'start_job_continue',
+      'frame_job_continue_remainder',
     ]) {
       expect(source).toMatch(new RegExp(`commands::machine::${name}\\b`));
     }

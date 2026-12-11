@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { buildTimeline, DEFAULT_RAPID_SPEED_MM_MIN, timeAtSequence } from '../../canvas/previewTimeline';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
+import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { Layer } from '../../types/project';
 import { PreviewWindow } from './PreviewWindow';
@@ -20,6 +21,12 @@ export function ContinueJobPreviewBridge() {
   const projectName = useJobRecoveryStore((s) => s.summary?.project_name ?? null);
   const select = useJobRecoveryStore((s) => s.select);
   const startHere = useJobRecoveryStore((s) => s.startHere);
+  const frameRemaining = useJobRecoveryStore((s) => s.frameRemaining);
+  // A frame is a job: Start is unavailable while it runs, as in Laser Control.
+  const jobActive = useMachineStore((s) => {
+    const state = s.jobProgress?.state;
+    return state === 'preparing' || state === 'ready_to_run' || state === 'running' || state === 'paused';
+  });
   const cancelChoosing = useJobRecoveryStore((s) => s.cancelChoosing);
   const layers = useProjectStore((s) => s.project?.layers) ?? EMPTY_LAYERS;
   const workspace = useProjectStore((s) => s.project?.workspace) ?? null;
@@ -46,7 +53,8 @@ export function ContinueJobPreviewBridge() {
         selected,
         onSelect: select,
         onStartHere: () => { void startHere(); },
-        starting: phase === 'starting',
+        onFrame: () => { void frameRemaining(); },
+        starting: phase === 'starting' || jobActive,
       }}
     />
   );

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { ContinueJobPreviewBridge } from '../ContinueJobPreviewBridge';
 import { useJobRecoveryStore } from '../../../stores/jobRecoveryStore';
+import { useMachineStore } from '../../../stores/machineStore';
 import type { JobContinuePlan } from '../../../types/jobRecovery';
 
 vi.mock('@tauri-apps/api/event', () => ({
@@ -60,6 +61,7 @@ describe('ContinueJobPreviewBridge', () => {
     cleanup();
     vi.restoreAllMocks();
     useJobRecoveryStore.setState({ phase: 'idle', plan: null, selected: 0, summary: null });
+    useMachineStore.setState({ jobProgress: null });
   });
 
   it('renders nothing unless choosing', () => {
@@ -92,5 +94,19 @@ describe('ContinueJobPreviewBridge', () => {
     expect((screen.getByRole('button', { name: 'Start Here' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('Close'));
     expect(cancelChoosing).not.toHaveBeenCalled();
+  });
+  it('Frame calls frameRemaining', () => {
+    const frameRemaining = vi.fn().mockResolvedValue(undefined);
+    useJobRecoveryStore.setState({ phase: 'choosing', plan: plan(), selected: 1, frameRemaining });
+    render(<ContinueJobPreviewBridge />);
+    fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+    expect(frameRemaining).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables Start Here while a frame is running', () => {
+    useMachineStore.setState({ jobProgress: { state: 'running' } as never });
+    useJobRecoveryStore.setState({ phase: 'choosing', plan: plan(), selected: 1 });
+    render(<ContinueJobPreviewBridge />);
+    expect((screen.getByRole('button', { name: 'Start Here' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

@@ -628,6 +628,7 @@ fn main() {
             commands::machine::discard_job_recovery,
             commands::machine::check_job_continue,
             commands::machine::start_job_continue,
+            commands::machine::frame_job_continue_remainder,
             commands::machine::finish_framing,
             commands::machine::get_machine_profiles,
             commands::machine::save_machine_profile,

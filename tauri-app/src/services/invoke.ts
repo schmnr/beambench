@@ -45,6 +45,7 @@ const localMachineCommands = new Set([
   'read_bsl_axes',
   'start_job',
   'start_job_continue',
+  'frame_job_continue_remainder',
   'quality_test_frame',
   'quality_test_start',
 ]);

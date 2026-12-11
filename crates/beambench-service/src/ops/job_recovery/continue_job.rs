@@ -16,10 +16,11 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use beambench_common::geometry::{Bounds, Point2D};
 use beambench_common::machine::{JobProgress, MachinePosition};
 use beambench_core::MachineProfile;
 use beambench_grbl::resume::{
-    AirAssistOn, choose_restart_point, rebuilt_start, running_line_lower_bound,
+    AirAssistOn, choose_restart_point, linear_move_bounds, rebuilt_start, running_line_lower_bound,
 };
 use beambench_grbl::{GcodeSpool, GrblError};
 use beambench_preview::PreviewData;
@@ -499,6 +500,39 @@ fn start_job_continue_with(
         tracing::warn!(%error, "could not restore the overrides of the continued job");
     }
     Ok(progress)
+}
+
+/// Trace, laser off, a rectangle around the part of the saved job that is
+/// still to burn from the restart point at `restart_line`, so the operator can
+/// check that the material has not moved. Runs every check `start_job_continue`
+/// does and sends nothing when one refuses. The rectangle is worked out from
+/// the saved G-code, which is already in the controller's work coordinates, so
+/// the open project is never read. The recovery set is left as it was.
+pub fn frame_job_continue_remainder(
+    ctx: &ServiceContext,
+    restart_line: usize,
+) -> ServiceResult<JobProgress> {
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let verified = verify(ctx, OFFSET_WAIT)?;
+    let record = &verified.loaded.record;
+    if !record
+        .index
+        .restart_points
+        .iter()
+        .any(|point| point.line == restart_line)
+    {
+        return Err(ServiceError::invalid_input(
+            "That line is not a place where the job can restart.",
+        ));
+    }
+    let (min_x, min_y, max_x, max_y) = linear_move_bounds(
+        &verified.lines,
+        restart_line + 1,
+        record.index.body_end_line,
+    )
+    .ok_or_else(|| ServiceError::invalid_state("Nothing is left to burn."))?;
+    let bounds = Bounds::new(Point2D::new(min_x, min_y), Point2D::new(max_x, max_y));
+    machine::start_grbl_frame_in_work_coordinates(ctx, &bounds, estop_generation)
 }
 
 #[cfg(test)]
@@ -1163,6 +1197,148 @@ mod tests {
         let mark = wire_mark(&stopped.wire);
 
         assert!(start_job_continue(&stopped.ctx, not_a_point).is_err());
+
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+    }
+
+    /// The X/Y points of the moves in `lines`, with a missing axis carried.
+    fn moved_points(lines: &[String]) -> Vec<(f64, f64)> {
+        let word = |line: &str, letter: char| {
+            line.split_whitespace()
+                .find(|w| w.starts_with(letter))
+                .and_then(|w| w[1..].parse::<f64>().ok())
+        };
+        let mut at = (f64::NAN, f64::NAN);
+        let mut points = Vec::new();
+        for line in lines {
+            if !(line.starts_with("G0") || line.starts_with("G1")) {
+                continue;
+            }
+            at = (
+                word(line, 'X').unwrap_or(at.0),
+                word(line, 'Y').unwrap_or(at.1),
+            );
+            points.push(at);
+        }
+        points
+    }
+
+    fn has_point(points: &[(f64, f64)], x: f64, y: f64) -> bool {
+        points
+            .iter()
+            .any(|p| (p.0 - x).abs() < 0.002 && (p.1 - y).abs() < 0.002)
+    }
+
+    #[test]
+    fn frame_remainder_traces_remaining_bounds() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let lines = file_lines(&stopped.saved);
+        let (x0, y0, x1, y1) = beambench_grbl::resume::linear_move_bounds(
+            &lines,
+            restart_line + 1,
+            stopped.saved.record.index.body_end_line,
+        )
+        .expect("a move is left");
+        let mark = wire_mark(&stopped.wire);
+
+        let progress = frame_job_continue_remainder(&stopped.ctx, restart_line).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        let sent: Vec<String> = stopped.wire.lock().unwrap().lines[mark.0..].to_vec();
+        let points = moved_points(&sent);
+        for (x, y) in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)] {
+            assert!(
+                has_point(&points, x, y),
+                "corner {x} {y} missing in {sent:?}"
+            );
+        }
+        for point in &points {
+            assert!(point.0 >= x0 - 0.002 && point.0 <= x1 + 0.002, "{sent:?}");
+            assert!(point.1 >= y0 - 0.002 && point.1 <= y1 + 0.002, "{sent:?}");
+        }
+        for line in &sent {
+            if line.starts_with("M3") || line.starts_with("M4") {
+                let power = line
+                    .split_whitespace()
+                    .find(|w| w.starts_with('S'))
+                    .and_then(|w| w[1..].parse::<f64>().ok())
+                    .unwrap_or(0.0);
+                assert_eq!(power, 0.0, "the laser was turned on: {line}");
+            }
+        }
+    }
+
+    #[test]
+    fn frame_remainder_keeps_recovery_set() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+
+        let progress = frame_job_continue_remainder(&stopped.ctx, restart_line).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn frame_remainder_ignores_edited_project() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+        let progress = frame_job_continue_remainder(&stopped.ctx, restart_line).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+        let before: Vec<String> = stopped.wire.lock().unwrap().lines[mark.0..].to_vec();
+
+        *stopped.ctx.project.lock().unwrap() = Some(Project::new("Something else"));
+        let mark = wire_mark(&stopped.wire);
+        let progress = frame_job_continue_remainder(&stopped.ctx, restart_line).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+        let after: Vec<String> = stopped.wire.lock().unwrap().lines[mark.0..].to_vec();
+
+        assert!(!before.is_empty());
+        assert_eq!(moved_points(&before), moved_points(&after));
+    }
+
+    #[test]
+    fn frame_remainder_refuses_without_homing() {
+        let stopped = stopped_job();
+        {
+            let mut lock = stopped.ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+                panic!("a connected GRBL session");
+            };
+            session.take_homing_completed();
+        }
+        stopped
+            .ctx
+            .machine_coordinates_valid
+            .store(false, std::sync::atomic::Ordering::Release);
+        let restart_line = stopped.saved.record.index.restart_points[0].line;
+        let mark = wire_mark(&stopped.wire);
+
+        let error =
+            frame_job_continue_remainder(&stopped.ctx, restart_line).expect_err("home first");
+
+        assert_eq!(error.details.as_ref().unwrap()["needs_home"], true);
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+    }
+
+    #[test]
+    fn frame_remainder_refuses_a_line_that_is_not_a_restart_point() {
+        let stopped = stopped_job();
+        let points = &stopped.saved.record.index.restart_points;
+        let not_a_point = (0..stopped.saved.record.line_count)
+            .find(|line| points.iter().all(|p| p.line != *line))
+            .unwrap();
+        let mark = wire_mark(&stopped.wire);
+
+        assert!(frame_job_continue_remainder(&stopped.ctx, not_a_point).is_err());
 
         assert_nothing_sent(&stopped.wire, mark);
         assert_set_untouched(&stopped);

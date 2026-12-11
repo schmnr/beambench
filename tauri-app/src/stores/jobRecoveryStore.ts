@@ -28,6 +28,8 @@ interface JobRecoveryState {
   beginContinue: () => Promise<void>;
   select: (index: number) => void;
   startHere: () => Promise<void>;
+  /** Trace, laser off, the part of the job still to burn from the chosen point. */
+  frameRemaining: () => Promise<void>;
   cancelChoosing: () => void;
   /** The backend reported `machine.homed`. */
   notifyHomed: () => void;
@@ -184,6 +186,33 @@ export const useJobRecoveryStore = create<JobRecoveryState>((set, get) => ({
       } else {
         set({ phase: 'idle', plan: null, error: refusal.blocker });
         if (!refusal.blocker) reportFailure(e);
+      }
+    }
+  },
+
+  frameRemaining: async () => {
+    const { plan, selected, phase } = get();
+    const point = plan?.restart_points[selected];
+    if (!point || phase !== 'choosing') return;
+    flow += 1;
+    const mine = flow;
+    try {
+      const progress = await jobRecoveryService.frame(point.line);
+      if (mine !== flow) return;
+      // Like any frame: the machine store follows it, and the choice stays open.
+      useMachineStore.setState({ jobProgress: progress, activeJobPurpose: 'frame' });
+    } catch (e) {
+      if (mine !== flow) return;
+      const refusal = jobContinueRefusal(e);
+      if (refusal.needsHome) {
+        await runContinue(mine, set, get);
+      } else if (refusal.nothingLeft) {
+        set({ phase: 'idle', plan: null, summary: null, error: 'nothing_left' });
+      } else if (refusal.blocker) {
+        set({ phase: 'idle', plan: null, error: refusal.blocker });
+      } else {
+        // Nothing about the saved job changed: keep the choice open.
+        reportFailure(e);
       }
     }
   },

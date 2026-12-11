@@ -14,6 +14,7 @@ vi.mock('../../services/jobRecoveryService', async (importOriginal) => {
       discard: vi.fn().mockResolvedValue(undefined),
       check: vi.fn(),
       start: vi.fn().mockResolvedValue(undefined),
+      frame: vi.fn().mockResolvedValue({ state: 'running' }),
     },
   };
 });
@@ -192,5 +193,51 @@ describe('jobRecoveryStore', () => {
     expect(messages.length).toBe(1);
     expect(messages[0].type).toBe('error');
     expect(messages[0].message).toContain('Laser is busy');
+  });
+  it('frameRemaining_calls_service', async () => {
+    useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 2 });
+    await useJobRecoveryStore.getState().frameRemaining();
+    expect(jobRecoveryService.frame).toHaveBeenCalledWith(30);
+    expect(jobRecoveryService.start).not.toHaveBeenCalled();
+    const state = useJobRecoveryStore.getState();
+    expect(state.phase).toBe('choosing');
+    expect(state.plan).toEqual(PLAN);
+    expect(state.summary).toEqual(SUMMARY);
+  });
+
+  it('frameRemaining_rehomes_when_the_laser_needs_homing', async () => {
+    vi.mocked(jobRecoveryService.frame).mockRejectedValueOnce({ details: { needs_home: true } });
+    vi.mocked(jobRecoveryService.check).mockResolvedValue(PLAN);
+    useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 2 });
+    const run = useJobRecoveryStore.getState().frameRemaining();
+    await flush();
+    expect(useMachineStore.getState().home).toHaveBeenCalledTimes(1);
+    expect(useJobRecoveryStore.getState().phase).toBe('homing');
+    useJobRecoveryStore.getState().notifyHomed();
+    await run;
+    const state = useJobRecoveryStore.getState();
+    expect(state.phase).toBe('choosing');
+    expect(state.selected).toBe(2);
+  });
+
+  it('frameRemaining_reports_an_unexpected_failure_and_keeps_choosing', async () => {
+    vi.mocked(jobRecoveryService.frame).mockRejectedValueOnce(new Error('A job is already active.'));
+    useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 0 });
+    await useJobRecoveryStore.getState().frameRemaining();
+    expect(useJobRecoveryStore.getState().phase).toBe('choosing');
+    expect(useNotificationStore.getState().notifications.some((n) => n.type === 'error')).toBe(true);
+  });
+
+  it('frameRemaining_drops_a_result_after_cancel', async () => {
+    let finish: (value: unknown) => void = () => {};
+    vi.mocked(jobRecoveryService.frame).mockReturnValueOnce(
+      new Promise((resolve) => { finish = resolve; }) as never,
+    );
+    useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 0 });
+    const run = useJobRecoveryStore.getState().frameRemaining();
+    useJobRecoveryStore.getState().cancelChoosing();
+    finish({ state: 'running' });
+    await run;
+    expect(useJobRecoveryStore.getState().phase).toBe('idle');
   });
 });

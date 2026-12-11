@@ -24,6 +24,11 @@ export const jobRecoveryService = {
   async start(restartLine: number): Promise<JobProgress> {
     return invoke<JobProgress>('start_job_continue', { restartLine });
   },
+
+  /** Trace the part of the job still to burn, laser off. */
+  async frame(restartLine: number): Promise<JobProgress> {
+    return invoke<JobProgress>('frame_job_continue_remainder', { restartLine });
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -7853,6 +7853,80 @@ fn start_frame_with_policy(
     Ok(progress)
 }
 
+/// Frame a rectangle given in the controller's own work coordinates, laser
+/// off. Unlike `start_frame_with_policy` this reads no project: the caller
+/// has already worked out where the frame goes (a stopped job continuing from
+/// its saved G-code). It runs the same start as any frame, so the job lock,
+/// stop checks, sleep guard and frame bookkeeping are the same.
+pub(crate) fn start_grbl_frame_in_work_coordinates(
+    ctx: &ServiceContext,
+    bounds: &Bounds,
+    estop_generation: u64,
+) -> ServiceResult<JobProgress> {
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    force_laser_fire_stop(ctx, "frame_start")?;
+    let sleep = crate::power::SleepGuard::acquire();
+    let mut job_lock = lock_job_unless_macro(ctx)?;
+    if ctx.shutting_down.load(Ordering::Acquire) {
+        return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
+    }
+    if job_lock.is_some() {
+        return Err(ServiceError::conflict(
+            "A job is already active. Cancel or wait for it to finish.",
+        ));
+    }
+    let profile = active_profile(ctx)?;
+    let frame_plan = build_frame_plan(bounds, 0.0, DEFAULT_MOVE_FEED_RATE_MM_MIN);
+
+    // No job header or footer: this frame is not a job, and the saved job's
+    // own start is rebuilt when it continues.
+    let mut config = super::output::build_gcode_config(&Default::default(), &profile);
+    config.gcode_prefix = "\nG94".to_string();
+    config.gcode_suffix.clear();
+
+    let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    let session = session_lock
+        .as_mut()
+        .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    let MachineSessionHandle::Grbl(grbl) = &*session else {
+        return Err(ServiceError::invalid_state(
+            "Only a GRBL-family machine can continue a stopped job.",
+        ));
+    };
+    let prepared = PreparedFrame::Grbl {
+        plan: frame_plan.clone(),
+        config: Box::new(config),
+        separate_status_queries: grbl.separate_status_queries(&profile),
+    };
+    let job = match prepared.start(ctx, session, estop_generation) {
+        Ok(job) => job,
+        Err(FrameStartError { error, sent: false }) => return Err(error),
+        Err(FrameStartError { error, sent: true }) => {
+            drop(session_lock);
+            drop(job_lock);
+            disconnect_failed_active_job(ctx, error.to_string());
+            let _ = remember_job_progress(ctx, None);
+            return Err(error);
+        }
+    };
+    let mut progress = job.progress();
+    clear_retained_terminal_job(ctx)?;
+    progress.continuous_frame = install_job_resources(ctx, sleep, None, estop_generation, true)?;
+    *job_lock = Some(job);
+    drop(session_lock);
+    drop(job_lock);
+    remember_job_progress(ctx, Some(progress.clone()))?;
+    ctx.emit_event(
+        "job.frame.started",
+        json!({
+            "bounds": frame_plan.bounds,
+            "progress": events::job_summary(&progress),
+        }),
+    );
+    Ok(progress)
+}
+
 pub fn move_laser_to_project_point(
     ctx: &ServiceContext,
     input: MoveLaserInput,

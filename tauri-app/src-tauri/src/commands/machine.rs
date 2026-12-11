@@ -683,6 +683,24 @@ pub async fn start_job_continue(
     Ok(progress)
 }
 
+/// Frames the part of the stopped job that is still to burn. Returns the
+/// structured error so `needs_home` and `blocker` reach the frontend.
+#[tauri::command]
+pub async fn frame_job_continue_remainder(
+    svc: State<'_, Arc<ServiceContext>>,
+    restart_line: usize,
+) -> Result<JobProgress, ServiceError> {
+    let svc = svc.inner().clone();
+    let tick_svc = svc.clone();
+    let progress = tauri::async_runtime::spawn_blocking(move || {
+        continue_job::frame_job_continue_remainder(&svc, restart_line)
+    })
+    .await
+    .map_err(|error| ServiceError::internal(format!("Continue frame task failed: {error}")))??;
+    machine::spawn_job_tick_loop(tick_svc);
+    Ok(progress)
+}
+
 #[tauri::command(async)]
 pub fn finish_framing(svc: State<'_, Arc<ServiceContext>>, frame_id: Uuid) -> Result<(), String> {
     machine::finish_framing(&svc, frame_id).map_err(Into::into)

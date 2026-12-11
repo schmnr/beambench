@@ -18,6 +18,8 @@ pub struct ModalState {
     pub f: Option<f64>,
     pub x: Option<f64>,
     pub y: Option<f64>,
+    /// True while the last motion word was `G1`.
+    pub linear: bool,
 }
 
 const MATCH_DISTANCE_MM: f64 = 0.5;
@@ -32,6 +34,7 @@ impl ModalState {
             f: None,
             x: None,
             y: None,
+            linear: false,
         }
     }
 
@@ -49,6 +52,8 @@ impl ModalState {
             match letter.to_ascii_uppercase() {
                 'G' if value == 90.0 => self.absolute = true,
                 'G' if value == 91.0 => self.absolute = false,
+                'G' if value == 0.0 => self.linear = false,
+                'G' if value == 1.0 => self.linear = true,
                 'M' if value == 3.0 => self.laser = LaserState::M3,
                 'M' if value == 4.0 => self.laser = LaserState::M4,
                 'M' if value == 5.0 => self.laser = LaserState::Off,
@@ -166,6 +171,40 @@ pub fn choose_restart_point(
     Some(index)
 }
 
+/// The X/Y box that every `G1` move in `lines[first..end]` covers, with the
+/// position the head starts each move from, as `(min_x, min_y, max_x, max_y)`.
+/// The modal position is carried from the top of the file, so a move that
+/// sets only one axis still counts at the other axis' last value. `None` when
+/// no such move has a known position.
+pub fn linear_move_bounds(
+    lines: &[String],
+    first: usize,
+    end: usize,
+) -> Option<(f64, f64, f64, f64)> {
+    let end = end.min(lines.len());
+    let first = first.min(end);
+    let mut state = scan_modal_state(lines[..first].iter().map(String::as_str));
+    let mut bounds: Option<(f64, f64, f64, f64)> = None;
+    let mut include = |point: Option<(f64, f64)>| {
+        if let Some((x, y)) = point {
+            bounds = Some(match bounds {
+                None => (x, y, x, y),
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+            });
+        }
+    };
+    for line in &lines[first..end] {
+        let before = state.xy();
+        state.apply(line);
+        let after = state.xy();
+        if state.linear && before != after {
+            include(before);
+            include(after);
+        }
+    }
+    bounds
+}
+
 /// Air-assist text as saved at job start.
 pub struct AirAssistOn<'a> {
     pub gcode: &'a str,
@@ -257,6 +296,7 @@ mod tests {
                 f: Some(1000.0),
                 x: Some(12.0),
                 y: Some(5.0),
+                linear: true,
             }
         );
     }
@@ -451,5 +491,38 @@ mod tests {
     fn rebuilt_start_refuses_relative_mode() {
         let lines = s(&["G90", "G0 X5 Y5", "G91", "G1 X1 S0 F500"]);
         assert!(rebuilt_start(&lines, 3, None).is_none());
+    }
+
+    #[test]
+    fn linear_move_bounds_carries_the_missing_axis() {
+        let lines = s(&[
+            "G90",
+            "G21",
+            "M5",
+            "G0 X1 Y2",
+            "M4 S0",
+            "G1 X10 S500 F1000",
+            "G1 Y8",
+            "G0 X50 Y50",
+            "G1 X3 Y4",
+            "M5",
+        ]);
+        // From the line after the first G0: the moves at 5, 6 and 8, then a
+        // G0 that does not count, then a G1 that starts from it.
+        assert_eq!(
+            linear_move_bounds(&lines, 4, 9),
+            Some((1.0, 2.0, 50.0, 50.0))
+        );
+        // Only the single-axis moves.
+        assert_eq!(
+            linear_move_bounds(&lines, 4, 7),
+            Some((1.0, 2.0, 10.0, 8.0))
+        );
+    }
+
+    #[test]
+    fn linear_move_bounds_is_none_without_moves() {
+        let lines = s(&["G90", "G0 X1 Y2", "M5"]);
+        assert_eq!(linear_move_bounds(&lines, 2, 3), None);
     }
 }
