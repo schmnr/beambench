@@ -1190,9 +1190,11 @@ function App() {
     if (event.type === 'job.completed' && isJobProgressPayload(event.payload)) {
       const machineState = useMachineStore.getState();
       if ((event.payload.resent_line_batches ?? 0) > 0 && !machineState.connectionPreview) {
+        // Jobs run unattended: keep the note until the user has seen it.
         useNotificationStore.getState().push(
           i18n.t('notifications.job_resent_lost_data'),
           'warning',
+          { autoDismissMs: null },
         );
       }
       if (machineState.activeJobPurpose === 'frame') {

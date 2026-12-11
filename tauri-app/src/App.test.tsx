@@ -833,17 +833,24 @@ describe('App bootstrap', () => {
   }
 
   it.each(['job', 'frame'] as const)('tells the user when lost data was resent during a %s', async (purpose) => {
+    vi.useFakeTimers();
     await finishGrblRun(purpose, makeJobProgress({ state: 'completed', resent_line_batches: 1 }));
 
     const message = i18n.t('notifications.job_resent_lost_data');
     expect(message).toBe(
       'The connection to the laser lost some data during this job. Beam Bench sent it again and the job carried on. If this keeps happening, try a different USB cable or USB port.',
     );
-    expect(
-      useNotificationStore.getState().notifications.filter(
-        (notification) => notification.message === message && notification.type === 'warning',
-      ),
-    ).toHaveLength(1);
+    const resendNotes = () => useNotificationStore.getState().notifications.filter(
+      (notification) => notification.message === message && notification.type === 'warning',
+    );
+    expect(resendNotes()).toHaveLength(1);
+
+    // The user may not be watching when the job ends: the note waits for them.
+    await act(async () => {
+      vi.advanceTimersByTime(6_000);
+      await Promise.resolve();
+    });
+    expect(resendNotes()).toHaveLength(1);
   });
 
   it.each(['job', 'frame'] as const)('says nothing extra after a %s when no data was resent', async (purpose) => {
