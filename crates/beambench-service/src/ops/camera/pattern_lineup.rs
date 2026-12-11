@@ -37,6 +37,7 @@ pub const PATTERN_OFF_BED: &str =
     "Move the camera pattern fully onto the work area, then burn it again.";
 pub const FRAME_GONE: &str =
     "The camera picture is no longer available, so take the pictures again.";
+pub const CAMERA_NOT_SELECTED: &str = "Select this camera first, then line it up.";
 pub const LENS_TOO_WIDE: &str = "This camera's lens is too wide for the pattern line-up, so line it up by clicking points instead.";
 
 /// The layer the pattern is placed on.
@@ -227,7 +228,18 @@ pub fn solve_pattern_alignment(
     after_frame_id: String,
     before_frame_id: Option<String>,
 ) -> ServiceResult<CameraAlignment> {
-    let (profile, camera_id) = super::current_profile_and_camera_id(ctx, camera_id)?;
+    // Selecting another camera would drop the saved alignment, so the
+    // line-up only uses the camera already selected.
+    let profile = super::active_profile(ctx)?;
+    let selected = profile
+        .selected_camera_id
+        .clone()
+        .ok_or_else(|| ServiceError::invalid_state("No camera selected on the active profile"))?;
+    if camera_id.is_some_and(|id| id != selected) {
+        return Err(ServiceError::invalid_state(CAMERA_NOT_SELECTED));
+    }
+    let camera_id = selected;
+    super::ensure_device(ctx, &camera_id)?;
     let project = ctx
         .project
         .lock()
@@ -1238,6 +1250,81 @@ mod tests {
         .unwrap();
         assert_eq!(solve().unwrap_err().message, NOT_ABSOLUTE);
         assert_eq!(get_camera_alignment(&bench.ctx).unwrap(), saved);
+    }
+
+    #[test]
+    fn another_camera_is_refused_without_touching_the_selected_one() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let bench = gantry();
+        crate::ops::camera::update_active_profile(&bench.ctx, |profile| {
+            profile.camera_calibration = Some(beambench_common::CameraCalibration {
+                image_width_px: SIZE.0,
+                image_height_px: SIZE.1,
+                transform: SimilarityTransform {
+                    scale: 1.0,
+                    rotation_deg: 0.0,
+                    translation_x: 0.0,
+                    translation_y: 0.0,
+                },
+                rmse_px: 0.1,
+                quality_score: 0.9,
+                solved_at: "2026-12-11T00:00:00Z".into(),
+            });
+            Ok(())
+        })
+        .unwrap();
+        // About this camera's real scale, so the pattern it sizes is readable.
+        let mut alignment = saved_alignment();
+        alignment.transform.scale = 0.33;
+        save_camera_alignment(&bench.ctx, None, alignment).unwrap();
+        place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        let (after, before) = burn(&bench);
+        let before = save_frame(&bench, CAMERA, &before);
+        let after = save_frame(&bench, CAMERA, &after);
+        let active = || crate::ops::camera::active_profile(&bench.ctx).unwrap();
+        let on_disk = || {
+            let settings = crate::persist::load_settings();
+            settings
+                .machine_profiles
+                .into_iter()
+                .find(|profile| Some(profile.id) == settings.active_profile_id)
+                .unwrap()
+        };
+        let (profile, disk) = (active(), on_disk());
+        assert!(profile.camera_alignment.is_some() && profile.camera_calibration.is_some());
+        assert_eq!(disk.camera_alignment, profile.camera_alignment);
+
+        let error = solve_pattern_alignment(
+            &bench.ctx,
+            Some(G3_CAMERA.into()),
+            after.handle_id.clone(),
+            Some(before.handle_id.clone()),
+        )
+        .unwrap_err();
+        assert_eq!(error.message, CAMERA_NOT_SELECTED);
+        let (now, disk_now) = (active(), on_disk());
+        assert_eq!(now.selected_camera_id.as_deref(), Some(CAMERA));
+        assert_eq!(now.camera_alignment, profile.camera_alignment);
+        assert_eq!(now.camera_calibration, profile.camera_calibration);
+        assert_eq!(disk_now.camera_alignment, disk.camera_alignment);
+        assert_eq!(disk_now.camera_calibration, disk.camera_calibration);
+        assert_eq!(disk_now.selected_camera_id, disk.selected_camera_id);
+        for frame in [&before, &after] {
+            assert_eq!(
+                crate::ops::camera::frame_by_id(&bench.ctx, now.id, &frame.handle_id).unwrap(),
+                Some(frame.clone())
+            );
+        }
+        // Naming the selected camera is the same as naming none.
+        let alignment = solve_pattern_alignment(
+            &bench.ctx,
+            Some(CAMERA.into()),
+            after.handle_id,
+            Some(before.handle_id),
+        )
+        .unwrap();
+        assert_eq!(alignment.source, CameraAlignmentSource::Pattern);
+        assert_eq!(active().camera_alignment, profile.camera_alignment);
     }
 
     #[test]
