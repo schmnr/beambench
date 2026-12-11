@@ -17892,6 +17892,9 @@ mod tests {
             session.poll().unwrap();
             assert!(session.homed_position().is_some());
         }
+        // Cancel mid-move distrusts the position; homing through the app
+        // restores it, as homed_grbl_context does.
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
         (saved, running)
     }
 
