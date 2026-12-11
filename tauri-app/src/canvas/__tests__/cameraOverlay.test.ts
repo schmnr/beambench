@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   cameraBedOffset,
+  cameraWorkAreaPlacement,
+  drawCameraWorkArea,
   offsetCameraTransform,
   cameraOverlayCanvasTransform,
   cameraOverlayScreenCorners,
@@ -227,5 +229,55 @@ describe('cameraOverlay geometry', () => {
     expect(rotated.rotation_deg).toBeCloseTo(90);
     expect(mapCameraPixelToWorkspace({ x: 50, y: 25 }, rotated).x).toBeCloseTo(50);
     expect(mapCameraPixelToWorkspace({ x: 50, y: 25 }, rotated).y).toBeCloseTo(25);
+  });
+});
+
+describe('camera work area', () => {
+  const warp = {
+    output_width_px: 2000, output_height_px: 1500,
+    homography: [1, 0, 0, 0, 1, 0, 0, 0, 1], radial_coefficient: 0,
+  };
+  const alignment = {
+    image_width_px: 3264, image_height_px: 2448, image_warp: warp, centered_bed_mm: [110, 110],
+    transform: { scale: 0.1, rotation_deg: 0, translation_x: -20, translation_y: -10 },
+  };
+
+  it('places the corrected picture on the work area the way the canvas does', () => {
+    const placement = cameraWorkAreaPlacement({
+      overlay: null, alignment: alignment as never, calibration: null,
+      workspace: { bed_width_mm: 150, bed_height_mm: 130 },
+    });
+    expect(placement).toEqual({
+      sourceWidthPx: 3264, sourceHeightPx: 2448, pictureWidthPx: 2000, pictureHeightPx: 1500,
+      warp, bedWidthMm: 150, bedHeightMm: 130,
+      // The G3 field is centered on the drawing, as on the canvas.
+      transform: { scale: 0.1, rotation_deg: 0, translation_x: 0, translation_y: 0 },
+    });
+    expect(cameraWorkAreaPlacement({
+      overlay: null, alignment: null, calibration: null, workspace: { bed_width_mm: 150, bed_height_mm: 130 },
+    })).toBeNull();
+    expect(cameraWorkAreaPlacement({
+      overlay: null, alignment: alignment as never, calibration: null, workspace: null,
+    })).toBeNull();
+  });
+
+  it('draws only the work area, scaled to the picture it fills', () => {
+    const calls: Array<[string, ...unknown[]]> = [];
+    const context = new Proxy({} as Record<string, unknown>, {
+      get: (_target, key: string) => (...args: unknown[]) => { calls.push([key, ...args]); },
+    }) as unknown as CanvasRenderingContext2D;
+    const placement = {
+      sourceWidthPx: 400, sourceHeightPx: 300, pictureWidthPx: 400, pictureHeightPx: 300, warp: null,
+      bedWidthMm: 100, bedHeightMm: 50,
+      transform: { scale: 0.5, rotation_deg: 90, translation_x: 30, translation_y: -5 },
+    };
+    const image = {} as CanvasImageSource;
+    drawCameraWorkArea(context, image, placement, 4);
+    expect(calls).toEqual([
+      ['save'], ['beginPath'], ['rect', 0, 0, 400, 200], ['clip'],
+      ['scale', 4, 4], ['translate', 30, -5], ['rotate', Math.PI / 2], ['scale', 0.5, 0.5],
+      ['drawImage', image, 0, 0, 400, 300],
+      ['restore'],
+    ]);
   });
 });

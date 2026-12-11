@@ -4,11 +4,16 @@ import {
   CameraCaptureActions,
   CameraOverlaySetupControls,
   CameraOverlayStatus,
+  CameraStillPreview,
 } from '../CameraOverlayControls';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { makeMachineProfile, makeProject } from '../../../test-utils/projectFixtures';
+
+vi.mock('../../../services/cameraFrameAsset', () => ({
+  cameraFrameAssetUrl: (path: string) => `asset://${path}`,
+}));
 
 const initialCameraState = useCameraStore.getState();
 const initialProjectState = useProjectStore.getState();
@@ -279,5 +284,37 @@ describe('CameraOverlayControls', () => {
     rerender(<CameraOverlaySetupControls controlsEnabled />);
 
     expect(screen.queryByText('Discard Preview')).toBeNull();
+  });
+});
+
+describe('CameraStillPreview', () => {
+  it('shows the capture placed on the work area, the same as the canvas', () => {
+    const drawImage = vi.fn();
+    const context = new Proxy({ drawImage } as Record<string, unknown>, {
+      get: (target, key: string) => target[key] ?? (target[key] = vi.fn()),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    useProjectStore.setState({ project: makeProject({
+      workspace: { ...makeProject().workspace, bed_width_mm: 200, bed_height_mm: 100 },
+    }) });
+    useCameraStore.setState({ overlayState: {
+      selected_camera_id: 'cam-1', frame, calibration: null, overlay_ready: true,
+      alignment: { ...manualAlignment, image_width_px: 100, image_height_px: 50 },
+    } });
+    render(<CameraStillPreview frame={frame} />);
+    fireEvent.load(screen.getByRole('img', { hidden: true, name: 'Latest camera capture' }));
+    const picture = screen.getByRole('img', { name: 'Latest camera capture' }) as HTMLCanvasElement;
+    expect(picture.tagName).toBe('CANVAS');
+    expect(picture.width / picture.height).toBeCloseTo(2);
+    expect(drawImage.mock.calls[0].slice(1)).toEqual([0, 0, 100, 50]);
+    vi.restoreAllMocks();
+  });
+
+  it('shows the capture as taken when the camera has no saved placement', () => {
+    useCameraStore.setState({ overlayState: {
+      selected_camera_id: 'cam-1', frame, calibration: null, alignment: null, overlay_ready: false,
+    } });
+    render(<CameraStillPreview frame={frame} />);
+    expect(screen.getByRole('img', { name: 'Latest camera capture' }).tagName).toBe('IMG');
   });
 });

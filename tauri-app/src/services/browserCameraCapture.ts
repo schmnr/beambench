@@ -408,15 +408,29 @@ export const resolveBrowserVideoInput = async (
  * Open a camera for watching. `aspectRatio` asks for video shaped like the
  * pictures a saved correction was made for, so the correction fits it.
  */
+/**
+ * Open a camera for live view. With `size`, the camera is opened in that
+ * sensor mode, the one stills for its correction are taken in, so live view
+ * matches them in framing and exposure. A camera without that exact mode is
+ * opened in a smaller mode of the same shape.
+ */
 export async function openBrowserCameraMonitor(
   device: CameraDeviceInfo, devices: CameraDeviceInfo[], owner: AbortController,
-  aspectRatio?: number,
+  size?: { width: number; height: number },
 ): Promise<MediaStream> {
   disposeBrowserCameraSession();
   monitorOwner = owner;
   const input = await resolveBrowserVideoInput(device, devices);
   owner.signal.throwIfAborted();
-  const stream = await requestCameraStream(input.deviceId, undefined, aspectRatio);
+  let stream: MediaStream;
+  try {
+    stream = await requestCameraStream(input.deviceId, size && { ...size, native: true });
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (!size || cameraErrorName(cause) !== 'OverconstrainedError') throw error;
+    owner.signal.throwIfAborted();
+    stream = await requestCameraStream(input.deviceId, undefined, size.width / size.height);
+  }
   if (owner.signal.aborted) {
     stopStream(stream);
     owner.signal.throwIfAborted();

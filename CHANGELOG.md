@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Camera live view and the latest capture in the Camera panel now show the
+  same picture as the camera overlay on the canvas: corrected, placed on the
+  work area and cut to it. Live view also opens the camera in the mode the
+  overlay's captures are taken in, so framing and brightness match them.
+  Before, live view showed the whole camera picture in a smaller camera mode,
+  which could look darker, and the latest capture was shown uncorrected.
+
 ## 0.2.49
 
 - On Windows, a Gweike G3 now works directly over USB: status, Stop, reading
