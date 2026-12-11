@@ -19,6 +19,8 @@ pub struct BslRuntimeJob {
     /// How many of them the laser has reached.
     passes: Arc<AtomicUsize>,
     started: Instant,
+    /// How long the whole job was expected to take, in seconds.
+    estimated_secs: f64,
     progress: JobProgress,
 }
 
@@ -111,6 +113,7 @@ impl BslStatusSession {
             pass_markers,
             passes,
             started: Instant::now(),
+            estimated_secs: estimated,
             progress: JobProgress {
                 state: JobState::Running,
                 total_lines,
@@ -129,6 +132,8 @@ impl BslRuntimeJob {
     pub fn tick(&mut self) -> JobProgress {
         if self.progress.state == JobState::Running {
             self.progress.elapsed_secs = self.started.elapsed().as_secs_f64();
+            self.progress.estimated_remaining_secs =
+                (self.estimated_secs - self.progress.elapsed_secs).max(0.0);
             match self.result.try_recv() {
                 Ok(Ok(state)) => self.progress.state = state,
                 Err(mpsc::TryRecvError::Empty) => {}
@@ -201,6 +206,7 @@ mod tests {
                 pass_markers: Vec::new(),
                 passes: Arc::new(AtomicUsize::new(0)),
                 started: Instant::now(),
+                estimated_secs: 0.0,
                 progress: JobProgress {
                     state: JobState::Running,
                     total_lines: 12,
@@ -240,6 +246,7 @@ mod tests {
                 .collect(),
             passes: Arc::clone(&passes),
             started: Instant::now(),
+            estimated_secs: 0.0,
             progress: JobProgress {
                 state: JobState::Running,
                 ..Default::default()
@@ -254,6 +261,31 @@ mod tests {
         let stopped = job.tick();
         assert_eq!(stopped.state, JobState::Cancelled);
         assert_eq!(stopped.depth_pass, reached);
+    }
+
+    #[test]
+    fn the_remaining_time_counts_down_while_the_job_runs() {
+        let (_worker, result) = mpsc::channel();
+        let (cancel, _requests) = mpsc::channel();
+        let mut job = BslRuntimeJob {
+            result,
+            cancel,
+            acknowledged: Arc::new(AtomicUsize::new(0)),
+            pass_markers: Vec::new(),
+            passes: Arc::new(AtomicUsize::new(0)),
+            started: Instant::now() - Duration::from_secs(30),
+            estimated_secs: 100.0,
+            progress: JobProgress {
+                state: JobState::Running,
+                estimated_remaining_secs: 100.0,
+                ..Default::default()
+            },
+        };
+        let remaining = job.tick().estimated_remaining_secs;
+        assert!((69.0..=70.0).contains(&remaining), "{remaining}");
+        // A job that runs past its estimate shows none left, not less.
+        job.started = Instant::now() - Duration::from_secs(150);
+        assert_eq!(job.tick().estimated_remaining_secs, 0.0);
     }
 
     #[test]
@@ -276,6 +308,7 @@ mod tests {
                 pass_markers: Vec::new(),
                 passes: Arc::new(AtomicUsize::new(0)),
                 started: Instant::now(),
+                estimated_secs: 0.0,
                 progress: JobProgress {
                     state: JobState::Running,
                     ..Default::default()

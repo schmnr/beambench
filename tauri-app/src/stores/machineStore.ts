@@ -92,6 +92,21 @@ const suppressedProfileEvents = new Map<string, number>();
 const PREVIEW_CONNECTED_PORT = 'Preview machine';
 type ControllerConnectionChallenge = Extract<ControllerConnectionResult, { status: 'challenge' }>;
 
+/**
+ * Say which pass a sliced job stopped in: Start at pass needs it to continue
+ * the job. The message stays until the user closes it.
+ */
+export function notifyDepthPassStopped(depthPass: NonNullable<JobProgress['depth_pass']>) {
+  useNotificationStore.getState().push(
+    i18n.t('panels.machine.job_progress.depth_stopped', {
+      pass: depthPass.pass,
+      total: depthPass.total,
+    }),
+    'info',
+    { autoDismissMs: null, instruction: true },
+  );
+}
+
 export function controllerEndpointDisplayName(endpoint: ControllerConnectionEndpoint): string {
   if (endpoint.type === 'serial') return endpoint.port_name;
   if (endpoint.type === 'usb') {
@@ -1379,6 +1394,9 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     // A click handler may pass its event here, so only a string counts.
     const sent = typeof sentMessage === 'string'
       ? sentMessage : i18n.t('notifications.machine.estop_sent');
+    // Stop clears the job's progress, so keep the pass a sliced job reached.
+    const progress = get().jobProgress;
+    const stoppedPass = progress?.state !== 'completed' ? progress?.depth_pass : undefined;
     // Invalidate UI preparation before waiting for the backend stop request.
     set({
       emergencyStopGeneration: get().emergencyStopGeneration + 1,
@@ -1413,6 +1431,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         set({ jobProgress: null, machineCoordinatesValid: false, error: null });
         notifySuccess(sent);
       }
+      if (stoppedPass) notifyDepthPassStopped(stoppedPass);
     } catch (e) {
       const msg = String(e);
       const unconfirmed = msg.includes('[emergency_stop_unconfirmed]');
