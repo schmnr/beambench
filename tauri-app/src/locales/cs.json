@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Vymazat",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Pokračovat tam, kde se zastavila",
+        "discard": "Zahodit",
+        "summary": "{name} se zastavila po {percent} %.",
+        "homing": "Najíždění do výchozí polohy...",
+        "notice": "Zkontrolujte, že se materiál nepohnul.",
+        "start_here": "Začít zde",
+        "frame": "Rám",
+        "blocker": {
+          "no_home_switches": "Tento laser nemá koncové spínače výchozí polohy, takže nemůže znovu najít své místo. Spusťte úlohu znovu.",
+          "not_homed": "Tato úloha začala dříve, než laser najel do výchozí polohy, takže nemůže znovu najít své místo. Spusťte úlohu znovu.",
+          "rotary": "Tento druh úlohy zatím nelze obnovit. Spusťte úlohu znovu.",
+          "z_moves": "Tento druh úlohy zatím nelze obnovit. Spusťte úlohu znovu.",
+          "relative_coordinates": "Tento druh úlohy zatím nelze obnovit. Spusťte úlohu znovu.",
+          "custom_gcode_moves": "Tento druh úlohy zatím nelze obnovit. Spusťte úlohu znovu.",
+          "job_content": "Laser odmítl část této úlohy a znovu by se zastavil. Spusťte úlohu znovu.",
+          "different_machine": "Tato úloha běžela na jiném stroji. Pro pokračování připojte tento stroj.",
+          "position_mismatch": "Po najetí do výchozí polohy není laser tam, kde byl při spuštění úlohy, takže nelze bezpečně pokračovat. Spusťte úlohu znovu.",
+          "offset_changed": "Pracovní počátek laseru se od spuštění úlohy změnil, takže nelze bezpečně pokračovat. Spusťte úlohu znovu.",
+          "settings_changed": "Nastavení laseru se od spuštění úlohy změnilo, takže nelze bezpečně pokračovat. Spusťte úlohu znovu.",
+          "file_damaged": "Uloženou úlohu nelze přečíst. Spusťte úlohu znovu.",
+          "unsupported_version": "Uloženou úlohu nelze přečíst. Spusťte úlohu znovu."
+        },
+        "nothing_left": "Nezbývá nic k vypálení.",
+        "connect_first": "Pro pokračování připojte laser."
       }
     },
     "diagnostics": {

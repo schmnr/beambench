@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Supprimer",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Reprendre là où il s'est arrêté",
+        "discard": "Abandonner",
+        "summary": "{name} s'est arrêté à {percent} %.",
+        "homing": "Prise d'origine...",
+        "notice": "Vérifiez que le matériau n'a pas bougé.",
+        "start_here": "Démarrer ici",
+        "frame": "Cadre",
+        "blocker": {
+          "no_home_switches": "Ce laser n'a pas de fins de course d'origine, il ne peut donc pas retrouver sa position. Relancez le travail.",
+          "not_homed": "Ce travail a démarré avant la prise d'origine du laser, il ne peut donc pas retrouver sa position. Relancez le travail.",
+          "rotary": "Ce type de travail ne peut pas encore être repris. Relancez le travail.",
+          "z_moves": "Ce type de travail ne peut pas encore être repris. Relancez le travail.",
+          "relative_coordinates": "Ce type de travail ne peut pas encore être repris. Relancez le travail.",
+          "custom_gcode_moves": "Ce type de travail ne peut pas encore être repris. Relancez le travail.",
+          "job_content": "Le laser a rejeté une partie de ce travail, il s'arrêterait de nouveau. Relancez le travail.",
+          "different_machine": "Ce travail a été exécuté avec une autre machine. Connectez cette machine pour reprendre.",
+          "position_mismatch": "Après la prise d'origine, le laser n'est pas là où il était au début du travail, la reprise n'est donc pas sûre. Relancez le travail.",
+          "offset_changed": "L'origine de travail du laser a changé depuis le début du travail, la reprise n'est donc pas sûre. Relancez le travail.",
+          "settings_changed": "Les réglages du laser ont changé depuis le début du travail, la reprise n'est donc pas sûre. Relancez le travail.",
+          "file_damaged": "Le travail enregistré est illisible. Relancez le travail.",
+          "unsupported_version": "Le travail enregistré est illisible. Relancez le travail."
+        },
+        "nothing_left": "Il ne reste rien à graver.",
+        "connect_first": "Connectez le laser pour reprendre."
       }
     },
     "diagnostics": {

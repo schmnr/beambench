@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Borrar",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Continuar donde se detuvo",
+        "discard": "Descartar",
+        "summary": "{name} se detuvo al {percent} %.",
+        "homing": "Buscando origen...",
+        "notice": "Comprueba que el material no se haya movido.",
+        "start_here": "Empezar aquí",
+        "frame": "Marco",
+        "blocker": {
+          "no_home_switches": "Este láser no tiene finales de carrera de origen, así que no puede volver a encontrar su posición. Inicia el trabajo de nuevo.",
+          "not_homed": "Este trabajo empezó antes de buscar el origen del láser, así que no puede volver a encontrar su posición. Inicia el trabajo de nuevo.",
+          "rotary": "Este tipo de trabajo todavía no se puede continuar. Inicia el trabajo de nuevo.",
+          "z_moves": "Este tipo de trabajo todavía no se puede continuar. Inicia el trabajo de nuevo.",
+          "relative_coordinates": "Este tipo de trabajo todavía no se puede continuar. Inicia el trabajo de nuevo.",
+          "custom_gcode_moves": "Este tipo de trabajo todavía no se puede continuar. Inicia el trabajo de nuevo.",
+          "job_content": "El láser rechazó una parte de este trabajo y se detendría otra vez. Inicia el trabajo de nuevo.",
+          "different_machine": "Este trabajo se ejecutó con otra máquina. Conecta esa máquina para continuar.",
+          "position_mismatch": "Tras buscar el origen, el láser no está donde estaba al empezar el trabajo, así que no se puede continuar con seguridad. Inicia el trabajo de nuevo.",
+          "offset_changed": "El origen de trabajo del láser ha cambiado desde que empezó el trabajo, así que no se puede continuar con seguridad. Inicia el trabajo de nuevo.",
+          "settings_changed": "Los ajustes del láser han cambiado desde que empezó el trabajo, así que no se puede continuar con seguridad. Inicia el trabajo de nuevo.",
+          "file_damaged": "No se puede leer el trabajo guardado. Inicia el trabajo de nuevo.",
+          "unsupported_version": "No se puede leer el trabajo guardado. Inicia el trabajo de nuevo."
+        },
+        "nothing_left": "No queda nada por grabar.",
+        "connect_first": "Conecta el láser para continuar."
       }
     },
     "diagnostics": {

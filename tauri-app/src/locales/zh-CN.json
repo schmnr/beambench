@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "删除",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "从停止处继续",
+        "discard": "丢弃",
+        "summary": "{name} 在 {percent}% 处停止。",
+        "homing": "正在回原点...",
+        "notice": "请检查材料是否移动。",
+        "start_here": "从此处开始",
+        "frame": "框架",
+        "blocker": {
+          "no_home_switches": "这台激光器没有原点开关，无法重新找到自己的位置。请重新开始作业。",
+          "not_homed": "这个作业在激光器回原点之前开始，无法重新找到自己的位置。请重新开始作业。",
+          "rotary": "暂时无法继续这类作业。请重新开始作业。",
+          "z_moves": "暂时无法继续这类作业。请重新开始作业。",
+          "relative_coordinates": "暂时无法继续这类作业。请重新开始作业。",
+          "custom_gcode_moves": "暂时无法继续这类作业。请重新开始作业。",
+          "job_content": "激光器拒绝了这个作业的一部分，继续会再次停止。请重新开始作业。",
+          "different_machine": "这个作业是用另一台设备运行的。请连接那台设备后继续。",
+          "position_mismatch": "回原点后，激光器不在作业开始时的位置，无法安全继续。请重新开始作业。",
+          "offset_changed": "自作业开始后，激光器的工作原点已改变，无法安全继续。请重新开始作业。",
+          "settings_changed": "自作业开始后，激光器的设置已改变，无法安全继续。请重新开始作业。",
+          "file_damaged": "无法读取已保存的作业。请重新开始作业。",
+          "unsupported_version": "无法读取已保存的作业。请重新开始作业。"
+        },
+        "nothing_left": "没有剩余内容需要加工。",
+        "connect_first": "请连接激光器后继续。"
       }
     },
     "diagnostics": {

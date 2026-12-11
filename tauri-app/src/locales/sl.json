@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Izbriši",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Nadaljuj, kjer se je ustavilo",
+        "discard": "Zavrzi",
+        "summary": "Opravilo {name} se je ustavilo pri {percent} %.",
+        "homing": "Iskanje izhodišča...",
+        "notice": "Preverite, da se material ni premaknil.",
+        "start_here": "Začni tukaj",
+        "frame": "Okvir",
+        "blocker": {
+          "no_home_switches": "Ta laser nima stikal za izhodišče, zato ne more znova najti svojega mesta. Opravilo zaženite znova.",
+          "not_homed": "To opravilo se je začelo, preden je laser poiskal izhodišče, zato ne more znova najti svojega mesta. Opravilo zaženite znova.",
+          "rotary": "Te vrste opravila še ni mogoče nadaljevati. Opravilo zaženite znova.",
+          "z_moves": "Te vrste opravila še ni mogoče nadaljevati. Opravilo zaženite znova.",
+          "relative_coordinates": "Te vrste opravila še ni mogoče nadaljevati. Opravilo zaženite znova.",
+          "custom_gcode_moves": "Te vrste opravila še ni mogoče nadaljevati. Opravilo zaženite znova.",
+          "job_content": "Laser je zavrnil del tega opravila, zato bi se spet ustavil. Opravilo zaženite znova.",
+          "different_machine": "To opravilo je teklo na drugem stroju. Za nadaljevanje povežite tisti stroj.",
+          "position_mismatch": "Po iskanju izhodišča laser ni tam, kjer je bil ob začetku opravila, zato ni mogoče varno nadaljevati. Opravilo zaženite znova.",
+          "offset_changed": "Delovno izhodišče laserja se je spremenilo od začetka opravila, zato ni mogoče varno nadaljevati. Opravilo zaženite znova.",
+          "settings_changed": "Nastavitve laserja so se spremenile od začetka opravila, zato ni mogoče varno nadaljevati. Opravilo zaženite znova.",
+          "file_damaged": "Shranjenega opravila ni mogoče prebrati. Opravilo zaženite znova.",
+          "unsupported_version": "Shranjenega opravila ni mogoče prebrati. Opravilo zaženite znova."
+        },
+        "nothing_left": "Nič več ni za graviranje.",
+        "connect_first": "Za nadaljevanje povežite laser."
       }
     },
     "diagnostics": {

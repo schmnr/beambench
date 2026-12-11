@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Verwijderen",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Doorgaan waar het stopte",
+        "discard": "Weggooien",
+        "summary": "{name} stopte op {percent}%.",
+        "homing": "Homing...",
+        "notice": "Controleer of het materiaal niet is verschoven.",
+        "start_here": "Hier starten",
+        "frame": "Kader",
+        "blocker": {
+          "no_home_switches": "Deze laser heeft geen home-schakelaars, dus hij kan zijn positie niet terugvinden. Start de taak opnieuw.",
+          "not_homed": "Deze taak begon voordat de laser gehomed was, dus hij kan zijn positie niet terugvinden. Start de taak opnieuw.",
+          "rotary": "Dit soort taak kan nog niet worden hervat. Start de taak opnieuw.",
+          "z_moves": "Dit soort taak kan nog niet worden hervat. Start de taak opnieuw.",
+          "relative_coordinates": "Dit soort taak kan nog niet worden hervat. Start de taak opnieuw.",
+          "custom_gcode_moves": "Dit soort taak kan nog niet worden hervat. Start de taak opnieuw.",
+          "job_content": "De laser heeft een deel van deze taak geweigerd en zou opnieuw stoppen. Start de taak opnieuw.",
+          "different_machine": "Deze taak is met een andere machine uitgevoerd. Verbind die machine om door te gaan.",
+          "position_mismatch": "Na het homen staat de laser niet waar hij stond toen de taak begon, dus doorgaan is niet veilig. Start de taak opnieuw.",
+          "offset_changed": "De werkoorsprong van de laser is veranderd sinds de taak begon, dus doorgaan is niet veilig. Start de taak opnieuw.",
+          "settings_changed": "De instellingen van de laser zijn veranderd sinds de taak begon, dus doorgaan is niet veilig. Start de taak opnieuw.",
+          "file_damaged": "De opgeslagen taak kan niet worden gelezen. Start de taak opnieuw.",
+          "unsupported_version": "De opgeslagen taak kan niet worden gelezen. Start de taak opnieuw."
+        },
+        "nothing_left": "Er is niets meer om te branden.",
+        "connect_first": "Verbind de laser om door te gaan."
       }
     },
     "diagnostics": {

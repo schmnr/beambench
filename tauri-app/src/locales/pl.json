@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Usuwać",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Kontynuuj od miejsca zatrzymania",
+        "discard": "Odrzuć",
+        "summary": "{name} zatrzymano po wykonaniu {percent}%.",
+        "homing": "Bazowanie...",
+        "notice": "Sprawdź, czy materiał się nie przesunął.",
+        "start_here": "Zacznij tutaj",
+        "frame": "Rama",
+        "blocker": {
+          "no_home_switches": "Ten laser nie ma krańcówek bazowania, więc nie może ponownie znaleźć swojej pozycji. Uruchom zadanie od nowa.",
+          "not_homed": "To zadanie rozpoczęło się, zanim laser został zbazowany, więc nie może ponownie znaleźć swojej pozycji. Uruchom zadanie od nowa.",
+          "rotary": "Tego rodzaju zadania nie można jeszcze kontynuować. Uruchom zadanie od nowa.",
+          "z_moves": "Tego rodzaju zadania nie można jeszcze kontynuować. Uruchom zadanie od nowa.",
+          "relative_coordinates": "Tego rodzaju zadania nie można jeszcze kontynuować. Uruchom zadanie od nowa.",
+          "custom_gcode_moves": "Tego rodzaju zadania nie można jeszcze kontynuować. Uruchom zadanie od nowa.",
+          "job_content": "Laser odrzucił część tego zadania i znów by się zatrzymał. Uruchom zadanie od nowa.",
+          "different_machine": "To zadanie zostało wykonane na innej maszynie. Podłącz tę maszynę, aby kontynuować.",
+          "position_mismatch": "Po bazowaniu laser nie jest tam, gdzie był na początku zadania, więc nie można bezpiecznie kontynuować. Uruchom zadanie od nowa.",
+          "offset_changed": "Punkt zerowy pracy lasera zmienił się od początku zadania, więc nie można bezpiecznie kontynuować. Uruchom zadanie od nowa.",
+          "settings_changed": "Ustawienia lasera zmieniły się od początku zadania, więc nie można bezpiecznie kontynuować. Uruchom zadanie od nowa.",
+          "file_damaged": "Nie można odczytać zapisanego zadania. Uruchom zadanie od nowa.",
+          "unsupported_version": "Nie można odczytać zapisanego zadania. Uruchom zadanie od nowa."
+        },
+        "nothing_left": "Nie zostało nic do wypalenia.",
+        "connect_first": "Podłącz laser, aby kontynuować."
       }
     },
     "diagnostics": {

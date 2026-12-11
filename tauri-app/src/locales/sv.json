@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Radera",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Fortsätt där det stannade",
+        "discard": "Kassera",
+        "summary": "{name} stoppade {percent} % in.",
+        "homing": "Referenskörning...",
+        "notice": "Kontrollera att materialet inte har flyttat sig.",
+        "start_here": "Starta här",
+        "frame": "Ram",
+        "blocker": {
+          "no_home_switches": "Den här lasern har inga hemlägesgivare, så den kan inte hitta tillbaka till sin plats. Starta jobbet igen.",
+          "not_homed": "Det här jobbet startade innan lasern var referenskörd, så den kan inte hitta tillbaka till sin plats. Starta jobbet igen.",
+          "rotary": "Den här typen av jobb kan inte fortsättas än. Starta jobbet igen.",
+          "z_moves": "Den här typen av jobb kan inte fortsättas än. Starta jobbet igen.",
+          "relative_coordinates": "Den här typen av jobb kan inte fortsättas än. Starta jobbet igen.",
+          "custom_gcode_moves": "Den här typen av jobb kan inte fortsättas än. Starta jobbet igen.",
+          "job_content": "Lasern avvisade en del av det här jobbet och skulle stanna igen. Starta jobbet igen.",
+          "different_machine": "Det här jobbet kördes med en annan maskin. Anslut den maskinen för att fortsätta.",
+          "position_mismatch": "Efter referenskörningen står lasern inte där den stod när jobbet startade, så det är inte säkert att fortsätta. Starta jobbet igen.",
+          "offset_changed": "Laserns arbetsnollpunkt har ändrats sedan jobbet startade, så det är inte säkert att fortsätta. Starta jobbet igen.",
+          "settings_changed": "Laserns inställningar har ändrats sedan jobbet startade, så det är inte säkert att fortsätta. Starta jobbet igen.",
+          "file_damaged": "Det sparade jobbet kan inte läsas. Starta jobbet igen.",
+          "unsupported_version": "Det sparade jobbet kan inte läsas. Starta jobbet igen."
+        },
+        "nothing_left": "Det finns inget kvar att bränna.",
+        "connect_first": "Anslut lasern för att fortsätta."
       }
     },
     "diagnostics": {

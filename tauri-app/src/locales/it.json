@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Eliminare",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Continua da dove si è fermato",
+        "discard": "Scarta",
+        "summary": "{name} si è fermato al {percent}%.",
+        "homing": "Azzeramento...",
+        "notice": "Controlla che il materiale non si sia spostato.",
+        "start_here": "Inizia da qui",
+        "frame": "Cornice",
+        "blocker": {
+          "no_home_switches": "Questo laser non ha finecorsa di origine, quindi non può ritrovare la sua posizione. Riavvia il lavoro.",
+          "not_homed": "Questo lavoro è iniziato prima dell'azzeramento del laser, quindi non può ritrovare la sua posizione. Riavvia il lavoro.",
+          "rotary": "Questo tipo di lavoro non può ancora essere continuato. Riavvia il lavoro.",
+          "z_moves": "Questo tipo di lavoro non può ancora essere continuato. Riavvia il lavoro.",
+          "relative_coordinates": "Questo tipo di lavoro non può ancora essere continuato. Riavvia il lavoro.",
+          "custom_gcode_moves": "Questo tipo di lavoro non può ancora essere continuato. Riavvia il lavoro.",
+          "job_content": "Il laser ha rifiutato una parte di questo lavoro e si fermerebbe di nuovo. Riavvia il lavoro.",
+          "different_machine": "Questo lavoro è stato eseguito con un'altra macchina. Collega quella macchina per continuare.",
+          "position_mismatch": "Dopo l'azzeramento il laser non si trova dove era all'inizio del lavoro, quindi non si può continuare in sicurezza. Riavvia il lavoro.",
+          "offset_changed": "L'origine di lavoro del laser è cambiata dall'inizio del lavoro, quindi non si può continuare in sicurezza. Riavvia il lavoro.",
+          "settings_changed": "Le impostazioni del laser sono cambiate dall'inizio del lavoro, quindi non si può continuare in sicurezza. Riavvia il lavoro.",
+          "file_damaged": "Il lavoro salvato non può essere letto. Riavvia il lavoro.",
+          "unsupported_version": "Il lavoro salvato non può essere letto. Riavvia il lavoro."
+        },
+        "nothing_left": "Non resta nulla da incidere.",
+        "connect_first": "Collega il laser per continuare."
       }
     },
     "diagnostics": {

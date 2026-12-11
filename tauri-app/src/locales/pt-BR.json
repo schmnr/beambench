@@ -3209,6 +3209,32 @@
         "edit_short": "E",
         "delete": "Excluir",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Continuar de onde parou",
+        "discard": "Descartar",
+        "summary": "{name} parou em {percent}% do caminho.",
+        "homing": "Referenciando...",
+        "notice": "Confira se o material não se mexeu.",
+        "start_here": "Começar aqui",
+        "frame": "Quadro",
+        "blocker": {
+          "no_home_switches": "Este laser não tem sensores de referência, então não consegue reencontrar sua posição. Inicie o trabalho novamente.",
+          "not_homed": "Este trabalho começou antes de o laser ser referenciado, então não consegue reencontrar sua posição. Inicie o trabalho novamente.",
+          "rotary": "Este tipo de trabalho ainda não pode ser continuado. Inicie o trabalho novamente.",
+          "z_moves": "Este tipo de trabalho ainda não pode ser continuado. Inicie o trabalho novamente.",
+          "relative_coordinates": "Este tipo de trabalho ainda não pode ser continuado. Inicie o trabalho novamente.",
+          "custom_gcode_moves": "Este tipo de trabalho ainda não pode ser continuado. Inicie o trabalho novamente.",
+          "job_content": "O laser recusou uma parte deste trabalho e pararia de novo. Inicie o trabalho novamente.",
+          "different_machine": "Este trabalho foi executado em outra máquina. Conecte essa máquina para continuar.",
+          "position_mismatch": "Depois do referenciamento, o laser não está onde estava quando o trabalho começou, então não dá para continuar com segurança. Inicie o trabalho novamente.",
+          "offset_changed": "A origem de trabalho do laser mudou desde que o trabalho começou, então não dá para continuar com segurança. Inicie o trabalho novamente.",
+          "settings_changed": "As configurações do laser mudaram desde que o trabalho começou, então não dá para continuar com segurança. Inicie o trabalho novamente.",
+          "file_damaged": "Não foi possível ler o trabalho salvo. Inicie o trabalho novamente.",
+          "unsupported_version": "Não foi possível ler o trabalho salvo. Inicie o trabalho novamente."
+        },
+        "nothing_left": "Não resta nada para gravar.",
+        "connect_first": "Conecte o laser para continuar."
       }
     },
     "diagnostics": {
