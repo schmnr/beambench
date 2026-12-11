@@ -22,10 +22,9 @@ use beambench_core::{MachineConnectionPreference, MachineProfile};
 use beambench_discovery::{DiscoveryRequest, completed_scan_state};
 pub use beambench_galvo::bsl::inspect_usb as inspect_bsl_usb;
 pub use beambench_galvo::bsl::sdk::{
-    AxisReadback, BoardStatus, WaitOutcome, available as bsl_sdk_available,
-    read_axis_counters as read_bsl_axes, read_port_levels as read_bsl_ports,
-    read_status as read_bsl_board_status, run_wait_job as run_bsl_wait_job,
-    run_wait_sequence as run_bsl_wait_sequence, status_available as bsl_status_available,
+    AxisReadback, BoardStatus, WaitOutcome, read_axis_counters as read_bsl_axes,
+    read_port_levels as read_bsl_ports, read_status as read_bsl_board_status,
+    run_wait_job as run_bsl_wait_job, status_available as bsl_status_available,
 };
 pub use beambench_galvo::bsl::work_light::{
     G3WorkLight, configured as g3_work_light_configured, set_g3_work_light,
@@ -55,8 +54,8 @@ fn bsl_usb_candidate(board: GalvoUsbIdentity) -> Option<DiscoveryCandidate> {
     bsl_candidate_with_sdk(board, bsl_status_available())
 }
 
-/// `can_read` is true where this computer can read the controller's status:
-/// through the Windows controller library, or directly over USB elsewhere.
+/// `can_read` is true where this computer can read the controller's status
+/// directly over USB.
 fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<DiscoveryCandidate> {
     if board.hint != GalvoUsbBoardHint::Bsl {
         return None;

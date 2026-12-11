@@ -26,13 +26,15 @@ pub(super) trait SettingsReader {
 
     /// The lens map of one source, on a computer whose jobs need one. `doc`
     /// is the source's settings file, `galvo` its scanner settings in it and
-    /// `grid` its correction table, which `table` describes.
+    /// `grid` its correction table, which `table` describes. Why there is no
+    /// map, when the owner should know, goes in `warnings`.
     fn lens_map(
         &self,
         _doc: &Value,
         _galvo: &Value,
         _grid: &Path,
         _table: &CorrectionSetup,
+        _warnings: &mut Vec<String>,
     ) -> ServiceResult<Option<LensMap>> {
         Ok(None)
     }
@@ -108,7 +110,6 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         area: None,
         height_table: None,
         camera_calibration: None,
-        library_dir: None,
         provenance: Vec::new(),
         warnings: Vec::new(),
         findings: Vec::new(),
@@ -276,10 +277,14 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         if field != value::<f64>(g, "/workSize/y")? || !value::<bool>(g, "/bUseCorFile")? {
             return Err(fail("Expected a square corrected field."));
         }
-        let saved_path = PathBuf::from(value::<String>(g, "/szCorFile")?);
+        // The path was saved on whatever computer last wrote the file, often a
+        // Windows one, so cut the name at either kind of separator.
+        let saved_path: String = value(g, "/szCorFile")?;
         let grid = PathBuf::from(
             saved_path
-                .file_name()
+                .rsplit(['/', '\\'])
+                .next()
+                .filter(|name| !name.is_empty())
                 .ok_or_else(|| fail("Missing correction filename."))?,
         );
         if !grid
@@ -303,7 +308,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
             lens_map_file: None,
         };
         let table = profile.load(root).map_err(fail)?.setup();
-        let lens_map = reader.lens_map(&doc, g, &grid_path, &table)?;
+        let lens_map = reader.lens_map(&doc, g, &grid_path, &table, &mut draft.warnings)?;
         let color = if idx == 0 { "red" } else { "blue" };
         for (name, key, units) in [
             ("work_area_mm", "workSize.x/y", Some("mm")),
@@ -521,7 +526,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::json;
     use std::collections::HashMap;
@@ -550,7 +555,7 @@ mod tests {
     }
 
     /// A folder with a made-up correction table: its header and nothing else.
-    fn folder() -> tempfile::TempDir {
+    pub(in crate::ops::g3_setup) fn folder() -> tempfile::TempDir {
         let root = tempfile::tempdir().unwrap();
         let mut grid = vec![0u8; 256];
         grid[..7].copy_from_slice(b"BSLCLDT");
@@ -565,7 +570,12 @@ mod tests {
     }
 
     /// One source's settings: MOPA fiber for type 3, PWM diode for type 0.
-    fn settings(laser_type: u32, field_mm: f64, door: bool, selector: bool) -> Value {
+    pub(in crate::ops::g3_setup) fn settings(
+        laser_type: u32,
+        field_mm: f64,
+        door: bool,
+        selector: bool,
+    ) -> Value {
         let curve: Vec<f64> = (0..11).map(|step| f64::from(step) * 9.0).collect();
         json!({
             "lmcPars": {"params": [{

@@ -4,7 +4,7 @@ import { G3DoorCheck } from './G3DoorCheck';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
 import { G3WorkLight } from './G3WorkLight';
-import { G3_BTN, G3_CARD, G3_CARD_TITLE, useG3Access } from './g3Ui';
+import { G3_BTN, G3_CARD, G3_CARD_TITLE } from './g3Ui';
 import { G3FramePreview } from './G3FramePreview';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
@@ -17,7 +17,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
-import { isMacPlatform } from '../../utils/platform';
+import { isLinuxPlatform } from '../../utils/platform';
 import { effectiveStartFrom, rotaryUsesCurrentPosition } from '../../utils/startFrom';
 import { useAppStore } from '../../stores/appStore';
 import {
@@ -177,7 +177,6 @@ function LocalLaserPanel() {
   const sessionState = useMachineStore((s) => s.sessionState);
   const capabilities = useMachineStore((s) => s.capabilities);
   const bslSession = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
-  const g3Access = useG3Access();
   // A galvo frame is traced by the pointer with the source closed, always.
   const laserOffFrameOnly = useMachineStore((s) =>
     s.controllerSelection.mode === 'known_driver' &&
@@ -341,12 +340,10 @@ function LocalLaserPanel() {
   const canPause = jobProgress?.state === 'running';
   const canResume = jobProgress?.state === 'paused';
   // A G3 can still report idle while the desktop writes a list.
-  // Where the G3 can only be read, there is nothing here to frame, focus or run. Stop still works.
-  // Directly over USB a job runs once the machine's profile has its lens maps.
-  // Framing and the lift work there too. Autofocus does not.
-  const g3UsbJobs = bslSession && g3Access.statusOnly && capabilities?.can_run_job === true;
-  const g3StatusOnly = bslSession && g3Access.statusOnly && !g3UsbJobs;
-  const g3Controls = bslSession && (!g3Access.statusOnly || g3UsbJobs);
+  // A G3 frames, focuses and runs jobs once the machine's profile has its
+  // lens maps. Without them it can only be read, and Stop still works.
+  const g3Controls = bslSession && capabilities?.can_run_job === true;
+  const g3StatusOnly = bslSession && !g3Controls;
   const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
   const canStop = isJobActive || bslCanStop;
   const stopButton = (
@@ -558,7 +555,7 @@ function LocalLaserPanel() {
         <SectionCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {g3StatusOnly && isConnected && (
           <p role="note" className={G3_CARD} data-testid="g3-status-only">
-            {t('dialog.device_settings.g3_status_only')}
+            {t('dialog.device_settings.g3_needs_own_settings', { setup: t('dialog.device_settings.g3_setup') })}
           </p>
         )}
         {g3StatusOnly && bslCanStop && stopButton}
@@ -601,7 +598,9 @@ function LocalLaserPanel() {
             {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
               <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}`}
                 sources={g3Profile.galvo.sources}
-                autofocus={!g3Access.statusOnly || isMacPlatform()}
+                // Focus pictures come from the window on macOS and from the
+                // camera service on Windows. Linux has neither yet.
+                autofocus={!isLinuxPlatform()}
                 ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
                 liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
             )}

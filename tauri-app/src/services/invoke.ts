@@ -40,8 +40,6 @@ const localMachineCommands = new Set([
   'read_bsl_inputs',
   'observe_bsl_cover',
   'read_bsl_axes',
-  'stage_bsl_frame',
-  'stage_bsl_artwork',
   'start_job',
   'quality_test_frame',
   'quality_test_start',

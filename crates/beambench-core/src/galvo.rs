@@ -246,9 +246,6 @@ pub struct GalvoProfileSettings {
     /// This G3's lens settings file on this computer, written by G3 setup.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_area_profile: Option<String>,
-    /// Folder on this computer that holds the G3 controller library.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub g3_library_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_import: Option<G3ImportRecord>,
     /// The owner said this laser is not a Gweike G3. It has the same board,
@@ -277,7 +274,6 @@ impl Default for GalvoProfileSettings {
             pointer_offset_y_mm: 0.0,
             correction_file: None,
             g3_area_profile: None,
-            g3_library_dir: None,
             g3_import: None,
             other_bsl_machine: false,
         }
@@ -549,14 +545,26 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_saved_with_a_library_folder_still_loads_and_forgets_it() {
+        let saved =
+            r#"{"g3_area_profile":"/data/g3/one/area.json","g3_library_dir":"C:\\library"}"#;
+        let profile: GalvoProfileSettings = serde_json::from_str(saved).unwrap();
+        assert_eq!(
+            profile.g3_area_profile.as_deref(),
+            Some("/data/g3/one/area.json")
+        );
+        let json = serde_json::to_string(&profile).unwrap();
+        assert!(!json.contains("library"), "{json}");
+    }
+
+    #[test]
     fn g3_setup_fields_round_trip_and_are_absent_by_default() {
         let json = serde_json::to_string(&GalvoProfileSettings::default()).unwrap();
-        for key in ["g3_area_profile", "g3_library_dir", "g3_import"] {
+        for key in ["g3_area_profile", "g3_import"] {
             assert!(!json.contains(key), "{key} is written only when set");
         }
         let profile = GalvoProfileSettings {
             g3_area_profile: Some("/data/g3/one/area.json".to_owned()),
-            g3_library_dir: Some("/library".to_owned()),
             g3_import: Some(G3ImportRecord {
                 schema_version: 1,
                 imported_at: "2026-12-09T10:00:00Z".to_owned(),

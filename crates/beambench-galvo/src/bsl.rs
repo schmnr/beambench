@@ -8,18 +8,19 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fmt;
 
+pub mod board_files;
 pub mod calibration;
 pub mod cover;
 #[cfg(windows)]
 mod cypress;
 pub mod lens_map;
+pub mod lens_model;
 pub mod mark_list;
 pub mod mirror;
 pub mod native;
-#[cfg(any(test, all(windows, target_arch = "x86_64")))]
-mod progress;
 pub mod pulses;
 pub mod sdk;
+pub mod settings_file;
 pub mod source;
 pub mod staging;
 pub mod work_light;

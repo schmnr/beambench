@@ -2,14 +2,13 @@
 use beambench_common::geometry::{Bounds, Point2D};
 use beambench_core::{Project, galvo::GalvoProfileSettings};
 use beambench_galvo::bsl::calibration::{CorrectionSetup, GridCorrection};
-use beambench_galvo::bsl::mirror::{MIRROR_SLOT, MirrorCall, MirrorList};
+use beambench_galvo::bsl::mirror::{MirrorCall, MirrorList};
 use beambench_galvo::{GalvoCommand, GalvoCommandList, VirtualGalvoBoard, field_point};
 use beambench_planner::{
     PlanSegment, apply_workspace_origin_transform, build_frame_plan, build_hull_frame_plan,
     calculate_job_origin_bounds,
 };
 use serde::Serialize;
-use std::path::Path;
 
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::bsl_calibration::{SourceGrids, read_source_grids};
@@ -135,104 +134,10 @@ impl BslFramePlanner {
         )
         .map(|(frame, _)| frame)
     }
-
-    pub fn stage(
-        &self,
-        project: Project,
-        area_profile: &Path,
-        source: Option<&str>,
-    ) -> ServiceResult<StagedBslFrame> {
-        self.stage_interruptible(project, area_profile, source, &|| false)
-    }
-
-    pub fn stage_interruptible(
-        &self,
-        project: Project,
-        area_profile: &Path,
-        source: Option<&str>,
-        cancelled: &dyn Fn() -> bool,
-    ) -> ServiceResult<StagedBslFrame> {
-        self.stage_with(project, area_profile, source, |list, grid| {
-            beambench_galvo::bsl::sdk::stage_mirror_list_interruptible_at(
-                None, list, grid, cancelled,
-            )
-            .map_err(ServiceError::machine)
-        })
-    }
-
-    fn stage_with(
-        &self,
-        project: Project,
-        area_profile: &Path,
-        source: Option<&str>,
-        write: impl FnOnce(&MirrorList, Option<&GridCorrection>) -> ServiceResult<u32>,
-    ) -> ServiceResult<StagedBslFrame> {
-        let grids = read_source_grids(area_profile)?;
-        let correction = source.map(|s| grids.select(s)).transpose()?;
-        let (frame, list) =
-            prepare_frame(project, Some(&grids), self.galvo.as_ref(), FrameShape::Box)?;
-        let last_write_position = write(&list, correction)?;
-        Ok(StagedBslFrame {
-            slot: MIRROR_SLOT,
-            last_write_position,
-            applied_area_source: source.map(str::to_owned),
-            frame,
-        })
-    }
-
-    pub fn run_once(
-        &self,
-        project: Project,
-        area_profile: &Path,
-        source: &str,
-        cancelled: &std::sync::atomic::AtomicBool,
-    ) -> ServiceResult<beambench_galvo::bsl::sdk::MirrorRunResult> {
-        let grids = read_source_grids(area_profile)?;
-        let correction = grids.select(source)?;
-        let (_, list) = prepare_frame(project, Some(&grids), self.galvo.as_ref(), FrameShape::Box)?;
-        beambench_galvo::bsl::sdk::run_mirror_list_once(&list, correction, cancelled)
-            .map_err(ServiceError::invalid_state)
-    }
 }
 
 pub fn rehearse_bsl_frame(project: Project) -> ServiceResult<BslFrameRehearsal> {
     BslFramePlanner::default().rehearse(project)
-}
-
-#[derive(Debug, Serialize)]
-pub struct StagedBslFrame {
-    pub slot: u32,
-    pub last_write_position: u32,
-    /// Only set if the SDK accepted this source's correction file and scanner settings.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub applied_area_source: Option<String>,
-    pub frame: BslFrameRehearsal,
-}
-
-/// Check the saved field bounds, then stage the same rehearsed path in a volatile slot.
-/// No scanner configuration, table selection or execution is requested.
-pub fn stage_bsl_frame(project: Project, area_profile: &Path) -> ServiceResult<StagedBslFrame> {
-    stage_bsl_frame_with_source(project, area_profile, None)
-}
-
-pub fn stage_bsl_frame_with_source(
-    project: Project,
-    area_profile: &Path,
-    source: Option<&str>,
-) -> ServiceResult<StagedBslFrame> {
-    BslFramePlanner::default().stage(project, area_profile, source)
-}
-
-pub fn stage_active_bsl_frame(
-    ctx: &crate::ServiceContext,
-    project: Project,
-    area_profile: &Path,
-    source: Option<&str>,
-    stop_generation: u64,
-) -> ServiceResult<StagedBslFrame> {
-    BslFramePlanner::active(ctx)?.stage_with(project, area_profile, source, |list, grid| {
-        crate::bsl_runtime::stage_mirrors(ctx, stop_generation, list, grid, true)
-    })
 }
 
 /// Frame the active project with the G3 guide used by factory Preview:
@@ -314,16 +219,6 @@ pub(crate) fn outline_preview(
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
             .map_err(ServiceError::invalid_input)?;
     Ok((list, grids))
-}
-
-/// Execute only a newly rehearsed outline, using the same saved Area data that was validated.
-pub fn run_bsl_frame_once(
-    project: Project,
-    area_profile: &Path,
-    source: &str,
-    cancelled: &std::sync::atomic::AtomicBool,
-) -> ServiceResult<beambench_galvo::bsl::sdk::MirrorRunResult> {
-    BslFramePlanner::default().run_once(project, area_profile, source, cancelled)
 }
 
 fn prepare_frame(

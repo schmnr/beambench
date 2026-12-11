@@ -1360,7 +1360,8 @@ impl ActiveJobHandle {
                 }
                 Ok(progress)
             }
-            (Self::Bsl(job), Some(MachineSessionHandle::Bsl(_)) | None) => Ok(job.tick()),
+            (Self::Bsl(job), Some(MachineSessionHandle::Bsl(session))) => Ok(job.tick_on(session)),
+            (Self::Bsl(job), None) => Ok(job.tick()),
             (Self::Dsp(job), None) => Ok(job.progress()),
             (Self::Galvo(job), None) => Ok(job.progress()),
             (Self::Grbl(job), None) => Ok(job.progress()),

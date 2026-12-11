@@ -10,6 +10,8 @@ beambench-common = { path = "../beambench-common" }
 beambench-core = { path = "../beambench-core" }
 beambench-planner = { path = "../beambench-planner" }
 chrono = { workspace = true }
+flate2 = { workspace = true }
+md-5 = "0.11"
 nusb = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -18,8 +20,6 @@ thiserror = { workspace = true }
 uuid = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-tempfile = { workspace = true }
-libloading = "0.8.9"
 windows-sys = { version = "0.61", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Threading"] }
 
 [dev-dependencies]

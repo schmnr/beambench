@@ -25,7 +25,6 @@ vi.mock('../../../hooks/useMachinePolling', () => ({
 
 vi.mock('../../../services/machineService', () => ({
   machineService: {
-    bslSdkAvailable: vi.fn().mockResolvedValue(false),
     bslStatusAvailable: vi.fn().mockResolvedValue(false),
     g3WorkLightConfigured: vi.fn().mockResolvedValue(false),
     setG3WorkLight: vi.fn(),
@@ -35,9 +34,7 @@ vi.mock('../../../services/machineService', () => ({
     readBslAxes: vi.fn(),
     stepBslLift: vi.fn(),
     rehearseBslFrame: vi.fn(),
-    stageBslFrame: vi.fn(),
     rehearseBslArtwork: vi.fn(),
-    stageBslArtwork: vi.fn(),
     home: vi.fn().mockResolvedValue(undefined),
     unlock: vi.fn().mockResolvedValue(undefined),
     connect: vi.fn().mockResolvedValue(undefined),
@@ -128,6 +125,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   localStorage.clear();
+  vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   useMachineStore.setState(initialMachineState, true);
   usePreviewStore.setState(initialPreviewState, true);
   useProjectStore.setState(initialProjectState, true);
@@ -156,7 +154,7 @@ const setConnectedWithProject = () => {
 describe('LaserPanel', () => {
   it('groups a connected galvo panel into titled sections and hides gantry-only controls', () => {
     setConnectedWithProject();
-    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
+    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false } });
     useG3Profile();
     render(<LaserPanel />);
     for (const name of ['Machine', 'Job', 'Frame', 'Light and door', 'Options']) {
@@ -229,16 +227,16 @@ describe('LaserPanel', () => {
     useG3Profile();
     vi.mocked(machineService.runPreflightCheck).mockResolvedValueOnce({ outcome: 'pass', checks: [] });
     render(<LaserPanel />);
-    expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(true);
+    // Without lens maps there is no Start, but the job can still be checked.
+    expect(screen.queryByTestId('start-button')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Check job' }));
     expect(await screen.findByTestId('preflight-dialog')).toBeTruthy();
     expect(machineService.runPreflightCheck).toHaveBeenCalledTimes(1);
     expect(machineService.startJob).not.toHaveBeenCalled();
-    expect(machineService.stageBslArtwork).not.toHaveBeenCalled();
   });
 
   it('compares requested G3 input readings only while the selected controller is ready', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
+    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     const read = vi.mocked(machineService.readBslInputs)
       .mockResolvedValueOnce({ input_mask: 0x80000000, previous_mask: null })
       .mockResolvedValueOnce({ input_mask: 1, previous_mask: 0x80000000 })
@@ -263,83 +261,8 @@ describe('LaserPanel', () => {
     act(() => useMachineStore.setState({ sessionState: 'running' }));
     expect(screen.queryByRole('button', { name: 'Read G3 inputs' })).toBeNull();
   });
-  it('stages the visible project once and leaves job execution separate', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
-    let finish!: (result: Awaited<ReturnType<typeof machineService.stageBslFrame>>) => void;
-    vi.mocked(machineService.stageBslFrame).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    const project = makeProject();
-    useProjectStore.setState({ project });
-    render(<LaserPanel />);
-    const stage = await screen.findByRole('button', { name: 'Stage frame' });
-    expect(machineService.stageBslFrame).not.toHaveBeenCalled();
-    fireEvent.click(stage);
-    expect((stage as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(stage);
-    expect(machineService.stageBslFrame).toHaveBeenCalledExactlyOnceWith(project.metadata.project_id, null);
-    await act(async () => finish({
-      slot: 1, last_write_position: 2988, frame: { width_mm: 20, height_mm: 10, jumps_from_center_mm: [], mirror_move_count: 166,
-        outline_center_mm: { x: -25.4, y: 12.7 }, speed_mm_min: 600 },
-    }));
-    expect(await screen.findByText('Staged 20 × 10 mm in slot 1. The G3 reported idle.')).toBeTruthy();
-    expect(screen.getByText('X -25.4, Y 12.7 mm')).toBeTruthy();
-    expect(screen.getByText('600 mm/min')).toBeTruthy();
-    act(() => useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches', speed_time_unit: 'seconds' }) }));
-    expect(screen.getByText('X -1, Y 0.5 in')).toBeTruthy();
-    expect(screen.getByText('0.39 in/sec')).toBeTruthy();
-    expect((stage as HTMLButtonElement).disabled).toBe(false);
-    expect(machineService.frameJob).not.toHaveBeenCalled();
-    expect(machineService.startJob).not.toHaveBeenCalled();
-    act(() => useProjectStore.setState({ project: makeProject() }));
-    expect(screen.queryByText(/Staged 20 × 10 mm/)).toBeNull();
-    expect(screen.queryByText('0.39 in/sec')).toBeNull();
-  });
-
-  it('shows staging errors and requires an explicit click to try again', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
-    vi.mocked(machineService.stageBslFrame).mockRejectedValueOnce('The G3 controller is busy.');
-    useProjectStore.setState({ project: makeProject() });
-    render(<LaserPanel />);
-    const stage = await screen.findByRole('button', { name: 'Stage frame' });
-    fireEvent.click(stage);
-    expect(await screen.findByText('The G3 controller is busy.')).toBeTruthy();
-    expect(screen.queryByText(/The G3 reported idle/)).toBeNull();
-    expect((stage as HTMLButtonElement).disabled).toBe(false);
-    expect(machineService.stageBslFrame).toHaveBeenCalledTimes(1);
-    expect(machineService.startJob).not.toHaveBeenCalled();
-  });
-
-  it.each(['red', 'blue'] as const)('stages with the %s calibration only after a click', async (source) => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
-    let finish!: (result: Awaited<ReturnType<typeof machineService.stageBslFrame>>) => void;
-    vi.mocked(machineService.stageBslFrame).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    const project = makeProject();
-    useProjectStore.setState({ project });
-    render(<LaserPanel />);
-    const selector = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Calibration to apply' });
-    expect(selector.value).toBe('');
-    fireEvent.change(selector, { target: { value: source } });
-    expect(machineService.stageBslFrame).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Stage frame' }));
-    expect(machineService.stageBslFrame).toHaveBeenCalledExactlyOnceWith(project.metadata.project_id, source);
-    expect(selector.disabled).toBe(true);
-    await act(async () => finish({
-      slot: 1, last_write_position: 756, applied_area_source: source,
-      frame: { width_mm: 20, height_mm: 10, jumps_from_center_mm: [], mirror_move_count: 166,
-        outline_center_mm: { x: 0, y: 0 }, speed_mm_min: 600 },
-    }));
-    const receipt = (await screen.findByText('Applied calibration')).closest('dl')!;
-    expect(within(receipt).getByRole('definition').textContent).toBe(source === 'red' ? 'Red' : 'Blue');
-    expect(selector.disabled).toBe(false);
-    fireEvent.change(selector, { target: { value: source === 'red' ? 'blue' : 'red' } });
-    expect(screen.queryByText('Applied calibration')).toBeNull();
-    act(() => useProjectStore.setState({ project: makeProject({ metadata: { ...project.metadata, project_id: 'other-project' } }) }));
-    expect(selector.value).toBe('');
-    expect(machineService.stageBslFrame).toHaveBeenCalledTimes(1);
-    expect(machineService.startJob).not.toHaveBeenCalled();
-  });
-
   it('rehearses artwork source groups in order and replaces them when no paths are active', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
+    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     vi.mocked(machineService.rehearseBslArtwork)
       .mockResolvedValueOnce({ groups: [
         { source_id: 'diode', strokes: 1, segments: 4, estimated_pwm_high_us: [0.0125, 6.25],
@@ -363,7 +286,7 @@ describe('LaserPanel', () => {
     expect(machineService.frameJob).not.toHaveBeenCalled();
   });
   it('reads the configured Z counter on demand and clears stale counts on error', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValue(true);
+    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     const axis = { position_word: 0x40000000, pulses_from_sdk_default: 0, stopped: true,
       zero_signal: false, negative_limit_signal: false, positive_limit_signal: false };
     vi.mocked(machineService.readBslAxes).mockResolvedValueOnce({ status_word: 0x30d, configured_z_axis: 1,
@@ -401,43 +324,7 @@ describe('LaserPanel', () => {
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
 
-  it('stages only the chosen artwork group and clears its receipt after edits or a failed write', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
-    vi.mocked(machineService.rehearseBslArtwork).mockResolvedValueOnce({
-      groups: [{ source_id: 'fiber', strokes: 1, segments: 4 }, { source_id: 'diode', strokes: 1, segments: 64, focus: { z_offset_mm: -1.25, material_height_mm: 4 } }],
-      warnings: [],
-    });
-    let finish!: (result: Awaited<ReturnType<typeof machineService.stageBslArtwork>>) => void;
-    vi.mocked(machineService.stageBslArtwork)
-      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-      .mockRejectedValueOnce('The selected controller disconnected.');
-    const project = makeProject();
-    useProjectStore.setState({ project });
-    const panel = render(<G3BoardPanel hasBslProfile connected={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Simulate artwork paths' }));
-    await screen.findByText(/Simulated diode with output off/);
-    expect(screen.queryByRole('button', { name: /Stage group/ })).toBeNull();
-    panel.rerender(<G3BoardPanel hasBslProfile connected />);
-    const diode = await screen.findByRole('button', { name: 'Stage group 2 with diode calibration' });
-    fireEvent.click(diode);
-    fireEvent.click(diode);
-    expect(screen.getByText('-1.25 mm')).toBeTruthy();
-    expect(screen.getByText('4 mm')).toBeTruthy();
-    expect(machineService.stageBslArtwork).toHaveBeenCalledExactlyOnceWith(project.metadata.project_id, 2, 'diode', { z_offset_mm: -1.25, material_height_mm: 4 });
-    await act(async () => finish({ group: 2, source_id: 'diode', mirror_moves: 346, slot: 1 }));
-    expect(await screen.findByText('Staged diode in slot 1 with 346 mirror moves. The G3 reported idle.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Stage group 1 with fiber calibration' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('The selected controller disconnected.');
-    expect(screen.queryByText(/Staged diode in slot/)).toBeNull();
-    expect(screen.getByRole('button', { name: /Stage group 2/ })).toBeTruthy();
-    act(() => useProjectStore.setState({ project: { ...project } }));
-    expect(screen.queryByRole('button', { name: /Stage group/ })).toBeNull();
-    expect(machineService.frameJob).not.toHaveBeenCalled();
-    expect(machineService.startJob).not.toHaveBeenCalled();
-  });
-
-  it('simulates artwork with a G3 profile and no installed controller SDK', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(false);
+  it('simulates artwork with a G3 profile on a computer that cannot reach a G3', async () => {
     vi.mocked(machineService.rehearseBslArtwork).mockResolvedValueOnce({
       groups: [{ source_id: 'fiber', strokes: 8, segments: 8 }], warnings: [],
     });
@@ -446,12 +333,10 @@ describe('LaserPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Simulate artwork paths' }));
     expect(await screen.findByText(/Simulated fiber with output off/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Read G3 board status' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Stage frame' })).toBeNull();
-    expect(machineService.stageBslFrame).not.toHaveBeenCalled();
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
   it('rehearses a local G3 project with the job session disconnected and clears stale artwork results', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
+    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     vi.mocked(machineService.rehearseBslFrame).mockResolvedValueOnce({
       width_mm: 20, height_mm: 10,
       outline_center_mm: { x: 0, y: 0 }, speed_mm_min: 600,
@@ -474,26 +359,10 @@ describe('LaserPanel', () => {
     act(() => useProjectStore.setState({ project: makeProject() }));
     expect(screen.queryByText(/Simulated 20 × 10 mm/)).toBeNull();
   });
-  it('operates the commissioned G3 camera light without a project and reports failures', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValueOnce(true);
-    vi.mocked(machineService.g3WorkLightConfigured).mockResolvedValueOnce(true);
-    vi.mocked(machineService.setG3WorkLight).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('G3 disconnected'));
-    useG3Profile();
-    render(<LaserPanel />);
-    const group = await screen.findByRole('group', { name: 'Camera work light' });
-    const on = within(group).getByRole('button', { name: 'On' });
-    fireEvent.click(on);
-    await waitFor(() => expect(on.getAttribute('aria-pressed')).toBe('true'));
-    fireEvent.click(within(group).getByRole('button', { name: 'Off' }));
-    expect(await screen.findByText(/G3 disconnected/)).toBeTruthy();
-    expect(on.getAttribute('aria-pressed')).toBe('false');
-    expect(machineService.startJob).not.toHaveBeenCalled();
-  });
   it('switches the camera light over USB once a G3 is connected, and only while it is ready', async () => {
-    // This computer has no controller library and reads the G3 directly over USB.
-    const access = [machineService.bslSdkAvailable, machineService.bslStatusAvailable, machineService.g3WorkLightConfigured];
-    const [sdk, status, configured] = access.map((check) => vi.mocked(check).mockReset());
-    sdk.mockResolvedValue(false);
+    // This computer reads the G3 directly over USB.
+    const access = [machineService.bslStatusAvailable, machineService.g3WorkLightConfigured];
+    const [status, configured] = access.map((check) => vi.mocked(check).mockReset());
     status.mockResolvedValue(true);
     configured.mockResolvedValue(true);
     try {
@@ -540,35 +409,36 @@ describe('LaserPanel', () => {
   });
 
   it('shows G3 diagnostics on a connected BSL session and honors its reported job capabilities', async () => {
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValue(true);
+    vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     setConnectedWithProject();
-    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
+    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false } });
     render(<LaserPanel />);
     expect(await screen.findByRole('region', { name: 'Service tools' })).toBeTruthy();
-    const start = screen.getByTestId('start-button') as HTMLButtonElement;
-    expect(start.disabled).toBe(true);
-    expect(screen.queryByTestId('frame-button')).toBeNull();
-    act(() => useMachineStore.setState({ capabilities: { ...grblCapabilities, can_run_job: false, can_frame: false } }));
-    expect(start.disabled).toBe(true);
+    expect(screen.getByTestId('start-button')).toBeTruthy();
     expect(screen.queryByTestId('frame-button')).toBeNull();
     expect(screen.queryByTestId('laser-frame-toggle')).toBeNull();
     expect(screen.queryByRole('spinbutton', { name: /Frame speed/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Simulate project frame' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Stage frame' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Stage frame' })).toBeNull();
+    // A connection that cannot run jobs offers status and Stop only.
+    act(() => useMachineStore.setState({ capabilities: { ...grblCapabilities, can_run_job: false, can_frame: false } }));
+    expect(screen.queryByTestId('start-button')).toBeNull();
+    expect(screen.getByTestId('g3-status-only')).toBeTruthy();
     const lastPosition = screen.getByTestId('show-last-position-button') as HTMLButtonElement;
     act(() => useMachineStore.setState({ capabilities: { ...grblCapabilities, reports_absolute_position: false } }));
     expect(lastPosition.disabled).toBe(true);
     act(() => useMachineStore.setState({ runtimeControllerModel: 'grbl', capabilities: grblCapabilities }));
     expect(lastPosition.disabled).toBe(false);
     expect(screen.queryByRole('region', { name: 'Service tools' })).toBeNull();
-    expect(start.disabled).toBe(false);
+    expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByTestId('frame-button') as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByTestId('laser-frame-toggle')).toBeTruthy();
-    vi.mocked(machineService.bslSdkAvailable).mockResolvedValue(false);
   });
   it('keeps Stop available during G3 staging, validation, and execution without a marking job', async () => {
     setConnectedWithProject();
-    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null, jobProgress: null });
+    useMachineStore.setState({
+      runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false }, jobProgress: null,
+    });
     vi.mocked(machineService.checkBslStop).mockResolvedValue({ outcome: 'stopped', first_busy_ms: 8, elapsed_ms: 1200, stop_to_idle_ms: 27 });
     render(<LaserPanel />);
     fireEvent.click(screen.getByRole('button', { name: /12-second wait/i }));
@@ -576,13 +446,14 @@ describe('LaserPanel', () => {
     for (const state of ['ready', 'validating', 'running', 'paused', 'alarm'] as const) {
       act(() => useMachineStore.setState({ sessionState: state }));
       expect((screen.getByTestId('stop-button') as HTMLButtonElement).disabled).toBe(false);
-      expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(true);
+      // Start waits for an idle G3.
+      expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(state !== 'ready');
     }
     fireEvent.click(screen.getByTestId('stop-button'));
     await waitFor(() => expect(machineService.emergencyStop).toHaveBeenCalled());
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
-  it('shows a status-only G3 connection with Stop and without controls that cannot work on this computer', async () => {
+  it('shows a G3 connection without lens maps with Stop and points to setup for the rest', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     setConnectedWithProject();
     useMachineStore.setState({
@@ -597,7 +468,9 @@ describe('LaserPanel', () => {
       })),
     }));
     render(<LaserPanel />);
-    expect((await screen.findByTestId('g3-status-only')).textContent).toMatch(/Status and Stop only on this computer/);
+    expect((await screen.findByTestId('g3-status-only')).textContent).toBe(
+      "Status and Stop only. Framing, focus and jobs need this laser's own settings. Read them with Set up Gweike G3.",
+    );
     expect(screen.queryByTestId('job-buttons')).toBeNull();
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.queryByTestId('pause-button')).toBeNull();
@@ -616,8 +489,8 @@ describe('LaserPanel', () => {
     expect(machineService.emergencyStop).toHaveBeenCalled();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
-  it('offers Start, framing and the lift on a USB-only G3 connection that can run jobs, still without autofocus', async () => {
-    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+  it('offers Start, framing and the lift on a USB-only G3 connection on Linux, still without autofocus', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
     try {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
       setConnectedWithProject();
@@ -652,8 +525,8 @@ describe('LaserPanel', () => {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
     }
   });
-  it('offers autofocus on a USB-only G3 connection on a Mac', async () => {
-    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  it.each(['MacIntel', 'Win32'])('offers autofocus on a USB-only G3 connection on %s', async (name) => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(name);
     try {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
       setConnectedWithProject();

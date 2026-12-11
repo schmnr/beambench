@@ -3,9 +3,6 @@
 //! is performed outside the list. These values can be generated entirely offline.
 use serde::Serialize;
 
-#[cfg(all(windows, target_arch = "x86_64"))]
-pub mod windows;
-
 /// Names match the indexed SDK exports. The board index belongs to the session.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(tag = "function", rename_all = "snake_case")]
