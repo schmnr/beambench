@@ -5847,19 +5847,25 @@ pub fn start_job_with_options_confirming_advisories(
     start_job_at_generation(ctx, job_options, allow_advisories, generation)
 }
 
-/// Bind a queued remote Start to the stop generation the operator reviewed.
-pub fn start_job_at_generation(
+/// The job lock and sleep protection of a job that is about to take over
+/// the machine.
+pub(crate) struct JobLaunchGate<'a> {
+    sleep: Result<crate::power::SleepGuard, String>,
+    job_lock: JobLock<'a>,
+}
+
+/// The checks every job start passes before anything is prepared or sent,
+/// then the job lock, held until the job is installed.
+pub(crate) fn begin_job_launch(
     ctx: &ServiceContext,
-    job_options: &planning::SessionJobOptions,
-    allow_advisories: bool,
     estop_generation: u64,
-) -> ServiceResult<JobProgress> {
+) -> ServiceResult<JobLaunchGate<'_>> {
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
     force_laser_fire_stop(ctx, "job_start")?;
     // Acquired before any lock: the OS call can block for seconds, and status,
     // jog and E-stop must not wait on it.
     let sleep = crate::power::SleepGuard::acquire();
-    let mut job_lock = lock_job_unless_macro(ctx)?;
+    let job_lock = lock_job_unless_macro(ctx)?;
     if ctx.shutting_down.load(Ordering::Acquire) {
         return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
     }
@@ -5881,6 +5887,17 @@ pub fn start_job_at_generation(
             "Release Test Fire before starting a job.",
         ));
     }
+    Ok(JobLaunchGate { sleep, job_lock })
+}
+
+/// Bind a queued remote Start to the stop generation the operator reviewed.
+pub fn start_job_at_generation(
+    ctx: &ServiceContext,
+    job_options: &planning::SessionJobOptions,
+    allow_advisories: bool,
+    estop_generation: u64,
+) -> ServiceResult<JobProgress> {
+    let gate = begin_job_launch(ctx, estop_generation)?;
 
     let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
     let (preflight, preflight_plan) = run_preflight_check_with_plan(ctx, job_options)?;
@@ -6044,6 +6061,26 @@ pub fn start_job_at_generation(
         JobSessionInputs::Galvo => BuiltJob::Galvo,
     };
 
+    // GRBL jobs are installed and sent by `launch_grbl_job`, which Continue
+    // shares.
+    let built = match built {
+        BuiltJob::Grbl(job) => {
+            return launch_grbl_job(
+                ctx,
+                gate,
+                *job,
+                estop_generation,
+                session_epoch,
+                &profile,
+                recording,
+            );
+        }
+        other => other,
+    };
+    let JobLaunchGate {
+        sleep,
+        mut job_lock,
+    } = gate;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
     if ctx.session_epoch.load(Ordering::Acquire) != session_epoch {
@@ -6071,32 +6108,6 @@ pub fn start_job_at_generation(
                 estop_generation,
             )
             .map(ActiveJobHandle::Bsl),
-        (MachineSessionHandle::Grbl(session), BuiltJob::Grbl(mut job)) => {
-            let separate_status_queries = session.separate_status_queries(&profile);
-            if let Err(error) =
-                job.start_with_status_query_separation(session, separate_status_queries)
-            {
-                let error = ServiceError::machine(format!("Job start failed: {error}"));
-                let job = ActiveJobHandle::Grbl(*job);
-                retain_terminal_job_diagnostic(
-                    ctx,
-                    "initial_send_failed",
-                    Some(job.progress()),
-                    Some(error.to_string()),
-                    Some(&job),
-                    session_lock.as_ref(),
-                );
-                clear_job_resources(ctx);
-                drop(session_lock);
-                drop(job_lock);
-                // The first batch can already be partially transmitted. Use the
-                // same stop/disconnect path as a later streaming failure.
-                disconnect_failed_active_job(ctx, error.to_string());
-                let _ = remember_job_progress(ctx, None);
-                return Err(error);
-            }
-            Ok(ActiveJobHandle::Grbl(*job))
-        }
         (MachineSessionHandle::Marlin(session), BuiltJob::Marlin(driver, commands)) => {
             MarlinRuntimeJob::start_with_duration(
                 commands,
@@ -6165,6 +6176,77 @@ pub fn start_job_at_generation(
             return Err(error);
         }
     };
+    let progress = job.progress();
+    *job_lock = Some(job);
+    drop(session_lock);
+    recording.install(ctx);
+    drop(job_lock);
+    remember_job_progress(ctx, Some(progress.clone()))?;
+    ctx.emit_event("job.started", events::job_summary(&progress));
+    Ok(progress)
+}
+
+/// Install a prepared GRBL job and send its first lines. Shared by Start and
+/// Continue. Everything that can fail happens before the first byte is sent,
+/// so a started job is always tracked. `recording` is dropped, with whatever
+/// that does to its set, if the job does not start.
+pub(crate) fn launch_grbl_job(
+    ctx: &ServiceContext,
+    gate: JobLaunchGate<'_>,
+    mut job: JobController,
+    estop_generation: u64,
+    session_epoch: u64,
+    profile: &MachineProfile,
+    recording: job_recovery::NewJobRecording,
+) -> ServiceResult<JobProgress> {
+    let JobLaunchGate {
+        sleep,
+        mut job_lock,
+    } = gate;
+    let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    if ctx.session_epoch.load(Ordering::Acquire) != session_epoch {
+        return Err(ServiceError::invalid_state(
+            "The machine connection changed while the job was being prepared. Start the job again.",
+        ));
+    }
+    clear_retained_terminal_job(ctx)?;
+    install_job_resources(ctx, sleep, None, estop_generation, false)?;
+    let session = match session_lock.as_mut() {
+        Some(MachineSessionHandle::Grbl(session)) => session,
+        Some(_) => {
+            clear_job_resources(ctx);
+            return Err(ServiceError::invalid_state(
+                "The machine connection changed while the job was being prepared. Start the job again.",
+            ));
+        }
+        None => {
+            clear_job_resources(ctx);
+            return Err(ServiceError::invalid_state("Not connected"));
+        }
+    };
+    let separate_status_queries = session.separate_status_queries(profile);
+    if let Err(error) = job.start_with_status_query_separation(session, separate_status_queries) {
+        let error = ServiceError::machine(format!("Job start failed: {error}"));
+        let job = ActiveJobHandle::Grbl(job);
+        retain_terminal_job_diagnostic(
+            ctx,
+            "initial_send_failed",
+            Some(job.progress()),
+            Some(error.to_string()),
+            Some(&job),
+            session_lock.as_ref(),
+        );
+        clear_job_resources(ctx);
+        drop(session_lock);
+        drop(job_lock);
+        // The first batch can already be partially transmitted. Use the
+        // same stop/disconnect path as a later streaming failure.
+        disconnect_failed_active_job(ctx, error.to_string());
+        let _ = remember_job_progress(ctx, None);
+        return Err(error);
+    }
+    let job = ActiveJobHandle::Grbl(job);
     let progress = job.progress();
     *job_lock = Some(job);
     drop(session_lock);
