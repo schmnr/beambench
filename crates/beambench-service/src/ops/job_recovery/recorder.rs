@@ -134,6 +134,10 @@ impl JobRecoveryRecorder {
         }
     }
 
+    pub fn job_id(&self) -> Uuid {
+        self.job_id
+    }
+
     /// Called after each job tick. At most once per `BOOKMARK_INTERVAL` it
     /// hands the newest bookmark to the writer thread, replacing one it has
     /// not saved yet. Never touches the disk.

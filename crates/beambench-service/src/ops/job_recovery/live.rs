@@ -107,10 +107,11 @@ impl NewJobRecording {
 impl Drop for NewJobRecording {
     fn drop(&mut self) {
         if let Some(recorder) = self.0.take() {
+            let job_id = recorder.job_id();
             recorder.finish();
             log_failure(
                 "remove the set of a job that did not start",
-                store::discard(),
+                store::discard_job(job_id),
             );
         }
     }
@@ -280,8 +281,14 @@ impl EndedRecording {
     pub(crate) fn close(self) {
         match self.end {
             JobEnd::Completed => {
+                // Only this job's set: the next job may already have begun
+                // its own while this one was being closed.
+                let job_id = self.recorder.job_id();
                 self.recorder.finish();
-                log_failure("remove a completed job's recovery files", store::discard());
+                log_failure(
+                    "remove a completed job's recovery files",
+                    store::discard_job(job_id),
+                );
             }
             JobEnd::Stopped { by_job_content } => log_failure(
                 "save the stopped job's bookmark",
@@ -381,5 +388,45 @@ fn machine_status(session: Option<&MachineSessionHandle>) -> Option<&MachineStat
 fn log_failure(what: &str, result: ServiceResult<()>) {
     if let Err(error) = result {
         tracing::warn!(%error, "could not {what}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ops::job_recovery::store::tests::{record, write_gcode};
+    use crate::test_support::PersistTestGuard;
+
+    #[test]
+    fn closing_a_completed_job_leaves_the_next_jobs_set() {
+        let _guard = PersistTestGuard::new();
+        let dir = store::recovery_dir().unwrap();
+        write_gcode();
+        let job_a = record(Uuid::new_v4());
+        store::begin(&job_a).unwrap();
+        let ended = EndedRecording {
+            recorder: JobRecoveryRecorder::new(
+                job_a.job_id,
+                LineMap {
+                    preamble_len: 0,
+                    first_original_line: 0,
+                },
+                dir.clone(),
+            ),
+            end: JobEnd::Completed,
+            acked_run_lines: 1,
+            status: None,
+        };
+
+        // Job B starts after A ended and before A is closed.
+        store::discard().unwrap();
+        write_gcode();
+        let job_b = record(Uuid::new_v4());
+        store::begin(&job_b).unwrap();
+
+        ended.close();
+
+        let saved = store::load().unwrap().expect("job B's set survives");
+        assert_eq!(saved.record.job_id, job_b.job_id);
     }
 }

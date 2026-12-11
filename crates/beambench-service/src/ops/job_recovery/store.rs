@@ -256,14 +256,32 @@ pub fn discard() -> ServiceResult<()> {
     }
 }
 
+/// Remove the recovery files only while they still belong to `job_id`. A
+/// job that ended calls this, so it never removes the set of a job that
+/// started after it.
+pub fn discard_job(job_id: Uuid) -> ServiceResult<()> {
+    let _lock = store_lock();
+    let dir = folder_path()?;
+    match ensure_recorded_job(&dir, job_id) {
+        Ok(()) => {}
+        // Gone, or already another job's: nothing of this job to remove.
+        Err(_) => return Ok(()),
+    }
+    match std::fs::remove_dir_all(&dir) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::test_support::PersistTestGuard;
     use beambench_common::geometry::{Bounds, Point2D};
     use beambench_preview::PreviewStats;
 
-    fn record(job_id: Uuid) -> JobRecoveryRecord {
+    pub(crate) fn record(job_id: Uuid) -> JobRecoveryRecord {
         JobRecoveryRecord {
             format_version: FORMAT_VERSION,
             job_id,
@@ -323,7 +341,7 @@ mod tests {
         }
     }
 
-    fn write_gcode() {
+    pub(crate) fn write_gcode() {
         std::fs::write(
             recovery_dir().unwrap().join("job.gcode"),
             "G0 X0\nG1 X1\nM2\n",
@@ -408,6 +426,26 @@ mod tests {
         assert!(!preview_path(&dir, old.job_id).exists());
         write_preview_in(&dir, newer.job_id, &preview()).unwrap();
         assert!(load_preview(newer.job_id).is_ok());
+    }
+
+    #[test]
+    fn discard_job_removes_only_its_own_set() {
+        let _guard = PersistTestGuard::new();
+        let first = record(Uuid::new_v4());
+        write_gcode();
+        begin(&first).unwrap();
+        let second = record(Uuid::new_v4());
+        discard().unwrap();
+        write_gcode();
+        begin(&second).unwrap();
+
+        discard_job(first.job_id).unwrap();
+        assert_eq!(load().unwrap().unwrap().record.job_id, second.job_id);
+
+        discard_job(second.job_id).unwrap();
+        assert!(load().unwrap().is_none());
+        // Nothing left: still fine.
+        discard_job(second.job_id).unwrap();
     }
 
     #[test]
