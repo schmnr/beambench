@@ -173,6 +173,9 @@ jobs:
       - name: Reproduce and recover Windows serial discovery and CH340 failures
         run: ./scripts/test-windows-ch340-recovery.ps1
 
+      - name: Test galvo controller code on Windows
+        run: cargo test -p beambench-galvo --lib
+
       - name: Test planning and machine-service behavior
         run: cargo test -p beambench-service -p beambench-planner -p beambench-grbl -p beambench-project -p beambench-xtool -p beambench-serial -p beambench-tauri
 

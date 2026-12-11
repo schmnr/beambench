@@ -1,5 +1,6 @@
-//! Read the G3's status over USB with the controller's own frames, with no
-//! vendor library. This is what macOS and Linux use.
+//! Talk to the G3 over USB with the controller's own frames, with no vendor
+//! library. macOS and Linux always use this, and Windows does when the
+//! controller library is not set up.
 //!
 //! Reads are implemented as one-off reads and as the status poll of a desktop
 //! connection. One 20-byte request on the control pipe gets one 40-byte
@@ -12,8 +13,6 @@
 //! a frame that traces a job's outline, a marking job, and the camera work
 //! light. Lists travel on a second pipe. The controller runs a list as it arrives, once it has been
 //! told that lists may run.
-// Windows reaches the controller through its library, so the reader is unused there.
-#![cfg_attr(windows, allow(dead_code))]
 
 use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
 use super::work_light::{self, G3WorkLight};

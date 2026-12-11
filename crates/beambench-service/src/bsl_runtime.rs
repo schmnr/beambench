@@ -224,7 +224,7 @@ pub fn step_lift(
 /// light has its own configured device. Otherwise it is switched on the
 /// desktop's connection, which must be idle.
 pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult<()> {
-    if sdk::available() {
+    if sdk::uses_library() {
         return work_light::set_g3_work_light(level).map_err(ServiceError::machine);
     }
     let mut handle = ctx.session.try_lock().map_err(|_| {
@@ -262,6 +262,11 @@ pub fn read_board_files(
             {
                 return Err(ServiceError::invalid_state(
                     "The G3 must be idle to read its settings.",
+                ));
+            }
+            if sdk::uses_library() {
+                return Err(ServiceError::invalid_state(
+                    "This connection goes through the controller library. Disconnect from the G3, then read its settings.",
                 ));
             }
             Some(session.port_path.clone())
@@ -366,7 +371,7 @@ impl BslStatusSession {
     /// With the controller library every G3 connection can run a job.
     /// Directly over USB it takes the lens maps of the machine's profile.
     pub(crate) fn can_run_job(&self) -> bool {
-        sdk::available() || self.lens_maps
+        sdk::uses_library() || self.lens_maps
     }
 
     pub(crate) fn disconnect(&mut self) -> Result<(), String> {
@@ -664,7 +669,7 @@ mod tests {
             assert_eq!(
                 handle.capabilities(),
                 DeviceCapabilities {
-                    can_run_job: sdk::available(),
+                    can_run_job: sdk::uses_library(),
                     ..DeviceCapabilities::disabled()
                 }
             );

@@ -419,7 +419,9 @@ works with either of these:
   then no longer finds the board until its own driver is put back.
 
 If neither is set up, connecting says which driver Windows has for the board
-and points here.
+and points here. A controller library folder set up in **Set up Gweike G3**
+takes precedence and needs the laser's own driver, so remove that folder
+before switching to WinUSB.
 
 On macOS and Linux, Beam Bench can read the board's status directly over USB,
 with no controller library: whether the board is ready, whether a job list is
@@ -454,13 +456,13 @@ part of that software. From a Mac, one G3 marked with both sources in prepared
 test jobs. A long job, and a job on a machine set up on the Mac itself, have
 not been run.
 
-On macOS and Linux, **Set up Gweike G3** can also read the laser's settings
+On Windows, macOS and Linux, **Set up Gweike G3** can also read the laser's settings
 from the laser itself: connect it with its USB cable, turn it on and use
 **Read from the laser**. No other software is needed. A G3 that is already
 connected must be idle. Setup reads the same files the laser's own software
 reads, and never writes to the laser. Setup then works out the lens
-correction from these files itself, so the laser can run jobs from macOS and
-Linux. Where a laser's correction is of a kind Beam Bench cannot work out yet,
+correction from these files itself, so the laser can run jobs from Windows,
+macOS and Linux. Where a laser's correction is of a kind Beam Bench cannot work out yet,
 setup says so, saves the machine without jobs, and a bug report says which
 kind it was. From a Mac, setup read all of one G3's files this way in about
 half a minute, and they matched what the laser's own software reads. The lens
@@ -561,9 +563,9 @@ Limits to know about:
   under "Could not find".
 - The import has been run on one G3, where the imported machine framed, moved
   the lift and marked with both sources.
-- Jobs still need the controller library. Beam Bench does not include it and
-  setup cannot supply it, so on Windows a G3 cannot run jobs until that
-  library is in place.
+- Without the controller library, jobs go directly over USB once setup has
+  worked out the lens correction from these settings. Where it cannot, setup
+  says why and jobs stay off.
 
 What is in place for a prepared PC:
 

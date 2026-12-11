@@ -238,10 +238,49 @@ pub fn available() -> bool {
         && library_dir().is_some_and(|dir| dir.is_absolute() && dir.join(LIBRARY_FILE).is_file())
 }
 
+/// Which way the desktop's G3 connection was opened: `Some(true)` through the
+/// controller library, `Some(false)` directly over USB, `None` when closed.
+static CONNECTED_THROUGH_LIBRARY: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
+
+/// Whether calls on the desktop's G3 connection go through the controller
+/// library. They follow the way the connection was opened, even if the
+/// library folder changes while it is open. Without a connection this is
+/// whether the library is set up.
+pub fn uses_library() -> bool {
+    connected_through_library().unwrap_or_else(available)
+}
+
+fn connected_through_library() -> Option<bool> {
+    *CONNECTED_THROUGH_LIBRARY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn set_connected_through_library(library: Option<bool>) {
+    *CONNECTED_THROUGH_LIBRARY
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = library;
+}
+
 /// True where a status read can reach a G3: through the controller library on
 /// Windows, or directly over USB elsewhere.
 pub fn status_available() -> bool {
     available() || super::native::supported()
+}
+
+#[cfg(test)]
+mod connection_path_tests {
+    use super::*;
+
+    #[test]
+    fn calls_on_a_connection_follow_the_way_it_was_opened() {
+        set_connected_through_library(Some(true));
+        assert!(uses_library());
+        set_connected_through_library(Some(false));
+        assert!(!uses_library());
+        set_connected_through_library(None);
+        assert_eq!(uses_library(), available());
+    }
 }
 
 pub fn read_status() -> Result<BoardStatus, String> {
@@ -270,7 +309,7 @@ pub struct CoverReading {
 
 pub fn read_cover_at(port_path: Option<&str>) -> Result<CoverReading, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         return windows::try_with_board_at(port_path, windows::read_cover)?
             .ok_or_else(|| "Another BSL operation is in progress.".into());
     }
@@ -291,6 +330,7 @@ impl BoardConnection {
         #[cfg(all(windows, target_arch = "x86_64"))]
         if library {
             let board = windows::begin_session(port)?;
+            set_connected_through_library(Some(true));
             return Ok((
                 Self {
                     open: true,
@@ -300,6 +340,7 @@ impl BoardConnection {
             ));
         }
         let board = super::native::begin_session(port)?;
+        set_connected_through_library(Some(false));
         Ok((
             Self {
                 open: true,
@@ -310,6 +351,7 @@ impl BoardConnection {
     }
     pub fn close(&mut self) -> Result<(), String> {
         if std::mem::take(&mut self.open) {
+            set_connected_through_library(None);
             #[cfg(all(windows, target_arch = "x86_64"))]
             if self.library {
                 return windows::end_session();
@@ -330,7 +372,7 @@ impl Drop for BoardConnection {
 /// Bound to the active desktop connection. Both status reads must report idle.
 pub fn read_idle_ports_at(port_path: &str) -> Result<PortLevels, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         return windows::try_with_board_at(Some(port_path), |lib| windows::read_ports(lib, true))?
             .ok_or_else(|| "Another BSL operation is in progress.".into());
     }
@@ -347,7 +389,7 @@ pub fn read_axis_counters(
         return Err("The G3 Z axis index must be 0 or 1.".into());
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         let read = || {
             windows::try_with_board_at(port_path, |lib| windows::read_axes(lib, configured_z_axis))
         };
@@ -374,7 +416,7 @@ pub fn step_lift_at(
         return Err("Invalid G3 lift axis or step size.".into());
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         return windows::try_with_board_at(Some(port), |lib| {
             windows::with_acquired_card(lib, || lift::step(lib, index, pulses, cancelled))
         })?
@@ -390,7 +432,7 @@ mod lift;
 /// the SDK when this returns None; its last idle reading is no longer current.
 pub fn poll_status_at(port_path: &str) -> Result<Option<BoardStatus>, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         let read = || windows::try_with_board_at(Some(port_path), windows::read);
         return match read() {
             Err(error) if error == "LCS2 n_get_status returned 0x00230000." => read(),
@@ -431,7 +473,7 @@ pub fn stop_marking_at(port_path: &str) -> Result<BoardStatus, String> {
 
 fn stop_selected(port_path: &str, inhibit: bool) -> Result<BoardStatus, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         return windows::try_with_board_at(Some(port_path), |lib| {
             let mut pending = PENDING_FIBER_OFF.lock().unwrap_or_else(|e| e.into_inner());
             let board = windows::stop(lib, inhibit || !pending.is_empty())?;
@@ -483,7 +525,7 @@ pub fn stage_mirror_list_interruptible_at(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<u32, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         return windows::try_with_board_at(port, |lib| {
             // Hold SDK card access through calibration, list writes and the final idle read.
             windows::with_acquired_card(lib, || unsafe {
@@ -506,7 +548,7 @@ pub fn preview_outline_at(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<BoardStatus, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         poll_status_at(port)?.ok_or("The G3 is busy.")?;
         return windows::try_with_board_at(Some(port), |lib| {
             windows::with_acquired_card(lib, || unsafe {
@@ -750,7 +792,7 @@ pub fn check_job_can_be_sent(
     groups: &[super::staging::CalibratedList<'_>],
     fiber_start_us: Option<u16>,
 ) -> Result<(), String> {
-    if available() {
+    if uses_library() {
         return Ok(());
     }
     super::native::check_job(groups, fiber_start_us)
@@ -764,7 +806,7 @@ pub fn check_stop_at(
     on_busy: impl Fn(),
 ) -> Result<WaitOutcome, String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    if available() {
+    if uses_library() {
         return windows::try_with_board_at(Some(port_path), |lib| {
             windows::wait_job(lib, 12_000, cancelled, on_busy)
         })?

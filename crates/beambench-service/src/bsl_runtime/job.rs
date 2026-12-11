@@ -65,7 +65,7 @@ impl BslStatusSession {
                     // The normal Start request admitted these frozen single-focus lists.
                     // The live controller, cover and selector are compared before dispatch.
                     #[cfg(all(windows, target_arch = "x86_64"))]
-                    if sdk::available() {
+                    if sdk::uses_library() {
                         let state = {
                             use beambench_galvo::bsl::staging::windows::SequenceOutcome;
                             let outcome = unsafe {
