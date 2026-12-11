@@ -5,6 +5,7 @@ use beambench_galvo::bsl::calibration::CorrectionSetup;
 use beambench_galvo::bsl::lens_map::LensMap;
 use beambench_galvo::bsl::lens_model::{CorrectionTable, GalvoSettings, LensModel};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 /// Decodes the settings files and works out the lens maps itself.
 pub(super) struct NativeReader;
@@ -44,15 +45,34 @@ fn native_lens_map(galvo: &Value, grid: &Path, table: &CorrectionSetup) -> Resul
     let settings: GalvoSettings = serde_json::from_value(galvo.clone()).map_err(|e| {
         format!("Beam Bench cannot work out this laser's lens correction yet: its settings are incomplete ({e}).")
     })?;
+    // Read once more, so check these are the bytes setup checked.
     let bytes =
         fs::read(grid).map_err(|e| format!("Reading the lens correction table failed: {e}"))?;
+    if !table
+        .grid_sha256
+        .eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
+    {
+        return Err(
+            "The lens correction table changed while it was read. Run G3 setup again.".into(),
+        );
+    }
     let model = LensModel::new(&CorrectionTable::parse(&bytes)?, &settings)?;
-    Ok(LensMap::sample(
+    let mut complete = true;
+    let map = LensMap::sample(
         table.grid_sha256.clone(),
         table.scanner,
         table.table_work_area_mm,
-        |x, y| model.counts(x, y),
-    ))
+        |x, y| {
+            model.counts(x, y).unwrap_or_else(|| {
+                complete = false;
+                (0, 0)
+            })
+        },
+    );
+    if !complete {
+        return Err("Beam Bench cannot work out this laser's lens correction yet: its table gives no position for part of the field.".into());
+    }
+    Ok(map)
 }
 
 #[cfg(test)]
@@ -140,6 +160,32 @@ mod tests {
             // off, so the settings' reversed Y does not apply.
             assert_eq!(map.at(9.375, -9.375), Some((35840, 29696)));
         }
+    }
+
+    #[test]
+    fn a_table_that_changed_since_it_was_checked_gets_no_lens_map() {
+        let root = folder();
+        plain_table(root.path());
+        let doc = whole_source(3, 0);
+        let galvo = &doc["lmcPars"]["params"][0]["galvoParam"];
+        let table = CorrectionSetup {
+            scanner: beambench_galvo::bsl::calibration::ScannerSettings {
+                galvo_size_mm: 200.0,
+                swap_xy: false,
+                reverse_x: false,
+                reverse_y: true,
+                rotation_deg: 0.0,
+                offset_x_mm: 0.0,
+                offset_y_mm: 0.0,
+            },
+            grid_sha256: "0".repeat(64),
+            grid_bytes: 65304,
+            work_area_mm: 110.0,
+            table_galvo_size_mm: 200.0,
+            table_work_area_mm: 150.0,
+        };
+        let error = native_lens_map(galvo, &root.path().join("made-up.cor"), &table).unwrap_err();
+        assert!(error.contains("changed"), "{error}");
     }
 
     #[test]

@@ -26,6 +26,8 @@ const TABLE_COUNT: usize = 60000;
 const TABLES: usize = 64000;
 /// Larger lattices than this are not a G3's.
 const MAX_LATTICE: usize = 129;
+/// A G3's table has one lattice. More than this many is not a lens table.
+const MAX_LATTICES: usize = 16;
 /// Controller coordinates are sent as three bytes.
 const MAX_RESOLUTION: u32 = (1 << 24) - 1;
 /// Half a count less one step of single precision: whole counts are found by
@@ -93,7 +95,9 @@ impl CorrectionTable {
         }
         let count = i32_at(bytes, TABLE_COUNT).unwrap_or(-1);
         let count = usize::try_from(count)
-            .map_err(|_| "The lens correction file is damaged.".to_owned())?;
+            .ok()
+            .filter(|count| *count <= MAX_LATTICES)
+            .ok_or_else(|| "The lens correction file is damaged.".to_owned())?;
         let mut lattices = Vec::new();
         let mut at = TABLES;
         for _ in 0..count {
@@ -122,7 +126,8 @@ impl CorrectionTable {
             swap: bytes[43] != 0,
             invert_x: bytes[47] != 0,
             invert_y: bytes[51] != 0,
-            equal_scale: i32_at(bytes, EQUAL_SCALE_FLAG) == Some(1),
+            // Anything but off is refused: only off was checked against the laser.
+            equal_scale: i32_at(bytes, EQUAL_SCALE_FLAG) != Some(0),
             quad_x: f64_at(bytes, 408),
             quad_y: f64_at(bytes, 448),
             trapezoid_x_negative_reference: f64_at(bytes, 480),
@@ -234,10 +239,9 @@ impl LensModel {
         if !settings.use_correction_file {
             return not_yet("it does not use a correction file");
         }
-        match settings.correction_type & 0xff {
-            1 => return not_yet("correction type 1"),
-            2 => return not_yet("correction type 2"),
-            _ => {}
+        // The kinds checked against the laser's own software.
+        if ![0, 3, 255].contains(&settings.correction_type) {
+            return not_yet(&format!("correction type {}", settings.correction_type));
         }
         if table.equal_scale {
             return not_yet("the correction file uses equal scaling");
@@ -289,12 +293,13 @@ impl LensModel {
         })
     }
 
-    /// The controller counts for a requested position.
-    pub fn counts(&self, x_mm: f64, y_mm: f64) -> (u32, u32) {
+    /// The controller counts for a requested position, or `None` where the
+    /// table gives no position at all.
+    pub fn counts(&self, x_mm: f64, y_mm: f64) -> Option<(u32, u32)> {
         let (x, y) = self.placed(x_mm, y_mm);
         let (x, y) = self.table.flagged(x as f32, y as f32);
         let (x, y) = self.corrected(x, y);
-        (self.whole(x), self.whole(y))
+        (x.is_finite() && y.is_finite()).then(|| (self.whole(x), self.whole(y)))
     }
 
     /// The offset, then the rotation about its centre.
@@ -586,7 +591,10 @@ mod tests {
 
     fn counts(table: &[u8], settings: &GalvoSettings) -> Vec<(u32, u32)> {
         let model = LensModel::new(&CorrectionTable::parse(table).unwrap(), settings).unwrap();
-        POINTS.iter().map(|&(x, y)| model.counts(x, y)).collect()
+        POINTS
+            .iter()
+            .map(|&(x, y)| model.counts(x, y).unwrap())
+            .collect()
     }
 
     // Expected counts were worked out separately, step by step, from the same
@@ -687,7 +695,7 @@ mod tests {
     fn a_lattice_line_puts_a_kink_in_the_correction() {
         let table = made_up([0, 0, 1], b'4', true);
         let model = LensModel::new(&CorrectionTable::parse(&table).unwrap(), &settings()).unwrap();
-        let x = |mm: f64| f64::from(model.counts(mm, 30.0).0);
+        let x = |mm: f64| f64::from(model.counts(mm, 30.0).unwrap().0);
         let slope = |a: f64, b: f64| (x(b) - x(a)) / (b - a);
         // On either side of the line at 21.25 mm the slope differs more than
         // it does inside one cell.
@@ -762,7 +770,65 @@ mod tests {
         table[TABLE_COUNT..TABLE_COUNT + 4].copy_from_slice(&0i32.to_le_bytes());
         table.truncate(TABLE_COUNT + 4);
         let model = LensModel::new(&CorrectionTable::parse(&table).unwrap(), &settings()).unwrap();
-        assert_eq!(model.counts(0.0, 0.0), (32840, 32803));
+        assert_eq!(model.counts(0.0, 0.0), Some((32840, 32803)));
+    }
+
+    #[test]
+    fn only_the_kinds_of_correction_checked_against_the_laser_are_followed() {
+        let table = CorrectionTable::parse(&made_up([0, 0, 1], b'4', true)).unwrap();
+        for kind in [0, 3, 255] {
+            let settings = GalvoSettings {
+                correction_type: kind,
+                ..settings()
+            };
+            assert!(LensModel::new(&table, &settings).is_ok(), "type {kind}");
+        }
+        for kind in [4, 7, 254, 256] {
+            let settings = GalvoSettings {
+                correction_type: kind,
+                ..settings()
+            };
+            let error = LensModel::new(&table, &settings).unwrap_err();
+            assert!(
+                error.contains(&format!("correction type {kind}")),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn any_equal_scale_flag_but_off_is_refused() {
+        for flag in [1i32, 2, -1] {
+            let mut bytes = made_up([0, 0, 1], b'4', true);
+            bytes[EQUAL_SCALE_FLAG..EQUAL_SCALE_FLAG + 4].copy_from_slice(&flag.to_le_bytes());
+            let table = CorrectionTable::parse(&bytes).unwrap();
+            assert!(LensModel::new(&table, &settings()).is_err(), "flag {flag}");
+        }
+    }
+
+    #[test]
+    fn a_table_with_too_many_lattices_is_refused() {
+        let mut bytes = made_up([0, 0, 1], b'4', false);
+        bytes[TABLE_COUNT..TABLE_COUNT + 4].copy_from_slice(&17i32.to_le_bytes());
+        // Seventeen empty lattices fit in the file.
+        bytes.resize(TABLES + 17 * 8, 0);
+        assert!(CorrectionTable::parse(&bytes).is_err());
+    }
+
+    #[test]
+    fn a_lattice_that_gives_no_position_gives_no_counts() {
+        let mut bytes = made_up([0, 0, 1], b'4', true);
+        // Every measured position on one line: the lines through them do not cross.
+        for k in 0..81 {
+            let at = TABLES + 8 + k * 16;
+            let ideal =
+                |o: usize| f32::from_le_bytes(bytes[at + o..at + o + 4].try_into().unwrap());
+            let measured_x = ideal(0) + 0.1 * ideal(4);
+            bytes[at + 8..at + 12].copy_from_slice(&measured_x.to_le_bytes());
+            bytes[at + 12..at + 16].fill(0);
+        }
+        let model = LensModel::new(&CorrectionTable::parse(&bytes).unwrap(), &settings()).unwrap();
+        assert_eq!(model.counts(10.3, -7.7), None);
     }
 
     #[test]
