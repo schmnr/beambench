@@ -17920,6 +17920,12 @@ pub(crate) mod tests {
         "<Idle|MPos:0.000,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>";
     pub(crate) const RECOVERY_RUN: &str = "<Run|MPos:5.000,6.000,0.000|FS:1000,0|Ov:110,100,100>";
     /// Where the head came to rest after a cancel.
+    /// The same positions as the `RECOVERY_*` reports, in inches, with a work
+    /// offset of 5.08 mm, 2.54 mm.
+    pub(crate) const INCH_IDLE: &str =
+        "<Idle|MPos:0.000,0.000,0.000|WCO:0.200,0.100,0.000|FS:0,0|Ov:100,100,100>";
+    pub(crate) const INCH_RUN: &str = "<Run|MPos:0.200,0.250,0.000|FS:1000,0|Ov:110,100,100>";
+    pub(crate) const INCH_STOPPED: &str = "<Idle|MPos:0.220,0.260,0.000|FS:0,0|Ov:110,100,100>";
     pub(crate) const RECOVERY_STOPPED: &str = "<Idle|MPos:5.500,6.500,0.000|FS:0,0|Ov:110,100,100>";
 
     /// A connected GRBL laser that homed on this connection, with a small
@@ -17927,6 +17933,16 @@ pub(crate) mod tests {
     pub(crate) fn homed_grbl_context(
         homing_enabled: bool,
     ) -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>) {
+        homed_grbl_context_reporting(homing_enabled, false)
+    }
+
+    /// `homed_grbl_context` for a controller that reports in inches (`$13=1`)
+    /// when `inches` is set.
+    pub(crate) fn homed_grbl_context_reporting(
+        homing_enabled: bool,
+        inches: bool,
+    ) -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>) {
+        let idle = if inches { INCH_IDLE } else { RECOVERY_IDLE };
         let profile = MachineProfile {
             bed_width_mm: 500.0,
             bed_height_mm: 500.0,
@@ -17942,12 +17958,12 @@ pub(crate) mod tests {
             rx: VecDeque::from(
                 [
                     "Grbl 1.1h",
-                    "$13=0",
+                    if inches { "$13=1" } else { "$13=0" },
                     "$22=1",
                     "$32=1",
                     "$130=500",
                     "$131=500",
-                    RECOVERY_IDLE,
+                    idle,
                 ]
                 .map(String::from),
             ),
@@ -17961,7 +17977,7 @@ pub(crate) mod tests {
         wire.lock()
             .unwrap()
             .rx
-            .extend(["ok", RECOVERY_IDLE].map(String::from));
+            .extend(["ok", idle].map(String::from));
         session.poll().unwrap();
         assert!(session.homed_position().is_some());
         *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Grbl(session.into()));
@@ -18005,14 +18021,24 @@ pub(crate) mod tests {
         ctx: &ServiceContext,
         wire: &Arc<Mutex<RecordingTransportState>>,
     ) -> (recovery_store::LoadedRecovery, JobProgress) {
+        cancelled_recorded_job_reporting(ctx, wire, [RECOVERY_IDLE, RECOVERY_RUN, RECOVERY_STOPPED])
+    }
+
+    /// `cancelled_recorded_job` with the controller's idle, running and
+    /// stopped reports given.
+    pub(crate) fn cancelled_recorded_job_reporting(
+        ctx: &ServiceContext,
+        wire: &Arc<Mutex<RecordingTransportState>>,
+        [idle, run, stopped]: [&str; 3],
+    ) -> (recovery_store::LoadedRecovery, JobProgress) {
         let started = start_job(ctx).unwrap();
-        let running = ack_and_tick(ctx, wire, &started, RECOVERY_RUN);
+        let running = ack_and_tick(ctx, wire, &started, run);
         assert_eq!(running.state, JobState::Running);
         assert!(running.acknowledged_lines > 0);
         wire.lock()
             .unwrap()
             .status_on_query
-            .push_back(RECOVERY_STOPPED.into());
+            .push_back(stopped.into());
         cancel_job_for_cleanup(ctx);
         let saved = recovery_store::load()
             .unwrap()
@@ -18029,7 +18055,7 @@ pub(crate) mod tests {
             wire.lock()
                 .unwrap()
                 .rx
-                .extend(["ok", RECOVERY_IDLE].map(String::from));
+                .extend(["ok", idle].map(String::from));
             session.poll().unwrap();
             assert!(session.homed_position().is_some());
         }

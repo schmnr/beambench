@@ -31,7 +31,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::ContinueBlocker;
-use super::live::{NewJobRecording, controller_settings_snapshot};
+use super::live::{NewJobRecording, controller_settings_snapshot, position_in_mm, report_scale_mm};
 use super::recorder::{JobRecoveryRecorder, LineMap};
 use super::store::{self, JobRecoveryRecord, LoadedRecovery};
 use crate::context::ServiceContext;
@@ -144,7 +144,7 @@ pub fn discard_job_recovery(_ctx: &ServiceContext) -> ServiceResult<()> {
 struct SessionFacts {
     epoch: u64,
     homed: MachinePosition,
-    /// From a status report received after the latest homing.
+    /// In millimetres, from a status report received after the latest homing.
     offset: Option<MachinePosition>,
     settings: BTreeMap<String, String>,
 }
@@ -175,7 +175,11 @@ fn read_session(ctx: &ServiceContext) -> ServiceResult<SessionFacts> {
     Ok(SessionFacts {
         epoch,
         homed,
-        offset: grbl.work_offset_since_homing(),
+        // In millimetres, like the record. Without a known unit there is no
+        // offset to compare.
+        offset: report_scale_mm(grbl.settings())
+            .zip(grbl.work_offset_since_homing())
+            .map(|(scale, offset)| position_in_mm(offset, scale)),
         settings: controller_settings_snapshot(grbl.settings()),
     })
 }
@@ -488,8 +492,10 @@ fn start_job_continue_with(
 mod tests {
     use super::*;
     use crate::ops::machine::tests::{
-        RECOVERY_IDLE, RECOVERY_RUN, RECOVERY_STOPPED, RecordingTransportState, ack_and_tick,
-        cancel_job_for_cleanup, cancelled_recorded_job, homed_grbl_context, run_job_to_completion,
+        INCH_IDLE, INCH_RUN, INCH_STOPPED, RECOVERY_IDLE, RECOVERY_RUN, RECOVERY_STOPPED,
+        RecordingTransportState, ack_and_tick, cancel_job_for_cleanup, cancelled_recorded_job,
+        cancelled_recorded_job_reporting, homed_grbl_context, homed_grbl_context_reporting,
+        run_job_to_completion,
     };
     use crate::test_support::PersistTestGuard;
     use beambench_common::machine::JobState;
@@ -641,6 +647,26 @@ mod tests {
         assert_eq!(summary.percent_done, Some(expected as u8));
         assert_eq!(summary.stopped_at, Some(stopped.saved.bookmark.written_at));
         assert_eq!(summary.blocker, None);
+    }
+
+    #[test]
+    fn inch_controller_is_recorded_and_checked_in_millimetres() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context_reporting(true, true);
+        let (saved, _running) =
+            cancelled_recorded_job_reporting(&ctx, &wire, [INCH_IDLE, INCH_RUN, INCH_STOPPED]);
+        wait_for_preview(saved.record.job_id);
+
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        assert!(close(saved.record.work_offset[0], 5.08));
+        assert!(close(saved.record.work_offset[1], 2.54));
+        let xy = saved.bookmark.last_machine_xy.expect("a last position");
+        assert!(close(xy[0], 0.22 * 25.4), "{xy:?}");
+        assert!(close(xy[1], 0.26 * 25.4), "{xy:?}");
+
+        // The machine is unchanged: the check accepts it.
+        let plan = check_job_continue(&ctx).unwrap();
+        assert!(!plan.restart_points.is_empty());
     }
 
     #[test]

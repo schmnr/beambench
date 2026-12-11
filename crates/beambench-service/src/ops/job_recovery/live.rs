@@ -43,6 +43,25 @@ pub(crate) fn controller_settings_snapshot(settings: &GrblSettings) -> BTreeMap<
         .collect()
 }
 
+/// Millimetres per unit of the positions the controller reports, from `$13`.
+/// Never guessed: any other value, or none, is `None`.
+pub(crate) fn report_scale_mm(settings: &GrblSettings) -> Option<f64> {
+    match settings.get(13) {
+        Some(0.0) => Some(1.0),
+        Some(1.0) => Some(25.4),
+        _ => None,
+    }
+}
+
+/// A reported position in millimetres.
+pub(crate) fn position_in_mm(position: MachinePosition, scale: f64) -> MachinePosition {
+    MachinePosition {
+        x: position.x * scale,
+        y: position.y * scale,
+        z: position.z * scale,
+    }
+}
+
 /// What recording a GRBL job needs from the connected session, read while
 /// the session lock is held.
 pub(crate) struct GrblRecoveryFacts {
@@ -65,7 +84,11 @@ impl GrblRecoveryFacts {
             controller_homing_on: session.settings().homing_enabled(),
             coordinates_valid,
             homed_position: session.homed_position(),
-            work_offset: session.last_work_coordinate_offset(),
+            // Recorded in millimetres. Without a known unit the job is not
+            // recorded.
+            work_offset: report_scale_mm(session.settings())
+                .zip(session.last_work_coordinate_offset())
+                .map(|(scale, offset)| position_in_mm(offset, scale)),
             controller_settings: controller_settings_snapshot(session.settings()),
             work_to_machine_offset,
         }
@@ -279,7 +302,7 @@ pub(crate) fn note_tick(
     if let Some(recorder) = slot(ctx).as_mut() {
         recorder.on_tick(
             progress.acknowledged_lines,
-            machine_status(session),
+            machine_status(session).as_ref(),
             Instant::now(),
         );
     }
@@ -364,7 +387,7 @@ fn take_with(
         recorder,
         end,
         acked_run_lines: progress.acknowledged_lines,
-        status: machine_status(session).cloned(),
+        status: machine_status(session),
     })
 }
 
@@ -400,11 +423,15 @@ fn slot(ctx: &ServiceContext) -> MutexGuard<'_, Option<JobRecoveryRecorder>> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The status of a GRBL session whose machine position is known.
-fn machine_status(session: Option<&MachineSessionHandle>) -> Option<&MachineStatus> {
+/// The status of a GRBL session whose machine position is known, with the
+/// position in millimetres. `None` when the unit is not known.
+fn machine_status(session: Option<&MachineSessionHandle>) -> Option<MachineStatus> {
     match session {
         Some(MachineSessionHandle::Grbl(grbl)) if grbl.machine_position_valid() => {
-            Some(grbl.last_status())
+            let scale = report_scale_mm(grbl.settings())?;
+            let mut status = grbl.last_status().clone();
+            status.machine_position = position_in_mm(status.machine_position, scale);
+            Some(status)
         }
         _ => None,
     }
