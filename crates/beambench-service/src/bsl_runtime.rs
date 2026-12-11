@@ -245,6 +245,33 @@ pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult
     work_light::set_g3_work_light_at(&session.port_path, level).map_err(ServiceError::machine)
 }
 
+/// The files a G3 keeps on its board. Read on the desktop's connection when
+/// it is to a G3, which must then be idle, otherwise from the only G3 plugged in.
+pub fn read_board_files(
+    ctx: &ServiceContext,
+) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>> {
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
+    })?;
+    let port = match handle.as_mut() {
+        Some(MachineSessionHandle::Bsl(session)) => {
+            session.reap_wait();
+            if session.state().0 != SessionState::Ready
+                || session.marking_started
+                || session.wait.is_some()
+            {
+                return Err(ServiceError::invalid_state(
+                    "The G3 must be idle to read its settings.",
+                ));
+            }
+            Some(session.port_path.clone())
+        }
+        _ => None,
+    };
+    // The connection stays locked for the read, so nothing else starts.
+    beambench_galvo::bsl::native::read_board_files(port.as_deref()).map_err(ServiceError::machine)
+}
+
 pub fn read_inputs(ctx: &ServiceContext) -> ServiceResult<InputReading> {
     let mut handle = ctx
         .session

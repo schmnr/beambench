@@ -405,6 +405,8 @@ export interface G3LibraryDir {
 export interface G3SetupCandidates {
   /** A reader for a G3's saved settings exists on this computer. */
   import_supported: boolean;
+  /** This computer can read a G3's own settings from the laser over USB. */
+  board_read_supported: boolean;
   /** This computer can run G3 jobs once it has the controller library. */
   jobs_supported: boolean;
   parameter_roots: G3ParameterRoot[];
@@ -418,12 +420,17 @@ export interface G3FocusReference {
   sources: string[];
 }
 
+/** One source's lens settings in a draft. Only whether it has a lens map is read here. */
+export interface G3AreaSourceDraft {
+  lens_map?: unknown;
+}
+
 /** Everything setup read for one G3, before it is saved. */
 export interface G3SetupDraft {
   schema_version: number;
   galvo: GalvoProfileSettings;
   /** Lens settings per source. Passed back unchanged when saving. */
-  area?: unknown;
+  area?: { red?: G3AreaSourceDraft | null; blue?: G3AreaSourceDraft | null } | null;
   /** The autofocus height table setup found. Passed back unchanged when saving. */
   height_table?: unknown;
   /** The camera calibration setup found. Passed back unchanged when saving. */

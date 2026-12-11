@@ -276,10 +276,14 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         if field != value::<f64>(g, "/workSize/y")? || !value::<bool>(g, "/bUseCorFile")? {
             return Err(fail("Expected a square corrected field."));
         }
-        let saved_path = PathBuf::from(value::<String>(g, "/szCorFile")?);
+        // The path was saved on whatever computer last wrote the file, often a
+        // Windows one, so cut the name at either kind of separator.
+        let saved_path: String = value(g, "/szCorFile")?;
         let grid = PathBuf::from(
             saved_path
-                .file_name()
+                .rsplit(['/', '\\'])
+                .next()
+                .filter(|name| !name.is_empty())
                 .ok_or_else(|| fail("Missing correction filename."))?,
         );
         if !grid
@@ -521,7 +525,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::json;
     use std::collections::HashMap;
@@ -550,7 +554,7 @@ mod tests {
     }
 
     /// A folder with a made-up correction table: its header and nothing else.
-    fn folder() -> tempfile::TempDir {
+    pub(in crate::ops::g3_setup) fn folder() -> tempfile::TempDir {
         let root = tempfile::tempdir().unwrap();
         let mut grid = vec![0u8; 256];
         grid[..7].copy_from_slice(b"BSLCLDT");
@@ -565,7 +569,12 @@ mod tests {
     }
 
     /// One source's settings: MOPA fiber for type 3, PWM diode for type 0.
-    fn settings(laser_type: u32, field_mm: f64, door: bool, selector: bool) -> Value {
+    pub(in crate::ops::g3_setup) fn settings(
+        laser_type: u32,
+        field_mm: f64,
+        door: bool,
+        selector: bool,
+    ) -> Value {
         let curve: Vec<f64> = (0..11).map(|step| f64::from(step) * 9.0).collect();
         json!({
             "lmcPars": {"params": [{

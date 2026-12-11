@@ -173,6 +173,11 @@ export const machineService = {
     });
   },
 
+  /** Read the connected G3's own settings from the laser into a draft. Nothing is saved. */
+  async readG3FromBoard(): Promise<G3SetupDraft> {
+    return invoke<G3SetupDraft>('read_g3_from_board');
+  },
+
   /**
    * Save a reviewed draft as a new, active G3 machine. `otherMachine` says the
    * laser is not a Gweike G3 but another laser with the same board.

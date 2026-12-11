@@ -53,16 +53,16 @@ const CAMERA_CALIBRATION_FILE: &str = "calib.calib";
 /// the same camera folder as the camera calibration.
 const HEIGHT_TABLE_FILE: &str = "hcalib.cfg";
 
-// The settings are read with the software that wrote them, which exists for
-// 64-bit Intel processors only.
-#[cfg(all(any(windows, target_os = "macos"), target_arch = "x86_64"))]
+mod board_read;
 mod factory_values;
 mod findings;
 #[cfg(target_os = "macos")]
 mod mac_source;
+mod native_reader;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 
+pub use board_read::read_g3_from_board;
 #[cfg(target_os = "macos")]
 pub use mac_source::handle_reader_invocation;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -97,6 +97,8 @@ pub struct G3LibraryDir {
 pub struct G3SetupCandidates {
     /// A reader for a G3's saved settings exists on this computer.
     pub import_supported: bool,
+    /// This computer can read a G3's own settings from the laser over USB.
+    pub board_read_supported: bool,
     /// This computer can run G3 jobs once it has the controller library.
     pub jobs_supported: bool,
     pub parameter_roots: Vec<G3ParameterRoot>,
@@ -339,6 +341,7 @@ pub fn discover_g3_setup(ctx: &ServiceContext) -> ServiceResult<G3SetupCandidate
     }
     Ok(G3SetupCandidates {
         import_supported: reader.is_some(),
+        board_read_supported: beambench_galvo::bsl::native::supported(),
         jobs_supported: cfg!(all(windows, target_arch = "x86_64")),
         parameter_roots,
         library_dirs,
@@ -389,7 +392,16 @@ fn inspect_with(
     reader: &dyn G3FactorySource,
     selection: &G3SetupSelection,
 ) -> ServiceResult<G3SetupDraft> {
-    let read = reader.inspect(selection).and_then(|draft| {
+    record_read(ctx, reader.inspect(selection))
+}
+
+/// Check a read draft and keep what was found for a bug report, whether or
+/// not it could be read.
+fn record_read(
+    ctx: &ServiceContext,
+    read: ServiceResult<G3SetupDraft>,
+) -> ServiceResult<G3SetupDraft> {
+    let read = read.and_then(|draft| {
         check_draft(&draft).map_err(|mut error| {
             error.message = findings::attach(&error.message, &draft.findings);
             error
@@ -1218,7 +1230,9 @@ mod tests {
         }
     }
 
-    fn setup_notes(ctx: &ServiceContext) -> Vec<(String, serde_json::Value)> {
+    pub(in crate::ops::g3_setup) fn setup_notes(
+        ctx: &ServiceContext,
+    ) -> Vec<(String, serde_json::Value)> {
         ctx.frame_diagnostics
             .lock()
             .unwrap()

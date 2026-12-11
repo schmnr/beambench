@@ -10,6 +10,8 @@ beambench-common = { path = "../beambench-common" }
 beambench-core = { path = "../beambench-core" }
 beambench-planner = { path = "../beambench-planner" }
 chrono = { workspace = true }
+flate2 = { workspace = true }
+md-5 = "0.11"
 nusb = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

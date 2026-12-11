@@ -63,6 +63,20 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     }
   }
 
+  async function readLaser() {
+    setBusy('read');
+    setError('');
+    setReadFailed(false);
+    try {
+      setDraft(await machineService.readG3FromBoard());
+    } catch (e) {
+      setError(failure(e));
+      setReadFailed(true);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   useEffect(() => {
     let current = true;
     void (async () => {
@@ -152,6 +166,11 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   ] : [];
 
   const roots = found?.parameter_roots ?? [];
+  const fromLaser = !!found?.board_read_supported;
+  // Jobs need a lens map per source where the controller library does not
+  // run them, and reading the laser does not make lens maps yet.
+  const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
+  const jobsLater = !!found && !found.jobs_supported && areaSources.some((source) => source.lens_map == null);
   // Every G3 has two laser sources, so settings with one are another laser's.
   const oneSource = draft?.galvo.sources.length === 1;
   const isOtherLaser = otherLaser || oneSource;
@@ -174,11 +193,15 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     {busy === 'read' && <p role="status">{t(k('reading'))}</p>}
 
     {found && !draft && busy !== 'read' && <>
-      {!found.import_supported && <p className="text-bb-text-muted">
+      {fromLaser && <div className="space-y-1">
+        <button type="button" className={G3_PRIMARY_BTN} onClick={() => void readLaser()}>{t(k('read_laser'))}</button>
+        <p className="text-bb-text-muted">{t(k('read_laser_hint'))}</p>
+      </div>}
+      {!found.import_supported && !fromLaser && <p className="text-bb-text-muted">
         {t(found.jobs_supported ? k('not_ready') : k('status_only'))}
       </p>}
       {found.import_supported && roots.length === 0 && <>
-        <p className="text-bb-text-muted">{t(k('none_found'))}</p>
+        {!fromLaser && <p className="text-bb-text-muted">{t(k('none_found'))}</p>}
         <button type="button" className={G3_BTN} onClick={() => void chooseSettings()}>{t(k('choose_folder'))}</button>
       </>}
       {/* One set is read without asking. It is listed only if that read failed, to try again. */}
@@ -215,6 +238,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
         <p className="text-bb-text-muted">{t(k('missing_hint'))}</p>
       </div>}
       {draft.warnings.map((warning, index) => <p key={index} className="text-bb-warning-fg">{warning}</p>)}
+      {jobsLater && <p className="text-bb-text-muted">{t(k('jobs_later'))}</p>}
     </>}
 
     {found?.jobs_supported && busy !== 'look' && <div className="space-y-1">

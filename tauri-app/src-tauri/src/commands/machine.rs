@@ -867,6 +867,23 @@ pub async fn inspect_g3_import(
     g3_setup_task(&svc, move |ctx| g3_setup::inspect_g3_import(ctx, selection)).await
 }
 
+/// Read the connected G3's own settings from the laser into a draft. Nothing
+/// is saved.
+#[tauri::command]
+pub async fn read_g3_from_board(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<g3_setup::G3SetupDraft, String> {
+    let read = g3_setup_task(&svc, g3_setup::read_g3_from_board).await;
+    match &read {
+        Ok(draft) => tracing::info!(
+            sources = draft.galvo.sources.len(),
+            "G3 setup read the laser's own settings"
+        ),
+        Err(error) => tracing::warn!(%error, "G3 setup could not read the laser's own settings"),
+    }
+    read
+}
+
 /// Save a reviewed draft as a new, active G3 machine.
 #[tauri::command]
 pub async fn apply_g3_import(
