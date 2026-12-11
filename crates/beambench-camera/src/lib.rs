@@ -1,3 +1,4 @@
+pub mod pattern;
 use std::f64::consts::PI;
 use std::fs;
 use std::path::PathBuf;
