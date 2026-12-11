@@ -7,7 +7,7 @@ use beambench_common::ConsoleEntry;
 use beambench_common::machine::{JobProgress, JobProgressBucket, JobState, MachineRunState};
 #[cfg(test)]
 use beambench_grbl::generate_gcode;
-use beambench_grbl::{GcodeConfig, GcodeSpool, GrblSession};
+use beambench_grbl::{GcodeConfig, GcodeSpool, GrblSession, RecoverableGcode};
 use beambench_planner::{ExecutionPlan, PlanSegment};
 use std::time::{Duration, Instant};
 
@@ -57,6 +57,32 @@ impl JobController {
     /// Prepare a job from an execution plan.
     pub fn prepare(plan: &ExecutionPlan, config: &GcodeConfig) -> Result<Self, StreamerError> {
         let spool = GcodeSpool::generate(plan, config)?;
+        Ok(Self::from_plan_spool(spool, plan, config))
+    }
+
+    /// Like `prepare`, but keeps the generated G-code as the file `path` so the
+    /// job can be continued after a stop.
+    pub fn prepare_recoverable(
+        plan: &ExecutionPlan,
+        config: &GcodeConfig,
+        path: &std::path::Path,
+    ) -> Result<(Self, RecoverableGcode), StreamerError> {
+        let (spool, saved) = GcodeSpool::generate_recoverable(plan, config, path)?;
+        Ok((Self::from_plan_spool(spool, plan, config), saved))
+    }
+
+    /// A job that streams a continuation spool. It has no progress buckets or
+    /// duration estimate.
+    pub fn from_continuation(
+        spool: GcodeSpool,
+        transfer_mode: beambench_core::TransferMode,
+    ) -> Self {
+        let total = spool.len();
+        let engine = StreamingEngine::from_spool(spool, transfer_mode);
+        Self::from_parts(engine, ProgressTracker::new(total))
+    }
+
+    fn from_plan_spool(spool: GcodeSpool, plan: &ExecutionPlan, config: &GcodeConfig) -> Self {
         let total = spool.len();
         let engine = StreamingEngine::from_spool(spool, config.transfer_mode);
         let progress = ProgressTracker::with_buckets_and_duration(
@@ -64,8 +90,11 @@ impl JobController {
             build_progress_buckets(plan),
             Some(plan.estimated_duration_secs),
         );
+        Self::from_parts(engine, progress)
+    }
 
-        Ok(Self {
+    fn from_parts(engine: StreamingEngine, progress: ProgressTracker) -> Self {
+        Self {
             engine,
             progress,
             last_status_poll: None,
@@ -78,7 +107,7 @@ impl JobController {
             last_idle_ack_desync_status_count: 0,
             status_timeout: STATUS_RESPONSE_TIMEOUT,
             spindle_stop_sent: false,
-        })
+        }
     }
 
     /// Start the job.
@@ -557,6 +586,58 @@ mod tests {
         let snap = job.progress();
         assert!(snap.total_lines > 0);
         assert_eq!(snap.state, JobState::Preparing);
+    }
+
+    #[test]
+    fn prepare_recoverable_streams_the_same_lines() {
+        let mut plan = make_plan();
+        plan.segments.extend((0..50).map(|i| PlanSegment::Travel {
+            start: Point2D::zero(),
+            end: Point2D::new(i as f64, 10.0),
+        }));
+        let config = GcodeConfig::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("job.gcode");
+
+        let run = |mut job: JobController| {
+            let mut transport = MockSerialTransport::new("recoverable");
+            transport.enqueue_response("Grbl 1.1h");
+            let mock = transport.handle();
+            let mut session = GrblSession::new(Box::new(transport));
+            session.connect().unwrap();
+            session.poll().unwrap();
+            session.mark_ready().unwrap();
+            session.clear_console_log();
+            job.start(&mut session).unwrap();
+            for _ in 0..1000 {
+                let progress = job.progress();
+                for _ in progress.acknowledged_lines..progress.sent_lines {
+                    mock.enqueue_response("ok");
+                }
+                mock.enqueue_response("<Idle|MPos:0,0,0|FS:0,0>");
+                job.tick(&mut session).unwrap();
+                if job.is_complete() {
+                    break;
+                }
+            }
+            assert!(job.is_complete());
+            let mut sent: Vec<String> = session
+                .get_console_log(1000)
+                .into_iter()
+                .filter(|entry| {
+                    entry.direction == beambench_common::console::ConsoleDirection::Sent
+                })
+                .map(|entry| entry.content)
+                .collect();
+            sent.reverse();
+            (sent, job.progress().total_lines, job.progress().buckets)
+        };
+        let plain = run(JobController::prepare(&plan, &config).unwrap());
+        let (job, saved) = JobController::prepare_recoverable(&plan, &config, &path).unwrap();
+        assert_eq!(saved.line_count, plain.1);
+        let recoverable = run(job);
+        assert!(!plain.0.is_empty());
+        assert_eq!(recoverable, plain);
     }
 
     #[test]

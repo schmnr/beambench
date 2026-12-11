@@ -35,4 +35,4 @@ pub use settings::{GrblSettingId, GrblSettings, parse_setting_id, parse_setting_
 pub use state::SessionStateMachine;
 
 mod spool;
-pub use spool::GcodeSpool;
+pub use spool::{GcodeSpool, RecoverableGcode};
