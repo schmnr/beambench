@@ -11,6 +11,9 @@
   which pass the laser is on. If the job stops, Beam Bench says which pass to
   set in **Start at pass**. The laser counts a marker sent at the start of
   each pass. Seen counting passes on one G3.
+- Pressing **Stop** during a 3D Sliced job on a galvo laser now says which
+  pass to set in **Start at pass**. Before, the message showed only when a
+  job stopped by itself.
 - On a Gweike G3, the remaining time now counts down while a job runs.
   Before, it stayed at the first estimate.
 - The Feed and Power override buttons now show during a job only on a laser

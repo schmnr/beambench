@@ -1,9 +1,7 @@
 import { useRemoteHostStore } from '../stores/remoteHostStore';
 import { useEffect, useRef } from 'react';
-import { useMachineStore } from '../stores/machineStore';
+import { notifyDepthPassStopped, useMachineStore } from '../stores/machineStore';
 import { useVariableTextStore } from '../stores/variableTextStore';
-import { useNotificationStore } from '../stores/notificationStore';
-import i18n from '../i18n';
 
 /**
  * Polling hook for machine status and job progress.
@@ -88,14 +86,7 @@ export function useMachinePolling() {
       // continue it, so it stays on screen after the progress bar clears.
       const stopped = jobProgress.state === 'failed' || jobProgress.state === 'cancelled';
       if (stopped && prevState !== currentState && jobProgress.depth_pass) {
-        useNotificationStore.getState().push(
-          i18n.t('panels.machine.job_progress.depth_stopped', {
-            pass: jobProgress.depth_pass.pass,
-            total: jobProgress.depth_pass.total,
-          }),
-          'info',
-          { autoDismissMs: null, instruction: true },
-        );
+        notifyDepthPassStopped(jobProgress.depth_pass);
       }
       const timeout = setTimeout(() => {
         useMachineStore.setState({ jobProgress: null });
