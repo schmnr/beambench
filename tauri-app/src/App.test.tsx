@@ -25,6 +25,7 @@ import { APP_COMMANDS } from './commands/appCommandIds';
 import { executeAppCommand } from './commands/appCommands';
 import { clearClipboard, getClipboard } from './utils/clipboard';
 import type { AppSettings } from './types/commands';
+import i18n from './i18n';
 import type { AppEvent } from './types/events';
 import type { JobProgress, MachineProfile } from './types/machine';
 import type { DiagnosticBundleV1, DiagnosticPanic } from './types/feedback';
@@ -795,6 +796,78 @@ describe('App bootstrap', () => {
           && notification.type === 'success',
       ),
     ).toBe(true);
+  });
+
+  async function finishGrblRun(
+    purpose: 'job' | 'frame',
+    progress: JobProgress,
+    connectionPreview = false,
+  ) {
+    vi.spyOn(machineService, 'getMachineRuntimeState').mockResolvedValue({
+      controller_family: 'gcode',
+      controller_model: 'grbl',
+      controller_driver: 'grbl',
+      controller_selection: { mode: 'known_driver', driver: 'grbl' },
+      experimental_mode: false,
+      product_tier: 'supported',
+      evidence_state: 'lab_vendor_verified',
+      transport_kind: 'serial',
+      capabilities: null,
+      session_state: 'ready',
+    });
+    useMachineStore.setState({
+      activeJobPurpose: purpose,
+      activeProfileId: 'profile-grbl',
+      profiles: [{ id: 'profile-grbl', name: 'GRBL Laser' } as MachineProfile],
+      controllerSelection: { mode: 'known_driver', driver: 'grbl' },
+      connectionPreview,
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+    });
+    await renderApp();
+
+    await act(async () => {
+      await getAppEventListener()({
+        payload: makeAppEvent('job.completed', progress),
+      });
+    });
+  }
+
+  it.each(['job', 'frame'] as const)('tells the user when lost data was resent during a %s', async (purpose) => {
+    await finishGrblRun(purpose, makeJobProgress({ state: 'completed', resent_line_batches: 1 }));
+
+    const message = i18n.t('notifications.job_resent_lost_data');
+    expect(message).toBe(
+      'The connection to the laser lost some data during this job. Beam Bench sent it again and the job carried on. If this keeps happening, try a different USB cable or USB port.',
+    );
+    expect(
+      useNotificationStore.getState().notifications.filter(
+        (notification) => notification.message === message && notification.type === 'warning',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it.each(['job', 'frame'] as const)('says nothing extra after a %s when no data was resent', async (purpose) => {
+    await finishGrblRun(purpose, makeJobProgress({ state: 'completed' }));
+
+    const message = i18n.t('notifications.job_resent_lost_data');
+    expect(message).not.toBe('notifications.job_resent_lost_data');
+    expect(
+      useNotificationStore.getState().notifications.some(
+        (notification) => notification.message === message,
+      ),
+    ).toBe(false);
+  });
+
+  it('does not report resent data on a preview connection', async () => {
+    await finishGrblRun('job', makeJobProgress({ state: 'completed', resent_line_batches: 1 }), true);
+
+    const message = i18n.t('notifications.job_resent_lost_data');
+    expect(message).not.toBe('notifications.job_resent_lost_data');
+    expect(
+      useNotificationStore.getState().notifications.some(
+        (notification) => notification.message === message,
+      ),
+    ).toBe(false);
   });
 
   it('warns when subscribing to the app event bridge fails', async () => {

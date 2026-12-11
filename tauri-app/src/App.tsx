@@ -1189,6 +1189,12 @@ function App() {
     }
     if (event.type === 'job.completed' && isJobProgressPayload(event.payload)) {
       const machineState = useMachineStore.getState();
+      if ((event.payload.resent_line_batches ?? 0) > 0 && !machineState.connectionPreview) {
+        useNotificationStore.getState().push(
+          i18n.t('notifications.job_resent_lost_data'),
+          'warning',
+        );
+      }
       if (machineState.activeJobPurpose === 'frame') {
         useNotificationStore.getState().push(
           i18n.t('notifications.framing_completed'),

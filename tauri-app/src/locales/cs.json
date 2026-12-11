@@ -3433,6 +3433,7 @@
     "framing_started": "Rámování zahájeno",
     "framing_started_laser_on": "Rámování se zapnutým laserem zahájeno",
     "framing_completed": "Rámování dokončeno. Stisknutím Start zahájíte gravírování.",
+    "job_resent_lost_data": "Během této úlohy se ve spojení s laserem ztratila část dat. Beam Bench je odeslal znovu a úloha pokračovala. Pokud se to opakuje, zkuste jiný kabel USB nebo jiný port USB.",
     "delete_duplicates_needs_dialog": "Odstranění duplicit vyžaduje potvrzovací dialog.",
     "image_mask_requires_closed": "Masky obrázku vyžadují uzavřené vektorové tvary.",
     "warp_requires_selection": "Pokřivení výběru vyžaduje odemčený výběr kompatibilní s vektory.",
