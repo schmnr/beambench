@@ -173,21 +173,26 @@ pub struct AirAssistOn<'a> {
 }
 
 /// The lines that bring the machine to the restart point; streaming then
-/// continues at `restart_line + 1`.
+/// continues at `restart_line + 1`. `None` when the position after
+/// `restart_line` is not fully known or the program is in relative mode.
 pub fn rebuilt_start(
     lines: &[String],
     restart_line: usize,
     air_assist: Option<AirAssistOn<'_>>,
-) -> Vec<String> {
+) -> Option<Vec<String>> {
     let end = restart_line.saturating_add(1).min(lines.len());
     let state = scan_modal_state(lines[..end].iter().map(String::as_str));
+    // Without a full position, or in relative mode (the rebuilt start forces
+    // G90), the head cannot be sent to the right place: refuse.
+    let (x, y) = state.xy()?;
+    if !state.absolute {
+        return None;
+    }
     let mut out: Vec<String> = ["G90", "G21", "M5"].map(String::from).into();
     if let Some(air) = air_assist {
         out.extend(air_assist_on_lines(air.gcode, air.delay_ms));
     }
-    if let Some((x, y)) = state.xy() {
-        out.push(format!("G0 X{x:.3} Y{y:.3}"));
-    }
+    out.push(format!("G0 X{x:.3} Y{y:.3}"));
     let s = state.s.unwrap_or(0.0);
     match state.laser {
         LaserState::Off => {}
@@ -197,7 +202,7 @@ pub fn rebuilt_start(
     if let Some(f) = state.f {
         out.push(format!("F{}", fmt_feed(f)));
     }
-    out
+    Some(out)
 }
 
 #[cfg(test)]
@@ -366,7 +371,8 @@ mod tests {
                 gcode: "M8",
                 delay_ms: 500,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(
             start,
             s(&[
@@ -392,7 +398,8 @@ mod tests {
                 gcode: "G91\nM8",
                 delay_ms: 0,
             }),
-        );
+        )
+        .unwrap();
         assert_eq!(
             &start[..7],
             &s(&["G90", "G21", "M5", "G91", "M8", "G90", "G21"])[..]
@@ -401,7 +408,7 @@ mod tests {
 
     #[test]
     fn rebuilt_start_without_air_assist() {
-        let start = rebuilt_start(&fixture_107(), 7, None);
+        let start = rebuilt_start(&fixture_107(), 7, None).unwrap();
         assert_eq!(
             start,
             s(&["G90", "G21", "M5", "G0 X67.972 Y28.326", "M4 S0", "F1000"])
@@ -418,19 +425,31 @@ mod tests {
             "G1 X60.000 Y28.400 S0 F1000",
             "G0 X70.000",
         ]);
-        let start = rebuilt_start(&lines, 5, None);
+        let start = rebuilt_start(&lines, 5, None).unwrap();
         assert!(start.contains(&"G0 X70.000 Y28.400".to_string()));
     }
 
     #[test]
     fn rebuilt_start_leaves_laser_off_between_segments() {
         let lines = s(&["G90", "G21", "M5", "G0 X5.000 Y6.000", "G1 X9 Y6 S0 F500"]);
-        let start = rebuilt_start(&lines, 3, None);
+        let start = rebuilt_start(&lines, 3, None).unwrap();
         assert_eq!(start, s(&["G90", "G21", "M5", "G0 X5.000 Y6.000"]));
         assert!(
             !start
                 .iter()
                 .any(|l| l.starts_with("M3") || l.starts_with("M4"))
         );
+    }
+
+    #[test]
+    fn rebuilt_start_refuses_unknown_position() {
+        let lines = s(&["G90", "G21", "M5", "M4 S0", "G0 X5.000", "G1 X9 S0 F500"]);
+        assert!(rebuilt_start(&lines, 4, None).is_none());
+    }
+
+    #[test]
+    fn rebuilt_start_refuses_relative_mode() {
+        let lines = s(&["G90", "G0 X5 Y5", "G91", "G1 X1 S0 F500"]);
+        assert!(rebuilt_start(&lines, 3, None).is_none());
     }
 }
