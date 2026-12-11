@@ -143,6 +143,10 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   });
   const [patternBusy, setPatternBusy] = useState(false);
   const [patternPlaced, setPatternPlaced] = useState(Boolean(savedPattern));
+  // A pattern layer already on the canvas (placed before a restart, say) can
+  // be lined up too, without a before picture.
+  const patternOnCanvas = useProjectStore((s) => s.project?.layers.some((layer) => layer.camera_pattern) ?? false);
+  const lineUpReady = patternPlaced || patternOnCanvas;
   const [beforeFrameId, setBeforeFrameId] = useState<string | null>(savedPattern?.beforeFrameId ?? null);
   const [patternResult, setPatternResult] = useState<CameraAlignment | null>(null);
   const [patternError, setPatternError] = useState<string | null>(null);
@@ -538,14 +542,14 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               />
               <button
                 type="button"
-                className="px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
+                className={`px-3 py-1.5 rounded disabled:opacity-60 ${lineUpReady ? 'bg-bb-hover text-bb-text hover:bg-bb-border' : 'bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover'}`}
                 disabled={patternBusy}
                 onClick={() => void handlePlacePattern()}
               >
                 {t('dialog.camera_alignment.pattern_place')}
               </button>
             </div>
-            {patternPlaced && (
+            {lineUpReady && (
               <>
                 <p className="text-bb-text">{t('dialog.camera_alignment.pattern_placed')}</p>
                 {!patternResult && (
@@ -586,8 +590,9 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   </button>
                   <button
                     type="button"
-                    className="px-3 py-1.5 rounded bg-bb-hover text-bb-text hover:bg-bb-border"
-                    onClick={clearPatternResult}
+                    className="px-3 py-1.5 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60"
+                    disabled={patternBusy}
+                    onClick={() => void handlePatternLineUp()}
                   >
                     {t('dialog.camera_alignment.pattern_again')}
                   </button>

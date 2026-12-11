@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use beambench_camera::camera_fit::{FIT_FAILED, PointPair, fit_camera};
 use beambench_camera::pattern::PatternLayout;
 use beambench_camera::pattern_alignment::alignment_from_fit;
-use beambench_camera::pattern_detect::detect_pattern;
+use beambench_camera::pattern_detect::{DetectedRing, PatternDetectError, detect_pattern};
 use beambench_common::camera::bed_point_from_pixel;
 use beambench_common::{Bounds, CameraAlignment, Point2D, StartFromMode};
 use beambench_core::object::{ObjectData, ShapeKind};
@@ -254,10 +254,16 @@ pub fn solve_pattern_alignment(
     }
     let (layout, canvas_rings) = rings_on_canvas(&project)?;
     let after = load_frame(ctx, &profile, &after_frame_id)?;
-    let before = before_frame_id
-        .map(|id| load_frame(ctx, &profile, &id))
-        .transpose()?;
-    let found = detect_pattern(&after, before.as_ref(), &layout)
+    // The before picture only helps tell the burn from the board. One that
+    // is gone (pushed out by later pictures) is left out, not refused.
+    let before = before_frame_id.and_then(|id| match load_frame(ctx, &profile, &id) {
+        Ok(image) => Some(image),
+        Err(_) => {
+            tracing::info!("Camera pattern before picture is gone; lining up without it");
+            None
+        }
+    });
+    let found = detect_with_or_without_before(&after, before.as_ref(), &layout)
         .map_err(|error| ServiceError::invalid_state(error.to_string()))?;
 
     // The fit works in the coordinates the manual line-up uses: the work
@@ -327,6 +333,36 @@ pub fn solve_pattern_alignment(
         }),
     );
     Ok(alignment)
+}
+
+/// Find the rings, with the before picture if there is one. A before picture
+/// taken after the burn (the pattern placed again) hides the rings, so when it
+/// finds too few, the after picture alone is tried once more.
+fn detect_with_or_without_before(
+    after: &GrayImage,
+    before: Option<&GrayImage>,
+    layout: &PatternLayout,
+) -> Result<Vec<DetectedRing>, PatternDetectError> {
+    let Some(before) = before else {
+        tracing::info!("Camera pattern detected from the after picture alone");
+        return detect_pattern(after, None, layout);
+    };
+    match detect_pattern(after, Some(before), layout) {
+        Ok(found) => {
+            tracing::info!("Camera pattern detected against the before picture");
+            Ok(found)
+        }
+        Err(with_before) => match detect_pattern(after, None, layout) {
+            Ok(found) => {
+                tracing::info!(
+                    %with_before,
+                    "Camera pattern detected from the after picture alone after the before picture failed"
+                );
+                Ok(found)
+            }
+            Err(_) => Err(with_before),
+        },
+    }
 }
 
 fn load_frame(
@@ -737,6 +773,11 @@ mod tests {
     /// The camera pictures of the pattern as it now lies on the canvas,
     /// burned where its circles are: (after, before).
     fn burn(bench: &Bench) -> (GrayImage, GrayImage) {
+        burn_with(bench, &RenderOptions::default())
+    }
+
+    /// `burn` on a board rendered with `options`.
+    fn burn_with(bench: &Bench, options: &RenderOptions) -> (GrayImage, GrayImage) {
         let project = project(&bench.ctx);
         let layout = layout_of(&project);
         let keys = key_centres(&project);
@@ -789,14 +830,16 @@ mod tests {
         for (row, value) in pose.translation_mm.iter_mut().enumerate() {
             *value = r[row][0] * d.0 + r[row][1] * d.1 + t[row];
         }
-        render_pattern(
-            &layout,
-            &bench.lens,
-            &pose,
-            (0.0, 0.0),
-            SIZE,
-            &RenderOptions::default(),
-        )
+        render_pattern(&layout, &bench.lens, &pose, (0.0, 0.0), SIZE, options)
+    }
+
+    /// A plain board, like cardboard, where the after picture alone shows the
+    /// rings. On strongly grained wood only the before picture tells them apart.
+    fn plain_board() -> RenderOptions {
+        RenderOptions {
+            grain: 0.03,
+            ..RenderOptions::default()
+        }
     }
 
     /// The canvas mapping: lens correction, radial division, homography,
@@ -1374,6 +1417,53 @@ mod tests {
         assert!(error.message.contains("found only"), "{}", error.message);
         assert!(!error.message.contains('\u{2014}'));
         assert_eq!(get_camera_alignment(&bench.ctx).unwrap(), saved);
+    }
+
+    #[test]
+    fn a_before_picture_that_is_gone_is_left_out() {
+        let bench = gantry();
+        place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        let (burned, board) = burn_with(&bench, &plain_board());
+        let before = save_frame(&bench, CAMERA, &board);
+        // Other pictures taken between placing and lining up push it out.
+        for _ in 0..6 {
+            save_frame(&bench, CAMERA, &board);
+        }
+        let after = save_frame(&bench, CAMERA, &burned);
+        let alignment =
+            solve_pattern_alignment(&bench.ctx, None, after.handle_id, Some(before.handle_id))
+                .unwrap();
+        assert_eq!(alignment.pattern_fit.unwrap().point_count, 13 * 9);
+    }
+
+    #[test]
+    fn a_before_picture_of_the_burned_board_is_left_out() {
+        // Placed again after the burn, so the before picture already shows it.
+        let bench = gantry();
+        place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        let (burned, _) = burn_with(&bench, &plain_board());
+        let before = save_frame(&bench, CAMERA, &burned);
+        let after = save_frame(&bench, CAMERA, &burned);
+        let alignment =
+            solve_pattern_alignment(&bench.ctx, None, after.handle_id, Some(before.handle_id))
+                .unwrap();
+        assert_eq!(alignment.pattern_fit.unwrap().point_count, 13 * 9);
+    }
+
+    #[test]
+    fn a_missing_after_picture_is_still_refused() {
+        let bench = gantry();
+        place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        let (_, board) = burn(&bench);
+        let before = save_frame(&bench, CAMERA, &board);
+        let error = solve_pattern_alignment(
+            &bench.ctx,
+            None,
+            "no-such-picture".into(),
+            Some(before.handle_id),
+        )
+        .unwrap_err();
+        assert_eq!(error.message, FRAME_GONE);
     }
 
     #[test]

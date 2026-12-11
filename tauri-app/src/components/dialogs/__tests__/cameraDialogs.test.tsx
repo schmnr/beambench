@@ -801,7 +801,6 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Line up again' }));
     expect(useCameraStore.getState().measuredArea).toBeNull();
     expect(screen.queryByText(/^Lined up from/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
     await screen.findByText(/^Lined up from/);
     expect(useCameraStore.getState().measuredArea).not.toBeNull();
 
@@ -846,6 +845,47 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(screen.queryByText(placedText)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Line up' })).toBeNull();
+  });
+
+  it('Line up again takes a new picture and lines up once more', async () => {
+    const { captureFrame, solvePattern } = setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    expect(captureFrame).toHaveBeenCalledTimes(2);
+    expect(solvePattern).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Line up again' }));
+
+    await waitFor(() => expect(solvePattern).toHaveBeenCalledTimes(2));
+    expect(captureFrame).toHaveBeenCalledTimes(3);
+    expect(solvePattern).toHaveBeenLastCalledWith('frame-later-1', 'frame-before', 'cam-1');
+    expect(await screen.findByText(/^Lined up from/)).toBeTruthy();
+  });
+
+  it('offers Line up for a pattern already on the canvas, after a restart, without a before picture', async () => {
+    const { solvePattern, placePattern } = setUpCamera();
+    const layer = { ...makeProject().layers[0], id: 'pattern-layer', name: 'Camera pattern', camera_pattern: { pitch_mm: 16, cols: 13, rows: 9 } };
+    useProjectStore.setState({ project: makeProject({ layers: [layer], objects: [] }) });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+
+    const lineUp = screen.getByRole('button', { name: 'Line up' });
+    expect(lineUp.className).toContain('bg-bb-accent');
+    expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');
+    fireEvent.click(lineUp);
+
+    await screen.findByText(/^Lined up from/);
+    expect(solvePattern).toHaveBeenCalledWith('frame-before', null, 'cam-1');
+    expect(placePattern).not.toHaveBeenCalled();
+  });
+
+  it('makes Line up the main button once the pattern is placed', async () => {
+    setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Place pattern' }).className).toContain('bg-bb-accent');
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    expect(screen.getByRole('button', { name: 'Line up' }).className).toContain('bg-bb-accent');
+    expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');
   });
 
   it('clears the outlined area when the dialog goes away', async () => {

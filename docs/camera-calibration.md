@@ -27,7 +27,9 @@ and where the camera sits, and tells you how accurate the result is.
 7. Read the result. It says how many rings were used, the typical error and
    the worst error. A dashed outline on the canvas shows the measured area.
    Outside that area the picture is estimated.
-8. Select **Save**, or **Line up again** to try once more.
+8. Select **Save**, or **Line up again** to take a new picture and try once
+   more. You do not need to place the pattern again: while the Camera pattern
+   layer is on the canvas, **Line up** is offered, even after a restart.
 
 If something is wrong, for example too few rings are found, the dialog says
 what to do instead of showing a result. The saved alignment stays as it was.
