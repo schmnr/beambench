@@ -101,7 +101,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> ServiceResult<()> {
 pub fn begin(record: &JobRecoveryRecord) -> ServiceResult<()> {
     let dir = recovery_dir()?;
     write_json(&dir.join(RECORD_FILE), record)?;
-    write_bookmark(&Bookmark {
+    write_bookmark_unchecked(&Bookmark {
         format_version: FORMAT_VERSION,
         job_id: record.job_id,
         written_at: Utc::now(),
@@ -123,8 +123,32 @@ pub fn write_preview(job_id: Uuid, preview: &PreviewData) -> ServiceResult<()> {
     write_json(&preview_path(&dir, job_id), preview)
 }
 
-pub fn write_bookmark(bookmark: &Bookmark) -> ServiceResult<()> {
+fn write_bookmark_unchecked(bookmark: &Bookmark) -> ServiceResult<()> {
     let dir = recovery_dir()?;
+    write_json(&dir.join(BOOKMARK_FILE), bookmark)
+}
+
+/// Save a bookmark for the job that is currently recorded. Never creates the
+/// folder, and refuses when `record.json` is missing, unreadable or belongs to
+/// another job, so a late writer of an older job cannot touch a newer one.
+pub fn write_bookmark(bookmark: &Bookmark) -> ServiceResult<()> {
+    #[derive(Deserialize)]
+    struct Header {
+        job_id: Uuid,
+    }
+    let dir = folder_path()?;
+    if !dir.is_dir() {
+        return Err(ServiceError::not_found("job recovery folder is gone"));
+    }
+    let bytes = std::fs::read(dir.join(RECORD_FILE))
+        .map_err(|_| ServiceError::not_found("job recovery record is missing"))?;
+    let header: Header = serde_json::from_slice(&bytes)
+        .map_err(|_| ServiceError::persistence("job recovery record is unreadable"))?;
+    if header.job_id != bookmark.job_id {
+        return Err(ServiceError::conflict(
+            "bookmark belongs to a different job than the recorded one",
+        ));
+    }
     write_json(&dir.join(BOOKMARK_FILE), bookmark)
 }
 
@@ -382,10 +406,56 @@ mod tests {
         begin(&rec).unwrap();
         assert!(matches!(load(), Err(ContinueBlocker::FileDamaged)));
         write_gcode();
-        write_bookmark(&bookmark(Uuid::new_v4(), 0)).unwrap();
+        write_json(
+            &recovery_dir().unwrap().join("bookmark.json"),
+            &bookmark(Uuid::new_v4(), 0),
+        )
+        .unwrap();
         assert!(matches!(load(), Err(ContinueBlocker::FileDamaged)));
         std::fs::remove_file(recovery_dir().unwrap().join("bookmark.json")).unwrap();
         assert!(matches!(load(), Err(ContinueBlocker::FileDamaged)));
+    }
+
+    #[test]
+    fn write_bookmark_after_discard_creates_nothing() {
+        let _guard = PersistTestGuard::new();
+        let rec = record(Uuid::new_v4());
+        write_gcode();
+        begin(&rec).unwrap();
+        let dir = recovery_dir().unwrap();
+        discard().unwrap();
+        assert!(write_bookmark(&bookmark(rec.job_id, 5)).is_err());
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn stale_bookmark_does_not_replace_new_jobs_bookmark() {
+        let _guard = PersistTestGuard::new();
+        let a = record(Uuid::new_v4());
+        write_gcode();
+        begin(&a).unwrap();
+        discard().unwrap();
+        let b = record(Uuid::new_v4());
+        write_gcode();
+        begin(&b).unwrap();
+        let before = load().unwrap().unwrap().bookmark;
+        assert!(write_bookmark(&bookmark(a.job_id, 9)).is_err());
+        let loaded = load().unwrap().unwrap();
+        assert_eq!(loaded.record.job_id, b.job_id);
+        assert_eq!(loaded.bookmark, before);
+    }
+
+    #[test]
+    fn load_rejects_bookmark_with_other_format_version() {
+        let _guard = PersistTestGuard::new();
+        let rec = record(Uuid::new_v4());
+        write_gcode();
+        begin(&rec).unwrap();
+        let mut bm = bookmark(rec.job_id, 0);
+        bm.format_version = 2;
+        let path = recovery_dir().unwrap().join("bookmark.json");
+        std::fs::write(&path, serde_json::to_vec(&bm).unwrap()).unwrap();
+        assert!(matches!(load(), Err(ContinueBlocker::UnsupportedVersion)));
     }
 
     #[test]
