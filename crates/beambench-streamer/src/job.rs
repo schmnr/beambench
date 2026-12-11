@@ -72,15 +72,21 @@ pub struct JobController {
 #[derive(Debug)]
 enum ResendState {
     Idle,
-    /// The flush line is out; its one reply must be an error.
+    /// The flush line is out; its one reply must be an error. `decided_at`
+    /// is where the head was when the resend was decided. `moved` records a
+    /// status other than Idle since then, which ends the attempt.
     Flushing {
         sent_at: Instant,
+        decided_at: LineEnd,
+        moved: bool,
     },
     /// The flush was rejected with `reply`; the next fresh status must show
-    /// the head still Idle where the last acknowledged line left it.
+    /// the head still Idle where the last acknowledged line left it and
+    /// where it was when the resend was decided.
     Confirming {
         status_baseline: u64,
         reply: String,
+        decided_at: LineEnd,
     },
     /// Paused while flushing: take the flush reply so it never fails the job.
     SwallowReply {
@@ -183,14 +189,20 @@ impl JobController {
                 self.reset_idle_ack_desync(session);
             }
             if matches!(response, GrblResponse::Status(_)) {
+                self.note_status_while_flushing(session);
                 self.confirm_resend(session)?;
             }
         }
-        if let ResendState::Flushing { sent_at } | ResendState::SwallowReply { sent_at } =
+        if let ResendState::Flushing { sent_at, .. } | ResendState::SwallowReply { sent_at } =
             self.resend
             && sent_at.elapsed() >= self.flush_reply_timeout
         {
-            return self.refuse_resend("no reply to flush");
+            let reason = if matches!(self.resend, ResendState::Flushing { moved: true, .. }) {
+                "head moved after flush"
+            } else {
+                "no reply to flush"
+            };
+            return self.refuse_resend(reason);
         }
 
         if self.separate_status_queries {
@@ -356,9 +368,10 @@ impl JobController {
     /// proves none of them ran, send the flush line that makes it reject
     /// whatever part of a line it holds. Otherwise fail the job.
     fn start_resend(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
-        if let Some(reason) = self.resend_refusal_reason(session) {
-            return self.refuse_resend(&reason);
-        }
+        let decided_at = match self.resend_check(session) {
+            Ok(position) => position,
+            Err(reason) => return self.refuse_resend(&reason),
+        };
         if let Err(error) = session.send_command(FLUSH_LINE) {
             return self.refuse_resend(&format!("flush could not be sent: {error}"));
         }
@@ -366,32 +379,51 @@ impl JobController {
         self.last_lost_first_line = Some(self.engine.first_pending_line_number());
         self.resend = ResendState::Flushing {
             sent_at: Instant::now(),
+            decided_at,
+            moved: false,
         };
         Ok(())
     }
 
-    /// Why the unacknowledged lines must not be resent now, if anything.
-    fn resend_refusal_reason(&self, session: &GrblSession) -> Option<String> {
+    /// Where the head is if the unacknowledged lines may be resent now, or
+    /// why they must not be.
+    fn resend_check(&self, session: &GrblSession) -> Result<LineEnd, String> {
         if self.engine.is_paused() || self.engine.is_cancelled() {
-            return Some("paused".into());
+            return Err("paused".into());
         }
         if self.resend_attempts >= MAX_RESEND_ATTEMPTS {
-            return Some("limit reached".into());
+            return Err("limit reached".into());
         }
         if self.last_lost_first_line == Some(self.engine.first_pending_line_number()) {
-            return Some("same line lost twice".into());
+            return Err("same line lost twice".into());
         }
-        let position = match fresh_position_mm(session) {
-            Ok(position) => position,
-            Err(reason) => return Some(reason.into()),
-        };
+        let position = fresh_position_mm(session)?;
         let unacknowledged: Vec<&SentLine> = self.engine.unacknowledged().collect();
-        resend_refusal(
+        match resend_refusal(
             self.engine.last_acknowledged_end(),
             &unacknowledged,
             position,
             resend_tolerance_mm(session),
-        )
+        ) {
+            Some(reason) => Err(reason),
+            None => Ok(position),
+        }
+    }
+
+    /// Why the unacknowledged lines must not be resent now, if anything.
+    #[cfg(test)]
+    fn resend_refusal_reason(&self, session: &GrblSession) -> Option<String> {
+        self.resend_check(session).err()
+    }
+
+    /// While the flush reply is owed, a status other than Idle means the
+    /// head may be moving. The attempt then ends without a resend.
+    fn note_status_while_flushing(&mut self, session: &GrblSession) {
+        if let ResendState::Flushing { moved, .. } = &mut self.resend
+            && session.last_status().run_state != MachineRunState::Idle
+        {
+            *moved = true;
+        }
     }
 
     /// Take the controller's reply to the flush line. Returns whether
@@ -409,11 +441,15 @@ impl JobController {
         };
         match std::mem::replace(&mut self.resend, ResendState::Idle) {
             ResendState::Idle => Ok(false),
-            ResendState::Flushing { .. } => match rejection {
+            ResendState::Flushing { moved: true, .. } => {
+                self.refuse_resend("head moved after flush")
+            }
+            ResendState::Flushing { decided_at, .. } => match rejection {
                 Some(reply) => {
                     self.resend = ResendState::Confirming {
                         status_baseline: session.status_report_count(),
                         reply,
+                        decided_at,
                     };
                     Ok(true)
                 }
@@ -429,12 +465,14 @@ impl JobController {
     }
 
     /// After the flush was rejected, the first fresh status must show the
-    /// head still Idle where the last acknowledged line left it. Then the
-    /// lost lines go back in front of the queue.
+    /// head still Idle where the last acknowledged line left it and where it
+    /// was when the resend was decided. Then the lost lines go back in front
+    /// of the queue.
     fn confirm_resend(&mut self, session: &GrblSession) -> Result<(), StreamerError> {
         let ResendState::Confirming {
             status_baseline,
             reply,
+            decided_at,
         } = &self.resend
         else {
             return Ok(());
@@ -443,7 +481,7 @@ impl JobController {
             return Ok(());
         }
         let reply = reply.clone();
-        if let Some(reason) = self.confirm_refusal_reason(session) {
+        if let Some(reason) = self.confirm_refusal_reason(session, *decided_at) {
             return self.refuse_resend(&reason);
         }
         let bytes = self.engine.bytes_in_flight();
@@ -460,8 +498,9 @@ impl JobController {
     }
 
     /// Why the fresh status after a rejected flush does not allow the
-    /// resend, if anything.
-    fn confirm_refusal_reason(&self, session: &GrblSession) -> Option<String> {
+    /// resend, if anything. `decided_at` is where the head was when the
+    /// resend was decided.
+    fn confirm_refusal_reason(&self, session: &GrblSession, decided_at: LineEnd) -> Option<String> {
         if session.last_status().run_state != MachineRunState::Idle {
             return Some("head moved after flush".into());
         }
@@ -469,10 +508,12 @@ impl JobController {
             Ok(position) => position,
             Err(reason) => return Some(reason.into()),
         };
-        let unmoved = self
-            .engine
-            .last_acknowledged_end()
-            .is_some_and(|end| within_tolerance(position, end, resend_tolerance_mm(session)));
+        let tolerance = resend_tolerance_mm(session);
+        let unmoved = within_tolerance(position, decided_at, tolerance)
+            && self
+                .engine
+                .last_acknowledged_end()
+                .is_some_and(|end| within_tolerance(position, end, tolerance));
         (!unmoved).then(|| "head moved after flush".into())
     }
 
@@ -525,7 +566,7 @@ impl JobController {
         // A pause abandons a resend. A flush reply still owed must never
         // reach the engine, which would fail the job on its error.
         self.resend = match std::mem::replace(&mut self.resend, ResendState::Idle) {
-            ResendState::Flushing { sent_at } => ResendState::SwallowReply { sent_at },
+            ResendState::Flushing { sent_at, .. } => ResendState::SwallowReply { sent_at },
             ResendState::Confirming { .. } => ResendState::Idle,
             other => other,
         };
@@ -1600,6 +1641,14 @@ mod tests {
         fn refusal(&self) -> Option<String> {
             self.job.resend_refusal_reason(&self.session)
         }
+
+        /// What the latest status says about a resend waiting to confirm.
+        fn confirm_refusal(&self) -> Option<String> {
+            let ResendState::Confirming { decided_at, .. } = self.job.resend else {
+                panic!("no resend waiting to confirm: {:?}", self.job.resend);
+            };
+            self.job.confirm_refusal_reason(&self.session, decided_at)
+        }
     }
 
     fn assert_desync_failure(rig: &Rig, result: Result<(), StreamerError>) {
@@ -1741,6 +1790,91 @@ mod tests {
         }
     }
 
+    /// Whether the engine was handed this response.
+    fn engine_saw(rig: &Rig, response: &GrblResponse) -> bool {
+        let text = format!("{response:?}");
+        rig.job
+            .get_console_entries(usize::MAX)
+            .iter()
+            .any(|entry| entry.content == text)
+    }
+
+    #[test]
+    fn status_other_than_idle_while_flushing_fails_without_resend() {
+        for status in [
+            "<Run|MPos:60.497,47.412,0.000|FS:1000,500>",
+            "<Jog|MPos:60.497,47.412,0.000|FS:1000,0>",
+            "<Hold:0|MPos:60.497,47.412,0.000|FS:0,0>",
+            "<Door:0|MPos:60.497,47.412,0.000|FS:0,0>",
+        ] {
+            let mut rig = Rig::buffered(job_108(&TAIL_108));
+            rig.ack_through(ACKED_108.len());
+            rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+            // The attempt ends with the flush reply, which it still takes.
+            rig.reply(status).unwrap();
+            assert!(
+                matches!(rig.job.resend, ResendState::Flushing { moved: true, .. }),
+                "{status}"
+            );
+            let result = rig.reply("error:1");
+            assert_desync_failure(&rig, result);
+            assert!(
+                !engine_saw(&rig, &GrblResponse::Error(1)),
+                "{status}: the flush reply reached the engine"
+            );
+            let _ = rig.reply(IDLE_108);
+            assert!(rig.sent_after_flush().is_empty(), "{status}");
+            assert_eq!(rig.job.progress().acknowledged_lines, ACKED_108.len());
+            assert_eq!(rig.job.progress().resent_line_batches, 0);
+        }
+
+        // The same when the flush reply never comes.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.reply("<Run|MPos:60.497,47.412,0.000|FS:1000,500>")
+            .unwrap();
+        rig.job.flush_reply_timeout = Duration::ZERO;
+        let result = rig.job.tick(&mut rig.session);
+        assert_desync_failure(&rig, result);
+        assert!(rig.sent_after_flush().is_empty());
+    }
+
+    #[test]
+    fn confirm_must_also_match_where_the_head_was_when_the_resend_was_decided() {
+        // Both positions are within 0.01875 mm of the last acknowledged end
+        // (X60.494), but 0.034 mm from each other: the head moved.
+        const DECIDED_WCO: &str = "<Idle|MPos:60.511,47.412,0.000|FS:0,0|WCO:0.000,0.000,0.000>";
+        const DECIDED: &str = "<Idle|MPos:60.511,47.412,0.000|FS:0,0>";
+        const ELSEWHERE: &str = "<Idle|MPos:60.477,47.412,0.000|FS:0,0>";
+
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(DECIDED_WCO, DECIDED).unwrap();
+        rig.reply("error:1").unwrap();
+        rig.wire.enqueue_response(ELSEWHERE);
+        rig.session.poll_response().unwrap();
+        assert_eq!(
+            rig.confirm_refusal().as_deref(),
+            Some("head moved after flush")
+        );
+
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(DECIDED_WCO, DECIDED).unwrap();
+        rig.reply("error:1").unwrap();
+        let result = rig.reply(ELSEWHERE);
+        assert_desync_failure(&rig, result);
+        assert!(rig.sent_after_flush().is_empty());
+        assert_eq!(rig.job.progress().resent_line_batches, 0);
+
+        // Still where it was: resent.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.clear_and_resend(DECIDED_WCO, DECIDED);
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+    }
+
     #[test]
     fn no_reply_to_flush_fails_after_two_seconds() {
         let mut rig = Rig::buffered(job_108(&TAIL_108));
@@ -1862,7 +1996,7 @@ mod tests {
             rig.wire.enqueue_response(confirm);
             rig.session.poll_response().unwrap();
             assert_eq!(
-                rig.job.confirm_refusal_reason(&rig.session).as_deref(),
+                rig.confirm_refusal().as_deref(),
                 Some("work position not valid"),
                 "{confirm}"
             );
