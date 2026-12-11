@@ -89,6 +89,28 @@ describe('browserCameraCapture', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  it('opens live view in the sensor mode the correction was made for', async () => {
+    const camera = cameraDevice('G3 Camera');
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('G3 Camera', 'g3')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(vi.fn()));
+    await openBrowserCameraMonitor(camera, [camera], new AbortController(), { width: 3264, height: 2448 });
+    expect(vi.mocked(navigator.mediaDevices.getUserMedia).mock.lastCall?.[0]).toMatchObject({
+      video: { width: { exact: 3264 }, height: { exact: 2448 }, resizeMode: { exact: 'none' } },
+    });
+  });
+
+  it('opens live view in a mode of the same shape when the camera lacks that exact size', async () => {
+    const camera = cameraDevice('G3 Camera');
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('G3 Camera', 'g3')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia)
+      .mockRejectedValueOnce(Object.assign(new Error('no such mode'), { name: 'OverconstrainedError' }))
+      .mockResolvedValue(mediaStream(vi.fn()));
+    await openBrowserCameraMonitor(camera, [camera], new AbortController(), { width: 3264, height: 2448 });
+    expect(vi.mocked(navigator.mediaDevices.getUserMedia).mock.lastCall?.[0]).toMatchObject({
+      video: { width: { ideal: 1280 }, height: { ideal: 960 } },
+    });
+  });
+
   it('stops a late video stream when the view closes during camera startup', async () => {
     const camera = cameraDevice('G3 Camera');
     const owner = new AbortController();

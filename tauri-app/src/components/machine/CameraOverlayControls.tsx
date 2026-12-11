@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useMachineStore } from '../../stores/machineStore';
@@ -6,6 +6,8 @@ import { G3_FACTORY_CAMERA_NAME, useCameraStore } from '../../stores/cameraStore
 import { useProjectStore } from '../../stores/projectStore';
 import type { CameraFrameHandle } from '../../types/camera';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
+import { drawCameraWorkArea } from '../../canvas/cameraOverlay';
+import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { rangeTrackBackground } from '../shared/RangeInput';
 
 interface CameraCaptureActionsProps {
@@ -78,12 +80,40 @@ export function CameraCaptureActions({
   );
 }
 
+/** Width of the work area picture drawn for the still preview. */
+const STILL_PREVIEW_WIDTH_PX = 640;
+
 export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null | undefined }) {
   const { t, i18n } = useTranslation();
   const src = useMemo(() => {
     if (!frame) return null;
     return cameraFrameAssetUrl(frame.file_path, frame.handle_id);
   }, [frame]);
+  // Drawn the way the canvas shows it, where the camera has a saved placement.
+  const placement = useCameraWorkArea();
+  const image = useRef<HTMLImageElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [onWorkArea, setOnWorkArea] = useState(false);
+  const drawWorkArea = useCallback(() => {
+    const picture = image.current;
+    const target = canvas.current;
+    const fits = placement && frame && fitsCameraWorkArea(placement, frame.width_px, frame.height_px);
+    const context = fits && picture && target ? target.getContext('2d') : null;
+    if (!placement || !picture || !target || !context) {
+      setOnWorkArea(false);
+      return;
+    }
+    const pxPerMm = STILL_PREVIEW_WIDTH_PX / placement.bedWidthMm;
+    target.width = STILL_PREVIEW_WIDTH_PX;
+    target.height = Math.round(placement.bedHeightMm * pxPerMm);
+    context.clearRect(0, 0, target.width, target.height);
+    drawCameraWorkArea(context, picture, placement, pxPerMm);
+    setOnWorkArea(true);
+  }, [frame, placement]);
+  useEffect(() => {
+    if (image.current?.complete && image.current.naturalWidth > 0) drawWorkArea();
+    else setOnWorkArea(false);
+  }, [drawWorkArea, src]);
   const capturedTime = useMemo(() => {
     if (!frame?.captured_at) return null;
     const capturedAt = new Date(frame.captured_at);
@@ -107,8 +137,18 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
       </div>
       <div className="h-32 rounded border border-bb-border bg-bb-bg overflow-hidden">
         <img
+          ref={image}
           src={src}
           alt={t('panels.machine.camera.latest_camera_capture_alt')}
+          hidden={onWorkArea}
+          onLoad={drawWorkArea}
+          className="w-full h-full object-contain"
+        />
+        <canvas
+          ref={canvas}
+          hidden={!onWorkArea}
+          role="img"
+          aria-label={onWorkArea ? t('panels.machine.camera.latest_camera_capture_alt') : undefined}
           className="w-full h-full object-contain"
         />
       </div>
