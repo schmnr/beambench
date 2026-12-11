@@ -1,3 +1,4 @@
+pub mod camera_fit;
 pub mod pattern;
 pub mod pattern_detect;
 #[cfg(any(test, feature = "test-render"))]
