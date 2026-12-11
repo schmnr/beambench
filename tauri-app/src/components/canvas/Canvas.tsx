@@ -410,7 +410,8 @@ export function Canvas() {
     cameraOverlayWidthPx,
   ]);
 
-  // Outlined while a pattern line-up result is shown; the renderer centres it like the picture.
+  // Outlined while a pattern line-up result is shown, and for a while after Save;
+  // the renderer centres it like the picture.
   const cameraMeasuredArea = useMemo(() => cameraMeasuredAreaMm
     ? { areaMm: cameraMeasuredAreaMm, centeredBedMm: cameraMeasuredAreaField }
     : null, [cameraMeasuredAreaMm, cameraMeasuredAreaField]);
@@ -1319,6 +1320,8 @@ export function Canvas() {
   // Pointer handlers (pointer events + capture so drags work beyond canvas bounds)
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
+      // An outline left after a pattern line-up was saved goes at the next press.
+      useCameraStore.getState().endLingeringMeasuredArea();
       if (pointerGestureRef.current) cancelPointerGesture();
       pointerGestureRef.current = { id: e.pointerId, button: e.button, tool: null };
       pendingPointerMoveRef.current = null;

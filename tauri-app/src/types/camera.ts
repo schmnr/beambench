@@ -86,8 +86,8 @@ export interface PatternFit {
   lens: LensModel;
   pose: CameraPose;
   /**
-   * x, y, width, height in mm, in the alignment's own frame: the work area,
-   * or with `centered_bed_mm` the field, which the canvas centres on the work area.
+   * x, y, width, height in mm: work-area mm, or on centred-field (BSL)
+   * profiles field mm (with `centered_bed_mm`), the field being centred on the work area.
    */
   measured_area_mm: [number, number, number, number];
   typical_error_mm: number;
@@ -122,6 +122,8 @@ export interface CameraPatternPlaced {
   project: Project;
   layer_id: string;
   ring_count: number;
+  /** Something to fix before the burn, shown as information. */
+  notice?: string | null;
 }
 
 export interface CameraFrameHandle {

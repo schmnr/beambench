@@ -142,6 +142,9 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     };
   });
   const [patternBusy, setPatternBusy] = useState(false);
+  const [patternLiningUp, setPatternLiningUp] = useState(false);
+  // Something to fix before the burn that placing found, such as Start From.
+  const [patternNotice, setPatternNotice] = useState<string | null>(null);
   const [patternPlaced, setPatternPlaced] = useState(Boolean(savedPattern));
   // A pattern layer already on the canvas (placed before a restart, say) can
   // be lined up too, without a before picture.
@@ -377,7 +380,11 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     setPatternError(null);
     showMeasuredArea(null);
   };
-  useEffect(() => () => useCameraStore.getState().showMeasuredArea(null), []);
+  // A result still shown goes with the dialog; the outline left after Save stays a while.
+  useEffect(() => () => {
+    const camera = useCameraStore.getState();
+    if (!camera.measuredAreaLingers) camera.showMeasuredArea(null);
+  }, []);
 
   const chooseMode = (next: LineUpMode) => {
     if (next === mode || autoAligning) return;
@@ -397,6 +404,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const handlePlacePattern = async () => {
     if (patternBusy) return;
     clearPatternResult();
+    setPatternNotice(null);
     const run = patternRun.current;
     setPatternBusy(true);
     try {
@@ -409,6 +417,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
       const progress: PatternProgress = { ...patternSize, beforeFrameId: null };
       patternProgress.set(patternKey, progress);
       setPatternPlaced(true);
+      setPatternNotice(placed.notice ?? null);
       setBeforeFrameId(null);
       // The "before" picture, of the board before anything is burned on it.
       progress.beforeFrameId = await takePicture();
@@ -425,6 +434,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     clearPatternResult();
     const run = patternRun.current;
     setPatternBusy(true);
+    setPatternLiningUp(true);
     try {
       const after = await takePicture();
       if (!after) {
@@ -444,19 +454,30 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
       if (run === patternRun.current) setPatternError(localizeBackendMessage(backendErrorMessage(error)));
     } finally {
       setPatternBusy(false);
+      setPatternLiningUp(false);
     }
   };
 
   const handleSavePattern = async () => {
     if (!patternResult) return;
+    const saved = patternResult;
     try {
-      await saveAlignment(patternResult);
-      patternProgress.delete(patternKey);
-      clearPatternResult();
-      onClose();
+      await saveAlignment(saved);
     } catch {
       // Store already surfaced the error; keep the result for another try.
+      return;
     }
+    patternProgress.delete(patternKey);
+    // The pattern has done its job: take it off the canvas so it is not
+    // burned with the next design. It is one undo step, like any layer removal.
+    const project = useProjectStore.getState();
+    for (const layer of project.project?.layers.filter((l) => l.camera_pattern) ?? []) {
+      await project.removeLayer(layer.id);
+    }
+    clearPatternResult();
+    // Show the measured area on the canvas, where it can be seen, for a while.
+    useCameraStore.getState().lingerMeasuredArea(saved);
+    onClose();
   };
 
   const formatLength = (mm: number) =>
@@ -552,6 +573,11 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
             {lineUpReady && (
               <>
                 <p className="text-bb-text">{t('dialog.camera_alignment.pattern_placed')}</p>
+                {patternNotice && (
+                  <p className="rounded border border-bb-info-border bg-bb-info-bg px-3 py-2 text-bb-info-fg">
+                    {patternNotice}
+                  </p>
+                )}
                 {!patternResult && (
                   <button
                     type="button"
@@ -563,6 +589,9 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   </button>
                 )}
               </>
+            )}
+            {patternLiningUp && (
+              <p role="status" className="text-bb-text">{t('dialog.camera_alignment.pattern_lining_up')}</p>
             )}
             {patternError && (
               <p role="alert" className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-bb-warning-fg">

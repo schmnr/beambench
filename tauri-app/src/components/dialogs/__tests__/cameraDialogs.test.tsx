@@ -692,7 +692,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
 
     expect(await screen.findByText(
-      'The pattern is on the canvas as the Camera pattern layer. Set its power and speed for a light mark on your material, then frame and start it from Laser Control. Leave the board where it is.',
+      'The pattern is on the canvas as the Camera pattern layer. Turn off output on your other layers, set this layer\'s power and speed for a light mark on your material, then frame and start it from Laser Control. Leave the board where it is.',
     )).toBeTruthy();
     expect(placePattern).toHaveBeenCalledWith(400, 250, 'cam-1');
     expect(applyBackendProjectUpdate).toHaveBeenCalledWith(placed.project, { selectedLayerId: 'pattern-layer' });
@@ -727,7 +727,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(solvePattern).toHaveBeenCalledWith('frame-after', 'frame-before', 'cam-1');
     expect(screen.getByText('Lined up from 63 rings. Typical error 0.0100 in, worst 0.0500 in.')).toBeTruthy();
     expect(screen.getByText('Outside the outlined area the picture is estimated.')).toBeTruthy();
-    expect(screen.getByText('Fisheye lens measured from the pattern')).toBeTruthy();
+    expect(screen.getByText('Fisheye lens measured from the pattern (experimental)')).toBeTruthy();
     expect(screen.queryByText(/Factory lens/)).toBeNull();
     expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 360, 250]);
     expect(useCameraStore.getState().measuredAreaField).toBeNull();
@@ -759,7 +759,84 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(saveAlignment).toHaveBeenCalledWith(patternAlignment);
-    expect(useCameraStore.getState().measuredArea).toBeNull();
+  });
+
+  it('keeps the measured area on the canvas after Save, once the dialog is gone', async () => {
+    setUpCamera();
+    const onClose = vi.fn();
+    const { unmount } = render(<CameraAlignmentDialog onClose={onClose} />);
+    await placeAndLineUp();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    unmount();
+    expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 360, 250]);
+    expect(useCameraStore.getState().measuredAreaLingers).toBe(true);
+    useCameraStore.getState().endLingeringMeasuredArea();
+  });
+
+  it('takes the Camera pattern layer off the canvas on Save', async () => {
+    setUpCamera();
+    const layer = { ...makeProject().layers[0], id: 'pattern-layer', name: 'Camera pattern', camera_pattern: { pitch_mm: 16, cols: 13, rows: 9 } };
+    const design = { ...makeProject().layers[0], id: 'design-layer', name: 'Design' };
+    const removeLayer = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [design, layer], objects: [] }), removeLayer });
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+    expect(removeLayer).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(removeLayer).toHaveBeenCalledTimes(1);
+    expect(removeLayer).toHaveBeenCalledWith('pattern-layer');
+  });
+
+  it('keeps the Camera pattern layer when Save fails', async () => {
+    const { saveAlignment } = setUpCamera();
+    saveAlignment.mockRejectedValue(new Error('disk full'));
+    const layer = { ...makeProject().layers[0], id: 'pattern-layer', name: 'Camera pattern', camera_pattern: { pitch_mm: 16, cols: 13, rows: 9 } };
+    const removeLayer = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [layer], objects: [] }), removeLayer });
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveAlignment).toHaveBeenCalled());
+    expect(removeLayer).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('says it is lining up while the line-up runs', async () => {
+    const { solvePattern } = setUpCamera();
+    let finish!: (alignment: CameraAlignment) => void;
+    solvePattern.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Line up' }).disabled).toBe(false));
+    expect(screen.queryByText('Lining up…')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+
+    expect((await screen.findByRole('status')).textContent).toBe('Lining up…');
+    finish(patternAlignment);
+    await screen.findByText(/^Lined up from/);
+    expect(screen.queryByText('Lining up…')).toBeNull();
+  });
+
+  it('places the pattern and shows a notice to fix before the burn', async () => {
+    const { placePattern, placed } = setUpCamera();
+    const notice = 'Set Start From to Absolute Coords and turn off rotary, then burn the pattern again.';
+    placePattern.mockResolvedValue({ ...placed, notice });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    expect(screen.getByText(notice)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Line up' })).toBeTruthy();
   });
 
   it('shows the service message when too few rings are found and keeps the old alignment', async () => {

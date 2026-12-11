@@ -703,3 +703,74 @@ describe('cameraStore overlay display state', () => {
   });
 
 });
+
+describe('cameraStore measured area after a pattern line-up is saved', () => {
+  const pattern: CameraAlignment = {
+    transform: { scale: 0.3, rotation_deg: 0, translation_x: 0, translation_y: 0 },
+    rmse_mm: 0.2,
+    quality_score: 0.9,
+    solved_at: '2026-12-11T12:00:00Z',
+    source: 'pattern',
+    centered_bed_mm: [170, 170],
+    pattern_fit: {
+      lens: { kind: 'pinhole', focal_px: [600, 600], center_px: [640, 480], distortion: [0, 0, 0, 0, 0] },
+      pose: { rotation: [0, 0, 0], translation_mm: [0, 0, 300] },
+      measured_area_mm: [12, 18, 140, 120],
+      typical_error_mm: 0.2,
+      worst_error_mm: 0.6,
+      point_count: 63,
+    },
+  };
+  const other: CameraAlignment = {
+    ...pattern,
+    centered_bed_mm: null,
+    pattern_fit: { ...pattern.pattern_fit!, measured_area_mm: [1, 2, 3, 4] },
+  };
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    useCameraStore.setState(initialState, true);
+  });
+
+  it('stays on the canvas for about 15 seconds, then goes', () => {
+    useCameraStore.getState().lingerMeasuredArea(pattern);
+    expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 140, 120]);
+    expect(useCameraStore.getState().measuredAreaField).toEqual([170, 170]);
+    expect(useCameraStore.getState().measuredAreaLingers).toBe(true);
+    vi.advanceTimersByTime(14_999);
+    expect(useCameraStore.getState().measuredArea).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+    expect(useCameraStore.getState().measuredAreaField).toBeNull();
+    expect(useCameraStore.getState().measuredAreaLingers).toBe(false);
+  });
+
+  it('goes at the next press on the canvas, while a shown result stays', () => {
+    useCameraStore.getState().lingerMeasuredArea(pattern);
+    useCameraStore.getState().endLingeringMeasuredArea();
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+
+    // A result shown in the dialog is not put away by the canvas.
+    useCameraStore.getState().showMeasuredArea(other);
+    useCameraStore.getState().endLingeringMeasuredArea();
+    expect(useCameraStore.getState().measuredArea).toEqual([1, 2, 3, 4]);
+    expect(useCameraStore.getState().measuredAreaLingers).toBe(false);
+  });
+
+  it('a newer outline is not cleared by the older timer', () => {
+    useCameraStore.getState().lingerMeasuredArea(pattern);
+    vi.advanceTimersByTime(10_000);
+    useCameraStore.getState().showMeasuredArea(other);
+    vi.advanceTimersByTime(10_000);
+    expect(useCameraStore.getState().measuredArea).toEqual([1, 2, 3, 4]);
+
+    useCameraStore.getState().lingerMeasuredArea(pattern);
+    vi.advanceTimersByTime(10_000);
+    useCameraStore.getState().lingerMeasuredArea(other);
+    vi.advanceTimersByTime(10_000);
+    expect(useCameraStore.getState().measuredArea).toEqual([1, 2, 3, 4]);
+    vi.advanceTimersByTime(5_000);
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+  });
+});
