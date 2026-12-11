@@ -301,8 +301,47 @@ pub fn generate_gcode(
     Ok(output)
 }
 
+/// Where each plan segment starts in the generated output, recorded by the same
+/// code that emits the lines so the two cannot drift apart.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct GcodeIndex {
+    /// 0-based line of the first line emitted for each plan segment, after its
+    /// air-assist and Z lines.
+    pub segment_first_line: Vec<usize>,
+    /// Whether air assist is on while each plan segment runs.
+    pub segment_air_assist: Vec<bool>,
+    /// Line count before the final air-assist off, Z return, suffix and postamble.
+    pub body_end_line: usize,
+    /// One point per raster row and per vector path, in output order.
+    pub restart_points: Vec<RestartPoint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RestartKind {
+    RasterRow,
+    VectorPath,
+}
+
+/// A place where a stopped job can be picked up again. After output line `line`
+/// the head stands at the start of a raster row (including its overscan
+/// lead-in) or at the first point of a vector path, with the laser not
+/// burning. The burn of that row or path continues from `line + 1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RestartPoint {
+    pub line: usize,
+    pub kind: RestartKind,
+    /// Plan segment the marked line belongs to.
+    pub segment: usize,
+    /// Air-assist state at the marked line.
+    pub air_assist_on: bool,
+}
+
 struct LineSink<'a> {
     write: &'a mut dyn FnMut(String) -> Result<(), GrblError>,
+    count: usize,
+    segment: usize,
+    air_assist: bool,
+    restart_points: Vec<RestartPoint>,
     error: Option<GrblError>,
     last_rapid: Option<String>,
     frame_travel_feed: Option<f64>,
@@ -310,6 +349,7 @@ struct LineSink<'a> {
 impl LineSink<'_> {
     fn push(&mut self, line: String) {
         self.last_rapid = None;
+        self.count += 1;
         if self.error.is_none() {
             self.error = (self.write)(line).err();
         }
@@ -323,6 +363,15 @@ impl LineSink<'_> {
         self.push(line.clone());
         self.last_rapid = Some(line);
     }
+    /// Mark the most recently emitted line as a restart point.
+    fn mark_restart(&mut self, kind: RestartKind) {
+        self.restart_points.push(RestartPoint {
+            line: self.count.saturating_sub(1),
+            kind,
+            segment: self.segment,
+            air_assist_on: self.air_assist,
+        });
+    }
     fn check(&mut self) -> Result<(), GrblError> {
         self.error.take().map_or(Ok(()), Err)
     }
@@ -335,6 +384,16 @@ pub fn generate_gcode_to(
     config: &GcodeConfig,
     write: &mut dyn FnMut(String) -> Result<(), GrblError>,
 ) -> Result<(), GrblError> {
+    generate_gcode_indexed_to(plan, config, write).map(|_| ())
+}
+
+/// Same output as `generate_gcode_to`, plus an index of where each plan segment
+/// starts in that output.
+pub fn generate_gcode_indexed_to(
+    plan: &ExecutionPlan,
+    config: &GcodeConfig,
+    write: &mut dyn FnMut(String) -> Result<(), GrblError>,
+) -> Result<GcodeIndex, GrblError> {
     validate_rotary_config(config)?;
     let mut frame_feed: Option<f64> = None;
     for segment in &plan.segments {
@@ -356,6 +415,10 @@ pub fn generate_gcode_to(
         });
     let mut lines = LineSink {
         write,
+        count: 0,
+        segment: 0,
+        air_assist: false,
+        restart_points: Vec::new(),
         error: None,
         last_rapid: None,
         frame_travel_feed: frame_feed.filter(|_| frame_only),
@@ -388,6 +451,8 @@ pub fn generate_gcode_to(
     let mut air_assist_active = false;
     let mut current_absolute_z: Option<f64> = None;
     let mut current_relative_z_offset = 0.0;
+    let mut segment_first_line = Vec::with_capacity(plan.segments.len());
+    let mut segment_air_assist = Vec::with_capacity(plan.segments.len());
 
     for (index, segment) in plan.segments.iter().enumerate() {
         // Frame emits its own controlled approach. The planner's initial
@@ -397,6 +462,8 @@ pub fn generate_gcode_to(
             && let PlanSegment::Travel { end, .. } = segment
             && matches!(plan.segments.get(1), Some(PlanSegment::Frame { path, .. }) if path.first() == Some(end))
         {
+            segment_first_line.push(lines.count);
+            segment_air_assist.push(false);
             continue;
         }
         let wants_air_assist =
@@ -425,9 +492,14 @@ pub fn generate_gcode_to(
             &mut current_relative_z_offset,
         );
         lines.check()?;
+        segment_first_line.push(lines.count);
+        segment_air_assist.push(air_assist_active);
+        lines.segment = index;
+        lines.air_assist = air_assist_active;
         generate_segment(&mut lines, segment, config)?;
         lines.check()?;
     }
+    let body_end_line = lines.count;
 
     if air_assist_active {
         push_custom_gcode(&mut lines, &config.air_assist_off_gcode);
@@ -476,7 +548,13 @@ pub fn generate_gcode_to(
         }
     }
 
-    lines.check()
+    lines.check()?;
+    Ok(GcodeIndex {
+        segment_first_line,
+        segment_air_assist,
+        body_end_line,
+        restart_points: std::mem::take(&mut lines.restart_points),
+    })
 }
 
 fn push_custom_gcode(lines: &mut LineSink<'_>, block: &str) {
@@ -924,9 +1002,11 @@ fn emit_raster_scanline(
         } else {
             lines.push(geometry.approach_move(overscan_start, speed_mm_min, config));
         }
+        lines.mark_restart(RestartKind::RasterRow);
         lines.push(geometry.feed_move(row_start, Some(speed_mm_min), 0, config));
     } else {
         lines.push_rapid(geometry.rapid_move(row_start, config));
+        lines.mark_restart(RestartKind::RasterRow);
     }
 
     let mut current_pos = row_start;
@@ -1042,7 +1122,15 @@ fn generate_segment(
             let emission_polyline = vector_points_for_emission(polyline, *closed);
 
             // Rapid move to start
+            // When the start move repeats the preceding Travel it is not
+            // emitted again, so the restart point moves to the last mode line
+            // before the first burning move.
+            let before = lines.count;
             lines.push_rapid(mapped_motion("G0", emission_polyline[0], None, "", config));
+            let mut mark_after_laser_on = lines.count == before;
+            if !mark_after_laser_on {
+                lines.mark_restart(RestartKind::VectorPath);
+            }
 
             // S-value: power_percent scaled to configured max
             let s_value = percent_to_s_value(*power_percent, config);
@@ -1081,6 +1169,9 @@ fn generate_segment(
                             if !laser_on {
                                 lines.push(laser_on_command(config, s_value));
                                 laser_on = true;
+                                if std::mem::take(&mut mark_after_laser_on) {
+                                    lines.mark_restart(RestartKind::VectorPath);
+                                }
                             }
                             let advance = (seg_len - traveled).min(remaining_on);
                             let start_traveled = traveled;
@@ -1148,6 +1239,9 @@ fn generate_segment(
             } else {
                 // Continuous cutting mode
                 lines.push(laser_on_command(config, s_value));
+                if mark_after_laser_on {
+                    lines.mark_restart(RestartKind::VectorPath);
+                }
 
                 for pair in emission_polyline.windows(2) {
                     let start = pair[0];
@@ -4477,6 +4571,10 @@ mod tests {
                     lines.push(line);
                     Ok(())
                 },
+                count: 0,
+                segment: 0,
+                air_assist: false,
+                restart_points: Vec::new(),
                 error: None,
                 last_rapid: None,
                 frame_travel_feed: None,
@@ -4559,6 +4657,10 @@ mod tests {
                     lines.push(line);
                     Ok(())
                 },
+                count: 0,
+                segment: 0,
+                air_assist: false,
+                restart_points: Vec::new(),
                 error: None,
                 last_rapid: None,
                 frame_travel_feed: None,
@@ -4678,5 +4780,239 @@ mod tests {
             (result - 0.05).abs() < f64::EPSILON,
             "Should return first entry's offset"
         );
+    }
+
+    fn index_test_vector(entry: &str, x: f64) -> PlanSegment {
+        PlanSegment::Vector {
+            polyline: vec![Point2D::new(x, 5.0), Point2D::new(x + 10.0, 5.0)],
+            closed: false,
+            power_percent: 80.0,
+            speed_mm_min: 1000.0,
+            layer_id: "l1".to_string(),
+            cut_entry_id: entry.to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        }
+    }
+
+    fn index_test_raster(rows: usize) -> PlanSegment {
+        let mut segment = raster_segment_with_runs(
+            vec![ScanRun {
+                start_x_mm: 5.0,
+                end_x_mm: 25.0,
+                power_values: vec![],
+            }],
+            ScanDirection::LeftToRight,
+            PowerMode::Binary,
+            ScanAxis::Horizontal,
+            0.0,
+            2.0,
+        );
+        if let PlanSegment::Raster { scanlines, .. } = &mut segment {
+            let first = scanlines[0].clone();
+            scanlines.clear();
+            for row in 0..rows {
+                let mut line = first.clone();
+                line.y_mm = 10.0 + row as f64 * 0.1;
+                line.direction = if row % 2 == 0 {
+                    ScanDirection::LeftToRight
+                } else {
+                    ScanDirection::RightToLeft
+                };
+                scanlines.push(line);
+            }
+        }
+        segment
+    }
+
+    fn index_test_plan() -> ExecutionPlan {
+        make_plan(vec![
+            PlanSegment::Travel {
+                start: Point2D::new(0.0, 0.0),
+                end: Point2D::new(5.0, 5.0),
+            },
+            index_test_vector("entry-a", 5.0),
+            PlanSegment::Travel {
+                start: Point2D::new(15.0, 5.0),
+                end: Point2D::new(30.0, 5.0),
+            },
+            index_test_raster(2),
+        ])
+    }
+
+    fn collect_indexed(plan: &ExecutionPlan, config: &GcodeConfig) -> (Vec<String>, GcodeIndex) {
+        let mut lines = Vec::new();
+        let index = generate_gcode_indexed_to(plan, config, &mut |line| {
+            lines.push(line);
+            Ok(())
+        })
+        .unwrap();
+        (lines, index)
+    }
+
+    #[test]
+    fn indexed_generation_matches_plain_output() {
+        let plan = index_test_plan();
+        let config = GcodeConfig::default();
+        let (lines, _) = collect_indexed(&plan, &config);
+        assert_eq!(lines, generate_gcode(&plan, &config).unwrap());
+    }
+
+    #[test]
+    fn index_points_at_segment_first_lines() {
+        let plan = index_test_plan();
+        let (lines, index) = collect_indexed(&plan, &GcodeConfig::default());
+        assert_eq!(index.segment_first_line.len(), plan.segments.len());
+        assert!(lines[index.segment_first_line[0]].starts_with("G0"));
+        assert!(
+            index
+                .segment_first_line
+                .windows(2)
+                .all(|pair| pair[0] <= pair[1])
+        );
+        assert_eq!(lines[index.body_end_line], "M5");
+        assert_eq!(index.body_end_line, lines.len() - 2);
+    }
+
+    #[test]
+    fn index_records_air_assist_per_segment() {
+        let plan = make_plan(vec![
+            PlanSegment::Travel {
+                start: Point2D::new(0.0, 0.0),
+                end: Point2D::new(5.0, 5.0),
+            },
+            index_test_vector("entry-plain", 5.0),
+            PlanSegment::Travel {
+                start: Point2D::new(15.0, 5.0),
+                end: Point2D::new(30.0, 5.0),
+            },
+            index_test_vector("entry-air", 30.0),
+        ]);
+        let config = GcodeConfig {
+            air_assist_cut_entry_ids: vec!["entry-air".to_string()],
+            ..GcodeConfig::default()
+        };
+        let (_, index) = collect_indexed(&plan, &config);
+        assert_eq!(index.segment_air_assist, vec![false, false, false, true]);
+    }
+
+    /// Replay the X/Y words of the first `upto + 1` lines.
+    fn head_after(lines: &[String], upto: usize) -> (f64, f64) {
+        let (mut x, mut y) = (0.0, 0.0);
+        for line in &lines[..=upto] {
+            for word in line.split_whitespace() {
+                if let Some(v) = word.strip_prefix('X').and_then(|v| v.parse().ok()) {
+                    x = v;
+                } else if let Some(v) = word.strip_prefix('Y').and_then(|v| v.parse().ok()) {
+                    y = v;
+                }
+            }
+        }
+        (x, y)
+    }
+
+    fn assert_head(lines: &[String], upto: usize, expected: (f64, f64)) {
+        let (x, y) = head_after(lines, upto);
+        assert!(
+            (x - expected.0).abs() < 1e-6 && (y - expected.1).abs() < 1e-6,
+            "head ({x}, {y}) != {expected:?} after line {upto}"
+        );
+    }
+
+    #[test]
+    fn restart_points_mark_every_raster_row() {
+        for use_g0_for_overscan in [true, false] {
+            let plan = make_plan(vec![index_test_raster(3)]);
+            let config = GcodeConfig {
+                use_g0_for_overscan,
+                ..GcodeConfig::default()
+            };
+            let (lines, index) = collect_indexed(&plan, &config);
+            let points = &index.restart_points;
+            assert_eq!(points.len(), 3, "{lines:?}");
+            assert!(points.iter().all(|p| p.kind == RestartKind::RasterRow));
+            let starts = [(3.0, 10.0), (27.0, 10.1), (3.0, 10.2)];
+            for (point, start) in points.iter().zip(starts) {
+                assert_head(&lines, point.line, start);
+            }
+        }
+    }
+
+    fn vector_restart_plan() -> ExecutionPlan {
+        make_plan(vec![
+            PlanSegment::Travel {
+                start: Point2D::new(0.0, 0.0),
+                end: Point2D::new(5.0, 5.0),
+            },
+            index_test_vector("entry-a", 5.0),
+            index_test_vector("entry-a", 40.0),
+            PlanSegment::Travel {
+                start: Point2D::new(50.0, 5.0),
+                end: Point2D::new(60.0, 5.0),
+            },
+            index_test_vector("entry-b", 60.0),
+        ])
+    }
+
+    #[test]
+    fn restart_points_mark_every_vector_path() {
+        let plan = vector_restart_plan();
+        let (lines, index) = collect_indexed(&plan, &GcodeConfig::default());
+        let points = &index.restart_points;
+        assert_eq!(points.len(), 3, "{lines:?}");
+        assert!(points.iter().all(|p| p.kind == RestartKind::VectorPath));
+        let starts = [(5.0, 5.0), (40.0, 5.0), (60.0, 5.0)];
+        let owners = [1, 2, 4];
+        for ((point, start), owner) in points.iter().zip(starts).zip(owners) {
+            assert_head(&lines, point.line, start);
+            for line in &lines[index.segment_first_line[owner]..=point.line] {
+                let burns = line.starts_with("G1")
+                    && line
+                        .split_whitespace()
+                        .any(|w| w.starts_with('S') && w != "S0");
+                assert!(!burns, "{line} burns before the restart point");
+            }
+        }
+    }
+
+    #[test]
+    fn restart_points_record_segment_and_air_assist() {
+        let plan = make_plan(vec![
+            PlanSegment::Travel {
+                start: Point2D::new(0.0, 0.0),
+                end: Point2D::new(5.0, 5.0),
+            },
+            index_test_vector("entry-plain", 5.0),
+            PlanSegment::Travel {
+                start: Point2D::new(15.0, 5.0),
+                end: Point2D::new(30.0, 5.0),
+            },
+            index_test_vector("entry-air", 30.0),
+        ]);
+        let config = GcodeConfig {
+            air_assist_cut_entry_ids: vec!["entry-air".to_string()],
+            ..GcodeConfig::default()
+        };
+        let (lines, index) = collect_indexed(&plan, &config);
+        let points = &index.restart_points;
+        assert_eq!(points.len(), 2, "{lines:?}");
+        assert_eq!(
+            points.iter().map(|p| p.segment).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        assert_eq!(
+            points.iter().map(|p| p.air_assist_on).collect::<Vec<_>>(),
+            vec![false, true]
+        );
+        // The marked line is at or after its segment's first line and before the next.
+        for point in points {
+            assert!(point.line >= index.segment_first_line[point.segment]);
+            if let Some(next) = index.segment_first_line.get(point.segment + 1) {
+                assert!(point.line < *next);
+            }
+        }
     }
 }

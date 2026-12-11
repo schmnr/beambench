@@ -21,7 +21,8 @@ pub use beambench_common::{
 };
 pub use error::GrblError;
 pub use gcode::{
-    GcodeConfig, RotaryGcodeConfig, generate_gcode, generate_gcode_to, interpolate_scanning_offset,
+    GcodeConfig, GcodeIndex, RestartKind, RestartPoint, RotaryGcodeConfig, generate_gcode,
+    generate_gcode_indexed_to, generate_gcode_to, interpolate_scanning_offset,
 };
 pub use identity::{GrblFamilyIdentityDetector, MAX_IDENTITY_LINE_BYTES};
 pub use identity_probe::{
