@@ -1132,7 +1132,7 @@ pub fn solve_camera_alignment(
             height_px,
             workspace_width_mm,
             workspace_height_mm,
-            lens,
+            lens.map(beambench_common::camera::LensModel::Pinhole),
         )
         .map_err(ServiceError::invalid_input)?
     } else {
@@ -2656,5 +2656,50 @@ mod tests {
         assert_eq!(alignment.image_width_px, Some(800));
         assert_eq!(alignment.image_height_px, Some(600));
         assert!(alignment.rmse_mm < 1e-6);
+    }
+
+    #[test]
+    fn an_alignment_made_from_a_fit_passes_validation() {
+        use beambench_camera::camera_fit::CameraFit;
+        use beambench_common::camera::{CameraPose, FisheyeLens, LensModel, PinholeLens};
+        let pinhole = LensModel::Pinhole(PinholeLens {
+            focal_px: [1700.0, 1620.0],
+            center_px: [1684.0, 1222.0],
+            distortion: [-0.12, 0.04, 0.0008, -0.0005, -0.005],
+        });
+        let fisheye = LensModel::Fisheye(FisheyeLens {
+            focal_px: [1500.0, 1500.0],
+            center_px: [1632.0, 1224.0],
+            distortion: [0.02, -0.01, 0.003, -0.001],
+        });
+        for (lens, height) in [(pinhole, 420.0), (fisheye, 110.0)] {
+            // Looking straight down from above the middle of a 300 x 200 bed.
+            let mut pose = CameraPose {
+                rotation: [std::f64::consts::PI, 0.0, 0.0],
+                translation_mm: [0.0; 3],
+            };
+            let r = pose.rotation_matrix();
+            let centre = [150.0, 100.0, height];
+            for row in 0..3 {
+                pose.translation_mm[row] =
+                    -(r[row][0] * centre[0] + r[row][1] * centre[1] + r[row][2] * centre[2]);
+            }
+            let fit = CameraFit {
+                lens,
+                pose,
+                typical_error_mm: 0.1,
+                worst_error_mm: 0.3,
+                dropped_points: 0,
+            };
+            let alignment = beambench_camera::pattern_alignment::alignment_from_fit(
+                &fit,
+                [40.0, 30.0, 220.0, 140.0],
+                81,
+                (3264, 2448),
+                (300.0, 200.0),
+            )
+            .unwrap();
+            validate_camera_alignment(&alignment).unwrap();
+        }
     }
 }

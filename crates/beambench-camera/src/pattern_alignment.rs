@@ -1,0 +1,220 @@
+//! Turns a fitted camera model into the saved `CameraAlignment` the canvas draws.
+
+use beambench_common::camera::{PatternFit, project_bed_point};
+use beambench_common::{AlignmentPoint, AlignmentPointSet, CameraAlignment, CameraAlignmentSource};
+
+use crate::camera_fit::CameraFit;
+use crate::{quality_score, solve_warped_alignment_with_lens};
+
+/// Bed points per side of the grid the picture correction is solved from.
+const GRID: usize = 9;
+
+/// Build the saved alignment for a fitted camera. A grid of bed points over
+/// `measured_area_mm` (x, y, width, height) is projected into the picture
+/// with the fit, and the picture correction is solved from those pairs with
+/// the fitted lens, so the canvas draws the camera the way the fit sees it.
+/// `point_count` is the number of rings the fit was made from.
+pub fn alignment_from_fit(
+    fit: &CameraFit,
+    measured_area_mm: [f64; 4],
+    point_count: u32,
+    image_size: (u32, u32),
+    workspace_mm: (f64, f64),
+) -> Result<CameraAlignment, String> {
+    let [x, y, width, height] = measured_area_mm;
+    let mut points = Vec::with_capacity(GRID * GRID);
+    for row in 0..GRID {
+        for column in 0..GRID {
+            let bed = (
+                x + width * column as f64 / (GRID - 1) as f64,
+                y + height * row as f64 / (GRID - 1) as f64,
+            );
+            let pixel = project_bed_point(&fit.lens, &fit.pose, bed)
+                .ok_or("The measured area does not show in the camera picture.")?;
+            points.push(AlignmentPoint {
+                camera_x: pixel.0,
+                camera_y: pixel.1,
+                workspace_x_mm: bed.0,
+                workspace_y_mm: bed.1,
+            });
+        }
+    }
+    let mut alignment = solve_warped_alignment_with_lens(
+        &AlignmentPointSet { points },
+        image_size.0,
+        image_size.1,
+        workspace_mm.0,
+        workspace_mm.1,
+        Some(fit.lens),
+    )
+    .map_err(|reason| format!("The camera picture could not be lined up. {reason}."))?;
+    alignment.source = CameraAlignmentSource::Pattern;
+    alignment.image_width_px = Some(image_size.0);
+    alignment.image_height_px = Some(image_size.1);
+    alignment.rmse_mm = fit.typical_error_mm;
+    alignment.quality_score = quality_score(fit.typical_error_mm);
+    alignment.pattern_fit = Some(PatternFit {
+        lens: fit.lens,
+        pose: fit.pose,
+        measured_area_mm,
+        typical_error_mm: fit.typical_error_mm,
+        worst_error_mm: fit.worst_error_mm,
+        point_count,
+    });
+    Ok(alignment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::camera_fit::CameraFit;
+    use beambench_common::CameraAlignmentSource;
+    use beambench_common::camera::{
+        CameraPose, FisheyeLens, LensModel, PinholeLens, project_bed_point,
+    };
+
+    const IMAGE: (u32, u32) = (3264, 2448);
+    const BED: (f64, f64) = (300.0, 200.0);
+    const AREA: [f64; 4] = [40.0, 30.0, 220.0, 140.0];
+
+    /// Camera at `centre` (bed mm) looking down, tipped by `tilt_deg`.
+    fn pose_over_bed(tilt_deg: f64, centre: [f64; 3]) -> CameraPose {
+        let mut pose = CameraPose {
+            rotation: [std::f64::consts::PI + tilt_deg.to_radians(), 0.0, 0.0],
+            translation_mm: [0.0; 3],
+        };
+        let r = pose.rotation_matrix();
+        for row in 0..3 {
+            pose.translation_mm[row] =
+                -(r[row][0] * centre[0] + r[row][1] * centre[1] + r[row][2] * centre[2]);
+        }
+        pose
+    }
+
+    fn pinhole_fit() -> CameraFit {
+        CameraFit {
+            lens: LensModel::Pinhole(PinholeLens {
+                focal_px: [1700.0, 1620.0],
+                center_px: [1684.0, 1222.0],
+                distortion: [-0.12, 0.04, 0.0008, -0.0005, -0.005],
+            }),
+            pose: pose_over_bed(12.0, [150.0, 100.0, 420.0]),
+            typical_error_mm: 0.07,
+            worst_error_mm: 0.2,
+            dropped_points: 0,
+        }
+    }
+
+    /// A strongly distorted camera, about 150 degrees across the picture.
+    fn fisheye_fit() -> CameraFit {
+        CameraFit {
+            lens: LensModel::Fisheye(FisheyeLens {
+                focal_px: [1500.0, 1500.0],
+                center_px: [1632.0, 1224.0],
+                distortion: [0.02, -0.01, 0.003, -0.001],
+            }),
+            pose: pose_over_bed(8.0, [150.0, 100.0, 110.0]),
+            typical_error_mm: 0.1,
+            worst_error_mm: 0.3,
+            dropped_points: 0,
+        }
+    }
+
+    /// The canvas mapping: undistort, normalize, radial division, homography,
+    /// scale to output pixels, then `transform` to workspace mm.
+    fn through_the_warp(alignment: &CameraAlignment, pixel: (f64, f64)) -> Option<(f64, f64)> {
+        let warp = alignment.image_warp.as_ref()?;
+        let (w, h) = (alignment.image_width_px?, alignment.image_height_px?);
+        let pixel = match (warp.pinhole_lens, warp.fisheye_lens) {
+            (Some(lens), None) => lens.undistort_pixel(pixel)?,
+            (None, Some(lens)) => lens.undistort_pixel(pixel)?,
+            _ => pixel,
+        };
+        let x = pixel.0 * 2.0 / f64::from(w) - 1.0;
+        let y = pixel.1 * 2.0 / f64::from(h) - 1.0;
+        let denominator = 1.0 + warp.radial_coefficient * (x * x + y * y);
+        let (rx, ry) = (x / denominator, y / denominator);
+        let m = &warp.homography;
+        let d = m[6] * rx + m[7] * ry + m[8];
+        let ox = (m[0] * rx + m[1] * ry + m[2]) / d;
+        let oy = (m[3] * rx + m[4] * ry + m[5]) / d;
+        let out = (
+            (ox + 1.0) * f64::from(warp.output_width_px) / 2.0,
+            (oy + 1.0) * f64::from(warp.output_height_px) / 2.0,
+        );
+        let t = &alignment.transform;
+        let (sin, cos) = t.rotation_deg.to_radians().sin_cos();
+        Some((
+            t.scale * (cos * out.0 - sin * out.1) + t.translation_x,
+            t.scale * (sin * out.0 + cos * out.1) + t.translation_y,
+        ))
+    }
+
+    fn worst_ring_error(fit: &CameraFit) -> f64 {
+        let alignment = alignment_from_fit(fit, AREA, 81, IMAGE, BED).unwrap();
+        let mut worst = 0.0_f64;
+        // A finer grid than the one solved from, edges included.
+        for i in 0..=14 {
+            for j in 0..=9 {
+                let bed = (
+                    AREA[0] + AREA[2] * f64::from(i) / 14.0,
+                    AREA[1] + AREA[3] * f64::from(j) / 9.0,
+                );
+                let pixel = project_bed_point(&fit.lens, &fit.pose, bed).unwrap();
+                let mapped = through_the_warp(&alignment, pixel).unwrap();
+                worst = worst.max((mapped.0 - bed.0).hypot(mapped.1 - bed.1));
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn overlay_from_a_fit_lands_each_ring_where_it_was_burned() {
+        let pinhole = worst_ring_error(&pinhole_fit());
+        let fisheye = worst_ring_error(&fisheye_fit());
+        println!("worst ring error mm: pinhole {pinhole:.9}, fisheye {fisheye:.9}");
+        assert!(pinhole < 0.25, "pinhole {pinhole}");
+        assert!(fisheye < 0.25, "fisheye {fisheye}");
+    }
+
+    #[test]
+    fn alignment_records_the_picture_size_it_was_made_for() {
+        let fit = pinhole_fit();
+        let alignment = alignment_from_fit(&fit, AREA, 77, (3264, 2448), BED).unwrap();
+        assert_eq!(alignment.image_width_px, Some(3264));
+        assert_eq!(alignment.image_height_px, Some(2448));
+        assert_eq!(alignment.source, CameraAlignmentSource::Pattern);
+        assert_eq!(alignment.centered_bed_mm, None);
+        assert_eq!(alignment.rmse_mm, fit.typical_error_mm);
+        assert!((alignment.quality_score - 1.0 / (1.0 + 0.07)).abs() < 1e-12);
+        let saved = alignment.pattern_fit.as_ref().unwrap();
+        assert_eq!(saved.lens, fit.lens);
+        assert_eq!(saved.pose, fit.pose);
+        assert_eq!(saved.measured_area_mm, AREA);
+        assert_eq!(saved.typical_error_mm, 0.07);
+        assert_eq!(saved.worst_error_mm, 0.2);
+        assert_eq!(saved.point_count, 77);
+        let warp = alignment.image_warp.as_ref().unwrap();
+        assert_eq!(warp.radial_coefficient, 0.0);
+        assert!(warp.pinhole_lens.is_some() && warp.fisheye_lens.is_none());
+
+        let fisheye = alignment_from_fit(&fisheye_fit(), AREA, 77, IMAGE, BED).unwrap();
+        let warp = fisheye.image_warp.as_ref().unwrap();
+        assert_eq!(warp.radial_coefficient, 0.0);
+        assert!(warp.pinhole_lens.is_none() && warp.fisheye_lens.is_some());
+    }
+
+    #[test]
+    fn a_grid_that_misses_the_picture_is_refused_in_plain_words() {
+        let mut fit = pinhole_fit();
+        // Camera below the bed: every point is behind it.
+        fit.pose = pose_over_bed(0.0, [150.0, 100.0, -420.0]);
+        let message = alignment_from_fit(&fit, AREA, 77, IMAGE, BED).unwrap_err();
+        assert!(!message.contains('\u{2014}') && !message.is_empty());
+        // Camera so low the measured area lies outside the picture.
+        let mut fit = pinhole_fit();
+        fit.pose = pose_over_bed(0.0, [150.0, 100.0, 60.0]);
+        let message = alignment_from_fit(&fit, AREA, 77, IMAGE, BED).unwrap_err();
+        assert!(!message.contains('\u{2014}') && !message.is_empty());
+    }
+}

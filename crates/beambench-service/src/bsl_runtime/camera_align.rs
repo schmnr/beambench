@@ -177,7 +177,7 @@ fn solve(
         image.1,
         bed.0,
         bed.1,
-        Some(pose.lens),
+        Some(beambench_common::camera::LensModel::Pinhole(pose.lens)),
     )?;
     alignment.image_width_px = Some(image.0);
     alignment.image_height_px = Some(image.1);
