@@ -1,5 +1,6 @@
 use super::*;
 use crate::ops::planning::PreparedBslRun;
+use beambench_common::DepthPassProgress;
 use beambench_common::machine::{JobProgress, JobState};
 use beambench_galvo::bsl::cover::DoorInput;
 use std::sync::atomic::AtomicUsize;
@@ -13,6 +14,10 @@ pub struct BslRuntimeJob {
     result: mpsc::Receiver<Result<JobState, String>>,
     cancel: mpsc::Sender<()>,
     acknowledged: Arc<AtomicUsize>,
+    /// Every sliced depth pass of the job, in the order it runs them.
+    pass_markers: Vec<DepthPassProgress>,
+    /// How many of them the laser has reached.
+    passes: Arc<AtomicUsize>,
     started: Instant,
     progress: JobProgress,
 }
@@ -47,6 +52,9 @@ impl BslStatusSession {
         let active = Arc::clone(&busy);
         let acknowledged = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&acknowledged);
+        let passes = Arc::new(AtomicUsize::new(0));
+        let reached = Arc::clone(&passes);
+        let pass_markers = prepared.pass_markers();
         let total_lines = prepared.instruction_count();
         std::thread::Builder::new()
             .name("g3-marking-job".into())
@@ -76,6 +84,7 @@ impl BslStatusSession {
                         &|count| {
                             counter.fetch_add(count, Ordering::Release);
                         },
+                        &|count| reached.store(count, Ordering::Release),
                     )? {
                         beambench_galvo::bsl::native::JobRun::Completed => JobState::Completed,
                         beambench_galvo::bsl::native::JobRun::Stopped(_) => JobState::Cancelled,
@@ -99,6 +108,8 @@ impl BslStatusSession {
             result,
             cancel,
             acknowledged,
+            pass_markers,
+            passes,
             started: Instant::now(),
             progress: JobProgress {
                 state: JobState::Running,
@@ -132,6 +143,12 @@ impl BslRuntimeJob {
             let count = self.acknowledged.load(Ordering::Acquire);
             self.progress.acknowledged_lines = count;
             self.progress.sent_lines = count;
+            self.progress.depth_pass = self
+                .passes
+                .load(Ordering::Acquire)
+                .checked_sub(1)
+                .and_then(|index| self.pass_markers.get(index))
+                .copied();
             if self.progress.state != JobState::Running {
                 self.progress.estimated_remaining_secs = 0.;
             }
@@ -181,6 +198,8 @@ mod tests {
                 result,
                 cancel,
                 acknowledged: Arc::new(AtomicUsize::new(12)),
+                pass_markers: Vec::new(),
+                passes: Arc::new(AtomicUsize::new(0)),
                 started: Instant::now(),
                 progress: JobProgress {
                     state: JobState::Running,
@@ -207,6 +226,37 @@ mod tests {
     }
 
     #[test]
+    fn a_depth_job_reports_the_last_pass_the_laser_reached() {
+        use beambench_common::DepthPassProgress;
+        let (worker, result) = mpsc::channel();
+        let (cancel, _requests) = mpsc::channel();
+        let passes = Arc::new(AtomicUsize::new(0));
+        let mut job = BslRuntimeJob {
+            result,
+            cancel,
+            acknowledged: Arc::new(AtomicUsize::new(0)),
+            pass_markers: (1..=3)
+                .map(|pass| DepthPassProgress { pass, total: 3 })
+                .collect(),
+            passes: Arc::clone(&passes),
+            started: Instant::now(),
+            progress: JobProgress {
+                state: JobState::Running,
+                ..Default::default()
+            },
+        };
+        assert_eq!(job.tick().depth_pass, None);
+        passes.store(2, Ordering::Release);
+        let reached = Some(DepthPassProgress { pass: 2, total: 3 });
+        assert_eq!(job.tick().depth_pass, reached);
+        // A stopped job keeps it, for Start at pass.
+        worker.send(Ok(JobState::Cancelled)).unwrap();
+        let stopped = job.tick();
+        assert_eq!(stopped.state, JobState::Cancelled);
+        assert_eq!(stopped.depth_pass, reached);
+    }
+
+    #[test]
     fn a_finished_g3_job_leaves_the_connection_idle() {
         for outcome in [Ok(JobState::Completed), Err("G3 timed out.".to_owned())] {
             let idle = BoardStatus {
@@ -223,6 +273,8 @@ mod tests {
                 result,
                 cancel,
                 acknowledged: Arc::new(AtomicUsize::new(0)),
+                pass_markers: Vec::new(),
+                passes: Arc::new(AtomicUsize::new(0)),
                 started: Instant::now(),
                 progress: JobProgress {
                     state: JobState::Running,

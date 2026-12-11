@@ -160,6 +160,12 @@ impl Encoder<'_> {
             ListCall::NSetScannerDelays { polygon_us, .. } => {
                 self.polygon_us = two_bytes(polygon_us.into(), "polygon delay")?;
             }
+            ListCall::PassStart { .. } => {
+                // In the order a list ends: the stroke before, then the mark.
+                self.release_mark(true)?;
+                self.release_jump()?;
+                self.records.push(completion_mark());
+            }
             ListCall::NLongDelay { microseconds } => {
                 self.release_mark(true)?;
                 let ticks = microseconds
@@ -381,6 +387,47 @@ mod tests {
                 // 9.055 mm at 2000 mm/s, rounded down.
                 "02050400".to_owned(),
                 step("0241", 4527, 0, 32768, 32768),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pass_start_is_a_counted_mark_between_two_strokes() {
+        let body = [
+            STROKE[0],
+            STROKE[1],
+            STROKE[2],
+            STROKE[3],
+            ListCall::NJumpAbs {
+                x_mm: -10.0,
+                y_mm: 0.0,
+            },
+            ListCall::NMarkAbs {
+                x_mm: -9.0,
+                y_mm: 0.0,
+            },
+            ListCall::PassStart { pass: 2, total: 2 },
+            ListCall::NJumpAbs {
+                x_mm: -9.0,
+                y_mm: 1.0,
+            },
+            ListCall::NMarkAbs {
+                x_mm: -9.0,
+                y_mm: 0.0,
+            },
+        ];
+        assert_eq!(
+            encode_with(0, None, &body),
+            [
+                "0208080000000028".to_owned(),
+                step("0241", 5000, 0, 29768, 32768),
+                // The stroke before the pass ends with its laser-off delay,
+                // and the counted mark follows it.
+                step("0245", 5000, 250, 30068, 32768),
+                "02050400".to_owned(),
+                step("0241", 500, 0, 30064, 32486),
+                step("0245", 5000, 250, 30068, 32768),
+                "02050400".to_owned(),
             ]
         );
     }

@@ -184,6 +184,9 @@ pub(super) fn source_grid<'a>(
 pub(super) struct StrokeSpan {
     pub count: usize,
     pub params_index: usize,
+    /// The sliced depth pass this stroke starts, if it is the first one of
+    /// a pass that is sent.
+    pub pass: Option<beambench_common::DepthPassProgress>,
 }
 
 pub(super) struct SourcePaths {
@@ -260,6 +263,10 @@ pub(super) fn paths_from_plan(
     let mut groups = Vec::new();
     let mut total_calls = 0usize;
     let limit = GalvoCompileConfig::default().max_commands;
+    // A pass whose first stroke is too short to send starts at the next one.
+    let mut markers = program.pass_markers.iter().peekable();
+    let mut pass = None;
+    let mut stroke_index = 0;
     // Lowering resolves and validates every params index and source reference.
     let source_index = |kind: GalvoStrokeKind| match kind {
         GalvoStrokeKind::Mark { params_index } => Some(program.params[params_index].source_index),
@@ -276,6 +283,13 @@ pub(super) fn paths_from_plan(
         let mut points = Vec::new();
         let mut spans = Vec::new();
         for stroke in strokes {
+            while let Some(marker) = markers.next_if(|marker| marker.first_stroke <= stroke_index) {
+                pass = Some(beambench_common::DepthPassProgress {
+                    pass: marker.pass,
+                    total: marker.total,
+                });
+            }
+            stroke_index += 1;
             let GalvoStrokeKind::Mark { params_index } = stroke.kind else {
                 return Err(ServiceError::invalid_input(
                     "A pointer trace cannot be prepared as marking artwork.",
@@ -303,6 +317,7 @@ pub(super) fn paths_from_plan(
                 spans.push(StrokeSpan {
                     count,
                     params_index,
+                    pass: pass.take(),
                 });
             }
         }
