@@ -11,6 +11,7 @@ use beambench_common::ConsoleEntry;
 use beambench_common::machine::{JobProgress, JobProgressBucket, JobState, MachineRunState};
 #[cfg(test)]
 use beambench_grbl::generate_gcode;
+use beambench_grbl::modal::LineEnd;
 use beambench_grbl::parser::GrblResponse;
 use beambench_grbl::{GcodeConfig, GcodeSpool, GrblSession};
 use beambench_planner::{ExecutionPlan, PlanSegment};
@@ -380,11 +381,7 @@ impl JobController {
         if self.last_lost_first_line == Some(self.engine.first_pending_line_number()) {
             return Some("same line lost twice".into());
         }
-        let position = match reported_position_mm(
-            session.last_status(),
-            session.work_position_valid(),
-            session.settings().get(13),
-        ) {
+        let position = match fresh_position_mm(session) {
             Ok(position) => position,
             Err(reason) => return Some(reason.into()),
         };
@@ -446,18 +443,8 @@ impl JobController {
             return Ok(());
         }
         let reply = reply.clone();
-        let status = session.last_status();
-        let unmoved = status.run_state == MachineRunState::Idle
-            && reported_position_mm(
-                status,
-                session.work_position_valid(),
-                session.settings().get(13),
-            )
-            .ok()
-            .zip(self.engine.last_acknowledged_end())
-            .is_some_and(|(at, end)| within_tolerance(at, end, resend_tolerance_mm(session)));
-        if !unmoved {
-            return self.refuse_resend("head moved after flush");
+        if let Some(reason) = self.confirm_refusal_reason(session) {
+            return self.refuse_resend(&reason);
         }
         let bytes = self.engine.bytes_in_flight();
         let after_line = self.engine.first_pending_line_number() - 1;
@@ -470,6 +457,23 @@ impl JobController {
             self.resend_attempts
         );
         Ok(())
+    }
+
+    /// Why the fresh status after a rejected flush does not allow the
+    /// resend, if anything.
+    fn confirm_refusal_reason(&self, session: &GrblSession) -> Option<String> {
+        if session.last_status().run_state != MachineRunState::Idle {
+            return Some("head moved after flush".into());
+        }
+        let position = match fresh_position_mm(session) {
+            Ok(position) => position,
+            Err(reason) => return Some(reason.into()),
+        };
+        let unmoved = self
+            .engine
+            .last_acknowledged_end()
+            .is_some_and(|end| within_tolerance(position, end, resend_tolerance_mm(session)));
+        (!unmoved).then(|| "head moved after flush".into())
     }
 
     /// Log why the lost lines are not resent, then fail the job exactly as
@@ -571,6 +575,17 @@ impl JobController {
     pub fn is_failed(&self) -> bool {
         self.engine.is_failed()
     }
+}
+
+/// The work position in the latest status report, in millimetres. A report
+/// without a readable position of its own leaves an earlier one in the
+/// session, which says nothing about where the head is now.
+fn fresh_position_mm(session: &GrblSession) -> Result<LineEnd, &'static str> {
+    reported_position_mm(
+        session.last_status(),
+        session.work_position_valid() && session.last_status_had_position(),
+        session.settings().get(13),
+    )
 }
 
 /// How far the reported position may be from an expected end point.
@@ -1439,6 +1454,9 @@ mod tests {
     const IDLE_108_WCO: &str = "<Idle|MPos:60.497,47.412,0.000|FS:0,500|WCO:0.000,0.000,0.000>";
     const IDLE_108: &str = "<Idle|MPos:60.497,47.412,0.000|FS:0,500>";
     const IDLE_END: &str = "<Idle|MPos:62.100,47.412,0.000|FS:0,0>";
+    /// Idle reports that carry no readable position.
+    const IDLE_NO_POSITION: &str = "<Idle|FS:0,500>";
+    const IDLE_108_CORRUPT: &str = "<Idle|MPos:60.4x7,47.412,0.000|FS:0,500>";
     const RESEND_SETTINGS: [&str; 3] = ["$13=0", "$100=80.000", "$101=80.000"];
     const BUFFERED: beambench_core::TransferMode = beambench_core::TransferMode::Buffered;
 
@@ -1796,6 +1814,66 @@ mod tests {
         let mut rig = Rig::buffered(job_108(&TAIL_108));
         rig.ack_through(ACKED_108.len());
         assert_stall_refused(&mut rig, IDLE_108, IDLE_108, "work position not valid");
+    }
+
+    #[test]
+    fn idle_without_a_position_at_the_decision_fails_without_flush() {
+        // No report carries a position; the last one came with a Run report
+        // at the last acknowledged end.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.reply("<Run|MPos:60.497,47.412,0.000|FS:1000,500|WCO:0.000,0.000,0.000>")
+            .unwrap();
+        assert_stall_refused(
+            &mut rig,
+            IDLE_NO_POSITION,
+            IDLE_NO_POSITION,
+            "work position not valid",
+        );
+
+        // Only the report that decides lacks a readable position.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.reply(IDLE_108_WCO).unwrap();
+        for _ in 2..IDLE_ACK_DESYNC_REPORT_LIMIT {
+            rig.reply(IDLE_108).unwrap();
+        }
+        let result = rig.reply(IDLE_108_CORRUPT);
+        assert_desync_failure(&rig, result);
+        assert_eq!(rig.refusal().as_deref(), Some("work position not valid"));
+        assert_eq!(rig.flushes(), 0);
+    }
+
+    /// A job whose flush line was just rejected, waiting to confirm.
+    fn rig_with_rejected_flush() -> Rig {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.reply("error:1").unwrap();
+        assert!(matches!(rig.job.resend, ResendState::Confirming { .. }));
+        rig
+    }
+
+    #[test]
+    fn confirm_without_a_position_fails_without_resend() {
+        for confirm in [IDLE_NO_POSITION, IDLE_108_CORRUPT] {
+            // The reason it gives, read before the job acts on the report.
+            let mut rig = rig_with_rejected_flush();
+            rig.wire.enqueue_response(confirm);
+            rig.session.poll_response().unwrap();
+            assert_eq!(
+                rig.job.confirm_refusal_reason(&rig.session).as_deref(),
+                Some("work position not valid"),
+                "{confirm}"
+            );
+
+            let mut rig = rig_with_rejected_flush();
+            let result = rig.reply(confirm);
+            assert_desync_failure(&rig, result);
+            assert!(rig.sent_after_flush().is_empty(), "{confirm}");
+            assert_eq!(rig.job.progress().acknowledged_lines, ACKED_108.len());
+            assert_eq!(rig.job.progress().resent_line_batches, 0);
+        }
     }
 
     #[test]
