@@ -10,8 +10,17 @@ pub const FIT_FAILED: &str = "The camera picture could not be lined up from this
 
 /// Largest typical error, in mm, a usable fit may have.
 const MAX_TYPICAL_ERROR_MM: f64 = 1.0;
-/// Fewest rings a camera is fitted from.
-const MIN_POINTS: usize = 12;
+/// Fewest rings a camera is fitted from. Each lens kind has up to 14 free
+/// parameters; fewer rings let the fit bend to them and hide its error.
+const MIN_POINTS: usize = 30;
+/// Below this many rings only a standard lens with k1 and k2 is fitted.
+const FULL_MODEL_POINTS: usize = 80;
+/// A ring is left out when its bed error exceeds this many times the median
+/// error, and also exceeds `OUTLIER_FLOOR_MM`.
+const OUTLIER_MEDIANS: f64 = 5.0;
+const OUTLIER_FLOOR_MM: f64 = 0.5;
+/// Largest share of the rings that may be left out.
+const MAX_DROPPED_SHARE: f64 = 0.1;
 /// A fisheye fit is kept only when its typical error is lower by more than this fraction.
 const FISHEYE_MARGIN: f64 = 0.05;
 /// k3 is fitted only when rings reach beyond this fraction of the half-diagonal.
@@ -47,13 +56,18 @@ pub struct CameraFit {
     /// lands on the bed through the fit and where the ring was burned.
     pub typical_error_mm: f64,
     pub worst_error_mm: f64,
+    /// Pairs left out because they did not fit the camera the rest agree on.
+    /// The errors are measured over the points that were kept.
+    pub dropped_points: usize,
 }
 
 /// Fit a lens and camera position to rings seen at `pixel` and burned at
 /// `bed_mm`. Tries a standard and a fisheye lens and keeps the better one;
-/// the standard lens wins unless the fisheye is clearly better. With
-/// `start_lens` (a factory lens) the standard lens starts from it and keeps
-/// its focal aspect.
+/// the standard lens wins unless the fisheye is clearly better. Below
+/// `FULL_MODEL_POINTS` rings only a standard lens with k1 and k2 is fitted.
+/// With `start_lens` (a factory lens) the standard lens starts from it and
+/// keeps its focal aspect. Up to a tenth of the rings that do not fit the
+/// camera the rest agree on are left out (`dropped_points`).
 pub fn fit_camera(
     points: &[PointPair],
     image_size: (u32, u32),
@@ -111,15 +125,25 @@ pub fn fit_camera(
                 .collect()
         }
     };
-    let pinhole = fit_kind(Kind::Pinhole, points, &starts, reach > K3_REACH);
-    let fisheye_starts: Vec<Start> = starts
-        .iter()
-        .map(|start| Start {
-            distortion: [0.0; 5],
-            ..*start
-        })
-        .collect();
-    let fisheye = fit_kind(Kind::Fisheye, points, &fisheye_starts, false);
+    let full = points.len() >= FULL_MODEL_POINTS;
+    let pinhole_distortion: &[usize] = match (full, reach > K3_REACH) {
+        (false, _) => &[9, 10],
+        (true, false) => &[9, 10, 11, 12],
+        (true, true) => &[9, 10, 11, 12, 13],
+    };
+    let pinhole = fit_kind(Kind::Pinhole, points, &starts, pinhole_distortion);
+    let fisheye = if full {
+        let fisheye_starts: Vec<Start> = starts
+            .iter()
+            .map(|start| Start {
+                distortion: [0.0; 5],
+                ..*start
+            })
+            .collect();
+        fit_kind(Kind::Fisheye, points, &fisheye_starts, &[9, 10, 11, 12])
+    } else {
+        None
+    };
     let best = match (pinhole, fisheye) {
         (Some(p), Some(f)) => {
             if f.typical_error_mm < p.typical_error_mm * (1.0 - FISHEYE_MARGIN) {
@@ -131,7 +155,8 @@ pub fn fit_camera(
         (Some(fit), None) | (None, Some(fit)) => fit,
         (None, None) => return Err(failed()),
     };
-    // Fits carry only finite errors (see `bed_errors`).
+    // Fits carry only finite errors (see `bed_errors`), measured over the
+    // rings that were kept.
     if best.typical_error_mm > MAX_TYPICAL_ERROR_MM {
         return Err(failed());
     }
@@ -203,18 +228,16 @@ impl Setup {
     }
 }
 
-/// Best fit of one lens kind, by typical bed error. Every start has its
-/// position settled; the most promising few are then fitted in full.
+/// Best fit of one lens kind. Every start has its position settled; the
+/// most promising few are then fitted in full and the best kept. Rings that
+/// do not fit the camera the rest agree on are then left out and the camera
+/// is fitted once more from there.
 fn fit_kind(
     kind: Kind,
     points: &[PointPair],
     starts: &[Start],
-    k3_free: bool,
+    distortion_slots: &[usize],
 ) -> Option<CameraFit> {
-    let distortion_slots: &[usize] = match (kind, k3_free) {
-        (Kind::Pinhole, true) => &[9, 10, 11, 12, 13],
-        _ => &[9, 10, 11, 12],
-    };
     let pose_slots = [0, 1, 2, 3, 4, 5];
     let shape: Vec<usize> = pose_slots
         .iter()
@@ -234,42 +257,95 @@ fn fit_kind(
     placed.sort_by(|a, b| a.1.cost.total_cmp(&b.1.cost));
     placed.truncate(KEPT_STARTS);
 
-    let mut best: Option<CameraFit> = None;
+    let mut best: Option<(Setup, Params, f64)> = None;
     for (setup, placed) in placed {
         // The lens shape with the centre held, then everything.
         let Some(shaped) = refine(&setup, points, placed.params, &shape, 200) else {
             continue;
         };
-        let (lens, pose) = (setup.lens(&shaped.params), setup.pose(&shaped.params));
-        if bed_errors(&lens, &pose, points).is_none_or(|(typical, _)| typical > HOPELESS_ERROR_MM) {
+        let errors = point_errors(
+            &setup.lens(&shaped.params),
+            &setup.pose(&shaped.params),
+            points,
+        );
+        // Errors are finite or infinite, never NaN.
+        if kept_rms(&errors) > HOPELESS_ERROR_MM {
             continue;
         }
         let Some(solved) = refine(&setup, points, shaped.params, &all, 300) else {
             continue;
         };
-        if !solved.converged {
-            continue;
-        }
         let (lens, pose) = (setup.lens(&solved.params), setup.pose(&solved.params));
-        if !model_is_finite(&lens, &pose) {
+        if !solved.converged || !model_is_finite(&lens, &pose) {
             continue;
         }
-        let Some((typical, worst)) = bed_errors(&lens, &pose, points) else {
-            continue;
-        };
-        if best
-            .as_ref()
-            .is_none_or(|fit| typical < fit.typical_error_mm)
-        {
-            best = Some(CameraFit {
-                lens,
-                pose,
-                typical_error_mm: typical,
-                worst_error_mm: worst,
-            });
+        let score = kept_rms(&point_errors(&lens, &pose, points));
+        if score.is_finite() && best.as_ref().is_none_or(|b| score < b.2) {
+            best = Some((setup, solved.params, score));
         }
     }
-    best
+    let (setup, mut params, _) = best?;
+
+    let errors = point_errors(&setup.lens(&params), &setup.pose(&params), points);
+    let kept: Vec<PointPair> = points
+        .iter()
+        .zip(keep_mask(&errors))
+        .filter_map(|(point, keep)| keep.then_some(*point))
+        .collect();
+    let dropped_points = points.len() - kept.len();
+    if dropped_points > 0 {
+        let refit = refine(&setup, &kept, params, &all, 300)?;
+        if !refit.converged {
+            return None;
+        }
+        params = refit.params;
+    }
+    let (lens, pose) = (setup.lens(&params), setup.pose(&params));
+    if !model_is_finite(&lens, &pose) {
+        return None;
+    }
+    let (rms, worst) = bed_errors(&lens, &pose, &kept)?;
+    // The fit was made to these same rings, so their error understates the
+    // error elsewhere: correct it for the parameters fitted.
+    let residuals = 2 * kept.len();
+    let typical = rms * (residuals as f64 / (residuals - all.len()) as f64).sqrt();
+    Some(CameraFit {
+        lens,
+        pose,
+        typical_error_mm: typical,
+        worst_error_mm: worst,
+        dropped_points,
+    })
+}
+
+/// Which rings to keep: all but those whose error is far above the median,
+/// worst first and at most `MAX_DROPPED_SHARE` of them.
+fn keep_mask(errors: &[f64]) -> Vec<bool> {
+    let mut keep = vec![true; errors.len()];
+    if errors.is_empty() {
+        return keep;
+    }
+    let mut order: Vec<usize> = (0..errors.len()).collect();
+    order.sort_by(|&a, &b| errors[b].total_cmp(&errors[a]));
+    let median = errors[order[errors.len() / 2]];
+    let limit = (OUTLIER_MEDIANS * median).max(OUTLIER_FLOOR_MM);
+    let allowed = (errors.len() as f64 * MAX_DROPPED_SHARE).floor() as usize;
+    for &i in order.iter().take(allowed) {
+        if errors[i] > limit {
+            keep[i] = false;
+        }
+    }
+    keep
+}
+
+/// Root mean square of the errors `keep_mask` keeps.
+fn kept_rms(errors: &[f64]) -> f64 {
+    let kept: Vec<f64> = errors
+        .iter()
+        .zip(keep_mask(errors))
+        .filter_map(|(e, keep)| keep.then_some(*e))
+        .collect();
+    (kept.iter().map(|e| e * e).sum::<f64>() / kept.len().max(1) as f64).sqrt()
 }
 
 /// Solver setup and parameters for one start, with the camera placed from
@@ -319,17 +395,25 @@ fn model_is_finite(lens: &LensModel, pose: &CameraPose) -> bool {
         .all(|v| v.is_finite())
 }
 
-/// Root mean square and worst bed distance between each pixel seen through
-/// the model and its burned position. `None` when a pixel misses the bed.
+/// Bed distance between where each ring's pixel lands through the model and
+/// its burned position; infinite when the pixel misses the bed.
+fn point_errors(lens: &LensModel, pose: &CameraPose, points: &[PointPair]) -> Vec<f64> {
+    points
+        .iter()
+        .map(|point| {
+            bed_point_from_pixel(lens, pose, point.pixel).map_or(f64::INFINITY, |back| {
+                let d = (back.0 - point.bed_mm.0).hypot(back.1 - point.bed_mm.1);
+                if d.is_finite() { d } else { f64::INFINITY }
+            })
+        })
+        .collect()
+}
+
+/// Root mean square and worst bed error. `None` when a pixel misses the bed.
 fn bed_errors(lens: &LensModel, pose: &CameraPose, points: &[PointPair]) -> Option<(f64, f64)> {
-    let (mut sum, mut worst) = (0.0, 0.0f64);
-    for point in points {
-        let back = bed_point_from_pixel(lens, pose, point.pixel)?;
-        let d = (back.0 - point.bed_mm.0).hypot(back.1 - point.bed_mm.1);
-        sum += d * d;
-        worst = worst.max(d);
-    }
-    let typical = (sum / points.len() as f64).sqrt();
+    let errors = point_errors(lens, pose, points);
+    let worst = errors.iter().copied().fold(0.0, f64::max);
+    let typical = (errors.iter().map(|e| e * e).sum::<f64>() / errors.len() as f64).sqrt();
     (typical.is_finite() && worst.is_finite()).then_some((typical, worst))
 }
 
@@ -810,15 +894,13 @@ mod tests {
         }
     }
 
-    /// Camera height over the bed (mm) and tilt off square to the bed (degrees).
+    /// Camera height over the bed (mm, signed: the camera centre's bed z,
+    /// negative over the board) and tilt off square to the bed (degrees).
     fn height_and_tilt(pose: &CameraPose) -> (f64, f64) {
         let r = pose.rotation_matrix();
         let t = pose.translation_mm;
         let centre_z = -(r[0][2] * t[0] + r[1][2] * t[1] + r[2][2] * t[2]);
-        (
-            centre_z.abs(),
-            r[2][2].abs().clamp(0.0, 1.0).acos().to_degrees(),
-        )
+        (centre_z, r[2][2].abs().clamp(0.0, 1.0).acos().to_degrees())
     }
 
     /// Bed distance between the true camera and the fit over the pattern
@@ -878,8 +960,13 @@ mod tests {
     fn assert_pose_close(scene: &Scene, fit: &CameraFit) {
         let (height, tilt) = height_and_tilt(&fit.pose);
         let (true_height, true_tilt) = height_and_tilt(&scene.pose);
+        assert_eq!(
+            height.signum(),
+            true_height.signum(),
+            "camera on the wrong side of the bed: {height} vs {true_height}"
+        );
         assert!(
-            (height - true_height).abs() < 0.02 * true_height,
+            (height - true_height).abs() < 0.02 * true_height.abs(),
             "height {height} vs {true_height}"
         );
         assert!((tilt - true_tilt).abs() < 0.5, "tilt {tilt} vs {true_tilt}");
@@ -1092,5 +1179,116 @@ mod tests {
             fit_camera(&broken, scene.size_px, None),
             Err(FIT_FAILED.to_string())
         );
+    }
+
+    /// `count` detected pairs picked at random (seeded) from the whole
+    /// picture, each pixel moved by extra noise of about 0.15 px (a rougher
+    /// board or camera than the renderer's).
+    fn pick(pairs: &[PointPair], count: usize, seed: u64) -> Vec<PointPair> {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let mut pool = pairs.to_vec();
+        for i in (1..pool.len()).rev() {
+            pool.swap(i, (next() % (i as u64 + 1)) as usize);
+        }
+        pool.truncate(count);
+        // Uniform in +-0.26 px has a 0.15 px standard deviation.
+        let mut noise = || ((next() >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * 0.52;
+        for pair in &mut pool {
+            pair.pixel.0 += noise();
+            pair.pixel.1 += noise();
+        }
+        pool
+    }
+
+    /// Bed distance between the true camera and the fit at every ring the
+    /// true camera sees: root mean square.
+    fn ring_error_against_truth(scene: &Scene, fit: &CameraFit) -> f64 {
+        let (w, h) = (scene.size_px.0 as f64 - 1.0, scene.size_px.1 as f64 - 1.0);
+        let (mut sum, mut count) = (0.0, 0usize);
+        for ring in scene.layout.rings() {
+            let bed = (
+                scene.origin_mm.0 + ring.center_mm.0,
+                scene.origin_mm.1 + ring.center_mm.1,
+            );
+            let Some(pixel) = project_bed_point(&scene.lens, &scene.pose, bed) else {
+                continue;
+            };
+            if !(0.0..=w).contains(&pixel.0) || !(0.0..=h).contains(&pixel.1) {
+                continue;
+            }
+            let back = bed_point_from_pixel(&fit.lens, &fit.pose, pixel)
+                .unwrap_or_else(|| panic!("fit cannot place pixel {pixel:?}"));
+            sum += (back.0 - bed.0).powi(2) + (back.1 - bed.1).powi(2);
+            count += 1;
+        }
+        (sum / count as f64).sqrt()
+    }
+
+    #[test]
+    fn few_points_do_not_hide_their_error() {
+        let scene = overhead_scene();
+        let pairs = detected_pairs(&scene, &RenderOptions::default());
+        for count in [30, 60] {
+            for seed in 1..=5 {
+                let few = pick(&pairs, count, seed);
+                let fit = fit(&scene, &few, None);
+                let true_typical = ring_error_against_truth(&scene, &fit);
+                let (_, true_worst) = error_against_truth(&scene, &fit);
+                eprintln!(
+                    "{count} points, seed {seed}: {:?} reported typical {:.4} worst {:.4}, \
+                     true typical {true_typical:.4} worst {true_worst:.4} mm",
+                    match fit.lens {
+                        LensModel::Pinhole(_) => "pinhole",
+                        LensModel::Fisheye(_) => "fisheye",
+                    },
+                    fit.typical_error_mm,
+                    fit.worst_error_mm,
+                );
+                assert!(
+                    fit.typical_error_mm >= 0.5 * true_typical,
+                    "{count} points: reported {} but truly {true_typical}",
+                    fit.typical_error_mm
+                );
+                assert!(true_worst < 0.5, "{count} points: true worst {true_worst}");
+            }
+        }
+        // Fewer than 30 points are refused.
+        assert_eq!(
+            fit_camera(&pick(&pairs, 29, 1), scene.size_px, None),
+            Err(FIT_FAILED.to_string())
+        );
+    }
+
+    #[test]
+    fn leaves_out_a_few_wrong_pairs() {
+        let scene = overhead_scene();
+        let mut pairs = detected_pairs(&scene, &RenderOptions::default());
+        let pitch = scene.layout.pitch_mm;
+        // Two rings credited to their neighbour's place, one pixel far off.
+        pairs[100].bed_mm.0 += pitch;
+        pairs[300].bed_mm.1 += pitch;
+        let middle = (
+            (scene.size_px.0 as f64 - 1.0) / 2.0,
+            (scene.size_px.1 as f64 - 1.0) / 2.0,
+        );
+        let central = (0..pairs.len())
+            .min_by(|&a, &b| {
+                let d = |k: usize| (pairs[k].pixel.0 - middle.0).hypot(pairs[k].pixel.1 - middle.1);
+                d(a).total_cmp(&d(b))
+            })
+            .unwrap();
+        pairs[central].pixel.0 += 360.0;
+        let fit = fit(&scene, &pairs, None);
+        let truth = describe("three wrong pairs", &scene, &fit, &pairs);
+        assert_eq!(fit.dropped_points, 3, "{fit:?}");
+        assert!(fit.typical_error_mm < 0.2, "{fit:?}");
+        assert!(truth.0 < 0.2, "against truth {truth:?}");
+        assert_pose_close(&scene, &fit);
     }
 }
