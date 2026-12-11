@@ -7,6 +7,10 @@
 - When an Ortur's motion sensor stops a job, Beam Bench now says so and
   suggests a firm, steady surface. Before, it only said the controller had
   restarted.
+- 3D Sliced on a Gweike G3, or another laser with the same board, now shows
+  which pass the laser is on. If the job stops, Beam Bench says which pass to
+  set in **Start at pass**. The laser counts a marker sent at the start of
+  each pass. Not yet run on a laser.
 
 ## 0.2.49
 

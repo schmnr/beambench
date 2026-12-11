@@ -43,5 +43,12 @@ pub enum ListCall {
         x_mm: f64,
         y_mm: f64,
     },
+    /// Not an SDK export. Where a pass of a sliced depth engraving starts,
+    /// sent as the counted mark that otherwise only ends a list, so a running
+    /// job can tell which pass the laser has reached.
+    PassStart {
+        pass: u32,
+        total: u32,
+    },
     NSetEndOfList,
 }

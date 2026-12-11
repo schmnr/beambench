@@ -65,6 +65,21 @@ impl PreparedBslRun {
             .sum()
     }
 
+    /// Every sliced depth pass the job starts, in the order it runs them.
+    pub(crate) fn pass_markers(&self) -> Vec<beambench_common::DepthPassProgress> {
+        self.job
+            .groups
+            .iter()
+            .flat_map(|group| &group.operations)
+            .filter_map(|call| match *call {
+                ListCall::PassStart { pass, total } => {
+                    Some(beambench_common::DepthPassProgress { pass, total })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(super) fn fixed_focus(&self) -> ServiceResult<String> {
         check_focus_offsets(
             self.job

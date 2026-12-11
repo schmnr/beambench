@@ -249,7 +249,8 @@ pub fn check_fiber_shutdown(controller: &str) -> Result<(), String> {
 }
 
 /// Execute a prepared job directly over USB, on the desktop's connection. The
-/// callbacks report board activity and confirmed instructions.
+/// callbacks report board activity, confirmed instructions and the sliced
+/// depth passes the laser has reached.
 #[expect(
     clippy::too_many_arguments,
     reason = "A job, its safety inputs and its progress callbacks."
@@ -263,6 +264,7 @@ pub fn run_native_job_at(
     cancelled: &dyn Fn() -> bool,
     on_busy: &dyn Fn(),
     on_group: &dyn Fn(usize),
+    on_pass: &dyn Fn(usize),
 ) -> Result<super::native::JobRun, String> {
     super::native::run_job_session(
         port_path,
@@ -273,6 +275,7 @@ pub fn run_native_job_at(
         cancelled,
         on_busy,
         on_group,
+        on_pass,
     )
 }
 

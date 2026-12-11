@@ -1325,6 +1325,7 @@ mod usb {
         cancelled: &dyn Fn() -> bool,
         on_busy: &dyn Fn(),
         on_group: &dyn Fn(usize),
+        on_pass: &dyn Fn(usize),
     ) -> Result<JobRun, String> {
         let id = cover.controller_fingerprint();
         if fiber_shutdown_pending(id) {
@@ -1347,6 +1348,7 @@ mod usb {
                 cancelled,
                 on_busy,
                 on_group,
+                on_pass,
             },
         );
         if result.is_ok() {
