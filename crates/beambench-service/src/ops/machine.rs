@@ -4527,15 +4527,27 @@ fn handle_idle_connection_loss(ctx: &ServiceContext, loss: &IdleConnectionLoss) 
     );
 }
 
-fn finalize_completed_grbl_homing(ctx: &ServiceContext, session: &mut MachineSessionHandle) {
-    let completed = if let MachineSessionHandle::Grbl(grbl) = session {
-        grbl.take_homing_completed()
-    } else {
-        false
+/// A finished homing cycle makes the GRBL machine position trusted; an alarm
+/// that may have lost the position takes that trust away again.
+fn update_grbl_position_trust(ctx: &ServiceContext, session: &mut MachineSessionHandle) {
+    let MachineSessionHandle::Grbl(grbl) = session else {
+        return;
     };
-    if completed {
+    if grbl.take_homing_completed() {
         ctx.machine_coordinates_valid.store(true, Ordering::Release);
         ctx.emit_event("machine.homed", json!({}));
+    }
+    distrust_position_after_grbl_alarm(ctx, grbl);
+}
+
+/// After a hard limit or a reset during motion, GRBL's step position may no
+/// longer match the machine. Unlocking (`$X`) ends the alarm but not that
+/// doubt: only a new homing cycle makes the position trusted again. Alarms
+/// that keep the position, such as a soft limit, change nothing.
+fn distrust_position_after_grbl_alarm(ctx: &ServiceContext, grbl: &mut GrblRuntimeSession) {
+    if grbl.take_position_lost() {
+        ctx.machine_coordinates_valid
+            .store(false, Ordering::Release);
     }
 }
 
@@ -4556,7 +4568,7 @@ pub fn runtime_state(ctx: &ServiceContext) -> ServiceResult<MachineRuntimeState>
             handle_idle_connection_loss(ctx, &loss);
             return Ok(runtime_summary(None, None, false));
         }
-        finalize_completed_grbl_homing(ctx, session);
+        update_grbl_position_trust(ctx, session);
     }
     let machine_coordinates_valid = ctx.machine_coordinates_valid.load(Ordering::Acquire);
     let mut state = runtime_summary(
@@ -4771,7 +4783,7 @@ pub fn machine_status(ctx: &ServiceContext) -> ServiceResult<MachineStatus> {
             handle_idle_connection_loss(ctx, &loss);
             return Err(loss.error);
         }
-        finalize_completed_grbl_homing(ctx, session);
+        update_grbl_position_trust(ctx, session);
     }
     let status = session.machine_status();
     drop(session_lock);
@@ -4797,7 +4809,7 @@ pub fn session_state(ctx: &ServiceContext) -> ServiceResult<SessionState> {
                     handle_idle_connection_loss(ctx, &loss);
                     return Ok(SessionState::Disconnected);
                 }
-                finalize_completed_grbl_homing(ctx, session);
+                update_grbl_position_trust(ctx, session);
             }
             Ok(session.session_state())
         }
@@ -4903,6 +4915,9 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     match session {
         MachineSessionHandle::Grbl(session) => {
+            // Read an alarm that arrived after the last status poll.
+            let _ = session.poll();
+            distrust_position_after_grbl_alarm(ctx, session);
             session
                 .unlock()
                 .map_err(|e| ServiceError::machine(e.to_string()))?;
@@ -6816,6 +6831,19 @@ pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
     if matches!(session, MachineSessionHandle::XToolD1(_)) {
         clear_relative_frame_confirmation(ctx)?;
     }
+    // Cancel is a soft reset on GRBL. A reset during motion may lose the step
+    // position, and GRBL then reports ALARM 3 (handled below). A machine last
+    // seen moving is not trusted even if its controller stays silent. Idle, or
+    // paused with the hold finished, keeps the position.
+    if let MachineSessionHandle::Grbl(grbl) = session
+        && !matches!(
+            grbl.last_status().run_state,
+            MachineRunState::Idle | MachineRunState::Hold
+        )
+    {
+        ctx.machine_coordinates_valid
+            .store(false, Ordering::Release);
+    }
     let progress = job.cancel(session).map_err(|err| {
         ctx.push_error(format!(
             "Job cancellation failed; stop is not confirmed: {err}"
@@ -6826,7 +6854,15 @@ pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
     // the same way Emergency Stop does, so a dead link is reported instead of
     // a Cancelled job on a machine that may still be running.
     let unconfirmed = match session {
-        MachineSessionHandle::Grbl(grbl) => send_grbl_emergency_stop(grbl).err(),
+        MachineSessionHandle::Grbl(grbl) => {
+            let unconfirmed = send_grbl_emergency_stop(grbl).err();
+            if unconfirmed.is_some() {
+                ctx.machine_coordinates_valid
+                    .store(false, Ordering::Release);
+            }
+            distrust_position_after_grbl_alarm(ctx, grbl);
+            unconfirmed
+        }
         _ => None,
     };
     retain_terminal_job_diagnostic(
@@ -7865,7 +7901,7 @@ pub fn return_to_homed_xy(ctx: &ServiceContext, feed_rate: f64) -> ServiceResult
         grbl.poll()
             .map_err(|e| ServiceError::machine(e.to_string()))?;
     }
-    finalize_completed_grbl_homing(ctx, session);
+    update_grbl_position_trust(ctx, session);
     require_idle_ready_for_motion(session, "Return to homed XY")?;
     let MachineSessionHandle::Grbl(grbl) = session else {
         return Err(ServiceError::invalid_state(
@@ -13072,6 +13108,125 @@ mod tests {
             "no stop reached the controller"
         );
         assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    /// A running GRBL job whose controller last reported `status`.
+    fn grbl_job_last_reporting(
+        status: &str,
+    ) -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>) {
+        let (ctx, transport) = grbl_context_with_running_job();
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        transport.lock().unwrap().rx.push_back(status.into());
+        let mut session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = session.as_mut() else {
+            panic!("expected GRBL session");
+        };
+        grbl.poll().unwrap();
+        drop(session);
+        (ctx, transport)
+    }
+
+    #[test]
+    fn cancel_during_a_move_marks_the_machine_position_untrusted() {
+        // Cancel soft-resets GRBL. A reset during motion loses the step
+        // position. Do not wait for the controller to say so.
+        let (ctx, _transport) = grbl_job_last_reporting("<Run|MPos:5,5,0|FS:1000,100>");
+
+        cancel_job(&ctx).unwrap();
+
+        assert!(!machine_coordinates_valid(&ctx));
+    }
+
+    #[test]
+    fn cancel_that_the_controller_says_cut_a_move_short_marks_the_position_untrusted() {
+        let (ctx, transport) = grbl_job_last_reporting("<Idle|MPos:5,5,0|FS:0,0>");
+        // GRBL answers a reset during motion with ALARM 3.
+        transport.lock().unwrap().rx.push_back("ALARM:3".into());
+
+        cancel_job(&ctx).unwrap();
+
+        assert!(!machine_coordinates_valid(&ctx));
+    }
+
+    #[test]
+    fn cancel_after_pause_keeps_the_machine_position() {
+        // The hold has finished, so the machine is not moving. GRBL keeps its
+        // position through this reset and raises no alarm.
+        let (ctx, _transport) = grbl_job_last_reporting("<Hold:0|MPos:5,5,0|FS:0,0>");
+
+        cancel_job(&ctx).unwrap();
+
+        assert!(machine_coordinates_valid(&ctx));
+    }
+
+    #[test]
+    fn unlock_after_a_soft_limit_alarm_keeps_the_machine_position() {
+        // ALARM 2: the job would leave the bed. GRBL refuses the move before
+        // it starts, so the position is kept.
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        {
+            let mut transport = transport.lock().unwrap();
+            transport.rx.push_back("ALARM:2".into());
+            transport
+                .status_on_query
+                .push_back("<Alarm|MPos:5,5,0|FS:0,0>".into());
+        }
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Alarm);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:5,5,0|FS:0,0>".into());
+
+        unlock(&ctx).unwrap();
+
+        assert!(machine_coordinates_valid(&ctx));
+    }
+
+    #[test]
+    fn unlock_after_an_alarm_does_not_trust_the_old_position() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        // A hard limit stops the machine mid-move. The session reads the
+        // alarm, but no status poll of the service has run since.
+        transport.lock().unwrap().rx.push_back("ALARM:1".into());
+        {
+            let mut session = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(grbl)) = session.as_mut() else {
+                panic!("expected GRBL session");
+            };
+            grbl.poll().unwrap();
+            assert_eq!(grbl.session_state(), SessionState::Alarm);
+        }
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
+
+        unlock(&ctx).unwrap();
+
+        assert!(!machine_coordinates_valid(&ctx));
+    }
+
+    #[test]
+    fn an_alarm_seen_while_idle_marks_the_machine_position_untrusted() {
+        // A raw `$X` typed in the console skips Unlock, so the alarm itself
+        // must withdraw trust when the status poll sees it.
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        {
+            let mut transport = transport.lock().unwrap();
+            transport.rx.push_back("ALARM:3".into());
+            transport
+                .status_on_query
+                .push_back("<Alarm|MPos:0,0,0|FS:0,0>".into());
+        }
+
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Alarm);
+
+        assert!(!machine_coordinates_valid(&ctx));
     }
 
     #[test]
