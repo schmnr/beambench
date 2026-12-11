@@ -220,11 +220,11 @@ pub fn step_lift(
     .map_err(ServiceError::machine)
 }
 
-/// Switch the G3's camera work light. On Windows the light has its own
-/// configured device. Elsewhere it is switched on the desktop's connection,
-/// which must be idle.
+/// Switch the G3's camera work light. With the Windows controller library the
+/// light has its own configured device. Otherwise it is switched on the
+/// desktop's connection, which must be idle.
 pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult<()> {
-    if cfg!(windows) {
+    if sdk::available() {
         return work_light::set_g3_work_light(level).map_err(ServiceError::machine);
     }
     let mut handle = ctx.session.try_lock().map_err(|_| {
@@ -366,7 +366,7 @@ impl BslStatusSession {
     /// With the controller library every G3 connection can run a job.
     /// Directly over USB it takes the lens maps of the machine's profile.
     pub(crate) fn can_run_job(&self) -> bool {
-        cfg!(all(windows, target_arch = "x86_64")) || self.lens_maps
+        sdk::available() || self.lens_maps
     }
 
     pub(crate) fn disconnect(&mut self) -> Result<(), String> {
@@ -664,7 +664,7 @@ mod tests {
             assert_eq!(
                 handle.capabilities(),
                 DeviceCapabilities {
-                    can_run_job: cfg!(all(windows, target_arch = "x86_64")),
+                    can_run_job: sdk::available(),
                     ..DeviceCapabilities::disabled()
                 }
             );

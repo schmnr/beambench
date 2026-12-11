@@ -76,15 +76,27 @@ pub(super) fn open(info: &nusb::DeviceInfo) -> io::Result<File> {
         .open(OsString::from_wide(path))
 }
 
-/// Buffered CYUSB3 SINGLE_TRANSFER ABI on the verified command and reply pipes.
-fn transfer(file: &File, endpoint: u8, data: &mut [u8]) -> io::Result<usize> {
-    const HEADER: usize = 38;
-    const IOCTL_NON_EP0_TRANSFER: u32 = 0x0022_0024;
+const HEADER: usize = 38;
+
+/// A CYUSB3 SINGLE_TRANSFER request: the header, then the data.
+fn request(endpoint: u8, data: &[u8]) -> Vec<u8> {
     let mut packet = vec![0u8; HEADER + data.len()];
     packet[13] = endpoint;
     packet[30..34].copy_from_slice(&(HEADER as u32).to_le_bytes());
     packet[34..38].copy_from_slice(&(data.len() as u32).to_le_bytes());
     packet[HEADER..].copy_from_slice(data);
+    packet
+}
+
+/// Buffered CYUSB3 SINGLE_TRANSFER ABI on any bulk endpoint of the board.
+fn transfer(
+    file: &File,
+    endpoint: u8,
+    data: &mut [u8],
+    timeout: std::time::Duration,
+) -> io::Result<usize> {
+    const IOCTL_NON_EP0_TRANSFER: u32 = 0x0022_0024;
+    let mut packet = request(endpoint, data);
     let handle = file.as_raw_handle();
     // Each request owns its event, OVERLAPPED and buffer until the kernel
     // reports completion, including after cancellation or unplug.
@@ -117,7 +129,8 @@ fn transfer(file: &File, endpoint: u8, data: &mut [u8]) -> io::Result<usize> {
         if error.raw_os_error() != Some(ERROR_IO_PENDING as i32) {
             return Err(error);
         }
-        let wait = unsafe { WaitForSingleObject(event.as_raw_handle(), 750) };
+        let millis = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
+        let wait = unsafe { WaitForSingleObject(event.as_raw_handle(), millis) };
         if wait != WAIT_OBJECT_0 {
             let error = if wait == WAIT_TIMEOUT {
                 io::Error::new(
@@ -152,14 +165,43 @@ fn transfer(file: &File, endpoint: u8, data: &mut [u8]) -> io::Result<usize> {
         )));
     }
     let bytes = got - HEADER;
-    if endpoint == STATUS_IN {
+    // Endpoints with the top bit set send to the computer.
+    if endpoint & 0x80 != 0 {
         data[..bytes].copy_from_slice(&packet[HEADER..got]);
     }
     Ok(bytes)
 }
 
+/// Send `data` on an OUT endpoint. Returns how much was sent.
+pub(super) fn write(
+    file: &File,
+    endpoint: u8,
+    data: &[u8],
+    timeout: std::time::Duration,
+) -> io::Result<usize> {
+    let mut data = data.to_vec();
+    let sent = transfer(file, endpoint, &mut data, timeout)?;
+    // CYUSB3 may report only the completed header for an OUT transfer.
+    Ok(if sent == 0 { data.len() } else { sent })
+}
+
+/// Read one transfer of at most `size` bytes from an IN endpoint.
+pub(super) fn read(
+    file: &File,
+    endpoint: u8,
+    size: usize,
+    timeout: std::time::Duration,
+) -> io::Result<Vec<u8>> {
+    let mut data = vec![0u8; size];
+    let got = transfer(file, endpoint, &mut data, timeout)?;
+    data.truncate(got);
+    Ok(data)
+}
+
+const WORK_LIGHT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(750);
+
 pub(super) fn send(file: &File, request: &mut [u8]) -> io::Result<()> {
-    let sent = transfer(file, COMMAND_OUT, request)?;
+    let sent = transfer(file, COMMAND_OUT, request, WORK_LIGHT_TIMEOUT)?;
     // CYUSB3 may report only the completed header for an OUT transfer.
     if sent == 0 || sent == request.len() {
         Ok(())
@@ -172,5 +214,20 @@ pub(super) fn send(file: &File, request: &mut [u8]) -> io::Result<()> {
 }
 
 pub(super) fn receive(file: &File, reply: &mut [u8]) -> io::Result<usize> {
-    transfer(file, STATUS_IN, reply)
+    transfer(file, STATUS_IN, reply, WORK_LIGHT_TIMEOUT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_names_its_endpoint_and_carries_its_data() {
+        let packet = request(0x84, &[1, 2, 3]);
+        assert_eq!(packet.len(), HEADER + 3);
+        assert_eq!(packet[13], 0x84);
+        assert_eq!(&packet[30..34], &(HEADER as u32).to_le_bytes());
+        assert_eq!(&packet[34..38], &3u32.to_le_bytes());
+        assert_eq!(&packet[HEADER..], &[1, 2, 3]);
+    }
 }

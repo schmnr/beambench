@@ -65,7 +65,7 @@ support; these entries do not establish brand-wide compatibility.
 | Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
-| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on 64-bit Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser, and on macOS and Linux from the laser itself. On Windows jobs also need the controller library, which Beam Bench does not include. On macOS and Linux jobs, framing, the lift, autofocus and the work light go directly over USB.** See [Gweike G3 Notes](#gweike-g3-notes). |
+| Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux, nor from Windows without the controller library) | Supported | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser, and on macOS and Linux from the laser itself. On Windows, Beam Bench uses the controller library when it is set up, and otherwise goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the G3](#windows-usb-driver-for-the-g3)). On macOS and Linux jobs, framing, the lift, autofocus and the work light go directly over USB.** See [Gweike G3 Notes](#gweike-g3-notes). |
 | Other lasers with a BSL galvo board | USB (`04b4:1004`, shown as `SEA-LASER`) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the G3 driver: tick **This is a different laser with the same board** in **Set up Gweike G3**. Connecting, status and Stop may work. Framing and jobs need the laser's own settings, which setup reads for a laser with one or two sources (fiber or diode). A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
 
 Auto-detect is also available for Serial and Network connections. Serial
@@ -394,11 +394,32 @@ focused, cut paper with the diode source and marked a black aluminum card with
 the fiber source. Other materials, other G3s, other firmware versions and other
 lenses have not been tried.
 
-On 64-bit Windows, Beam Bench does not talk to the board by itself for a job:
-it calls a separate controller library for the board. That library is
-not part of Beam Bench, and the machine maker's software does not install it.
+On 64-bit Windows with a separate controller library set up in **Set up
+Gweike G3**, Beam Bench calls that library for the board. That library is not
+part of Beam Bench, and the machine maker's software does not install it.
 Beam Bench does not include or install that library, any driver, or any
-calibration file. How other owners can obtain the library is not settled yet.
+calibration file.
+
+Without that library, Beam Bench talks to the board on Windows directly over
+USB, as on macOS: status, Stop, reading the laser's settings, framing, the
+lift, autofocus, the work light and jobs. A laser set up this way needs no
+other software. This has not been run on a G3 from Windows yet.
+
+#### Windows USB driver for the G3
+
+Windows only lets a program reach the board through a USB driver. Beam Bench
+works with either of these:
+
+- The USB driver that came with the laser, often on its USB stick. Install it,
+  plug the laser in and connect.
+- WinUSB, the driver that is part of Windows. A free tool called Zadig can
+  assign it: plug the laser in and turn it on, open Zadig, choose
+  **Options > List All Devices**, pick **SEA-LASER** (USB ID `04B4 1004`),
+  choose **WinUSB** and press **Replace Driver**. The laser's own software
+  then no longer finds the board until its own driver is put back.
+
+If neither is set up, connecting says which driver Windows has for the board
+and points here.
 
 On macOS and Linux, Beam Bench can read the board's status directly over USB,
 with no controller library: whether the board is ready, whether a job list is

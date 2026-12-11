@@ -528,9 +528,89 @@ fn switch_work_light<P: ControlPipe>(
     Ok(())
 }
 
-/// True where this build can read the G3 without the Windows controller library.
+/// True where this build can reach the G3 without the Windows controller
+/// library: everywhere, through WinUSB or the maker's Cypress driver on Windows.
 pub const fn supported() -> bool {
-    cfg!(not(windows))
+    true
+}
+
+/// Which Windows driver a board has, and what to say when Beam Bench cannot
+/// use the one it has.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod windows_driver {
+    use std::io;
+
+    /// The system's own driver, reached through the same code as macOS and Linux.
+    pub(super) fn is_winusb(driver: Option<&str>) -> bool {
+        driver.is_some_and(|name| name.eq_ignore_ascii_case("winusb"))
+    }
+
+    /// Why the board could not be opened through the maker's driver.
+    pub(super) fn missing(driver: Option<&str>, error: &io::Error) -> String {
+        const ACCESS_DENIED: i32 = 5;
+        const SHARING_VIOLATION: i32 = 32;
+        if matches!(
+            error.raw_os_error(),
+            Some(ACCESS_DENIED | SHARING_VIOLATION)
+        ) {
+            return format!(
+                "The G3 is in use by another program, or USB access was refused: {error}"
+            );
+        }
+        let driver = driver.filter(|name| !name.is_empty());
+        if error.kind() != io::ErrorKind::NotFound {
+            return match driver {
+                Some(name) => format!("Opening the G3 through the {name} driver failed: {error}"),
+                None => format!("Opening the G3 over USB failed: {error}"),
+            };
+        }
+        let found = match driver {
+            Some(name) => format!("Windows uses the {name} driver for it"),
+            None => "Windows has no driver for it".to_owned(),
+        };
+        format!(
+            "Beam Bench cannot reach the G3 over USB: {found}. Install the USB driver that \
+             came with the laser, or set up WinUSB as the Beam Bench docs describe under \
+             Gweike G3, then connect again."
+        )
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_winusb_goes_through_the_system_driver() {
+            assert!(is_winusb(Some("WinUSB")));
+            assert!(is_winusb(Some("winusb")));
+            for other in [Some("CYUSB3"), Some("libusbK"), Some(""), None] {
+                assert!(!is_winusb(other), "{other:?}");
+            }
+        }
+
+        #[test]
+        fn a_board_without_a_usable_driver_names_what_windows_has() {
+            let none = io::Error::new(io::ErrorKind::NotFound, "no Cypress interface");
+            let message = missing(Some("libusbK"), &none);
+            assert!(message.contains("libusbK driver"), "{message}");
+            assert!(message.contains("WinUSB"), "{message}");
+            assert!(missing(None, &none).contains("no driver"));
+        }
+
+        #[test]
+        fn a_board_held_by_another_program_says_so() {
+            for code in [5, 32] {
+                let message = missing(Some("CYUSB3"), &io::Error::from_raw_os_error(code));
+                assert!(message.contains("in use by another program"), "{message}");
+            }
+        }
+
+        #[test]
+        fn another_failure_names_the_driver_it_went_through() {
+            let message = missing(Some("CYUSB3"), &io::Error::other("Ambiguous paths"));
+            assert!(message.contains("CYUSB3 driver failed"), "{message}");
+        }
+    }
 }
 
 pub use usb::{
@@ -540,105 +620,6 @@ pub use usb::{
     step_lift_session, stop_session,
 };
 
-#[cfg(windows)]
-mod usb {
-    use super::{JobRun, WaitRun};
-    use crate::bsl::{
-        cover::DoorInput,
-        sdk::{AxisReadback, BoardStatus, CoverReading, PortLevels},
-        staging::CalibratedList,
-    };
-    use std::time::Duration;
-
-    const UNAVAILABLE: &str = "The LCS2 runtime requires 64-bit x86 Windows.";
-
-    pub fn read_board_files(
-        _port: Option<&str>,
-    ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
-        Err(UNAVAILABLE.into())
-    }
-
-    pub fn read_axes(_port: Option<&str>, _z_axis: Option<u8>) -> Result<AxisReadback, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn set_work_light(
-        _port: Option<&str>,
-        _level: crate::bsl::work_light::G3WorkLight,
-    ) -> Result<(), String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn step_lift_session(
-        _port: &str,
-        _index: u8,
-        _pulses: i32,
-        _cancelled: &dyn Fn() -> bool,
-    ) -> Result<AxisReadback, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn preview_outline_session(
-        _port: &str,
-        _list: &crate::bsl::mirror::MirrorList,
-        _grid: &crate::bsl::calibration::GridCorrection,
-        _cancelled: &dyn Fn() -> bool,
-    ) -> Result<BoardStatus, String> {
-        Err(UNAVAILABLE.into())
-    }
-
-    pub fn read_status() -> Result<BoardStatus, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn read_port_levels() -> Result<PortLevels, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn begin_session(_port: &str) -> Result<BoardStatus, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn end_session() {}
-    pub fn poll_session(_port: &str) -> Result<Option<BoardStatus>, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn read_session_ports(_port: &str) -> Result<PortLevels, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn stop_session(_port: &str) -> Result<BoardStatus, String> {
-        Err("Beam Bench cannot stop the G3 from this computer.".into())
-    }
-    pub fn run_wait_session(
-        _port: &str,
-        _wait_ms: u32,
-        _cancelled: &dyn Fn() -> bool,
-        _on_busy: &dyn Fn(),
-    ) -> Result<WaitRun, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn run_wait_once(_wait_ms: u32) -> Result<WaitRun, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn read_session_cover(_port: &str) -> Result<CoverReading, String> {
-        Err(UNAVAILABLE.into())
-    }
-    pub fn fiber_shutdown_pending(_controller: &str) -> bool {
-        false
-    }
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "The same arguments as the job call of the Windows controller library."
-    )]
-    pub fn run_job_session(
-        _port: &str,
-        _groups: &[CalibratedList<'_>],
-        _fiber_start_us: Option<u16>,
-        _cover: &DoorInput,
-        _group_timeout: Duration,
-        _cancelled: &dyn Fn() -> bool,
-        _on_busy: &dyn Fn(),
-        _on_group: &dyn Fn(usize),
-    ) -> Result<JobRun, String> {
-        Err(UNAVAILABLE.into())
-    }
-}
-
-#[cfg(not(windows))]
 mod usb {
     use super::{
         ControlPipe, Controller, FRAME, JobRun, StatusReply, WaitRun, allow_run_with, axes_with,
@@ -673,6 +654,9 @@ mod usb {
     const LIST_OUT: u8 = 0x02;
     const LIST_IN: u8 = 0x84;
     const TIMEOUT: Duration = Duration::from_millis(750);
+    /// A control reply or list acknowledgement fits one high-speed packet.
+    #[cfg(windows)]
+    const REPLY_BYTES: usize = 512;
     /// Long enough for a reply that is already on its way, short enough that a
     /// status read stays quick.
     const DRAIN_TIMEOUT: Duration = Duration::from_millis(30);
@@ -729,15 +713,114 @@ mod usb {
     /// The list pipe: transfers out, acknowledgements in.
     type ListPipe = (Endpoint<Bulk, Out>, Endpoint<Bulk, In>);
 
+    /// How the bytes reach the board.
+    enum Transport {
+        /// The system's own USB access: macOS, Linux, and Windows with WinUSB.
+        Usb {
+            out: Endpoint<Bulk, Out>,
+            input: Endpoint<Bulk, In>,
+            interface: nusb::Interface,
+            /// Opened when the first list is sent.
+            list: Option<ListPipe>,
+        },
+        /// The maker's Cypress driver on Windows.
+        #[cfg(windows)]
+        Cypress(std::fs::File),
+    }
+
+    /// The command pipe or the list pipe.
+    #[derive(Clone, Copy)]
+    enum Pipe {
+        Control,
+        List,
+    }
+
+    impl Transport {
+        /// Send `data` whole, or fail.
+        fn write(&mut self, pipe: Pipe, data: &[u8]) -> io::Result<()> {
+            let sent = match self {
+                Transport::Usb {
+                    out,
+                    interface,
+                    list,
+                    ..
+                } => {
+                    let out = match pipe {
+                        Pipe::Control => out,
+                        Pipe::List => &mut list_pipe(interface, list)?.0,
+                    };
+                    let done = out.transfer_blocking(Buffer::from(data), TIMEOUT);
+                    done.status.map_err(transfer_error)?;
+                    done.actual_len
+                }
+                #[cfg(windows)]
+                Transport::Cypress(file) => {
+                    let endpoint = match pipe {
+                        Pipe::Control => COMMAND_OUT,
+                        Pipe::List => LIST_OUT,
+                    };
+                    crate::bsl::cypress::write(file, endpoint, data, TIMEOUT)?
+                }
+            };
+            if sent != data.len() {
+                return Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"));
+            }
+            Ok(())
+        }
+
+        /// One reply, waiting at most `timeout` for it.
+        fn read(&mut self, pipe: Pipe, timeout: Duration) -> io::Result<Vec<u8>> {
+            match self {
+                Transport::Usb {
+                    input,
+                    interface,
+                    list,
+                    ..
+                } => {
+                    let input = match pipe {
+                        Pipe::Control => input,
+                        Pipe::List => &mut list_pipe(interface, list)?.1,
+                    };
+                    // An IN transfer must ask for a whole number of USB packets.
+                    let size = input.max_packet_size().max(64);
+                    let done = input.transfer_blocking(Buffer::new(size), timeout);
+                    done.status.map_err(transfer_error)?;
+                    let mut data = done.buffer.into_vec();
+                    data.truncate(done.actual_len);
+                    Ok(data)
+                }
+                #[cfg(windows)]
+                Transport::Cypress(file) => {
+                    let endpoint = match pipe {
+                        Pipe::Control => STATUS_IN,
+                        Pipe::List => LIST_IN,
+                    };
+                    crate::bsl::cypress::read(file, endpoint, REPLY_BYTES, timeout)
+                }
+            }
+        }
+    }
+
+    /// The list pipe, opened the first time it is used.
+    fn list_pipe<'a>(
+        interface: &nusb::Interface,
+        list: &'a mut Option<ListPipe>,
+    ) -> io::Result<&'a mut ListPipe> {
+        if list.is_none() {
+            let open = |error: nusb::Error| io::Error::other(error.to_string());
+            *list = Some((
+                interface.endpoint::<Bulk, Out>(LIST_OUT).map_err(open)?,
+                interface.endpoint::<Bulk, In>(LIST_IN).map_err(open)?,
+            ));
+        }
+        Ok(list.as_mut().expect("opened above"))
+    }
+
     struct UsbPipe {
-        out: Endpoint<Bulk, Out>,
-        input: Endpoint<Bulk, In>,
-        interface: nusb::Interface,
+        link: Transport,
         /// Which controller this is: a hash of its USB serial number, or of
         /// the USB port it is plugged into when it reports none.
         fingerprint: String,
-        /// Opened when the first list is sent.
-        list: Option<ListPipe>,
         /// A request was sent in this exchange, so a reply is due.
         sent: bool,
         /// The last exchange ended with its reply read, so nothing is pending.
@@ -760,13 +843,9 @@ mod usb {
         /// One control frame of any length. File requests are longer than
         /// the other commands.
         fn send_frame(&mut self, frame: &[u8]) -> io::Result<()> {
-            let done = self.out.transfer_blocking(Buffer::from(frame), TIMEOUT);
             self.sent = true;
             self.broken = true;
-            done.status.map_err(transfer_error)?;
-            if done.actual_len != frame.len() {
-                return Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"));
-            }
+            self.link.write(Pipe::Control, frame)?;
             self.broken = false;
             Ok(())
         }
@@ -774,17 +853,7 @@ mod usb {
 
     impl ControlPipe for UsbPipe {
         fn send(&mut self, frame: &[u8; FRAME]) -> io::Result<()> {
-            let done = self
-                .out
-                .transfer_blocking(Buffer::from(&frame[..]), TIMEOUT);
-            self.sent = true;
-            self.broken = true;
-            done.status.map_err(transfer_error)?;
-            if done.actual_len != FRAME {
-                return Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"));
-            }
-            self.broken = false;
-            Ok(())
+            self.send_frame(frame)
         }
 
         fn receive(&mut self) -> io::Result<Vec<u8>> {
@@ -793,56 +862,24 @@ mod usb {
                 return Err(timed_out());
             }
             let timeout = if self.sent { TIMEOUT } else { DRAIN_TIMEOUT };
-            // An IN transfer must ask for a whole number of USB packets.
-            let size = self.input.max_packet_size().max(64);
-            let done = self.input.transfer_blocking(Buffer::new(size), timeout);
-            if let Err(error) = done.status.map_err(transfer_error) {
+            self.link.read(Pipe::Control, timeout).inspect_err(|error| {
                 // Nothing to drain is the normal case. Anything else is a fault.
                 self.broken |= self.sent || error.kind() != io::ErrorKind::TimedOut;
-                return Err(error);
-            }
-            let mut data = done.buffer.into_vec();
-            data.truncate(done.actual_len);
-            Ok(data)
+            })
         }
 
         fn send_list(&mut self, transfer: &[u8]) -> io::Result<()> {
             self.broken = true;
-            let (out, _) = self.list_pipe()?;
-            let done = out.transfer_blocking(Buffer::from(transfer), TIMEOUT);
-            done.status.map_err(transfer_error)?;
-            if done.actual_len != transfer.len() {
-                return Err(io::Error::new(io::ErrorKind::WriteZero, "short USB write"));
-            }
+            self.link.write(Pipe::List, transfer)?;
             self.broken = false;
             Ok(())
         }
 
         fn receive_list(&mut self) -> io::Result<Vec<u8>> {
             self.broken = true;
-            let (_, input) = self.list_pipe()?;
-            let size = input.max_packet_size().max(64);
-            let done = input.transfer_blocking(Buffer::new(size), TIMEOUT);
-            done.status.map_err(transfer_error)?;
+            let data = self.link.read(Pipe::List, TIMEOUT)?;
             self.broken = false;
-            let mut data = done.buffer.into_vec();
-            data.truncate(done.actual_len);
             Ok(data)
-        }
-    }
-
-    impl UsbPipe {
-        fn list_pipe(&mut self) -> io::Result<&mut ListPipe> {
-            if self.list.is_none() {
-                let open = |error: nusb::Error| io::Error::other(error.to_string());
-                self.list = Some((
-                    self.interface
-                        .endpoint::<Bulk, Out>(LIST_OUT)
-                        .map_err(open)?,
-                    self.interface.endpoint::<Bulk, In>(LIST_IN).map_err(open)?,
-                ));
-            }
-            Ok(self.list.as_mut().expect("opened above"))
         }
     }
 
@@ -876,6 +913,12 @@ mod usb {
             };
             format!("{:x}", Sha256::digest(identity.as_bytes()))
         };
+        // On Windows the board answers through whichever driver Windows bound
+        // to it. WinUSB is the system's own; anything else may be the maker's.
+        #[cfg(windows)]
+        if !super::windows_driver::is_winusb(info.driver()) {
+            return open_cypress(&info, fingerprint);
+        }
         let device = info
             .open()
             .wait()
@@ -930,20 +973,40 @@ mod usb {
             format!("The G3 is in use by another program, or USB access was refused: {error}")
         })?;
         let endpoint = |error: nusb::Error| format!("Opening the G3 control pipe failed: {error}");
-        Ok(UsbPipe {
-            out: interface
-                .endpoint::<Bulk, Out>(COMMAND_OUT)
-                .map_err(endpoint)?,
-            input: interface
-                .endpoint::<Bulk, In>(STATUS_IN)
-                .map_err(endpoint)?,
-            interface,
+        Ok(UsbPipe::new(
+            Transport::Usb {
+                out: interface
+                    .endpoint::<Bulk, Out>(COMMAND_OUT)
+                    .map_err(endpoint)?,
+                input: interface
+                    .endpoint::<Bulk, In>(STATUS_IN)
+                    .map_err(endpoint)?,
+                interface,
+                list: None,
+            },
             fingerprint,
-            list: None,
-            sent: false,
-            settled: false,
-            broken: false,
-        })
+        ))
+    }
+
+    impl UsbPipe {
+        fn new(link: Transport, fingerprint: String) -> Self {
+            Self {
+                link,
+                fingerprint,
+                sent: false,
+                settled: false,
+                broken: false,
+            }
+        }
+    }
+
+    /// The board through the maker's Cypress driver, or a plain message
+    /// when Windows has no driver for it that Beam Bench can use.
+    #[cfg(windows)]
+    fn open_cypress(info: &nusb::DeviceInfo, fingerprint: String) -> Result<UsbPipe, String> {
+        let file = crate::bsl::cypress::open(info)
+            .map_err(|error| super::windows_driver::missing(info.driver(), &error))?;
+        Ok(UsbPipe::new(Transport::Cypress(file), fingerprint))
     }
 
     fn exchange<T>(

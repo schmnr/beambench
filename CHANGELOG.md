@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- On Windows, a Gweike G3 now works directly over USB when the separate
+  controller library is not set up: status, Stop, reading the laser's
+  settings, framing, the lift, autofocus, the work light and jobs. It uses
+  the USB driver that came with the laser or WinUSB. Where the library is
+  set up, it is still used. Not yet run on a G3 from Windows.
 - **Set up Gweike G3** can read the laser's settings directly from the laser
   over USB, without the laser's own software, on macOS and Linux. Setup now
   works out the lens correction itself, so a G3 set up this way can run jobs

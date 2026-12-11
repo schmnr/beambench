@@ -15,6 +15,26 @@ impl SettingsReader for Installed<'_> {
     fn read(&self, file: &Path) -> ServiceResult<Value> {
         serializer::read(self.0, file)
     }
+
+    /// Jobs without the controller library need lens maps, worked out the
+    /// same way as for a laser read over USB. With the library they are kept
+    /// for later, and a table Beam Bench cannot follow is not worth a warning.
+    fn lens_map(
+        &self,
+        doc: &Value,
+        galvo: &Value,
+        grid: &Path,
+        table: &beambench_galvo::bsl::calibration::CorrectionSetup,
+        warnings: &mut Vec<String>,
+    ) -> ServiceResult<Option<beambench_galvo::bsl::lens_map::LensMap>> {
+        let mut quiet = Vec::new();
+        let warnings = if sdk::available() {
+            &mut quiet
+        } else {
+            warnings
+        };
+        super::native_reader::NativeReader.lens_map(doc, galvo, grid, table, warnings)
+    }
 }
 
 fn candidates() -> BTreeSet<PathBuf> {
