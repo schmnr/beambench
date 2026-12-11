@@ -17623,6 +17623,8 @@ mod tests {
     const RECOVERY_IDLE: &str =
         "<Idle|MPos:0.000,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0|Ov:100,100,100>";
     const RECOVERY_RUN: &str = "<Run|MPos:5.000,6.000,0.000|FS:1000,0|Ov:110,100,100>";
+    /// Where the head came to rest after a cancel.
+    const RECOVERY_STOPPED: &str = "<Idle|MPos:5.500,6.500,0.000|FS:0,0|Ov:110,100,100>";
 
     /// A connected GRBL laser that homed on this connection, with a small
     /// project open. The profile has home switches when `homing_enabled`.
@@ -17714,11 +17716,27 @@ mod tests {
         wire.lock()
             .unwrap()
             .status_on_query
-            .push_back(RECOVERY_IDLE.into());
+            .push_back(RECOVERY_STOPPED.into());
         cancel_job_for_cleanup(ctx);
         let saved = recovery_store::load()
             .unwrap()
             .expect("a cancelled job keeps its set");
+        // The stop reset the controller; it reports again and is ready for
+        // the next job.
+        {
+            let mut lock = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+                panic!("a connected GRBL session");
+            };
+            session.mark_ready().unwrap();
+            session.home().unwrap();
+            wire.lock()
+                .unwrap()
+                .rx
+                .extend(["ok", RECOVERY_IDLE].map(String::from));
+            session.poll().unwrap();
+            assert!(session.homed_position().is_some());
+        }
         (saved, running)
     }
 
@@ -17799,7 +17817,8 @@ mod tests {
 
         assert_eq!(saved.bookmark.job_id, saved.record.job_id);
         assert_eq!(saved.bookmark.acked_line, running.acknowledged_lines);
-        assert_eq!(saved.bookmark.last_machine_xy, Some([5.0, 6.0]));
+        // Where the head actually stopped, read after the stop.
+        assert_eq!(saved.bookmark.last_machine_xy, Some([5.5, 6.5]));
         assert_eq!(saved.bookmark.feed_override, 110);
         assert!(!saved.bookmark.stopped_by_job_content);
         assert!(ctx.job_recovery.lock().unwrap().is_none());
@@ -17832,7 +17851,9 @@ mod tests {
         let failed = tick_job(&ctx).unwrap().unwrap();
 
         assert_eq!(failed.state, JobState::Failed);
-        let saved = recovery_store::load().unwrap().expect("a failed job keeps its set");
+        let saved = recovery_store::load()
+            .unwrap()
+            .expect("a failed job keeps its set");
         assert!(saved.bookmark.stopped_by_job_content);
         assert_eq!(saved.bookmark.acked_line, 1);
         assert!(ctx.job_recovery.lock().unwrap().is_none());
@@ -17864,10 +17885,44 @@ mod tests {
         let framed = frame_job(&ctx, "rectangular", &[], false, Some(1000.0)).unwrap();
         run_job_to_completion(&ctx, &wire, framed);
 
-        let after = recovery_store::load().unwrap().expect("the set survives a frame");
+        let after = recovery_store::load()
+            .unwrap()
+            .expect("the set survives a frame");
         assert_eq!(after.record, before.record);
         assert_eq!(after.bookmark, before.bookmark);
         assert!(recovery_folder().join("frame-probe").exists());
+    }
+
+    #[test]
+    fn emergency_stop_keeps_recovery_with_last_bookmark() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        let started = start_job(&ctx).unwrap();
+        ack_and_tick(&ctx, &wire, &started, RECOVERY_RUN);
+        assert!(ctx.job_recovery.lock().unwrap().is_some());
+
+        // The mock never confirms the stop, which is the harder case: the
+        // set must stay either way.
+        let _ = emergency_stop(&ctx);
+
+        let saved = recovery_store::load().unwrap().expect("the set stays");
+        assert_eq!(saved.bookmark.job_id, saved.record.job_id);
+        assert!(ctx.job_recovery.lock().unwrap().is_none());
+        assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn crash_in_the_job_tick_keeps_recovery() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        start_job(&ctx).unwrap();
+        wire.lock().unwrap().panic_on_next_read = true;
+
+        assert!(tick_job(&ctx).is_err());
+
+        let saved = recovery_store::load().unwrap().expect("the set stays");
+        assert_eq!(saved.bookmark.job_id, saved.record.job_id);
+        assert!(ctx.job_recovery.lock().unwrap().is_none());
     }
 
     #[test]
@@ -17878,7 +17933,10 @@ mod tests {
         let first_preview = recovery_folder().join(format!("preview-{}.json", first.record.job_id));
         let deadline = Instant::now() + Duration::from_secs(5);
         while !first_preview.exists() {
-            assert!(Instant::now() < deadline, "the first preview was never saved");
+            assert!(
+                Instant::now() < deadline,
+                "the first preview was never saved"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
 
@@ -17926,7 +17984,6 @@ mod worker_handoff_regressions {
         }
         assert!(ctx.job.lock().unwrap().is_none());
     }
-
 }
 
 #[cfg(test)]

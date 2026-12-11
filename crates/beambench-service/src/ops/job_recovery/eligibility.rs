@@ -58,7 +58,12 @@ pub fn job_recovery_eligibility(
     if config.rotary.is_some() {
         return Err(ContinueBlocker::Rotary);
     }
-    if config.z_moves_enabled || !config.z_offset_cut_entry_ids.is_empty() {
+    // Every cut entry is listed with its offset, nearly always zero.
+    let has_z_offset = config
+        .z_offset_cut_entry_ids
+        .iter()
+        .any(|(_, offset)| offset.abs() > f64::EPSILON);
+    if config.z_moves_enabled || has_z_offset {
         return Err(ContinueBlocker::ZMoves);
     }
     if config.use_relative_coords {
@@ -236,6 +241,16 @@ mod tests {
             check(&profile(), &config, &facts()),
             Err(ContinueBlocker::Rotary)
         );
+    }
+
+    #[test]
+    fn zero_z_offsets_do_not_block() {
+        // Every cut entry is listed, almost always with a zero offset.
+        let zero_offsets = GcodeConfig {
+            z_offset_cut_entry_ids: vec![("cut".to_string(), 0.0), ("other".to_string(), 0.0)],
+            ..GcodeConfig::default()
+        };
+        assert_eq!(check(&profile(), &zero_offsets, &facts()), Ok(()));
     }
 
     #[test]

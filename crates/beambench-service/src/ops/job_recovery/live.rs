@@ -108,7 +108,10 @@ impl Drop for NewJobRecording {
     fn drop(&mut self) {
         if let Some(recorder) = self.0.take() {
             recorder.finish();
-            log_failure("remove the set of a job that did not start", store::discard());
+            log_failure(
+                "remove the set of a job that did not start",
+                store::discard(),
+            );
         }
     }
 }
@@ -142,11 +145,11 @@ pub(crate) fn prepare_grbl_job(
         Ok(()) => match prepare_recorded(job, facts) {
             Ok(prepared) => return Ok(prepared),
             Err(error) => {
-                tracing::warn!(%error, "this job cannot be continued after a stop");eprintln!("DEBUG error {error}");
+                tracing::warn!(%error, "this job cannot be continued after a stop")
             }
         },
         Err(blocker) => {
-            tracing::info!(?blocker, "this job cannot be continued after a stop");eprintln!("DEBUG blocker {blocker:?}");
+            tracing::info!(?blocker, "this job cannot be continued after a stop")
         }
     }
     let controller = JobController::prepare(job.output_plan, job.config)

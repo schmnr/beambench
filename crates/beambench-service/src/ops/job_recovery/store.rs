@@ -130,21 +130,24 @@ pub fn begin(record: &JobRecoveryRecord) -> ServiceResult<()> {
     )
 }
 
-/// Save the Preview of a job. Does not create the folder, so a writer that
-/// finishes after a discard leaves nothing behind.
+/// Save the Preview of a job. Does not create the folder, and refuses when the
+/// recorded job is another one, so a writer that finishes after a discard or
+/// after the next job began leaves nothing behind.
 pub fn write_preview(job_id: Uuid, preview: &PreviewData) -> ServiceResult<()> {
     write_preview_in(&folder_path()?, job_id, preview)
 }
 
 /// `write_preview` for a background thread, given the folder `recovery_dir`
 /// returned on the thread that started the job.
-pub(crate) fn write_preview_in(dir: &Path, job_id: Uuid, preview: &PreviewData) -> ServiceResult<()> {
+pub(crate) fn write_preview_in(
+    dir: &Path,
+    job_id: Uuid,
+    preview: &PreviewData,
+) -> ServiceResult<()> {
     // A large Preview is encoded before taking the lock.
     let bytes = encode(preview)?;
     let _lock = store_lock();
-    if !dir.is_dir() {
-        return Err(ServiceError::not_found("job recovery folder is gone"));
-    }
+    ensure_recorded_job(dir, job_id)?;
     write_atomic(&preview_path(dir, job_id), &bytes)?;
     Ok(())
 }
@@ -159,12 +162,19 @@ pub fn write_bookmark(bookmark: &Bookmark) -> ServiceResult<()> {
 /// `write_bookmark` for a background thread, given the folder `recovery_dir`
 /// returned on the thread that started the job.
 pub(crate) fn write_bookmark_in(dir: &Path, bookmark: &Bookmark) -> ServiceResult<()> {
+    let encoded = encode(bookmark)?;
+    let _lock = store_lock();
+    ensure_recorded_job(dir, bookmark.job_id)?;
+    write_atomic(&dir.join(BOOKMARK_FILE), &encoded)?;
+    Ok(())
+}
+
+/// With the store lock held: `dir` exists and its record belongs to `job_id`.
+fn ensure_recorded_job(dir: &Path, job_id: Uuid) -> ServiceResult<()> {
     #[derive(Deserialize)]
     struct Header {
         job_id: Uuid,
     }
-    let encoded = encode(bookmark)?;
-    let _lock = store_lock();
     if !dir.is_dir() {
         return Err(ServiceError::not_found("job recovery folder is gone"));
     }
@@ -172,12 +182,11 @@ pub(crate) fn write_bookmark_in(dir: &Path, bookmark: &Bookmark) -> ServiceResul
         .map_err(|_| ServiceError::not_found("job recovery record is missing"))?;
     let header: Header = serde_json::from_slice(&bytes)
         .map_err(|_| ServiceError::persistence("job recovery record is unreadable"))?;
-    if header.job_id != bookmark.job_id {
+    if header.job_id != job_id {
         return Err(ServiceError::conflict(
-            "bookmark belongs to a different job than the recorded one",
+            "the file belongs to a different job than the recorded one",
         ));
     }
-    write_atomic(&dir.join(BOOKMARK_FILE), &encoded)?;
     Ok(())
 }
 
@@ -357,8 +366,10 @@ mod tests {
     #[test]
     fn preview_round_trips_by_job_id() {
         let _guard = PersistTestGuard::new();
-        let id = Uuid::new_v4();
-        recovery_dir().unwrap();
+        let rec = record(Uuid::new_v4());
+        let id = rec.job_id;
+        write_gcode();
+        begin(&rec).unwrap();
         let p = preview();
         write_preview(id, &p).unwrap();
         let back = load_preview(id).unwrap();
@@ -377,6 +388,26 @@ mod tests {
         discard().unwrap();
         assert!(write_preview(rec.job_id, &preview()).is_err());
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn stale_preview_does_not_land_in_a_newer_jobs_folder() {
+        let _guard = PersistTestGuard::new();
+        let old = record(Uuid::new_v4());
+        write_gcode();
+        begin(&old).unwrap();
+        let dir = recovery_dir().unwrap();
+        discard().unwrap();
+        let newer = record(Uuid::new_v4());
+        write_gcode();
+        begin(&newer).unwrap();
+
+        // The old job's preview thread finishes late.
+        assert!(write_preview_in(&dir, old.job_id, &preview()).is_err());
+
+        assert!(!preview_path(&dir, old.job_id).exists());
+        write_preview_in(&dir, newer.job_id, &preview()).unwrap();
+        assert!(load_preview(newer.job_id).is_ok());
     }
 
     #[test]

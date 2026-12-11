@@ -78,6 +78,9 @@ impl Slot {
 struct Shared {
     slot: Mutex<Slot>,
     wake: Condvar,
+    /// Periodic bookmarks the writer thread saved, for tests.
+    #[cfg(test)]
+    writes: std::sync::atomic::AtomicUsize,
 }
 
 impl Shared {
@@ -105,6 +108,8 @@ impl JobRecoveryRecorder {
         let shared = Arc::new(Shared {
             slot: Mutex::new(Slot::default()),
             wake: Condvar::new(),
+            #[cfg(test)]
+            writes: std::sync::atomic::AtomicUsize::new(0),
         });
         let writer = {
             let shared = Arc::clone(&shared);
@@ -132,7 +137,12 @@ impl JobRecoveryRecorder {
     /// Called after each job tick. At most once per `BOOKMARK_INTERVAL` it
     /// hands the newest bookmark to the writer thread, replacing one it has
     /// not saved yet. Never touches the disk.
-    pub fn on_tick(&mut self, acked_run_lines: usize, status: Option<&MachineStatus>, now: Instant) {
+    pub fn on_tick(
+        &mut self,
+        acked_run_lines: usize,
+        status: Option<&MachineStatus>,
+        now: Instant,
+    ) {
         if self.writer.is_none()
             || now.saturating_duration_since(self.last_handoff) < BOOKMARK_INTERVAL
         {
@@ -239,10 +249,14 @@ fn run_writer(shared: &Shared, dir: &std::path::Path) {
         };
         let pending = slot.pending.take();
         drop(slot);
-        if let Some(bookmark) = pending
-            && let Err(error) = store::write_bookmark_in(dir, &bookmark)
-        {
-            tracing::warn!(%error, "could not save the job recovery bookmark");
+        if let Some(bookmark) = pending {
+            #[cfg(test)]
+            shared
+                .writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if let Err(error) = store::write_bookmark_in(dir, &bookmark) {
+                tracing::warn!(%error, "could not save the job recovery bookmark");
+            }
         }
         if last {
             return;
@@ -316,9 +330,17 @@ mod tests {
         recorder.hold_writer();
         let start = Instant::now() + Duration::from_secs(2);
         recorder.on_tick(5, Some(&status(1.0, 2.0, 100)), start);
-        recorder.on_tick(7, Some(&status(3.0, 4.0, 120)), start + Duration::from_millis(1200));
+        recorder.on_tick(
+            7,
+            Some(&status(3.0, 4.0, 120)),
+            start + Duration::from_millis(1200),
+        );
         // Within a second of the last hand-off: not handed to the writer.
-        recorder.on_tick(9, Some(&status(5.0, 6.0, 120)), start + Duration::from_millis(1500));
+        recorder.on_tick(
+            9,
+            Some(&status(5.0, 6.0, 120)),
+            start + Duration::from_millis(1500),
+        );
         assert!(
             !dir.path().join("bookmark.json").exists(),
             "on_tick never writes on the calling thread"
@@ -371,14 +393,27 @@ mod tests {
             dir.path().to_path_buf(),
         );
         recorder.hold_writer();
-        recorder.on_tick(30, Some(&status(1.0, 1.0, 100)), Instant::now() + Duration::from_secs(2));
+        recorder.on_tick(
+            30,
+            Some(&status(1.0, 1.0, 100)),
+            Instant::now() + Duration::from_secs(2),
+        );
+        let shared = Arc::clone(&recorder.shared);
 
         recorder
             .on_stop(25, Some(&status(7.5, 8.5, 100)), true)
             .unwrap();
 
+        assert_eq!(
+            shared.writes.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "the pending periodic bookmark is dropped, not saved"
+        );
         let saved = saved_bookmark(&dir);
-        assert_eq!(saved.acked_line, 123, "the final bookmark, in original lines");
+        assert_eq!(
+            saved.acked_line, 123,
+            "the final bookmark, in original lines"
+        );
         assert_eq!(saved.last_machine_xy, Some([7.5, 8.5]));
         assert!(saved.stopped_by_job_content);
     }
