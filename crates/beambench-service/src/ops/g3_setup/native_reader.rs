@@ -1,9 +1,12 @@
 //! Reads a G3's settings files without the software that wrote them.
 use super::factory_values::{SettingsReader, fail};
 use super::*;
+use beambench_galvo::bsl::calibration::CorrectionSetup;
+use beambench_galvo::bsl::lens_map::LensMap;
+use beambench_galvo::bsl::lens_model::{CorrectionTable, GalvoSettings, LensModel};
 use serde_json::Value;
 
-/// Decodes the settings files itself. Lens maps come later.
+/// Decodes the settings files and works out the lens maps itself.
 pub(super) struct NativeReader;
 
 impl SettingsReader for NativeReader {
@@ -13,6 +16,43 @@ impl SettingsReader for NativeReader {
         beambench_galvo::bsl::settings_file::decode_settings(&bytes)
             .map_err(|e| fail(format!("{name}: {e}")))
     }
+
+    /// A lens map Beam Bench works out from the table and the scanner
+    /// settings. Where it cannot, the laser is set up without one, jobs stay
+    /// off and the owner is told why.
+    fn lens_map(
+        &self,
+        _doc: &Value,
+        galvo: &Value,
+        grid: &Path,
+        table: &CorrectionSetup,
+        warnings: &mut Vec<String>,
+    ) -> ServiceResult<Option<LensMap>> {
+        match native_lens_map(galvo, grid, table) {
+            Ok(map) => Ok(Some(map)),
+            Err(why) => {
+                if !warnings.contains(&why) {
+                    warnings.push(why);
+                }
+                Ok(None)
+            }
+        }
+    }
+}
+
+fn native_lens_map(galvo: &Value, grid: &Path, table: &CorrectionSetup) -> Result<LensMap, String> {
+    let settings: GalvoSettings = serde_json::from_value(galvo.clone()).map_err(|e| {
+        format!("Beam Bench cannot work out this laser's lens correction yet: its settings are incomplete ({e}).")
+    })?;
+    let bytes =
+        fs::read(grid).map_err(|e| format!("Reading the lens correction table failed: {e}"))?;
+    let model = LensModel::new(&CorrectionTable::parse(&bytes)?, &settings)?;
+    Ok(LensMap::sample(
+        table.grid_sha256.clone(),
+        table.scanner,
+        table.table_work_area_mm,
+        |x, y| model.counts(x, y),
+    ))
 }
 
 #[cfg(test)]
@@ -23,6 +63,7 @@ mod tests {
     };
     use super::*;
     use beambench_galvo::bsl::settings_file::encode_settings;
+    use serde_json::json;
 
     fn write(root: &Path, name: &str, doc: &Value) {
         let config = root.join("config");
@@ -47,8 +88,79 @@ mod tests {
         let ids: Vec<_> = draft.galvo.sources.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["fiber", "diode"]);
         let area = draft.area.unwrap();
+        // The made-up table here is a header and nothing else.
         assert!(area.red.unwrap().lens_map.is_none());
         assert!(area.blue.unwrap().lens_map.is_none());
+        assert!(
+            draft.warnings.iter().any(|w| w.contains("lens correction")),
+            "{:?}",
+            draft.warnings
+        );
+    }
+
+    /// A whole correction table that changes nothing: no smooth terms and no
+    /// measured positions, over a 200 mm lens with a 150 mm table.
+    fn plain_table(root: &Path) {
+        let mut grid = vec![0u8; 65304];
+        grid[..8].copy_from_slice(b"BSLCLDT4");
+        grid[10..18].copy_from_slice(&200f64.to_le_bytes());
+        grid[18..26].copy_from_slice(&150f64.to_le_bytes());
+        for offset in [480, 488, 496, 504, 544, 568] {
+            grid[offset..offset + 8].copy_from_slice(&1f64.to_le_bytes());
+        }
+        fs::write(root.join("made-up.cor"), grid).unwrap();
+    }
+
+    fn whole_source(kind: u32, correction_type: i64) -> Value {
+        let mut doc = source(kind);
+        let galvo = &mut doc["lmcPars"]["params"][0]["galvoParam"];
+        galvo["nResolution"] = 65535.into();
+        galvo["rotateCenter"] = json!({"x": 0.0, "y": 0.0});
+        galvo["corType"] = correction_type.into();
+        doc
+    }
+
+    #[test]
+    fn a_laser_read_without_its_software_gets_lens_maps() {
+        let root = folder();
+        plain_table(root.path());
+        write(root.path(), "lcsparam.cfg", &whole_source(0, 0));
+        write(root.path(), "lcsparam_red.cfg", &whole_source(3, 0));
+
+        let draft = read_folder(root.path(), &NativeReader).unwrap();
+
+        assert!(draft.warnings.is_empty(), "{:?}", draft.warnings);
+        let area = draft.area.unwrap();
+        for source in [area.red.unwrap(), area.blue.unwrap()] {
+            let map = source.lens_map.expect("a lens map");
+            assert_eq!(map.grid_sha256, source.profile.grid_sha256);
+            assert!(map.covers(source.profile.work_area_mm));
+            assert_eq!(map.at(0.0, 0.0), Some((32768, 32768)));
+            // 65535 counts over the 200 mm lens; the table's own flags are
+            // off, so the settings' reversed Y does not apply.
+            assert_eq!(map.at(9.375, -9.375), Some((35840, 29696)));
+        }
+    }
+
+    #[test]
+    fn a_table_beam_bench_cannot_follow_gets_no_lens_map_and_says_why() {
+        let root = folder();
+        plain_table(root.path());
+        write(root.path(), "lcsparam.cfg", &whole_source(0, 2));
+        write(root.path(), "lcsparam_red.cfg", &whole_source(3, 2));
+
+        let draft = read_folder(root.path(), &NativeReader).unwrap();
+
+        let area = draft.area.unwrap();
+        assert!(area.red.unwrap().lens_map.is_none());
+        assert!(area.blue.unwrap().lens_map.is_none());
+        // Said once, not once for each source.
+        assert_eq!(draft.warnings.len(), 1, "{:?}", draft.warnings);
+        assert!(
+            draft.warnings[0].contains("correction type 2"),
+            "{:?}",
+            draft.warnings
+        );
     }
 
     #[test]

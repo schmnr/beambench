@@ -40,7 +40,49 @@ pub struct LensMap {
     pub y: Vec<u32>,
 }
 
+/// Cells per axis of a sampled map. Over a G3's field, 64 cells put a lattice
+/// line on every line of its 9 x 9 correction table, where the correction
+/// bends.
+pub const CELLS: usize = 64;
+
 impl LensMap {
+    /// Sample a correction over a centred square field, `field_mm` wide.
+    pub fn sample(
+        grid_sha256: String,
+        scanner: ScannerSettings,
+        field_mm: f64,
+        mut counts: impl FnMut(f64, f64) -> (u32, u32),
+    ) -> Self {
+        let origin_mm = -field_mm / 2.0;
+        let step_mm = field_mm / CELLS as f64;
+        let points = CELLS + 1;
+        let (mut x, mut y) = (
+            Vec::with_capacity(points * points),
+            Vec::with_capacity(points * points),
+        );
+        for j in 0..points {
+            for i in 0..points {
+                let (cx, cy) = counts(
+                    origin_mm + step_mm * i as f64,
+                    origin_mm + step_mm * j as f64,
+                );
+                x.push(cx);
+                y.push(cy);
+            }
+        }
+        Self {
+            format: FORMAT.to_owned(),
+            version: 1,
+            grid_sha256,
+            scanner,
+            origin_mm,
+            step_mm,
+            points_per_axis: points,
+            x,
+            y,
+        }
+    }
+
     pub fn parse(json: &[u8]) -> Result<Self, String> {
         let map: Self =
             serde_json::from_slice(json).map_err(|e| format!("Invalid G3 lens map: {e}"))?;

@@ -423,6 +423,7 @@ fn record_read(
                     "door_input": draft.galvo.cover_input_bit.is_some(),
                     "source_switch": draft.galvo.g3_source_selector.is_some(),
                     "not_found": draft.unresolved,
+                    "warnings": draft.warnings,
                 }),
             );
             Ok(draft)

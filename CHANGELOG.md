@@ -3,8 +3,10 @@
 ## Unreleased
 
 - **Set up Gweike G3** can read the laser's settings directly from the laser
-  over USB, without the laser's own software, on macOS and Linux. Jobs on a
-  laser set up this way follow in a later update.
+  over USB, without the laser's own software, on macOS and Linux. Setup now
+  works out the lens correction itself, so a G3 set up this way can run jobs
+  on macOS and Linux. On one G3 the result matched the laser's own software
+  exactly. Jobs have not been run from Linux.
 - Setting up a Gweike G3 now resizes the open drawing to the laser's marking
   area, the same as switching machines does.
 - The canvas no longer shows an origin cross for galvo lasers, which have no
