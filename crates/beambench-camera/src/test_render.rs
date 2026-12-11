@@ -34,6 +34,10 @@ pub struct RenderOptions {
     pub ring_darkness: f64,
     /// Bed rectangle in mm (min corner, max corner) hidden under a dark flat cover.
     pub covered_mm: Option<((f64, f64), (f64, f64))>,
+    /// Key rings drawn without their inner ring.
+    pub plain_keys: Vec<(i32, i32)>,
+    /// Extra burned line segments in bed mm (stray marks).
+    pub stray_lines_mm: Vec<((f64, f64), (f64, f64))>,
     /// Seed for the sensor noise.
     pub seed: u64,
 }
@@ -47,6 +51,8 @@ impl Default for RenderOptions {
             grain: 0.1,
             ring_darkness: 0.6,
             covered_mm: None,
+            plain_keys: Vec::new(),
+            stray_lines_mm: Vec::new(),
             seed: 1,
         }
     }
@@ -60,10 +66,13 @@ struct RingLines {
     radius: f64,
     inner_radius: f64,
     keys: HashSet<(i32, i32)>,
+    /// Stray segments in layout mm.
+    strays: Vec<((f64, f64), (f64, f64))>,
 }
 
 impl RingLines {
-    fn new(layout: &PatternLayout) -> Self {
+    fn new(layout: &PatternLayout, origin_mm: (f64, f64), opts: &RenderOptions) -> Self {
+        let local = |p: (f64, f64)| (p.0 - origin_mm.0, p.1 - origin_mm.1);
         let rings = layout.rings();
         let middle = rings
             .iter()
@@ -77,8 +86,13 @@ impl RingLines {
             inner_radius: layout.key_inner_diameter_mm / 2.0,
             keys: rings
                 .iter()
-                .filter(|ring| ring.key)
+                .filter(|ring| ring.key && !opts.plain_keys.contains(&ring.index))
                 .map(|ring| ring.index)
+                .collect(),
+            strays: opts
+                .stray_lines_mm
+                .iter()
+                .map(|&(a, b)| (local(a), local(b)))
                 .collect(),
         }
     }
@@ -95,13 +109,26 @@ impl RingLines {
             self.middle.1 + j as f64 * self.pitch,
         );
         let r = (q.0 - centre.0).hypot(q.1 - centre.1);
-        let outer = (r - self.radius).abs();
+        let mut d = (r - self.radius).abs();
         if self.keys.contains(&(i, j)) {
-            outer.min((r - self.inner_radius).abs())
-        } else {
-            outer
+            d = d.min((r - self.inner_radius).abs());
         }
+        for &(a, b) in &self.strays {
+            d = d.min(segment_distance(q, a, b));
+        }
+        d
     }
+}
+
+fn segment_distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
 }
 
 /// Lattice spacing, in pixels, of the exact pixel-to-bed mapping. Corners in
@@ -181,7 +208,7 @@ pub fn render_pattern(
     opts: &RenderOptions,
 ) -> (GrayImage, GrayImage) {
     let (w, h) = (size_px.0 as usize, size_px.1 as usize);
-    let lines = RingLines::new(layout);
+    let lines = RingLines::new(layout, origin_mm, opts);
     let half_line = LINE_WIDTH_MM / 2.0;
     let lattice = CornerLattice::new(lens, pose, (w, h));
     let corner_row =

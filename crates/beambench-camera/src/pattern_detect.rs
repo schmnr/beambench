@@ -400,15 +400,23 @@ const MEMBER: u8 = 1;
 const OUTSIDE: u8 = 2;
 const HOLE: u8 = 3;
 
-/// Relabel the 4-connected `EMPTY` region at `start` as `label`; returns its size.
-fn fill_region(cells: &mut [u8], bw: usize, start: usize, label: u8) -> usize {
+/// A 4-connected region of a component's local box.
+struct Region {
+    size: usize,
+    centroid: (f64, f64),
+}
+
+/// Relabel the 4-connected `EMPTY` region at `start` as `label`.
+fn fill_region(cells: &mut [u8], bw: usize, start: usize, label: u8) -> Region {
     let len = cells.len();
     let mut stack = vec![start];
     cells[start] = label;
-    let mut size = 0;
+    let (mut size, mut sum_x, mut sum_y) = (0usize, 0f64, 0f64);
     while let Some(c) = stack.pop() {
         size += 1;
         let (x, y) = (c % bw, c / bw);
+        sum_x += x as f64;
+        sum_y += y as f64;
         let mut visit = |n: usize| {
             if cells[n] == EMPTY {
                 cells[n] = label;
@@ -428,7 +436,10 @@ fn fill_region(cells: &mut [u8], bw: usize, start: usize, label: u8) -> usize {
             visit(c + bw);
         }
     }
-    size
+    Region {
+        size,
+        centroid: (sum_x / size as f64, sum_y / size as f64),
+    }
 }
 
 /// Centre of a closed ring: the mean of the centroid of everything inside
@@ -478,9 +489,17 @@ fn ring_shape(
     }
     let sizeable = holes
         .iter()
-        .filter(|&&size| size as f64 >= NESTED_HOLE_FRACTION * filled.2 as f64)
+        .filter(|h| h.size as f64 >= NESTED_HOLE_FRACTION * filled.2 as f64)
         .count();
-    let nested = sizeable >= 2;
+    // A key's inner ring leaves a small hole at the very centre. A stray
+    // line across the hole instead cuts it into pieces that sit off centre
+    // or take up most of it.
+    let centred_inner_hole = holes.iter().any(|h| {
+        h.size as f64 >= NESTED_HOLE_FRACTION * filled.2 as f64
+            && 2 * h.size <= hole.2
+            && distance(h.centroid, outer) <= KEY_CENTRE_TOLERANCE * extent
+    });
+    let nested = sizeable >= 2 && centred_inner_hole;
     // A merged key's holes are cut up by wherever the two rings touch, so
     // only its outer edge is trusted.
     let centre = if nested {
@@ -507,7 +526,8 @@ fn distance(a: (f64, f64), b: (f64, f64)) -> f64 {
 struct Cluster {
     centres: Vec<(f64, f64)>,
     extents: Vec<f64>,
-    nested: bool,
+    /// Thresholds at which it read as a key whose two rings touch.
+    nested: usize,
 }
 
 impl Cluster {
@@ -552,14 +572,14 @@ fn rings_from_blobs(blobs: Vec<Blob>) -> Vec<Ring> {
             Some(c) => {
                 clusters[c].centres.push(blob.centre);
                 clusters[c].extents.push(blob.extent);
-                clusters[c].nested |= blob.nested;
+                clusters[c].nested += usize::from(blob.nested);
             }
             None => {
                 buckets.entry((bx, by)).or_default().push(clusters.len());
                 clusters.push(Cluster {
                     centres: vec![blob.centre],
                     extents: vec![blob.extent],
-                    nested: blob.nested,
+                    nested: usize::from(blob.nested),
                 });
             }
         }
@@ -569,7 +589,9 @@ fn rings_from_blobs(blobs: Vec<Blob>) -> Vec<Ring> {
         .map(|c| Ring {
             centre: c.centre(),
             extent: c.extent(),
-            key: c.nested,
+            // Touching rings count as a key only if they read so at most of
+            // the thresholds the ring shows at, not at one noisy one.
+            key: 2 * c.nested > c.centres.len(),
         })
         .collect();
     // A key: a ring with a smaller one centred in it.
@@ -1201,6 +1223,33 @@ mod tests {
         let opts = RenderOptions {
             covered_mm: covered,
             seed: 5,
+            ..RenderOptions::default()
+        };
+        let (after, before) = render(&scene, &opts);
+        assert_eq!(
+            detect(&after, Some(&before), &scene.layout),
+            Err(PatternDetectError::KeyRingsNotFound)
+        );
+    }
+
+    #[test]
+    fn a_stray_mark_does_not_turn_the_pattern_over() {
+        // Key (1, 0) lost its inner ring and a stray line crosses the hole of
+        // (-1, 0), its mirror image: only a mirrored numbering would fit.
+        let scene = angled_scene(420.0);
+        let mirror = gap_mm(&scene, (-2, -1));
+        let centre = (
+            mirror.0 + 0.5 * scene.layout.pitch_mm,
+            mirror.1 + 0.5 * scene.layout.pitch_mm,
+        );
+        let reach = scene.layout.ring_diameter_mm / 2.0;
+        let opts = RenderOptions {
+            plain_keys: vec![(1, 0)],
+            stray_lines_mm: vec![(
+                (centre.0 - reach, centre.1 - 0.3 * reach),
+                (centre.0 + reach, centre.1 + 0.3 * reach),
+            )],
+            seed: 13,
             ..RenderOptions::default()
         };
         let (after, before) = render(&scene, &opts);
