@@ -70,6 +70,30 @@ describe('cameraOverlay geometry', () => {
     expect(mapped?.y).toBeCloseTo(197, 4);
   });
 
+  it('maps through a fisheye lens the same way the service does', () => {
+    const warp = {
+      output_width_px: 3264, output_height_px: 2448,
+      homography: [1,0,0, 0,1,0, 0,0,1] as [number, number, number, number, number, number, number, number, number],
+      radial_coefficient: 0,
+      fisheye_lens: { focal_px: [900, 900] as [number, number], center_px: [1632, 1224] as [number, number], distortion: [0.02, -0.01, 0.003, -0.001] as [number, number, number, number] },
+    };
+    // Expected values are printed by FisheyeLens::undistort_pixel in beambench-common.
+    const cases: Array<[[number, number], [number, number]]> = [
+      [[1632, 1224], [1632, 1224]],
+      [[2000, 1500], [2033.5987035777034, 1525.1990276832776]],
+      [[2400, 1000], [2676.3745941575116, 919.3907433707257]],
+      [[800, 600], [61.59989369978075, 46.19992027483545]],
+      [[2200, 2000], [2570.302756810307, 2505.9065832478846]],
+    ];
+    for (const [[x, y], [ex, ey]] of cases) {
+      const mapped = mapCameraPixelThroughWarp({ x, y }, 3264, 2448, warp);
+      expect(mapped?.x).toBeCloseTo(ex, 4);
+      expect(mapped?.y).toBeCloseTo(ey, 4);
+    }
+    // A ray past 89 degrees has no picture.
+    expect(mapCameraPixelThroughWarp({ x: 300, y: 200 }, 3264, 2448, warp)).toBeNull();
+  });
+
   it('maps overlay corners to predictable workspace and screen coordinates', () => {
     const transform = {
       scale: 0.2,

@@ -4054,6 +4054,7 @@ mod tests {
             solved_at: "2026-07-12T12:00:00Z".to_string(),
             centered_bed_mm: None,
             source: CameraAlignmentSource::SolvedPoints,
+            pattern_fit: None,
         }
     }
 

@@ -982,6 +982,7 @@ pub fn solve_warped_alignment_with_lens(
             homography: best.1,
             radial_coefficient: best.0,
             pinhole_lens: lens,
+            fisheye_lens: None,
         }),
         image_width_px: Some(image_width_px),
         image_height_px: Some(image_height_px),
@@ -990,6 +991,7 @@ pub fn solve_warped_alignment_with_lens(
         solved_at: Utc::now().to_rfc3339(),
         centered_bed_mm: None,
         source: CameraAlignmentSource::SolvedPoints,
+        pattern_fit: None,
     })
 }
 
@@ -1062,6 +1064,7 @@ pub fn solve_alignment(points: &AlignmentPointSet) -> Result<CameraAlignment, St
         solved_at: Utc::now().to_rfc3339(),
         centered_bed_mm: None,
         source: CameraAlignmentSource::SolvedPoints,
+        pattern_fit: None,
     })
 }
 

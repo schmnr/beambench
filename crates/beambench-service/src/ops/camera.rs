@@ -437,7 +437,18 @@ fn validate_camera_alignment(alignment: &CameraAlignment) -> ServiceResult<()> {
         let mut projective_sign = None;
         for x in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
             for y in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
-                let (x, y) = if let Some(lens) = warp.pinhole_lens {
+                if warp.pinhole_lens.is_some() && warp.fisheye_lens.is_some() {
+                    return Err(ServiceError::invalid_input(
+                        "Conflicting camera lens models",
+                    ));
+                }
+                let lens = warp
+                    .pinhole_lens
+                    .map(beambench_common::camera::LensModel::Pinhole)
+                    .or(warp
+                        .fisheye_lens
+                        .map(beambench_common::camera::LensModel::Fisheye));
+                let (x, y) = if let Some(lens) = lens {
                     if warp.radial_coefficient != 0.0 {
                         return Err(ServiceError::invalid_input(
                             "Conflicting camera lens models",
@@ -1466,6 +1477,7 @@ pub fn save_overlay_draft_alignment(ctx: &ServiceContext) -> ServiceResult<Camer
         solved_at: Utc::now().to_rfc3339(),
         centered_bed_mm: centered_camera_bed(&profile),
         source: CameraAlignmentSource::ManualAdjust,
+        pattern_fit: None,
     };
     save_camera_alignment(ctx, Some(camera_id), alignment)?;
     get_camera_state(ctx)
@@ -1861,6 +1873,7 @@ mod tests {
             solved_at: Utc::now().to_rfc3339(),
             centered_bed_mm: None,
             source: CameraAlignmentSource::SolvedPoints,
+            pattern_fit: None,
         }
     }
 
@@ -2336,6 +2349,7 @@ mod tests {
             homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             radial_coefficient: 0.2,
             pinhole_lens: None,
+            fisheye_lens: None,
         });
         save_camera_alignment(&ctx, Some("cam-a".to_string()), alignment.clone()).unwrap();
         capture_camera_frame(&ctx, None).unwrap();
@@ -2431,6 +2445,47 @@ mod tests {
         assert_eq!(err.code, ServiceErrorCode::InvalidState);
         assert!(err.message.contains("Timed out waiting"));
         assert!(ctx.pending_camera_capture_request.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn alignment_with_both_lens_kinds_is_rejected() {
+        let mut alignment = test_alignment();
+        alignment.image_warp = Some(CameraImageWarp {
+            output_width_px: 500,
+            output_height_px: 400,
+            homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            radial_coefficient: 0.0,
+            pinhole_lens: Some(beambench_common::camera::PinholeLens {
+                focal_px: [500.0, 500.0],
+                center_px: [320.0, 240.0],
+                distortion: [0.0; 5],
+            }),
+            fisheye_lens: Some(beambench_common::camera::FisheyeLens {
+                focal_px: [500.0, 500.0],
+                center_px: [320.0, 240.0],
+                distortion: [0.0; 4],
+            }),
+        });
+        let err = validate_camera_alignment(&alignment).unwrap_err();
+        assert!(err.to_string().contains("Conflicting camera lens models"));
+    }
+
+    #[test]
+    fn alignment_with_fisheye_lens_is_accepted() {
+        let mut alignment = test_alignment();
+        alignment.image_warp = Some(CameraImageWarp {
+            output_width_px: 500,
+            output_height_px: 400,
+            homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            radial_coefficient: 0.0,
+            pinhole_lens: None,
+            fisheye_lens: Some(beambench_common::camera::FisheyeLens {
+                focal_px: [500.0, 500.0],
+                center_px: [320.0, 240.0],
+                distortion: [0.01, 0.0, 0.0, 0.0],
+            }),
+        });
+        validate_camera_alignment(&alignment).unwrap();
     }
 
     #[test]
