@@ -2315,6 +2315,7 @@
           "user_origin": "Origine dell'utente"
         },
         "start_from_label": "Inizia da",
+        "start_from_rotary_note": "La modalità rotativa è attiva, quindi i lavori iniziano dove si trova la testa laser.",
         "start_from_status": {
           "absolute_coords": "L'origine del lavoro viene ignorata. L'opera d'arte viene eseguita alle coordinate dell'area di lavoro.",
           "current_position": "L'origine del lavoro ancora l'output rispetto alla posizione corrente della testa.",

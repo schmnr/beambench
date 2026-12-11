@@ -2315,6 +2315,7 @@
           "user_origin": "Felhasználói eredet"
         },
         "start_from_label": "Kezdés innen",
+        "start_from_rotary_note": "A forgató mód be van kapcsolva, ezért a munkák ott kezdődnek, ahol a lézerfej áll.",
         "start_from_status": {
           "absolute_coords": "A Munka eredetét figyelmen kívül hagyja. Az alkotás a munkaterület koordinátáin fut.",
           "current_position": "A Job Origin a kimenetet az aktuális fejpozícióhoz viszonyítva rögzíti.",

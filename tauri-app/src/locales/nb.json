@@ -2315,6 +2315,7 @@
           "user_origin": "Brukeropprinnelse"
         },
         "start_from_label": "Start fra",
+        "start_from_rotary_note": "Rotasjonsmodus er på, så jobber starter der laserhodet står.",
         "start_from_status": {
           "absolute_coords": "Job Origin ignoreres. Kunstverk kjører på arbeidsområdets koordinater.",
           "current_position": "Job Origin forankrer utdata i forhold til gjeldende hodeposisjon.",

@@ -2315,6 +2315,7 @@
           "user_origin": "Käyttäjän alkuperä"
         },
         "start_from_label": "Aloita alkaen",
+        "start_from_rotary_note": "Pyöritystila on käytössä, joten työt alkavat siitä, missä laserpää on.",
         "start_from_status": {
           "absolute_coords": "Työn alkuperä jätetään huomiotta. Taide kulkee sen työtilan koordinaateissa.",
           "current_position": "Job Origin ankkuroi tulosteen suhteessa pään nykyiseen sijaintiin.",

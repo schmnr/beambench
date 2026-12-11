@@ -2315,6 +2315,7 @@
           "user_origin": "Kullanıcı Kaynağı"
         },
         "start_from_label": "Başlangıç Noktası",
+        "start_from_rotary_note": "Döner mod açık, bu nedenle işler lazer kafasının bulunduğu yerden başlar.",
         "start_from_status": {
           "absolute_coords": "İşin Kaynağı göz ardı edilir. Sanat eseri çalışma alanı koordinatlarında çalışır.",
           "current_position": "İşin Kökeni çıktıyı geçerli baş konumuna göre sabitler.",

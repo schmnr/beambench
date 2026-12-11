@@ -2315,6 +2315,7 @@
           "user_origin": "Origen del usuario"
         },
         "start_from_label": "Empezar desde",
+        "start_from_rotary_note": "El modo giratorio está activado, así que los trabajos comienzan donde está el cabezal láser.",
         "start_from_status": {
           "absolute_coords": "Se ignora el origen del trabajo. La obra de arte se ejecuta en las coordenadas de su espacio de trabajo.",
           "current_position": "Origen del trabajo ancla la salida en relación con la posición actual del cabezal.",

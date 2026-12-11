@@ -2315,6 +2315,7 @@
           "user_origin": "Oorsprong van gebruiker"
         },
         "start_from_label": "Begin vanaf",
+        "start_from_rotary_note": "Draaimodus staat aan, dus taken beginnen waar de laserkop staat.",
         "start_from_status": {
           "absolute_coords": "Taakoorsprong wordt genegeerd. Het kunstwerk wordt uitgevoerd op de coördinaten van de werkruimte.",
           "current_position": "Job Origin verankert de uitvoer ten opzichte van de huidige hoofdpositie.",

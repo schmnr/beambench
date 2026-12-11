@@ -2315,6 +2315,7 @@
           "user_origin": "Pochodzenie użytkownika"
         },
         "start_from_label": "Zacznij od",
+        "start_from_rotary_note": "Tryb obrotowy jest włączony, więc zadania zaczynają się tam, gdzie znajduje się głowica lasera.",
         "start_from_status": {
           "absolute_coords": "Pochodzenie zadania jest ignorowane. Grafika przebiega według współrzędnych obszaru roboczego.",
           "current_position": "Job Origin zakotwicza dane wyjściowe w odniesieniu do bieżącej pozycji głowy.",

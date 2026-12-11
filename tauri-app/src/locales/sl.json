@@ -2315,6 +2315,7 @@
           "user_origin": "Izvor uporabnika"
         },
         "start_from_label": "Začni od",
+        "start_from_rotary_note": "Rotacijski način je vklopljen, zato se opravila začnejo tam, kjer je laserska glava.",
         "start_from_status": {
           "absolute_coords": "Izvor delovnega mesta je prezrt. Umetniško delo poteka po svojih koordinatah delovnega prostora.",
           "current_position": "Izvor opravila zasidra izhod glede na trenutni položaj glave.",

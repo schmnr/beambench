@@ -2467,6 +2467,7 @@
           "user_origin": "User Origin"
         },
         "start_from_label": "Start From",
+        "start_from_rotary_note": "Rotary Mode is on, so jobs start where the laser head is.",
         "start_from_status": {
           "absolute_coords": "Job Origin is ignored. Artwork runs at its workspace coordinates.",
           "current_position": "Job Origin anchors output relative to the current head position.",

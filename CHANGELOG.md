@@ -47,6 +47,12 @@
   software usually does. The rulers, grid, grid snapping, the cursor and
   selection readout, and X and Y in Properties all read 0, 0 at the center,
   matching the job center shown under Frame.
+- With Rotary Mode on, jobs, frames and previews now always start where the
+  laser head is. Laser Control shows Start From as Current Position, locked,
+  with a note saying why. Before, a project set to User Origin or Absolute
+  Coords could not be framed or run until Start From was changed by hand,
+  and the error explaining this was in English only. The project keeps its
+  own Start From setting, which comes back when Rotary Mode is switched off.
 
 ## 0.2.48
 

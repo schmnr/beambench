@@ -7342,6 +7342,20 @@ fn start_frame_with_policy(
         ));
     }
 
+    // Rotary jobs start at the head, so a controller that cannot run them
+    // must say so before any placement or position message.
+    if active_profile(ctx)?.rotary_enabled {
+        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        if session_lock
+            .as_ref()
+            .is_some_and(|session| !matches!(session, MachineSessionHandle::Grbl(_)))
+        {
+            return Err(ServiceError::invalid_state(
+                "Rotary mode is currently supported only for GRBL-family G-code sessions",
+            ));
+        }
+    }
+
     // Sync live machine position so CurrentPosition mode uses fresh data
     planning::sync_current_position(ctx)?;
 
@@ -15728,6 +15742,36 @@ mod tests {
     }
 
     #[test]
+    fn rotary_frame_starts_at_the_head_when_the_project_uses_user_origin() {
+        // Feedback 103: with Rotary Mode on and the project set to User
+        // Origin, every Frame was refused and the user had no way forward.
+        let profile = MachineProfile {
+            rotary_enabled: true,
+            bed_width_mm: 400.0,
+            bed_height_mm: 400.0,
+            ..MachineProfile::default()
+        };
+        let (ctx, transport) = ready_grbl_context(profile);
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:140.000,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0>".into());
+        let mut project = frame_project();
+        project.start_from = StartFromMode::UserOrigin;
+        project.user_origin = Some((140.0, 0.0));
+        *ctx.project.lock().unwrap() = Some(project);
+
+        frame_job(&ctx, "rectangular", &[], false, None).unwrap();
+
+        // The project keeps its own choice for when rotary is switched off.
+        assert_eq!(
+            ctx.project.lock().unwrap().as_ref().unwrap().start_from,
+            StartFromMode::UserOrigin
+        );
+    }
+
+    #[test]
     fn frame_job_rejects_rotary_mode_for_non_grbl_sessions() {
         let profile = MachineProfile {
             rotary_enabled: true,
@@ -15751,7 +15795,11 @@ mod tests {
         let error = frame_job(&ctx, "rectangular", &[], false, None).unwrap_err();
 
         assert_eq!(error.code, crate::error::ServiceErrorCode::InvalidState);
-        assert!(error.message.contains("only for GRBL-family"));
+        assert!(
+            error.message.contains("only for GRBL-family"),
+            "{}",
+            error.message
+        );
         assert!(ctx.job.lock().unwrap().is_none());
     }
 

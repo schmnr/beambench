@@ -2315,6 +2315,7 @@
           "user_origin": "Användarursprung"
         },
         "start_from_label": "Börja från",
+        "start_from_rotary_note": "Rotationsläget är på, så jobb startar där laserhuvudet står.",
         "start_from_status": {
           "absolute_coords": "Job Origin ignoreras. Konstverk körs på arbetsytans koordinater.",
           "current_position": "Job Origin förankrar utdata i förhållande till den aktuella huvudpositionen.",

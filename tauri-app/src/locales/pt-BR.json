@@ -2315,6 +2315,7 @@
           "user_origin": "Origem do usuário"
         },
         "start_from_label": "Começar de",
+        "start_from_rotary_note": "O modo rotativo está ativado, então os trabalhos começam onde a cabeça do laser está.",
         "start_from_status": {
           "absolute_coords": "A origem do trabalho é ignorada. A arte é executada nas coordenadas do espaço de trabalho.",
           "current_position": "A origem do trabalho ancora a saída em relação à posição atual do chefe.",

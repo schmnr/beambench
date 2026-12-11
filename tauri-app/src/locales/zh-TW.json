@@ -2315,6 +2315,7 @@
           "user_origin": "使用者來源"
         },
         "start_from_label": "開始於",
+        "start_from_rotary_note": "旋轉模式已開啟，因此工作從雷射頭目前所在位置開始。",
         "start_from_status": {
           "absolute_coords": "工作來源被忽略。图稿在其工作空间坐标上运行。",
           "current_position": "作业原点相对于当前头部位置锚定输出。",

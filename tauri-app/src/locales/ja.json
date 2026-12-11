@@ -2315,6 +2315,7 @@
           "user_origin": "ユーザーの起源"
         },
         "start_from_label": "開始日",
+        "start_from_rotary_note": "回転モードがオンのため、ジョブはレーザーヘッドの現在の位置から開始します。",
         "start_from_status": {
           "absolute_coords": "ジョブの原点は無視されます。アートワークはワークスペース座標で実行されます。",
           "current_position": "Job Origin は、現在のヘッド位置を基準にして出力を固定します。",
