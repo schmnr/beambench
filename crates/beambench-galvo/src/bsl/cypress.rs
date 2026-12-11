@@ -198,25 +198,6 @@ pub(super) fn read(
     Ok(data)
 }
 
-const WORK_LIGHT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(750);
-
-pub(super) fn send(file: &File, request: &mut [u8]) -> io::Result<()> {
-    let sent = transfer(file, COMMAND_OUT, request, WORK_LIGHT_TIMEOUT)?;
-    // CYUSB3 may report only the completed header for an OUT transfer.
-    if sent == 0 || sent == request.len() {
-        Ok(())
-    } else {
-        Err(io::Error::new(
-            ErrorKind::WriteZero,
-            "Incomplete Cypress command transfer",
-        ))
-    }
-}
-
-pub(super) fn receive(file: &File, reply: &mut [u8]) -> io::Result<usize> {
-    transfer(file, STATUS_IN, reply, WORK_LIGHT_TIMEOUT)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

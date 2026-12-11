@@ -5,7 +5,7 @@ import { machineService } from '../../services/machineService';
 import { useAppStore } from '../../stores/appStore';
 import { useMachineStore } from '../../stores/machineStore';
 import type {
-  G3ImportRecord, G3LibraryDir, G3SetupCandidates, G3SetupDraft,
+  G3ImportRecord, G3SetupCandidates, G3SetupDraft,
 } from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { G3_BTN, G3_CARD, G3_PRIMARY_BTN } from './g3Ui';
@@ -29,7 +29,6 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   const adoptG3Machine = useMachineStore((state) => state.adoptG3Machine);
   const [found, setFound] = useState<G3SetupCandidates | null>(null);
   const [draft, setDraft] = useState<G3SetupDraft | null>(null);
-  const [library, setLibrary] = useState<G3LibraryDir | null>(null);
   const [name, setName] = useState(DEFAULT_NAME);
   const [otherLaser, setOtherLaser] = useState(false);
   const [busy, setBusy] = useState<'look' | 'read' | 'save' | null>('look');
@@ -49,12 +48,12 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     if (draftSources === 1) setName((current) => (current === DEFAULT_NAME ? OTHER_LASER_NAME : current));
   }, [draftSources]);
 
-  async function read(dir: string, libraryDir: string | null) {
+  async function read(dir: string) {
     setBusy('read');
     setError('');
     setReadFailed(false);
     try {
-      setDraft(await machineService.inspectG3Import(dir, libraryDir));
+      setDraft(await machineService.inspectG3Import(dir));
     } catch (e) {
       setError(failure(e));
       setReadFailed(true);
@@ -83,12 +82,10 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
       try {
         const candidates = await machineService.discoverG3Setup();
         if (!current) return;
-        const known = candidates.library_dirs[0] ?? null;
         setFound(candidates);
-        setLibrary(known);
         // One set of saved settings needs no choice: read it straight away.
         if (candidates.import_supported && candidates.parameter_roots.length === 1) {
-          const read = await machineService.inspectG3Import(candidates.parameter_roots[0].dir, known?.dir ?? null);
+          const read = await machineService.inspectG3Import(candidates.parameter_roots[0].dir);
           if (current) setDraft(read);
         }
       } catch (e) {
@@ -101,21 +98,11 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     return () => { current = false; };
   }, []);
 
-  async function chooseLibrary() {
-    setError('');
-    try {
-      const dir = await machineService.pickFolder(t('dialog.device_settings.g3_setup_library'));
-      if (dir) setLibrary(await machineService.inspectG3Library(dir));
-    } catch (e) {
-      setError(failure(e));
-    }
-  }
-
   async function chooseSettings() {
     setError('');
     try {
       const dir = await machineService.pickFolder(t('dialog.device_settings.g3_setup'));
-      if (dir) await read(dir, library?.dir ?? null);
+      if (dir) await read(dir);
     } catch (e) {
       setError(failure(e));
     }
@@ -126,10 +113,9 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     setBusy('save');
     setError('');
     try {
-      const libraryDir = found.jobs_supported ? library?.dir ?? null : null;
       const profile = draft
-        ? await machineService.applyG3Import({ ...draft, library_dir: libraryDir ?? draft.library_dir ?? null }, name, isOtherLaser)
-        : await machineService.addBasicG3(name, libraryDir, otherLaser);
+        ? await machineService.applyG3Import(draft, name, isOtherLaser)
+        : await machineService.addBasicG3(name, otherLaser);
       await adoptG3Machine(profile);
       onClose();
       onAdded?.();
@@ -167,21 +153,15 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
 
   const roots = found?.parameter_roots ?? [];
   const fromLaser = !!found?.board_read_supported;
-  // Jobs need a lens map per source where the controller library does not
-  // run them. Setup works one out unless the laser's table is of a kind
-  // Beam Bench cannot follow yet, and then says why.
+  // Jobs need a lens map per source. Setup works one out unless the laser's
+  // table is of a kind Beam Bench cannot follow yet, and then says why.
   const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
-  const jobsLater = !!found && !found.jobs_supported && areaSources.some((source) => source.lens_map == null);
-  // With a lens map for every source, jobs run directly over USB and the
-  // controller library is optional.
-  const libraryNeeded = !!draft && !(areaSources.length > 0 && areaSources.every((source) => source.lens_map != null));
+  const jobsLater = areaSources.some((source) => source.lens_map == null);
   // Every G3 has two laser sources, so settings with one are another laser's.
   const oneSource = draft?.galvo.sources.length === 1;
   const isOtherLaser = otherLaser || oneSource;
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
-  const addLabel = draft || isOtherLaser
-    ? t('common.save')
-    : t(found?.jobs_supported ? k('add') : k('add_status_only'));
+  const addLabel = draft || isOtherLaser ? t('common.save') : t(k('add_status_only'));
 
   /** Swap the suggested name with the choice, unless the owner typed their own. */
   function chooseOtherLaser(other: boolean) {
@@ -201,9 +181,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
         <button type="button" className={G3_PRIMARY_BTN} onClick={() => void readLaser()}>{t(k('read_laser'))}</button>
         <p className="text-bb-text-muted">{t(k('read_laser_hint'))}</p>
       </div>}
-      {!found.import_supported && !fromLaser && <p className="text-bb-text-muted">
-        {t(found.jobs_supported ? k('not_ready') : k('status_only'))}
-      </p>}
+      {!found.import_supported && !fromLaser && <p className="text-bb-text-muted">{t(k('status_only'))}</p>}
       {found.import_supported && roots.length === 0 && <>
         {!fromLaser && <p className="text-bb-text-muted">{t(k('none_found'))}</p>}
         <button type="button" className={G3_BTN} onClick={() => void chooseSettings()}>{t(k('choose_folder'))}</button>
@@ -214,7 +192,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
         <ul className="space-y-1">
           {roots.map((root) => <li key={root.dir}>
             <button type="button" className="flex w-full flex-col items-start rounded border border-bb-border bg-bb-surface-2 px-2 py-1.5 text-left text-xs text-bb-text hover:bg-bb-hover"
-              onClick={() => void read(root.dir, library?.dir ?? null)}>
+              onClick={() => void read(root.dir)}>
               <span className="break-all">{root.dir}</span>
               {root.modified && <time dateTime={root.modified} className="text-bb-text-muted">
                 {new Date(root.modified).toLocaleString(i18n.language)}
@@ -244,20 +222,6 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
       {draft.warnings.map((warning, index) => <p key={index} className="text-bb-warning-fg">{warning}</p>)}
       {jobsLater && <p className="text-bb-text-muted">{t(k('jobs_later'))}</p>}
     </>}
-
-    {found?.jobs_supported && busy !== 'look' && <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-bb-text-muted">{t(k('library'))}</span>
-        <span className="min-w-0 flex-1 break-all">{library ? library.dir : missingValue}</span>
-        <button type="button" className={G3_BTN} onClick={() => void chooseLibrary()}>{t(k('choose_folder'))}</button>
-      </div>
-      {!library && <p className="text-bb-text-muted">
-        {t(libraryNeeded ? k('library_needed_jobs') : k('library_optional'))}
-      </p>}
-      {library && found.library_dirs.length > 0 && found.library_dirs[0].dir !== library.dir && (
-        <p className="text-bb-text-muted">{t(k('library_restart'))}</p>
-      )}
-    </div>}
 
     {found && busy !== 'look' && <div className="space-y-1">
       <label className="flex items-center gap-2">

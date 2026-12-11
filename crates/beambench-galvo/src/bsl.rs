@@ -18,8 +18,6 @@ pub mod lens_model;
 pub mod mark_list;
 pub mod mirror;
 pub mod native;
-#[cfg(any(test, all(windows, target_arch = "x86_64")))]
-mod progress;
 pub mod pulses;
 pub mod sdk;
 pub mod settings_file;

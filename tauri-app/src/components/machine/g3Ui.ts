@@ -23,23 +23,21 @@ export const G3ResultsSlot = createContext<HTMLElement | null>(null);
 export const useG3ResultsSlot = () => useContext(G3ResultsSlot);
 
 /**
- * What this computer can do with a G3. `control` needs the controller library
- * and covers framing, focus and jobs. `status` is reading the board, which
- * also works directly over USB. Both only look at this computer: a board is
- * not contacted.
+ * Whether this computer can read a G3's status directly over USB. It only
+ * looks at this computer: a board is not contacted. What a connected G3 can
+ * do beyond that comes from its connection's capabilities.
  */
-export function useG3Access(): { control: boolean; status: boolean; statusOnly: boolean } {
-  const [access, setAccess] = useState({ control: false, status: false });
+export function useG3Access(): { status: boolean } {
+  const [status, setStatus] = useState(false);
   useEffect(() => {
     let current = true;
-    void Promise.all([machineService.bslSdkAvailable(), machineService.bslStatusAvailable()]).then(
-      // Nothing to update on a computer that can do neither.
-      ([control, status]) => { if (current && (control || status)) setAccess({ control, status }); },
+    void machineService.bslStatusAvailable().then(
+      (available) => { if (current && available) setStatus(true); },
       () => {},
     );
     return () => { current = false; };
   }, []);
-  return { ...access, statusOnly: access.status && !access.control };
+  return { status };
 }
 
 /** Run something that needs the G3's focus camera, and let go of the camera after. */

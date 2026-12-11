@@ -110,7 +110,6 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         area: None,
         height_table: None,
         camera_calibration: None,
-        library_dir: None,
         provenance: Vec::new(),
         warnings: Vec::new(),
         findings: Vec::new(),

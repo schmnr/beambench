@@ -2,14 +2,11 @@ mod bsl_artwork;
 mod bsl_frame;
 mod bsl_job;
 pub use bsl_artwork::{
-    BslArtworkSummary, BslFocusSetting, StagedBslArtwork, active_bsl_area,
-    rehearse_bsl_artwork_for_profile, rehearse_configured_bsl_artwork, stage_active_bsl_artwork,
-    stage_bsl_artwork_for_profile, stage_bsl_artwork_interruptible,
+    BslArtworkSummary, BslFocusSetting, active_bsl_area, rehearse_bsl_artwork_for_profile,
+    rehearse_configured_bsl_artwork,
 };
 pub use bsl_frame::{
-    BslFramePlanner, BslFrameRehearsal, FrameShape, StagedBslFrame, preview_g3_frame,
-    rehearse_bsl_frame, run_bsl_frame_once, stage_active_bsl_frame, stage_bsl_frame,
-    stage_bsl_frame_with_source,
+    BslFramePlanner, BslFrameRehearsal, FrameShape, preview_g3_frame, rehearse_bsl_frame,
 };
 pub(crate) use bsl_frame::{bed_field_point, outline_preview};
 pub(super) use bsl_job::check_bsl_job_instructions;

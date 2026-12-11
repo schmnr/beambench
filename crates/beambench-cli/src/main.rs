@@ -554,7 +554,7 @@ enum MachineCmd {
     ListJczUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
-    /// Read the physical SEA-LASER controller status (Windows controller library, or direct USB elsewhere)
+    /// Read the physical SEA-LASER controller status directly over USB
     ReadBslBoardStatus,
     /// Sample the G3 controller's raw digital inputs and outputs without changing them
     ReadBslPorts,
@@ -574,54 +574,15 @@ enum MachineCmd {
         #[arg(value_parser = ["on", "off"])]
         level: String,
     },
-    /// Load the saved G3 calibration using the static file reader and check the idle state
-    LoadBslGrid {
-        #[arg(long)]
-        area_profile: PathBuf,
-        #[arg(long, value_parser = ["red", "blue"])]
-        source: String,
-    },
     /// Simulate the project's mirror-only rectangular frame with all outputs off (offline)
     RehearseBslFrame {
         input: String,
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
     },
-    /// Stage the project outline in temporary G3 list 1 with marking disabled and leave it unexecuted
-    StageBslFrame {
-        input: String,
-        #[arg(long)]
-        galvo_profile: Option<PathBuf>,
-        #[arg(long)]
-        area_profile: PathBuf,
-        /// Apply the chosen G3 Area calibration and scanner settings before staging the outline
-        #[arg(long, value_parser = ["red", "blue"])]
-        apply_area: Option<String>,
-    },
-    /// Move the G3 mirrors once around the project outline using the chosen calibration, with marking disabled
-    RunBslFrameOnce {
-        input: String,
-        #[arg(long)]
-        galvo_profile: Option<PathBuf>,
-        #[arg(long)]
-        area_profile: PathBuf,
-        #[arg(long, value_parser = ["red", "blue"])]
-        apply_area: String,
-    },
     /// Trace planned artwork in memory with marking disabled and each source's saved G3 grid
     RehearseBslArtwork {
         input: String,
-        #[arg(long)]
-        galvo_profile: Option<PathBuf>,
-        #[arg(long)]
-        area_profile: Option<PathBuf>,
-    },
-    /// Stage one mirror-only artwork rehearsal group in G3 slot 1 with its scanner calibration; leave it stopped
-    StageBslArtwork {
-        input: String,
-        /// One-based group in the output of rehearse-bsl-artwork
-        #[arg(long)]
-        group: std::num::NonZeroUsize,
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
         #[arg(long)]
@@ -642,11 +603,7 @@ enum MachineCmd {
         area_profile: Option<PathBuf>,
     },
     /// Run a 650 ms wait in temporary list 1 of an idle G3 (no movement or laser commands)
-    TestBslJobQueue {
-        /// Run 650, 250 and 250 ms waits, reusing slot 1 under the same card acquisition
-        #[arg(long)]
-        sequence: bool,
-    },
+    TestBslJobQueue,
     /// Connect to a JCZ LMC galvo board over USB (Experimental)
     ConnectJcz {
         /// USB bus ID reported by list-jcz-usb
@@ -2286,40 +2243,6 @@ fn handle_machine(
                 }
             }
         }
-        MachineCmd::StageBslArtwork {
-            input,
-            group,
-            galvo_profile,
-            area_profile,
-        } => {
-            let project = beambench_service::ops::persistence::load_project_from_path(&input)?;
-            let profile = bsl_artwork_profile(galvo_profile)?;
-            let result = with_g3_interrupt(move |stop| {
-                beambench_service::ops::planning::stage_bsl_artwork_interruptible(
-                    project,
-                    &profile,
-                    area_profile,
-                    group,
-                    &|| stop.load(std::sync::atomic::Ordering::Acquire),
-                )
-            })?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&result)?);
-            } else {
-                println!(
-                    "Staged group {} ({}) with {} mirror moves in G3 slot {}. Last write position {}. The list remains stopped.",
-                    result.group,
-                    result.source_id,
-                    result.mirror_moves,
-                    result.slot,
-                    result.last_write_position
-                );
-                print_bsl_focus(result.focus);
-                for warning in result.warnings {
-                    println!("{}", warning.message);
-                }
-            }
-        }
         MachineCmd::PrepareBslJob {
             input,
             staging_group,
@@ -2392,56 +2315,6 @@ fn handle_machine(
                 }
             }
         }
-        MachineCmd::RunBslFrameOnce {
-            input,
-            galvo_profile,
-            area_profile,
-            apply_area,
-        } => {
-            if !confirmations.confirm_motion {
-                return Err(confirmation_required_error(&["confirm_motion"]));
-            }
-            let project = beambench_service::ops::persistence::load_project_from_path(&input)?;
-            let planner = bsl_frame_planner(galvo_profile)?;
-            let run = with_g3_interrupt(move |stop| {
-                planner.run_once(project, &area_profile, &apply_area, stop)
-            })?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&run)?);
-            } else {
-                println!(
-                    "G3 list {} reported idle after {} ms at execution position {}.",
-                    run.slot, run.elapsed_ms, run.executed_through
-                );
-            }
-        }
-        MachineCmd::StageBslFrame {
-            input,
-            galvo_profile,
-            area_profile,
-            apply_area,
-        } => {
-            let project = beambench_service::ops::persistence::load_project_from_path(&input)?;
-            let planner = bsl_frame_planner(galvo_profile)?;
-            let job = with_g3_interrupt(move |stop| {
-                planner.stage_interruptible(project, &area_profile, apply_area.as_deref(), &|| {
-                    stop.load(std::sync::atomic::Ordering::Acquire)
-                })
-            })?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&job)?);
-            } else {
-                println!(
-                    "Staged {:.2} × {:.2} mm in G3 list {}. Last write position {}. The list was left unexecuted.",
-                    job.frame.width_mm, job.frame.height_mm, job.slot, job.last_write_position
-                );
-                if let Some(source) = job.applied_area_source {
-                    println!(
-                        "Applied the {source} Area calibration and scanner settings for this list."
-                    );
-                }
-            }
-        }
         MachineCmd::RehearseBslFrame {
             input,
             galvo_profile,
@@ -2468,28 +2341,7 @@ fn handle_machine(
                 }
             }
         }
-        MachineCmd::TestBslJobQueue { sequence: true } => {
-            let jobs = with_g3_interrupt(|stop| {
-                beambench_service::ops::discovery::run_bsl_wait_sequence(|| {
-                    stop.load(std::sync::atomic::Ordering::Acquire)
-                })
-                .map_err(beambench_service::ServiceError::machine)
-            })?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&jobs)?);
-            } else {
-                for (i, job) in jobs.iter().enumerate() {
-                    println!(
-                        "Wait {} completed in slot {} after {} ms (requested {} ms).",
-                        i + 1,
-                        job.slot,
-                        job.finished_ms,
-                        job.wait_ms
-                    );
-                }
-            }
-        }
-        MachineCmd::TestBslJobQueue { sequence: false } => {
+        MachineCmd::TestBslJobQueue => {
             let result = beambench_service::ops::discovery::run_bsl_wait_job()?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
@@ -2497,20 +2349,6 @@ fn handle_machine(
                 println!(
                     "List {} ran the {} ms wait and returned to idle after {} ms.",
                     result.slot, result.wait_ms, result.finished_ms
-                );
-            }
-        }
-        MachineCmd::LoadBslGrid {
-            area_profile,
-            source,
-        } => {
-            let result =
-                beambench_service::ops::bsl_calibration::load_board_grid(&area_profile, &source)?;
-            if json {
-                println!("{}", serde_json::to_string_pretty(&result)?);
-            } else {
-                println!(
-                    "The G3 SDK accepted the {source} calibration file. Both status reads reported idle."
                 );
             }
         }
@@ -4933,37 +4771,6 @@ fn handle_asset(cmd: AssetCmd, json: bool) -> Result<(), Box<dyn std::error::Err
 fn settings_path() -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     beambench_service::persist::settings_path()
         .ok_or_else(|| "Could not determine config directory".into())
-}
-
-/// Explicit portable profiles are useful for isolated rehearsals. With no
-/// override the CLI follows the same active machine profile as the desktop.
-/// Listen before dispatch, then let the worker close its list and release the card.
-fn with_g3_interrupt<T: Send + 'static>(
-    operation: impl FnOnce(&std::sync::atomic::AtomicBool) -> beambench_service::ServiceResult<T>
-    + Send
-    + 'static,
-) -> Result<T, Box<dyn std::error::Error>> {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let worker_flag = Arc::clone(&cancelled);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(async {
-        let job = async { tokio::task::spawn_blocking(move || operation(&worker_flag)).await };
-        tokio::pin!(job);
-        tokio::select! {
-            biased;
-            signal = host::shutdown_signal() => {
-                cancelled.store(true, Ordering::Release);
-                let result = job.await?;
-                signal?;
-                Ok(result?)
-            }
-            result = &mut job => Ok(result??),
-        }
-    })
 }
 
 fn print_bsl_focus(focus: Option<beambench_service::ops::planning::BslFocusSetting>) {

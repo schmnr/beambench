@@ -5453,7 +5453,7 @@ fn run_preflight_check_with_plan(
                 description: "Controller supports job start".to_string(),
                 passed: can_run_job,
                 message: if !can_run_job && matches!(session, MachineSessionHandle::Bsl(_)) {
-                    "Live G3 marking is unavailable in this driver.".into()
+                    "Jobs need this laser's own settings. Run Set up Gweike G3.".into()
                 } else {
                     format!("{:?}", session.controller_family())
                 },
@@ -5605,19 +5605,17 @@ fn run_preflight_check_with_plan(
         );
         match prepared {
             Ok((job, snapshot)) => {
-                if !beambench_galvo::bsl::sdk::uses_library() {
-                    add_check(
-                        "G3 job can be sent from this computer",
-                        snapshot.sequence().and_then(|lists| {
-                            beambench_galvo::bsl::sdk::check_job_can_be_sent(
-                                &lists,
-                                snapshot.fiber_start_us(),
-                            )
-                            .map(|()| "Lens maps found for the sources this job uses.".to_owned())
-                            .map_err(ServiceError::invalid_state)
-                        }),
-                    );
-                }
+                add_check(
+                    "G3 job can be sent from this computer",
+                    snapshot.sequence().and_then(|lists| {
+                        beambench_galvo::bsl::sdk::check_job_can_be_sent(
+                            &lists,
+                            snapshot.fiber_start_us(),
+                        )
+                        .map(|()| "Lens maps found for the sources this job uses.".to_owned())
+                        .map_err(ServiceError::invalid_state)
+                    }),
+                );
                 let session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
                 let cover = match session.as_ref() {
                     Some(MachineSessionHandle::Bsl(board)) if board.port_path == port => {

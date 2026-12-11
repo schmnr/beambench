@@ -765,7 +765,6 @@ fn galvo_profile_entry(ctx: &ServiceContext) -> Option<DiagnosticLogEntry> {
             "lift": galvo.g3_z_axis_index.is_some() && galvo.g3_lift_half_mm_pulses.is_some(),
             "lens_settings": area.is_some(),
             "lens_maps": area.is_some_and(super::bsl_calibration::has_lens_maps),
-            "library_folder_set": galvo.g3_library_dir.is_some(),
             "settings_read_by_setup": galvo.g3_import.is_some(),
             "not_found_by_setup": galvo
                 .g3_import
@@ -2611,7 +2610,7 @@ mod tests {
             galvo: Some(GalvoProfileSettings {
                 other_bsl_machine: true,
                 cover_check_disabled: true,
-                g3_library_dir: Some("/Users/example/private/library".to_owned()),
+                g3_area_profile: Some("/Users/example/private/area.json".to_owned()),
                 sources: vec![GalvoSource {
                     id: "fiber".to_owned(),
                     g3_laser_mode: Some(3),
@@ -2659,7 +2658,7 @@ mod tests {
         assert_eq!(found["source_switch"], false);
         assert_eq!(found["door_check_off"], true);
         assert_eq!(found["lens_maps"], false);
-        assert_eq!(found["library_folder_set"], true);
+        assert_eq!(found["lens_settings"], true);
         // Where things are on this computer and what the curve holds stay out.
         let text = setup.to_string();
         assert!(

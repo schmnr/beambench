@@ -16,8 +16,8 @@ impl SettingsReader for Installed<'_> {
         serializer::read(self.0, file)
     }
 
-    /// Jobs without the controller library need lens maps, worked out the
-    /// same way as for a laser read over USB.
+    /// Jobs need lens maps, worked out the same way as for a laser read over
+    /// USB.
     fn lens_map(
         &self,
         doc: &Value,
@@ -93,8 +93,8 @@ impl G3FactorySource for WindowsSource {
 
     fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
         use std::os::windows::process::CommandExt;
-        // The controller library and the reader have dependencies with identical
-        // names but different ABIs. Never load them into the same process.
+        // The reader loads the maker's own libraries. Keep them out of the
+        // desktop's process.
         let child = std::process::Command::new(std::env::current_exe().map_err(fail)?)
             .arg(READER_ARG)
             .arg(&selection.parameter_root)
@@ -108,20 +108,8 @@ impl G3FactorySource for WindowsSource {
                 String::from_utf8_lossy(&child.stderr).trim()
             )));
         }
-        let mut draft: G3SetupDraft = serde_json::from_slice(&child.stdout).map_err(fail)?;
-        draft.library_dir.clone_from(&selection.library_dir);
-        // The warnings say why jobs cannot run without the library. With the
-        // library chosen here they run anyway.
-        if library_holds_runtime(selection.library_dir.as_deref()) {
-            draft.warnings.clear();
-        }
-        Ok(draft)
+        serde_json::from_slice(&child.stdout).map_err(fail)
     }
-}
-
-fn library_holds_runtime(dir: Option<&str>) -> bool {
-    dir.map(Path::new)
-        .is_some_and(|dir| dir.is_absolute() && dir.join(sdk::LIBRARY_FILE).is_file())
 }
 
 pub fn handle_reader_invocation() {
