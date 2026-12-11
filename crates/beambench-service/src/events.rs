@@ -150,6 +150,9 @@ pub fn job_summary(progress: &JobProgress) -> Value {
     if let Some(frame) = progress.continuous_frame {
         summary["continuous_frame"] = json!(frame);
     }
+    if progress.resent_line_batches > 0 {
+        summary["resent_line_batches"] = json!(progress.resent_line_batches);
+    }
     summary
 }
 
@@ -245,4 +248,21 @@ pub fn system_warning_payload(message: impl Into<String>) -> Value {
     json!({
         "message": message.into(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn job_summary_carries_resent_line_batches_only_when_some_were_resent() {
+        let progress = JobProgress {
+            resent_line_batches: 2,
+            ..Default::default()
+        };
+        assert_eq!(job_summary(&progress)["resent_line_batches"], json!(2));
+
+        let summary = job_summary(&JobProgress::default());
+        assert!(summary.get("resent_line_batches").is_none(), "{summary}");
+    }
 }
