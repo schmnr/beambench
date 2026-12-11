@@ -10,6 +10,7 @@ pub mod feedback;
 pub mod g3_setup;
 pub mod galvo_first_use;
 pub mod imports;
+pub mod job_recovery;
 pub mod machine;
 pub mod nesting;
 pub mod output;
