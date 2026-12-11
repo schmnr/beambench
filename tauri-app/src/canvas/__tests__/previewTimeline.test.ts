@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTimeline, polylineLength } from '../previewTimeline';
+import { buildTimeline, polylineLength, timeAtSequence } from '../previewTimeline';
 import type { AnimationSegment } from '../previewTimeline';
 import type { PreviewData } from '../../types/preview';
 
@@ -545,5 +545,36 @@ describe('buildTimeline', () => {
       expect(seg.scanAngleDeg).toBe(0);
       expect(seg.scanOrigin).toEqual({ x: 0, y: 0 });
     }
+  });
+});
+
+describe('timeAtSequence', () => {
+  function twoVectors() {
+    return buildTimeline(makePreviewData({
+      layers: [{
+        layer_id: 'L1',
+        vector_paths: [makeVectorPreview({ sequence: 3 }), makeVectorPreview({ sequence: 5 })],
+        raster_regions: [],
+      }],
+      stats: {
+        total_distance_mm: 20,
+        travel_distance_mm: 0,
+        burn_distance_mm: 20,
+        estimated_duration_secs: 2,
+        segment_count: 2,
+        raster_line_count: 0,
+      },
+    }), ['#ff0000']);
+  }
+
+  it('timeAtSequence_interpolates_within_segment', () => {
+    const tl = twoVectors();
+    expect(timeAtSequence(tl, 5, 0.5)).toBeCloseTo(1.5);
+    expect(timeAtSequence(tl, 3, 0)).toBeCloseTo(0);
+    expect(timeAtSequence(tl, 3, 1)).toBeCloseTo(1);
+  });
+
+  it('timeAtSequence_missing_sequence_returns_start', () => {
+    expect(timeAtSequence(twoVectors(), 99, 0.5)).toBe(0);
   });
 });

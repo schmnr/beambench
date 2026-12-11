@@ -7,6 +7,7 @@ import { AppShell } from './components/layout/AppShell';
 import { ToastContainer } from './components/shared/ToastContainer';
 import { RecoveryDialog } from './components/settings/RecoveryDialog';
 import { PreviewWindow } from './components/dialogs/PreviewWindow';
+import { ContinueJobPreviewBridge } from './components/dialogs/ContinueJobPreviewBridge';
 import { AboutDialog } from './components/settings/AboutDialog';
 import { UpdateDialog } from './components/settings/UpdateDialog';
 import { WelcomeDialog } from './components/welcome/WelcomeDialog';
@@ -1954,6 +1955,7 @@ function App() {
       <PdfPagePickerDialog />
       <UnsavedChangesDialog />
       <PreviewWindowBridge />
+      <ContinueJobPreviewBridge />
     </>
   );
 }
