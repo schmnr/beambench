@@ -340,6 +340,8 @@ struct LineSink<'a> {
     write: &'a mut dyn FnMut(String) -> Result<(), GrblError>,
     count: usize,
     segment: usize,
+    /// Plan segment that emitted the most recent line.
+    last_line_segment: usize,
     air_assist: bool,
     restart_points: Vec<RestartPoint>,
     error: Option<GrblError>,
@@ -350,6 +352,7 @@ impl LineSink<'_> {
     fn push(&mut self, line: String) {
         self.last_rapid = None;
         self.count += 1;
+        self.last_line_segment = self.segment;
         if self.error.is_none() {
             self.error = (self.write)(line).err();
         }
@@ -368,7 +371,7 @@ impl LineSink<'_> {
         self.restart_points.push(RestartPoint {
             line: self.count.saturating_sub(1),
             kind,
-            segment: self.segment,
+            segment: self.last_line_segment,
             air_assist_on: self.air_assist,
         });
     }
@@ -417,6 +420,7 @@ pub fn generate_gcode_indexed_to(
         write,
         count: 0,
         segment: 0,
+        last_line_segment: 0,
         air_assist: false,
         restart_points: Vec::new(),
         error: None,
@@ -1123,14 +1127,10 @@ fn generate_segment(
 
             // Rapid move to start
             // When the start move repeats the preceding Travel it is not
-            // emitted again, so the restart point moves to the last mode line
-            // before the first burning move.
-            let before = lines.count;
+            // emitted again, and the marked line is that Travel's rapid. The
+            // laser-on line is never marked: with constant power it fires.
             lines.push_rapid(mapped_motion("G0", emission_polyline[0], None, "", config));
-            let mut mark_after_laser_on = lines.count == before;
-            if !mark_after_laser_on {
-                lines.mark_restart(RestartKind::VectorPath);
-            }
+            lines.mark_restart(RestartKind::VectorPath);
 
             // S-value: power_percent scaled to configured max
             let s_value = percent_to_s_value(*power_percent, config);
@@ -1169,9 +1169,6 @@ fn generate_segment(
                             if !laser_on {
                                 lines.push(laser_on_command(config, s_value));
                                 laser_on = true;
-                                if std::mem::take(&mut mark_after_laser_on) {
-                                    lines.mark_restart(RestartKind::VectorPath);
-                                }
                             }
                             let advance = (seg_len - traveled).min(remaining_on);
                             let start_traveled = traveled;
@@ -1239,9 +1236,6 @@ fn generate_segment(
             } else {
                 // Continuous cutting mode
                 lines.push(laser_on_command(config, s_value));
-                if mark_after_laser_on {
-                    lines.mark_restart(RestartKind::VectorPath);
-                }
 
                 for pair in emission_polyline.windows(2) {
                     let start = pair[0];
@@ -4573,6 +4567,7 @@ mod tests {
                 },
                 count: 0,
                 segment: 0,
+                last_line_segment: 0,
                 air_assist: false,
                 restart_points: Vec::new(),
                 error: None,
@@ -4659,6 +4654,7 @@ mod tests {
                 },
                 count: 0,
                 segment: 0,
+                last_line_segment: 0,
                 air_assist: false,
                 restart_points: Vec::new(),
                 error: None,
@@ -4999,9 +4995,11 @@ mod tests {
         let (lines, index) = collect_indexed(&plan, &config);
         let points = &index.restart_points;
         assert_eq!(points.len(), 2, "{lines:?}");
+        // The first start repeats the Travel's rapid, so the Travel owns that
+        // line; the air-assist lines before the second start break the repeat.
         assert_eq!(
             points.iter().map(|p| p.segment).collect::<Vec<_>>(),
-            vec![1, 3]
+            vec![0, 3]
         );
         assert_eq!(
             points.iter().map(|p| p.air_assist_on).collect::<Vec<_>>(),
@@ -5013,6 +5011,50 @@ mod tests {
             if let Some(next) = index.segment_first_line.get(point.segment + 1) {
                 assert!(point.line < *next);
             }
+        }
+    }
+
+    #[test]
+    fn restart_point_never_marks_laser_on_line() {
+        let plan = make_plan(vec![
+            PlanSegment::Travel {
+                start: Point2D::new(0.0, 0.0),
+                end: Point2D::new(5.0, 5.0),
+            },
+            index_test_vector("entry-a", 5.0),
+        ]);
+        for plain_perforation in [false, true] {
+            let mut plan = plan.clone();
+            if plain_perforation
+                && let PlanSegment::Vector {
+                    perforation_enabled,
+                    perforation_on_ms,
+                    perforation_off_ms,
+                    ..
+                } = &mut plan.segments[1]
+            {
+                *perforation_enabled = true;
+                *perforation_on_ms = 50.0;
+                *perforation_off_ms = 50.0;
+            }
+            let config = GcodeConfig {
+                use_constant_power: true,
+                ..GcodeConfig::default()
+            };
+            let (lines, index) = collect_indexed(&plan, &config);
+            assert!(
+                lines.iter().any(|line| line.starts_with("M3 S")),
+                "{lines:?}"
+            );
+            assert_eq!(index.restart_points.len(), 1, "{lines:?}");
+            let point = index.restart_points[0];
+            let line = &lines[point.line];
+            assert!(
+                line.starts_with("G0 ") || (line.starts_with("G1 ") && line.contains(" S0")),
+                "{line}"
+            );
+            assert_eq!(point.segment, 0);
+            assert_head(&lines, point.line, (5.0, 5.0));
         }
     }
 }
