@@ -6,6 +6,12 @@
   wood. Beam Bench measures every ring it sees, works out the lens and camera
   position, and shows how accurate the result is and where. Choose
   **Laser a pattern** in Align Camera. Not yet run on a laser.
+- On a GRBL laser, cancelling a job while the laser is moving now means
+  homing again before Beam Bench relies on the laser's position. So does an
+  alarm that stops the laser mid-move, such as a limit switch, even after
+  Unlock. Cancelling after Pause and the alarm for a job that would leave
+  the bed keep the position. Before, an Absolute Coords job, the bed edge
+  check or **Return to Homed XY** could use a position the laser had lost.
 - Camera live view and the latest capture in the Camera panel now show the
   same picture as the camera overlay on the canvas: corrected, placed on the
   work area and cut to it. Live view also opens the camera in the mode the

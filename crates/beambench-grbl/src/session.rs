@@ -43,6 +43,8 @@ pub struct GrblSession {
     homing_state_observed: bool,
     homing_completed: bool,
     homed_position: Option<MachinePosition>,
+    /// An alarm halted the machine in a way that may have lost its position.
+    position_lost: bool,
 }
 
 impl GrblSession {
@@ -68,6 +70,7 @@ impl GrblSession {
             homing_state_observed: false,
             homing_completed: false,
             homed_position: None,
+            position_lost: false,
         }
     }
 
@@ -116,6 +119,13 @@ impl GrblSession {
     /// a fresh Idle report after the controller acknowledged or entered Home.
     pub fn take_homing_completed(&mut self) -> bool {
         std::mem::take(&mut self.homing_completed)
+    }
+
+    /// Returns true once after an alarm that may have lost the machine
+    /// position, such as a hard limit or a reset during motion. Starting a
+    /// homing cycle forgets it.
+    pub fn take_position_lost(&mut self) -> bool {
+        std::mem::take(&mut self.position_lost)
     }
 
     /// Time spent waiting for an answer to real-time status queries.
@@ -193,6 +203,7 @@ impl GrblSession {
         self.homing_state_observed = false;
         self.homing_completed = false;
         self.homed_position = None;
+        self.position_lost = false;
 
         if let Err(e) = self.transport.open() {
             self.state_machine.force(SessionState::Error);
@@ -385,11 +396,13 @@ impl GrblSession {
             GrblResponse::Alarm(code) => {
                 let message = parser::alarm_message(*code);
                 warn!(code, description = message, "GRBL alarm received");
+                self.position_lost |= alarm_may_lose_position(*code);
                 self.clear_pending_homing();
                 self.state_machine.force(SessionState::Alarm);
             }
             GrblResponse::AlarmText(text) => {
                 warn!(description = text.as_str(), "GRBL alarm received");
+                self.position_lost = true;
                 self.clear_pending_homing();
                 self.state_machine.force(SessionState::Alarm);
             }
@@ -522,6 +535,8 @@ impl GrblSession {
     pub fn home(&mut self) -> Result<(), GrblError> {
         self.clear_pending_homing();
         self.send_command(&commands::home())?;
+        // Homing measures the position again.
+        self.position_lost = false;
         self.unanswered_status_since = None;
         self.homing_started_at = Some(Instant::now());
         self.homing_acknowledged = false;
@@ -712,6 +727,14 @@ impl GrblSession {
         self.last_identity_probe = Some(result.clone());
         Ok(result)
     }
+}
+
+/// GRBL's alarm list says the position is kept after a soft limit (2) and a
+/// failed probe (4, 5): the move is refused before it starts or has already
+/// finished. Any other alarm, including codes this list does not know, may
+/// have halted the steppers mid-move.
+fn alarm_may_lose_position(code: u8) -> bool {
+    !matches!(code, 2 | 4 | 5)
 }
 
 #[cfg(test)]
@@ -1248,6 +1271,43 @@ mod tests {
         session.connect().unwrap();
         session.poll().unwrap();
         assert_eq!(session.session_state(), SessionState::Alarm);
+    }
+
+    fn session_after_alarm(code: u8) -> GrblSession {
+        let mut transport = MockSerialTransport::new("mock");
+        transport.enqueue_response("Grbl 1.1h ['$' for help]");
+        transport.enqueue_response(&format!("ALARM:{code}"));
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.poll().unwrap();
+        session
+    }
+
+    #[test]
+    fn alarms_that_cut_motion_short_report_a_lost_position_once() {
+        // A hard limit (1) or a reset during motion (3) halts the steppers at once.
+        for code in [1, 3] {
+            let mut session = session_after_alarm(code);
+            assert!(session.take_position_lost(), "ALARM:{code}");
+            assert!(!session.take_position_lost(), "ALARM:{code}");
+        }
+    }
+
+    #[test]
+    fn soft_limit_and_probe_alarms_keep_the_position() {
+        // GRBL refuses the move before it starts (2, 4) or reports after it
+        // finished (5). Its alarm list says the position is kept.
+        for code in [2, 4, 5] {
+            let mut session = session_after_alarm(code);
+            assert!(!session.take_position_lost(), "ALARM:{code}");
+        }
+    }
+
+    #[test]
+    fn homing_replaces_a_position_lost_before_it() {
+        let mut session = session_after_alarm(1);
+        session.home().unwrap();
+        assert!(!session.take_position_lost());
     }
 
     #[test]
