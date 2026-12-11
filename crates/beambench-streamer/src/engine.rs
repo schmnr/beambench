@@ -20,6 +20,13 @@ use tracing::{debug, warn};
 /// Every major GRBL sender plans against 127.
 const GRBL_RX_BUFFER_SIZE: usize = 127;
 
+/// True for the line an Ortur prints when its built-in motion sensor ends a
+/// job ("Detect movement, terminate laser engraving!"). The laser resets
+/// itself right after, so the job cannot continue.
+fn is_motion_sensor_stop(line: &str) -> bool {
+    line.to_ascii_lowercase().contains("detect movement")
+}
+
 /// True when the block contains a coolant word (M7, M8 or M9, any zero
 /// padding), alone or combined with other words. Comments are ignored.
 fn is_air_assist_command(command: &str) -> bool {
@@ -373,6 +380,11 @@ impl StreamingEngine {
                 self.fail(message.clone(), progress);
                 return Err(StreamerError::JobFailed(message));
             }
+            GrblResponse::Unknown(text) if is_motion_sensor_stop(text) => {
+                let message = "The laser's motion sensor stopped the job because it felt the machine move or shake, and the laser restarted itself. Place the laser on a firm, steady surface and run the job again. If it keeps stopping, lower the motion sensor's sensitivity in the laser's own settings.";
+                self.fail(message, progress);
+                return Err(StreamerError::JobFailed(message.to_owned()));
+            }
             GrblResponse::Banner(_) => {
                 let message = "The controller restarted during the job. Streaming stopped because its queued commands and position can no longer be trusted.";
                 self.fail(message, progress);
@@ -542,6 +554,43 @@ mod tests {
             }
             other => panic!("expected the job to fail, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn ortur_motion_sensor_stop_explains_why_the_job_ended() {
+        // Feedback r-3b3a0c51cd1444558c96ba72c1f64ff9: an Ortur's motion
+        // sensor tripped, the laser reset itself, and the job only reported
+        // a generic controller restart.
+        let commands = vec!["G1 X70.272 S500".to_string(); 3];
+        let (mut session, mut engine, mut progress) = make_session_and_engine(commands);
+        engine.send_tick(&mut session, &mut progress).unwrap();
+
+        let replies = [
+            GrblResponse::Ok,
+            GrblResponse::Unknown("Detect movement, terminate laser engraving!".into()),
+            GrblResponse::Unknown("Acceleration fluctuation:293".into()),
+            GrblResponse::Unknown("Reset Grbl.".into()),
+            GrblResponse::Ok,
+            GrblResponse::Unknown("Ortur Laser Ready!".into()),
+            GrblResponse::Banner("Grbl 1.1f ['$' for help]".into()),
+        ];
+        let mut first_error = None;
+        for (index, reply) in replies.iter().enumerate() {
+            if let Err(error) = engine.handle_response(reply, &mut progress) {
+                first_error.get_or_insert((index, error));
+            }
+        }
+
+        match first_error {
+            Some((index, StreamerError::JobFailed(message))) => {
+                // Streaming stops at the sensor's own message, before the reset.
+                assert_eq!(index, 1, "{message}");
+                assert!(message.contains("motion sensor"), "{message}");
+                assert!(!message.contains('\u{2014}'), "{message}");
+            }
+            other => panic!("expected the job to fail, got {other:?}"),
+        }
+        assert!(engine.is_failed());
     }
 
     #[test]

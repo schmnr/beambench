@@ -1916,6 +1916,27 @@ describe('projectStore — new actions', () => {
     expect(useProjectStore.getState().selectedLayerId).toBe('layer2');
   });
 
+  it('importFilePaths creates the first layer when Import passes an empty layer id and a color is picked', async () => {
+    // Feedback 106: the toolbar, menu and shortcut pass '' when the project
+    // has no layers. With a palette color picked, the import must create the
+    // layer instead of sending '' to the backend, which rejects it.
+    useProjectStore.setState({
+      project: { ...makeProject(), layers: [], objects: [] },
+      selectedLayerId: null,
+      selectedObjectIds: [],
+      pendingPaletteColor: '#0000FF',
+    });
+    mockedImport.importFilePaths.mockResolvedValue([]);
+
+    await useProjectStore.getState().importFilePaths(['/tmp/photo.png'], '');
+
+    expect(mockedImport.importFilePaths).toHaveBeenCalledWith(
+      ['/tmp/photo.png'],
+      '00000000-0000-0000-0000-000000000000',
+      expect.objectContaining({ operation: 'image' }),
+    );
+  });
+
   it('importFilePaths ignores G-code paths now that only artwork import is wired', async () => {
     const project = makeProject();
     project.layers = [
