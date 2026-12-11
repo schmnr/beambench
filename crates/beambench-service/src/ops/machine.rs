@@ -5581,7 +5581,7 @@ fn run_preflight_check_with_plan(
         );
         match prepared {
             Ok((job, snapshot)) => {
-                if !cfg!(all(windows, target_arch = "x86_64")) {
+                if !beambench_galvo::bsl::sdk::uses_library() {
                     add_check(
                         "G3 job can be sent from this computer",
                         snapshot.sequence().and_then(|lists| {

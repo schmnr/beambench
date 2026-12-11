@@ -84,11 +84,11 @@ pub(super) mod protocol {
     }
 }
 
-/// True where this computer can switch the work light. On Windows the
-/// G3-specific launcher names the device. Elsewhere the light is switched on
-/// the desktop's own USB connection.
+/// True where this computer can switch the work light. With the Windows
+/// controller library the G3-specific launcher names the device. Otherwise
+/// the light is switched on the desktop's own USB connection.
 pub fn configured() -> bool {
-    if cfg!(windows) {
+    if super::sdk::uses_library() {
         std::env::var_os("BEAMBENCH_G3_LIGHT_INSTANCE").is_some_and(|s| !s.is_empty())
     } else {
         super::native::supported()
@@ -101,12 +101,13 @@ pub fn set_g3_work_light_at(port: &str, level: G3WorkLight) -> Result<(), String
     super::native::set_work_light(Some(port), level)
 }
 
-/// On Windows the G3-specific launcher binds this accessory to the PnP
-/// instance on which it was commissioned. A shared BSL VID/PID alone cannot
-/// identify a G3 lamp. Elsewhere this is a one-off on the only connected G3.
+/// With the Windows controller library the G3-specific launcher binds this
+/// accessory to the PnP instance on which it was commissioned. A shared BSL
+/// VID/PID alone cannot identify a G3 lamp. Otherwise this is a one-off on
+/// the only connected G3.
 pub fn set_g3_work_light(level: G3WorkLight) -> Result<(), String> {
     #[cfg(all(windows, target_arch = "x86_64"))]
-    {
+    if super::sdk::uses_library() {
         use super::{cypress, sdk};
         use crate::usb_identity::{GalvoUsbBoardHint, native_identity};
         use nusb::MaybeFuture;
@@ -124,7 +125,7 @@ pub fn set_g3_work_light(level: G3WorkLight) -> Result<(), String> {
         if !id.is_sea_laser() {
             return Err("The configured device is not a SEA-LASER G3 controller.".into());
         }
-        sdk::with_idle_board_released_at(&id.port_path(), || {
+        return sdk::with_idle_board_released_at(&id.port_path(), || {
             let file =
                 cypress::open(&device).map_err(|e| format!("Opening the G3 work light: {e}"))?;
             protocol::set(level, |mut request| {
@@ -139,15 +140,7 @@ pub fn set_g3_work_light(level: G3WorkLight) -> Result<(), String> {
                 })
             })
             .map_err(|e| format!("G3 work-light state is unconfirmed: {e}"))
-        })
+        });
     }
-    #[cfg(all(windows, not(target_arch = "x86_64")))]
-    {
-        let _ = level;
-        Err("Direct G3 work-light control requires 64-bit x86 Windows.".into())
-    }
-    #[cfg(not(windows))]
-    {
-        super::native::set_work_light(None, level)
-    }
+    super::native::set_work_light(None, level)
 }
