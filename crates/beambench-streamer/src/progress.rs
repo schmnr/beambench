@@ -70,6 +70,12 @@ impl ProgressTracker {
         self.queued_lines = self.total_lines.saturating_sub(self.sent_lines);
     }
 
+    /// Forget lines counted as sent that will be sent again.
+    pub fn retract_sent(&mut self, count: usize) {
+        self.sent_lines = self.sent_lines.saturating_sub(count);
+        self.queued_lines = self.total_lines.saturating_sub(self.sent_lines);
+    }
+
     pub fn record_acknowledged(&mut self) {
         self.acknowledged_lines += 1;
     }

@@ -5,6 +5,7 @@ use crate::error::StreamerError;
 use crate::progress::ProgressTracker;
 use beambench_common::console::{ConsoleDirection, ConsoleEntry};
 use beambench_core::TransferMode;
+use beambench_grbl::modal::{LineEnd, ModalTracker};
 use beambench_grbl::parser::GrblResponse;
 use beambench_grbl::{GcodeSpool, GrblSession};
 use chrono::Utc;
@@ -83,12 +84,23 @@ impl Commands {
     }
 }
 
+/// A line that has gone out to the controller, with where it leaves the head.
+#[derive(Debug, Clone)]
+pub(crate) struct SentLine {
+    pub(crate) text: String,
+    pub(crate) end: Option<LineEnd>,
+}
+
 /// Streaming engine that manages the flow of G-code commands to GRBL.
 pub struct StreamingEngine {
     commands: Commands,
     next_index: usize,
     bytes_in_flight: usize,
-    sent_commands: VecDeque<String>,
+    sent_commands: VecDeque<SentLine>,
+    /// Lines the controller lost, waiting to be sent again before new ones.
+    resend_queue: VecDeque<SentLine>,
+    modal: ModalTracker,
+    last_acknowledged_end: Option<LineEnd>,
     pending_command: Option<String>,
     paused: bool,
     cancelled: bool,
@@ -132,6 +144,9 @@ impl StreamingEngine {
             next_index: 0,
             bytes_in_flight: 0,
             sent_commands: VecDeque::new(),
+            resend_queue: VecDeque::new(),
+            modal: ModalTracker::new(),
+            last_acknowledged_end: None,
             pending_command: None,
             paused: false,
             cancelled: false,
@@ -180,7 +195,7 @@ impl StreamingEngine {
         if self.sent_commands.is_empty() {
             return None;
         }
-        let command = self.sent_commands.front()?;
+        let command = &self.sent_commands.front()?.text;
         let mut block = String::new();
         let mut comment = false;
         for byte in command.bytes() {
@@ -218,14 +233,47 @@ impl StreamingEngine {
     /// A homing cycle (`$H`) from custom job G-code is still unacknowledged.
     /// Some firmware answers no status query until homing finishes.
     pub(crate) fn homing_in_flight(&self) -> bool {
-        self.sent_commands
-            .iter()
-            .any(|command| command.trim_start().to_ascii_uppercase().starts_with("$H"))
+        self.sent_commands.iter().any(|line| {
+            line.text
+                .trim_start()
+                .to_ascii_uppercase()
+                .starts_with("$H")
+        })
     }
 
     /// Check if all commands have been sent.
     pub fn all_sent(&self) -> bool {
-        self.next_index >= self.commands.len()
+        self.next_index >= self.commands.len() && self.resend_queue.is_empty()
+    }
+
+    /// Lines sent but not yet acknowledged, oldest first, then lines queued to
+    /// be sent again.
+    #[allow(dead_code)] // used by the resend logic in the job layer
+    pub(crate) fn unacknowledged(&self) -> impl Iterator<Item = &SentLine> {
+        self.sent_commands.iter().chain(self.resend_queue.iter())
+    }
+
+    /// Where the head was left by the line whose `ok` arrived last.
+    pub fn last_acknowledged_end(&self) -> Option<LineEnd> {
+        self.last_acknowledged_end
+    }
+
+    /// 1-based number of the oldest line not yet acknowledged.
+    pub fn first_pending_line_number(&self) -> usize {
+        self.next_index - self.sent_commands.len() - self.resend_queue.len() + 1
+    }
+
+    /// Put every unacknowledged line back in front of the resend queue so the
+    /// next `send_tick` sends it again. Returns how many lines were moved.
+    pub fn requeue_unacknowledged(&mut self, progress: &mut ProgressTracker) -> usize {
+        let count = self.sent_commands.len();
+        while let Some(line) = self.sent_commands.pop_back() {
+            self.resend_queue.push_front(line);
+        }
+        self.bytes_in_flight = 0;
+        progress.retract_sent(count);
+        progress.set_buffer_fill(0);
+        count
     }
 
     /// Check if all commands have been acknowledged.
@@ -247,18 +295,22 @@ impl StreamingEngine {
         if self
             .sent_commands
             .back()
-            .is_some_and(|command| is_air_assist_command(command))
+            .is_some_and(|line| is_air_assist_command(&line.text))
         {
             return Ok(0);
         }
 
         let mut sent_count = 0;
 
-        while self.next_index < self.commands.len() {
+        loop {
+            let from_resend = !self.resend_queue.is_empty();
+            if !from_resend && self.next_index >= self.commands.len() {
+                break;
+            }
             if self.transfer_mode == TransferMode::Synchronous && self.bytes_in_flight > 0 {
                 break;
             }
-            if self.pending_command.is_none() {
+            if !from_resend && self.pending_command.is_none() {
                 match self.commands.next(self.next_index) {
                     Ok(command) => self.pending_command = Some(command),
                     Err(error) => {
@@ -267,7 +319,10 @@ impl StreamingEngine {
                     }
                 }
             }
-            let cmd = self.pending_command.as_ref().unwrap();
+            let cmd = match self.resend_queue.front() {
+                Some(line) => line.text.as_str(),
+                None => self.pending_command.as_deref().unwrap(),
+            };
             let cmd_size = cmd.len() + 1; // +1 for \n
             let wait_for_ack = is_air_assist_command(cmd);
             if wait_for_ack && self.bytes_in_flight > 0 {
@@ -289,8 +344,15 @@ impl StreamingEngine {
 
             session.send_command(cmd)?;
             self.bytes_in_flight += cmd_size;
-            self.sent_commands.push_back(cmd.clone());
-            self.next_index += 1;
+            let line = match self.resend_queue.pop_front() {
+                Some(line) => line,
+                None => {
+                    let text = self.pending_command.take().unwrap();
+                    let end = self.modal.apply(&text);
+                    self.next_index += 1;
+                    SentLine { text, end }
+                }
+            };
             progress.record_sent();
             sent_count += 1;
 
@@ -298,10 +360,10 @@ impl StreamingEngine {
             self.log(ConsoleEntry {
                 timestamp: Utc::now(),
                 direction: ConsoleDirection::Sent,
-                content: cmd.clone(),
+                content: line.text.clone(),
             });
+            self.sent_commands.push_back(line);
 
-            self.pending_command = None;
             debug!(
                 cmd_index = self.next_index - 1,
                 bytes_in_flight = self.bytes_in_flight,
@@ -337,8 +399,9 @@ impl StreamingEngine {
 
         match response {
             GrblResponse::Ok => {
-                if let Some(command) = self.sent_commands.pop_front() {
-                    self.bytes_in_flight = self.bytes_in_flight.saturating_sub(command.len() + 1);
+                if let Some(line) = self.sent_commands.pop_front() {
+                    self.bytes_in_flight = self.bytes_in_flight.saturating_sub(line.text.len() + 1);
+                    self.last_acknowledged_end = line.end;
                     progress.record_acknowledged();
                     progress.set_buffer_fill(self.bytes_in_flight);
                 } else {
@@ -348,10 +411,12 @@ impl StreamingEngine {
             GrblResponse::Error(code) => {
                 let msg = beambench_grbl::parser::error_message(*code);
                 let mut message = format!("GRBL error {code}: {msg}");
-                if !self.sent_commands.is_empty() {
-                    let index = self.next_index - self.sent_commands.len();
-                    let command = self.sent_commands.front().unwrap();
-                    message.push_str(&format!(" at G-code line {}: {command}", index + 1));
+                if let Some(line) = self.sent_commands.front() {
+                    let command = &line.text;
+                    message.push_str(&format!(
+                        " at G-code line {}: {command}",
+                        self.first_pending_line_number()
+                    ));
                     if *code == 20 && is_air_assist_command(command) {
                         message.push_str(
                             ". The controller rejected an air-assist command. Check the machine profile's air-assist commands and custom G-code against the controller documentation before running again.",
@@ -367,10 +432,12 @@ impl StreamingEngine {
             }
             GrblResponse::ErrorText(text) => {
                 let mut message = format!("GRBL error: {text}");
-                if !self.sent_commands.is_empty() {
-                    let index = self.next_index - self.sent_commands.len();
-                    let command = self.sent_commands.front().unwrap();
-                    message.push_str(&format!(" at G-code line {}: {command}", index + 1));
+                if let Some(line) = self.sent_commands.front() {
+                    let command = &line.text;
+                    message.push_str(&format!(
+                        " at G-code line {}: {command}",
+                        self.first_pending_line_number()
+                    ));
                 }
                 self.fail(message.clone(), progress);
                 return Err(StreamerError::JobFailed(message));
@@ -457,6 +524,128 @@ mod tests {
         let engine = StreamingEngine::new(commands);
         let progress = ProgressTracker::new(total);
         (session, engine, progress)
+    }
+
+    fn make_session_engine_and_handle(
+        commands: Vec<String>,
+    ) -> (
+        GrblSession,
+        beambench_serial::MockSerialHandle,
+        StreamingEngine,
+        ProgressTracker,
+    ) {
+        let transport = MockSerialTransport::new("mock");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        let total = commands.len();
+        (
+            session,
+            handle,
+            StreamingEngine::new(commands),
+            ProgressTracker::new(total),
+        )
+    }
+
+    fn ack(engine: &mut StreamingEngine, progress: &mut ProgressTracker, count: usize) {
+        for _ in 0..count {
+            engine.handle_response(&GrblResponse::Ok, progress).unwrap();
+        }
+    }
+
+    #[test]
+    fn acknowledged_lines_report_their_end_point() {
+        let commands = ["G90", "G21", "G0 X1 Y2", "G1 X5 S500", "G1 X6 S0"]
+            .map(String::from)
+            .to_vec();
+        let (mut session, _handle, mut engine, mut progress) =
+            make_session_engine_and_handle(commands);
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        assert_eq!(engine.last_acknowledged_end(), None);
+        ack(&mut engine, &mut progress, 4);
+        assert_eq!(
+            engine.last_acknowledged_end(),
+            Some(LineEnd { x: 5.0, y: 2.0 })
+        );
+        let pending: Vec<_> = engine
+            .unacknowledged()
+            .map(|l| (l.text.clone(), l.end))
+            .collect();
+        assert_eq!(
+            pending,
+            vec![("G1 X6 S0".to_string(), Some(LineEnd { x: 6.0, y: 2.0 }))]
+        );
+        assert_eq!(engine.first_pending_line_number(), 5);
+    }
+
+    fn six_lines() -> Vec<String> {
+        ["G90", "G21", "G0 X0 Y0", "G1 X1 S0", "G1 X2 S0", "G1 X3 S0"]
+            .map(String::from)
+            .to_vec()
+    }
+
+    #[test]
+    fn requeued_lines_are_sent_again_in_order_without_double_counting() {
+        let commands = six_lines();
+        let (mut session, handle, mut engine, mut progress) =
+            make_session_engine_and_handle(commands.clone());
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        ack(&mut engine, &mut progress, 2);
+
+        let requeued = engine.requeue_unacknowledged(&mut progress);
+        assert_eq!(requeued, 4);
+        assert_eq!(engine.bytes_in_flight(), 0);
+        assert!(!engine.all_sent());
+        assert_eq!(progress.snapshot().sent_lines, 2);
+        assert_eq!(progress.snapshot().queued_lines, 4);
+        assert_eq!(engine.first_pending_line_number(), 3);
+
+        let before = handle.sent_lines().len();
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        assert_eq!(handle.sent_lines()[before..], commands[2..]);
+        assert_eq!(progress.snapshot().sent_lines, 6);
+        assert!(engine.all_sent());
+        assert_eq!(engine.first_pending_line_number(), 3);
+        // The resent lines keep the end points they had the first time.
+        assert_eq!(
+            engine.unacknowledged().next().unwrap().end,
+            Some(LineEnd { x: 0.0, y: 0.0 })
+        );
+        ack(&mut engine, &mut progress, 4);
+        assert!(engine.all_acknowledged());
+        assert!(progress.is_complete());
+    }
+
+    #[test]
+    fn error_after_requeue_names_the_right_line() {
+        let (mut session, _handle, mut engine, mut progress) =
+            make_session_engine_and_handle(six_lines());
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        ack(&mut engine, &mut progress, 2);
+        engine.requeue_unacknowledged(&mut progress);
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        let err = engine
+            .handle_response(&GrblResponse::Error(20), &mut progress)
+            .unwrap_err();
+        assert!(err.to_string().contains("at G-code line 3:"), "{err}");
+    }
+
+    #[test]
+    fn requeueing_twice_keeps_every_line_once() {
+        let commands = six_lines();
+        let (mut session, handle, mut engine, mut progress) =
+            make_session_engine_and_handle(commands.clone());
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        ack(&mut engine, &mut progress, 1);
+        assert_eq!(engine.requeue_unacknowledged(&mut progress), 5);
+        assert_eq!(engine.requeue_unacknowledged(&mut progress), 0);
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        assert_eq!(engine.requeue_unacknowledged(&mut progress), 5);
+        engine.send_tick(&mut session, &mut progress).unwrap();
+        assert_eq!(handle.sent_lines()[11..], commands[1..]);
+        assert_eq!(progress.snapshot().sent_lines, 6);
+        assert_eq!(engine.unacknowledged().count(), 5);
+        assert_eq!(engine.first_pending_line_number(), 2);
     }
 
     #[test]
