@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useJobRecoveryStore } from '../jobRecoveryStore';
+import { useNotificationStore } from '../notificationStore';
 import { useMachineStore } from '../machineStore';
 import { jobRecoveryService } from '../../services/jobRecoveryService';
 import type { JobContinuePlan, JobRecoverySummary } from '../../types/jobRecovery';
@@ -138,5 +139,58 @@ describe('jobRecoveryStore', () => {
     expect(useJobRecoveryStore.getState().summary).toBeNull();
     expect(useJobRecoveryStore.getState().error).toBeNull();
     expect(useMachineStore.getState().lastJobFailure).toBeNull();
+  });
+
+  it('a_new_jobs_summary_clears_the_old_error', async () => {
+    useJobRecoveryStore.setState({ summary: SUMMARY, error: 'position_mismatch' });
+    vi.mocked(jobRecoveryService.get).mockResolvedValue({ ...SUMMARY, job_id: 'j2' });
+    await useJobRecoveryStore.getState().refresh();
+    const state = useJobRecoveryStore.getState();
+    expect(state.summary?.job_id).toBe('j2');
+    expect(state.error).toBeNull();
+  });
+
+  it('a_check_that_resolves_after_discard_is_dropped', async () => {
+    let resolveCheck: (plan: JobContinuePlan) => void = () => {};
+    vi.mocked(jobRecoveryService.check).mockReturnValue(
+      new Promise<JobContinuePlan>((resolve) => { resolveCheck = resolve; }),
+    );
+    useJobRecoveryStore.setState({ summary: SUMMARY });
+    const run = useJobRecoveryStore.getState().beginContinue();
+    await flush();
+    useJobRecoveryStore.getState().notifyHomed();
+    await flush();
+    await useJobRecoveryStore.getState().discard();
+    resolveCheck(PLAN);
+    await run;
+    const state = useJobRecoveryStore.getState();
+    expect(state.phase).toBe('idle');
+    expect(state.plan).toBeNull();
+    expect(state.summary).toBeNull();
+  });
+
+  it('a_second_beginContinue_is_ignored_while_one_runs', async () => {
+    useJobRecoveryStore.setState({ summary: SUMMARY });
+    const first = useJobRecoveryStore.getState().beginContinue();
+    await flush();
+    await useJobRecoveryStore.getState().beginContinue();
+    expect(useMachineStore.getState().home).toHaveBeenCalledTimes(1);
+    useJobRecoveryStore.getState().notifyHomeAborted();
+    await first;
+  });
+
+  it('an_unexpected_check_failure_surfaces_a_message', async () => {
+    vi.mocked(jobRecoveryService.check).mockRejectedValue(new Error('Laser is busy'));
+    useNotificationStore.setState({ notifications: [] });
+    useJobRecoveryStore.setState({ summary: SUMMARY });
+    const run = useJobRecoveryStore.getState().beginContinue();
+    await flush();
+    useJobRecoveryStore.getState().notifyHomed();
+    await run;
+    expect(useJobRecoveryStore.getState().phase).toBe('idle');
+    const messages = useNotificationStore.getState().notifications;
+    expect(messages.length).toBe(1);
+    expect(messages[0].type).toBe('error');
+    expect(messages[0].message).toContain('Laser is busy');
   });
 });

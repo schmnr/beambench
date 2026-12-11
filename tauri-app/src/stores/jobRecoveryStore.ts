@@ -5,7 +5,9 @@ import type {
   JobContinuePlan,
   JobRecoverySummary,
 } from '../types/jobRecovery';
+import { wrapBackendError } from '../i18n/errors';
 import { useMachineStore } from './machineStore';
+import { useNotificationStore } from './notificationStore';
 
 export type JobRecoveryPhase = 'idle' | 'homing' | 'checking' | 'choosing' | 'starting';
 export type JobRecoveryError = ContinueBlocker | 'nothing_left';
@@ -60,6 +62,56 @@ function waitForHomed(): Promise<boolean> {
   });
 }
 
+/** Bumped whenever a flow starts or is abandoned, so late results are dropped. */
+let flow = 0;
+
+function reportFailure(error: unknown) {
+  const text = error instanceof Error ? error.message : typeof error === 'string' ? error : JSON.stringify(error);
+  useNotificationStore.getState().push(wrapBackendError(String(text)), 'error');
+}
+
+type StoreSet = (partial: Partial<JobRecoveryState>) => void;
+
+/** Home, wait for `machine.homed`, check the laser, and offer the restart points. */
+async function runContinue(mine: number, set: StoreSet, get: () => JobRecoveryState) {
+  const keepLine = get().plan?.restart_points[get().selected]?.line ?? null;
+  set({ phase: 'homing', error: null });
+  const homed = waitForHomed();
+  await useMachineStore.getState().home();
+  if (useMachineStore.getState().error) {
+    resolveHomeWaiter(false);
+  }
+  const ok = await homed;
+  if (mine !== flow) return;
+  if (!ok) {
+    set({ phase: 'idle', plan: null });
+    return;
+  }
+  set({ phase: 'checking' });
+  try {
+    const plan = await jobRecoveryService.check();
+    if (mine !== flow) return;
+    const kept = keepLine === null
+      ? -1
+      : plan.restart_points.findIndex((point) => point.line === keepLine);
+    set({
+      phase: 'choosing',
+      plan,
+      selected: kept >= 0 ? kept : plan.suggested,
+      error: null,
+    });
+  } catch (e) {
+    if (mine !== flow) return;
+    const refusal = jobContinueRefusal(e);
+    if (refusal.nothingLeft) {
+      set({ phase: 'idle', plan: null, summary: null, error: 'nothing_left' });
+    } else {
+      set({ phase: 'idle', plan: null, error: refusal.blocker });
+      if (!refusal.blocker) reportFailure(e);
+    }
+  }
+}
+
 export const useJobRecoveryStore = create<JobRecoveryState>((set, get) => ({
   summary: null,
   phase: 'idle',
@@ -70,13 +122,26 @@ export const useJobRecoveryStore = create<JobRecoveryState>((set, get) => ({
   refresh: async () => {
     try {
       const summary = await jobRecoveryService.get();
-      set({ summary, ...(summary ? {} : { error: null }) });
+      const current = get().summary;
+      const sameJob = summary !== null
+        && current !== null
+        && summary.job_id !== null
+        && summary.job_id === current.job_id;
+      if (sameJob) {
+        set({ summary });
+      } else {
+        // A different (or no) job: nothing from the old card applies.
+        flow += 1;
+        resolveHomeWaiter(false);
+        set({ summary, phase: 'idle', plan: null, selected: 0, error: null });
+      }
     } catch {
       // The card is optional: a failed read must not disturb the panel.
     }
   },
 
   discard: async () => {
+    flow += 1;
     resolveHomeWaiter(false);
     try {
       await jobRecoveryService.discard();
@@ -90,63 +155,43 @@ export const useJobRecoveryStore = create<JobRecoveryState>((set, get) => ({
   },
 
   beginContinue: async () => {
-    const keepLine = get().plan?.restart_points[get().selected]?.line ?? null;
-    set({ phase: 'homing', error: null });
-    const homed = waitForHomed();
-    await useMachineStore.getState().home();
-    if (useMachineStore.getState().error) {
-      resolveHomeWaiter(false);
-    }
-    if (!(await homed)) {
-      set({ phase: 'idle', plan: null });
-      return;
-    }
-    set({ phase: 'checking' });
-    try {
-      const plan = await jobRecoveryService.check();
-      const kept = keepLine === null
-        ? -1
-        : plan.restart_points.findIndex((point) => point.line === keepLine);
-      set({
-        phase: 'choosing',
-        plan,
-        selected: kept >= 0 ? kept : plan.suggested,
-        error: null,
-      });
-    } catch (e) {
-      const refusal = jobContinueRefusal(e);
-      if (refusal.nothingLeft) {
-        set({ phase: 'idle', plan: null, summary: null, error: 'nothing_left' });
-      } else {
-        set({ phase: 'idle', plan: null, error: refusal.blocker });
-      }
-    }
+    const { phase } = get();
+    if (phase === 'homing' || phase === 'checking' || phase === 'starting') return;
+    flow += 1;
+    await runContinue(flow, set, get);
   },
 
   select: (index) => set({ selected: index }),
 
   startHere: async () => {
-    const { plan, selected } = get();
+    const { plan, selected, phase } = get();
     const point = plan?.restart_points[selected];
-    if (!point) return;
+    if (!point || phase !== 'choosing') return;
+    flow += 1;
+    const mine = flow;
     set({ phase: 'starting', error: null });
     try {
       await jobRecoveryService.start(point.line);
+      if (mine !== flow) return;
       set({ phase: 'idle', plan: null, summary: null });
     } catch (e) {
+      if (mine !== flow) return;
       const refusal = jobContinueRefusal(e);
       if (refusal.needsHome) {
-        set({ phase: 'choosing' });
-        await get().beginContinue();
+        await runContinue(mine, set, get);
       } else if (refusal.nothingLeft) {
         set({ phase: 'idle', plan: null, summary: null, error: 'nothing_left' });
       } else {
         set({ phase: 'idle', plan: null, error: refusal.blocker });
+        if (!refusal.blocker) reportFailure(e);
       }
     }
   },
 
-  cancelChoosing: () => set({ phase: 'idle', plan: null, selected: 0 }),
+  cancelChoosing: () => {
+    flow += 1;
+    set({ phase: 'idle', plan: null, selected: 0 });
+  },
 
   notifyHomed: () => resolveHomeWaiter(true),
   notifyHomeAborted: () => resolveHomeWaiter(false),
