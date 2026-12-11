@@ -11,6 +11,15 @@
   overlay's captures are taken in, so framing and brightness match them.
   Before, live view showed the whole camera picture in a smaller camera mode,
   which could look darker, and the latest capture was shown uncorrected.
+- Importing a file into a drawing with no layers works after a palette color
+  has been picked. Before, Import failed with "Invalid ID".
+- When an Ortur's motion sensor stops a job, Beam Bench now says so and
+  suggests a firm, steady surface. Before, it only said the controller had
+  restarted.
+- 3D Sliced on a Gweike G3, or another laser with the same board, now shows
+  which pass the laser is on. If the job stops, Beam Bench says which pass to
+  set in **Start at pass**. The laser counts a marker sent at the start of
+  each pass. Not yet run on a laser.
 
 ## 0.2.49
 

@@ -215,6 +215,11 @@ pub enum BslJobStep {
         x_mm: f64,
         y_mm: f64,
     },
+    /// A sliced depth pass starts here. Sent as a mark the controller counts.
+    PassStart {
+        pass: u32,
+        total: u32,
+    },
     EndList,
 }
 
@@ -427,7 +432,12 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             .strokes
             .chunk_by(|a, b| a.params_index == b.params_index)
             .count();
-        let length = 2 + g.list.destinations().len() + 5 * changes;
+        let passes = g
+            .strokes
+            .iter()
+            .filter(|stroke| stroke.pass.is_some())
+            .count();
+        let length = 2 + g.list.destinations().len() + 5 * changes + passes;
         charge_commands(&mut remaining, length)?;
         let mut operations = Vec::with_capacity(length);
         operations.push(BeginList);
@@ -437,6 +447,12 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
         for stroke in &g.strokes {
             let p = &paths.params[stroke.params_index];
             let t = p.timing;
+            if let Some(start) = stroke.pass {
+                operations.push(PassStart {
+                    pass: start.pass,
+                    total: start.total,
+                });
+            }
             if active != Some(stroke.params_index) {
                 let lcs2 = SourceSignal::from_request(
                     g.source_kind,
@@ -604,6 +620,167 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use beambench_galvo::bsl::mark_list::ListCall;
+
+    /// A G3 with one fiber source and lens settings for it, written to `dir`.
+    fn fiber_g3(dir: &std::path::Path) -> (MachineProfile, PathBuf) {
+        use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+        use serde_json::json;
+        let mut grid = [0u8; 256];
+        grid[..7].copy_from_slice(b"BSLCLDT");
+        grid[10..18].copy_from_slice(&185f64.to_le_bytes());
+        grid[18..26].copy_from_slice(&170f64.to_le_bytes());
+        std::fs::write(dir.join("test.cor"), grid).unwrap();
+        let scanner = json!({"work_area_mm":170., "galvo_size_mm":185., "swap_xy":false,
+            "reverse_x":false,"reverse_y":true,"rotation_deg":0.,"offset_x_mm":0.,
+            "offset_y_mm":0.,"grid_file":"test.cor",
+            "grid_sha256":"9057be38c4593b374a603f097b8426be5d92365acd2c1b27efb0070362978fd3"});
+        let area = dir.join("area.json");
+        std::fs::write(&area, json!({"red":scanner}).to_string()).unwrap();
+        let profile = MachineProfile {
+            galvo: Some(GalvoProfileSettings {
+                sources: vec![GalvoSource {
+                    pulse_widths_ns: vec![100],
+                    fiber_power_map_percent: Some(std::array::from_fn(|i| (i * 10) as f64)),
+                    g3_pen_pulses: Some(G3PenPulseDefaults {
+                        pulse_width_us: 1.,
+                        mopa_width_ns: 10,
+                    }),
+                    g3_laser_mode: Some(3),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        (profile, area)
+    }
+
+    /// One pass of a sliced depth stack, five hatch lines, or the same lines
+    /// as an ordinary image when `depth` is `None`.
+    fn hatch(
+        layer: &beambench_core::Layer,
+        depth: Option<(u32, u32, bool)>,
+    ) -> beambench_planner::PlanSegment {
+        use beambench_planner::{
+            DepthPassTag, DirectionMode, PlanSegment, PowerMode, ScanAxis, ScanDirection, ScanRun,
+            Scanline,
+        };
+        PlanSegment::Raster {
+            scanlines: (0..5)
+                .map(|row| Scanline {
+                    y_mm: 40.0 + f64::from(row) * 0.1,
+                    runs: vec![ScanRun {
+                        start_x_mm: 40.0,
+                        end_x_mm: 50.0,
+                        power_values: vec![],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                })
+                .collect(),
+            line_interval_mm: 0.1,
+            direction_mode: DirectionMode::Unidirectional,
+            power_mode: PowerMode::Binary,
+            speed_mm_min: 120_000.0,
+            layer_id: layer.id.to_string(),
+            cut_entry_id: layer.primary_entry().id.to_string(),
+            scan_angle_deg: 0.0,
+            scan_origin: Point2D::new(0.0, 0.0),
+            overscan_mm: 0.0,
+            outlines: Vec::new(),
+            scan_axis: ScanAxis::default(),
+            power_max_percent: 10.0,
+            power_min_percent: 0.0,
+            dot_width_correction_mm: 0.0,
+            ramp_length_mm: 0.0,
+            x_pixel_mm: 0.1,
+            depth_pass: depth.map(|(pass, total, cleanup)| DepthPassTag {
+                stack: 0,
+                pass,
+                total,
+                cleanup,
+            }),
+        }
+    }
+
+    fn prepared(
+        layer: &beambench_core::Layer,
+        segments: Vec<beambench_planner::PlanSegment>,
+    ) -> PreparedBslRun {
+        use beambench_common::geometry::Bounds;
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_g3(temp.path());
+        let mut project = Project::new("Depth");
+        project.workspace.bed_width_mm = 100.;
+        project.workspace.bed_height_mm = 100.;
+        project.layers = vec![layer.clone()];
+        let plan = beambench_planner::ExecutionPlan {
+            id: uuid::Uuid::nil(),
+            project_id: uuid::Uuid::nil(),
+            revision_hash: "g3-depth".to_owned(),
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            bounds: Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(100.0, 100.0)),
+            total_distance_mm: 0.0,
+            estimated_duration_secs: 0.0,
+            segments,
+            layer_order: Vec::new(),
+            warnings: Vec::new(),
+            failed_entries: Vec::new(),
+        };
+        PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
+    }
+
+    fn depth_layer() -> beambench_core::Layer {
+        let mut layer =
+            beambench_core::Layer::new_single_entry("Depth", beambench_core::OperationType::Image);
+        layer.entries[0].power_percent = 10.0;
+        layer
+    }
+
+    #[test]
+    fn a_depth_job_marks_where_each_main_pass_starts() {
+        use beambench_common::DepthPassProgress;
+        let layer = depth_layer();
+        let mut segments = Vec::new();
+        for pass in 1..=4 {
+            segments.push(hatch(&layer, Some((pass, 4, false))));
+            if pass % 2 == 0 {
+                segments.push(hatch(&layer, Some((pass, 4, true))));
+            }
+        }
+        let run = prepared(&layer, segments);
+        assert_eq!(
+            run.pass_markers(),
+            (1..=4)
+                .map(|pass| DepthPassProgress { pass, total: 4 })
+                .collect::<Vec<_>>()
+        );
+        // Each marker comes before the marks of its pass.
+        let calls = &run.job.groups[0].operations;
+        let first_marker = calls
+            .iter()
+            .position(|call| matches!(call, ListCall::PassStart { .. }))
+            .unwrap();
+        let first_mark = calls
+            .iter()
+            .position(|call| matches!(call, ListCall::NMarkAbs { .. }))
+            .unwrap();
+        assert!(first_marker < first_mark);
+    }
+
+    #[test]
+    fn an_ordinary_job_has_no_pass_markers() {
+        let layer = depth_layer();
+        let run = prepared(&layer, vec![hatch(&layer, None)]);
+        assert!(run.pass_markers().is_empty());
+        assert!(
+            !run.job.groups[0]
+                .operations
+                .iter()
+                .any(|call| matches!(call, ListCall::PassStart { .. }))
+        );
+    }
 
     #[test]
     fn preflight_compiles_the_selected_plan_even_when_an_unselected_layer_cannot_be_encoded() {

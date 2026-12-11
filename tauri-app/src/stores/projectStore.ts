@@ -4010,7 +4010,7 @@ function isGcodeImportName(name: string): boolean {
  */
 async function importArtworkBatch(
   artworkNames: string[],
-  requestedLayerId: string | undefined,
+  requestedLayerIdInput: string | undefined,
   doImport: (
     layerId: string,
     createLayer?: ImportLayer,
@@ -4018,6 +4018,9 @@ async function importArtworkBatch(
   ) => Promise<ImportBatchResult>,
 ): Promise<void> {
   const generation = documentGeneration;
+  // Import callers pass '' when the project has no layers yet: treat it as
+  // "no layer chosen" so it never reaches the backend as a layer id.
+  const requestedLayerId = requestedLayerIdInput || undefined;
   const store = useProjectStore.getState();
   const projectSnapshot = store.project;
   const pendingAtEntry = store.pendingPaletteColor;

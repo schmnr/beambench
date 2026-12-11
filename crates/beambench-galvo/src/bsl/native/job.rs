@@ -14,6 +14,7 @@ use super::{
 };
 use crate::bsl::{
     cover::DoorInput,
+    mark_list::ListCall,
     sdk::ListState,
     staging::{CalibratedList, validate_marking_job},
 };
@@ -45,6 +46,9 @@ pub(super) struct Job<'a> {
     pub cancelled: &'a dyn Fn() -> bool,
     pub on_busy: &'a dyn Fn(),
     pub on_group: &'a dyn Fn(usize),
+    /// How many sliced depth passes the laser has reached in this job, each
+    /// time that number grows.
+    pub on_pass: &'a dyn Fn(usize),
 }
 
 /// The transfers of every group, encoded before anything is sent.
@@ -137,11 +141,14 @@ pub(super) fn oscillator_shutdown(controller: &mut impl Controller) -> Result<()
 }
 
 /// `None` is a group that was stopped on request.
+/// Run one list. `passes_before` is how many sliced depth passes earlier
+/// lists of the job held.
 fn run_group(
     controller: &mut impl Controller,
     group: &CalibratedList<'_>,
     transfers: &[Vec<u8>],
     job: &Job<'_>,
+    passes_before: usize,
 ) -> Result<Option<()>, String> {
     same_board(controller, job.cover)?;
     door(job.cover, idle(controller)?.inputs)?;
@@ -161,7 +168,15 @@ fn run_group(
         ));
     }
     same_board(controller, job.cover)?;
-    let expected = selected.mark_count.wrapping_add(1);
+    // The controller counts the mark that ends the list and the one at the
+    // start of every depth pass. Its counter is one byte, so the marks are
+    // summed from each reading to the next.
+    let passes = pass_starts(group);
+    let needed = passes + 1;
+    let expected = selected.mark_count.wrapping_add(needed as u8);
+    let mut last_count = selected.mark_count;
+    let mut counted = 0;
+    let mut reported = 0;
     if (job.cancelled)() {
         return Ok(None);
     }
@@ -187,7 +202,14 @@ fn run_group(
                 ListState::Paused => return Err("The G3 paused during the job.".into()),
                 _ => {}
             }
-            Ok(reply.ready && reply.mark_count == expected)
+            counted += usize::from(reply.mark_count.wrapping_sub(last_count));
+            last_count = reply.mark_count;
+            let reached = counted.min(passes);
+            if reached > reported {
+                reported = reached;
+                (job.on_pass)(passes_before + reached);
+            }
+            Ok(reply.ready && counted == needed)
         };
         let timed_out = |now: Duration| {
             (now - started >= job.group_timeout)
@@ -288,6 +310,14 @@ fn run_group(
     Ok(Some(()))
 }
 
+fn pass_starts(group: &CalibratedList<'_>) -> usize {
+    group
+        .calls
+        .iter()
+        .filter(|call| matches!(call, ListCall::PassStart { .. }))
+        .count()
+}
+
 pub(super) fn run_job(controller: &mut impl Controller, job: &Job<'_>) -> Result<JobRun, String> {
     if job.group_timeout.is_zero() {
         return Err("A G3 job requires a positive time limit.".into());
@@ -300,6 +330,7 @@ pub(super) fn run_job(controller: &mut impl Controller, job: &Job<'_>) -> Result
     }
     let total = job.groups.len();
     let mut completed = 0;
+    let mut passes_before = 0;
     let mut stopped = None;
     let result: Result<(), String> =
         job.groups
@@ -310,11 +341,12 @@ pub(super) fn run_job(controller: &mut impl Controller, job: &Job<'_>) -> Result
                 if stopped.is_some() {
                     return Ok(());
                 }
-                match run_group(controller, group, transfers, job)
+                match run_group(controller, group, transfers, job, passes_before)
                     .map_err(|error| format!("G3 group {}: {error}", index + 1))?
                 {
                     Some(()) => {
                         (job.on_group)(group.calls.len());
+                        passes_before += pass_starts(group);
                         completed += 1;
                         if (job.cancelled)() && completed < total {
                             stopped = Some("G3 job cancelled after list completion.");
@@ -521,6 +553,45 @@ mod tests {
         result: Result<JobRun, String>,
         busy: u32,
         instructions: Vec<usize>,
+        /// Every pass count the job reported, in order.
+        passes: Vec<usize>,
+    }
+
+    /// A diode list of `passes` sliced depth passes, each a mark of
+    /// `length_mm` at 100 mm/s.
+    fn depth_list(passes: u32, length_mm: f64) -> Vec<ListCall> {
+        let mut calls = vec![
+            ListCall::NSetStartList { slot: 1 },
+            ListCall::NSetLaserPulses {
+                period_us: 50.0,
+                pulse_length_us: 25.0,
+                mopa_width_ns: 100,
+            },
+            ListCall::NSetJumpSpeed {
+                mm_per_second: 2000.0,
+            },
+            ListCall::NSetMarkSpeed {
+                mm_per_second: 100.0,
+            },
+        ];
+        for pass in 1..=passes {
+            calls.extend([
+                ListCall::PassStart {
+                    pass,
+                    total: passes,
+                },
+                ListCall::NJumpAbs {
+                    x_mm: -1.0,
+                    y_mm: 0.0,
+                },
+                ListCall::NMarkAbs {
+                    x_mm: length_mm - 1.0,
+                    y_mm: 0.0,
+                },
+            ]);
+        }
+        calls.push(ListCall::NSetEndOfList);
+        calls
     }
 
     fn run(
@@ -545,19 +616,31 @@ mod tests {
         cover: &DoorInput,
         cancelled: &dyn Fn() -> bool,
     ) -> Run {
+        let calls = square(source.mode() == 3);
+        run_calls(board, source, &calls, groups, cover, cancelled)
+    }
+
+    fn run_calls(
+        board: &mut Board,
+        source: SourceSetup,
+        calls: &[ListCall],
+        groups: usize,
+        cover: &DoorInput,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Run {
         let grid = GridCorrection::for_test(Some(made_up(9, 5.0)), 40.0);
         let fiber = source.mode() == 3;
-        let calls = square(fiber);
         let groups: Vec<_> = (0..groups)
             .map(|_| CalibratedList {
                 source,
                 grid: &grid,
                 delay: BslDelayMode::default(),
-                calls: &calls,
+                calls,
             })
             .collect();
         let busy = Cell::new(0);
         let instructions = RefCell::new(Vec::new());
+        let passes = RefCell::new(Vec::new());
         let result = run_job(
             board,
             &Job {
@@ -568,13 +651,79 @@ mod tests {
                 cancelled,
                 on_busy: &|| busy.set(busy.get() + 1),
                 on_group: &|count| instructions.borrow_mut().push(count),
+                on_pass: &|count| passes.borrow_mut().push(count),
             },
         );
         Run {
             result,
             busy: busy.get(),
             instructions: instructions.into_inner(),
+            passes: passes.into_inner(),
         }
+    }
+
+    #[test]
+    fn each_pass_is_reported_when_the_laser_reaches_it() {
+        let mut board = Board::new();
+        let calls = depth_list(3, 10.0);
+        let done = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &calls,
+            2,
+            &door_on_input_8(),
+            &|| false,
+        );
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        // Counted across the job, not restarted for the second list.
+        assert_eq!(done.passes, [1, 2, 3, 4, 5, 6]);
+        // Three pass marks and the end of each list.
+        assert_eq!(board.mark_count, 7u8.wrapping_add(8));
+    }
+
+    #[test]
+    fn a_job_with_more_passes_than_the_mark_counter_holds_completes() {
+        let mut board = Board::new();
+        // A 1 ms mark per pass. The counter wraps past 255 on the way.
+        let calls = depth_list(300, 0.1);
+        let done = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &calls,
+            1,
+            &door_on_input_8(),
+            &|| false,
+        );
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert_eq!(done.passes.last(), Some(&300));
+        assert!(done.passes.is_sorted(), "{:?}", done.passes);
+    }
+
+    #[test]
+    fn a_stopped_job_keeps_the_last_pass_it_reached() {
+        let mut board = Board::new();
+        let calls = depth_list(5, 10.0);
+        let time = Cell::new(0u32);
+        // Each check while the list runs is about 4 ms apart, and a pass
+        // takes about 100 ms, so the 41st check falls inside pass 2.
+        let cancelled = || {
+            time.set(time.get() + 1);
+            time.get() > 40
+        };
+        let done = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &calls,
+            1,
+            &door_on_input_8(),
+            &cancelled,
+        );
+        assert!(
+            matches!(done.result, Ok(JobRun::Stopped(_))),
+            "{:?}",
+            done.result
+        );
+        assert_eq!(done.passes.last(), Some(&2), "{:?}", done.passes);
     }
 
     fn door_on_input_8() -> DoorInput {
