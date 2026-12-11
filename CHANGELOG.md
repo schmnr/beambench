@@ -7,7 +7,7 @@
   settings, framing, the lift, autofocus, the work light and jobs. It uses
   the USB driver that came with the laser or WinUSB. Where the library is
   set up, it is still used. Run on one G3 from Windows with the laser's own
-  USB driver, where it marked with both sources.
+  USB driver and with WinUSB, where it marked and autofocused.
 - A Gweike G3 set up while it is connected can run jobs straight away.
   Before, Start appeared only after connecting again.
 - After a Gweike G3 finishes a job, saving a focus position, autofocus,

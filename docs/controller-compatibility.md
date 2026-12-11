@@ -405,8 +405,9 @@ USB, as on macOS: status, Stop, reading the laser's settings, framing, the
 lift, autofocus, the work light and jobs. A laser set up this way needs no
 other software. From a Windows 10 PC with the USB driver that came with the
 laser, one G3 was set up from the laser itself, framed, moved its lift and
-switched its work light, and marked with both sources. Autofocus and WinUSB
-have not been run this way yet.
+switched its work light, marked with both sources and autofocused both. With
+WinUSB the same G3 was set up, framed, marked with the fiber source and
+autofocused both sources.
 
 #### Windows USB driver for the G3
 
@@ -419,7 +420,9 @@ works with either of these:
   assign it: plug the laser in and turn it on, open Zadig, choose
   **Options > List All Devices**, pick **SEA-LASER** (USB ID `04B4 1004`),
   choose **WinUSB** and press **Replace Driver**. The laser's own software
-  then no longer finds the board until its own driver is put back.
+  then no longer finds the board. Going back needs the laser's own USB
+  driver installed again, and Device Manager's list of drivers may not offer
+  it, so use WinUSB only on a PC that does not need the laser's own software.
 
 If neither is set up, connecting says which driver Windows has for the board
 and points here. A controller library folder set up in **Set up Gweike G3**
