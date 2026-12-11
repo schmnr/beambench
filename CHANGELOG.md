@@ -40,7 +40,7 @@
   are raised when Beam Bench starts.
 - If the connection to a GRBL laser loses a few lines during a job, Beam Bench
   now sends them again and the job carries on, when the laser's position shows
-  none of them ran. A note after the job says it happened. Before, the job
+  none of them ran. When the job finishes, a note says it happened. Before, the job
   stopped with "The command stream is desynchronized". Tested with a simulated
   connection; not yet seen on a laser that drops data.
 
