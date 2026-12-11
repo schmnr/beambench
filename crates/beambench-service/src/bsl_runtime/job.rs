@@ -164,6 +164,17 @@ impl BslRuntimeJob {
         self.progress()
     }
 
+    /// Tick on the connection the job runs on. A job the G3 has finished is
+    /// no longer marking, so lift, focus and frame can use the G3 again
+    /// without a Stop first.
+    pub(crate) fn tick_on(&mut self, session: &mut BslStatusSession) -> JobProgress {
+        let progress = self.tick();
+        if progress.state == JobState::Completed {
+            session.marking_started = false;
+        }
+        progress
+    }
+
     pub fn cancel(&mut self, session: &mut BslStatusSession) -> Result<JobProgress, String> {
         session.stop()?;
         let progress = self.tick();
@@ -217,6 +228,39 @@ mod tests {
             assert_eq!(progress.state, JobState::Failed);
             assert_eq!(progress.error_message.as_deref(), Some(message));
             assert_eq!(job.tick().state, JobState::Failed);
+        }
+    }
+
+    #[test]
+    fn a_finished_g3_job_leaves_the_connection_idle() {
+        for outcome in [Ok(JobState::Completed), Err("G3 timed out.".to_owned())] {
+            let idle = BoardStatus {
+                connected: true,
+                cache_ready: true,
+                free_4k_blocks: 255,
+                list_state: Some(ListState::Idle),
+            };
+            let mut session = BslStatusSession::from_board("test".into(), idle).unwrap();
+            session.marking_started = true;
+            let (worker, result) = mpsc::channel();
+            let (cancel, _requests) = mpsc::channel();
+            let mut job = BslRuntimeJob {
+                result,
+                cancel,
+                acknowledged: Arc::new(AtomicUsize::new(0)),
+                started: Instant::now(),
+                progress: JobProgress {
+                    state: JobState::Running,
+                    ..Default::default()
+                },
+            };
+            assert_eq!(job.tick_on(&mut session).state, JobState::Running);
+            assert!(session.marking_started);
+            let completed = outcome.is_ok();
+            worker.send(outcome).unwrap();
+            job.tick_on(&mut session);
+            // A failed job may still be marking, so Stop and disconnect still stop it.
+            assert_eq!(session.marking_started, !completed);
         }
     }
 }

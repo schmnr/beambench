@@ -10,6 +10,9 @@
   USB driver, where it marked with both sources.
 - A Gweike G3 set up while it is connected can run jobs straight away.
   Before, Start appeared only after connecting again.
+- After a Gweike G3 finishes a job, saving a focus position, autofocus,
+  framing, the lift and the work light work straight away. Before, they said
+  the G3 must be idle until Stop was pressed or the laser was connected again.
 - **Set up Gweike G3** can read the laser's settings directly from the laser
   over USB, without the laser's own software, on macOS and Linux. Setup now
   works out the lens correction itself, so a G3 set up this way can run jobs
