@@ -252,7 +252,7 @@ fn mapped_feed(
 
 /// A feed rate for an F word. Whole numbers as before; a positive feed under
 /// 1 mm/min keeps its decimals instead of rounding to F0, which GRBL rejects.
-fn fmt_feed(feed: f64) -> String {
+pub(crate) fn fmt_feed(feed: f64) -> String {
     if feed >= 1.0 || feed <= 0.0 {
         format!("{feed:.0}")
     } else {
@@ -473,14 +473,11 @@ pub fn generate_gcode_indexed_to(
         let wants_air_assist =
             segment_cut_entry_id(segment).is_some_and(|id| air_assist_cut_entry_ids.contains(id));
         if wants_air_assist && !air_assist_active {
-            push_custom_gcode(&mut lines, &config.air_assist_on_gcode);
-            restore_generated_modes_after(&mut lines, &config.air_assist_on_gcode);
-            if config.air_assist_on_delay_ms > 0 {
-                lines.push(format!(
-                    "G4 P{:.3}",
-                    config.air_assist_on_delay_ms as f64 / 1000.0
-                ));
-            }
+            emit_air_assist_on(
+                &mut lines,
+                &config.air_assist_on_gcode,
+                config.air_assist_on_delay_ms,
+            );
             air_assist_active = true;
         } else if !wants_air_assist && air_assist_active {
             push_custom_gcode(&mut lines, &config.air_assist_off_gcode);
@@ -561,6 +558,39 @@ pub fn generate_gcode_indexed_to(
     })
 }
 
+/// The air-assist-on block with its mode restore and optional dwell.
+fn emit_air_assist_on(lines: &mut LineSink<'_>, gcode: &str, delay_ms: u32) {
+    push_custom_gcode(lines, gcode);
+    restore_generated_modes_after(lines, gcode);
+    if delay_ms > 0 {
+        lines.push(format!("G4 P{:.3}", delay_ms as f64 / 1000.0));
+    }
+}
+
+/// The lines the generator writes to turn air assist on, for rebuilding a
+/// start from air-assist text saved at job start.
+pub(crate) fn air_assist_on_lines(gcode: &str, delay_ms: u32) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut write = |line: String| -> Result<(), GrblError> {
+        out.push(line);
+        Ok(())
+    };
+    let mut lines = LineSink {
+        write: &mut write,
+        count: 0,
+        segment: 0,
+        last_line_segment: 0,
+        air_assist: false,
+        restart_points: Vec::new(),
+        error: None,
+        last_rapid: None,
+        frame_travel_feed: None,
+    };
+    emit_air_assist_on(&mut lines, gcode, delay_ms);
+    drop(lines);
+    out
+}
+
 fn push_custom_gcode(lines: &mut LineSink<'_>, block: &str) {
     for line in block.lines() {
         let trimmed = line.trim();
@@ -590,7 +620,7 @@ fn restore_generated_modes_after(lines: &mut LineSink<'_>, block: &str) {
 }
 
 /// Split "G91G0X5" style run-together words into "G91", "G0", "X5".
-fn split_gcode_words(token: &str) -> Vec<&str> {
+pub(crate) fn split_gcode_words(token: &str) -> Vec<&str> {
     let mut words = Vec::new();
     let mut start = 0;
     for (index, ch) in token.char_indices().skip(1) {

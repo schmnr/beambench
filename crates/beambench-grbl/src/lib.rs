@@ -8,6 +8,7 @@ pub mod gcode;
 pub mod identity;
 mod identity_probe;
 pub mod parser;
+pub mod resume;
 pub mod session;
 pub mod settings;
 pub mod state;
