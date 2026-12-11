@@ -10,12 +10,11 @@ use beambench_grbl::modal::{LineEnd, is_plain_motion_line};
 
 use crate::engine::SentLine;
 
-/// Line sent to make the controller answer once everything before it ran.
-#[allow(dead_code)]
+/// Line the controller must reject, taking with it any part of a lost line
+/// still in its buffer. Its `S0` keeps the laser off on firmware that
+/// ignores `#`.
 pub(crate) const FLUSH_LINE: &str = "S0#S0#";
-#[allow(dead_code)]
 pub(crate) const MAX_RESEND_ATTEMPTS: u8 = 3;
-#[allow(dead_code)]
 pub(crate) const FLUSH_REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 
 const DEFAULT_TOLERANCE_MM: f64 = 0.03;
@@ -25,7 +24,6 @@ const MM_PER_INCH: f64 = 25.4;
 
 /// How far the reported position may differ from an expected one: 1.5 motor
 /// steps, using the coarser axis, clamped to 0.01..=0.05 mm.
-#[allow(dead_code)]
 pub(crate) fn position_tolerance_mm(steps_x: Option<f64>, steps_y: Option<f64>) -> f64 {
     let known = |s: Option<f64>| s.filter(|v| v.is_finite() && *v > 0.0).map(|v| 1.5 / v);
     let tolerance = match (known(steps_x), known(steps_y)) {
@@ -37,7 +35,6 @@ pub(crate) fn position_tolerance_mm(steps_x: Option<f64>, steps_y: Option<f64>) 
 }
 
 /// The status work position in millimetres, or why it cannot be trusted.
-#[allow(dead_code)]
 pub(crate) fn reported_position_mm(
     status: &MachineStatus,
     work_position_valid: bool,
@@ -69,7 +66,6 @@ fn is_finite_end(end: &LineEnd) -> bool {
 }
 
 /// Why the unacknowledged lines must not be resent, or `None` if they may be.
-#[allow(dead_code)]
 pub(crate) fn resend_refusal(
     last_acked: Option<LineEnd>,
     unacked: &[&SentLine],
@@ -96,16 +92,23 @@ pub(crate) fn resend_refusal(
     if !is_finite_end(&position) || !tolerance_mm.is_finite() {
         return Some("work position not valid".to_string());
     }
-    if (position.x - last.x).abs() > tolerance_mm || (position.y - last.y).abs() > tolerance_mm {
+    if !within_tolerance(position, last, tolerance_mm) {
         return Some("head not at the last acknowledged end point".to_string());
     }
-    let near = |end: &LineEnd| {
-        (end.x - position.x).abs() <= tolerance_mm && (end.y - position.y).abs() <= tolerance_mm
-    };
-    if ends.iter().skip_while(|end| **end == last).any(near) {
+    if ends
+        .iter()
+        .skip_while(|end| **end == last)
+        .any(|end| within_tolerance(*end, position, tolerance_mm))
+    {
         return Some("a lost line may have run".to_string());
     }
     None
+}
+
+/// True when `a` and `b` are within the tolerance on both X and Y. Any
+/// non-finite value makes it false.
+pub(crate) fn within_tolerance(a: LineEnd, b: LineEnd, tolerance_mm: f64) -> bool {
+    (a.x - b.x).abs() <= tolerance_mm && (a.y - b.y).abs() <= tolerance_mm
 }
 
 #[cfg(test)]

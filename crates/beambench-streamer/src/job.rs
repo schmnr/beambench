@@ -1,15 +1,21 @@
 //! Job controller — orchestrates the lifecycle of a streaming job.
 
-use crate::engine::StreamingEngine;
+use crate::engine::{SentLine, StreamingEngine};
 use crate::error::StreamerError;
 use crate::progress::ProgressTracker;
+use crate::resend::{
+    FLUSH_LINE, FLUSH_REPLY_TIMEOUT, MAX_RESEND_ATTEMPTS, position_tolerance_mm,
+    reported_position_mm, resend_refusal, within_tolerance,
+};
 use beambench_common::ConsoleEntry;
 use beambench_common::machine::{JobProgress, JobProgressBucket, JobState, MachineRunState};
 #[cfg(test)]
 use beambench_grbl::generate_gcode;
+use beambench_grbl::parser::GrblResponse;
 use beambench_grbl::{GcodeConfig, GcodeSpool, GrblSession};
 use beambench_planner::{ExecutionPlan, PlanSegment};
 use std::time::{Duration, Instant};
+use tracing::warn;
 
 /// How often to query controller status during a job. Keeps the UI's
 /// machine state live while streaming and gives the completion gate fresh
@@ -51,6 +57,34 @@ pub struct JobController {
     pub(crate) status_timeout: Duration,
     /// Spindle stop override already sent for the current pause.
     spindle_stop_sent: bool,
+    /// Recovery of lines the controller lost (see `crate::resend`).
+    resend: ResendState,
+    /// Flush lines sent in this job.
+    resend_attempts: u8,
+    /// First unacknowledged line when the last flush was sent.
+    last_lost_first_line: Option<usize>,
+    /// How long the flush line may go unanswered before the job fails.
+    pub(crate) flush_reply_timeout: Duration,
+}
+
+/// Where a resend of lines the controller lost stands.
+#[derive(Debug)]
+enum ResendState {
+    Idle,
+    /// The flush line is out; its one reply must be an error.
+    Flushing {
+        sent_at: Instant,
+    },
+    /// The flush was rejected with `reply`; the next fresh status must show
+    /// the head still Idle where the last acknowledged line left it.
+    Confirming {
+        status_baseline: u64,
+        reply: String,
+    },
+    /// Paused while flushing: take the flush reply so it never fails the job.
+    SwallowReply {
+        sent_at: Instant,
+    },
 }
 
 impl JobController {
@@ -64,8 +98,22 @@ impl JobController {
             build_progress_buckets(plan),
             Some(plan.estimated_duration_secs),
         );
+        Ok(Self::from_parts(engine, progress))
+    }
 
-        Ok(Self {
+    /// A job streaming exactly `lines`.
+    #[cfg(test)]
+    pub(crate) fn from_lines_for_test(
+        lines: Vec<String>,
+        transfer_mode: beambench_core::TransferMode,
+    ) -> Self {
+        let progress = ProgressTracker::new(lines.len());
+        let engine = StreamingEngine::new_with_transfer_mode(lines, transfer_mode);
+        Self::from_parts(engine, progress)
+    }
+
+    fn from_parts(engine: StreamingEngine, progress: ProgressTracker) -> Self {
+        Self {
             engine,
             progress,
             last_status_poll: None,
@@ -78,7 +126,11 @@ impl JobController {
             last_idle_ack_desync_status_count: 0,
             status_timeout: STATUS_RESPONSE_TIMEOUT,
             spindle_stop_sent: false,
-        })
+            resend: ResendState::Idle,
+            resend_attempts: 0,
+            last_lost_first_line: None,
+            flush_reply_timeout: FLUSH_REPLY_TIMEOUT,
+        }
     }
 
     /// Start the job.
@@ -111,19 +163,33 @@ impl JobController {
 
     /// Process one tick: handle responses and send more commands.
     pub fn tick(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
+        // A failed job never carries on with a resend.
+        if self.engine.is_failed() {
+            self.resend = ResendState::Idle;
+        }
         // Apply replies in wire order. A later read failure must not discard
         // earlier acknowledgements or replace the controller's first error.
         while let Some(response) = session.poll_response()? {
-            let acknowledged = matches!(response, beambench_grbl::parser::GrblResponse::Ok)
-                && self.engine.bytes_in_flight() > 0;
+            if self.take_flush_reply(&response, session)? {
+                continue;
+            }
+            let acknowledged =
+                matches!(response, GrblResponse::Ok) && self.engine.bytes_in_flight() > 0;
             self.engine.handle_response(&response, &mut self.progress)?;
             if acknowledged
-                || matches!(&response, beambench_grbl::parser::GrblResponse::Status(status) if status.run_state != MachineRunState::Idle)
+                || matches!(&response, GrblResponse::Status(status) if status.run_state != MachineRunState::Idle)
             {
-                self.idle_ack_desync_reports = 0;
-                self.idle_ack_desync_started = None;
-                self.last_idle_ack_desync_status_count = session.status_report_count();
+                self.reset_idle_ack_desync(session);
             }
+            if matches!(response, GrblResponse::Status(_)) {
+                self.confirm_resend(session)?;
+            }
+        }
+        if let ResendState::Flushing { sent_at } | ResendState::SwallowReply { sent_at } =
+            self.resend
+            && sent_at.elapsed() >= self.flush_reply_timeout
+        {
+            return self.refuse_resend("no reply to flush");
         }
 
         if self.separate_status_queries {
@@ -132,7 +198,10 @@ impl JobController {
             self.fail_if_idle_with_unacknowledged_bytes(session)?;
             self.tick_with_separate_status_queries(session)?;
         } else {
-            self.engine.send_tick(session, &mut self.progress)?;
+            // Nothing new goes out while a resend is under way.
+            if matches!(self.resend, ResendState::Idle) {
+                self.engine.send_tick(session, &mut self.progress)?;
+            }
             if self
                 .last_status_poll
                 .is_none_or(|at| at.elapsed() >= STATUS_POLL_INTERVAL)
@@ -186,9 +255,20 @@ impl JobController {
         &mut self,
         session: &mut GrblSession,
     ) -> Result<(), StreamerError> {
+        // Replies on these controllers can collide with status replies, so
+        // leave the wire to the flush reply. Its own timeout covers silence.
+        if matches!(
+            self.resend,
+            ResendState::Flushing { .. } | ResendState::SwallowReply { .. }
+        ) {
+            return Ok(());
+        }
         let waiting_for_status = session.status_response_wait_age().is_some();
         let paused = self.engine.is_paused();
-        let confirming_idle_stall = self.idle_ack_desync_reports > 0;
+        // A resend being confirmed polls promptly and sends nothing, as for a
+        // suspected stall.
+        let confirming_idle_stall = self.idle_ack_desync_reports > 0
+            || matches!(self.resend, ResendState::Confirming { .. });
         let interval =
             if waiting_for_status || paused || confirming_idle_stall || self.engine.all_sent() {
                 STATUS_POLL_INTERVAL
@@ -222,6 +302,12 @@ impl JobController {
         &mut self,
         session: &mut GrblSession,
     ) -> Result<(), StreamerError> {
+        // A resend under way owns this window: its flush reply timeout and
+        // confirm step decide, and its Idle reports must not start another.
+        // A failed job keeps its first error.
+        if !matches!(self.resend, ResendState::Idle) || self.engine.is_failed() {
+            return Ok(());
+        }
         let status_count = session.status_report_count();
         let fresh_job_status_seen = status_count > self.job_start_status_baseline;
         let idle_with_unacknowledged_bytes = fresh_job_status_seen
@@ -230,9 +316,7 @@ impl JobController {
             && session.last_status().run_state == MachineRunState::Idle;
 
         if !idle_with_unacknowledged_bytes {
-            self.idle_ack_desync_reports = 0;
-            self.idle_ack_desync_started = None;
-            self.last_idle_ack_desync_status_count = status_count;
+            self.reset_idle_ack_desync(session);
             return Ok(());
         }
 
@@ -258,7 +342,141 @@ impl JobController {
         if self.idle_ack_desync_reports < IDLE_ACK_DESYNC_REPORT_LIMIT {
             return Ok(());
         }
+        self.start_resend(session)
+    }
 
+    fn reset_idle_ack_desync(&mut self, session: &GrblSession) {
+        self.idle_ack_desync_reports = 0;
+        self.idle_ack_desync_started = None;
+        self.last_idle_ack_desync_status_count = session.status_report_count();
+    }
+
+    /// The controller went Idle with lines unacknowledged. When its position
+    /// proves none of them ran, send the flush line that makes it reject
+    /// whatever part of a line it holds. Otherwise fail the job.
+    fn start_resend(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
+        if let Some(reason) = self.resend_refusal_reason(session) {
+            return self.refuse_resend(&reason);
+        }
+        if let Err(error) = session.send_command(FLUSH_LINE) {
+            return self.refuse_resend(&format!("flush could not be sent: {error}"));
+        }
+        self.resend_attempts += 1;
+        self.last_lost_first_line = Some(self.engine.first_pending_line_number());
+        self.resend = ResendState::Flushing {
+            sent_at: Instant::now(),
+        };
+        Ok(())
+    }
+
+    /// Why the unacknowledged lines must not be resent now, if anything.
+    fn resend_refusal_reason(&self, session: &GrblSession) -> Option<String> {
+        if self.engine.is_paused() || self.engine.is_cancelled() {
+            return Some("paused".into());
+        }
+        if self.resend_attempts >= MAX_RESEND_ATTEMPTS {
+            return Some("limit reached".into());
+        }
+        if self.last_lost_first_line == Some(self.engine.first_pending_line_number()) {
+            return Some("same line lost twice".into());
+        }
+        let position = match reported_position_mm(
+            session.last_status(),
+            session.work_position_valid(),
+            session.settings().get(13),
+        ) {
+            Ok(position) => position,
+            Err(reason) => return Some(reason.into()),
+        };
+        let unacknowledged: Vec<&SentLine> = self.engine.unacknowledged().collect();
+        resend_refusal(
+            self.engine.last_acknowledged_end(),
+            &unacknowledged,
+            position,
+            resend_tolerance_mm(session),
+        )
+    }
+
+    /// Take the controller's reply to the flush line. Returns whether
+    /// `response` was that reply. Only an error proves its buffer is empty.
+    fn take_flush_reply(
+        &mut self,
+        response: &GrblResponse,
+        session: &GrblSession,
+    ) -> Result<bool, StreamerError> {
+        let rejection = match response {
+            GrblResponse::Ok => None,
+            GrblResponse::Error(code) => Some(format!("error:{code}")),
+            GrblResponse::ErrorText(text) => Some(format!("error: {text}")),
+            _ => return Ok(false),
+        };
+        match std::mem::replace(&mut self.resend, ResendState::Idle) {
+            ResendState::Idle => Ok(false),
+            ResendState::Flushing { .. } => match rejection {
+                Some(reply) => {
+                    self.resend = ResendState::Confirming {
+                        status_baseline: session.status_report_count(),
+                        reply,
+                    };
+                    Ok(true)
+                }
+                None => self.refuse_resend("flush answered ok"),
+            },
+            ResendState::SwallowReply { .. } => match rejection {
+                Some(_) => Ok(true),
+                None => self.refuse_resend("flush answered ok"),
+            },
+            // Nothing else is owed a reply once the flush was rejected.
+            ResendState::Confirming { .. } => self.refuse_resend("unexpected reply after flush"),
+        }
+    }
+
+    /// After the flush was rejected, the first fresh status must show the
+    /// head still Idle where the last acknowledged line left it. Then the
+    /// lost lines go back in front of the queue.
+    fn confirm_resend(&mut self, session: &GrblSession) -> Result<(), StreamerError> {
+        let ResendState::Confirming {
+            status_baseline,
+            reply,
+        } = &self.resend
+        else {
+            return Ok(());
+        };
+        if session.status_report_count() <= *status_baseline {
+            return Ok(());
+        }
+        let reply = reply.clone();
+        let status = session.last_status();
+        let unmoved = status.run_state == MachineRunState::Idle
+            && reported_position_mm(
+                status,
+                session.work_position_valid(),
+                session.settings().get(13),
+            )
+            .ok()
+            .zip(self.engine.last_acknowledged_end())
+            .is_some_and(|(at, end)| within_tolerance(at, end, resend_tolerance_mm(session)));
+        if !unmoved {
+            return self.refuse_resend("head moved after flush");
+        }
+        let bytes = self.engine.bytes_in_flight();
+        let after_line = self.engine.first_pending_line_number() - 1;
+        let lines = self.engine.requeue_unacknowledged(&mut self.progress);
+        self.progress.record_resend();
+        self.reset_idle_ack_desync(session);
+        self.resend = ResendState::Idle;
+        warn!(
+            "resend: controller lost {lines} lines ({bytes} bytes) after line {after_line}; cleared and resent (resend {} of {MAX_RESEND_ATTEMPTS}); flush reply {reply}",
+            self.resend_attempts
+        );
+        Ok(())
+    }
+
+    /// Log why the lost lines are not resent, then fail the job exactly as
+    /// the stall guard always has.
+    fn refuse_resend<T>(&mut self, reason: &str) -> Result<T, StreamerError> {
+        warn!("resend refused: {reason}");
+        self.resend = ResendState::Idle;
         let message = format!(
             "Controller reported Idle while {} bytes were still waiting for acknowledgement. The command stream is desynchronized, so the job was stopped instead of hanging.",
             self.engine.bytes_in_flight()
@@ -300,6 +518,13 @@ impl JobController {
             return Err(StreamerError::JobFailed(message));
         }
         self.engine.pause();
+        // A pause abandons a resend. A flush reply still owed must never
+        // reach the engine, which would fail the job on its error.
+        self.resend = match std::mem::replace(&mut self.resend, ResendState::Idle) {
+            ResendState::Flushing { sent_at } => ResendState::SwallowReply { sent_at },
+            ResendState::Confirming { .. } => ResendState::Idle,
+            other => other,
+        };
         self.spindle_stop_sent = false;
         session.pause()?;
         self.progress.set_state(JobState::Paused);
@@ -320,6 +545,7 @@ impl JobController {
     /// Cancel the job.
     pub fn cancel(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
         self.engine.cancel();
+        self.resend = ResendState::Idle;
         session.soft_reset()?;
         session.send_command("M5")?;
         self.progress.set_state(JobState::Cancelled);
@@ -345,6 +571,11 @@ impl JobController {
     pub fn is_failed(&self) -> bool {
         self.engine.is_failed()
     }
+}
+
+/// How far the reported position may be from an expected end point.
+fn resend_tolerance_mm(session: &GrblSession) -> f64 {
+    position_tolerance_mm(session.settings().get(100), session.settings().get(101))
 }
 
 fn build_progress_buckets(plan: &ExecutionPlan) -> Vec<JobProgressBucket> {
@@ -1180,5 +1411,600 @@ mod tests {
             ..GcodeConfig::default()
         };
         assert!(JobController::prepare(&make_plan(), &config).is_err());
+    }
+
+    // Resending lines the controller lost (feedback #108).
+
+    /// Acknowledged before the loss; the last line ends at X60.494 Y47.412.
+    const ACKED_108: [&str; 6] = [
+        "G90",
+        "G21",
+        "G0 X0 Y47.412",
+        "G1 F6000",
+        "G1 X60.394 S0",
+        "G1 X60.494 S500",
+    ];
+    /// The eight raster lines #108 lost: 120 bytes on the wire.
+    const LOST_108: [&str; 8] = [
+        "G1 X60.594 S0",
+        "G1 X60.694 S500",
+        "G1 X60.794 S0",
+        "G1 X60.994 S500",
+        "G1 X61.094 S0",
+        "G1 X61.694 S500",
+        "G1 X61.794 S0",
+        "G1 X61.894 S500",
+    ];
+    const TAIL_108: [&str; 2] = ["G1 X62.000 S0", "G1 X62.100 S500"];
+    const IDLE_108_WCO: &str = "<Idle|MPos:60.497,47.412,0.000|FS:0,500|WCO:0.000,0.000,0.000>";
+    const IDLE_108: &str = "<Idle|MPos:60.497,47.412,0.000|FS:0,500>";
+    const IDLE_END: &str = "<Idle|MPos:62.100,47.412,0.000|FS:0,0>";
+    const RESEND_SETTINGS: [&str; 3] = ["$13=0", "$100=80.000", "$101=80.000"];
+    const BUFFERED: beambench_core::TransferMode = beambench_core::TransferMode::Buffered;
+
+    fn job_lines(parts: &[&[&str]]) -> Vec<String> {
+        parts
+            .iter()
+            .flat_map(|part| part.iter().map(|line| line.to_string()))
+            .collect()
+    }
+
+    fn job_108(tail: &[&str]) -> Vec<String> {
+        job_lines(&[&ACKED_108, &LOST_108, tail])
+    }
+
+    /// A job on a mock controller that reported `settings` before the job.
+    struct Rig {
+        job: JobController,
+        session: GrblSession,
+        wire: beambench_serial::MockSerialHandle,
+    }
+
+    impl Rig {
+        fn start(
+            lines: Vec<String>,
+            mode: beambench_core::TransferMode,
+            settings: &[&str],
+            separate: bool,
+        ) -> Self {
+            let mut transport = MockSerialTransport::new("resend");
+            transport.enqueue_response("Grbl 1.1h");
+            for setting in settings {
+                transport.enqueue_response(setting);
+            }
+            let wire = transport.handle();
+            let mut session = GrblSession::new(Box::new(transport));
+            session.connect().unwrap();
+            session.poll().unwrap();
+            session.mark_ready().unwrap();
+            let mut job = JobController::from_lines_for_test(lines, mode);
+            job.start_with_status_query_separation(&mut session, separate)
+                .unwrap();
+            Self { job, session, wire }
+        }
+
+        fn buffered(lines: Vec<String>) -> Self {
+            Self::start(lines, BUFFERED, &RESEND_SETTINGS, false)
+        }
+
+        fn reply(&mut self, line: &str) -> Result<(), StreamerError> {
+            self.wire.enqueue_response(line);
+            self.job.tick(&mut self.session)
+        }
+
+        /// Answer an open status query so a separated job keeps sending.
+        fn answer_open_status_query(&self) {
+            if self.session.status_response_wait_age().is_some() {
+                self.wire
+                    .enqueue_response("<Run|MPos:0.000,0.000,0.000|FS:1000,0>");
+            }
+        }
+
+        /// Acknowledge lines in order until `count` are acknowledged.
+        fn ack_through(&mut self, count: usize) {
+            for _ in 0..1000 {
+                let progress = self.job.progress();
+                if progress.acknowledged_lines >= count {
+                    return;
+                }
+                for _ in progress.acknowledged_lines..progress.sent_lines.min(count) {
+                    self.wire.enqueue_response("ok");
+                }
+                self.answer_open_status_query();
+                self.job.tick(&mut self.session).unwrap();
+            }
+            panic!("never acknowledged {count} lines");
+        }
+
+        /// Report Idle until the stall guard acts on the last report.
+        fn stall(&mut self, first: &str, rest: &str) -> Result<(), StreamerError> {
+            let flushes = self.flushes();
+            self.reply(first)?;
+            for _ in 2..IDLE_ACK_DESYNC_REPORT_LIMIT {
+                self.reply(rest)?;
+            }
+            assert_eq!(self.flushes(), flushes, "flushed before the report limit");
+            self.reply(rest)
+        }
+
+        /// Stall, reject the flush, then confirm the position with `rest`.
+        fn clear_and_resend(&mut self, first: &str, rest: &str) {
+            self.stall(first, rest).unwrap();
+            assert_eq!(
+                self.wire.sent_lines().last().map(String::as_str),
+                Some(FLUSH_LINE)
+            );
+            self.reply("error:1").unwrap();
+            self.reply(rest).unwrap();
+        }
+
+        fn flushes(&self) -> usize {
+            self.wire
+                .sent_lines()
+                .iter()
+                .filter(|line| *line == FLUSH_LINE)
+                .count()
+        }
+
+        fn sent_after_flush(&self) -> Vec<String> {
+            let sent = self.wire.sent_lines();
+            let flush = sent
+                .iter()
+                .rposition(|line| line == FLUSH_LINE)
+                .expect("no flush line sent");
+            sent[flush + 1..].to_vec()
+        }
+
+        /// Acknowledge everything, then report Idle until the job completes.
+        fn finish(&mut self, idle: &str) {
+            for _ in 0..1000 {
+                let progress = self.job.progress();
+                if progress.state == JobState::Completed {
+                    return;
+                }
+                for _ in progress.acknowledged_lines..progress.sent_lines {
+                    self.wire.enqueue_response("ok");
+                }
+                if progress.acknowledged_lines == progress.total_lines {
+                    self.wire.enqueue_response(idle);
+                } else {
+                    self.answer_open_status_query();
+                }
+                self.job.tick(&mut self.session).unwrap();
+            }
+            panic!("job never completed: {:?}", self.job.progress());
+        }
+
+        fn error_message(&self) -> String {
+            self.job.progress().error_message.unwrap_or_default()
+        }
+
+        fn refusal(&self) -> Option<String> {
+            self.job.resend_refusal_reason(&self.session)
+        }
+    }
+
+    fn assert_desync_failure(rig: &Rig, result: Result<(), StreamerError>) {
+        let error = result.expect_err("the job should have failed").to_string();
+        assert!(
+            error.contains("Controller reported Idle while")
+                && error.contains("command stream is desynchronized"),
+            "{error}"
+        );
+        assert_eq!(rig.job.progress().state, JobState::Failed);
+    }
+
+    /// Report Idle until the guard acts, and check that it refused for
+    /// `reason` and failed the job without sending a flush.
+    fn assert_stall_refused(rig: &mut Rig, first: &str, rest: &str, reason: &str) {
+        let flushes = rig.flushes();
+        rig.reply(first).unwrap();
+        assert_eq!(rig.refusal().as_deref(), Some(reason));
+        for _ in 2..IDLE_ACK_DESYNC_REPORT_LIMIT {
+            rig.reply(rest).unwrap();
+        }
+        let result = rig.reply(rest);
+        assert_desync_failure(rig, result);
+        assert_eq!(rig.flushes(), flushes, "flushed despite: {reason}");
+    }
+
+    fn assert_completed_once_resent(rig: &Rig) {
+        let progress = rig.job.progress();
+        assert_eq!(progress.state, JobState::Completed);
+        assert_eq!(progress.sent_lines, progress.total_lines);
+        assert_eq!(progress.acknowledged_lines, progress.total_lines);
+        assert_eq!(progress.resent_line_batches, 1);
+        assert_eq!(rig.flushes(), 1);
+    }
+
+    #[test]
+    fn report_108_lost_lines_are_cleared_and_resent() {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        assert_eq!(rig.wire.sent_lines()[ACKED_108.len()..], LOST_108);
+        assert_eq!(rig.job.engine.bytes_in_flight(), 120);
+
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        assert_eq!(
+            rig.wire.sent_lines().last().map(String::as_str),
+            Some(FLUSH_LINE)
+        );
+        rig.reply("error:1").unwrap();
+        assert!(
+            rig.sent_after_flush().is_empty(),
+            "resent before a fresh Idle confirmed the position"
+        );
+        rig.reply(IDLE_108).unwrap();
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+        assert_eq!(rig.job.progress().state, JobState::Running);
+
+        rig.finish(IDLE_END);
+        assert_completed_once_resent(&rig);
+    }
+
+    #[test]
+    fn oks_lost_instead_fails_without_flush() {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        // The head is at the last lost line's end: those lines ran and only
+        // their oks were lost.
+        assert_stall_refused(
+            &mut rig,
+            "<Idle|MPos:61.894,47.412,0.000|FS:0,0|WCO:0.000,0.000,0.000>",
+            "<Idle|MPos:61.894,47.412,0.000|FS:0,0>",
+            "head not at the last acknowledged end point",
+        );
+    }
+
+    #[test]
+    fn ok_reply_to_flush_fails_without_resend() {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        let result = rig.reply("ok");
+        assert_desync_failure(&rig, result);
+        assert_eq!(
+            rig.job.progress().acknowledged_lines,
+            ACKED_108.len(),
+            "the flush reply acknowledged a lost line"
+        );
+        // Nothing later may resend on the failed job.
+        let _ = rig.reply(IDLE_108);
+        let _ = rig.reply("error:1");
+        let _ = rig.reply(IDLE_108);
+        assert!(rig.sent_after_flush().is_empty());
+        assert_eq!(rig.flushes(), 1);
+
+        // Also while paused.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.job.pause(&mut rig.session).unwrap();
+        let result = rig.reply("ok");
+        assert_desync_failure(&rig, result);
+        assert!(rig.sent_after_flush().is_empty());
+    }
+
+    #[test]
+    fn failure_during_flush_ends_the_resend() {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        assert!(rig.reply("ALARM:1").is_err());
+        let _ = rig.reply("error:1");
+        let _ = rig.reply(IDLE_108);
+        assert!(rig.sent_after_flush().is_empty());
+        assert_eq!(rig.job.progress().resent_line_batches, 0);
+        assert_eq!(rig.error_message(), "GRBL alarm 1");
+    }
+
+    #[test]
+    fn head_moved_or_another_reply_after_flush_fails_without_resend() {
+        for after_rejection in [
+            // Idle where the first lost line ends.
+            &["<Idle|MPos:60.594,47.412,0.000|FS:0,0>"][..],
+            &["<Run|MPos:60.497,47.412,0.000|FS:1000,0>"][..],
+            // Nothing else is owed a reply once the flush was rejected.
+            &["ok", IDLE_108][..],
+            &["error:1", IDLE_108][..],
+        ] {
+            let mut rig = Rig::buffered(job_108(&TAIL_108));
+            rig.ack_through(ACKED_108.len());
+            rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+            rig.reply("error:1").unwrap();
+            for line in &after_rejection[..after_rejection.len() - 1] {
+                rig.wire.enqueue_response(line);
+            }
+            let result = rig.reply(after_rejection[after_rejection.len() - 1]);
+            assert_desync_failure(&rig, result);
+            assert!(rig.sent_after_flush().is_empty(), "{after_rejection:?}");
+            assert_eq!(rig.job.progress().acknowledged_lines, ACKED_108.len());
+            assert_eq!(rig.job.progress().resent_line_batches, 0);
+        }
+    }
+
+    #[test]
+    fn no_reply_to_flush_fails_after_two_seconds() {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        assert_eq!(rig.job.flush_reply_timeout, Duration::from_secs(2));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.job.tick(&mut rig.session).unwrap();
+        assert_eq!(rig.job.progress().state, JobState::Running);
+
+        rig.job.flush_reply_timeout = Duration::ZERO;
+        let result = rig.job.tick(&mut rig.session);
+        assert_desync_failure(&rig, result);
+        // A reply after the deadline neither resends nor replaces the error.
+        let _ = rig.reply("error:1");
+        let _ = rig.reply(IDLE_108);
+        assert!(rig.sent_after_flush().is_empty());
+        assert!(!rig.error_message().contains("GRBL error"));
+
+        // Also while paused.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.job.pause(&mut rig.session).unwrap();
+        rig.job.flush_reply_timeout = Duration::ZERO;
+        let result = rig.job.tick(&mut rig.session);
+        assert_desync_failure(&rig, result);
+    }
+
+    #[test]
+    fn unplain_lost_line_or_relative_mode_fails_without_flush() {
+        for (lost, reason) in [
+            (&["M8", "G1 X60.594 S0"][..], "line not plain: M8"),
+            (
+                &["G1 X60.594 S0", "G4 P1", "G1 X60.694 S500"][..],
+                "line not plain: G4 P1",
+            ),
+            (&["G1 X60.594 S0", "G1 Z-1"][..], "line not plain: G1 Z-1"),
+        ] {
+            let mut rig = Rig::buffered(job_lines(&[&ACKED_108, lost, &TAIL_108]));
+            rig.ack_through(ACKED_108.len());
+            assert_eq!(rig.wire.sent_lines()[ACKED_108.len()], lost[0]);
+            assert_stall_refused(&mut rig, IDLE_108_WCO, IDLE_108, reason);
+        }
+
+        let relative = job_lines(&[
+            &["G90", "G21", "G0 X0 Y47.412", "G91", "G1 X0.1 S500"],
+            &["G1 X0.1 S0", "G1 X0.1 S500"],
+        ]);
+        let mut rig = Rig::buffered(relative);
+        rig.ack_through(5);
+        assert_stall_refused(
+            &mut rig,
+            "<Idle|MPos:0.100,47.412,0.000|FS:0,0|WCO:0.000,0.000,0.000>",
+            "<Idle|MPos:0.100,47.412,0.000|FS:0,0>",
+            "end point unknown",
+        );
+    }
+
+    #[test]
+    fn invalid_work_position_or_unknown_units_fail_without_flush() {
+        let mut rig = Rig::start(
+            job_108(&TAIL_108),
+            BUFFERED,
+            &["$100=80.000", "$101=80.000"],
+            false,
+        );
+        rig.ack_through(ACKED_108.len());
+        assert_stall_refused(&mut rig, IDLE_108_WCO, IDLE_108, "report units unknown");
+
+        // MPos-only reports and no WCO yet: the work position is unknown.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        assert_stall_refused(&mut rig, IDLE_108, IDLE_108, "work position not valid");
+    }
+
+    #[test]
+    fn inch_reports_are_converted_before_comparing() {
+        let mut rig = Rig::start(
+            job_108(&TAIL_108),
+            BUFFERED,
+            &["$13=1", "$100=80.000", "$101=80.000"],
+            false,
+        );
+        rig.ack_through(ACKED_108.len());
+        // X60.497 Y47.412 mm, reported in inches.
+        rig.clear_and_resend(
+            "<Idle|MPos:2.3818,1.8666,0.0000|FS:0,20|WCO:0.0000,0.0000,0.0000>",
+            "<Idle|MPos:2.3818,1.8666,0.0000|FS:0,20>",
+        );
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+    }
+
+    /// Header, then raster lines: line `3 + i` ends at X(50 + 0.1 i) Y47.412.
+    fn raster_job(rows: usize) -> Vec<String> {
+        let mut lines = job_lines(&[&["G90", "G21", "G0 X0 Y47.412"]]);
+        lines.extend((1..=rows).map(|i| {
+            let power = if i % 2 == 0 { 0 } else { 500 };
+            format!("G1 X{:.3} S{power}", 50.0 + 0.1 * i as f64)
+        }));
+        lines
+    }
+
+    /// Idle at the end of raster line `line`.
+    fn raster_idle(line: usize, wco: bool) -> String {
+        let x = 50.0 + 0.1 * (line - 3) as f64;
+        let wco = if wco { "|WCO:0.000,0.000,0.000" } else { "" };
+        format!("<Idle|MPos:{x:.3},47.412,0.000|FS:0,0{wco}>")
+    }
+
+    #[test]
+    fn fourth_loss_and_same_line_twice_fail() {
+        // The resent lines are lost again.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.clear_and_resend(IDLE_108_WCO, IDLE_108);
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+        assert_stall_refused(&mut rig, IDLE_108, IDLE_108, "same line lost twice");
+        assert_eq!(rig.flushes(), 1);
+
+        // Losses at three different lines are resent; the fourth fails.
+        let mut rig = Rig::buffered(raster_job(90));
+        for acked in [13, 33, 53] {
+            rig.ack_through(acked);
+            rig.clear_and_resend(&raster_idle(acked, true), &raster_idle(acked, false));
+        }
+        assert_eq!(rig.job.progress().resent_line_batches, 3);
+        rig.ack_through(73);
+        assert_stall_refused(
+            &mut rig,
+            &raster_idle(73, true),
+            &raster_idle(73, false),
+            "limit reached",
+        );
+        assert_eq!(rig.flushes(), usize::from(MAX_RESEND_ATTEMPTS));
+    }
+
+    #[test]
+    fn stop_or_pause_during_flush_never_reports_the_flush_error() {
+        // Pause while the flush reply is outstanding; the controller reports
+        // Hold before the reply. The reply is taken and the job stays paused.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.job.pause(&mut rig.session).unwrap();
+        assert!(matches!(rig.job.resend, ResendState::SwallowReply { .. }));
+        rig.wire
+            .enqueue_response("<Hold:0|MPos:60.497,47.412,0.000|FS:0,0>");
+        rig.reply("error:1").unwrap();
+        assert_eq!(rig.job.progress().state, JobState::Paused);
+        assert!(matches!(rig.job.resend, ResendState::Idle));
+        // Afterwards the stall guard acts as it did before resends existed.
+        rig.job.resume(&mut rig.session).unwrap();
+        assert_stall_refused(&mut rig, IDLE_108, IDLE_108, "same line lost twice");
+        assert!(!rig.error_message().contains("GRBL error"));
+        assert!(rig.sent_after_flush().is_empty());
+        assert_eq!(rig.flushes(), 1);
+
+        // The same without a Hold report in between: the guard is still at
+        // its limit, so the job fails as before resends existed, never with
+        // the flush error and without sending anything more.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.job.pause(&mut rig.session).unwrap();
+        rig.job.resume(&mut rig.session).unwrap();
+        let result = rig.reply("error:1");
+        assert_desync_failure(&rig, result);
+        assert!(!rig.error_message().contains("GRBL error"));
+        assert!(rig.sent_after_flush().is_empty());
+
+        // Pause after the rejection, before the position is confirmed.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.reply("error:1").unwrap();
+        rig.job.pause(&mut rig.session).unwrap();
+        assert!(matches!(rig.job.resend, ResendState::Idle));
+        assert_eq!(rig.refusal().as_deref(), Some("paused"));
+        let result = rig.reply(IDLE_108);
+        assert_desync_failure(&rig, result);
+        assert!(rig.sent_after_flush().is_empty());
+
+        // Stop while the flush reply is outstanding.
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.job.cancel(&mut rig.session).unwrap();
+        assert!(matches!(rig.job.resend, ResendState::Idle));
+        assert_eq!(rig.job.progress().state, JobState::Cancelled);
+        assert_eq!(rig.job.progress().error_message, None);
+        assert_eq!(rig.wire.sent_lines().last().map(String::as_str), Some("M5"));
+    }
+
+    #[test]
+    fn separate_status_queries_path_resends_report_108() {
+        let mut rig = Rig::start(job_108(&TAIL_108), BUFFERED, &RESEND_SETTINGS, true);
+        rig.ack_through(ACKED_108.len());
+        assert_eq!(rig.wire.sent_lines()[ACKED_108.len()..], LOST_108);
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        assert_eq!(rig.flushes(), 1);
+
+        // No status query may share the wire with the flush reply.
+        let queries = rig.wire.sent_bytes().len();
+        rig.job.last_status_poll = None;
+        rig.job.tick(&mut rig.session).unwrap();
+        assert_eq!(rig.wire.sent_bytes().len(), queries);
+
+        rig.reply("error:1").unwrap();
+        assert!(rig.sent_after_flush().is_empty());
+        rig.reply(IDLE_108).unwrap();
+        for _ in 0..20 {
+            if rig.sent_after_flush().len() >= LOST_108.len() {
+                break;
+            }
+            rig.answer_open_status_query();
+            rig.job.tick(&mut rig.session).unwrap();
+        }
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+
+        rig.finish(IDLE_END);
+        assert_completed_once_resent(&rig);
+    }
+
+    #[test]
+    fn resend_of_final_lines_completes_job() {
+        let mut rig = Rig::buffered(job_108(&[]));
+        rig.ack_through(ACKED_108.len());
+        assert!(rig.job.engine.all_sent());
+        rig.clear_and_resend(IDLE_108_WCO, IDLE_108);
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+        assert!(!rig.job.engine.all_acknowledged());
+        // An Idle before the resent lines are acknowledged must not finish it.
+        rig.reply(IDLE_108).unwrap();
+        assert_eq!(rig.job.progress().state, JobState::Running);
+
+        rig.finish("<Idle|MPos:61.894,47.412,0.000|FS:0,0>");
+        assert_completed_once_resent(&rig);
+    }
+
+    #[test]
+    fn status_before_flush_reply_is_not_the_reply() {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+        rig.reply(IDLE_108).unwrap();
+        assert!(matches!(rig.job.resend, ResendState::Flushing { .. }));
+
+        // A status received before the reply cannot confirm the position.
+        rig.wire.enqueue_response(IDLE_108);
+        rig.reply("error:1").unwrap();
+        assert!(matches!(rig.job.resend, ResendState::Confirming { .. }));
+        assert!(rig.sent_after_flush().is_empty());
+
+        rig.reply(IDLE_108).unwrap();
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+    }
+
+    #[test]
+    fn synchronous_mode_resends_single_lost_line() {
+        let mut rig = Rig::start(
+            job_108(&TAIL_108),
+            beambench_core::TransferMode::Synchronous,
+            &RESEND_SETTINGS,
+            false,
+        );
+        rig.ack_through(ACKED_108.len());
+        assert_eq!(rig.wire.sent_lines()[ACKED_108.len()..], [LOST_108[0]]);
+        rig.clear_and_resend(IDLE_108_WCO, IDLE_108);
+        assert_eq!(rig.sent_after_flush(), [LOST_108[0]]);
+
+        rig.finish(IDLE_END);
+        assert_completed_once_resent(&rig);
+    }
+
+    #[test]
+    fn mpos_with_wco_compares_work_position() {
+        let mut rig = Rig::buffered(job_108(&TAIL_108));
+        rig.ack_through(ACKED_108.len());
+        rig.clear_and_resend(
+            "<Idle|MPos:70.497,57.412,0|WCO:10,10,0>",
+            "<Idle|MPos:70.497,57.412,0.000|FS:0,500>",
+        );
+        assert_eq!(rig.sent_after_flush(), LOST_108);
     }
 }

@@ -577,6 +577,7 @@ impl JczRuntimeJob {
             buckets: Vec::new(),
             continuous_frame: None,
             depth_pass: self.depth_pass(),
+            resent_line_batches: 0,
         }
     }
 

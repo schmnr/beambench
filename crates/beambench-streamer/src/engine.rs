@@ -248,7 +248,6 @@ impl StreamingEngine {
 
     /// Lines sent but not yet acknowledged, oldest first, then lines queued to
     /// be sent again.
-    #[allow(dead_code)] // used by the resend logic in the job layer
     pub(crate) fn unacknowledged(&self) -> impl Iterator<Item = &SentLine> {
         self.sent_commands.iter().chain(self.resend_queue.iter())
     }

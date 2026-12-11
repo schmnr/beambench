@@ -16,6 +16,7 @@ pub struct ProgressTracker {
     buffer_fill_bytes: usize,
     error_message: Option<String>,
     buckets: Vec<JobProgressBucket>,
+    resent_line_batches: u32,
 }
 
 impl ProgressTracker {
@@ -44,6 +45,7 @@ impl ProgressTracker {
             buffer_fill_bytes: 0,
             error_message: None,
             buckets,
+            resent_line_batches: 0,
         }
     }
 
@@ -78,6 +80,11 @@ impl ProgressTracker {
 
     pub fn record_acknowledged(&mut self) {
         self.acknowledged_lines += 1;
+    }
+
+    /// Count one batch of lost lines cleared and sent again.
+    pub fn record_resend(&mut self) {
+        self.resent_line_batches = self.resent_line_batches.saturating_add(1);
     }
 
     pub fn set_buffer_fill(&mut self, bytes: usize) {
@@ -129,6 +136,7 @@ impl ProgressTracker {
             buckets: self.buckets.clone(),
             continuous_frame: None,
             depth_pass: None,
+            resent_line_batches: self.resent_line_batches,
         }
     }
 }
@@ -191,6 +199,15 @@ mod tests {
         tracker.record_sent();
         tracker.record_acknowledged();
         assert!(tracker.is_complete());
+    }
+
+    #[test]
+    fn resends_are_counted_in_the_snapshot() {
+        let mut tracker = ProgressTracker::new(10);
+        assert_eq!(tracker.snapshot().resent_line_batches, 0);
+        tracker.record_resend();
+        tracker.record_resend();
+        assert_eq!(tracker.snapshot().resent_line_batches, 2);
     }
 
     #[test]

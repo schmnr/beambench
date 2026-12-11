@@ -487,6 +487,7 @@ impl SmoothiewareRuntimeJob {
             buckets: Vec::new(),
             continuous_frame: None,
             depth_pass: None,
+            resent_line_batches: 0,
         }
     }
 }
@@ -747,6 +748,7 @@ impl MarlinRuntimeJob {
             buckets: Vec::new(),
             continuous_frame: None,
             depth_pass: None,
+            resent_line_batches: 0,
         }
     }
 }
