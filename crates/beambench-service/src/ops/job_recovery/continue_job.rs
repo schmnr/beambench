@@ -512,6 +512,16 @@ pub fn frame_job_continue_remainder(
     ctx: &ServiceContext,
     restart_line: usize,
 ) -> ServiceResult<JobProgress> {
+    frame_job_continue_remainder_with(ctx, restart_line, &|| {})
+}
+
+/// `frame_job_continue_remainder`, calling `between` once everything is
+/// checked and before the frame is started.
+fn frame_job_continue_remainder_with(
+    ctx: &ServiceContext,
+    restart_line: usize,
+    between: &dyn Fn(),
+) -> ServiceResult<JobProgress> {
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let verified = verify(ctx, OFFSET_WAIT)?;
     let record = &verified.loaded.record;
@@ -532,7 +542,8 @@ pub fn frame_job_continue_remainder(
     )
     .ok_or_else(|| ServiceError::invalid_state("Nothing is left to burn."))?;
     let bounds = Bounds::new(Point2D::new(min_x, min_y), Point2D::new(max_x, max_y));
-    machine::start_grbl_frame_in_work_coordinates(ctx, &bounds, estop_generation)
+    between();
+    machine::start_grbl_frame_in_work_coordinates(ctx, &bounds, estop_generation, verified.epoch)
 }
 
 #[cfg(test)]
@@ -1342,6 +1353,28 @@ mod tests {
 
         assert_nothing_sent(&stopped.wire, mark);
         assert_set_untouched(&stopped);
+    }
+
+    #[test]
+    fn frame_remainder_after_reconnect_refuses() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+
+        let result = frame_job_continue_remainder_with(&stopped.ctx, restart_line, &|| {
+            // The connection is replaced after the checks passed.
+            stopped
+                .ctx
+                .session_epoch
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        });
+
+        let error = result.expect_err("a reconnect refuses the frame");
+        assert!(error.message.contains("connection changed"), "{error}");
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
     }
 
     #[test]

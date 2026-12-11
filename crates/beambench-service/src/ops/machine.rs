@@ -7430,16 +7430,29 @@ fn frame_job_with_policy(
             context["controller_homing_enabled"] = json!(grbl.settings().get(22));
         }
     }
+    record_frame_attempt(ctx, context, requested_at, || {
+        start_frame_with_policy(
+            ctx,
+            frame_mode,
+            selected_object_ids,
+            laser_on_override,
+            feed_rate,
+            laser_off_once,
+            expected_generation,
+        )
+    })
+}
+
+/// Record a frame start in the frame diagnostics: the request, then how it
+/// ended, with the job and session evidence available at that point.
+fn record_frame_attempt(
+    ctx: &ServiceContext,
+    mut context: serde_json::Value,
+    requested_at: chrono::DateTime<chrono::Utc>,
+    start: impl FnOnce() -> ServiceResult<JobProgress>,
+) -> ServiceResult<JobProgress> {
     ctx.record_frame_diagnostic("requested", context.clone());
-    let result = start_frame_with_policy(
-        ctx,
-        frame_mode,
-        selected_object_ids,
-        laser_on_override,
-        feed_rate,
-        laser_off_once,
-        expected_generation,
-    );
+    let result = start();
     match &result {
         Ok(progress) => {
             context["progress"] = json!(progress);
@@ -7499,7 +7512,7 @@ fn start_frame_with_policy(
     let frame_feed_rate = feed_rate.unwrap_or(DEFAULT_MOVE_FEED_RATE_MM_MIN);
     require_positive_finite(frame_feed_rate, "feed_rate")?;
     let sleep = crate::power::SleepGuard::acquire();
-    let mut job_lock = lock_job_unless_macro(ctx)?;
+    let job_lock = lock_job_unless_macro(ctx)?;
     if ctx.shutting_down.load(Ordering::Acquire) {
         return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
     }
@@ -7813,6 +7826,44 @@ fn start_frame_with_policy(
         }
         MachineSessionHandle::Galvo(_) => PreparedFrame::Galvo,
     };
+    finish_frame_start(
+        ctx,
+        prepared,
+        session_lock,
+        job_lock,
+        sleep,
+        estop_generation,
+        FrameStartOptions {
+            repeat: profile.frame_continuously && !laser_off_once,
+            relative_fingerprint: Some(&|| relative_frame_fingerprint(ctx, &project, &profile)),
+            bounds,
+        },
+    )
+}
+
+struct FrameStartOptions<'a> {
+    /// Repeat the frame until finished (continuous framing).
+    repeat: bool,
+    /// The confirmation a project-relative frame asks for before Start. `None`
+    /// leaves that confirmation alone.
+    relative_fingerprint: Option<&'a dyn Fn() -> ServiceResult<Option<String>>>,
+    bounds: Bounds,
+}
+
+/// The end of every frame start: start the prepared frame on the session, then
+/// install the job and its bookkeeping. Takes the locks the caller holds.
+fn finish_frame_start(
+    ctx: &ServiceContext,
+    prepared: PreparedFrame,
+    mut session_lock: std::sync::MutexGuard<'_, Option<MachineSessionHandle>>,
+    mut job_lock: JobLock<'_>,
+    sleep: Result<crate::power::SleepGuard, String>,
+    estop_generation: u64,
+    options: FrameStartOptions<'_>,
+) -> ServiceResult<JobProgress> {
+    let session = session_lock
+        .as_mut()
+        .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     let job = match prepared.start(ctx, session, estop_generation) {
         Ok(job) => job,
         Err(FrameStartError { error, sent: false }) => return Err(error),
@@ -7828,14 +7879,15 @@ fn start_frame_with_policy(
     };
     let mut progress = job.progress();
     clear_retained_terminal_job(ctx)?;
-    *ctx.pending_relative_frame_confirmation
-        .lock()
-        .map_err(|e| lock_err("pending_relative_frame_confirmation", e))? =
-        relative_frame_fingerprint(ctx, &project, &profile)?;
+    if let Some(fingerprint) = options.relative_fingerprint {
+        *ctx.pending_relative_frame_confirmation
+            .lock()
+            .map_err(|e| lock_err("pending_relative_frame_confirmation", e))? = fingerprint()?;
+    }
     progress.continuous_frame = install_job_resources(
         ctx,
         sleep,
-        (profile.frame_continuously && !laser_off_once).then_some(prepared),
+        options.repeat.then_some(prepared),
         estop_generation,
         true,
     )?;
@@ -7846,7 +7898,7 @@ fn start_frame_with_policy(
     ctx.emit_event(
         "job.frame.started",
         json!({
-            "bounds": bounds,
+            "bounds": options.bounds,
             "progress": events::job_summary(&progress),
         }),
     );
@@ -7856,17 +7908,40 @@ fn start_frame_with_policy(
 /// Frame a rectangle given in the controller's own work coordinates, laser
 /// off. Unlike `start_frame_with_policy` this reads no project: the caller
 /// has already worked out where the frame goes (a stopped job continuing from
-/// its saved G-code). It runs the same start as any frame, so the job lock,
-/// stop checks, sleep guard and frame bookkeeping are the same.
+/// its saved G-code). It starts through the same tail as any frame, and is
+/// recorded in the frame diagnostics like one. `session_epoch` is the
+/// connection the caller verified; a different one refuses with nothing sent.
 pub(crate) fn start_grbl_frame_in_work_coordinates(
     ctx: &ServiceContext,
     bounds: &Bounds,
     estop_generation: u64,
+    session_epoch: u64,
+) -> ServiceResult<JobProgress> {
+    let requested_at = chrono::Utc::now();
+    let context = json!({
+        "requested_at": requested_at.to_rfc3339(),
+        "frame_mode": "continue_remainder",
+        "laser_off_once": true,
+        "feed_rate": DEFAULT_MOVE_FEED_RATE_MM_MIN,
+        "session_epoch": session_epoch,
+        "document_epoch": ctx.document_epoch.load(Ordering::Acquire),
+        "machine_coordinates_valid": ctx.machine_coordinates_valid.load(Ordering::Acquire),
+    });
+    record_frame_attempt(ctx, context, requested_at, || {
+        start_grbl_frame_in_work_coordinates_inner(ctx, bounds, estop_generation, session_epoch)
+    })
+}
+
+fn start_grbl_frame_in_work_coordinates_inner(
+    ctx: &ServiceContext,
+    bounds: &Bounds,
+    estop_generation: u64,
+    session_epoch: u64,
 ) -> ServiceResult<JobProgress> {
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
     force_laser_fire_stop(ctx, "frame_start")?;
     let sleep = crate::power::SleepGuard::acquire();
-    let mut job_lock = lock_job_unless_macro(ctx)?;
+    let job_lock = lock_job_unless_macro(ctx)?;
     if ctx.shutting_down.load(Ordering::Acquire) {
         return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
     }
@@ -7884,12 +7959,14 @@ pub(crate) fn start_grbl_frame_in_work_coordinates(
     config.gcode_prefix = "\nG94".to_string();
     config.gcode_suffix.clear();
 
-    let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
-    let session = session_lock
-        .as_mut()
-        .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
-    let MachineSessionHandle::Grbl(grbl) = &*session else {
+    if ctx.session_epoch.load(Ordering::Acquire) != session_epoch {
+        return Err(ServiceError::invalid_state(
+            "The machine connection changed while the frame was being prepared. Try again.",
+        ));
+    }
+    let Some(MachineSessionHandle::Grbl(grbl)) = session_lock.as_ref() else {
         return Err(ServiceError::invalid_state(
             "Only a GRBL-family machine can continue a stopped job.",
         ));
@@ -7899,32 +7976,22 @@ pub(crate) fn start_grbl_frame_in_work_coordinates(
         config: Box::new(config),
         separate_status_queries: grbl.separate_status_queries(&profile),
     };
-    let job = match prepared.start(ctx, session, estop_generation) {
-        Ok(job) => job,
-        Err(FrameStartError { error, sent: false }) => return Err(error),
-        Err(FrameStartError { error, sent: true }) => {
-            drop(session_lock);
-            drop(job_lock);
-            disconnect_failed_active_job(ctx, error.to_string());
-            let _ = remember_job_progress(ctx, None);
-            return Err(error);
-        }
-    };
-    let mut progress = job.progress();
-    clear_retained_terminal_job(ctx)?;
-    progress.continuous_frame = install_job_resources(ctx, sleep, None, estop_generation, true)?;
-    *job_lock = Some(job);
-    drop(session_lock);
-    drop(job_lock);
-    remember_job_progress(ctx, Some(progress.clone()))?;
-    ctx.emit_event(
-        "job.frame.started",
-        json!({
-            "bounds": frame_plan.bounds,
-            "progress": events::job_summary(&progress),
-        }),
-    );
-    Ok(progress)
+    finish_frame_start(
+        ctx,
+        prepared,
+        session_lock,
+        job_lock,
+        sleep,
+        estop_generation,
+        FrameStartOptions {
+            repeat: false,
+            // The relative-frame confirmation guards a frame of the open
+            // project placed relative to the laser; this frame is not one, so
+            // it is left as it was.
+            relative_fingerprint: None,
+            bounds: frame_plan.bounds,
+        },
+    )
 }
 
 pub fn move_laser_to_project_point(
