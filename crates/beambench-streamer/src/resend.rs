@@ -219,6 +219,22 @@ mod tests {
     }
 
     #[test]
+    fn a_later_line_returning_exactly_to_the_last_end_is_refused() {
+        // Only the leading run of lines ending exactly at the last
+        // acknowledged end is harmless. A later one ending there may have
+        // run after the line before it, bringing the head back.
+        let y = 47.412;
+        let lost = [
+            line("G1 X61 S500", Some(p(61.0, y))),
+            line("G1 X60.000 S0", Some(p(60.0, y))),
+        ];
+        assert_eq!(
+            resend_refusal(Some(p(60.0, y)), &refs(&lost), p(60.0, y), 0.03).as_deref(),
+            Some("a lost line may have run")
+        );
+    }
+
+    #[test]
     fn near_on_one_axis_only_is_not_a_run_line() {
         let lost = [line("G1 X60.01 Y5 S500", Some(p(60.01, 5.0)))];
         assert_eq!(
