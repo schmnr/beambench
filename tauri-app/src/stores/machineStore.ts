@@ -1158,9 +1158,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       await machineService.cancelJob();
       // Keep jobProgress: polling picks up the cancelled terminal state and
       // useMachinePolling clears it after the 3s terminal display window.
-      // Cancel can stop the machine mid-move, so the backend no longer
-      // trusts its position until it is homed again.
-      set({ machineCoordinatesValid: false, error: null });
+      set({ error: null });
     } catch (e) {
       const msg = String(e);
       set({ error: msg });

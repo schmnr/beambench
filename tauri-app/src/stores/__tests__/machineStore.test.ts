@@ -1097,15 +1097,6 @@ describe('machineStore frame-selected toggle', () => {
     expect(useMachineStore.getState().error).toBeNull();
   });
 
-  it('cancelJob stops trusting the machine position, as Emergency Stop does', async () => {
-    mockedMachine.cancelJob.mockResolvedValue(undefined);
-    useMachineStore.setState({ jobProgress: makeJobProgress({ state: 'running' }), machineCoordinatesValid: true });
-
-    await useMachineStore.getState().cancelJob();
-
-    expect(useMachineStore.getState().machineCoordinatesValid).toBe(false);
-  });
-
   it('disconnect clears connectedPort along with session state', async () => {
     mockedMachine.disconnect.mockResolvedValue(undefined);
     useMachineStore.setState({
