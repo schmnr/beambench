@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::recorder::{JobRecoveryRecorder, LineMap, stop_caused_by_job_content};
 use super::store::{self, FORMAT_VERSION, GCODE_FILE, JobRecoveryRecord};
-use super::{EligibilityFacts, job_recovery_eligibility};
+use super::{ContinueBlocker, EligibilityFacts, job_recovery_eligibility};
 use crate::context::ServiceContext;
 use crate::ops::planning;
 use crate::runtime::MachineSessionHandle;
@@ -112,6 +112,8 @@ pub(crate) struct NewGrblJob<'a> {
 pub(crate) struct NewJobRecording {
     recorder: Option<JobRecoveryRecorder>,
     discard_on_drop: bool,
+    /// Why a job that is not recorded cannot be continued.
+    refused: Option<ContinueBlocker>,
 }
 
 impl NewJobRecording {
@@ -119,6 +121,16 @@ impl NewJobRecording {
         Self {
             recorder: None,
             discard_on_drop: false,
+            refused: None,
+        }
+    }
+
+    /// A job that is not recorded because it cannot be continued.
+    fn refused(blocker: ContinueBlocker) -> Self {
+        Self {
+            recorder: None,
+            discard_on_drop: false,
+            refused: Some(blocker).filter(|b| *b != ContinueBlocker::NotGrbl),
         }
     }
 
@@ -126,6 +138,7 @@ impl NewJobRecording {
         Self {
             recorder: Some(recorder),
             discard_on_drop: true,
+            refused: None,
         }
     }
 
@@ -135,12 +148,16 @@ impl NewJobRecording {
         Self {
             recorder: Some(recorder),
             discard_on_drop: false,
+            refused: None,
         }
     }
 
     /// The job is in the job slot: keep its set and record its ticks. Call
     /// while holding `ctx.job`, so no tick runs before the recorder is in place.
     pub(crate) fn install(mut self, ctx: &ServiceContext) {
+        if let Some(blocker) = self.refused.take() {
+            *blocker_slot(ctx) = Some(blocker);
+        }
         let Some(recorder) = self.recorder.take() else {
             return;
         };
@@ -168,6 +185,7 @@ impl Drop for NewJobRecording {
 /// A new job passed its checks: the previous job's set goes before this
 /// job's output is built.
 pub(crate) fn discard_for_new_job(ctx: &ServiceContext) {
+    clear_refusal(ctx);
     if let Some(recorder) = take_recorder(ctx) {
         recorder.finish();
     }
@@ -190,6 +208,7 @@ pub(crate) fn prepare_grbl_job(
             coordinates_valid: facts.coordinates_valid,
         },
     );
+    let mut refusal = None;
     match eligibility {
         Ok(()) => match prepare_recorded(job, facts) {
             Ok(prepared) => return Ok(prepared),
@@ -198,12 +217,17 @@ pub(crate) fn prepare_grbl_job(
             }
         },
         Err(blocker) => {
-            tracing::info!(?blocker, "this job cannot be continued after a stop")
+            tracing::info!(?blocker, "this job cannot be continued after a stop");
+            refusal = Some(blocker);
         }
     }
     let controller = JobController::prepare(job.output_plan, job.config)
         .map_err(|e| ServiceError::machine(format!("Job prepare failed: {e}")))?;
-    Ok((controller, NewJobRecording::none()))
+    let recording = match refusal {
+        Some(blocker) => NewJobRecording::refused(blocker),
+        None => NewJobRecording::none(),
+    };
+    Ok((controller, recording))
 }
 
 /// An error means nothing was built and the caller builds the job without
@@ -361,7 +385,17 @@ pub(crate) fn take_ended(
         },
         _ => return None,
     };
+    if matches!(end, JobEnd::Completed) && !ctx_job_is_frame(ctx) {
+        clear_refusal(ctx);
+    }
     take_with(ctx, end, progress, session)
+}
+
+fn ctx_job_is_frame(ctx: &ServiceContext) -> bool {
+    ctx.job_resources
+        .lock()
+        .map(|resources| resources.is_frame)
+        .unwrap_or(false)
 }
 
 /// For a job the user cancelled.
@@ -415,6 +449,22 @@ fn finish_in_background(recorder: JobRecoveryRecorder) {
     if let Err(error) = spawned {
         tracing::warn!(%error, "could not finish the job recovery bookmark in the background");
     }
+}
+
+fn blocker_slot(ctx: &ServiceContext) -> MutexGuard<'_, Option<ContinueBlocker>> {
+    ctx.job_recovery_blocker
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Forget why the last job could not be continued.
+pub(crate) fn clear_refusal(ctx: &ServiceContext) {
+    *blocker_slot(ctx) = None;
+}
+
+/// Why the last job, which was not recorded, cannot be continued.
+pub(crate) fn refusal(ctx: &ServiceContext) -> Option<ContinueBlocker> {
+    *blocker_slot(ctx)
 }
 
 fn slot(ctx: &ServiceContext) -> MutexGuard<'_, Option<JobRecoveryRecorder>> {

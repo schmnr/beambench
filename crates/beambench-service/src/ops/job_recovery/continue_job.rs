@@ -31,7 +31,10 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::ContinueBlocker;
-use super::live::{NewJobRecording, controller_settings_snapshot, position_in_mm, report_scale_mm};
+use super::live::{
+    NewJobRecording, clear_refusal, controller_settings_snapshot, position_in_mm, refusal,
+    report_scale_mm,
+};
 use super::recorder::{JobRecoveryRecorder, LineMap};
 use super::store::{self, JobRecoveryRecord, LoadedRecovery};
 use crate::context::ServiceContext;
@@ -103,7 +106,16 @@ fn active_profile_id(ctx: &ServiceContext) -> ServiceResult<Option<String>> {
 /// What the stopped job left behind, and whether it can be continued.
 pub fn get_job_recovery(ctx: &ServiceContext) -> ServiceResult<Option<JobRecoverySummary>> {
     let loaded = match store::load() {
-        Ok(None) => return Ok(None),
+        // No set: a job that was not recorded may say why.
+        Ok(None) => {
+            return Ok(refusal(ctx).map(|blocker| JobRecoverySummary {
+                job_id: None,
+                project_name: None,
+                percent_done: None,
+                stopped_at: None,
+                blocker: Some(blocker),
+            }));
+        }
         Ok(Some(loaded)) => loaded,
         // Unusable files: nothing to show, but the set can still be discarded.
         Err(blocker) => {
@@ -136,7 +148,8 @@ pub fn get_job_recovery(ctx: &ServiceContext) -> ServiceResult<Option<JobRecover
     }))
 }
 
-pub fn discard_job_recovery(_ctx: &ServiceContext) -> ServiceResult<()> {
+pub fn discard_job_recovery(ctx: &ServiceContext) -> ServiceResult<()> {
+    clear_refusal(ctx);
     store::discard()
 }
 
@@ -667,6 +680,102 @@ mod tests {
         // The machine is unchanged: the check accepts it.
         let plan = check_job_continue(&ctx).unwrap();
         assert!(!plan.restart_points.is_empty());
+    }
+
+    fn only_the_reason(summary: &JobRecoverySummary, blocker: ContinueBlocker) {
+        assert_eq!(summary.blocker, Some(blocker));
+        assert_eq!(summary.job_id, None);
+        assert_eq!(summary.project_name, None);
+        assert_eq!(summary.percent_done, None);
+        assert_eq!(summary.stopped_at, None);
+    }
+
+    /// A job on a machine without home switches runs but is not recorded;
+    /// it is started and then cancelled.
+    fn cancelled_ineligible_job() -> (PersistTestGuard, Arc<ServiceContext>, Wire) {
+        let guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let started = crate::ops::machine::start_job(&ctx).unwrap();
+        let running = ack_and_tick(&ctx, &wire, &started, RECOVERY_RUN);
+        assert_eq!(running.state, JobState::Running);
+        wire.lock()
+            .unwrap()
+            .status_on_query
+            .push_back(RECOVERY_STOPPED.into());
+        cancel_job_for_cleanup(&ctx);
+        // The stop reset the controller; home it again for the next job.
+        {
+            let mut lock = ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+                panic!("a connected GRBL session");
+            };
+            session.mark_ready().unwrap();
+            session.home().unwrap();
+            wire.lock()
+                .unwrap()
+                .rx
+                .extend(["ok", RECOVERY_IDLE].map(String::from));
+            session.poll().unwrap();
+        }
+        ctx.machine_coordinates_valid
+            .store(true, std::sync::atomic::Ordering::Release);
+        (guard, ctx, wire)
+    }
+
+    #[test]
+    fn ineligible_stopped_job_reports_why() {
+        let (_guard, ctx, _wire) = cancelled_ineligible_job();
+
+        let summary = get_job_recovery(&ctx).unwrap().expect("a reason");
+
+        only_the_reason(&summary, ContinueBlocker::NoHomeSwitches);
+    }
+
+    #[test]
+    fn ineligible_completed_job_reports_nothing() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let started = crate::ops::machine::start_job(&ctx).unwrap();
+
+        run_job_to_completion(&ctx, &wire, started);
+
+        assert!(get_job_recovery(&ctx).unwrap().is_none());
+    }
+
+    #[test]
+    fn discard_clears_ineligible_reason() {
+        let (_guard, ctx, _wire) = cancelled_ineligible_job();
+        assert!(get_job_recovery(&ctx).unwrap().is_some());
+
+        discard_job_recovery(&ctx).unwrap();
+
+        assert!(get_job_recovery(&ctx).unwrap().is_none());
+    }
+
+    #[test]
+    fn next_job_clears_ineligible_reason() {
+        let (_guard, ctx, wire) = cancelled_ineligible_job();
+        assert!(get_job_recovery(&ctx).unwrap().is_some());
+        // The machine now has home switches, so the next job is recorded.
+        ctx.settings.lock().unwrap().machine_profiles[0].homing_enabled = true;
+
+        crate::ops::machine::start_job(&ctx).unwrap();
+
+        assert!(ctx.job_recovery_blocker.lock().unwrap().is_none());
+        cancel_job_for_cleanup(&ctx);
+        let _ = wire;
+    }
+
+    #[test]
+    fn frame_leaves_ineligible_reason() {
+        let (_guard, ctx, wire) = cancelled_ineligible_job();
+
+        let framed =
+            crate::ops::machine::frame_job(&ctx, "rectangular", &[], false, Some(1000.0)).unwrap();
+        run_job_to_completion(&ctx, &wire, framed);
+
+        let summary = get_job_recovery(&ctx).unwrap().expect("a reason");
+        only_the_reason(&summary, ContinueBlocker::NoHomeSwitches);
     }
 
     #[test]
