@@ -2762,11 +2762,7 @@ fn connect_from_candidate(
                     ctx.record_support_diagnostic(BSL_LOG, "failed", json!({ "connect": error }));
                     ServiceError::machine(error)
                 })?;
-            session.lens_maps = planning::active_bsl_area(ctx)
-                .ok()
-                .flatten()
-                .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area));
-            session.other_machine = active_profile_is_another_bsl_laser(ctx);
+            apply_active_profile(ctx, &mut session);
             ctx.record_support_diagnostic(
                 BSL_LOG,
                 "connected",
@@ -2797,6 +2793,34 @@ fn connect_from_candidate(
 
 /// What a BSL connection notes for a bug report goes under this name.
 pub(crate) const BSL_LOG: &str = "beambench::bsl";
+
+/// What the active profile tells a G3 connection: whether it has lens maps
+/// for jobs, and whether its owner said it is another laser.
+fn apply_active_profile(ctx: &ServiceContext, session: &mut crate::bsl_runtime::BslStatusSession) {
+    (session.lens_maps, session.other_machine) = active_profile_facts(ctx);
+}
+
+fn active_profile_facts(ctx: &ServiceContext) -> (bool, bool) {
+    let lens_maps = planning::active_bsl_area(ctx)
+        .ok()
+        .flatten()
+        .is_some_and(|area| crate::ops::bsl_calibration::has_lens_maps(&area));
+    (lens_maps, active_profile_is_another_bsl_laser(ctx))
+}
+
+/// Bring an open G3 connection up to date after the active profile changed,
+/// so a laser set up while connected can run jobs without reconnecting.
+pub(crate) fn refresh_bsl_session(ctx: &ServiceContext) {
+    // Read the profile before taking the connection, never while holding it.
+    let (lens_maps, other_machine) = active_profile_facts(ctx);
+    let Ok(mut handle) = ctx.session.lock() else {
+        return;
+    };
+    if let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() {
+        session.lens_maps = lens_maps;
+        session.other_machine = other_machine;
+    }
+}
 
 /// The active profile's owner said its laser is not a Gweike G3.
 fn active_profile_is_another_bsl_laser(ctx: &ServiceContext) -> bool {

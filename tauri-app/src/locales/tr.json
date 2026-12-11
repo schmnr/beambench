@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "Bulunamayanlar",
       "g3_setup_missing_hint": "Beam Bench bunlar için standart değerlerini kullanır.",
       "g3_setup_library_needed_jobs": "Bu olmadan Beam Bench lazerinizin ayarlarını kaydedebilir ancak bu bilgisayarda henüz iş çalıştıramaz.",
-      "g3_setup_library_needed_connect": "Bu olmadan Beam Bench bu bilgisayarda G3 cihazına bağlanamaz.",
+      "g3_setup_library_optional": "İsteğe bağlı. Olmadan Beam Bench, G3 ile doğrudan USB üzerinden iletişim kurar.",
       "g3_setup_library_restart": "Farklı bir klasör, Beam Bench yeniden başlatıldıktan sonra geçerli olur.",
       "g3_setup_imported_values": "İçe aktarılan değerler",
       "g3_setup_copied": "kopyalandı",

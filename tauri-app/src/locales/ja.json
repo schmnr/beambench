@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "見つからなかった項目",
       "g3_setup_missing_hint": "これらには Beam Bench の標準値を使用します。",
       "g3_setup_library_needed_jobs": "これがない場合、Beam Bench はレーザーの設定を保存できますが、この PC ではまだジョブを実行できません。",
-      "g3_setup_library_needed_connect": "これがない場合、Beam Bench はこの PC で G3 に接続できません。",
+      "g3_setup_library_optional": "任意です。なくても、Beam Bench は USB で G3 と直接通信します。",
       "g3_setup_library_restart": "別のフォルダーは、Beam Bench を再起動した後に有効になります。",
       "g3_setup_imported_values": "インポートした値",
       "g3_setup_copied": "コピー",

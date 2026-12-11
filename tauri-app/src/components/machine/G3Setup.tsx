@@ -172,6 +172,9 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   // Beam Bench cannot follow yet, and then says why.
   const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
   const jobsLater = !!found && !found.jobs_supported && areaSources.some((source) => source.lens_map == null);
+  // With a lens map for every source, jobs run directly over USB and the
+  // controller library is optional.
+  const libraryNeeded = !!draft && !(areaSources.length > 0 && areaSources.every((source) => source.lens_map != null));
   // Every G3 has two laser sources, so settings with one are another laser's.
   const oneSource = draft?.galvo.sources.length === 1;
   const isOtherLaser = otherLaser || oneSource;
@@ -249,7 +252,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
         <button type="button" className={G3_BTN} onClick={() => void chooseLibrary()}>{t(k('choose_folder'))}</button>
       </div>
       {!library && <p className="text-bb-text-muted">
-        {t(draft ? k('library_needed_jobs') : k('library_needed_connect'))}
+        {t(libraryNeeded ? k('library_needed_jobs') : k('library_optional'))}
       </p>}
       {library && found.library_dirs.length > 0 && found.library_dirs[0].dir !== library.dir && (
         <p className="text-bb-text-muted">{t(k('library_restart'))}</p>

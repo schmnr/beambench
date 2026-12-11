@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "Niet gevonden",
       "g3_setup_missing_hint": "Beam Bench gebruikt hiervoor zijn standaardwaarden.",
       "g3_setup_library_needed_jobs": "Zonder deze bibliotheek kan Beam Bench de instellingen van uw laser opslaan, maar op deze pc nog geen taken uitvoeren.",
-      "g3_setup_library_needed_connect": "Zonder deze bibliotheek kan Beam Bench op deze pc geen verbinding maken met de G3.",
+      "g3_setup_library_optional": "Optioneel. Zonder deze communiceert Beam Bench rechtstreeks via USB met de G3.",
       "g3_setup_library_restart": "Een andere map wordt van kracht nadat u Beam Bench opnieuw hebt gestart.",
       "g3_setup_imported_values": "Geïmporteerde waarden",
       "g3_setup_copied": "gekopieerd",

@@ -856,6 +856,40 @@ describe('App bootstrap', () => {
     });
   });
 
+  it('asks an open connection again when the active laser changes', async () => {
+    const loadRuntimeCapabilities = vi.fn().mockResolvedValue(undefined);
+    let eventHandler: ((event: { payload: AppEvent }) => void | Promise<void>) | undefined;
+
+    mockListen.mockImplementation((_eventName: string, handler: typeof eventHandler) => {
+      eventHandler = handler;
+      return Promise.resolve(() => {});
+    });
+
+    useMachineStore.setState({
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+      loadRuntimeCapabilities,
+      refreshPorts: vi.fn(),
+    });
+
+    await renderApp();
+    await waitFor(() => {
+      expect(mockListen).toHaveBeenCalled();
+    });
+    // A G3 connected for status only.
+    useMachineStore.setState({ capabilities: { can_run_job: false } as never });
+    loadRuntimeCapabilities.mockClear();
+
+    // Setup saves its own profile, so the event is suppressed for the list.
+    suppressProfileEvent('profile.activated', 'prof-1');
+    await act(async () => {
+      await eventHandler?.({
+        payload: makeAppEvent('profile.activated', { profile_id: 'prof-1' }),
+      });
+    });
+
+    expect(loadRuntimeCapabilities).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores suppressed profile events from local frontend actions', async () => {
     const loadProfiles = vi.fn().mockResolvedValue(undefined);
     const invalidate = vi.fn();

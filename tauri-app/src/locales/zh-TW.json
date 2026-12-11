@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "未能找到",
       "g3_setup_missing_hint": "Beam Bench 會對這些項目使用標準值。",
       "g3_setup_library_needed_jobs": "沒有它，Beam Bench 可以儲存雷射的設定，但暫時無法在此電腦上執行工作。",
-      "g3_setup_library_needed_connect": "沒有它，Beam Bench 無法在此電腦上連線到 G3。",
+      "g3_setup_library_optional": "選用。沒有它時，Beam Bench 會直接透過 USB 與 G3 通訊。",
       "g3_setup_library_restart": "更換資料夾後，需重新啟動 Beam Bench 才會生效。",
       "g3_setup_imported_values": "匯入的值",
       "g3_setup_copied": "直接複製",

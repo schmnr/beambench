@@ -533,6 +533,39 @@ mod tests {
     use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
 
     #[test]
+    fn a_profile_chosen_while_connected_reaches_the_connection() {
+        use beambench_core::galvo::GalvoProfileSettings;
+        let ctx = crate::ServiceContext::new();
+        let profile = beambench_core::MachineProfile {
+            firmware_type: "bsl".to_owned(),
+            galvo: Some(GalvoProfileSettings {
+                other_bsl_machine: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let id = profile.id;
+        ctx.settings.lock().unwrap().machine_profiles.push(profile);
+        let idle = BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(ListState::Idle),
+        };
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(
+            BslStatusSession::from_board("test".into(), idle).unwrap(),
+        ));
+
+        crate::ops::profiles::set_active_profile(&ctx, Some(id)).unwrap();
+
+        let handle = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Bsl(session)) = handle.as_ref() else {
+            panic!("the connection is still open");
+        };
+        assert!(session.other_machine);
+    }
+
+    #[test]
     fn input_comparisons_use_the_selected_port_and_reset_on_error_or_reconnect() {
         let idle = || BoardStatus {
             connected: true,
