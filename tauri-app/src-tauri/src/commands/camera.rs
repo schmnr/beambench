@@ -174,6 +174,33 @@ pub fn solve_camera_alignment(
 }
 
 #[tauri::command]
+pub fn place_camera_pattern(
+    width_mm: f64,
+    height_mm: f64,
+    camera_id: Option<String>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<camera::pattern_lineup::CameraPatternPlaced, String> {
+    camera::pattern_lineup::place_camera_pattern(&svc, camera_id, width_mm, height_mm)
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn solve_pattern_alignment(
+    after_frame_id: String,
+    before_frame_id: Option<String>,
+    camera_id: Option<String>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<CameraAlignment, String> {
+    camera::pattern_lineup::solve_pattern_alignment(
+        &svc,
+        camera_id,
+        after_frame_id,
+        before_frame_id,
+    )
+    .map_err(Into::into)
+}
+
+#[tauri::command]
 pub fn update_camera_alignment(
     alignment: CameraAlignment,
     camera_id: Option<String>,

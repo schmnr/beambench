@@ -22,6 +22,12 @@ use crate::persist::persist_settings_to_disk;
 pub(crate) mod g3_auto_align;
 pub mod g3_height;
 pub(crate) mod g3_lens;
+pub mod pattern_lineup;
+
+/// Replaced pictures kept for a line-up that compares a picture from before
+/// a burn with one after it. A few more than the line-up's two, so a picture
+/// taken in between does not lose the first.
+const RECENT_FRAMES_KEPT: usize = 4;
 
 #[derive(Debug, Clone)]
 pub struct CameraCalibrationInput {
@@ -273,7 +279,41 @@ fn clear_frame_for_profile(
     if let Some(prev) = frames.remove(&profile_id) {
         delete_frame_file(&prev);
     }
+    drop(frames);
+    let mut recent = ctx
+        .camera_recent_frames
+        .lock()
+        .map_err(|e| lock_err("camera_recent_frames", e))?;
+    recent.retain(|(owner, frame)| {
+        let keep = *owner != profile_id;
+        if !keep {
+            delete_frame_file(frame);
+        }
+        keep
+    });
     Ok(())
+}
+
+/// A picture this profile's camera took, by its handle: the current one or
+/// one of the few it replaced.
+pub(crate) fn frame_by_id(
+    ctx: &ServiceContext,
+    profile_id: beambench_core::MachineProfileId,
+    handle_id: &str,
+) -> ServiceResult<Option<CameraFrameHandle>> {
+    if let Some(frame) =
+        current_frame_for_profile(ctx, profile_id)?.filter(|frame| frame.handle_id == handle_id)
+    {
+        return Ok(Some(frame));
+    }
+    let recent = ctx
+        .camera_recent_frames
+        .lock()
+        .map_err(|e| lock_err("camera_recent_frames", e))?;
+    Ok(recent
+        .iter()
+        .find(|(owner, frame)| *owner == profile_id && frame.handle_id == handle_id)
+        .map(|(_, frame)| frame.clone()))
 }
 
 fn frame_format(media_type: &str) -> ServiceResult<(&'static str, image::ImageFormat)> {
@@ -552,10 +592,19 @@ fn store_frame_for_profile(
         .camera_frames
         .lock()
         .map_err(|e| lock_err("camera_frames", e))?;
-    // delete the previous frame's PNG file before swapping so
-    // temp files don't accumulate across captures.
+    // Keep the last few replaced pictures and delete older ones, so temp
+    // files don't accumulate across captures.
     if let Some(prev) = frames.insert(profile_id, frame.clone()) {
-        delete_frame_file(&prev);
+        drop(frames);
+        let mut recent = ctx
+            .camera_recent_frames
+            .lock()
+            .map_err(|e| lock_err("camera_recent_frames", e))?;
+        recent.push((profile_id, prev));
+        let excess = recent.len().saturating_sub(RECENT_FRAMES_KEPT);
+        for (_, old) in recent.drain(..excess) {
+            delete_frame_file(&old);
+        }
     }
     Ok(frame)
 }
@@ -1952,6 +2001,32 @@ mod tests {
         let overlay = get_overlay_state(&ctx).unwrap();
         assert_eq!(overlay.selected_camera_id.as_deref(), Some("cam-a"));
         assert_eq!(overlay.frame.unwrap().handle_id, frame.handle_id);
+    }
+
+    #[test]
+    fn a_few_replaced_pictures_stay_available_by_handle() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let profile_id = active_profile(&ctx).unwrap().id;
+        // The current picture and the four it replaced.
+        let frames: Vec<CameraFrameHandle> = (0..6)
+            .map(|_| capture_camera_frame(&ctx, None).unwrap())
+            .collect();
+        let find =
+            |frame: &CameraFrameHandle| frame_by_id(&ctx, profile_id, &frame.handle_id).unwrap();
+        // The oldest was dropped and its file deleted; the rest are kept.
+        assert_eq!(find(&frames[0]), None);
+        assert!(!std::path::Path::new(&frames[0].file_path).exists());
+        for frame in &frames[1..] {
+            assert_eq!(find(frame).as_ref(), Some(frame));
+            assert!(std::path::Path::new(&frame.file_path).exists());
+        }
+        // Another camera clears them all.
+        select_camera(&ctx, Some("cam-b".to_string())).unwrap();
+        for frame in &frames {
+            assert_eq!(find(frame), None);
+            assert!(!std::path::Path::new(&frame.file_path).exists());
+        }
     }
 
     #[test]

@@ -1,3 +1,5 @@
+import type { Project } from './project';
+
 export type CameraBackendKind = 'mock_snapshot' | 'native';
 
 export interface CameraDeviceInfo {
@@ -83,7 +85,10 @@ export interface CameraPose {
 export interface PatternFit {
   lens: LensModel;
   pose: CameraPose;
-  /** x, y, width, height in workspace mm. */
+  /**
+   * x, y, width, height in mm, in the alignment's own frame: the work area,
+   * or with `centered_bed_mm` the field, which the canvas centres on the work area.
+   */
   measured_area_mm: [number, number, number, number];
   typical_error_mm: number;
   worst_error_mm: number;
@@ -110,6 +115,13 @@ export interface CameraAlignment {
   solved_at: string;
   source?: CameraAlignmentSource;
   pattern_fit?: PatternFit | null;
+}
+
+/** The ring pattern placed on the canvas for the camera line-up. */
+export interface CameraPatternPlaced {
+  project: Project;
+  layer_id: string;
+  ring_count: number;
 }
 
 export interface CameraFrameHandle {

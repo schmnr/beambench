@@ -249,6 +249,15 @@ export interface Layer {
   is_tool_layer: boolean;
   /** Design-only opacity for layers whose operation uses a filled appearance. */
   fill_opacity?: number;
+  /** Set on the layer holding the camera line-up pattern. */
+  camera_pattern?: PatternLayoutTag | null;
+}
+
+/** What the camera line-up needs to number a placed pattern's rings. */
+export interface PatternLayoutTag {
+  pitch_mm: number;
+  cols: number;
+  rows: number;
 }
 
 export interface LayerPatch {

@@ -73,7 +73,8 @@ pub use import_pdf::{
 };
 pub use layer::{
     CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate, DEPTH_LAYERS_MAX, DepthCleanup, Layer,
-    LayerBatchToggle, LayerId, LayerPatch, OperationType, RasterSettings, VectorSettings,
+    LayerBatchToggle, LayerId, LayerPatch, OperationType, PatternLayoutTag, RasterSettings,
+    VectorSettings,
 };
 pub use machine_profile::{
     MachineConnectionPreference, MachineProfile, MachineProfileId, MachineProfileSnapshot,
