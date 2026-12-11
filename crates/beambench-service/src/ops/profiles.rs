@@ -162,7 +162,6 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     // Paths on one computer mean nothing on another.
     if let Some(galvo) = profile.galvo.as_mut() {
         galvo.g3_area_profile = None;
-        galvo.g3_library_dir = None;
     }
     profile
 }
@@ -3580,7 +3579,7 @@ pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> Ser
     drop(settings_edit);
     if should_invalidate {
         super::planning::invalidate_plan_cache(ctx)?;
-        super::g3_setup::sync_library_dir(ctx);
+        super::machine::refresh_bsl_session(ctx);
     }
     persist_settings_to_disk(ctx);
     super::g3_setup::remove_profile_files(profile_id);
@@ -4223,7 +4222,6 @@ mod tests {
             firmware_type: "bsl".to_string(),
             galvo: Some(beambench_core::galvo::GalvoProfileSettings {
                 g3_area_profile: Some("/data/g3/one/area.json".to_string()),
-                g3_library_dir: Some("/library".to_string()),
                 g3_import: Some(record.clone()),
                 ..Default::default()
             }),
@@ -4243,7 +4241,6 @@ mod tests {
             .galvo
             .unwrap();
         assert_eq!(galvo.g3_area_profile, None);
-        assert_eq!(galvo.g3_library_dir, None);
         assert_eq!(galvo.g3_import, Some(record));
     }
 
@@ -6762,7 +6759,7 @@ pub fn set_active_profile(
     settings.active_profile_id = profile_id;
     drop(settings);
     drop(settings_edit);
-    super::g3_setup::sync_library_dir(ctx);
+    super::machine::refresh_bsl_session(ctx);
     super::planning::invalidate_plan_cache(ctx)?;
     persist_settings_to_disk(ctx);
     match profile_id {

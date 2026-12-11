@@ -46,26 +46,6 @@ fn g3_height_lookup_reads_the_local_calibration_without_an_api_host() {
 }
 
 #[test]
-fn bsl_mirror_run_requires_motion_confirmation_before_loading_any_files() {
-    let output = Sandbox::new().run(&[
-        "machine",
-        "run-bsl-frame-once",
-        "absent.lzrproj",
-        "--area-profile",
-        "absent.json",
-        "--apply-area",
-        "red",
-        "--json",
-    ]);
-    assert_eq!(output.status.code(), Some(4));
-    let detail = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        detail.contains("CONFIRMATION_REQUIRED") && detail.contains("confirm_motion"),
-        "{detail}"
-    );
-}
-
-#[test]
 fn bsl_frame_rehearsal_uses_workspace_origin_and_ends_at_center_offline() {
     let sandbox = Sandbox::new();
     let (mut project, _) = sandbox.project();
@@ -1330,44 +1310,6 @@ fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
 }
 
 #[test]
-fn bsl_artwork_stage_rejects_missing_groups_before_opening_the_sdk() {
-    let (sandbox, mut project, _) = bsl_artwork_fixture();
-    let run = |group: &str| {
-        sandbox.run(&[
-            "machine",
-            "stage-bsl-artwork",
-            "input.lzrproj",
-            "--group",
-            group,
-            "--galvo-profile",
-            "offline.bbprofile",
-            "--area-profile",
-            "area.json",
-            "--json",
-        ])
-    };
-    assert!(!run("0").status.success());
-    let out = json_output(&run("4"), 1);
-    assert!(
-        out["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("contains 3 groups")
-    );
-    for entry in &mut project.layers.last_mut().unwrap().entries {
-        entry.power_percent = 0.;
-    }
-    sandbox.save_project(&project);
-    let out = json_output(&run("1"), 1);
-    assert!(
-        out["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("contains 0 groups")
-    );
-}
-
-#[test]
 fn g3_frame_uses_the_same_oriented_machine_field_as_the_artwork() {
     let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
     project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
@@ -1420,16 +1362,8 @@ fn g3_frame_uses_the_same_oriented_machine_field_as_the_artwork() {
     assert_eq!(json_output(&sandbox.run(&args), 0), frame);
     profile.galvo.as_mut().unwrap().field_width_mm = 40.;
     export_test_galvo_profile(&sandbox, &profile);
-    let rejected = sandbox.run(&[
-        "machine",
-        "stage-bsl-frame",
-        "input.lzrproj",
-        "--galvo-profile",
-        "offline.bbprofile",
-        "--area-profile",
-        "area.json",
-        "--json",
-    ]);
+    let rejected =
+        sandbox.run(&[args.as_slice(), &["--galvo-profile", "offline.bbprofile"]].concat());
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stdout).contains("outside the"));
 }

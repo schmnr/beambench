@@ -7,9 +7,6 @@ use super::{
 };
 use serde::Serialize;
 
-#[cfg(all(windows, target_arch = "x86_64"))]
-pub mod windows;
-
 /// Arguments to LCS2 n_set_delay_mode. A zero distance limit disables its
 /// variable jump delay. Explicit list waits implement the project's threshold.
 #[derive(Debug, Clone, Copy, Default, Serialize)]

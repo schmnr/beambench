@@ -599,7 +599,6 @@ dependencies = [
  "beambench-project",
  "chrono",
  "flate2",
- "libloading 0.8.9",
  "md-5",
  "nusb",
  "serde",

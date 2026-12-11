@@ -9,14 +9,12 @@ use beambench_galvo::{
     GalvoCompileConfig,
     bsl::{
         calibration::{CorrectionSetup, GridCorrection},
-        mirror::{MIRROR_SLOT, MirrorCall, MirrorList},
-        sdk::stage_mirror_list_interruptible_at,
+        mirror::{MirrorCall, MirrorList},
     },
     field_point,
 };
 use beambench_planner::{GalvoMarkParams, GalvoStrokeKind, PlanWarning};
 use serde::{Deserialize, Serialize};
-use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 #[derive(Debug, Serialize)]
@@ -169,118 +167,6 @@ pub fn rehearse_bsl_artwork_for_profile(
     }
     Ok(BslArtworkRehearsal {
         groups,
-        warnings: artwork.warnings,
-    })
-}
-
-#[derive(Debug, Serialize)]
-pub struct StagedBslArtwork {
-    pub group: NonZeroUsize,
-    pub source_id: String,
-    pub source_kind: GalvoSourceKind,
-    /// Requested focus for this group. Staging only writes XY mirror coordinates.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub focus: Option<BslFocusSetting>,
-    pub strokes: usize,
-    pub segments: usize,
-    pub mirror_moves: usize,
-    pub calibration: CorrectionSetup,
-    pub slot: u32,
-    pub last_write_position: u32,
-    pub warnings: Vec<PlanWarning>,
-}
-
-/// Stage one group of the jump-only rehearsal using timed, collinear travel.
-/// The optical source and all marking parameters are outside this transport.
-pub fn stage_bsl_artwork_for_profile(
-    project: Project,
-    profile: &MachineProfile,
-    area_path: Option<PathBuf>,
-    group: NonZeroUsize,
-) -> ServiceResult<StagedBslArtwork> {
-    stage_bsl_artwork_interruptible(project, profile, area_path, group, &|| false)
-}
-
-pub fn stage_bsl_artwork_interruptible(
-    project: Project,
-    profile: &MachineProfile,
-    area_path: Option<PathBuf>,
-    group: NonZeroUsize,
-    cancelled: &dyn Fn() -> bool,
-) -> ServiceResult<StagedBslArtwork> {
-    stage_group(project, profile, area_path, group, |_, _, list, grid| {
-        stage_mirror_list_interruptible_at(None, list, Some(grid), cancelled)
-            .map_err(ServiceError::machine)
-    })
-}
-
-/// Stage against the same profile used for rehearsal and the currently connected G3 port.
-pub fn stage_active_bsl_artwork(
-    ctx: &crate::ServiceContext,
-    project: Project,
-    group: NonZeroUsize,
-    source_id: &str,
-    expected_focus: Option<BslFocusSetting>,
-    stop_generation: u64,
-) -> ServiceResult<StagedBslArtwork> {
-    let profile = active_artwork_profile(ctx)?;
-    stage_group(
-        project,
-        &profile,
-        None,
-        group,
-        |source, focus, list, grid| {
-            if source != source_id || focus != expected_focus {
-                return Err(ServiceError::invalid_state(
-                    "The artwork group changed. Simulate the artwork again.",
-                ));
-            }
-            crate::bsl_runtime::stage_mirrors(ctx, stop_generation, list, Some(grid), false)
-        },
-    )
-}
-
-fn stage_group(
-    project: Project,
-    profile: &MachineProfile,
-    area_path: Option<PathBuf>,
-    group: NonZeroUsize,
-    stage: impl FnOnce(
-        &str,
-        Option<BslFocusSetting>,
-        &MirrorList,
-        &GridCorrection,
-    ) -> ServiceResult<u32>,
-) -> ServiceResult<StagedBslArtwork> {
-    let grids = read_source_grids(&artwork_area(area_path, profile)?)?;
-    let artwork = plan_paths(project, profile, &grids)?;
-    let count = artwork.groups.len();
-    let g = artwork
-        .groups
-        .into_iter()
-        .nth(group.get() - 1)
-        .ok_or_else(|| {
-            ServiceError::invalid_input(format!(
-                "Artwork group {group} is unavailable. The rehearsal contains {count} groups."
-            ))
-        })?;
-    let grid = source_grid(&grids, g.source_kind, &g.source_id)?;
-    let list = g
-        .list
-        .with_timed_travel()
-        .map_err(ServiceError::invalid_input)?;
-    let last_write_position = stage(&g.source_id, g.focus, &list, grid)?;
-    Ok(StagedBslArtwork {
-        group,
-        source_id: g.source_id,
-        source_kind: g.source_kind,
-        focus: g.focus,
-        strokes: g.strokes.len(),
-        segments: g.strokes.iter().map(|s| s.count - 1).sum(),
-        mirror_moves: list.destinations().len(),
-        calibration: g.calibration,
-        slot: MIRROR_SLOT,
-        last_write_position,
         warnings: artwork.warnings,
     })
 }

@@ -1,6 +1,5 @@
 //! Talk to the G3 over USB with the controller's own frames, with no vendor
-//! library. macOS and Linux always use this, and Windows does when the
-//! controller library is not set up.
+//! library. Every system uses this.
 //!
 //! Reads are implemented as one-off reads and as the status poll of a desktop
 //! connection. One 20-byte request on the control pipe gets one 40-byte
@@ -527,8 +526,8 @@ fn switch_work_light<P: ControlPipe>(
     Ok(())
 }
 
-/// True where this build can reach the G3 without the Windows controller
-/// library: everywhere, through WinUSB or the maker's Cypress driver on Windows.
+/// True where this build can reach the G3: everywhere, through WinUSB or the
+/// maker's Cypress driver on Windows.
 pub const fn supported() -> bool {
     true
 }
@@ -1315,7 +1314,7 @@ mod usb {
     /// the job has ended and the controller is idle again.
     #[expect(
         clippy::too_many_arguments,
-        reason = "The same arguments as the job call of the Windows controller library."
+        reason = "A job, its safety inputs and its progress callbacks."
     )]
     pub fn run_job_session(
         port: &str,

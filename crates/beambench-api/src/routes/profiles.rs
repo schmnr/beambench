@@ -508,7 +508,6 @@ async fn g3_setup_candidates(
 #[derive(Deserialize)]
 struct AddBasicG3Request {
     name: Option<String>,
-    library_dir: Option<String>,
     /// The laser is not a Gweike G3: another laser with the same board.
     #[serde(default)]
     other_machine: bool,
@@ -518,13 +517,8 @@ async fn add_basic_g3(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<AddBasicG3Request>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
-    let profile = g3_setup::add_basic_g3(
-        &ctx,
-        body.name.unwrap_or_default(),
-        body.library_dir,
-        body.other_machine,
-    )
-    .map_err(map_service_error)?;
+    let profile = g3_setup::add_basic_g3(&ctx, body.name.unwrap_or_default(), body.other_machine)
+        .map_err(map_service_error)?;
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "profile": profile, "activated": true })),

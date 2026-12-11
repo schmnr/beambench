@@ -22,7 +22,6 @@ import type {
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
   GalvoSourceLimitsInput,
-  G3LibraryDir,
   G3SetupCandidates,
   G3FocusReference,
   G3SetupDraft,
@@ -40,7 +39,6 @@ export interface LaserFireStartResult {
   max_duration_ms: number;
 }
 
-export type BslAreaSource = 'red' | 'blue';
 export interface BslFocusSetting {
   z_offset_mm: number;
   material_height_mm?: number;
@@ -157,20 +155,14 @@ export const machineService = {
     return invoke<MachineProfile>('set_g3_door_check', { profileId, enabled });
   },
 
-  /** Look for a G3's saved settings and the controller library on this computer. */
+  /** Look for a G3's saved settings on this computer. */
   async discoverG3Setup(): Promise<G3SetupCandidates> {
     return invoke<G3SetupCandidates>('discover_g3_setup');
   },
 
-  async inspectG3Library(dir: string): Promise<G3LibraryDir> {
-    return invoke<G3LibraryDir>('inspect_g3_library', { dir });
-  },
-
   /** Read one G3's saved settings into a draft. Nothing is saved. */
-  async inspectG3Import(parameterRoot: string, libraryDir: string | null): Promise<G3SetupDraft> {
-    return invoke<G3SetupDraft>('inspect_g3_import', {
-      selection: { parameter_root: parameterRoot, library_dir: libraryDir },
-    });
+  async inspectG3Import(parameterRoot: string): Promise<G3SetupDraft> {
+    return invoke<G3SetupDraft>('inspect_g3_import', { selection: { parameter_root: parameterRoot } });
   },
 
   /** Read the connected G3's own settings from the laser into a draft. Nothing is saved. */
@@ -187,8 +179,8 @@ export const machineService = {
   },
 
   /** Add a named G3 with standard values and make it the active machine. */
-  async addBasicG3(name: string, libraryDir: string | null, otherMachine = false): Promise<MachineProfile> {
-    return invoke<MachineProfile>('add_basic_g3', { name, libraryDir, otherMachine });
+  async addBasicG3(name: string, otherMachine = false): Promise<MachineProfile> {
+    return invoke<MachineProfile>('add_basic_g3', { name, otherMachine });
   },
 
   async pickFolder(title: string): Promise<string | null> {
@@ -200,11 +192,7 @@ export const machineService = {
     return invoke<string[]>('inspect_bsl_usb');
   },
 
-  async bslSdkAvailable(): Promise<boolean> {
-    return invoke<boolean>('bsl_sdk_available');
-  },
-
-  /** True where a G3 status read can work, with or without the controller library. */
+  /** True where a G3 status read can work: everywhere, directly over USB. */
   async bslStatusAvailable(): Promise<boolean> {
     return invoke<boolean>('bsl_status_available');
   },
@@ -288,18 +276,6 @@ export const machineService = {
 
   async rehearseBslFrame() {
     return invoke<BslFrameRehearsal>('rehearse_bsl_frame');
-  },
-
-  async stageBslFrame(projectId: string, applyArea: BslAreaSource | null = null) {
-    return invoke<{ slot: number; last_write_position: number; frame: BslFrameRehearsal; applied_area_source?: BslAreaSource }>(
-      'stage_bsl_frame', { projectId, applyArea },
-    );
-  },
-
-  async stageBslArtwork(projectId: string, group: number, sourceId: string, focus?: BslFocusSetting) {
-    return invoke<{ group: number; source_id: string; slot: number; mirror_moves: number; focus?: BslFocusSetting }>(
-      'stage_bsl_artwork', { projectId, group, sourceId, focus },
-    );
   },
 
   async rehearseBslArtwork() {
