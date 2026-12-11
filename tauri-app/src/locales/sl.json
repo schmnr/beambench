@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "Ni bilo mogoče najti",
       "g3_setup_missing_hint": "Beam Bench zanje uporabi svoje standardne vrednosti.",
       "g3_setup_library_needed_jobs": "Brez nje lahko Beam Bench shrani nastavitve vašega laserja, vendar na tem računalniku še ne more zagnati opravil.",
-      "g3_setup_library_needed_connect": "Brez nje se Beam Bench na tem računalniku ne more povezati z G3.",
+      "g3_setup_library_optional": "Neobvezno. Brez nje Beam Bench komunicira z G3 neposredno prek USB.",
       "g3_setup_library_restart": "Druga mapa začne veljati po ponovnem zagonu Beam Bench.",
       "g3_setup_imported_values": "Uvožene vrednosti",
       "g3_setup_copied": "kopirano",

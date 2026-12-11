@@ -812,13 +812,15 @@ pub fn add_basic_g3(
 }
 
 /// Point the controller library at the folder saved on the active profile.
-/// Without one, the library falls back to its environment variable.
+/// Without one, the library falls back to its environment variable. An open
+/// G3 connection then picks up the profile's lens maps.
 pub fn sync_library_dir(ctx: &ServiceContext) {
     let dir = super::machine::active_profile(ctx)
         .ok()
         .and_then(|profile| profile.galvo?.g3_library_dir)
         .map(PathBuf::from);
     sdk::set_library_dir(dir);
+    super::machine::refresh_bsl_session(ctx);
 }
 
 /// Remove the lens files setup saved for a profile that no longer exists.

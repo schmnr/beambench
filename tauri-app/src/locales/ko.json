@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "찾지 못한 항목",
       "g3_setup_missing_hint": "이 항목에는 Beam Bench의 표준 값을 사용합니다.",
       "g3_setup_library_needed_jobs": "이 라이브러리가 없으면 Beam Bench가 레이저 설정을 저장할 수는 있지만 이 PC에서 아직 작업을 실행할 수 없습니다.",
-      "g3_setup_library_needed_connect": "이 라이브러리가 없으면 Beam Bench가 이 PC에서 G3에 연결할 수 없습니다.",
+      "g3_setup_library_optional": "선택 사항입니다. 없으면 Beam Bench가 USB로 G3와 직접 통신합니다.",
       "g3_setup_library_restart": "다른 폴더는 Beam Bench를 다시 시작한 후에 적용됩니다.",
       "g3_setup_imported_values": "가져온 값",
       "g3_setup_copied": "복사됨",

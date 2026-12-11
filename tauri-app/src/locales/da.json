@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "Ikke fundet",
       "g3_setup_missing_hint": "Beam Bench bruger sine standardværdier til disse.",
       "g3_setup_library_needed_jobs": "Uden det kan Beam Bench gemme din lasers indstillinger, men kan endnu ikke køre job på denne pc.",
-      "g3_setup_library_needed_connect": "Uden det kan Beam Bench ikke oprette forbindelse til G3 på denne pc.",
+      "g3_setup_library_optional": "Valgfrit. Uden det taler Beam Bench med G3 direkte over USB.",
       "g3_setup_library_restart": "En anden mappe træder i kraft, når du har genstartet Beam Bench.",
       "g3_setup_imported_values": "Importerede værdier",
       "g3_setup_copied": "kopieret",

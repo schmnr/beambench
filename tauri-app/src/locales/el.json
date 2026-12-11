@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "Δεν βρέθηκαν",
       "g3_setup_missing_hint": "Το Beam Bench χρησιμοποιεί τις τυπικές τιμές του για αυτά.",
       "g3_setup_library_needed_jobs": "Χωρίς αυτήν το Beam Bench μπορεί να αποθηκεύσει τις ρυθμίσεις του λέιζερ σας, αλλά δεν μπορεί ακόμη να εκτελέσει εργασίες σε αυτόν τον υπολογιστή.",
-      "g3_setup_library_needed_connect": "Χωρίς αυτήν το Beam Bench δεν μπορεί να συνδεθεί στο G3 σε αυτόν τον υπολογιστή.",
+      "g3_setup_library_optional": "Προαιρετικό. Χωρίς αυτή, το Beam Bench επικοινωνεί με το G3 απευθείας μέσω USB.",
       "g3_setup_library_restart": "Ένας διαφορετικός φάκελος τίθεται σε ισχύ μετά την επανεκκίνηση του Beam Bench.",
       "g3_setup_imported_values": "Τιμές που εισήχθησαν",
       "g3_setup_copied": "αντιγράφηκε",

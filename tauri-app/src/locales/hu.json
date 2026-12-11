@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "Nem található",
       "g3_setup_missing_hint": "Ezekhez a Beam Bench a saját alapértelmezett értékeit használja.",
       "g3_setup_library_needed_jobs": "Enélkül a Beam Bench el tudja menteni a lézer beállításait, de ezen a számítógépen még nem tud munkákat futtatni.",
-      "g3_setup_library_needed_connect": "Enélkül a Beam Bench ezen a számítógépen nem tud csatlakozni a G3-hoz.",
+      "g3_setup_library_optional": "Nem kötelező. Nélküle a Beam Bench közvetlenül USB-n keresztül kommunikál a G3-mal.",
       "g3_setup_library_restart": "Másik mappa a Beam Bench újraindítása után lép életbe.",
       "g3_setup_imported_values": "Importált értékek",
       "g3_setup_copied": "másolva",

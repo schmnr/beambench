@@ -585,8 +585,8 @@ describe('LaserPanel', () => {
     expect(machineService.emergencyStop).toHaveBeenCalled();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
-  it('offers Start, framing and the lift on a USB-only G3 connection that can run jobs, still without autofocus', async () => {
-    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+  it('offers Start, framing and the lift on a USB-only G3 connection on Linux, still without autofocus', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
     try {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
       setConnectedWithProject();
@@ -621,8 +621,8 @@ describe('LaserPanel', () => {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
     }
   });
-  it('offers autofocus on a USB-only G3 connection on a Mac', async () => {
-    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  it.each(['MacIntel', 'Win32'])('offers autofocus on a USB-only G3 connection on %s', async (name) => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(name);
     try {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
       setConnectedWithProject();

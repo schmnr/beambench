@@ -17,7 +17,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
-import { isMacPlatform } from '../../utils/platform';
+import { isLinuxPlatform } from '../../utils/platform';
 import { useAppStore } from '../../stores/appStore';
 import {
   mmToDisplay,
@@ -597,7 +597,9 @@ function LocalLaserPanel() {
             {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
               <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}`}
                 sources={g3Profile.galvo.sources}
-                autofocus={!g3Access.statusOnly || isMacPlatform()}
+                // Focus pictures come from the window on macOS and from the
+                // camera service on Windows. Linux has neither yet.
+                autofocus={!isLinuxPlatform()}
                 ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
                 liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
             )}

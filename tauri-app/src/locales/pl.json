@@ -1196,7 +1196,7 @@
       "g3_setup_missing": "Nie udało się znaleźć",
       "g3_setup_missing_hint": "Beam Bench używa dla nich swoich wartości standardowych.",
       "g3_setup_library_needed_jobs": "Bez niej Beam Bench może zapisać ustawienia lasera, ale nie może jeszcze uruchamiać zadań na tym komputerze.",
-      "g3_setup_library_needed_connect": "Bez niej Beam Bench nie może połączyć się z G3 na tym komputerze.",
+      "g3_setup_library_optional": "Opcjonalna. Bez niej Beam Bench komunikuje się z G3 bezpośrednio przez USB.",
       "g3_setup_library_restart": "Inny folder zacznie obowiązywać po ponownym uruchomieniu Beam Bench.",
       "g3_setup_imported_values": "Zaimportowane wartości",
       "g3_setup_copied": "skopiowano",

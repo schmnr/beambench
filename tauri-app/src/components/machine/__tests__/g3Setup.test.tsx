@@ -91,10 +91,11 @@ it('offers the controller library folder where jobs can run and saves the chosen
   vi.mocked(machineService.inspectG3Library).mockResolvedValue({ dir: 'C:\\library', sha256: 'abc' });
   show({ ...nothing, jobs_supported: true });
   expect(await screen.findByText(/not available in this version yet/)).toBeTruthy();
-  expect(screen.getByText('Without it Beam Bench cannot connect to the G3 on this PC.')).toBeTruthy();
+  // Windows also reaches the G3 directly over USB.
+  expect(screen.getByText(/^Optional\. Without it Beam Bench talks to the G3 directly over USB/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Choose folder...' }));
   expect(await screen.findByText('C:\\library')).toBeTruthy();
-  expect(screen.queryByText(/cannot connect to the G3/)).toBeNull();
+  expect(screen.queryByText(/^Optional\./)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Add Gweike G3' }));
   await waitFor(() => expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Gweike G3', 'C:\\library', false));
 });
@@ -253,6 +254,23 @@ it('reads the settings from the laser itself where this computer can', async () 
   expect(screen.queryByText(/status only/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(machineService.applyG3Import).toHaveBeenCalledTimes(1));
+});
+
+it('on Windows calls the library optional once the laser read gives lens maps', async () => {
+  const mapped = { ...draft, area: { red: { lens_map: {} }, blue: { lens_map: {} } } } as G3SetupDraft;
+  vi.mocked(machineService.readG3FromBoard).mockResolvedValue(mapped);
+  show({ ...nothing, board_read_supported: true, jobs_supported: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Read from the laser' }));
+  expect(await screen.findByText(/^Optional\. Without it Beam Bench talks to the G3 directly over USB/)).toBeTruthy();
+  expect(screen.queryByText(/cannot run jobs on this PC/)).toBeNull();
+});
+
+it('on Windows says jobs need the library when the laser read gives no lens maps', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockResolvedValue(draft);
+  show({ ...nothing, board_read_supported: true, jobs_supported: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Read from the laser' }));
+  expect(await screen.findByText(/cannot run jobs on this PC yet/)).toBeTruthy();
+  expect(screen.queryByText(/^Optional\./)).toBeNull();
 });
 
 it('offers no laser read where this computer cannot do one', async () => {
