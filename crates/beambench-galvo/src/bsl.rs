@@ -14,6 +14,7 @@ pub mod cover;
 #[cfg(windows)]
 mod cypress;
 pub mod lens_map;
+pub mod lens_model;
 pub mod mark_list;
 pub mod mirror;
 pub mod native;

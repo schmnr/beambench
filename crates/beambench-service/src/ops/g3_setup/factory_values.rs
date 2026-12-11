@@ -26,13 +26,15 @@ pub(super) trait SettingsReader {
 
     /// The lens map of one source, on a computer whose jobs need one. `doc`
     /// is the source's settings file, `galvo` its scanner settings in it and
-    /// `grid` its correction table, which `table` describes.
+    /// `grid` its correction table, which `table` describes. Why there is no
+    /// map, when the owner should know, goes in `warnings`.
     fn lens_map(
         &self,
         _doc: &Value,
         _galvo: &Value,
         _grid: &Path,
         _table: &CorrectionSetup,
+        _warnings: &mut Vec<String>,
     ) -> ServiceResult<Option<LensMap>> {
         Ok(None)
     }
@@ -307,7 +309,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
             lens_map_file: None,
         };
         let table = profile.load(root).map_err(fail)?.setup();
-        let lens_map = reader.lens_map(&doc, g, &grid_path, &table)?;
+        let lens_map = reader.lens_map(&doc, g, &grid_path, &table, &mut draft.warnings)?;
         let color = if idx == 0 { "red" } else { "blue" };
         for (name, key, units) in [
             ("work_area_mm", "workSize.x/y", Some("mm")),

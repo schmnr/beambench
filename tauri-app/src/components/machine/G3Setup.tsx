@@ -168,7 +168,8 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   const roots = found?.parameter_roots ?? [];
   const fromLaser = !!found?.board_read_supported;
   // Jobs need a lens map per source where the controller library does not
-  // run them, and reading the laser does not make lens maps yet.
+  // run them. Setup works one out unless the laser's table is of a kind
+  // Beam Bench cannot follow yet, and then says why.
   const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
   const jobsLater = !!found && !found.jobs_supported && areaSources.some((source) => source.lens_map == null);
   // Every G3 has two laser sources, so settings with one are another laser's.
