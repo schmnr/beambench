@@ -76,20 +76,30 @@ pub fn job_recovery_eligibility(
     Ok(())
 }
 
-/// Remove `(...)` and `;` comments from one line of G-code.
-fn strip_comments(line: &str) -> String {
+/// Remove comments and whitespace from one line of G-code. A comment ends at
+/// the first `)`, so a `(` inside a comment or one still open at the end of the
+/// line is ambiguous and returns `None` (the caller treats that as a move).
+/// Whitespace is dropped because the controller ignores it inside words.
+fn compact_line(line: &str) -> Option<String> {
     let mut out = String::with_capacity(line.len());
-    let mut depth = 0usize;
+    let mut in_comment = false;
     for ch in line.chars() {
+        if in_comment {
+            match ch {
+                ')' => in_comment = false,
+                '(' => return None,
+                _ => {}
+            }
+            continue;
+        }
         match ch {
-            '(' => depth += 1,
-            ')' => depth = depth.saturating_sub(1),
-            ';' if depth == 0 => break,
-            _ if depth == 0 => out.push(ch),
-            _ => {}
+            '(' => in_comment = true,
+            ';' => break,
+            c if c.is_whitespace() => {}
+            c => out.push(c),
         }
     }
-    out
+    if in_comment { None } else { Some(out) }
 }
 
 /// G numbers that move the machine, change the coordinate frame, or switch
@@ -99,40 +109,35 @@ fn forbidden_g_number(number: u32) -> bool {
 }
 
 /// True when a block of custom G-code could move the machine or change where
-/// the machine thinks it is. Matching ignores case and comments and works on
-/// run-together words such as `G0X10`.
+/// the machine thinks it is. Matching ignores case, comments and spaces, and
+/// works on run-together words such as `G0X10`. Anything the scanner cannot
+/// place counts as a move, so this never fails open.
 pub fn custom_gcode_moves(block: &str) -> bool {
-    for line in block.lines() {
-        let line = strip_comments(line);
-        for token in line.split_whitespace() {
-            if let Some(rest) = token.strip_prefix('$') {
-                // `$H` homing and `$J` jogging; settings like `$100=80` are fine.
-                if matches!(rest.chars().next(), Some('H' | 'h' | 'J' | 'j')) {
-                    return true;
-                }
-                continue;
-            }
-            let mut chars = token.char_indices().peekable();
-            while let Some((start, ch)) = chars.next() {
-                if !ch.is_ascii_alphabetic() {
-                    continue;
-                }
-                let digits_start = start + ch.len_utf8();
-                let mut end = digits_start;
-                while let Some(&(i, next)) = chars.peek() {
-                    if next.is_ascii_digit() {
-                        end = i + 1;
-                        chars.next();
-                    } else {
-                        break;
-                    }
-                }
-                if ch.eq_ignore_ascii_case(&'g')
-                    && let Ok(number) = token[digits_start..end].parse::<u32>()
-                    && forbidden_g_number(number)
-                {
-                    return true;
-                }
+    block.lines().any(line_moves)
+}
+
+fn line_moves(line: &str) -> bool {
+    let Some(line) = compact_line(line) else {
+        return true;
+    };
+    if !line.chars().all(|c| c.is_ascii_graphic()) {
+        return true;
+    }
+    let bytes = line.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'$' && matches!(bytes.get(i + 1), Some(b'H' | b'h' | b'J' | b'j')) {
+            return true;
+        }
+        if b.eq_ignore_ascii_case(&b'g') {
+            let digits: String = line[i + 1..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            match digits.parse::<u32>() {
+                Ok(number) if forbidden_g_number(number) => return true,
+                Ok(_) => {}
+                // No digits, or too many to read: cannot place it.
+                Err(_) => return true,
             }
         }
     }
@@ -325,6 +330,15 @@ mod tests {
             "G40",
             "G17",
             "G21 G90",
+            "G4P0.5",
+            "G530",
+            "G43",
+            "G49",
+            "G80",
+            "M30",
+            "$100=80",
+            "(a) M8",
+            "M8 (G1 X1) ; G0",
         ] {
             assert!(!custom_gcode_moves(ok), "should allow {ok:?}");
         }
@@ -349,6 +363,20 @@ mod tests {
             "M8\nG1 X1",
             "M8 (x) G0",
             "$h",
+            "$HX",
+            "$J=G91X1",
+            "G 1",
+            "G 1 X5",
+            "G 0",
+            "G 91",
+            "g\t9 2",
+            "(a (b) G0)",
+            "(G0 X1",
+            "M8 (note (nested) note)",
+            "M8\n(open",
+            "G#1",
+            "G",
+            "G0\u{e9}",
         ] {
             assert!(custom_gcode_moves(bad), "should refuse {bad:?}");
         }
