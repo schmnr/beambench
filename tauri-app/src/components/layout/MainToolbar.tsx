@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { useMachineStore } from '../../stores/machineStore';
+import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { useUiStore } from '../../stores/uiStore';
 import { useUndoStore } from '../../stores/undoStore';
 import { usePreviewStore } from '../../stores/previewStore';
@@ -136,7 +137,9 @@ export function MainToolbar() {
   const [dockDialogObjectIds, setDockDialogObjectIds] = useState<string[] | null>(null);
 
   const loadMacros = useMacroStore((s) => s.loadMacros);
-  const toolbarMacros = useMacroStore((s) => s.macros).filter((m) => m.show_in_toolbar);
+  // A galvo takes no G-code macros and has no head to position.
+  const galvo = useActiveMachineIsGalvo();
+  const toolbarMacros = useMacroStore((s) => s.macros).filter((m) => m.show_in_toolbar && !galvo);
   const runMacro = useMacroStore((s) => s.runMacro);
 
   useEffect(() => {
@@ -354,7 +357,7 @@ export function MainToolbar() {
         </>
       )}
 
-      {workspaceMode === 'run' && (
+      {workspaceMode === 'run' && !galvo && (
         <>
           <Separator />
           <IconButton

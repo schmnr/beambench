@@ -32,6 +32,8 @@ export interface ToolContext {
   snapEnabled: boolean;
   snapToObjects: boolean;
   gridSpacingMm: number;
+  /** Where the snap grid counts from, when not the bed corner (a galvo's field middle). */
+  gridOriginMm?: Point2D;
 
   // Callbacks for tool actions
   selectObjects: (ids: string[]) => void;

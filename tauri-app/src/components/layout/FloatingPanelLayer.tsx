@@ -5,6 +5,7 @@ import { getPanelById, getPanelComponent, getWorkspacePanelLayout, PanelHost, ty
 import { FloatingPanel } from './FloatingPanel';
 import { ContextMenu, type ContextMenuEntry } from '../shared/ContextMenu';
 import { buildPanelTabMenuItems } from '../panels/panelTabMenuItems';
+import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 
 interface MenuState {
   visible: boolean;
@@ -28,6 +29,7 @@ export function FloatingPanelLayer() {
   const workspaceLayout = getWorkspacePanelLayout(panelLayout, workspaceMode);
   const floatingPanels = workspaceLayout.floatingPanels;
   const hiddenPanelIds = workspaceLayout.hiddenPanelIds;
+  const galvo = useActiveMachineIsGalvo();
   const moveFloatingPanel = useUiStore((s) => s.moveFloatingPanel);
   const resizeFloatingPanel = useUiStore((s) => s.resizeFloatingPanel);
   const bringToFront = useUiStore((s) => s.bringToFront);
@@ -68,7 +70,9 @@ export function FloatingPanelLayer() {
     setMenuState({ visible: true, x: e.clientX, y: e.clientY, items });
   }, [t]);
 
-  const visibleFloating = floatingPanels.filter((fp) => !hiddenPanelIds.includes(fp.panelId));
+  const visibleFloating = floatingPanels.filter(
+    (fp) => !hiddenPanelIds.includes(fp.panelId) && !panelUnusedByMachine(fp.panelId, galvo),
+  );
   if (visibleFloating.length === 0 && !menuState.visible) return null;
 
   return (

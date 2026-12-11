@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { computeRulerTicks, drawOrigin, drawRulers } from '../drawWorkspace';
+import { computeRulerTicks, drawGrid, drawOrigin, drawRulers } from '../drawWorkspace';
 import type { ViewportParams } from '../ViewportTransform';
 import { DARK_THEME, RULER_SIZE } from '../constants';
 
@@ -32,6 +32,25 @@ describe('computeRulerTicks', () => {
     expect(ticks.length).toBe(41);
     expect(ticks[10].isMajor).toBe(true);
     expect(ticks[10].label).toBe('100');
+  });
+
+  it('counts a centered (galvo) ruler out from the middle of the field', () => {
+    // 110 mm field, 10 mm grid: ticks at 5, 15, ... 105 mm from the edge
+    // (this viewport draws 2 px per mm with world 0 at the canvas middle).
+    const ticks = computeRulerTicks(10, 110, makeVp(100), 'x', 'mm', 'top_left', true);
+    expect(ticks).toHaveLength(11);
+    expect(ticks[0]).toMatchObject({ label: '-50', screenPos: 410, isMajor: true });
+    expect(ticks[5]).toMatchObject({ label: '0', screenPos: 510, isMajor: true });
+    expect(ticks[10]).toMatchObject({ label: '50', screenPos: 610, isMajor: true });
+    expect(ticks[1]).toMatchObject({ label: '', isMajor: false });
+  });
+
+  it('counts a centered bottom-left Y ruler upward from the middle', () => {
+    const ticks = computeRulerTicks(10, 110, makeVp(100), 'y', 'mm', 'bottom_left', true);
+    const zero = ticks.find((tick) => tick.label === '0');
+    const up = ticks.find((tick) => tick.label === '50');
+    expect(zero?.screenPos).toBe(410);
+    expect(up?.screenPos).toBe(310);
   });
 
   it('labels bottom-left Y rulers from the lower bed edge upward', () => {
@@ -207,5 +226,37 @@ describe('drawRulers 4-sided', () => {
     // 4 edges * 11 ticks = 44 tick lines minimum
     expect(moveToCount).toBeGreaterThanOrEqual(40);
     expect(lineToCount).toBeGreaterThanOrEqual(40);
+  });
+});
+
+describe('drawGrid', () => {
+  const recordVerticalLines = (centered: boolean) => {
+    const lines: Array<{ x: number; major: boolean }> = [];
+    let style = '';
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(), stroke: vi.fn(), lineTo: vi.fn(),
+      set strokeStyle(value: string) { style = value; },
+      get strokeStyle() { return style; },
+      lineWidth: 0,
+      moveTo: (x: number, y: number) => {
+        // Vertical lines start at the bed top (screen y 300 for this viewport).
+        if (y === 300) lines.push({ x, major: style === DARK_THEME.gridLineMajor });
+      },
+    } as unknown as CanvasRenderingContext2D;
+    drawGrid(ctx, { bed_width_mm: 110, bed_height_mm: 110, origin: 'top_left' }, makeVp(100), 10, DARK_THEME, 'mm', centered);
+    return lines;
+  };
+
+  it('draws a galvo grid out from the middle of the field, with a major line through it', () => {
+    const lines = recordVerticalLines(true);
+    // 2 px per mm, bed from screen x 400: lines at 5, 15, ... 105 mm.
+    expect(lines.map((line) => line.x)).toEqual([410, 430, 450, 470, 490, 510, 530, 550, 570, 590, 610]);
+    expect(lines.find((line) => line.x === 510)?.major).toBe(true);
+  });
+
+  it('keeps the corner grid for other machines', () => {
+    const lines = recordVerticalLines(false);
+    expect(lines[0].x).toBe(420);
+    expect(lines[lines.length - 1].x).toBe(620);
   });
 });

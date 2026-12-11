@@ -296,6 +296,7 @@ export class NodeTool implements CanvasTool {
         snapEnabled: ctx.snapEnabled,
         gridVisible: true,
         effectiveSnapSpacing: ctx.gridSpacingMm,
+        gridOrigin: ctx.gridOriginMm,
         snapToObjects: ctx.snapToObjects,
         preferredTargetKey: this.state.preferredTargetKey,
         excludedPoints: this.state.excludedPoints,

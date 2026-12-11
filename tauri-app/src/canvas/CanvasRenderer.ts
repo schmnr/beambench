@@ -209,6 +209,8 @@ export interface RenderParams {
   gridSpacingMm: number;
   /** False for machines with no home corner, such as a galvo. */
   showOrigin?: boolean;
+  /** True when rulers and grid count from the middle of the bed, as on a galvo. */
+  centeredCoordinates?: boolean;
   toolOverlay: ToolOverlay;
   previewData?: PreviewData | null;
   showPreview?: boolean;
@@ -1130,6 +1132,7 @@ export class CanvasRenderer {
       params.vp.canvasHeight,
       params.gridVisible ? 1 : 0,
       params.showOrigin !== false ? 1 : 0,
+      params.centeredCoordinates === true ? 1 : 0,
       params.gridSpacingMm,
       params.theme?.canvasBg ?? DARK_THEME.canvasBg,
       params.antialiasing !== false ? 1 : 0,
@@ -1546,7 +1549,7 @@ export class CanvasRenderer {
 
     drawBed(ctx, workspace, vp, theme);
     if (gridVisible) {
-      drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit);
+      drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
     }
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);
     if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp);
@@ -1727,7 +1730,7 @@ export class CanvasRenderer {
       this.drawLaserPosition(ctx, params.laserPosition, vp);
     }
 
-    drawRulers(ctx, workspace, vp, gridSpacingMm, theme, displayUnit);
+    drawRulers(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
 
     if (showPreview) {
       this.drawPreviewBadge(
@@ -1781,7 +1784,7 @@ export class CanvasRenderer {
 
     // 3. Grid (on top of bed fill)
     if (gridVisible) {
-      drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit);
+      drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
     }
 
     // 4. Camera overlay
@@ -2202,7 +2205,7 @@ export class CanvasRenderer {
     }
 
     // 9. Rulers (on top of everything except badge)
-    drawRulers(ctx, workspace, vp, gridSpacingMm, theme, displayUnit);
+    drawRulers(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
 
     // 10. Preview mode badge
     if (showPreview) {

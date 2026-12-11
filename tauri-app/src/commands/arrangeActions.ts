@@ -13,6 +13,7 @@ import {
 } from '../utils/transformLocks';
 import { machineToCanvasPoint, reportedPosition } from '../utils/workspaceCoordinates';
 import { computeTransformedBoundsWorld } from '../canvas/alignment';
+import { activeMachineIsGalvo } from '../utils/galvoUi';
 
 export type SelectionAnchor =
   | 'center'
@@ -120,6 +121,8 @@ export async function moveSelectedToLaserPosition(): Promise<void> {
 }
 
 export async function moveLaserToSelection(anchor: SelectionAnchor): Promise<void> {
+  // A galvo has no head to move.
+  if (activeMachineIsGalvo()) return;
   const ps = useProjectStore.getState();
   const project = ps.project;
   const bounds = getSelectionBounds(project, ps.selectedObjectIds);
@@ -132,7 +135,7 @@ export async function moveLaserToSelection(anchor: SelectionAnchor): Promise<voi
 
 export async function jogLaser(direction: JogDirection): Promise<void> {
   const machine = useMachineStore.getState();
-  if (machine.machineStatus?.run_state !== 'idle') return;
+  if (machine.machineStatus?.run_state !== 'idle' || activeMachineIsGalvo(machine)) return;
   const ui = useUiStore.getState();
   const d = ui.moveWindowJogDistanceMm;
   const vectors: Record<JogDirection, { x: number; y: number }> = {

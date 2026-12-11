@@ -14,7 +14,8 @@ import {
   notifyTransformLocked,
   notifyObjectLocked,
 } from '../../utils/transformLocks';
-import { canvasToMachinePoint, machineToCanvasPoint } from '../../utils/workspaceCoordinates';
+import { canvasToDisplayPoint, displayToCanvasPoint } from '../../utils/workspaceCoordinates';
+import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { mmToDisplay, displayToMm, roundDisplayLength } from '../../utils/lengthUnits';
 import {
   anchorPoints,
@@ -142,6 +143,8 @@ export function TransformSection() {
   const { orientation } = usePanelHost();
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
+  // A galvo counts X and Y from the middle of its field, like its rulers.
+  const centered = useActiveMachineIsGalvo();
   const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
   const updateObject = useProjectStore((s) => s.updateObject);
   const updateObjectBoundsBatch = useProjectStore((s) => s.updateObjectBoundsBatch);
@@ -218,7 +221,7 @@ export function TransformSection() {
   const { ax, ay } = getAnchorOffset(anchor, w, h);
   const txtAnchor = !multiSel && obj ? textAnchorPoint(obj) : undefined;
   const canvasAnchorPoint = txtAnchor ?? (b ? { x: b.min.x + ax, y: b.min.y + ay } : { x: 0, y: 0 });
-  const displayPoint = project ? canvasToMachinePoint(canvasAnchorPoint, project.workspace) : canvasAnchorPoint;
+  const displayPoint = project ? canvasToDisplayPoint(canvasAnchorPoint, project.workspace, centered) : canvasAnchorPoint;
   const displayX = displayPoint.x;
   const displayY = displayPoint.y;
   const rotationDeg = !multiSel && obj
@@ -365,7 +368,7 @@ export function TransformSection() {
     if (isTransformLocked(locks, 'position')) { notifyTransformLocked('position'); return; }
     const newX = displayToMm(newDisplayX, displayUnit);
     const nextCanvasPoint = project
-      ? machineToCanvasPoint({ x: newX, y: displayY }, project.workspace)
+      ? displayToCanvasPoint({ x: newX, y: displayY }, project.workspace, centered)
       : { x: newX, y: displayY };
     const dx = nextCanvasPoint.x - canvasAnchorPoint.x;
     if (multiSel || obj?.data.type === 'group') {
@@ -383,7 +386,7 @@ export function TransformSection() {
     if (isTransformLocked(locks, 'position')) { notifyTransformLocked('position'); return; }
     const newY = displayToMm(newDisplayY, displayUnit);
     const nextCanvasPoint = project
-      ? machineToCanvasPoint({ x: displayX, y: newY }, project.workspace)
+      ? displayToCanvasPoint({ x: displayX, y: newY }, project.workspace, centered)
       : { x: displayX, y: newY };
     const dy = nextCanvasPoint.y - canvasAnchorPoint.y;
     if (multiSel || obj?.data.type === 'group') {

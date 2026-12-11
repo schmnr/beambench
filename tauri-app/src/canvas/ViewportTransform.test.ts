@@ -193,4 +193,9 @@ describe('snapPointToGrid', () => {
     expect(result.x).toBe(10);
     expect(result.y).toBe(30);
   });
+
+  it('snaps to a grid counted from a given origin, such as a galvo field middle', () => {
+    const result = snapPointToGrid({ x: 12, y: 28 }, 10, { x: 55, y: 55 });
+    expect(result).toEqual({ x: 15, y: 25 });
+  });
 });
