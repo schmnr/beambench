@@ -1,0 +1,1250 @@
+//! Finds the burned rings of a line-up pattern in a camera picture and gives
+//! each its place in the grid.
+
+use std::collections::{HashMap, VecDeque};
+use std::fmt;
+
+use image::GrayImage;
+
+use crate::pattern::PatternLayout;
+
+/// A ring found in the picture. Pixel centres sit at integer coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DetectedRing {
+    pub center_px: (f64, f64),
+    /// Grid index as in [`crate::pattern::PatternRing::index`].
+    pub index: (i32, i32),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PatternDetectError {
+    TooFewRings { found: usize },
+    KeyRingsNotFound,
+}
+
+impl fmt::Display for PatternDetectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TooFewRings { found } => write!(
+                f,
+                "Beam Bench found only {found} rings in the camera picture. Burn the pattern darker or light the bed more evenly, then try again."
+            ),
+            Self::KeyRingsNotFound => write!(
+                f,
+                "Beam Bench cannot see the middle of the pattern. Make sure nothing covers it, then try again."
+            ),
+        }
+    }
+}
+
+impl std::error::Error for PatternDetectError {}
+
+/// Fewest numbered rings a line-up can use.
+const MIN_NUMBERED_RINGS: usize = 20;
+/// Least burn threshold in robust noise sigmas above the background.
+const NOISE_SIGMAS: f32 = 1.5;
+/// Least darkening, as a fraction of the local brightness, that counts as burned.
+const MIN_THRESHOLD: f32 = 0.02;
+/// Without a before picture the board brightness is the median over a
+/// window of this radius, sampled every `MEDIAN_STEP` pixels.
+const MEDIAN_RADIUS: usize = 16;
+const MEDIAN_STEP: usize = 8;
+/// Darkening is measured against at least this fraction of the picture's
+/// typical brightness.
+const DARK_FRACTION: f32 = 0.5;
+/// A numbered ring is within this factor of the size of the rings around it.
+const NEIGHBOUR_SIZE: f64 = 1.5;
+/// Burn thresholds tried, each this factor above the last. A ring counts at
+/// every threshold where it shows as one clean closed line: lower ones can
+/// tie it to texture, higher ones can break it.
+const THRESHOLD_LEVELS: i32 = 12;
+const LEVEL_STEP: f32 = 1.4;
+/// A key's inner ring is this fraction of its outer ring's size (half on
+/// paper; the burned line adds to both).
+const INNER_SIZE: (f64, f64) = (0.3, 0.75);
+/// A ring shows at no fewer thresholds, unless it is a key; texture and
+/// noise loops come and go.
+const MIN_THRESHOLDS_SEEN: usize = 2;
+/// Two finds of one ring at different thresholds differ in size by less than this factor.
+const SAME_RING_SIZE: f64 = 1.35;
+/// A ring's hole is at least this fraction of the area inside its outer edge.
+const MIN_HOLE_FRACTION: f64 = 0.08;
+/// A ring encloses at most this many separate holes: its own, a key's
+/// inner hole, and gaps where a key's two rings touch or noise pierces a line.
+const MAX_HOLES: usize = 4;
+/// Each of a merged key ring's holes is at least this fraction of the area
+/// inside its outer edge.
+const NESTED_HOLE_FRACTION: f64 = 0.02;
+/// Smaller components are specks.
+const MIN_COMPONENT_PIXELS: usize = 6;
+/// Ring components stay within this factor of the median extent.
+const SIZE_FACTOR: f64 = 3.0;
+/// A key's inner ring is centred within this fraction of the median ring size.
+const KEY_CENTRE_TOLERANCE: f64 = 0.15;
+/// A neighbour sits within this fraction of the local pitch of its predicted spot.
+const NEIGHBOUR_TOLERANCE: f64 = 0.3;
+/// Largest grid distance of the numbered rings used to predict a neighbour.
+const PREDICTION_REACH: i32 = 3;
+/// Rings the seed's grid directions are chosen from.
+const SEED_NEIGHBOURS: usize = 8;
+
+/// The eight ways a square grid can be turned or mirrored.
+const GRID_SYMMETRIES: [[[i32; 2]; 2]; 8] = [
+    [[1, 0], [0, 1]],
+    [[0, -1], [1, 0]],
+    [[-1, 0], [0, -1]],
+    [[0, 1], [-1, 0]],
+    [[-1, 0], [0, 1]],
+    [[1, 0], [0, -1]],
+    [[0, 1], [1, 0]],
+    [[0, -1], [-1, 0]],
+];
+
+/// A closed ring-shaped component of burned pixels.
+#[derive(Debug, Clone)]
+struct Blob {
+    extent: f64,
+    centre: (f64, f64),
+    nested: bool,
+}
+
+#[derive(Debug, Clone)]
+struct Ring {
+    centre: (f64, f64),
+    extent: f64,
+    key: bool,
+}
+
+/// Find the pattern's rings in `after` and number them. `before` is the
+/// same view without the burn; when given (and the same size) the burn is
+/// told apart from the board's own texture by the difference.
+pub fn detect_pattern(
+    after: &GrayImage,
+    before: Option<&GrayImage>,
+    layout: &PatternLayout,
+) -> Result<Vec<DetectedRing>, PatternDetectError> {
+    let (w, h) = (after.width() as usize, after.height() as usize);
+    if w == 0 || h == 0 {
+        return Err(PatternDetectError::TooFewRings { found: 0 });
+    }
+    let before = before.filter(|image| image.dimensions() == after.dimensions());
+    let signal = darkening(after, before);
+    let floor = burn_floor(&signal);
+    let mut blobs = Vec::new();
+    for level in 0..THRESHOLD_LEVELS {
+        let found = find_blobs(&signal, w, h, floor.0 + floor.1 * LEVEL_STEP.powi(level));
+        if found.is_empty() && !blobs.is_empty() {
+            break;
+        }
+        blobs.extend(found);
+    }
+    let rings = rings_from_blobs(blobs);
+    if rings.len() < MIN_NUMBERED_RINGS {
+        return Err(PatternDetectError::TooFewRings { found: rings.len() });
+    }
+    let keys: Vec<usize> = (0..rings.len()).filter(|&i| rings[i].key).collect();
+    if keys.len() < 3 {
+        return Err(PatternDetectError::KeyRingsNotFound);
+    }
+    let lookup = SpatialIndex::new(&rings);
+    let mut best: Option<HashMap<(i32, i32), usize>> = None;
+    for &seed in &keys {
+        let Some(grid) = walk_grid(&rings, &lookup, seed) else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|b| grid.len() > b.len()) {
+            best = Some(grid);
+        }
+    }
+    let grid = best.ok_or(PatternDetectError::KeyRingsNotFound)?;
+    let to_index = orient(&grid, &rings, layout).ok_or(PatternDetectError::KeyRingsNotFound)?;
+    let (half_cols, half_rows) = ((layout.cols / 2) as i32, (layout.rows / 2) as i32);
+    let mut found: Vec<DetectedRing> = grid
+        .iter()
+        .map(|(&cell, &ring)| DetectedRing {
+            center_px: rings[ring].centre,
+            index: to_index(cell),
+        })
+        .filter(|ring| ring.index.0.abs() <= half_cols && ring.index.1.abs() <= half_rows)
+        .collect();
+    if found.len() < MIN_NUMBERED_RINGS {
+        return Err(PatternDetectError::TooFewRings { found: found.len() });
+    }
+    found.sort_by_key(|ring| (ring.index.1, ring.index.0));
+    Ok(found)
+}
+
+/// Per-pixel darkening as a fraction of the local brightness: against the
+/// before picture when there is one, else against the local median of the
+/// board around it.
+fn darkening(after: &GrayImage, before: Option<&GrayImage>) -> Vec<f32> {
+    let (w, h) = (after.width() as usize, after.height() as usize);
+    let after_values: Vec<f32> = after.as_raw().iter().map(|&v| v as f32).collect();
+    let (reference, brightness) = match before {
+        Some(before) => {
+            let values: Vec<f32> = before.as_raw().iter().map(|&v| v as f32).collect();
+            let radius = (w.min(h) / 50).clamp(8, 48);
+            let brightness = box_mean(&values, w, h, radius);
+            (values, brightness)
+        }
+        None => {
+            let board = local_median(&after_values, w, h);
+            (board.clone(), board)
+        }
+    };
+    // Dark areas (a cover, deep shadow) would otherwise turn sensor noise
+    // into large relative changes.
+    let lit = histogram_median(brightness.iter().copied().filter(|&b| b >= 1.0), 0.0, 256.0);
+    let least = (DARK_FRACTION * lit).max(1.0);
+    let raw: Vec<f32> = (0..w * h)
+        .map(|i| {
+            if brightness[i] < 1.0 {
+                0.0
+            } else {
+                (reference[i] - after_values[i]) / brightness[i].max(least)
+            }
+        })
+        .collect();
+    smooth(&raw, w, h)
+}
+
+/// 3 x 3 binomial smoothing (edge pixels repeated): roughly halves pixel
+/// noise while keeping thin lines, and moves no line sideways.
+fn smooth(values: &[f32], w: usize, h: usize) -> Vec<f32> {
+    let pass = |values: &[f32], step: usize, len: usize, along: &dyn Fn(usize) -> usize| {
+        let mut out = vec![0f32; values.len()];
+        for (i, o) in out.iter_mut().enumerate() {
+            let pos = along(i);
+            let before = if pos > 0 { i - step } else { i };
+            let after = if pos + 1 < len { i + step } else { i };
+            *o = 0.25 * values[before] + 0.5 * values[i] + 0.25 * values[after];
+        }
+        out
+    };
+    let rows = pass(values, 1, w, &|i| i % w);
+    pass(&rows, w, h, &|i| i / w)
+}
+
+/// Local median brightness, sampled on a coarse grid and interpolated.
+/// Thin dark lines are a minority of each window, so they do not pull it
+/// down, and it does not smear a dark area far beyond the area's edge.
+fn local_median(values: &[f32], w: usize, h: usize) -> Vec<f32> {
+    let (cols, rows) = (w.div_ceil(MEDIAN_STEP) + 1, h.div_ceil(MEDIAN_STEP) + 1);
+    let mut nodes = vec![0f32; cols * rows];
+    let mut window = Vec::new();
+    for row in 0..rows {
+        let y = (row * MEDIAN_STEP).min(h - 1);
+        for col in 0..cols {
+            let x = (col * MEDIAN_STEP).min(w - 1);
+            window.clear();
+            for sy in (y.saturating_sub(MEDIAN_RADIUS)..(y + MEDIAN_RADIUS + 1).min(h)).step_by(2) {
+                for sx in
+                    (x.saturating_sub(MEDIAN_RADIUS)..(x + MEDIAN_RADIUS + 1).min(w)).step_by(2)
+                {
+                    window.push(values[sy * w + sx]);
+                }
+            }
+            let mid = window.len() / 2;
+            nodes[row * cols + col] = *window.select_nth_unstable_by(mid, f32::total_cmp).1;
+        }
+    }
+    let mut out = vec![0f32; w * h];
+    for y in 0..h {
+        let (row, b) = (
+            y / MEDIAN_STEP,
+            (y % MEDIAN_STEP) as f32 / MEDIAN_STEP as f32,
+        );
+        for x in 0..w {
+            let (col, a) = (
+                x / MEDIAN_STEP,
+                (x % MEDIAN_STEP) as f32 / MEDIAN_STEP as f32,
+            );
+            let node = |c: usize, r: usize| nodes[r * cols + c];
+            let upper = node(col, row) + (node(col + 1, row) - node(col, row)) * a;
+            let lower = node(col, row + 1) + (node(col + 1, row + 1) - node(col, row + 1)) * a;
+            out[y * w + x] = upper + (lower - upper) * b;
+        }
+    }
+    out
+}
+
+/// Mean over a (2 radius + 1) square window, clipped at the picture's edges.
+fn box_mean(values: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
+    let mut rows = vec![0f32; w * h];
+    let mut prefix = vec![0f64; w + 1];
+    for y in 0..h {
+        let row = &values[y * w..(y + 1) * w];
+        for (x, &v) in row.iter().enumerate() {
+            prefix[x + 1] = prefix[x] + v as f64;
+        }
+        for x in 0..w {
+            let (a, b) = (x.saturating_sub(radius), (x + radius + 1).min(w));
+            rows[y * w + x] = ((prefix[b] - prefix[a]) / (b - a) as f64) as f32;
+        }
+    }
+    let mut out = vec![0f32; w * h];
+    let mut sums = vec![0f64; w];
+    let (mut top, mut bottom) = (0usize, 0usize);
+    for y in 0..h {
+        while bottom < (y + radius + 1).min(h) {
+            for (sum, &v) in sums.iter_mut().zip(&rows[bottom * w..(bottom + 1) * w]) {
+                *sum += v as f64;
+            }
+            bottom += 1;
+        }
+        while top < y.saturating_sub(radius) {
+            for (sum, &v) in sums.iter_mut().zip(&rows[top * w..(top + 1) * w]) {
+                *sum -= v as f64;
+            }
+            top += 1;
+        }
+        let count = (bottom - top) as f64;
+        for (o, &sum) in out[y * w..(y + 1) * w].iter_mut().zip(&sums) {
+            *o = (sum / count) as f32;
+        }
+    }
+    out
+}
+
+/// Background level and the least burn margin above it: a few robust noise
+/// sigmas (median absolute deviation), never less than [`MIN_THRESHOLD`].
+fn burn_floor(signal: &[f32]) -> (f32, f32) {
+    let background = histogram_median(signal.iter().copied(), -1.0, 1.0);
+    let sigma = 1.4826 * histogram_median(signal.iter().map(|v| (v - background).abs()), 0.0, 1.0);
+    (background, (NOISE_SIGMAS * sigma).max(MIN_THRESHOLD))
+}
+
+/// Median of values in `lo..hi`, to 1/8192 of the range.
+fn histogram_median(values: impl Iterator<Item = f32>, lo: f32, hi: f32) -> f32 {
+    const BINS: usize = 8192;
+    let mut counts = vec![0usize; BINS];
+    let mut total = 0usize;
+    for v in values {
+        let bin = (((v - lo) / (hi - lo)) * BINS as f32).clamp(0.0, BINS as f32 - 1.0);
+        counts[bin as usize] += 1;
+        total += 1;
+    }
+    let mut seen = 0usize;
+    for (bin, &count) in counts.iter().enumerate() {
+        seen += count;
+        if seen * 2 >= total {
+            return lo + (hi - lo) * (bin as f32 + 0.5) / BINS as f32;
+        }
+    }
+    lo
+}
+
+/// 8-connected components above `threshold` that close around a hole and
+/// stay clear of the picture's edge.
+fn find_blobs(signal: &[f32], w: usize, h: usize, threshold: f32) -> Vec<Blob> {
+    let mut seen = vec![false; w * h];
+    let mut stack = Vec::new();
+    let mut members = Vec::new();
+    let mut blobs = Vec::new();
+    for start in 0..w * h {
+        if seen[start] || signal[start] <= threshold {
+            continue;
+        }
+        seen[start] = true;
+        stack.push(start);
+        members.clear();
+        while let Some(i) = stack.pop() {
+            members.push(i);
+            let (x, y) = (i % w, i / w);
+            for ny in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    let n = ny * w + nx;
+                    if !seen[n] && signal[n] > threshold {
+                        seen[n] = true;
+                        stack.push(n);
+                    }
+                }
+            }
+        }
+        if members.len() < MIN_COMPONENT_PIXELS {
+            continue;
+        }
+        let (mut min_x, mut min_y, mut max_x, mut max_y) = (w, h, 0, 0);
+        for &i in &members {
+            let (x, y) = (i % w, i / w);
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+        if min_x == 0 || min_y == 0 || max_x == w - 1 || max_y == h - 1 {
+            continue;
+        }
+        let Some(shape) = ring_shape(&members, w, (min_x, min_y), (max_x, max_y)) else {
+            continue;
+        };
+        blobs.push(Blob {
+            extent: (max_x - min_x + 1).max(max_y - min_y + 1) as f64,
+            centre: shape.centre,
+            nested: shape.nested,
+        });
+    }
+    blobs
+}
+
+/// Where a closed ring's centre is, and whether it holds a second ring.
+struct RingShape {
+    centre: (f64, f64),
+    /// Its inside splits into separate holes: a key ring whose inner ring
+    /// touched the outer one at this threshold.
+    nested: bool,
+}
+
+const EMPTY: u8 = 0;
+const MEMBER: u8 = 1;
+const OUTSIDE: u8 = 2;
+const HOLE: u8 = 3;
+
+/// Relabel the 4-connected `EMPTY` region at `start` as `label`; returns its size.
+fn fill_region(cells: &mut [u8], bw: usize, start: usize, label: u8) -> usize {
+    let len = cells.len();
+    let mut stack = vec![start];
+    cells[start] = label;
+    let mut size = 0;
+    while let Some(c) = stack.pop() {
+        size += 1;
+        let (x, y) = (c % bw, c / bw);
+        let mut visit = |n: usize| {
+            if cells[n] == EMPTY {
+                cells[n] = label;
+                stack.push(n);
+            }
+        };
+        if x > 0 {
+            visit(c - 1);
+        }
+        if x + 1 < bw {
+            visit(c + 1);
+        }
+        if y > 0 {
+            visit(c - bw);
+        }
+        if c + bw < len {
+            visit(c + bw);
+        }
+    }
+    size
+}
+
+/// Centre of a closed ring: the mean of the centroid of everything inside
+/// its outer edge and the centroid of its hole. Texture or uneven burning that
+/// makes the line thicker on one side moves the outer edge one way and the
+/// inner edge the other, so the two cancel. `None` unless the component
+/// closes around a hole centred with it, as a ring does.
+fn ring_shape(
+    members: &[usize],
+    w: usize,
+    min: (usize, usize),
+    max: (usize, usize),
+) -> Option<RingShape> {
+    // Local box with a one-pixel empty margin around the component. The
+    // background is 4-connected, matching the 8-connected ring.
+    let (bw, bh) = (max.0 - min.0 + 3, max.1 - min.1 + 3);
+    let mut cells = vec![EMPTY; bw * bh];
+    for &i in members {
+        cells[(i / w - min.1 + 1) * bw + (i % w - min.0 + 1)] = MEMBER;
+    }
+    fill_region(&mut cells, bw, 0, OUTSIDE);
+    let mut holes = Vec::new();
+    for c in 0..cells.len() {
+        if cells[c] == EMPTY {
+            holes.push(fill_region(&mut cells, bw, c, HOLE));
+        }
+    }
+    let (mut filled, mut hole) = ((0f64, 0f64, 0usize), (0f64, 0f64, 0usize));
+    for (c, &cell) in cells.iter().enumerate() {
+        let (x, y) = ((c % bw) as f64, (c / bw) as f64);
+        if cell != OUTSIDE {
+            filled = (filled.0 + x, filled.1 + y, filled.2 + 1);
+        }
+        if cell == HOLE {
+            hole = (hole.0 + x, hole.1 + y, hole.2 + 1);
+        }
+    }
+    if holes.len() > MAX_HOLES || (hole.2 as f64) < MIN_HOLE_FRACTION * filled.2 as f64 {
+        return None;
+    }
+    let mean = |(sx, sy, n): (f64, f64, usize)| (sx / n as f64, sy / n as f64);
+    let (outer, inner) = (mean(filled), mean(hole));
+    // A broken ring can still close a small loop somewhere along the line.
+    let extent = (max.0 - min.0).max(max.1 - min.1) as f64 + 1.0;
+    if distance(outer, inner) > KEY_CENTRE_TOLERANCE * extent {
+        return None;
+    }
+    let sizeable = holes
+        .iter()
+        .filter(|&&size| size as f64 >= NESTED_HOLE_FRACTION * filled.2 as f64)
+        .count();
+    let nested = sizeable >= 2;
+    // A merged key's holes are cut up by wherever the two rings touch, so
+    // only its outer edge is trusted.
+    let centre = if nested {
+        outer
+    } else {
+        ((outer.0 + inner.0) / 2.0, (outer.1 + inner.1) / 2.0)
+    };
+    Some(RingShape {
+        centre: (min.0 as f64 - 1.0 + centre.0, min.1 as f64 - 1.0 + centre.1),
+        nested,
+    })
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    values.get(values.len() / 2).copied().unwrap_or(0.0)
+}
+
+fn distance(a: (f64, f64), b: (f64, f64)) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// One ring as found at successive thresholds, lowest first.
+struct Cluster {
+    centres: Vec<(f64, f64)>,
+    extents: Vec<f64>,
+    nested: bool,
+}
+
+impl Cluster {
+    /// Median over the higher half of the thresholds it was found at: low
+    /// thresholds can tie board texture onto the line.
+    fn centre(&self) -> (f64, f64) {
+        let upper = &self.centres[self.centres.len() / 2..];
+        (
+            median(upper.iter().map(|c| c.0).collect()),
+            median(upper.iter().map(|c| c.1).collect()),
+        )
+    }
+
+    fn extent(&self) -> f64 {
+        median(self.extents.clone())
+    }
+}
+
+/// Group the finds of each ring across thresholds, fold each key's inner
+/// ring into the ring around it, then keep keys and rings found at more than
+/// one threshold, near the median size.
+fn rings_from_blobs(blobs: Vec<Blob>) -> Vec<Ring> {
+    let reach = KEY_CENTRE_TOLERANCE * median(blobs.iter().map(|b| b.extent).collect());
+    let mut clusters: Vec<Cluster> = Vec::new();
+    let mut buckets: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    let bucket = |p: (f64, f64)| ((p.0 / reach).floor() as i64, (p.1 / reach).floor() as i64);
+    for blob in blobs {
+        let (bx, by) = bucket(blob.centre);
+        let same = (bx - 1..=bx + 1)
+            .flat_map(|x| (by - 1..=by + 1).map(move |y| (x, y)))
+            .filter_map(|key| buckets.get(&key))
+            .flatten()
+            .copied()
+            .find(|&c| {
+                let last = clusters[c].extents.len() - 1;
+                let ratio = blob.extent / clusters[c].extents[last];
+                distance(clusters[c].centres[last], blob.centre) < reach
+                    && ratio < SAME_RING_SIZE
+                    && ratio > 1.0 / SAME_RING_SIZE
+            });
+        match same {
+            Some(c) => {
+                clusters[c].centres.push(blob.centre);
+                clusters[c].extents.push(blob.extent);
+                clusters[c].nested |= blob.nested;
+            }
+            None => {
+                buckets.entry((bx, by)).or_default().push(clusters.len());
+                clusters.push(Cluster {
+                    centres: vec![blob.centre],
+                    extents: vec![blob.extent],
+                    nested: blob.nested,
+                });
+            }
+        }
+    }
+    let rings: Vec<Ring> = clusters
+        .iter()
+        .map(|c| Ring {
+            centre: c.centre(),
+            extent: c.extent(),
+            key: c.nested,
+        })
+        .collect();
+    // A key: a ring with a smaller one centred in it.
+    let lookup = SpatialIndex::new(&rings);
+    let mut inner = vec![false; rings.len()];
+    let mut key: Vec<bool> = rings.iter().map(|r| r.key).collect();
+    for (a, small) in rings.iter().enumerate() {
+        for b in lookup.within(small.centre, reach) {
+            let ratio = small.extent / rings[b].extent;
+            if (INNER_SIZE.0..=INNER_SIZE.1).contains(&ratio) {
+                inner[a] = true;
+                key[b] = true;
+            }
+        }
+    }
+    let kept: Vec<Ring> = rings
+        .into_iter()
+        .enumerate()
+        .filter(|&(i, _)| !inner[i] && (key[i] || clusters[i].centres.len() >= MIN_THRESHOLDS_SEEN))
+        .map(|(i, ring)| Ring {
+            key: key[i],
+            ..ring
+        })
+        .collect();
+    let typical = median(kept.iter().map(|r| r.extent).collect());
+    kept.into_iter()
+        .filter(|r| r.extent * SIZE_FACTOR >= typical && r.extent <= typical * SIZE_FACTOR)
+        .collect()
+}
+
+/// Bucketed ring centres for neighbourhood queries.
+struct SpatialIndex {
+    cell: f64,
+    buckets: HashMap<(i64, i64), Vec<usize>>,
+    centres: Vec<(f64, f64)>,
+}
+
+impl SpatialIndex {
+    fn new(rings: &[Ring]) -> Self {
+        let centres: Vec<(f64, f64)> = rings.iter().map(|r| r.centre).collect();
+        // About one ring per cell for a typical pattern.
+        let span = centres
+            .iter()
+            .fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |acc, c| {
+                (
+                    acc.0.min(c.0),
+                    acc.1.max(c.0),
+                    acc.2.min(c.1),
+                    acc.3.max(c.1),
+                )
+            });
+        let area = ((span.1 - span.0) * (span.3 - span.2)).max(1.0);
+        let cell = (area / centres.len().max(1) as f64).sqrt().max(4.0);
+        let mut buckets: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        for (i, c) in centres.iter().enumerate() {
+            buckets.entry(Self::key(cell, *c)).or_default().push(i);
+        }
+        Self {
+            cell,
+            buckets,
+            centres,
+        }
+    }
+
+    fn key(cell: f64, p: (f64, f64)) -> (i64, i64) {
+        ((p.0 / cell).floor() as i64, (p.1 / cell).floor() as i64)
+    }
+
+    /// Rings within `radius` of `p`.
+    fn within(&self, p: (f64, f64), radius: f64) -> Vec<usize> {
+        let (cx, cy) = Self::key(self.cell, p);
+        let reach = (radius / self.cell).ceil() as i64;
+        let mut out = Vec::new();
+        for by in cy - reach..=cy + reach {
+            for bx in cx - reach..=cx + reach {
+                if let Some(bucket) = self.buckets.get(&(bx, by)) {
+                    out.extend(
+                        bucket
+                            .iter()
+                            .copied()
+                            .filter(|&i| distance(self.centres[i], p) <= radius),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    fn nearest(&self, p: (f64, f64), radius: f64, skip: impl Fn(usize) -> bool) -> Option<usize> {
+        self.within(p, radius)
+            .into_iter()
+            .filter(|&i| !skip(i))
+            .min_by(|&a, &b| distance(self.centres[a], p).total_cmp(&distance(self.centres[b], p)))
+    }
+}
+
+/// Number rings by grid cell, walking neighbour to neighbour from `seed`.
+/// The seed's nearest ring and its most square-on other near ring set the
+/// first two grid directions; every later ring is looked for where the
+/// numbered rings around it predict it. Cells are relative to the seed in
+/// these provisional directions.
+fn walk_grid(
+    rings: &[Ring],
+    lookup: &SpatialIndex,
+    seed: usize,
+) -> Option<HashMap<(i32, i32), usize>> {
+    let origin = rings[seed].centre;
+    let mut near: Vec<usize> = (0..rings.len()).filter(|&i| i != seed).collect();
+    near.sort_by(|&a, &b| {
+        distance(rings[a].centre, origin).total_cmp(&distance(rings[b].centre, origin))
+    });
+    near.truncate(SEED_NEIGHBOURS);
+    let offset = |i: usize| (rings[i].centre.0 - origin.0, rings[i].centre.1 - origin.1);
+    let first = *near.first()?;
+    let u = offset(first);
+    let second = near
+        .iter()
+        .copied()
+        .skip(1)
+        .filter(|&i| {
+            let v = offset(i);
+            let length = u.0.hypot(u.1) * v.0.hypot(v.1);
+            (u.0 * v.1 - u.1 * v.0).abs() > 0.5 * length
+        })
+        .min_by(|&a, &b| {
+            let cos = |i: usize| {
+                let v = offset(i);
+                (u.0 * v.0 + u.1 * v.1).abs() / (u.0.hypot(u.1) * v.0.hypot(v.1))
+            };
+            cos(a).total_cmp(&cos(b))
+        })?;
+    let mut grid: HashMap<(i32, i32), usize> = HashMap::new();
+    let mut used = vec![false; rings.len()];
+    let mut queue = VecDeque::new();
+    for (cell, ring) in [((0, 0), seed), ((1, 0), first), ((0, 1), second)] {
+        grid.insert(cell, ring);
+        used[ring] = true;
+        queue.extend(neighbours(cell));
+    }
+    while let Some(cell) = queue.pop_front() {
+        if grid.contains_key(&cell) {
+            continue;
+        }
+        let Some((spot, pitch)) = predict(&grid, rings, cell) else {
+            continue;
+        };
+        let size = local_extent(&grid, rings, cell);
+        let fits = |i: usize| {
+            let ratio = rings[i].extent / size;
+            ratio < NEIGHBOUR_SIZE && ratio > 1.0 / NEIGHBOUR_SIZE
+        };
+        if let Some(ring) =
+            lookup.nearest(spot, NEIGHBOUR_TOLERANCE * pitch, |i| used[i] || !fits(i))
+        {
+            grid.insert(cell, ring);
+            used[ring] = true;
+            queue.extend(neighbours(cell));
+        }
+    }
+    Some(grid)
+}
+
+/// Mean size of the numbered rings nearest `cell`.
+fn local_extent(grid: &HashMap<(i32, i32), usize>, rings: &[Ring], cell: (i32, i32)) -> f64 {
+    for reach in 1..=PREDICTION_REACH {
+        let sizes: Vec<f64> = (-reach..=reach)
+            .flat_map(|dj| (-reach..=reach).map(move |di| (cell.0 + di, cell.1 + dj)))
+            .filter_map(|c| grid.get(&c))
+            .map(|&ring| rings[ring].extent)
+            .collect();
+        if !sizes.is_empty() {
+            return sizes.iter().sum::<f64>() / sizes.len() as f64;
+        }
+    }
+    f64::NAN
+}
+
+fn neighbours((i, j): (i32, i32)) -> [(i32, i32); 4] {
+    [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]
+}
+
+/// Predicted pixel spot of `cell` and the shorter local grid step, from a
+/// least-squares affine fit to the nearest numbered cells.
+fn predict(
+    grid: &HashMap<(i32, i32), usize>,
+    rings: &[Ring],
+    cell: (i32, i32),
+) -> Option<((f64, f64), f64)> {
+    for reach in 1..=PREDICTION_REACH {
+        let mut m = [[0f64; 3]; 3];
+        let (mut bx, mut by) = ([0f64; 3], [0f64; 3]);
+        for dj in -reach..=reach {
+            for di in -reach..=reach {
+                let Some(&ring) = grid.get(&(cell.0 + di, cell.1 + dj)) else {
+                    continue;
+                };
+                let basis = [1.0, di as f64, dj as f64];
+                let (x, y) = rings[ring].centre;
+                for r in 0..3 {
+                    for c in 0..3 {
+                        m[r][c] += basis[r] * basis[c];
+                    }
+                    bx[r] += basis[r] * x;
+                    by[r] += basis[r] * y;
+                }
+            }
+        }
+        // Integer sums: a fit through cells that are not all in a line has det >= 1.
+        if determinant(m).abs() < 0.5 {
+            continue;
+        }
+        let (ax, ay) = (solve(m, bx), solve(m, by));
+        let step = ax[1].hypot(ay[1]).min(ax[2].hypot(ay[2]));
+        return Some(((ax[0], ay[0]), step));
+    }
+    None
+}
+
+fn determinant(m: [[f64; 3]; 3]) -> f64 {
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+}
+
+/// Cramer's rule; the caller has checked the determinant.
+fn solve(m: [[f64; 3]; 3], b: [f64; 3]) -> [f64; 3] {
+    let det = determinant(m);
+    let mut out = [0f64; 3];
+    for (col, value) in out.iter_mut().enumerate() {
+        let mut replaced = m;
+        for row in 0..3 {
+            replaced[row][col] = b[row];
+        }
+        *value = determinant(replaced) / det;
+    }
+    out
+}
+
+/// The turn, mirror and shift taking provisional cells to layout indices:
+/// the only one that lands numbered key rings exactly on all the layout's keys.
+fn orient(
+    grid: &HashMap<(i32, i32), usize>,
+    rings: &[Ring],
+    layout: &PatternLayout,
+) -> Option<impl Fn((i32, i32)) -> (i32, i32)> {
+    let mut layout_keys: Vec<(i32, i32)> = layout
+        .rings()
+        .into_iter()
+        .filter(|r| r.key)
+        .map(|r| r.index)
+        .collect();
+    layout_keys.sort();
+    let target = *layout_keys.first()?;
+    let key_cells: Vec<(i32, i32)> = grid
+        .iter()
+        .filter(|&(_, &ring)| rings[ring].key)
+        .map(|(&cell, _)| cell)
+        .collect();
+    let apply = |s: [[i32; 2]; 2], c: (i32, i32)| {
+        (s[0][0] * c.0 + s[0][1] * c.1, s[1][0] * c.0 + s[1][1] * c.1)
+    };
+    let mut fits = Vec::new();
+    for s in GRID_SYMMETRIES {
+        for &anchor in &key_cells {
+            let turned = apply(s, anchor);
+            let shift = (target.0 - turned.0, target.1 - turned.1);
+            let mut landed: Vec<(i32, i32)> = key_cells
+                .iter()
+                .map(|&c| {
+                    let t = apply(s, c);
+                    (t.0 + shift.0, t.1 + shift.1)
+                })
+                .filter(|c| layout_keys.contains(c))
+                .collect();
+            landed.sort();
+            landed.dedup();
+            if landed == layout_keys {
+                fits.push((s, shift));
+            }
+        }
+    }
+    // Stray key marks could fit more than one way; then nothing is certain.
+    let [(s, shift)] = fits[..] else {
+        return None;
+    };
+    Some(move |c: (i32, i32)| {
+        let t = apply(s, c);
+        (t.0 + shift.0, t.1 + shift.1)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f64::consts::PI;
+    use std::time::Instant;
+
+    use beambench_common::camera::{
+        CameraPose, FisheyeLens, LensModel, PinholeLens, project_bed_point,
+    };
+
+    use super::*;
+    use crate::test_render::{RenderOptions, render_pattern};
+
+    struct Scene {
+        layout: PatternLayout,
+        lens: LensModel,
+        pose: CameraPose,
+        origin_mm: (f64, f64),
+        size_px: (u32, u32),
+    }
+
+    type Matrix = [[f64; 3]; 3];
+
+    /// Axis-angle vector of a rotation matrix, including half turns.
+    fn rotation_vector(r: Matrix) -> [f64; 3] {
+        let cos = ((r[0][0] + r[1][1] + r[2][2] - 1.0) / 2.0).clamp(-1.0, 1.0);
+        let angle = cos.acos();
+        let sin = angle.sin();
+        if angle < 1e-9 {
+            return [0.0; 3];
+        }
+        if sin > 1e-3 {
+            let k = angle / (2.0 * sin);
+            return [
+                (r[2][1] - r[1][2]) * k,
+                (r[0][2] - r[2][0]) * k,
+                (r[1][0] - r[0][1]) * k,
+            ];
+        }
+        // Near a half turn R = 2 n n^T - I, so (R + I) / 2 = n n^T.
+        let k = (0..3)
+            .max_by(|&a, &b| r[a][a].total_cmp(&r[b][b]))
+            .unwrap_or(0);
+        let nk = ((r[k][k] + 1.0) / 2.0).sqrt();
+        let mut axis = [0.0; 3];
+        for (i, value) in axis.iter_mut().enumerate() {
+            let delta = if i == k { 1.0 } else { 0.0 };
+            *value = (r[i][k] + delta) / 2.0 / nk;
+        }
+        axis.map(|v| v * angle)
+    }
+
+    /// A camera `distance_mm` from `target` (bed mm), tilted `tilt_deg` off
+    /// square to the bed and turned `turn_deg` about its view axis. With
+    /// `above` false the camera sits on the other side of the bed plane, which
+    /// mirrors the picture.
+    fn look_at(
+        target: (f64, f64),
+        distance_mm: f64,
+        tilt_deg: f64,
+        turn_deg: f64,
+        above: bool,
+    ) -> CameraPose {
+        let (tilt, turn, azimuth) = (
+            tilt_deg.to_radians(),
+            turn_deg.to_radians(),
+            40f64.to_radians(),
+        );
+        let side = if above { 1.0 } else { -1.0 };
+        let c = [
+            target.0 + distance_mm * tilt.sin() * azimuth.cos(),
+            target.1 + distance_mm * tilt.sin() * azimuth.sin(),
+            side * distance_mm * tilt.cos(),
+        ];
+        let normalize = |v: [f64; 3]| {
+            let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            v.map(|x| x / n)
+        };
+        let z = normalize([target.0 - c[0], target.1 - c[1], -c[2]]);
+        let a = [turn.cos(), turn.sin(), 0.0];
+        let dot = a[0] * z[0] + a[1] * z[1] + a[2] * z[2];
+        let x = normalize([a[0] - dot * z[0], a[1] - dot * z[1], a[2] - dot * z[2]]);
+        let y = [
+            z[1] * x[2] - z[2] * x[1],
+            z[2] * x[0] - z[0] * x[2],
+            z[0] * x[1] - z[1] * x[0],
+        ];
+        let r = [x, y, z];
+        let mut pose = CameraPose {
+            rotation: rotation_vector(r),
+            translation_mm: [0.0; 3],
+        };
+        let back = pose.rotation_matrix();
+        for row in 0..3 {
+            for col in 0..3 {
+                assert!(
+                    (back[row][col] - r[row][col]).abs() < 1e-9,
+                    "rotation round trip"
+                );
+            }
+            pose.translation_mm[row] = -(r[row][0] * c[0] + r[row][1] * c[1] + r[row][2] * c[2]);
+        }
+        pose
+    }
+
+    /// Full-resolution camera with a 25 degree tilt over a 300 x 300 mm pattern.
+    fn angled_scene(distance_mm: f64) -> Scene {
+        Scene {
+            layout: PatternLayout::for_area(300.0, 300.0).unwrap(),
+            lens: LensModel::Pinhole(PinholeLens {
+                focal_px: [2400.0, 2400.0],
+                center_px: [1632.0, 1224.0],
+                distortion: [-0.04, 0.01, 0.0, 0.0, 0.0],
+            }),
+            pose: look_at((200.0, 200.0), distance_mm, 25.0, 30.0, true),
+            origin_mm: (50.0, 50.0),
+            size_px: (3264, 2448),
+        }
+    }
+
+    /// Bed position of the gap between ring `index` and the next ring towards +i, +j.
+    fn gap_mm(scene: &Scene, index: (i32, i32)) -> (f64, f64) {
+        let middle = scene
+            .layout
+            .rings()
+            .into_iter()
+            .find(|ring| ring.index == (0, 0))
+            .unwrap()
+            .center_mm;
+        let pitch = scene.layout.pitch_mm;
+        (
+            scene.origin_mm.0 + middle.0 + (index.0 as f64 + 0.5) * pitch,
+            scene.origin_mm.1 + middle.1 + (index.1 as f64 + 0.5) * pitch,
+        )
+    }
+
+    fn render(scene: &Scene, opts: &RenderOptions) -> (GrayImage, GrayImage) {
+        let started = Instant::now();
+        let images = render_pattern(
+            &scene.layout,
+            &scene.lens,
+            &scene.pose,
+            scene.origin_mm,
+            scene.size_px,
+            opts,
+        );
+        eprintln!("render took {:?}", started.elapsed());
+        images
+    }
+
+    fn detect(
+        after: &GrayImage,
+        before: Option<&GrayImage>,
+        layout: &PatternLayout,
+    ) -> Result<Vec<DetectedRing>, PatternDetectError> {
+        let started = Instant::now();
+        let result = detect_pattern(after, before, layout);
+        eprintln!("detect took {:?}", started.elapsed());
+        result
+    }
+
+    fn expected_px(scene: &Scene, index: (i32, i32)) -> Option<(f64, f64)> {
+        let ring = scene
+            .layout
+            .rings()
+            .into_iter()
+            .find(|ring| ring.index == index)?;
+        let bed = (
+            scene.origin_mm.0 + ring.center_mm.0,
+            scene.origin_mm.1 + ring.center_mm.1,
+        );
+        project_bed_point(&scene.lens, &scene.pose, bed)
+    }
+
+    /// Rings whose whole circle lands at least 3 px inside the picture and
+    /// that the cover leaves alone.
+    fn visible(scene: &Scene, covered: Option<((f64, f64), (f64, f64))>) -> Vec<(i32, i32)> {
+        let (w, h) = (scene.size_px.0 as f64, scene.size_px.1 as f64);
+        let radius = scene.layout.ring_diameter_mm / 2.0 + 0.3;
+        scene
+            .layout
+            .rings()
+            .into_iter()
+            .filter(|ring| {
+                let c = (
+                    scene.origin_mm.0 + ring.center_mm.0,
+                    scene.origin_mm.1 + ring.center_mm.1,
+                );
+                let under_cover = covered.is_some_and(|((x0, y0), (x1, y1))| {
+                    c.0 + radius >= x0
+                        && c.0 - radius <= x1
+                        && c.1 + radius >= y0
+                        && c.1 - radius <= y1
+                });
+                if under_cover {
+                    return false;
+                }
+                (0..32).all(|k| {
+                    let a = k as f64 * PI / 16.0;
+                    let p = (c.0 + radius * a.cos(), c.1 + radius * a.sin());
+                    project_bed_point(&scene.lens, &scene.pose, p)
+                        .is_some_and(|(x, y)| x >= 3.0 && y >= 3.0 && x <= w - 4.0 && y <= h - 4.0)
+                })
+            })
+            .map(|ring| ring.index)
+            .collect()
+    }
+
+    /// Every ring found carries the right index and sits within `tolerance_px`
+    /// of its true centre, and every visible ring is found. Returns the worst
+    /// and mean centre errors.
+    fn check(
+        scene: &Scene,
+        found: &[DetectedRing],
+        visible: &[(i32, i32)],
+        tolerance_px: f64,
+    ) -> (f64, f64) {
+        let mut worst: f64 = 0.0;
+        let mut total = 0.0;
+        for ring in found {
+            let expected = expected_px(scene, ring.index)
+                .unwrap_or_else(|| panic!("index {:?} is not in the layout", ring.index));
+            let error = (ring.center_px.0 - expected.0).hypot(ring.center_px.1 - expected.1);
+            assert!(
+                error < tolerance_px,
+                "ring {:?} at {:?} is {error:.3} px from {:?}",
+                ring.index,
+                ring.center_px,
+                expected
+            );
+            worst = worst.max(error);
+            total += error;
+        }
+        let mut indices: Vec<_> = found.iter().map(|ring| ring.index).collect();
+        indices.sort();
+        indices.dedup();
+        assert_eq!(indices.len(), found.len(), "an index was given twice");
+        let missing: Vec<_> = visible.iter().filter(|i| !indices.contains(i)).collect();
+        assert!(missing.is_empty(), "missed visible rings {missing:?}");
+        let mean = total / found.len().max(1) as f64;
+        eprintln!(
+            "found {} of {} visible rings, worst {worst:.3} px, mean {mean:.3} px",
+            found.len(),
+            visible.len()
+        );
+        (worst, mean)
+    }
+
+    #[test]
+    fn finds_and_numbers_every_ring_seen_by_an_angled_camera() {
+        let scene = angled_scene(420.0);
+        let opts = RenderOptions {
+            blur_sigma_px: 1.5,
+            noise_sigma: 3.0,
+            uneven_light: 0.3,
+            grain: 0.03,
+            ..RenderOptions::default()
+        };
+        let (after, _) = render(&scene, &opts);
+        let found = detect(&after, None, &scene.layout).unwrap();
+        let visible = visible(&scene, None);
+        assert!(visible.len() > 300, "only {} rings in view", visible.len());
+        check(&scene, &found, &visible, 0.5);
+    }
+
+    #[test]
+    fn ignores_wood_grain_when_a_before_picture_exists() {
+        let scene = angled_scene(560.0);
+        let opts = RenderOptions {
+            grain: 0.35,
+            ring_darkness: 0.22,
+            uneven_light: 0.2,
+            seed: 7,
+            ..RenderOptions::default()
+        };
+        let (after, before) = render(&scene, &opts);
+        let found = detect(&after, Some(&before), &scene.layout).unwrap();
+        let visible = visible(&scene, None);
+        assert_eq!(
+            visible.len(),
+            scene.layout.rings().len(),
+            "board not fully in view"
+        );
+        check(&scene, &found, &visible, 0.5);
+        assert_eq!(found.len(), visible.len());
+    }
+
+    #[test]
+    fn works_through_a_fisheye_lens() {
+        // 150 degrees across the diagonal; the board fills the picture's height.
+        let scene = Scene {
+            layout: PatternLayout::for_area(400.0, 400.0).unwrap(),
+            lens: LensModel::Fisheye(FisheyeLens {
+                focal_px: [740.0, 740.0],
+                center_px: [800.0, 600.0],
+                distortion: [0.02, -0.005, 0.0, 0.0],
+            }),
+            pose: look_at((200.0, 200.0), 210.0, 6.0, 100.0, false),
+            origin_mm: (0.0, 0.0),
+            size_px: (1600, 1200),
+        };
+        let opts = RenderOptions {
+            grain: 0.03,
+            seed: 3,
+            ..RenderOptions::default()
+        };
+        let (after, _) = render(&scene, &opts);
+        let found = detect(&after, None, &scene.layout).unwrap();
+        let visible = visible(&scene, None);
+        assert!(visible.len() > 450, "only {} rings in view", visible.len());
+        check(&scene, &found, &visible, 0.5);
+    }
+
+    #[test]
+    fn uses_what_it_sees_when_part_is_covered() {
+        let scene = angled_scene(560.0);
+        // A quarter of the board, next to the keys but not over them. The
+        // cover's edges run through gaps between rings.
+        let corner = gap_mm(&scene, (0, 0));
+        let covered = Some((corner, (1000.0, 1000.0)));
+        let opts = RenderOptions {
+            covered_mm: covered,
+            grain: 0.03,
+            seed: 11,
+            ..RenderOptions::default()
+        };
+        let (after, _) = render(&scene, &opts);
+        let found = detect(&after, None, &scene.layout).unwrap();
+        let visible = visible(&scene, covered);
+        assert!(visible.len() < scene.layout.rings().len() - 100);
+        check(&scene, &found, &visible, 0.5);
+        assert_eq!(found.len(), visible.len());
+    }
+
+    #[test]
+    fn says_so_when_the_middle_is_covered() {
+        let scene = angled_scene(560.0);
+        let covered = Some((gap_mm(&scene, (-2, -2)), gap_mm(&scene, (1, 1))));
+        let opts = RenderOptions {
+            covered_mm: covered,
+            seed: 5,
+            ..RenderOptions::default()
+        };
+        let (after, before) = render(&scene, &opts);
+        assert_eq!(
+            detect(&after, Some(&before), &scene.layout),
+            Err(PatternDetectError::KeyRingsNotFound)
+        );
+    }
+
+    #[test]
+    fn says_so_when_too_few_rings_show() {
+        // A close-up straight down over rings (-1..=2, 0..=2): 4 x 3 in view.
+        let layout = PatternLayout::for_area(300.0, 300.0).unwrap();
+        let pitch = layout.pitch_mm;
+        let mut scene = Scene {
+            layout,
+            lens: LensModel::Pinhole(PinholeLens {
+                focal_px: [6400.0, 6400.0],
+                center_px: [400.0, 300.0],
+                distortion: [0.0; 5],
+            }),
+            pose: look_at((0.0, 0.0), 400.0, 0.0, 0.0, true),
+            origin_mm: (50.0, 50.0),
+            size_px: (800, 600),
+        };
+        let middle = gap_mm(&scene, (0, 0));
+        scene.pose = look_at((middle.0, middle.1 + 0.5 * pitch), 400.0, 0.0, 0.0, true);
+        let (after, before) = render(&scene, &RenderOptions::default());
+        assert_eq!(visible(&scene, None).len(), 12);
+        assert_eq!(
+            detect(&after, Some(&before), &scene.layout),
+            Err(PatternDetectError::TooFewRings { found: 12 })
+        );
+    }
+
+    #[test]
+    fn messages_tell_the_user_what_to_do() {
+        assert_eq!(
+            PatternDetectError::TooFewRings { found: 12 }.to_string(),
+            "Beam Bench found only 12 rings in the camera picture. Burn the pattern darker or light the bed more evenly, then try again."
+        );
+        assert_eq!(
+            PatternDetectError::KeyRingsNotFound.to_string(),
+            "Beam Bench cannot see the middle of the pattern. Make sure nothing covers it, then try again."
+        );
+    }
+}

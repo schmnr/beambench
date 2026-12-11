@@ -1,4 +1,7 @@
 pub mod pattern;
+pub mod pattern_detect;
+#[cfg(any(test, feature = "test-render"))]
+pub mod test_render;
 use std::f64::consts::PI;
 use std::fs;
 use std::path::PathBuf;
