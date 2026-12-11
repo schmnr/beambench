@@ -128,6 +128,62 @@ describe('CanvasRenderer camera overlay', () => {
     expect(ctx.globalAlpha).toBe(1);
   });
 
+  it('rebuilds the corrected picture when the fisheye lens changes', () => {
+    const renderer = new CanvasRenderer(mockContext());
+    renderer.ensureCameraOverlayImage('frame-1', 'asset://frame-1.png');
+    const realCreate = document.createElement.bind(document);
+    let correctedCanvases = 0;
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        correctedCanvases += 1;
+        return { width: 0, height: 0, getContext: () => mockContext() } as unknown as HTMLCanvasElement;
+      }
+      return realCreate(tag);
+    });
+    const render = (k1: number, kind: 'fisheye' | 'pinhole') => renderer.renderBaseScene({
+      workspace: { bed_width_mm: 300, bed_height_mm: 200, origin: 'top_left' },
+      objects: [],
+      layers: [],
+      selectedObjectIds: [],
+      vp: { offset: { x: 0, y: 0 }, zoom: 100, canvasWidth: 800, canvasHeight: 600 },
+      gridVisible: false,
+      gridSpacingMm: 10,
+      toolOverlay: { type: 'none' },
+      cameraOverlay: {
+        frameHandleId: 'frame-1',
+        sourceWidthPx: 100,
+        sourceHeightPx: 80,
+        widthPx: 100,
+        heightPx: 80,
+        transform: { scale: 0.5, rotation_deg: 0, translation_x: 20, translation_y: 30 },
+        opacity: 0.5,
+        imageWarp: {
+          output_width_px: 100,
+          output_height_px: 80,
+          homography: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+          radial_coefficient: 0,
+          ...(kind === 'fisheye'
+            ? { fisheye_lens: { focal_px: [50, 50], center_px: [50, 40], distortion: [k1, 0, 0, 0] } }
+            : { pinhole_lens: { focal_px: [50, 50], center_px: [50, 40], distortion: [k1, 0, 0, 0, 0] } }),
+        },
+      },
+    } as never);
+    try {
+      render(0.02, 'fisheye');
+      const first = correctedCanvases;
+      expect(first).toBeGreaterThan(0);
+      render(0.02, 'fisheye');
+      expect(correctedCanvases).toBe(first);
+      render(0.05, 'fisheye');
+      expect(correctedCanvases).toBeGreaterThan(first);
+      const second = correctedCanvases;
+      render(0.05, 'pinhole');
+      expect(correctedCanvases).toBeGreaterThan(second);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('leaves the origin cross off when the machine has no home corner', () => {
     const renderer = new CanvasRenderer(mockContext());
 

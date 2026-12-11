@@ -434,20 +434,20 @@ fn validate_camera_alignment(alignment: &CameraAlignment) -> ServiceResult<()> {
                 "Camera correction must contain finite, supported values",
             ));
         }
+        if warp.pinhole_lens.is_some() && warp.fisheye_lens.is_some() {
+            return Err(ServiceError::invalid_input(
+                "Conflicting camera lens models",
+            ));
+        }
+        let lens = warp
+            .pinhole_lens
+            .map(beambench_common::camera::LensModel::Pinhole)
+            .or(warp
+                .fisheye_lens
+                .map(beambench_common::camera::LensModel::Fisheye));
         let mut projective_sign = None;
         for x in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
             for y in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
-                if warp.pinhole_lens.is_some() && warp.fisheye_lens.is_some() {
-                    return Err(ServiceError::invalid_input(
-                        "Conflicting camera lens models",
-                    ));
-                }
-                let lens = warp
-                    .pinhole_lens
-                    .map(beambench_common::camera::LensModel::Pinhole)
-                    .or(warp
-                        .fisheye_lens
-                        .map(beambench_common::camera::LensModel::Fisheye));
                 let (x, y) = if let Some(lens) = lens {
                     if warp.radial_coefficient != 0.0 {
                         return Err(ServiceError::invalid_input(
