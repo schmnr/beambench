@@ -20,7 +20,18 @@
 - 3D Sliced on a Gweike G3, or another laser with the same board, now shows
   which pass the laser is on. If the job stops, Beam Bench says which pass to
   set in **Start at pass**. The laser counts a marker sent at the start of
-  each pass. Not yet run on a laser.
+  each pass. Seen counting passes on one G3.
+- Pressing **Stop** during a 3D Sliced job on a galvo laser now says which
+  pass to set in **Start at pass**. Before, the message showed only when a
+  job stopped by itself.
+- On a Gweike G3, the remaining time now counts down while a job runs.
+  Before, it stayed at the first estimate.
+- The Feed and Power override buttons now show during a job only on a laser
+  that can change them. A Gweike G3 cannot, so they no longer show there.
+- A Gweike G3, or another laser with the same board, can now run as fast as
+  15000 mm/s. Before, **Set up Gweike G3** limited it to 12000 mm/min
+  (200 mm/s), which also slowed every job. Machines saved with that limit
+  are raised when Beam Bench starts.
 
 ## 0.2.49
 

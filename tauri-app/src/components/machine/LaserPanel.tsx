@@ -1117,7 +1117,7 @@ function LocalLaserPanel() {
         {hasJob && <JobProgressBar />}
 
         {/* Override controls (when job running/paused) */}
-        {isJobActive && <OverrideControls />}
+        {isJobActive && capabilities?.can_adjust_overrides === true && <OverrideControls />}
 
         {/* Save GCode: a galvo job is not G-code */}
         {isConnected && project && !isGalvo && (

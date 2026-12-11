@@ -633,7 +633,7 @@ fn install(
         name,
         bed_width_mm: field.0,
         bed_height_mm: field.1,
-        max_speed_mm_min: 12_000.0,
+        max_speed_mm_min: beambench_core::machine_profile::BSL_MAX_SPEED_MM_MIN,
         firmware_type: "bsl".to_owned(),
         notes: notes.to_owned(),
         galvo: Some(galvo),
@@ -1322,6 +1322,17 @@ mod tests {
         let g3 = add_basic_g3(&ctx, "G3".to_owned(), false).unwrap();
         let saved = serde_json::to_value(g3.galvo.unwrap()).unwrap();
         assert!(saved.get("other_bsl_machine").is_none());
+    }
+
+    #[test]
+    fn a_new_g3_runs_at_the_speeds_its_galvo_is_rated_for() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+
+        let profile = add_basic_g3(&ctx, "G3".to_owned(), false).unwrap();
+
+        // 15000 mm/s, the G3 Ultra's rated top speed.
+        assert_eq!(profile.max_speed_mm_min, 900_000.0);
     }
 
     #[test]

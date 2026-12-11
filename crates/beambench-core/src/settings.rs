@@ -1,4 +1,6 @@
-use crate::machine_profile::{MachineProfile, MachineProfileId};
+use crate::machine_profile::{
+    BSL_MAX_SPEED_MM_MIN, MachineProfile, MachineProfileId, OLD_BSL_MAX_SPEED_MM_MIN,
+};
 use beambench_common::{AnchorPoint, RasterAdjustments};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -251,7 +253,7 @@ pub enum ArtworkExportFormat {
 }
 
 /// Bump when a one-time settings migration is needed; see `migrate_settings`.
-pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
+pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
 
 /// Application-level settings stored locally outside project files.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -398,6 +400,18 @@ pub fn migrate_settings(settings: &mut AppSettings) {
         // schema version so this never runs again).
         settings.api_enabled = false;
         settings.api_localhost_only = true;
+    }
+    if settings.settings_schema_version < 2 {
+        // BSL galvo profiles were created with a 12000 mm/min top speed,
+        // which slowed their jobs to 200 mm/s. A different figure was set
+        // by hand and is kept.
+        for profile in &mut settings.machine_profiles {
+            if profile.firmware_type == "bsl"
+                && profile.max_speed_mm_min == OLD_BSL_MAX_SPEED_MM_MIN
+            {
+                profile.max_speed_mm_min = BSL_MAX_SPEED_MM_MIN;
+            }
+        }
     }
     settings.settings_schema_version = SETTINGS_SCHEMA_VERSION;
 }
@@ -833,6 +847,35 @@ mod tests {
 
         assert!(settings.api_enabled);
         assert!(!settings.api_localhost_only);
+    }
+
+    #[test]
+    fn migration_lifts_the_old_galvo_speed_limit_from_bsl_profiles() {
+        let profile = |name: &str, firmware: &str, speed: f64| MachineProfile {
+            name: name.to_owned(),
+            firmware_type: firmware.to_owned(),
+            max_speed_mm_min: speed,
+            ..MachineProfile::default()
+        };
+        let mut settings = AppSettings {
+            settings_schema_version: 1,
+            machine_profiles: vec![
+                profile("G3", "bsl", 12_000.0),
+                profile("G3 set by hand", "bsl", 30_000.0),
+                profile("Diode", "grbl", 12_000.0),
+            ],
+            ..AppSettings::default()
+        };
+
+        migrate_settings(&mut settings);
+
+        let speeds: Vec<f64> = settings
+            .machine_profiles
+            .iter()
+            .map(|profile| profile.max_speed_mm_min)
+            .collect();
+        assert_eq!(speeds, vec![900_000.0, 30_000.0, 12_000.0]);
+        assert_eq!(settings.settings_schema_version, SETTINGS_SCHEMA_VERSION);
     }
 
     #[test]
