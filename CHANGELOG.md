@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- On a GRBL laser, cancelling a job now works like Stop: Beam Bench no
+  longer trusts the laser's position until the machine is homed again. The
+  same happens after an alarm, such as a limit switch stopping the machine,
+  even once it is unlocked. Before, an Absolute Coords job, the bed edge
+  check or **Return to Homed XY** could rely on a position the machine had
+  lost when the job was cancelled mid-move.
 - Camera live view and the latest capture in the Camera panel now show the
   same picture as the camera overlay on the canvas: corrected, placed on the
   work area and cut to it. Live view also opens the camera in the mode the
