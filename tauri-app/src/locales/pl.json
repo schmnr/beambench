@@ -3433,6 +3433,7 @@
     "framing_started": "Rozpoczęto kadrowanie",
     "framing_started_laser_on": "Rozpoczęto kadrowanie z włączonym laserem",
     "framing_completed": "Kadrowanie zakończone. Naciśnij Start, aby rozpocząć grawerowanie.",
+    "job_resent_lost_data": "Podczas tego zadania połączenie z laserem utraciło część danych. Beam Bench wysłał je ponownie i zadanie trwało dalej. Jeśli będzie się to powtarzać, spróbuj innego kabla USB lub innego portu USB.",
     "delete_duplicates_needs_dialog": "Usuwanie duplikatów wymaga okna potwierdzenia.",
     "image_mask_requires_closed": "Maski obrazu wymagają zamkniętych kształtów wektorowych.",
     "warp_requires_selection": "Zniekształcanie zaznaczenia wymaga odblokowanego zaznaczenia zgodnego z wektorami.",

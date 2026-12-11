@@ -3433,6 +3433,7 @@
     "framing_started": "Okvirjanje se je začelo",
     "framing_started_laser_on": "Okvirjanje z vklopljenim laserjem se je začelo",
     "framing_completed": "Okvirjanje je končano. Pritisnite Začni za graviranje.",
+    "job_resent_lost_data": "Med tem opravilom je povezava z laserjem izgubila nekaj podatkov. Beam Bench jih je poslal znova in opravilo se je nadaljevalo. Če se to ponavlja, poskusite z drugim kablom USB ali drugimi vrati USB.",
     "delete_duplicates_needs_dialog": "Brisanje dvojnikov zahteva potrditveno pogovorno okno.",
     "image_mask_requires_closed": "Maske slike zahtevajo zaprte vektorske oblike.",
     "warp_requires_selection": "Popačenje izbora zahteva odklenjen izbor, združljiv z vektorji.",

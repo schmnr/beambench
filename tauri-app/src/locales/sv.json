@@ -3433,6 +3433,7 @@
     "framing_started": "Inramning startad",
     "framing_started_laser_on": "Inramning med laser på startad",
     "framing_completed": "Inramningen är klar. Tryck på Start för att gravera.",
+    "job_resent_lost_data": "Anslutningen till lasern tappade en del data under jobbet. Beam Bench skickade om dem och jobbet fortsatte. Om det fortsätter att hända, prova en annan USB-kabel eller en annan USB-port.",
     "delete_duplicates_needs_dialog": "Ta bort dubbletter kräver en bekräftelsedialog.",
     "image_mask_requires_closed": "Bildmasker kräver slutna vektorformer.",
     "warp_requires_selection": "Förvräng markering kräver en upplåst vektorkompatibel markering.",

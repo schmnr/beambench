@@ -3433,6 +3433,7 @@
     "framing_started": "Kaderen gestart",
     "framing_started_laser_on": "Kaderen met laser aan gestart",
     "framing_completed": "Kaderen voltooid. Druk op Start om te graveren.",
+    "job_resent_lost_data": "De verbinding met de laser is tijdens deze opdracht wat gegevens kwijtgeraakt. Beam Bench heeft ze opnieuw verzonden en de opdracht ging verder. Blijft dit gebeuren, probeer dan een andere USB-kabel of een andere USB-poort.",
     "delete_duplicates_needs_dialog": "Duplicaten verwijderen vereist een bevestigingsvenster.",
     "image_mask_requires_closed": "Afbeeldingsmaskers vereisen gesloten vectorvormen.",
     "warp_requires_selection": "Selectie vervormen vereist een ontgrendelde, vectorcompatibele selectie.",

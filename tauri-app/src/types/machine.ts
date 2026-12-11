@@ -76,6 +76,8 @@ export interface JobProgress {
   continuous_frame?: { id: string; finishing: boolean };
   /** The pass a sliced depth engraving is on. Absent for every other job. */
   depth_pass?: { pass: number; total: number };
+  /** How many times lost lines were sent again. Absent when none were. */
+  resent_line_batches?: number;
 }
 
 export interface PortInfo {

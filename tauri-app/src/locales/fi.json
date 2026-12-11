@@ -3433,6 +3433,7 @@
     "framing_started": "Kehystys aloitettu",
     "framing_started_laser_on": "Kehystys laser päällä aloitettu",
     "framing_completed": "Kehystys valmis. Aloita kaiverrus painamalla Aloita.",
+    "job_resent_lost_data": "Tämän työn aikana osa laserille lähetetyistä tiedoista katosi. Beam Bench lähetti ne uudelleen, ja työ jatkui. Jos tämä toistuu, kokeile toista USB-kaapelia tai USB-porttia.",
     "delete_duplicates_needs_dialog": "Kaksoiskappaleiden poistaminen vaatii vahvistusvalintaikkunan.",
     "image_mask_requires_closed": "Kuvamaskit edellyttävät suljettuja vektorimuotoja.",
     "warp_requires_selection": "Valinnan vääristäminen edellyttää lukitsematonta vektoriyhteensopivaa valintaa.",

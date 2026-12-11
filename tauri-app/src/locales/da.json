@@ -3433,6 +3433,7 @@
     "framing_started": "Indramning startet",
     "framing_started_laser_on": "Indramning med laser tændt startet",
     "framing_completed": "Indramning færdig. Tryk på Start for at gravere.",
+    "job_resent_lost_data": "Forbindelsen til laseren mistede nogle data under dette job. Beam Bench sendte dem igen, og jobbet fortsatte. Hvis det bliver ved med at ske, så prøv et andet USB-kabel eller en anden USB-port.",
     "delete_duplicates_needs_dialog": "Slet dubletter kræver en bekræftelsesdialog.",
     "image_mask_requires_closed": "Billedmasker kræver lukkede vektorformer.",
     "warp_requires_selection": "Fordrej markering kræver en oplåst vektorkompatibel markering.",

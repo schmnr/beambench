@@ -3433,6 +3433,7 @@
     "framing_started": "Rahmenfahrt gestartet",
     "framing_started_laser_on": "Rahmenfahrt mit Laser gestartet",
     "framing_completed": "Rahmenfahrt abgeschlossen. Drücke Start, um zu gravieren.",
+    "job_resent_lost_data": "Die Verbindung zum Laser hat während dieses Auftrags einige Daten verloren. Beam Bench hat sie erneut gesendet, und der Auftrag lief weiter. Wenn das immer wieder passiert, versuchen Sie ein anderes USB-Kabel oder einen anderen USB-Anschluss.",
     "delete_duplicates_needs_dialog": "Duplikate löschen erfordert einen Bestätigungsdialog.",
     "image_mask_requires_closed": "Bildmasken erfordern geschlossene Vektorformen.",
     "warp_requires_selection": "Auswahl verzerren erfordert eine entsperrte, vektorkompatible Auswahl.",

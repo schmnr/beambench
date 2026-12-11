@@ -508,7 +508,7 @@ fn restore_generated_modes_after(lines: &mut LineSink<'_>, block: &str) {
 }
 
 /// Split "G91G0X5" style run-together words into "G91", "G0", "X5".
-fn split_gcode_words(token: &str) -> Vec<&str> {
+pub(crate) fn split_gcode_words(token: &str) -> Vec<&str> {
     let mut words = Vec::new();
     let mut start = 0;
     for (index, ch) in token.char_indices().skip(1) {

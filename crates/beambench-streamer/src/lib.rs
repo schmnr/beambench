@@ -6,6 +6,7 @@ pub mod error;
 pub mod job;
 pub mod preflight;
 pub mod progress;
+mod resend;
 
 pub use engine::StreamingEngine;
 pub use error::StreamerError;

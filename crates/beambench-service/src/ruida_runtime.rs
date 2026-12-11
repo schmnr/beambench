@@ -444,6 +444,7 @@ impl RuidaRuntimeJob {
             buckets: Vec::new(),
             continuous_frame: None,
             depth_pass: None,
+            resent_line_batches: 0,
         }
     }
 
