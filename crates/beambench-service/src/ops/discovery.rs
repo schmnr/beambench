@@ -384,9 +384,8 @@ pub fn bootstrap_profile(
             bed_width_mm,
             bed_height_mm,
             max_speed_mm_min: match candidate.controller_model {
-                ControllerModel::Ezcad2 | ControllerModel::Ezcad2Lite | ControllerModel::Bsl => {
-                    12000.0
-                }
+                ControllerModel::Ezcad2 | ControllerModel::Ezcad2Lite => 12000.0,
+                ControllerModel::Bsl => beambench_core::machine_profile::BSL_MAX_SPEED_MM_MIN,
                 _ => 6000.0,
             },
             acceleration_mm_s2: 0.0,

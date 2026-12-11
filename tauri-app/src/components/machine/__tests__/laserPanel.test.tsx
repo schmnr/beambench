@@ -686,6 +686,21 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('start-button')).toBeNull();
   });
 
+  it('offers overrides during a job only on a machine that can change them', () => {
+    setConnectedWithProject();
+    useMachineStore.setState({
+      jobProgress: makeJobProgress({ state: 'running', total_lines: 100, acknowledged_lines: 50 }),
+      machineStatus: makeMachineStatus({ run_state: 'run' }),
+    });
+    const { unmount } = render(<LaserPanel />);
+    expect(screen.getByTestId('override-controls')).toBeTruthy();
+    unmount();
+
+    useMachineStore.setState({ capabilities: { ...grblCapabilities, can_adjust_overrides: false } });
+    render(<LaserPanel />);
+    expect(screen.queryByTestId('override-controls')).toBeNull();
+  });
+
   it('routes the single Stop button through the broader software reset path', async () => {
     setConnectedWithProject();
     useMachineStore.setState({
