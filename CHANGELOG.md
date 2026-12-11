@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Importing a file into a drawing with no layers works after a palette color
+  has been picked. Before, Import failed with "Invalid ID".
+- When an Ortur's motion sensor stops a job, Beam Bench now says so and
+  suggests a firm, steady surface. Before, it only said the controller had
+  restarted.
+
 ## 0.2.49
 
 - On Windows, a Gweike G3 now works directly over USB: status, Stop, reading
