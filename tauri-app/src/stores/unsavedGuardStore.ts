@@ -14,9 +14,15 @@ interface UnsavedGuardState {
   clear: () => void;
 }
 
-export const useUnsavedGuardStore = create<UnsavedGuardState>((set) => ({
+export const useUnsavedGuardStore = create<UnsavedGuardState>((set, get) => ({
   pendingAction: null,
-  request: (action) => set({ pendingAction: action }),
+  request: (action) => {
+    // An action still waiting is replaced. Tell it, or whoever awaits its
+    // decision waits forever.
+    const replaced = get().pendingAction;
+    set({ pendingAction: action });
+    if (replaced && replaced !== action) replaced.cancel?.();
+  },
   clear: () => set({ pendingAction: null }),
 }));
 

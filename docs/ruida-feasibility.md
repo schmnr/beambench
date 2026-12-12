@@ -6,9 +6,6 @@ Dedicated first row: **RDC6442S, Ethernet/UDP port 50200, swizzle key `0x88`**
 
 Hardware evidence: **not yet collected**
 
-The opt-in experimental extension for the RDC6445G is tracked in the
-[RDC6445G support plan](ruida-rdc6445g-support-plan.md).
-
 ## Implementation And Licensing Route
 
 Beam Bench will use a clean Rust implementation of the publicly observed Ruida
@@ -22,7 +19,7 @@ The GPL-licensed `jnweiger/ruida-laser` research was consulted only to
 corroborate public protocol facts such as UDP port and checksum framing. No
 source code from that project is incorporated into Beam Bench.
 
-The implementation does not include Ruida or RDWorks binaries, firmware,
+The implementation does not include Ruida binaries, maker's software, firmware,
 vendor SDKs, cryptographic material, or confidential captures. The byte
 swizzle is an interoperability transform rather than an access-control bypass.
 

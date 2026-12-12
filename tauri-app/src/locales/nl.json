@@ -40,7 +40,7 @@
     "usb_serial_hint": "Is je GRBL-laser via USB aangesloten? Kies {serial} en selecteer de poort van de laser.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "Als u het USB-stuurprogramma wijzigt, kan de software die bij de laser is geleverd deze controller mogelijk niet meer gebruiken totdat het oorspronkelijke stuurprogramma is hersteld.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld. Stel vóór het kaderen scherp met de bediening van de machine. Camera, rotatiemodule en transportband moeten afzonderlijk worden ingesteld. Kies de vermogensmodus in AtomStack Studio en sluit dat programma voordat u Beam Bench verbindt."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld. Stel vóór het kaderen scherp met de bediening van de machine. Camera, rotatiemodule en transportband moeten afzonderlijk worden ingesteld. Kies de vermogensmodus in de software die bij de laser is geleverd en sluit dat programma voordat u Beam Bench verbindt."
           },
           "atomstack_glacier_120w": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld. Stel vóór het kaderen scherp met de bediening van de machine. Camera, rotatiemodule en transportband moeten afzonderlijk worden ingesteld. Kies de vermogensmodus in AtomStack Studio en sluit dat programma voordat u Beam Bench verbindt."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. Andere firmware en uitbreidingen moeten apart worden ingesteld. Stel vóór het kaderen scherp met de bediening van de machine. Camera, rotatiemodule en transportband moeten afzonderlijk worden ingesteld. Kies de vermogensmodus in de software die bij de laser is geleverd en sluit dat programma voordat u Beam Bench verbindt."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Duplicaat",
         "edit": "Bewerken",
         "delete": "Verwijderen",
-        "clb_review": "LightBurn-import controleren",
+        "clb_review": "CLB-import controleren",
         "clb_summary": "{count} voorinstellingen om te importeren; {skipped} overgeslagen",
         "clb_notice": "Alleen ondersteunde instellingen worden geïmporteerd. Andere blijven in de notities en moeten handmatig worden gecontroleerd. Sublagen blijven samen in één voorinstelling. Controleer de instellingen voor uw laser voor gebruik."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Er is nog geen machine ingesteld. Voeg eerst een machineprofiel toe of selecteer er een.",
     "emergency_stop_unconfirmed": "Beam Bench kon niet bevestigen dat de machine is gestopt. Gebruik nu de fysieke noodstop van de machine of schakel de stroom van de laser uit. Details: {detail}",
     "controller_connection_lost": "De verbinding met de laser is verbroken. Controleer de kabel en de stroomvoorziening en maak daarna opnieuw verbinding. Details: {detail}",
+    "camera_thickness_needs_pattern": "Materiaaldikte heeft een camera-uitlijning nodig die met een gelaserd patroon is gemaakt.",
+    "camera_thickness_too_thick": "Dat is te dik voor deze camera-uitlijning.",
     "depth_map_too_large": "Deze afbeelding voor 3D in lagen is te groot om voor te bereiden. Gebruik minder passages, een groter lijninterval of een kleiner formaat."
   },
   "import": {

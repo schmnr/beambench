@@ -40,7 +40,7 @@
     "usb_serial_hint": "Pokud je laser s GRBL připojený přes USB, zvolte {serial} a vyberte jeho port.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "Změna ovladače USB může znemožnit softwaru dodanému s laserem používat tento řadič, dokud nebude obnoven původní ovladač.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
-            "advisory": "USB: 460800 baudů. 800 x 800 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Před obkreslením rámečku zaostřete pomocí ovládání stroje. Kamera, rotační zařízení a dopravník vyžadují samostatné nastavení. Vyberte režim výkonu v AtomStack Studio a před připojením Beam Bench tento program zavřete."
+            "advisory": "USB: 460800 baudů. 800 x 800 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Před obkreslením rámečku zaostřete pomocí ovládání stroje. Kamera, rotační zařízení a dopravník vyžadují samostatné nastavení. Vyberte režim výkonu v softwaru dodaném s laserem a před připojením Beam Bench tento program zavřete."
           },
           "atomstack_glacier_120w": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
-            "advisory": "USB: 460800 baudů. 800 x 800 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Před obkreslením rámečku zaostřete pomocí ovládání stroje. Kamera, rotační zařízení a dopravník vyžadují samostatné nastavení. Vyberte režim výkonu v AtomStack Studio a před připojením Beam Bench tento program zavřete."
+            "advisory": "USB: 460800 baudů. 800 x 800 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení. Před obkreslením rámečku zaostřete pomocí ovládání stroje. Kamera, rotační zařízení a dopravník vyžadují samostatné nastavení. Vyberte režim výkonu v softwaru dodaném s laserem a před připojením Beam Bench tento program zavřete."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Duplicitní",
         "edit": "Upravit",
         "delete": "Smazat",
-        "clb_review": "Zkontrolovat import LightBurn",
+        "clb_review": "Zkontrolovat import CLB",
         "clb_summary": "{count} předvoleb k importu; přeskočeno: {skipped}",
         "clb_notice": "Importuje se pouze podporované nastavení. Ostatní zůstává v poznámkách a vyžaduje ruční kontrolu. Podvrstvy zůstávají společně v jedné předvolbě. Před použitím zkontrolujte nastavení pro svůj laser."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Zatím není nastaven žádný stroj. Nejprve přidejte nebo vyberte profil stroje.",
     "emergency_stop_unconfirmed": "Beam Bench nemohl potvrdit, že se stroj zastavil. Ihned použijte fyzické nouzové zastavení stroje nebo odpojte napájení laseru. Podrobnosti: {detail}",
     "controller_connection_lost": "Spojení s laserem bylo ztraceno. Zkontrolujte kabel a napájení a poté se znovu připojte. Podrobnosti: {detail}",
+    "camera_thickness_needs_pattern": "Tloušťka materiálu vyžaduje zarovnání kamery vytvořené pomocí vypáleného vzoru.",
+    "camera_thickness_too_thick": "To je pro toto zarovnání kamery příliš tlusté.",
     "depth_map_too_large": "Tento obrázek 3D po vrstvách je příliš velký na přípravu. Použijte méně průchodů, větší interval čar nebo menší rozměr."
   },
   "import": {

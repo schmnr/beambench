@@ -23,7 +23,7 @@ use beambench_service::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 use uuid::Uuid;
@@ -93,7 +93,10 @@ fn client(headers: &HeaderMap) -> Result<Uuid, ApiError> {
         })
 }
 fn active(ctx: &ServiceContext) -> bool {
-    ctx.job.lock().unwrap().is_some()
+    ctx.job
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_some()
         || ctx
             .job_tick_loop_running
             .load(std::sync::atomic::Ordering::Acquire)
@@ -113,7 +116,7 @@ pub async fn guard(
     }
     if request.method() == Method::GET {
         if let Some(caller) = caller {
-            let mut state = remote.state.lock().unwrap();
+            let mut state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
             if state.owner.is_some_and(|(owner, _)| owner == caller) {
                 state.owner = Some((caller, Instant::now()));
             }
@@ -122,7 +125,7 @@ pub async fn guard(
     }
     let _gate = remote.gate.lock().await;
     {
-        let mut state = remote.state.lock().unwrap();
+        let mut state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
         let is_active = remote.active();
         if !is_active
             && state
@@ -186,7 +189,7 @@ async fn claim(
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
     let id = client(&headers)?;
-    let mut state = remote.state.lock().unwrap();
+    let mut state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
     if state.owner.is_some_and(|(owner, _)| owner != id)
         || (state.owner.is_none() && remote.active())
     {
@@ -205,7 +208,7 @@ async fn release(
             "A running job retains its owner. Disconnecting the desktop leaves it running.",
         ));
     }
-    *remote.state.lock().unwrap() = RemoteState::default();
+    *remote.state.lock().unwrap_or_else(PoisonError::into_inner) = RemoteState::default();
     Ok(Json(json!({"released":true})))
 }
 async fn status(
@@ -225,7 +228,7 @@ fn snapshot(
 ) -> Result<Json<Value>, ApiError> {
     let machine = machine::runtime_state(ctx).map_err(map_service_error)?;
     let (owned, transfer_id, consumed) = {
-        let state = remote.state.lock().unwrap();
+        let state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
         (
             state.owner.map(|(id, _)| id) == caller && caller.is_some(),
             state.prepared.as_ref().map(|p| p.id),
@@ -235,21 +238,26 @@ fn snapshot(
     let progress = ctx
         .job
         .lock()
-        .unwrap()
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .map(|j| j.progress())
-        .or_else(|| ctx.last_job_progress.lock().unwrap().clone())
+        .or_else(|| {
+            ctx.last_job_progress
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        })
         .or_else(|| {
             ctx.last_terminal_job
                 .lock()
-                .unwrap()
+                .unwrap_or_else(PoisonError::into_inner)
                 .as_ref()
                 .and_then(|job| job.progress.clone())
         });
     let project_name = ctx
         .project
         .lock()
-        .unwrap()
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .map(|p| p.metadata.project_name.clone());
     Ok(Json(
@@ -264,7 +272,7 @@ async fn capture_origin(
         return Err(conflict("Wait for the host job before capturing an origin"));
     }
     tokio::task::spawn_blocking(move || {
-        let mut session = ctx.session.lock().unwrap();
+        let mut session = ctx.session.lock().unwrap_or_else(PoisonError::into_inner);
         let session = session.as_mut().ok_or_else(|| {
             map_service_error(ServiceError::invalid_state("Connect the host laser first"))
         })?;
@@ -302,7 +310,11 @@ async fn connect(
             "Wait for the active host job before reconnecting the controller",
         ));
     }
-    remote.state.lock().unwrap().prepared = None;
+    remote
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .prepared = None;
     let busy = remote.begin();
     tokio::task::spawn_blocking(move || {
         let _busy = busy;
@@ -344,7 +356,10 @@ async fn prepare(
         ));
     }
     if !matches!(
-        ctx.session.lock().unwrap().as_ref(),
+        ctx.session
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref(),
         Some(beambench_service::runtime::MachineSessionHandle::Grbl(_))
     ) {
         return Err(map_service_error(ServiceError::invalid_state(
@@ -352,7 +367,11 @@ async fn prepare(
         )));
     }
     // Invalidate the old receipt even if the new transfer fails validation.
-    remote.state.lock().unwrap().prepared = None;
+    remote
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .prepared = None;
     let stop_generation = ctx
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
@@ -370,15 +389,15 @@ async fn prepare(
         let profile = profiles::get_profile(&ctx, profiles::ProfileLookup::Id(body.profile_id)).map_err(map_service_error)?;
         profiles::set_active_profile(&ctx, Some(body.profile_id)).map_err(map_service_error)?;
         project::install_transferred_project(&ctx, document).map_err(map_service_error)?;
-        *ctx.last_job_progress.lock().unwrap() = None;
-        *ctx.last_terminal_job.lock().unwrap() = None;
+        *ctx.last_job_progress.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        *ctx.last_terminal_job.lock().unwrap_or_else(PoisonError::into_inner) = None;
         let document = project::bind_active_machine_profile(&ctx).map_err(map_service_error)?;
         let preflight = machine::run_preflight_check_with_options(&ctx, &body.options).map_err(map_service_error)?;
         let preview = planning::generate_preview_with_options(&ctx, &body.options).map_err(map_service_error)?;
         let mut receipt = Prepared { id: Uuid::new_v4(), options: body.options, revision: planning::revision_hash(&document).map_err(map_service_error)?, session_epoch: ctx.session_epoch.load(std::sync::atomic::Ordering::Acquire), consumed: false, stop_generation, profile: json!(profile), review: Value::Null };
         let result = json!({"transfer_id":receipt.id,"project_name":document.metadata.project_name,"preflight":preflight,"preview":preview,"layers":document.layers,"workspace":document.workspace});
         receipt.review = result.clone();
-        remote.state.lock().unwrap().prepared = Some(receipt);
+        remote.state.lock().unwrap_or_else(PoisonError::into_inner).prepared = Some(receipt);
         Ok(Json(result))
     }).await.map_err(|_| map_service_error(ServiceError::internal("Remote preparation task failed")))??;
     Ok(prepared)
@@ -390,7 +409,7 @@ async fn review(
     // A running job retains its frozen preview. Idle review refreshes preflight
     // after a frame or a controller state change without transferring laptop edits.
     let (id, options, mut review, consumed) = {
-        let state = remote.state.lock().unwrap();
+        let state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
         let p = state
             .prepared
             .as_ref()
@@ -405,7 +424,7 @@ async fn review(
         .map_err(|_| map_service_error(ServiceError::internal("Host review failed")))?
         .map_err(map_service_error)?;
         review["preflight"] = json!(preflight);
-        let mut state = remote.state.lock().unwrap();
+        let mut state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(p) = state.prepared.as_mut().filter(|p| p.id == id) {
             p.review = review.clone();
         }
@@ -428,7 +447,7 @@ fn options(
     id: Uuid,
     consume: bool,
 ) -> Result<(SessionJobOptions, u64), ApiError> {
-    let mut state = remote.state.lock().unwrap();
+    let mut state = remote.state.lock().unwrap_or_else(PoisonError::into_inner);
     let p = state
         .prepared
         .as_mut()
@@ -438,7 +457,7 @@ fn options(
             "This transfer was replaced or already started. Reconnect to inspect the current job; prepare again for a new job.",
         ));
     }
-    let document = ctx.project.lock().unwrap();
+    let document = ctx.project.lock().unwrap_or_else(PoisonError::into_inner);
     if p.session_epoch != ctx.session_epoch.load(std::sync::atomic::Ordering::Acquire)
         || document
             .as_ref()

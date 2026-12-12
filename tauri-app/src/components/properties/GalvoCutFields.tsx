@@ -77,7 +77,9 @@ export function GalvoCutFields({
               })
             }
           >
-            <option value="">{t('dialog.preview.source_default')}</option>
+            <option value="">
+              {t('dialog.preview.source_default')}{widths.length ? ` (${widths[0]})` : ''}
+            </option>
             {offered.map((width) => (
               <option key={width} value={width}>
                 {width}

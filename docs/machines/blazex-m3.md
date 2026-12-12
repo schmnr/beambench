@@ -10,7 +10,7 @@ is not a prerequisite for adding or correcting a preset.
 Sources checked 2026-09-10:
 
 - [Manufacturer M3 product page](https://blazexlaser.com/products/blazex-m3-laser-engraving-machine-for-wood-acrylic-leather-metal?variant=46999354081334)
-  identifies the 10W option and LightBurn, CutLabX and LaserGRBL compatibility.
+  identifies the 10W option and compatibility with GRBL laser software.
   Current marketing mixes M3 and M3 Pro names and advertises higher speeds;
   those claims do not override the submitted controller configuration.
 - [Manufacturer M3 user manual, filed for FCC certification](https://fccid.io/m/03ddd75342f06cb8c7f0705811693c2583677bae57e3ec325f5ada8a39e769bc.pdf)

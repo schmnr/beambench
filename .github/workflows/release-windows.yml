@@ -153,7 +153,7 @@ jobs:
 
       - name: Install Artifact Signing CLI
         run: |
-          cargo install artifact-signing-cli --locked
+          cargo install artifact-signing-cli --version 0.12.0 --locked
           "$env:USERPROFILE\.cargo\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Check Windows signing tools
@@ -200,6 +200,15 @@ jobs:
             $bytes = [System.IO.File]::ReadAllBytes($nupkg)
             if ($bytes.Length -lt 2 -or $bytes[0] -ne 0x50 -or $bytes[1] -ne 0x4B) {
               Write-Error "Downloaded Artifact Signing client package is not a zip archive."
+              exit 1
+            }
+
+            # This package runs with the signing credentials. Accept only the
+            # exact file published for this version.
+            $expected = "74bd7d27e6ce1051409c38d9b46bc8df0400ecd643d51ffbf2ac00869061e40b"
+            $actual = (Get-FileHash -Algorithm SHA256 -Path $nupkg).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) {
+              Write-Error "Artifact Signing client package checksum differs: $actual"
               exit 1
             }
 
@@ -571,7 +580,7 @@ jobs:
 
       - name: Install native Windows accessibility test driver
         run: |
-          python -m pip install pywinauto==0.6.9 pillow
+          python -m pip install pywinauto==0.6.9 pillow==13.0.0
           if ($LASTEXITCODE -ne 0) { throw 'Native driver installation failed.' }
 
       - name: Test actual account login, restoration, account switch and disconnect

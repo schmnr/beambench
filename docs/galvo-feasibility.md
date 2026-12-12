@@ -85,16 +85,16 @@ source and operations.
 
 | Machine family | Board family | Evidence | Mark |
 | --- | --- | --- | --- |
-| ComMarker B4 | JCZ LMC | Maker's manual (2024): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, stock software EZCAD2, JCZ correction file | Confirmed |
-| ComMarker B6 | JCZ LMC | Mirror copies of the maker's manual describe an EZCAD folder and a JCZ correction file. Not read directly | Inferred |
-| ComMarker Omni 1 (UV) | JCZ LMC | Maker's manual (2025): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, stock software EZCAD2, JCZ correction file | Confirmed |
+| ComMarker B4 | JCZ LMC | Maker's manual (2024): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, ships with the board maker's LMC-generation software, JCZ correction file | Confirmed |
+| ComMarker B6 | JCZ LMC | Mirror copies of the maker's manual describe a folder for the board maker's software and a JCZ correction file. Not read directly | Inferred |
+| ComMarker Omni 1 (UV) | JCZ LMC | Maker's manual (2025): board appears as USBLMCV2 or USBLMCV4 and then as a BJJCZ device, ships with the board maker's LMC-generation software, JCZ correction file | Confirmed |
 | ComMarker Omni X and later Omni models | Maker's own board | A retailer comparison says these use a proprietary board. No maker document read | Inferred |
-| Monport fiber markers | JCZ, generation not stated | Maker's 50 W manual (2023): controlled by the included EZCad software | Confirmed for EZCAD, LMC inferred |
-| OMTech fiber markers (FMM series) | JCZ, generation not stated | Maker's manual (2024): EZCad is the required operating software | Confirmed for EZCAD, LMC inferred |
-| Unbranded desktop and split fiber, CO2 and UV markers sold with EZCAD2 | JCZ LMC | The reference project's own description of its coverage, and JCZ's statement that LMC boards are the EZCAD2 line | Inferred |
+| Monport fiber markers | JCZ, generation not stated | Maker's 50 W manual (2023): controlled by the included JCZ software | Confirmed for the JCZ software, LMC inferred |
+| OMTech fiber markers (FMM series) | JCZ, generation not stated | Maker's manual (2024): the JCZ software is the required operating software | Confirmed for the JCZ software, LMC inferred |
+| Unbranded desktop and split fiber, CO2 and UV markers sold with the board maker's LMC-generation software | JCZ LMC | The reference project's own description of its coverage, and JCZ's statement of which software generation LMC boards run | Inferred |
 | The same, where the board is a clone needing host-loaded firmware | JCZ clone | Reference project's clone loader | Inferred, out of scope |
 | LaserPecker LP4 and LP5 | Maker's own G-code controller | Already an Experimental row in `controller-compatibility.md` through the serial adapter, with separate 450 nm and 1064 nm presets | Already available |
-| Machines sold with EZCAD3 | JCZ DLC | JCZ: EZCAD3 requires DLC hardware and LMC boards cannot be switched to it | Confirmed |
+| Machines sold with the board maker's DLC-generation software | JCZ DLC | JCZ: that software requires DLC hardware and LMC boards cannot be switched to it | Confirmed |
 
 ## Sources
 
@@ -102,7 +102,7 @@ source and operations.
   MIT license (JCZ LMC USB identity, packet layout, initialization, source
   parameters, pointer, stop, clone-board loading).
 - JCZ, [LMC and DLC board overview](https://www.ezcad.com/jcz-laser-control-board-solutions-lmc-dlc-series-for-industrial-laser-engraving/)
-  (LMC is the EZCAD2 line, DLC is the EZCAD3 line, SDK for compatible
+  (which software generation each board line runs, SDK for compatible
   projects).
 - ComMarker, [B4 user manual](https://orders.commarker.com/wp-content/uploads/2024/05/B4-ComMarker-Users-Manual.pdf),
   file dated 2024-05-10 (driver names, stock software, correction file).

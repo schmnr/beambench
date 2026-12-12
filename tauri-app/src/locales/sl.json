@@ -40,7 +40,7 @@
     "usb_serial_hint": "Če je laser GRBL priključen prek USB, izberite {serial} in nato vrata laserja.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "Zamenjava gonilnika USB lahko programski opremi, priloženi laserju, prepreči uporabo tega krmilnika, dokler ne obnovite izvirnega gonilnika.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
-            "advisory": "USB: 460800 baudov. 800 x 800 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev. Pred obrisovanjem nastavite ostrenje s krmilniki stroja. Kamera, rotacijska naprava in tekoči trak zahtevajo ločeno nastavitev. Izberite način moči v programu AtomStack Studio in ga zaprite, preden povežete Beam Bench."
+            "advisory": "USB: 460800 baudov. 800 x 800 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev. Pred obrisovanjem nastavite ostrenje s krmilniki stroja. Kamera, rotacijska naprava in tekoči trak zahtevajo ločeno nastavitev. Izberite način moči v programu, priloženem laserju, in ga zaprite, preden povežete Beam Bench."
           },
           "atomstack_glacier_120w": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
-            "advisory": "USB: 460800 baudov. 800 x 800 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev. Pred obrisovanjem nastavite ostrenje s krmilniki stroja. Kamera, rotacijska naprava in tekoči trak zahtevajo ločeno nastavitev. Izberite način moči v programu AtomStack Studio in ga zaprite, preden povežete Beam Bench."
+            "advisory": "USB: 460800 baudov. 800 x 800 mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Druga strojna programska oprema in razširitve zahtevajo ločeno nastavitev. Pred obrisovanjem nastavite ostrenje s krmilniki stroja. Kamera, rotacijska naprava in tekoči trak zahtevajo ločeno nastavitev. Izberite način moči v programu, priloženem laserju, in ga zaprite, preden povežete Beam Bench."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Dvojnik",
         "edit": "Uredi",
         "delete": "Izbriši",
-        "clb_review": "Pregled uvoza LightBurn",
+        "clb_review": "Pregled uvoza CLB",
         "clb_summary": "{count} prednastavitev za uvoz; {skipped} preskočenih",
         "clb_notice": "Uvozijo se samo podprte nastavitve. Druge ostanejo v opombah in zahtevajo ročni pregled. Podplasti ostanejo skupaj v eni prednastavitvi. Pred uporabo preverite nastavitve svojega laserja."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Noben stroj še ni nastavljen. Najprej dodajte ali izberite profil stroja.",
     "emergency_stop_unconfirmed": "Beam Bench ni mogel potrditi, da se je stroj ustavil. Takoj uporabite fizični zasilni izklop stroja ali odklopite napajanje laserja. Podrobnosti: {detail}",
     "controller_connection_lost": "Povezava z laserjem je bila prekinjena. Preverite kabel in napajanje ter se znova povežite. Podrobnosti: {detail}",
+    "camera_thickness_needs_pattern": "Debelina materiala potrebuje poravnavo kamere, narejeno z lasersko vžganim vzorcem.",
+    "camera_thickness_too_thick": "To je predebelo za to poravnavo kamere.",
     "depth_map_too_large": "Ta slika 3D po plasteh je prevelika za pripravo. Uporabite manj prehodov, večji interval črt ali manjšo velikost."
   },
   "import": {

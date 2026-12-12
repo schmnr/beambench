@@ -67,13 +67,12 @@ Documentation and permissive sources used for this matrix:
 - [Smoothieware build defaults](https://github.com/Smoothieware/Smoothieware/blob/edge/Rakefile)
 - [grblHAL stream defaults](https://github.com/grblHAL/core/blob/master/stream.h)
 - [Snapmaker 2.0 Marlin firmware](https://github.com/whimsycwd/SnapmakerMarlin)
-- [xTool M1 specifications](https://support.xtool.com/article/1912), [XCS operating guide](https://support.xtool.com/article/1650), and the MIT-licensed [xtm1_toolkit interoperability implementation](https://github.com/fritzw/xtm1_toolkit)
+- [xTool M1 specifications](https://support.xtool.com/article/1912), [M1 operating guide](https://support.xtool.com/article/1650), and the MIT-licensed [xtm1_toolkit interoperability implementation](https://github.com/fritzw/xtm1_toolkit)
 - [Ruida RDC6445G manual](https://www.ruidacontroller.com/wp-content/uploads/2021/10/RDC6445G-Control-System-V1.2-Manual.pdf)
 - [MeerK40t](https://github.com/meerk40t/meerk40t), an MIT-licensed interoperability implementation used to corroborate Ruida, Lihuiyu, and galvo controller behavior
 - [TopWisdom TL-A1 manual](https://www.manualslib.com/manual/3135251/Topwisdom-Tl-A1.html) and [Trocen AWC708C Lite manual](https://www.plexishop.it/pdf/Trocen%20AWC708C%20LITE%20user%20manual.pdf)
 
 Existing controller-specific decisions remain in
 [`ruida-feasibility.md`](ruida-feasibility.md),
-[`ruida-rdc6445g-support-plan.md`](ruida-rdc6445g-support-plan.md),
 [`lihuiyu-feasibility.md`](lihuiyu-feasibility.md), and
 [`galvo-feasibility.md`](galvo-feasibility.md).

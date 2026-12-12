@@ -19,7 +19,7 @@ modules at commit `76106c5bc54e4a33c9248e9916a0e3009b5bbf5d` as an independent
 interoperability reference and source of golden output.
 
 Beam Bench is implementing the protocol independently in Rust. It does not
-include LaserDRW, CorelLaser, vendor firmware, dongle code, or proprietary
+include the maker's software, vendor firmware, dongle code, or proprietary
 CH341 driver DLLs. The live backend uses the permissively licensed `nusb`
 0.2.5 crate, which talks to IOKit on macOS, usbfs on Linux, and WinUSB on
 Windows without bundling libusb.

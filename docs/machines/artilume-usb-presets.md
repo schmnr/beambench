@@ -70,13 +70,13 @@ Relevant manual PDF pages:
 - 10: remove shipping protection from the two limit switches, install the
   module and focus it. Unfold and secure the machine before moving it.
 - 18: connect over USB at 115200.
-- 20: M4 dynamic power, `$32=1`, and a LaserGRBL example with S-MAX 1000
+- 20: M4 dynamic power, `$32=1`, and an example with S-MAX 1000
   corresponding to 100 percent.
 - 21: home to front-left before framing or engraving.
 - 23: manually select GRBL, Serial/USB, X 150 x Y 200 and front-left origin.
 - 26-29: module-specific material tables, including M4 for the IR module.
 
-The [T1 LightBurn setup guide](https://artilumelab.com/blogs/product-tutorials/operating-the-t1-using-lightburn)
+The [T1 setup guide for other laser software](https://artilumelab.com/blogs/product-tutorials/operating-the-t1-using-lightburn)
 independently specifies **X 150 and Y 200**. Generic wizard screenshots in the
 manual show 400 x 400; these contradict its model-specific written instructions
 and are not used as travel evidence. The IR entry selects a physically changed
@@ -95,11 +95,11 @@ manufacturer FAQ specifies 200 x 150 for U1. Its current product page also
 contains an unrelated 400 x 400 specification block. Resolve this using the
 manufacturer's setup videos linked by the QR codes on **manual PDF page 4**:
 
-- [First Time LightBurn Connection Instructional Video](https://www.youtube.com/watch?v=91Ljw-mP0_0),
+- [first-time connection video](https://www.youtube.com/watch?v=91Ljw-mP0_0),
   published by ARTILUME. At approximately 55 seconds the imported manufacturer's
   profile visibly has **X 0-200 and Y 0-150**, with origin bottom-left. The
   tutorial uses Current Position. It shows a U1, not the foldable T1.
-- [First time connecting LaserGRBL](https://www.youtube.com/watch?v=_sngR2guDPE),
+- [second first-time connection video](https://www.youtube.com/watch?v=_sngR2guDPE),
   published by ARTILUME. At approximately 36 seconds the USB connection is at
   115200 with a `Grbl_ESP32` startup sequence. At approximately 44-48 seconds,
   its image setup explicitly selects **M4 and S-MAX 1000 at 100 percent**.

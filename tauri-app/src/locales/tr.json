@@ -40,7 +40,7 @@
     "usb_serial_hint": "GRBL lazeriniz USB ile bağlıysa {serial} seçeneğini, ardından lazerin bağlantı noktasını seçin.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "USB sürücüsünü değiştirmek, özgün sürücü geri yüklenene kadar lazerle birlikte gelen yazılımın bu denetleyiciyi kullanmasını engelleyebilir.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Çerçeveleme öncesinde makinenin kontrolleriyle odak ayarını yapın. Kamera, döner aparat ve konveyör ayrı kurulum gerektirir. Güç modunu AtomStack Studio içinde seçin ve Beam Bench bağlantısından önce programı kapatın."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Çerçeveleme öncesinde makinenin kontrolleriyle odak ayarını yapın. Kamera, döner aparat ve konveyör ayrı kurulum gerektirir. Güç modunu lazerle birlikte gelen yazılımda seçin ve Beam Bench bağlantısından önce programı kapatın."
           },
           "atomstack_glacier_120w": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Çerçeveleme öncesinde makinenin kontrolleriyle odak ayarını yapın. Kamera, döner aparat ve konveyör ayrı kurulum gerektirir. Güç modunu AtomStack Studio içinde seçin ve Beam Bench bağlantısından önce programı kapatın."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir. Çerçeveleme öncesinde makinenin kontrolleriyle odak ayarını yapın. Kamera, döner aparat ve konveyör ayrı kurulum gerektirir. Güç modunu lazerle birlikte gelen yazılımda seçin ve Beam Bench bağlantısından önce programı kapatın."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Çoğalt",
         "edit": "Düzenle",
         "delete": "Sil",
-        "clb_review": "LightBurn içe aktarımını incele",
+        "clb_review": "CLB içe aktarımını incele",
         "clb_summary": "İçe aktarılacak ön ayar: {count}; atlanan: {skipped}",
         "clb_notice": "Yalnızca desteklenen ayarlar içe aktarılır. Diğer ayarlar notlarda tutulur ve elle incelenmelidir. Alt katmanlar tek bir ön ayarda birlikte tutulur. Kullanmadan önce lazerinizin ayarlarını kontrol edin."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Henüz bir makine ayarlanmadı. Önce bir makine profili ekleyin veya seçin.",
     "emergency_stop_unconfirmed": "Beam Bench makinenin durduğunu doğrulayamadı. Hemen makinenin fiziksel acil durdurma düğmesini kullanın veya lazerin gücünü kesin. Ayrıntılar: {detail}",
     "controller_connection_lost": "Lazerle bağlantı kesildi. Kabloyu ve gücü kontrol edin, ardından yeniden bağlanın. Ayrıntılar: {detail}",
+    "camera_thickness_needs_pattern": "Malzeme kalınlığı, lazerle yakılan bir desenle yapılmış kamera hizalaması gerektirir.",
+    "camera_thickness_too_thick": "Bu, bu kamera hizalaması için çok kalın.",
     "depth_map_too_large": "Bu 3D katmanlı resim hazırlanamayacak kadar büyük. Daha az geçiş, daha geniş çizgi aralığı veya daha küçük boyut kullanın."
   },
   "import": {

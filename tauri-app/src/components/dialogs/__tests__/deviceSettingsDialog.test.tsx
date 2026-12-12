@@ -1414,7 +1414,7 @@ describe('DeviceSettingsDialog', () => {
     const warning = await screen.findByTestId('lihuiyu-windows-driver-warning');
     expect(warning.textContent).toContain('CH341PAR');
     expect(warning.textContent).toContain('requires WinUSB');
-    expect(warning.textContent).toContain('LaserDRW');
+    expect(warning.textContent).toContain('software that came with the laser');
     expect(screen.queryByText(/If your GRBL laser plugs in/)).toBeNull();
 
     const connectButton = screen.getByText('Connect') as HTMLButtonElement;

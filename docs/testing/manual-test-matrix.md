@@ -82,7 +82,7 @@ Manual case inventory in this suite:
 | `FSW-010` | Barcode generation | `NL-052` | Mapped |
 | `FSW-011` | Image/bitmap workflows | `NL-060`, `NL-061` | Mapped |
 | `FSW-012` | Import: SVG/image/files | `NL-025`, `NL-026`, `NL-062` | Mapped |
-| `FSW-013` | Import: DXF/PDF/AI/EPS and Lbrn `.lbrn`/`.lbrn2` projects | `NL-062` | Mapped |
+| `FSW-013` | Import: DXF/PDF/AI/EPS and LBRN project files (`.lbrn`, `.lbrn2`) | `NL-062` | Mapped |
 | `FSW-014` | Export: SVG/DXF/PDF/GCode/EPS/AI | `NL-062`, `HW-024` | Mapped |
 | `FSW-015` | Planning/preview/output | `NL-063`, `NL-064`, `HW-025`, `HW-026` | Mapped |
 | `FSW-016` | Materials library | `NL-065`, `NL-066` | Mapped |
@@ -175,12 +175,12 @@ Manual case inventory in this suite:
 | Gap ID | Description | Source Ref | Status |
 | --- | --- | --- | --- |
 | `GAP-001` | Beginner Mode is not implemented | `FSW-026` | Unimplemented |
-| `GAP-004` | Settings bundles / manual settings backup-restore / preference-pack workflows are not implemented | `FSW-029`, `LB 16`, `LB 19.*` | Unimplemented |
+| `GAP-004` | Settings bundles / manual settings backup-restore / preference-pack workflows are not implemented | `FSW-029` | Unimplemented |
 | `GAP-005` | Nesting workflow is not implemented | `FSW-030` | Unimplemented |
-| `GAP-009` | Build health, eventing, API/CLI parity, and summary rows are not manual desktop cases; they remain automated/headless verification | `FSW-001`, `FSW-023`, `FSW-025`, `LB Summary Counts` | `N/A` |
-| `GAP-010` | File parity gaps remain for unsupported formats or features: run saved machine files, PLT/HPGL import, raster workspace export, print, new window | `LB 1.1`, `LB 1.5`, `LB 2.5` | Missing |
-| `GAP-011` | Selection/shape parity gaps remain for tab-cycle, contained-size filters, immediate post-create handles, center-out creation, and shape-specific handles | `LB 1.2`, `LB 1.4`, `LB 2.2` | Missing |
-| `GAP-012` | Generic GRBL-family axis-mapped rotary is implemented, but LaserPecker accessory modes, DSP rotary, and galvo cylinder marking remain controller-specific gaps | `FSW-032`, `LB 12`, `LB 20.*`, `LB 21.*` | Partial |
+| `GAP-009` | Build health, eventing, API/CLI parity, and summary rows are not manual desktop cases; they remain automated/headless verification | `FSW-001`, `FSW-023`, `FSW-025` | `N/A` |
+| `GAP-010` | File gaps remain for unsupported formats or features: run saved machine files, PLT/HPGL import, raster workspace export, print, new window | None | Missing |
+| `GAP-011` | Selection and shape gaps remain for tab-cycle, contained-size filters, immediate post-create handles, center-out creation, and shape-specific handles | None | Missing |
+| `GAP-012` | Generic GRBL-family axis-mapped rotary is implemented, but LaserPecker accessory modes, DSP rotary, and galvo cylinder marking remain controller-specific gaps | `FSW-032` | Partial |
 
 ## Unmapped Rows
 

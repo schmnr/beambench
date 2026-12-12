@@ -6,7 +6,7 @@ Beam Bench test on an actual laser.
 
 ## Public sources
 
-The primary source is xTool Studio 1.9.11 for Windows, linked from xTool's
+The primary source is xTool's own software, version 1.9.11 for Windows, linked from xTool's
 [version history](https://support.xtool.com/article/2419), retrieved 2026-10-21:
 
 - [Official installer](https://storage.atomm.com/efficacy/atomm-package/packages/109/afffecbb-38d7-40ed-8bba-7e7acee5c18c/xTool-Studio-x64-1.9.11.exe),
@@ -53,7 +53,7 @@ Studio's bundled Windows serial binding enables DTR once through its default
 `hupcl` setting. Beam Bench applies that native Windows level in the first serial-port
 configuration. Its vendored serialport patch prevents the library from first
 forcing DTR low and enabling it afterward. On Unix it leaves the opening level to the OS, as that binding does.
-The older LightBurn profile's DTR flags belong to its compatibility path.
+The DTR flags in older third-party device profiles belong to a compatibility path.
 
 | Operation | Command or event | Interpretation |
 | --- | --- | --- |

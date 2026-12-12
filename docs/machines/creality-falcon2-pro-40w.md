@@ -11,14 +11,14 @@
 
 The [manufacturer download page](https://www.crealityfalcon.com/pages/download)
 lists a Falcon2 Pro manual. The [manufacturer's English manual](https://cdn.creality.com/ow/official/ab140496-6ba2-4e3d-95f2-174bdc184b50.pdf),
-printed page 22, gives the engraving area and names LightBurn and LaserGRBL.
+printed page 22, gives the engraving area and lists compatible third-party laser software.
 The USB online workflow appears on printed page 25. The manual does not establish
 the exact controller settings on the requesting owner's machine.
 
 | Setting | Default | Basis |
 | --- | --- | --- |
 | Workspace | X 400 mm, Y 415 mm | Exact Pro model manufacturer specification, printed page 22 |
-| Connection | GRBL, USB serial, 115200 baud | Manufacturer USB/LaserGRBL workflow; baud is the standard [GRBL 1.1 starting setting](https://github.com/gnea/grbl/blob/master/grbl/config.h), pending device confirmation |
+| Connection | GRBL, USB serial, 115200 baud | Manufacturer USB workflow; baud is the standard [GRBL 1.1 starting setting](https://github.com/gnea/grbl/blob/master/grbl/config.h), pending device confirmation |
 | Origin | Bottom left | Beam Bench GRBL starting convention; physical axis orientation remains untested |
 | Power scale | S1000 represents 100% initially | [GRBL default spindle maximum](https://github.com/gnea/grbl/blob/master/grbl/defaults.h); not established by the Pro manual. The actual controller's `$30` takes precedence on connection and when applying a preset to its active profile. |
 | Power mode | Dynamic M4 | Scope requires GRBL 1.1 [laser mode](https://github.com/gnea/grbl/wiki/Grbl-v1.1-Laser-Mode); controller configuration and physical behavior remain untested |

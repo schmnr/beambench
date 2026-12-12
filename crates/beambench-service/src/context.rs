@@ -1079,7 +1079,8 @@ impl ServiceContext {
     pub fn send_gcode_line(&self, line: &str) -> Result<(), String> {
         // One line means one command. A line break would send a second
         // command that the checks made on this text did not read.
-        if line.chars().any(char::is_control) {
+        // A tab is ordinary spacing in pasted G-code.
+        if line.chars().any(|c| c.is_control() && c != '\t') {
             return Err(
                 "G-code must be one line with no line breaks or control characters.".to_string(),
             );
@@ -1686,6 +1687,18 @@ mod tests {
     use beambench_common::ConsoleDirection;
     use beambench_grbl::GrblSession;
     use beambench_serial::MockSerialTransport;
+
+    #[test]
+    fn raw_gcode_with_a_line_break_is_refused_and_a_tab_is_not() {
+        let ctx = ServiceContext::new();
+        for line in ["; note\nM3 S1000", "G1 X1\rM3 S1000", "G1 X1\u{0}"] {
+            let error = ctx.send_gcode_line(line).unwrap_err();
+            assert!(error.contains("one line"), "{line:?}: {error}");
+        }
+        // A tab gets past the check; with no laser connected it stops later.
+        let error = ctx.send_gcode_line("G1 X10\tY20").unwrap_err();
+        assert!(!error.contains("one line"), "{error}");
+    }
 
     #[test]
     fn a_panicking_edit_is_rolled_back_and_leaves_save_working() {

@@ -109,7 +109,7 @@ connection; the form defaults to `192.168.253.1` and TCP port `8888`. For the
 other listed LaserPecker models, choose Serial and apply the matching built-in
 machine preset; it supplies the 460800 baud rate and model-specific job settings.
 For the original xTool M1, choose **Original xTool M1 (Experimental)** with the
-Network connection and port `8080`. Enter the Wi-Fi address shown by XCS, or use
+Network connection and port `8080`. Enter the Wi-Fi address shown by the laser's own software, or use
 the USB network address when the machine is connected by USB. The form defaults
 to `201.234.3.1` on Windows/Linux and `201.234.4.1` on macOS. Apply the built-in
 **xTool M1 (Original)** preset, then set **Material Thickness** before sending a
@@ -148,8 +148,8 @@ This generic mapping does not cover LaserPecker's vendor-specific accessory
 modes, Ruida or other DSP controllers, or galvo cylinder marking. Those remain
 separate controller-specific workflows.
 
-The setup fields follow the common G-code rotary model documented in
-[LightBurn's GCode rotary reference](https://docs.lightburnsoftware.com/2.1/Reference/RotaryMode/RotaryModeGCode/).
+The setup fields follow the common G-code rotary model documented in this
+[G-code rotary reference](https://docs.lightburnsoftware.com/2.1/Reference/RotaryMode/RotaryModeGCode/).
 SainSmart's [Genmitsu Kiosk product page](https://www.sainsmart.com/products/kiosk-laser)
 identifies its MD18/MD19 rotary interface; always follow the machine and rotary
 manufacturer's wiring instructions for the specific hardware.
@@ -226,7 +226,7 @@ The protocol implementation is based on independent interoperability research
 from the MIT-licensed [xtm1_toolkit](https://github.com/fritzw/xtm1_toolkit).
 Workspace, focusing, connectivity, and physical-start behavior are checked
 against xTool's [M1 specifications](https://support.xtool.com/article/1912) and
-[XCS M1 operating guide](https://support.xtool.com/article/1650).
+[M1 operating guide](https://support.xtool.com/article/1650).
 
 ### Stock K40/Lihuiyu Notes
 
@@ -240,7 +240,7 @@ Windows must bind the controller's `1a86:5512` interface to WinUSB before Beam
 Bench can claim it. Beam Bench detects other active Windows drivers before
 connecting and shows the driver name with setup guidance. After changing the
 driver, reconnect the controller and refresh the USB list. Changing this binding
-can prevent LaserDRW or other vendor software from using the controller until
+can prevent the maker's software from using the controller until
 its original driver is restored. Beam Bench does not replace Windows drivers
 automatically.
 
@@ -371,15 +371,15 @@ a fresh idle/output-off GRBL status response instead.
 LaserPecker's current firmware requirements for third-party G-code control are
 LX1 V7009 or later, LX2 V9008.1 or later, and LP5 V8.0.0 or later. The LP1
 series and LP1 Plus are not included because LaserPecker does not publish a
-compatible desktop GRBL/Lbrn control path for them. LP2 (including LP2
+compatible desktop GRBL control path for them. LP2 (including LP2
 Safeguard) and LP3 are not included because LaserPecker currently documents
-those controllers as incompatible with Lbrn. Slide and rotary accessory
+those controllers as incompatible with third-party G-code control. Slide and rotary accessory
 modes are not built-in presets yet; their documented `M3031`/`M3032` commands
 can be used through a custom profile. On LX2, software Pause and Stop may be
 delayed while the current command finishes, so they are not a substitute for
 the machine's physical stop or power control.
 
-Profile and firmware facts come from LaserPecker's official Lbrn guides
+Profile and firmware facts come from LaserPecker's official third-party software guides
 for [LX1](https://support.laserpecker.net/hc/en-us/articles/7639480826895-Operating-LX1-with-Lbrn),
 [LX2](https://support.laserpecker.net/hc/en-us/articles/14362951661455-Operating-LX2-with-Lbrn),
 [LP2 Plus](https://support.laserpecker.net/hc/en-us/articles/14066572295695-Operating-LP2-Plus-with-Lbrn),

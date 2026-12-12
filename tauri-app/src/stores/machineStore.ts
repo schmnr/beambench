@@ -1287,9 +1287,13 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       if (profileId !== null && useProjectStore.getState().project) {
         await useProjectStore.getState().bindMachineProfile();
       }
+      // The overlay state says which camera the new profile uses, so it is
+      // read before the calibration and alignment that belong to that camera.
       await Promise.all([
         useCameraStore.getState().refreshDevices(),
         useCameraStore.getState().refreshOverlayState(),
+      ]);
+      await Promise.all([
         useCameraStore.getState().refreshCalibration(),
         useCameraStore.getState().refreshAlignment(),
       ]);

@@ -15,7 +15,7 @@ Shared fixtures:
 ## Profiles, Discovery, Connection, Console, Runtime
 
 ### HW-001 — Machine Profiles CRUD And Activation
-- Source Ref: `FSW-018`; `LB 13`, `LB 20.*`
+- Source Ref: `FSW-018`
 - Feature / Function: Create, edit, activate, deactivate, and delete machine profiles
 - Hardware Requirement: Laser
 - Prerequisites: At least one existing profile or ability to create one
@@ -28,7 +28,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-002 — Device Settings Tabs And Save Paths
-- Source Ref: `FSW-018`; `LB 20.1` to `LB 20.5`
+- Source Ref: `FSW-018`
 - Feature / Function: Device Settings dialog across connection, machine, GRBL, controller, discovery, and profiles tabs
 - Hardware Requirement: Laser
 - Prerequisites: Device Settings dialog opens
@@ -41,7 +41,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-003 — Known-Good Connection
-- Source Ref: `FSW-018`, `FSW-019`; `LB 13`
+- Source Ref: `FSW-018`, `FSW-019`
 - Feature / Function: Connect and disconnect through the standard connection flow
 - Hardware Requirement: Laser
 - Prerequisites: Reachable device and correct profile
@@ -67,7 +67,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-005 — Discovery Scan / Cancel / Refresh
-- Source Ref: `FSW-020`; `LB 13`
+- Source Ref: `FSW-020`
 - Feature / Function: Discovery section lifecycle
 - Hardware Requirement: Laser
 - Prerequisites: Discovery-enabled build and reachable or simulated candidates
@@ -93,7 +93,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-007 — Disconnected-State Gating
-- Source Ref: `FSW-019`; `LB 13`
+- Source Ref: `FSW-019`
 - Feature / Function: Safe disabled state when no live machine session exists
 - Hardware Requirement: Laser
 - Prerequisites: Machine disconnected
@@ -106,7 +106,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-008 — Status Polling And Readouts
-- Source Ref: `FSW-019`; `LB 13`, `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Live status, run state, and position readouts
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine
@@ -119,7 +119,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-009 — Jog Directions And Step Sizes
-- Source Ref: `FSW-019`; `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Jog pad with all directions and configured step sizes
 - Hardware Requirement: Laser
 - Prerequisites: Connected idle machine
@@ -132,7 +132,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-010 — Jog Feed Presets
-- Source Ref: `FSW-019`; `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Jog feed selection and application
 - Hardware Requirement: Laser
 - Prerequisites: Connected idle machine
@@ -145,7 +145,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-011 — Home From Idle And Blocked States
-- Source Ref: `FSW-019`; `LB 13`, `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Home command behavior
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine
@@ -158,7 +158,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-012 — Unlock Alarm State
-- Source Ref: `FSW-019`; `LB 13`
+- Source Ref: `FSW-019`
 - Feature / Function: Unlock flow from alarm state
 - Hardware Requirement: Laser
 - Prerequisites: Machine in unlockable alarm state
@@ -171,7 +171,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-013 — Console Send, History, And Clear
-- Source Ref: `FSW-017`, `FSW-019`; `LB 13`
+- Source Ref: `FSW-017`, `FSW-019`
 - Feature / Function: Console command send and log handling
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine
@@ -197,7 +197,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-015 — Start From Modes
-- Source Ref: `FSW-019`; `LB 9`
+- Source Ref: `FSW-019`
 - Feature / Function: `Absolute Coords`, `Current Position`, and `User Origin`
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine and preview-capable project
@@ -210,7 +210,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-016 — Job Origin Anchor
-- Source Ref: `FSW-019`; `LB 9`
+- Source Ref: `FSW-019`
 - Feature / Function: 3x3 job-origin anchor
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine and project with visible bounds
@@ -223,7 +223,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-017 — Set Origin And Go To Origin
-- Source Ref: `FSW-019`; `LB 9`, `LB 13`
+- Source Ref: `FSW-019`
 - Feature / Function: User-origin establishment and motion back to origin
 - Hardware Requirement: Laser
 - Prerequisites: Connected idle machine
@@ -236,7 +236,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-018 — Rectangular Frame
-- Source Ref: `FSW-019`; `LB 9`
+- Source Ref: `FSW-019`
 - Feature / Function: Standard frame behavior
 - Hardware Requirement: Laser
 - Prerequisites: Connected idle machine and preview-capable project
@@ -249,7 +249,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-019 — Rubber-Band Frame And Selected-Only Frame
-- Source Ref: `FSW-019`; `LB 9`
+- Source Ref: `FSW-019`
 - Feature / Function: Alternate frame mode and selected-only framing
 - Hardware Requirement: Laser
 - Prerequisites: Connected idle machine with selected subset of objects
@@ -262,7 +262,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-020 — Move To Laser
-- Source Ref: `FSW-019`; `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Move selected artwork to current laser position
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine with known current work position and selected objects
@@ -275,7 +275,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-021 — Laser To Selection With Offsets
-- Source Ref: `FSW-019`; `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Move laser to selected artwork using current `Start From` semantics
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine with selected objects
@@ -288,7 +288,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-022 — Go To Position
-- Source Ref: `FSW-019`; `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Manual X/Y move from the Move panel
 - Hardware Requirement: Laser
 - Prerequisites: Connected idle machine
@@ -301,7 +301,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-023 — Saved Positions
-- Source Ref: `FSW-019`; `LB 14`
+- Source Ref: `FSW-019`
 - Feature / Function: Save current machine position, recall it, and delete it
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine with readable work position
@@ -314,7 +314,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-024 — Save G-Code From The Laser Panel
-- Source Ref: `FSW-014`, `FSW-019`; `LB 1.1`, `LB 9`
+- Source Ref: `FSW-014`, `FSW-019`
 - Feature / Function: Save machine file from connected workflow surface
 - Hardware Requirement: Laser
 - Prerequisites: Preview-capable project
@@ -327,7 +327,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-025 — Preflight Pass / Warning / Fail
-- Source Ref: `FSW-019`; `LB 9`, `LB 13`
+- Source Ref: `FSW-019`
 - Feature / Function: Preflight report outcomes
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine and three project/runtime states that trigger pass, warning, and fail
@@ -366,7 +366,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-028 — Pause / Resume / Cancel Lifecycle
-- Source Ref: `FSW-019`; `LB 13`
+- Source Ref: `FSW-019`
 - Feature / Function: Mid-job control flow
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine actively running a safe test job
@@ -379,7 +379,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-029 — Emergency Stop
-- Source Ref: `FSW-019`; `LB 13`
+- Source Ref: `FSW-019`
 - Feature / Function: E-stop UI and post-stop state
 - Hardware Requirement: Laser
 - Prerequisites: Connected machine, preferably during safe controlled motion
@@ -457,7 +457,7 @@ Shared fixtures:
 - Status: Active
 
 ### HW-035 — GRBL Rotary Attachment Setup And Safe Motion
-- Source Ref: `FSW-019`, `FSW-032`; `LB 12`
+- Source Ref: `FSW-019`, `FSW-032`
 - Feature / Function: Roller or chuck rotary output mapped to a GRBL X, Y, or dedicated Z axis
 - Hardware Requirement: GRBL-family laser with a known compatible rotary attachment and accessible physical stop
 - Prerequisites: Rotary wiring and controller settings verified for the selected axis; laser output disabled for initial checks
@@ -473,7 +473,7 @@ Shared fixtures:
 
 ### HW-036 — Quality Tests Share Preview, Frame, And Start Placement
 
-- Source Ref: `FSW-031`; `LB 11`
+- Source Ref: `FSW-031`
 - Feature / Function: Material, focus, and interval test placement
 - Hardware Requirement: Laser
 - Prerequisites: Connected, homed machine with a known bed size and a safely marked test area
@@ -514,7 +514,7 @@ Shared fixtures:
 ## Camera
 
 ### CAM-001 — Camera Device Refresh, Select, And No-Profile State
-- Source Ref: `FSW-022`; `LB 15`
+- Source Ref: `FSW-022`
 - Feature / Function: Camera panel and machine-panel camera section in neutral and configured states
 - Hardware Requirement: Laser+Camera
 - Prerequisites: Camera-capable environment
@@ -527,7 +527,7 @@ Shared fixtures:
 - Status: Active
 
 ### CAM-002 — Capture Frame And Overlay Readiness
-- Source Ref: `FSW-022`; `LB 15`
+- Source Ref: `FSW-022`
 - Feature / Function: Capture flow and overlay state update
 - Hardware Requirement: Laser+Camera
 - Prerequisites: Selected camera and active profile
@@ -553,7 +553,7 @@ Shared fixtures:
 - Status: Active
 
 ### CAM-004 — Lens Calibration Save And Cancel
-- Source Ref: `FSW-022`; `LB 15`
+- Source Ref: `FSW-022`
 - Feature / Function: Camera calibration workflow
 - Hardware Requirement: Laser+Camera
 - Prerequisites: Selected camera and calibration fixture/process ready
@@ -566,7 +566,7 @@ Shared fixtures:
 - Status: Active
 
 ### CAM-005 — Camera Alignment Save And Cancel
-- Source Ref: `FSW-022`; `LB 15`
+- Source Ref: `FSW-022`
 - Feature / Function: Camera-to-workspace alignment workflow
 - Hardware Requirement: Laser+Camera
 - Prerequisites: Selected camera and alignment workflow ready
@@ -607,7 +607,7 @@ Shared fixtures:
 ## DSP Family
 
 ### DSP-001 — DSP Capability-Aware Profile Activation And UI
-- Source Ref: `FSW-021`; `LB 12`, `LB 13`
+- Source Ref: `FSW-021`
 - Feature / Function: DSP profile activation and capability-sensitive shell behavior
 - Hardware Requirement: DSP
 - Prerequisites: DSP-capable profile
@@ -659,7 +659,7 @@ Shared fixtures:
 - Status: Active
 
 ### DSP-005 — Ruida Lift-Table Z/U Step Jog
-- Source Ref: `FSW-019`, `FSW-021`; `LB 14`
+- Source Ref: `FSW-019`, `FSW-021`
 - Feature / Function: Finite manual lift-table movement on a Ruida Z or U channel
 - Hardware Requirement: Ruida RDC6442S with a motorized lift table
 - Prerequisites: Connected idle Ruida machine; physical stop accessible; table channel known from the controller configuration
@@ -687,7 +687,7 @@ Shared fixtures:
 ## Galvo Family
 
 ### GAL-001 — Galvo Capability-Aware Profile Activation And UI
-- Source Ref: `FSW-021`, `FSW-032`; `LB 12`
+- Source Ref: `FSW-021`, `FSW-032`
 - Feature / Function: Galvo profile activation and capability-sensitive UI
 - Hardware Requirement: Galvo
 - Prerequisites: Galvo-capable profile
@@ -726,7 +726,7 @@ Shared fixtures:
 - Status: Active
 
 ### GAL-004 — Cylinder / Rotary And Capability-Specific Safe Gating
-- Source Ref: `FSW-032`; `LB 12`
+- Source Ref: `FSW-032`
 - Feature / Function: Partial advanced-mode coverage for galvo-family or cylinder-related surfaces
 - Hardware Requirement: Galvo
 - Prerequisites: Galvo-capable profile

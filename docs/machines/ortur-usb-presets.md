@@ -92,7 +92,7 @@ rotary and module-offset workflows are outside this preset evidence.
   lists 115200. The [Ortur FAQ](https://ortur.net/pages/faq) confirms that
   the R2 20 W has 20 mm less Y travel than the other two modules.
 - [F20 support](https://orturtech.com/pages/f20-support) and [F20 Pro support](https://orturtech.com/pages/f20-pro-support)
-  list 150 × 150, USB LaserGRBL control, the same M2P ESP-S2 mainboard and
+  list 150 × 150, USB GRBL software control, the same M2P ESP-S2 mainboard and
   a 10000 mm/min rated speed. Their workspaces follow the model-specific
   support pages. [F10 support](https://ortur.net/pages/support-f10)
   confirms that 400 × 3000 is the F10 conveyor specification.

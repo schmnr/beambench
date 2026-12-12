@@ -43,7 +43,7 @@ pump are not assumed. M4 follows standard
 
 [The dedicated RAY5 20W guide](https://wiki.longer3d.com/en/RAY5-20W), sections
 1.2.2, 1.2.3 and 4.1.1, documents the same connection, origin and power scale,
-but specifies **375 × 375 mm** in its LightBurn setup. The
+but specifies **375 × 375 mm** in its software setup. The
 [manufacturer comparison](https://eu.longer.net/pages/machine-comparison) and
 [current combined product specifications](https://www.longer.net/products/longer-ray5-laser-engraver-5w-10w-20w)
 specify **400 × 365 mm** instead. Use the intersection, **375 × 365 mm**, as
@@ -63,14 +63,14 @@ disabled automatic homing. Its linked
 section 8, specifies S1000 and **constant power**, so this preset uses M3.
 The FAQ elsewhere mentions 390 × 385 mm; retain the smaller 385 × 385 mm
 confirmed by the setup guide and product specification. No automatic pump
-commands are inferred from related models or from a LightBurn radio button.
+commands are inferred from related models or from a radio button in a setup guide.
 
 ### Laser B1 20W, 30W and 40W
 
 The separate [B1 20W](https://wiki.longer3d.com/en/b1-20w),
 [B1 30W](https://wiki.longer3d.com/en/b1-30w) and
 [B1 40W](https://wiki.longer3d.com/en/b1-40w) guides, sections 1.2.2 and 1.2.3,
-document USB, 115200 baud and S1000. Their LightBurn screenshots establish
+document USB, 115200 baud and S1000. Their software screenshots establish
 GRBL, front-left origin and buffered transfer. The 20W/30W guide includes a
 [manufacturer manual](https://drive.google.com/file/d/1_9gbvIXqSkmWBG3Fwjc717OH40TB-Pv_/view),
 printed pages 23–25, with the same setup. LONGER requests DTR; Beam Bench's

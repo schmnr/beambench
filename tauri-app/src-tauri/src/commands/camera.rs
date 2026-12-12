@@ -222,7 +222,7 @@ pub fn update_camera_alignment(
     camera::save_camera_alignment(&svc, camera_id, alignment).map_err(Into::into)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_camera_material_thickness(
     thickness_mm: f64,
     svc: State<'_, Arc<ServiceContext>>,

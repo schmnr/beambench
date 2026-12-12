@@ -211,8 +211,7 @@ function MaterialThicknessField() {
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   const alignment = useCameraStore((s) => s.alignment ?? s.overlayState?.alignment ?? null);
   // The camera and machine profile the saved thickness belongs to.
-  const owner = useCameraStore((s) => s.selectedCameraId) + ':'
-    + useMachineStore((s) => s.activeProfileId);
+  const owner = `${useCameraStore((s) => s.selectedCameraId)}:${useMachineStore((s) => s.activeProfileId)}`;
   const setMaterialThickness = useCameraStore((s) => s.setMaterialThickness);
   const savedMm = alignment?.pattern_fit?.surface_height_mm ?? 0;
   // The value being typed or stepped, until its save has landed. The stepper
@@ -220,12 +219,18 @@ function MaterialThicknessField() {
   const [pendingMm, setPendingMm] = useState<number | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waitingMm = useRef<number | null>(null);
-  // The panel closing saves a value still waiting, so the edit is kept.
-  // Declared first: on closing, cleanups run in this order.
+  // The camera and profile the waiting value was typed for.
+  const waitingOwner = useRef(owner);
+  // The panel closing saves a value still waiting, so the edit is kept,
+  // unless the camera or profile changed in the same moment: then it
+  // belonged to the old one. Declared first: on closing, cleanups run in
+  // this order.
   useEffect(() => () => {
     const mm = waitingMm.current;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (mm !== null) void setMaterialThickness(mm);
+    if (mm !== null && waitingOwner.current === materialThicknessOwner()) {
+      void setMaterialThickness(mm);
+    }
   }, [setMaterialThickness]);
   // Another camera or profile: a value still waiting belonged to the old
   // one, so it must not be saved onto the new one.
@@ -252,9 +257,11 @@ function MaterialThicknessField() {
     }
     setPendingMm(mm);
     waitingMm.current = mm;
+    waitingOwner.current = owner;
     saveTimer.current = setTimeout(() => {
       saveTimer.current = null;
       waitingMm.current = null;
+      if (owner !== materialThicknessOwner()) return;
       void setMaterialThickness(mm).finally(() => {
         // A newer value typed meanwhile stays until its own save lands.
         setPendingMm((current) => (current === mm ? null : current));
@@ -284,6 +291,11 @@ function MaterialThicknessField() {
 }
 
 const MATERIAL_THICKNESS_SAVE_DELAY_MS = 300;
+
+/** The selected camera and active profile right now, as one key. */
+function materialThicknessOwner(): string {
+  return `${useCameraStore.getState().selectedCameraId}:${useMachineStore.getState().activeProfileId}`;
+}
 
 export function CameraOverlayStatus() {
   const { t } = useTranslation();

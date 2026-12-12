@@ -185,6 +185,9 @@ function measuredAreaOf(alignment: CameraAlignment | null) {
   };
 }
 
+/** Counts Material thickness saves, so only the newest one's answer is shown. */
+let thicknessRequest = 0;
+
 function captureCameraSelection(): () => boolean {
   const generation = selectionGeneration;
   const cameraId = useCameraStore.getState().selectedCameraId;
@@ -669,9 +672,12 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
 
   setMaterialThickness: async (thicknessMm) => {
     const isCurrent = captureCameraSelection();
+    thicknessRequest += 1;
+    const mine = thicknessRequest;
     try {
       const saved = await cameraService.setMaterialThickness(thicknessMm);
-      if (!isCurrent()) return true;
+      // An older save answering late must not put its value back on screen.
+      if (!isCurrent() || mine !== thicknessRequest) return true;
       set({
         alignment: saved,
         draftOverlayTransform: null,
@@ -683,7 +689,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       await get().refreshOverlayState();
       return true;
     } catch (e) {
-      if (isCurrent()) notifyError(String(e));
+      if (isCurrent() && mine === thicknessRequest) notifyError(String(e));
       return false;
     }
   },

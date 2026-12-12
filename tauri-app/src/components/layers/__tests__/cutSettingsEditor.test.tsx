@@ -145,6 +145,26 @@ describe('CutSettingsEditor', () => {
     expect(screen.getByRole('combobox', { name: 'Galvo source' })).toBeDefined();
   });
 
+  it('says which source and pulse width the profile default is', () => {
+    const layer = makeLayer();
+    const profile = makeMachineProfile({ firmware_type: 'bsl', galvo: {
+      field_width_mm: 170, field_height_mm: 170, swap_xy: false, flip_x: false, flip_y: false,
+      sources: [
+        { id: 'fiber', kind: 'fiber', name: 'MOPA fiber', default_frequency_khz: 30,
+          frequency_khz_min: 1, frequency_khz_max: 4000, pulse_widths_ns: [100, 180] },
+        { id: 'diode', kind: 'diode', name: 'Blue diode', default_frequency_khz: 30,
+          frequency_khz_min: 30, frequency_khz_max: 200, pulse_widths_ns: [] },
+      ],
+    } });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    const optionText = (name: string) =>
+      (screen.getByRole('combobox', { name }) as HTMLSelectElement).options[0].textContent?.replace(/\s+/g, ' ').trim();
+    expect(optionText('Galvo source')).toBe('Profile default (MOPA fiber)');
+    expect(optionText('Pulse width (ns)')).toBe('Profile default (100)');
+  });
+
   function galvoProfile(pulseWidths: number[]) {
     return makeMachineProfile({
       galvo: {

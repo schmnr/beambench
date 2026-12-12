@@ -40,7 +40,7 @@
     "usb_serial_hint": "Jos GRBL-laser on kytketty USB:llä, valitse {serial} ja sitten laserin portti.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "USB-ajurin vaihtaminen voi estää laserin mukana tullutta ohjelmistoa käyttämästä tätä ohjainta, kunnes alkuperäinen ajuri palautetaan.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
-            "advisory": "USB: 460800 baudia. 800 x 800 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen. Säädä tarkennus laitteen ohjaimilla ennen rajauksen ajoa. Kamera, pyörityslaite ja kuljetin on määritettävä erikseen. Valitse tehotila AtomStack Studiossa ja sulje ohjelma ennen Beam Benchin yhdistämistä."
+            "advisory": "USB: 460800 baudia. 800 x 800 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen. Säädä tarkennus laitteen ohjaimilla ennen rajauksen ajoa. Kamera, pyörityslaite ja kuljetin on määritettävä erikseen. Valitse tehotila laserin mukana tulleessa ohjelmistossa ja sulje ohjelma ennen Beam Benchin yhdistämistä."
           },
           "atomstack_glacier_120w": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
-            "advisory": "USB: 460800 baudia. 800 x 800 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen. Säädä tarkennus laitteen ohjaimilla ennen rajauksen ajoa. Kamera, pyörityslaite ja kuljetin on määritettävä erikseen. Valitse tehotila AtomStack Studiossa ja sulje ohjelma ennen Beam Benchin yhdistämistä."
+            "advisory": "USB: 460800 baudia. 800 x 800 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Muu laiteohjelmisto ja laajennukset vaativat erillisen määrityksen. Säädä tarkennus laitteen ohjaimilla ennen rajauksen ajoa. Kamera, pyörityslaite ja kuljetin on määritettävä erikseen. Valitse tehotila laserin mukana tulleessa ohjelmistossa ja sulje ohjelma ennen Beam Benchin yhdistämistä."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Kopioi",
         "edit": "Muokkaa",
         "delete": "Poista",
-        "clb_review": "Tarkista LightBurn-tuonti",
+        "clb_review": "Tarkista CLB-tuonti",
         "clb_summary": "{count} tuotavaa esiasetusta; {skipped} ohitettu",
         "clb_notice": "Vain tuetut asetukset tuodaan. Muut säilyvät muistiinpanoissa ja vaativat manuaalisen tarkistuksen. Alitasot säilyvät yhdessä esiasetuksessa. Tarkista laserisi asetukset ennen käyttöä."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Konetta ei ole vielä määritetty. Lisää tai valitse ensin koneprofiili.",
     "emergency_stop_unconfirmed": "Beam Bench ei voinut vahvistaa, että kone pysähtyi. Käytä heti koneen fyysistä hätäpysäytintä tai katkaise laserin virta. Lisätiedot: {detail}",
     "controller_connection_lost": "Yhteys laseriin katkesi. Tarkista kaapeli ja virta ja yhdistä sitten uudelleen. Lisätiedot: {detail}",
+    "camera_thickness_needs_pattern": "Materiaalin paksuus vaatii kameran kohdistuksen, joka on tehty laserilla poltetulla kuviolla.",
+    "camera_thickness_too_thick": "Se on liian paksu tälle kameran kohdistukselle.",
     "depth_map_too_large": "Tämä 3D kerroksittain -kuva on liian suuri valmisteltavaksi. Käytä vähemmän ajoja, suurempaa viivaväliä tai pienempää kokoa."
   },
   "import": {

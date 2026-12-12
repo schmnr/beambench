@@ -40,7 +40,7 @@
     "usb_serial_hint": "If your GRBL laser plugs in by USB, choose {serial}, then select its port.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent the software that came with the laser from using this controller until its original driver is restored.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -3134,11 +3134,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in AtomStack Studio and close it before connecting Beam Bench."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in the software that came with the laser and close it before connecting Beam Bench."
           },
           "atomstack_glacier_120w": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in AtomStack Studio and close it before connecting Beam Bench."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in the software that came with the laser and close it before connecting Beam Bench."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
@@ -3270,7 +3270,7 @@
         "duplicate": "Duplicate",
         "edit": "Edit",
         "delete": "Delete",
-        "clb_review": "Review LightBurn import",
+        "clb_review": "Review CLB import",
         "clb_summary": "{count, plural, one {# preset to import} other {# presets to import}}; {skipped} skipped",
         "clb_notice": "Only supported settings are imported. Other settings stay in notes and need manual review. Sub-layers stay together in one preset. Check settings for your laser before use."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "No machine is set up yet. Add or select a machine profile first.",
     "emergency_stop_unconfirmed": "{detail}",
     "controller_connection_lost": "{detail}",
+    "camera_thickness_needs_pattern": "Material thickness needs a camera line-up made with Laser a pattern.",
+    "camera_thickness_too_thick": "That is too thick for this camera line-up.",
     "depth_map_too_large": "This 3D Sliced image is too large to prepare. Use fewer passes, a wider line interval or a smaller size."
   },
   "import": {

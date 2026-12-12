@@ -15,6 +15,8 @@ const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
 const RUIDA_PROBE_INCONCLUSIVE = '[ruida_probe_inconclusive]';
 const RASTER_PLAN_TOO_COMPLEX = '[raster_plan_too_complex]';
 const DEPTH_MAP_TOO_LARGE = '[depth_map_too_large]';
+const CAMERA_THICKNESS_NEEDS_PATTERN = '[camera_thickness_needs_pattern]';
+const CAMERA_THICKNESS_TOO_THICK = '[camera_thickness_too_thick]';
 const JOB_PREPARATION_STOPPED = '[job_preparation_stopped]';
 const SLEEP_PROTECTION_FAILED = '[sleep_protection_failed]';
 const PROJECT_FILE_MISSING = '[project_file_missing]';
@@ -200,6 +202,12 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(DEPTH_MAP_TOO_LARGE)) {
     return asInstruction(i18n.t('errors.depth_map_too_large'));
+  }
+  if (normalized.includes(CAMERA_THICKNESS_NEEDS_PATTERN)) {
+    return asInstruction(i18n.t('errors.camera_thickness_needs_pattern'));
+  }
+  if (normalized.includes(CAMERA_THICKNESS_TOO_THICK)) {
+    return asInstruction(i18n.t('errors.camera_thickness_too_thick'));
   }
   if (normalized.startsWith(JOB_PREPARATION_STOPPED)) {
     return i18n.t('errors.job_preparation_stopped');

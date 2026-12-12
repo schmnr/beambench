@@ -9149,10 +9149,20 @@ pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
     })
 }
 
+/// The longest an air-assist test may run. The call waits this long with the
+/// machine held, so it must not be open-ended.
+const TEST_AIR_ASSIST_MAX_MS: u64 = 30_000;
+
 pub fn test_air_assist(
     ctx: &ServiceContext,
     duration_ms: u64,
 ) -> ServiceResult<TestAirAssistResult> {
+    if duration_ms > TEST_AIR_ASSIST_MAX_MS {
+        return Err(ServiceError::invalid_input(format!(
+            "An air-assist test can run for at most {} seconds",
+            TEST_AIR_ASSIST_MAX_MS / 1000
+        )));
+    }
     let job_lock = lock_job_unless_macro(ctx)?;
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state("MACHINE_BUSY_JOB_RUNNING"));

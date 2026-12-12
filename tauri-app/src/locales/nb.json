@@ -40,7 +40,7 @@
     "usb_serial_hint": "Hvis GRBL-laseren er koblet til med USB, velger du {serial} og deretter porten til laseren.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "Hvis du bytter USB-driver, kan det hende at programvaren som fulgte med laseren, ikke kan bruke denne kontrolleren før den opprinnelige driveren er gjenopprettet.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett. Still inn fokus med maskinens kontroller før innramming. Kamera, rotasjonsenhet og transportbånd må settes opp separat. Velg effektmodus i AtomStack Studio og lukk programmet før du kobler til Beam Bench."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett. Still inn fokus med maskinens kontroller før innramming. Kamera, rotasjonsenhet og transportbånd må settes opp separat. Velg effektmodus i programvaren som fulgte med laseren, og lukk programmet før du kobler til Beam Bench."
           },
           "atomstack_glacier_120w": {
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
-            "advisory": "USB: 460800 baud. 800 x 800 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett. Still inn fokus med maskinens kontroller før innramming. Kamera, rotasjonsenhet og transportbånd må settes opp separat. Velg effektmodus i AtomStack Studio og lukk programmet før du kobler til Beam Bench."
+            "advisory": "USB: 460800 baud. 800 x 800 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett. Still inn fokus med maskinens kontroller før innramming. Kamera, rotasjonsenhet og transportbånd må settes opp separat. Velg effektmodus i programvaren som fulgte med laseren, og lukk programmet før du kobler til Beam Bench."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Duplikat",
         "edit": "Rediger",
         "delete": "Slett",
-        "clb_review": "Se gjennom LightBurn-import",
+        "clb_review": "Se gjennom CLB-import",
         "clb_summary": "{count} forhåndsinnstillinger for import; {skipped} hoppet over",
         "clb_notice": "Bare støttede innstillinger importeres. Andre beholdes i notatene og må gjennomgås manuelt. Underlag beholdes samlet i én forhåndsinnstilling. Kontroller innstillingene for laseren din før bruk."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Ingen maskin er satt opp ennå. Legg til eller velg en maskinprofil først.",
     "emergency_stop_unconfirmed": "Beam Bench kunne ikke bekrefte at maskinen stoppet. Bruk maskinens fysiske nødstopp eller koble fra strømmen til laseren nå. Detaljer: {detail}",
     "controller_connection_lost": "Tilkoblingen til laseren ble brutt. Kontroller kabelen og strømmen, og koble til på nytt. Detaljer: {detail}",
+    "camera_thickness_needs_pattern": "Materialtykkelse krever en kamerajustering laget med et laserbrent mønster.",
+    "camera_thickness_too_thick": "Det er for tykt for denne kamerajusteringen.",
     "depth_map_too_large": "Dette 3D i lag-bildet er for stort til å klargjøres. Bruk færre passeringer, større linjeintervall eller mindre størrelse."
   },
   "import": {

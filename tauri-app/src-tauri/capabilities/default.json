@@ -6,7 +6,6 @@
     "core:default",
     "dialog:default",
     "process:default",
-    "updater:default",
-    "shell:default"
+    "updater:default"
   ]
 }

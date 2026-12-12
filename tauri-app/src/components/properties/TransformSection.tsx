@@ -174,7 +174,7 @@ export function TransformSection() {
     if (pendingAnchor !== null && persistedAnchor === pendingAnchor) {
       setPendingAnchor(null);
     }
-  }, [pendingAnchor, persistedAnchor]);
+  }, [pendingAnchor, persistedAnchor, setPendingAnchor]);
   const setAnchor = (nextAnchor: AnchorPoint) => {
     if (nextAnchor === anchor) return;
     setPendingAnchor(nextAnchor);

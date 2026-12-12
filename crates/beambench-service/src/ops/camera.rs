@@ -1285,9 +1285,9 @@ pub(crate) fn save_measured_alignment(
     store_alignment(ctx, &profile, &camera_id, alignment)
 }
 
-pub const THICKNESS_NEEDS_PATTERN: &str =
-    "Material thickness needs a camera line-up made with Laser a pattern.";
-pub const THICKNESS_TOO_THICK: &str = "That is too thick for this camera line-up.";
+pub const THICKNESS_NEEDS_PATTERN: &str = "[camera_thickness_needs_pattern] Material thickness needs a camera line-up made with Laser a pattern.";
+pub const THICKNESS_TOO_THICK: &str =
+    "[camera_thickness_too_thick] That is too thick for this camera line-up.";
 
 /// Redraw the saved pattern line-up for material `thickness_mm` thick: the
 /// camera then shows the top of the material where the laser will mark it.
@@ -2227,6 +2227,8 @@ mod tests {
 
         let back = set_camera_material_thickness(&ctx, 0.0).unwrap();
         assert_eq!(back.pattern_fit.as_ref().unwrap().surface_height_mm, 0.0);
+        // The redrawn correction replaces the nudge, and says so.
+        assert_eq!(back.source, CameraAlignmentSource::Pattern);
     }
 
     #[test]

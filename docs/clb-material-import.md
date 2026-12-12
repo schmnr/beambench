@@ -1,4 +1,4 @@
-# Material recipes and LightBurn import
+# Material recipes and CLB library import
 
 A material preset can hold a complete, ordered recipe of up to 11 sub-layers.
 **Material Library → From Layer** captures the whole selected layer, including
@@ -22,7 +22,7 @@ load, import, and export. New complete recipes include `entries` as well as
 legacy summary fields for the first entry. Quality-test dialogs use only the
 first recipe entry and warn when a recipe has additional sub-layers.
 
-## Import a LightBurn library
+## Import a CLB material library
 
 Open **Material Library → Import** and select a `.clb` file. Beam Bench shows
 converted recipes and skipped entries before saving. Expand a recipe to review
@@ -30,7 +30,7 @@ all its sub-layers, including minimum power, air assist, Z offset, kerf, and
 output states. Choose **Import** to append the reviewed recipes, or **Cancel**
 to leave your library unchanged. Imported presets receive new IDs.
 
-Each LightBurn material Entry becomes one preset, with its base settings and
+Each material Entry in the file becomes one preset, with its base settings and
 SubLayer settings kept together in source order. Disabled sub-layers are
 retained with output disabled. A disabled parent layer disables every entry.
 If any sub-layer is invalid or unsupported, the whole recipe is reported as
@@ -42,7 +42,7 @@ exactly the reviewed data without rereading the source file.
 
 ## Conversion
 
-| LightBurn source | Beam Bench recipe |
+| CLB source | Beam Bench recipe |
 | --- | --- |
 | Material name, thickness/title, description | Material, thickness, and preset name |
 | No Thickness (`Thickness=-1`) | 0 mm, with original metadata retained in notes |
@@ -59,10 +59,11 @@ exactly the reviewed data without rereading the source file.
 
 Supported Image modes are Threshold, Ordered, Atkinson, Dither
 (Floyd-Steinberg), Stucki, Jarvis, Newsprint, Halftone, Sketch, and Grayscale.
-The algorithms in the two applications can produce different results.
+Beam Bench's algorithms can produce different results from the program that
+wrote the file.
 Unknown operations and Image modes, including 3D Slice, are skipped.
 
-LightBurn omits values equal to its built-in defaults. Missing values use
+A CLB file omits values equal to its format's built-in defaults. Missing values use
 100 mm/s, 20% minimum/maximum power, one pass, air assist on, 0 mm Z/kerf,
 0.1 mm interval, 0-degree scan angle, bidirectional on, crosshatch/flood fill
 off, and Stucki Image mode. Invalid explicit values are skipped rather than
@@ -71,7 +72,7 @@ clamped or replaced with defaults.
 ## Kerf compensation
 
 Kerf Offset is a normal per-sub-layer setting in the layer's vector controls.
-Material recipes save and restore it, and LightBurn imports preserve the signed
+Material recipes save and restore it, and CLB imports preserve the signed
 offset distance without doubling or halving it. The value is the path offset,
 usually half the measured width of material removed by a cut.
 
@@ -105,16 +106,16 @@ increments are not automatically converted. Full native Beam Bench presets do
 preserve the vector/raster settings that Beam Bench itself represents, including
 tabs and grouping; these source-specific conversions still need review.
 
-The original LightBurn Entry XML stays in the preset notes, including unknown
+The original Entry XML stays in the preset notes, including unknown
 settings, and remains in JSON exports. Notes are text and are never executed.
 The importer does not infer a laser model, rescale power for another laser,
 or connect to a machine.
 
 ## Format evidence and validation
 
-The conversion follows LightBurn's [material-library hierarchy](https://docs.lightburnsoftware.com/latest/Reference/MaterialLibrary/),
+The conversion follows the format's published [material-library hierarchy](https://docs.lightburnsoftware.com/latest/Reference/MaterialLibrary/),
 [built-in defaults](https://docs.lightburnsoftware.com/2.2/Reference/CutSettingsEditor/WorkingWithDefaults/),
-[developer's parameter descriptions](https://forum.lightburnsoftware.com/t/looking-for-a-definitive-list-of-parameters-stored-in-a-clb-file/191415/2),
+[parameter descriptions](https://forum.lightburnsoftware.com/t/looking-for-a-definitive-list-of-parameters-stored-in-a-clb-file/191415/2),
 and [Line mode distance/kerf semantics](https://docs.lightburnsoftware.com/2.1/Reference/CutSettingsEditor/LineMode/).
 The XML format has no published schema. Tests use small self-authored examples.
 The structure is also checked against these public libraries, which are not

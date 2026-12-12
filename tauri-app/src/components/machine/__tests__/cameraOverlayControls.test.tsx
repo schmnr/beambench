@@ -352,6 +352,25 @@ describe('Material thickness', () => {
     vi.useRealTimers();
   });
 
+  it('drops a thickness still waiting when the camera changes as the panel closes', async () => {
+    vi.useFakeTimers();
+    const setMaterialThickness = vi.fn().mockResolvedValue(true);
+    act(() => useCameraStore.setState({
+      alignment: patternAlignment() as never, setMaterialThickness, selectedCameraId: 'camera-a',
+    }));
+    const { unmount } = render(<CameraOverlayControls />);
+    const field = screen.getByRole('spinbutton') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '12' } });
+    fireEvent.blur(field);
+    act(() => {
+      useCameraStore.setState({ selectedCameraId: 'camera-b' });
+      unmount();
+    });
+    await act(async () => { vi.advanceTimersByTime(300); });
+    expect(setMaterialThickness).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it('drops a thickness still waiting when another camera is selected', async () => {
     vi.useFakeTimers();
     const setMaterialThickness = vi.fn().mockResolvedValue(true);

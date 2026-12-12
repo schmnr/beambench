@@ -33,7 +33,7 @@ used; vendor PDFs, firmware and software are not redistributed.
 ### P1 S Pro 6W and 10W
 
 - [Stock TF-card documents](https://drive.google.com/drive/folders/1xLTSu-qMafuKbbZh96kMTqNY__KZGDLr).
-- [P1 S Pro LightBurn guide](https://drive.google.com/file/d/1VQ4_PYdR2ttkLFq1FIDgM4gWMjQSB4WT/view),
+- [P1 S Pro software setup guide](https://drive.google.com/file/d/1VQ4_PYdR2ttkLFq1FIDgM4gWMjQSB4WT/view),
   PDF page 6: GRBL, Serial/USB, X=380, Y=370, front-left origin, automatic
   homing unchecked. PDF page 8 specifies 115200 baud. Page 9 identifies S1000
   and its device-settings screenshot shows buffered transfer.
@@ -51,7 +51,7 @@ instructions and is not used as travel evidence.
 ### P2 10W, 20W and 33W
 
 - [Stock TF-card documents](https://drive.google.com/drive/folders/1BJy9afj9lrKQUX3XeYqOLVUESp6GQHA4).
-- [P2 LightBurn guide](https://drive.google.com/file/d/1I6n82E461kyIph-tfAJnqxwO7B16cu9b/view),
+- [P2 software setup guide](https://drive.google.com/file/d/1I6n82E461kyIph-tfAJnqxwO7B16cu9b/view),
   PDF page 6: GRBL, Serial/USB, X=420, Y=400, front-left origin and automatic
   homing unchecked. Page 8 specifies 115200 baud; page 9 identifies S1000 and
   buffered transfer. Its generic 400 x 400 screenshot does not override the
@@ -66,7 +66,7 @@ instructions and is not used as travel evidence.
 
 - [Stock TF-card documents](https://drive.google.com/drive/folders/1GGCxv3tQiiAKkOxgIg4_zB8F1lhbwriZ).
 - [S2 Pro manual V1.1](https://drive.google.com/file/d/1kEqGridnhEVFkXtB0zASGaK2qw78tYYA/view),
-  PDF page 5: 400 x 400 mm, 36W/48W and USB. Page 17's LaserGRBL screenshot
+  PDF page 5: 400 x 400 mm, 36W/48W and USB. Page 17's software screenshot
   selects 115200 baud. Page 18 explicitly describes M4 engraving, M3 cutting
   and a maximum power value of 1000. Page 20's setup screenshot selects GRBL,
   Serial/USB, 400 x 400 and front-left; page 21 also specifies lower-left job
@@ -114,7 +114,7 @@ do not automatically home; applying a preset preserves an existing owner's
 button does not prove installed switches.
 
 Automatic air-assist commands remain blank. P2 and S2 Pro have documented pumps,
-but neither the presence of a pump nor a LightBurn M8 radio button proves the
+but neither the presence of a pump nor an M8 radio button in a setup guide proves the
 controller command/interface configuration. Configure the pump separately only
 after verifying its documented control path. The presets do not claim automatic
 pump, network, focus or accessory compatibility.
@@ -124,7 +124,7 @@ pump, network, focus or accessory compatibility.
 - P1 S Pro 20W/36W/48W: ACMER publishes module-specific parameter sheets, but
   the inspected setup guide explicitly covers the 6W/10W configuration.
   Establish the larger modules' usable X/Y travel before copying dimensions.
-- P1: its [separate LightBurn guide](https://drive.google.com/file/d/19KMmr51HAlTWslKghUjyGafR1uwKPksD/view)
+- P1: its [separate software setup guide](https://drive.google.com/file/d/19KMmr51HAlTWslKghUjyGafR1uwKPksD/view)
   describes rear-left origin and 400 x 410 mm. Do not apply P1 S Pro's front-left
   defaults to this different model. Reconcile the exact stock revision and
   coordinate conventions before adding it.
@@ -156,6 +156,6 @@ Examined setup-file SHA-256 values:
 
 | File | SHA-256 |
 | --- | --- |
-| P1 S Pro LightBurn guide | `dad117ca4e6a5fd468394e61724b9f399d34ccaa14329146fc602c045ba9142b` |
-| P2 LightBurn guide | `f7d4d9ce67b7b8e15db972d82e9287cacd94069d82a4f1521b711fe3029630f0` |
+| P1 S Pro software setup guide | `dad117ca4e6a5fd468394e61724b9f399d34ccaa14329146fc602c045ba9142b` |
+| P2 software setup guide | `f7d4d9ce67b7b8e15db972d82e9287cacd94069d82a4f1521b711fe3029630f0` |
 | S2 Pro manual V1.1 | `c578710b59d1b3eef28e36d4af8707494c6cf3ce65606d03551a58460600d2fa` |
