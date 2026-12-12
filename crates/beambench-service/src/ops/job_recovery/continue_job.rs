@@ -416,7 +416,8 @@ fn verify(
         .bookmark
         .last_machine_xy
         .map(|[x, y]| (x - offset.x, y - offset.y));
-    let mut scan = ResumeScan::new(loaded.bookmark.acked_line, last_work_xy);
+    let mut scan = ResumeScan::new(loaded.bookmark.acked_line, last_work_xy)
+        .position_seen_at(loaded.bookmark.position_acked_line);
     if let Some(line) = restart_line {
         scan = scan
             .keep_state_after(line)
@@ -578,7 +579,7 @@ fn start_job_continue_with(
     let preamble = verified
         .scan
         .state_after()
-        .and_then(|state| rebuilt_start_from(state, air_assist))
+        .and_then(|state| rebuilt_start_from(state, &record.gcode_prefix, air_assist))
         .ok_or_else(|| refuse_loaded(ContinueBlocker::FileDamaged))?;
     // Hashes the file again: it must be the one that was checked.
     let spool = GcodeSpool::open_continuation(
@@ -800,7 +801,8 @@ mod tests {
                 gcode: &saved.record.air_assist_on_gcode,
                 delay_ms: saved.record.air_assist_on_delay_ms,
             });
-        let mut expected = rebuilt_start(&lines, restart_line, air).expect("a restartable line");
+        let mut expected =
+            rebuilt_start(&lines, restart_line, "", air).expect("a restartable line");
         expected.extend(lines[restart_line + 1..].iter().cloned());
         expected
     }
@@ -1219,7 +1221,7 @@ mod tests {
                     gcode: &stopped.saved.record.air_assist_on_gcode,
                     delay_ms: stopped.saved.record.air_assist_on_delay_ms,
                 });
-            rebuilt_start(&lines, restart_line, air).unwrap().len()
+            rebuilt_start(&lines, restart_line, "", air).unwrap().len()
         };
 
         let started = start_job_continue(&stopped.ctx, restart_line).unwrap();
@@ -1251,7 +1253,10 @@ mod tests {
         let stopped = stopped_job();
         // Everything that burns was acknowledged.
         set_record(&stopped, |r| r.index.body_end_line = 1);
-        set_bookmark(&stopped, |b| b.acked_line = 300);
+        set_bookmark(&stopped, |b| {
+            b.acked_line = 300;
+            b.position_acked_line = Some(300);
+        });
         let mark = wire_mark(&stopped.wire);
 
         let error = check_job_continue(&stopped.ctx).expect_err("nothing is left");

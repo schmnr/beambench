@@ -7,12 +7,19 @@
   switches can continue where it stopped. Beam Bench homes the laser, checks
   it is back in exactly the same place, shows the rest of the job in the
   Preview so you can pick where to restart, and burns the rest from a little
-  before the stop. Frame shows where the rest will burn. A job that cannot
-  be continued now says why. Not yet run on a physical laser.
+  before the stop. Frame shows where the rest will burn. Custom start
+  G-code is sent again first, so air or an exhaust it switches on is back
+  on. A job that cannot be continued now says why. Not yet run on a
+  physical laser.
 - Camera: line up the camera from a pattern the laser burns on cardboard or
   wood. Beam Bench measures every ring it sees, works out the lens and camera
   position, and shows how accurate the result is and where. Choose
   **Laser a pattern** in Align Camera. Not yet run on a laser.
+- Camera: after a pattern line-up, type a **Material thickness** in the Camera
+  panel and the camera picture is redrawn for the top of the material. A box
+  or a thick board then lines up without burning a new pattern. It is an
+  estimate: thick material can be about 1 mm off near the edges of the
+  picture. Not yet run on a laser.
 - On a GRBL laser, cancelling a job while the laser is moving now means
   homing again before Beam Bench relies on the laser's position. So does an
   alarm that stops the laser mid-move, such as a limit switch, even after
@@ -25,6 +32,7 @@
   overlay's captures are taken in, so framing and brightness match them.
   Before, live view showed the whole camera picture in a smaller camera mode,
   which could look darker, and the latest capture was shown uncorrected.
+  Not yet run on a physical camera.
 - Importing a file into a drawing with no layers works after a palette color
   has been picked. Before, Import failed with "Invalid ID".
 - When an Ortur's motion sensor stops a job, Beam Bench now says so and
@@ -48,8 +56,14 @@
 - If the connection to a GRBL laser loses a few lines during a job, Beam Bench
   now sends them again and the job carries on, when the laser's position shows
   none of them ran. When the job finishes, a note says it happened. Before, the job
-  stopped with "The command stream is desynchronized". Tested with a simulated
-  connection; not yet seen on a laser that drops data.
+  stopped with "The command stream is desynchronized". A constant power job
+  with the laser on still stops at once, so the laser does not sit on one spot
+  while Beam Bench checks. Tested with a simulated connection; not yet seen on
+  a laser that drops data.
+- On a Gweike G3, or another laser with the same board, the time allowed for a
+  job and the remaining time now count the galvo's settling delays. Before,
+  a fast job with many short lines could be stopped partway for taking too
+  long. Not yet run on a laser.
 
 ## 0.2.49
 

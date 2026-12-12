@@ -423,6 +423,12 @@ impl JobController {
         if self.last_lost_first_line == Some(self.engine.first_pending_line_number()) {
             return Err("same line lost twice".into());
         }
+        // Waiting on the flush and the confirming report keeps the head where
+        // it is. In constant power the laser would burn that spot the whole
+        // time, so the job stops at once instead.
+        if self.engine.last_acknowledged_holds_beam_on() {
+            return Err("laser on at rest in constant power".into());
+        }
         let position = fresh_position_mm(session)?;
         let unacknowledged: Vec<&SentLine> = self.engine.unacknowledged().collect();
         match resend_refusal(
@@ -590,7 +596,12 @@ impl JobController {
         }
         self.engine.pause();
         // A pause abandons a resend. A flush reply still owed must never
-        // reach the engine, which would fail the job on its error.
+        // reach the engine, which would fail the job on its error. The
+        // attempt never finished, so the same lines may be tried again after
+        // Resume; it still counts toward the limit for the job.
+        if !matches!(self.resend, ResendState::Idle) {
+            self.last_lost_first_line = None;
+        }
         self.resend = match std::mem::replace(&mut self.resend, ResendState::Idle) {
             ResendState::Flushing { sent_at, .. } => ResendState::SwallowReply { sent_at },
             ResendState::Confirming { .. } => ResendState::Idle,
@@ -1788,6 +1799,30 @@ mod tests {
     }
 
     #[test]
+    fn constant_power_with_the_laser_on_fails_without_flush() {
+        // The last acknowledged line left the laser on (S500) under M3, so
+        // it is burning one spot for as long as the head rests there.
+        let lines = job_lines(&[&["M3 S0"], &ACKED_108, &LOST_108, &TAIL_108]);
+        let mut rig = Rig::buffered(lines);
+        rig.ack_through(1 + ACKED_108.len());
+        assert_stall_refused(
+            &mut rig,
+            IDLE_108_WCO,
+            IDLE_108,
+            "laser on at rest in constant power",
+        );
+    }
+
+    #[test]
+    fn dynamic_power_lost_lines_are_still_resent() {
+        let lines = job_lines(&[&["M4 S0"], &ACKED_108, &LOST_108, &TAIL_108]);
+        let mut rig = Rig::buffered(lines);
+        rig.ack_through(1 + ACKED_108.len());
+        rig.clear_and_resend(IDLE_108_WCO, IDLE_108);
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+    }
+
+    #[test]
     fn oks_lost_instead_fails_without_flush() {
         let mut rig = Rig::buffered(job_108(&TAIL_108));
         rig.ack_through(ACKED_108.len());
@@ -2163,25 +2198,31 @@ mod tests {
         rig.reply("error:1").unwrap();
         assert_eq!(rig.job.progress().state, JobState::Paused);
         assert!(matches!(rig.job.resend, ResendState::Idle));
-        // Afterwards the stall guard acts as it did before resends existed.
+        // After Resume the lost lines get a fresh attempt and the job goes on.
         rig.job.resume(&mut rig.session).unwrap();
-        assert_stall_refused(&mut rig, IDLE_108, IDLE_108, "same line lost twice");
-        assert!(!rig.error_message().contains("GRBL error"));
-        assert!(rig.sent_after_flush().is_empty());
-        assert_eq!(rig.flushes(), 1);
+        rig.clear_and_resend(IDLE_108, IDLE_108);
+        assert_eq!(rig.flushes(), 2);
+        assert_eq!(rig.job.progress().state, JobState::Running);
+        rig.finish(IDLE_END);
+        let progress = rig.job.progress();
+        assert_eq!(progress.state, JobState::Completed);
+        assert_eq!(progress.acknowledged_lines, progress.total_lines);
+        assert_eq!(progress.resent_line_batches, 1);
 
-        // The same without a Hold report in between: the guard is still at
-        // its limit, so the job fails as before resends existed, never with
-        // the flush error and without sending anything more.
+        // The same without a Hold report in between: the first flush's reply
+        // is taken, never failing the job, and a fresh attempt resends.
         let mut rig = Rig::buffered(job_108(&TAIL_108));
         rig.ack_through(ACKED_108.len());
         rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
         rig.job.pause(&mut rig.session).unwrap();
         rig.job.resume(&mut rig.session).unwrap();
-        let result = rig.reply("error:1");
-        assert_desync_failure(&rig, result);
+        rig.reply("error:1").unwrap();
         assert!(!rig.error_message().contains("GRBL error"));
         assert!(rig.sent_after_flush().is_empty());
+        rig.clear_and_resend(IDLE_108, IDLE_108);
+        assert_eq!(rig.flushes(), 2);
+        assert_eq!(rig.sent_after_flush(), LOST_108);
+        assert_eq!(rig.job.progress().state, JobState::Running);
 
         // Pause after the rejection, before the position is confirmed.
         let mut rig = Rig::buffered(job_108(&TAIL_108));

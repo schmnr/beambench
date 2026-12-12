@@ -42,6 +42,65 @@ pub struct BslJobPlan<Op = BslJobStep> {
     pub warnings: Vec<PlanWarning>,
 }
 
+impl BslJobPlan {
+    /// How long the board takes to run the lists: travel at the set speeds
+    /// plus every settling delay. At high mark speeds the delays are most of
+    /// the time, so a figure from travel alone runs far short.
+    pub(super) fn estimated_secs(&self) -> f64 {
+        use BslJobStep::*;
+        let travel = |from: Point2D, to: Point2D, mm_per_second: f64| {
+            let micros = from.distance_to(&to) / mm_per_second * 1.0e6;
+            if micros.is_finite() { micros } else { 0.0 }
+        };
+        let mut micros = 0.0;
+        for group in &self.groups {
+            // As when the list is prepared, the first approach is from field center.
+            let mut at = Point2D::zero();
+            let (mut jump_speed, mut mark_speed) = (0.0, 0.0);
+            let (mut on, mut off, mut mark_end, mut polygon) = (0.0, 0.0, 0.0, 0.0);
+            let mut marking = false;
+            for op in &group.operations {
+                match *op {
+                    SetJumpSpeed { mm_per_second } => jump_speed = mm_per_second,
+                    SetMarkSpeed { mm_per_second } => mark_speed = mm_per_second,
+                    SetLaserDelays { on_us, off_us } => {
+                        on = f64::from(on_us.max(0));
+                        off = f64::from(off_us);
+                    }
+                    SetScannerDelays {
+                        mark_us,
+                        polygon_us,
+                    } => {
+                        mark_end = f64::from(mark_us);
+                        polygon = f64::from(polygon_us);
+                    }
+                    JumpAbsolute { x_mm, y_mm } => {
+                        if std::mem::take(&mut marking) {
+                            micros += off + mark_end;
+                        }
+                        let to = Point2D::new(x_mm, y_mm);
+                        micros += travel(at, to, jump_speed);
+                        at = to;
+                    }
+                    LongDelay { microseconds } => micros += f64::from(microseconds),
+                    MarkAbsolute { x_mm, y_mm } => {
+                        micros += if marking { polygon } else { on };
+                        marking = true;
+                        let to = Point2D::new(x_mm, y_mm);
+                        micros += travel(at, to, mark_speed);
+                        at = to;
+                    }
+                    BeginList | RequireSourceSettings { .. } | PassStart { .. } | EndList => {}
+                }
+            }
+            if marking {
+                micros += off + mark_end;
+            }
+        }
+        micros / 1.0e6
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct FiberOscillatorPlan {
     pub job_ready: OscillatorCommand,
@@ -767,6 +826,17 @@ mod tests {
             .position(|call| matches!(call, ListCall::NMarkAbs { .. }))
             .unwrap();
         assert!(first_marker < first_mark);
+    }
+
+    #[test]
+    fn the_run_time_counts_the_settling_delays_as_well_as_travel() {
+        let layer = depth_layer();
+        let run = prepared(&layer, vec![hatch(&layer, None)]);
+        // Five 10 mm lines at 2000 mm/s are 25 ms of marking. The jumps
+        // between them and the delays around each line come on top.
+        let secs = run.estimated_secs();
+        assert!(secs > 0.025, "{secs}");
+        assert!(secs < 1.0, "{secs}");
     }
 
     #[test]

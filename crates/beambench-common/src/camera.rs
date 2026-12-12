@@ -323,7 +323,46 @@ impl CameraPose {
             [z * x * v - y * s, z * y * v + x * s, c + z * z * v],
         ]
     }
+
+    /// Signed distance of the camera centre from the bed plane, along the
+    /// bed's own z axis.
+    fn centre_z_mm(&self) -> f64 {
+        let r = self.rotation_matrix();
+        let t = self.translation_mm;
+        -(r[0][2] * t[0] + r[1][2] * t[1] + r[2][2] * t[2])
+    }
+
+    /// How far the camera sits from the bed plane, in millimetres.
+    pub fn height_above_bed_mm(&self) -> f64 {
+        self.centre_z_mm().abs()
+    }
+
+    /// The pose as seen from a surface `height_mm` above the bed, toward the
+    /// camera: a bed point on the returned pose projects where the point that
+    /// far above it does on this one. `None` for a height that is negative,
+    /// not a number, or within a fifth of the camera's own height of it.
+    pub fn raised(&self, height_mm: f64) -> Option<CameraPose> {
+        let centre_z = self.centre_z_mm();
+        if !height_mm.is_finite()
+            || !centre_z.is_finite()
+            || height_mm < 0.0
+            || height_mm >= MAX_SURFACE_HEIGHT_FRACTION * centre_z.abs()
+        {
+            return None;
+        }
+        let r = self.rotation_matrix();
+        let step = height_mm * centre_z.signum();
+        let mut raised = *self;
+        for (row, value) in raised.translation_mm.iter_mut().enumerate() {
+            *value += r[row][2] * step;
+        }
+        Some(raised)
+    }
 }
+
+/// A surface may rise this far toward the camera, as a fraction of the
+/// camera's height above the bed, before its picture is too stretched to use.
+const MAX_SURFACE_HEIGHT_FRACTION: f64 = 0.8;
 
 /// Project a bed point (z = 0, millimetres) to a raw camera pixel. `None`
 /// when the point is at or behind the camera plane.
@@ -383,6 +422,14 @@ pub struct PatternFit {
     pub typical_error_mm: f64,
     pub worst_error_mm: f64,
     pub point_count: u32,
+    /// How far above the pattern's surface the picture correction saved
+    /// beside this fit was solved for. `lens` and `pose` stay as measured.
+    #[serde(default, skip_serializing_if = "is_zero_mm")]
+    pub surface_height_mm: f64,
+}
+
+fn is_zero_mm(value: &f64) -> bool {
+    *value == 0.0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -766,12 +813,38 @@ mod tests {
                 typical_error_mm: 0.1,
                 worst_error_mm: 0.4,
                 point_count: 81,
+                surface_height_mm: 0.0,
             }),
         };
         let json = serde_json::to_string(&alignment).unwrap();
         assert!(json.contains("\"source\":\"pattern\""));
         assert!(json.contains("\"kind\":\"fisheye\""));
+        // A fit on the pattern's own surface is written as it always was.
+        assert!(!json.contains("surface_height_mm"));
         let restored: CameraAlignment = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, alignment);
+
+        let mut raised = alignment;
+        raised.pattern_fit.as_mut().unwrap().surface_height_mm = 12.5;
+        let json = serde_json::to_string(&raised).unwrap();
+        assert!(json.contains("\"surface_height_mm\":12.5"));
+        let restored: CameraAlignment = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, raised);
+    }
+
+    #[test]
+    fn a_raised_pose_sees_a_bed_point_where_the_point_above_it_was() {
+        // Camera 300 mm over the bed, looking straight down.
+        let pose = CameraPose {
+            rotation: [std::f64::consts::PI, 0.0, 0.0],
+            translation_mm: [-150.0, 100.0, 300.0],
+        };
+        assert!((pose.height_above_bed_mm() - 300.0).abs() < 1e-9);
+        let raised = pose.raised(30.0).unwrap();
+        assert!((raised.height_above_bed_mm() - 270.0).abs() < 1e-9);
+        assert_eq!(pose.raised(0.0), Some(pose));
+        for refused in [-0.1, f64::NAN, f64::INFINITY, 240.0, 300.0] {
+            assert_eq!(pose.raised(refused), None, "{refused}");
+        }
     }
 }

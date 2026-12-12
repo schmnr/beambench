@@ -22,12 +22,23 @@ pub struct ModalTracker {
     known: bool,
     x: f64,
     y: f64,
+    /// M3 is active: the laser holds its power while the head is at rest.
+    constant_power: bool,
+    /// The last S word was zero. Unknown at start counts as false.
+    power_zero: bool,
 }
 
 impl ModalTracker {
     /// Starts with an unknown position and unknown modal state.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// True when the laser may be burning with the head at rest after the
+    /// last applied line: constant power (M3) is on and the power is not
+    /// known to be zero. Dynamic power (M4) switches off by itself at rest.
+    pub fn holds_beam_on(&self) -> bool {
+        self.constant_power && !self.power_zero
     }
 
     /// Applies one sent line and returns the end point, or `None` if unknown.
@@ -80,6 +91,12 @@ impl ModalTracker {
                         None => uncertain = true,
                     },
                     'A' | 'B' | 'C' | 'U' | 'V' | 'W' => uncertain = true,
+                    'M' => match value {
+                        Some(3.0) => self.constant_power = true,
+                        Some(2.0 | 4.0 | 5.0 | 30.0) => self.constant_power = false,
+                        _ => {}
+                    },
+                    'S' => self.power_zero = value == Some(0.0),
                     c if c.is_ascii_alphabetic() => {}
                     _ => uncertain = true,
                 }
@@ -279,6 +296,25 @@ mod tests {
         ] {
             assert!(!is_plain_motion_line(no), "{no}");
         }
+    }
+
+    #[test]
+    fn only_constant_power_with_power_set_holds_the_beam_on_at_rest() {
+        let after = |lines: &[&str]| {
+            let mut tracker = ModalTracker::new();
+            for line in lines {
+                tracker.apply(line);
+            }
+            tracker.holds_beam_on()
+        };
+        assert!(after(&["M3 S0", "G1 X1 S500"]));
+        assert!(after(&["M3", "G1 X1"]));
+        assert!(after(&["M4 S0", "M3", "G1 X1 S1"]));
+        assert!(!after(&["G1 X1 S500"]));
+        assert!(!after(&["M3 S0", "G1 X1 S500", "G1 X2 S0"]));
+        assert!(!after(&["M4 S0", "G1 X1 S500"]));
+        assert!(!after(&["M3 S500", "M5"]));
+        assert!(!after(&["M3 S500", "M4"]));
     }
 
     #[test]

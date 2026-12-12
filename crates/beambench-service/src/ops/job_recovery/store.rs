@@ -34,6 +34,9 @@ pub struct JobRecoveryRecord {
     pub line_count: usize,
     pub index: GcodeIndex,
     pub estimated_duration_secs: f64,
+    /// The job's custom start G-code, sent again when the job continues.
+    #[serde(default)]
+    pub gcode_prefix: String,
     pub air_assist_on_gcode: String,
     pub air_assist_on_delay_ms: u32,
     pub segment_preview_sequence: Vec<Option<usize>>,
@@ -46,6 +49,9 @@ pub struct Bookmark {
     pub written_at: DateTime<Utc>,
     pub acked_line: usize,
     pub last_machine_xy: Option<[f64; 2]>,
+    /// The line acknowledged when `last_machine_xy` was first seen.
+    #[serde(default)]
+    pub position_acked_line: Option<usize>,
     pub feed_override: u8,
     pub spindle_override: u8,
     pub stopped_by_job_content: bool,
@@ -153,6 +159,7 @@ pub fn begin(record: &JobRecoveryRecord) -> ServiceResult<()> {
             written_at: Utc::now(),
             acked_line: 0,
             last_machine_xy: None,
+            position_acked_line: None,
             feed_override: 100,
             spindle_override: 100,
             stopped_by_job_content: false,
@@ -356,6 +363,7 @@ pub(crate) mod tests {
                 restart_points: vec![],
             },
             estimated_duration_secs: 12.5,
+            gcode_prefix: String::new(),
             air_assist_on_gcode: "M8".into(),
             air_assist_on_delay_ms: 100,
             segment_preview_sequence: vec![Some(0), None],
@@ -369,6 +377,7 @@ pub(crate) mod tests {
             written_at: Utc::now(),
             acked_line,
             last_machine_xy: Some([1.0, 2.0]),
+            position_acked_line: None,
             feed_override: 100,
             spindle_override: 100,
             stopped_by_job_content: false,

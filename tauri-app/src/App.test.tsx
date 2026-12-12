@@ -8,6 +8,7 @@ import App from './App';
 import { useAppStore } from './stores/appStore';
 import { useProjectStore } from './stores/projectStore';
 import { useUiStore } from './stores/uiStore';
+import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { useMachineStore } from './stores/machineStore';
 import { useNotificationStore } from './stores/notificationStore';
 import { usePreviewStore } from './stores/previewStore';
@@ -1655,6 +1656,23 @@ describe('Keyboard shortcuts', () => {
 
     expect(applySettings).toHaveBeenCalledTimes(3);
     expect(applySettings).toHaveBeenNthCalledWith(2, expect.objectContaining({ ui_theme: 'light' }));
+  });
+
+  it('reads the saved job again after Stop so Continue is offered', async () => {
+    await renderApp();
+    const appEventListener = getAppEventListener();
+    const refresh = vi
+      .spyOn(useJobRecoveryStore.getState(), 'refresh')
+      .mockResolvedValue(undefined);
+    useJobRecoveryStore.setState({ refresh });
+
+    await act(async () => {
+      await appEventListener({
+        payload: makeAppEvent('machine.emergency_stop', { recovered_after_reopen: false }),
+      });
+    });
+
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces backend job tick failures and clears stale running progress', async () => {

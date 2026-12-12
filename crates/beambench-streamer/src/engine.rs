@@ -89,6 +89,8 @@ impl Commands {
 pub(crate) struct SentLine {
     pub(crate) text: String,
     pub(crate) end: Option<LineEnd>,
+    /// The laser may be burning with the head at rest after this line.
+    pub(crate) holds_beam_on: bool,
 }
 
 /// Streaming engine that manages the flow of G-code commands to GRBL.
@@ -101,6 +103,7 @@ pub struct StreamingEngine {
     resend_queue: VecDeque<SentLine>,
     modal: ModalTracker,
     last_acknowledged_end: Option<LineEnd>,
+    last_acknowledged_holds_beam_on: bool,
     pending_command: Option<String>,
     paused: bool,
     cancelled: bool,
@@ -147,6 +150,7 @@ impl StreamingEngine {
             resend_queue: VecDeque::new(),
             modal: ModalTracker::new(),
             last_acknowledged_end: None,
+            last_acknowledged_holds_beam_on: false,
             pending_command: None,
             paused: false,
             cancelled: false,
@@ -257,6 +261,12 @@ impl StreamingEngine {
         self.last_acknowledged_end
     }
 
+    /// True when the line whose `ok` arrived last may have left the laser
+    /// burning with the head at rest.
+    pub(crate) fn last_acknowledged_holds_beam_on(&self) -> bool {
+        self.last_acknowledged_holds_beam_on
+    }
+
     /// 1-based number of the oldest line not yet acknowledged.
     pub fn first_pending_line_number(&self) -> usize {
         self.next_index - self.sent_commands.len() - self.resend_queue.len() + 1
@@ -349,7 +359,11 @@ impl StreamingEngine {
                     let text = self.pending_command.take().unwrap();
                     let end = self.modal.apply(&text);
                     self.next_index += 1;
-                    SentLine { text, end }
+                    SentLine {
+                        text,
+                        end,
+                        holds_beam_on: self.modal.holds_beam_on(),
+                    }
                 }
             };
             progress.record_sent();
@@ -401,6 +415,7 @@ impl StreamingEngine {
                 if let Some(line) = self.sent_commands.pop_front() {
                     self.bytes_in_flight = self.bytes_in_flight.saturating_sub(line.text.len() + 1);
                     self.last_acknowledged_end = line.end;
+                    self.last_acknowledged_holds_beam_on = line.holds_beam_on;
                     progress.record_acknowledged();
                     progress.set_buffer_fill(self.bytes_in_flight);
                 } else {

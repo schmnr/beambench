@@ -102,6 +102,11 @@ export const cameraService = {
     });
   },
 
+  /** Redraw the saved pattern line-up for material this thick. Returns the saved alignment. */
+  async setMaterialThickness(thicknessMm: number): Promise<CameraAlignment> {
+    return invoke<CameraAlignment>('set_camera_material_thickness', { thicknessMm });
+  },
+
   async updateAlignment(
     alignment: CameraAlignment,
     cameraId?: string | null,

@@ -1793,6 +1793,7 @@ mod tests {
             written_at: Utc::now(),
             acked_line: 70,
             last_machine_xy: None,
+            position_acked_line: None,
             feed_override: 100,
             spindle_override: 100,
             stopped_by_job_content: false,

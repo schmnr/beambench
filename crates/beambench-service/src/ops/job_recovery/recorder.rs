@@ -98,6 +98,10 @@ pub struct JobRecoveryRecorder {
     writer: Option<JoinHandle<()>>,
     last_handoff: Instant,
     last_handed: Option<Bookmark>,
+    /// The newest reported position and the lines acknowledged when it was
+    /// first seen. A report can be a second old; the lines acknowledged
+    /// since then are not where the head is.
+    position_seen: Option<([f64; 2], usize)>,
 }
 
 impl JobRecoveryRecorder {
@@ -130,6 +134,7 @@ impl JobRecoveryRecorder {
             writer,
             last_handoff: Instant::now(),
             last_handed: None,
+            position_seen: None,
         }
     }
 
@@ -146,6 +151,7 @@ impl JobRecoveryRecorder {
         status: Option<&MachineStatus>,
         now: Instant,
     ) {
+        self.note_position(acked_run_lines, status);
         if self.writer.is_none()
             || now.saturating_duration_since(self.last_handoff) < BOOKMARK_INTERVAL
         {
@@ -174,6 +180,7 @@ impl JobRecoveryRecorder {
         stopped_by_job_content: bool,
     ) -> ServiceResult<()> {
         self.stop_writer(StopMode::DropPending);
+        self.note_position(acked_run_lines, status);
         let bookmark = self.bookmark(acked_run_lines, status, stopped_by_job_content);
         store::write_bookmark_in(&self.dir, &bookmark)
     }
@@ -186,6 +193,20 @@ impl JobRecoveryRecorder {
     #[cfg(test)]
     fn hold_writer(&self) {
         self.shared.lock().held = true;
+    }
+
+    /// Remembers how many lines were acknowledged when a position was first
+    /// seen. While the head rests the first sighting stands, which only
+    /// makes the restart search reach further back.
+    fn note_position(&mut self, acked_run_lines: usize, status: Option<&MachineStatus>) {
+        match status_xy(status) {
+            Some(xy) => {
+                if self.position_seen.is_none_or(|(seen, _)| seen != xy) {
+                    self.position_seen = Some((xy, acked_run_lines));
+                }
+            }
+            None => self.position_seen = None,
+        }
     }
 
     fn bookmark(
@@ -201,9 +222,12 @@ impl JobRecoveryRecorder {
             job_id: self.job_id,
             written_at: Utc::now(),
             acked_line: self.map.to_original(acked_run_lines),
-            last_machine_xy: status
-                .map(|status| [status.machine_position.x, status.machine_position.y])
-                .filter(|xy| xy.iter().all(|value| value.is_finite())),
+            last_machine_xy: status_xy(status),
+            position_acked_line: status_xy(status).and_then(|xy| {
+                self.position_seen
+                    .filter(|(seen, _)| *seen == xy)
+                    .map(|(_, acked)| self.map.to_original(acked))
+            }),
             feed_override: status.map_or(100, |status| reported(status.feed_override)),
             spindle_override: status.map_or(100, |status| reported(status.spindle_override)),
             stopped_by_job_content,
@@ -226,6 +250,12 @@ impl Drop for JobRecoveryRecorder {
     fn drop(&mut self) {
         self.stop_writer(StopMode::Flush);
     }
+}
+
+fn status_xy(status: Option<&MachineStatus>) -> Option<[f64; 2]> {
+    status
+        .map(|status| [status.machine_position.x, status.machine_position.y])
+        .filter(|xy| xy.iter().all(|value| value.is_finite()))
 }
 
 /// Bookmarks that would restart a job from the same place.
@@ -381,6 +411,36 @@ mod tests {
         // Never reported: restored as normal speed and power.
         assert_eq!(saved.feed_override, 100);
         assert_eq!(saved.spindle_override, 100);
+    }
+
+    #[test]
+    fn a_bookmark_says_which_line_its_position_was_first_seen_at() {
+        let job_id = Uuid::new_v4();
+        let dir = recorded_folder(job_id);
+        let mut recorder = JobRecoveryRecorder::new(
+            job_id,
+            LineMap {
+                preamble_len: 0,
+                first_original_line: 0,
+            },
+            dir.path().to_path_buf(),
+        );
+        recorder.hold_writer();
+        let start = Instant::now();
+        // The position is reported at line 40; 600 more lines are
+        // acknowledged before the next report or bookmark.
+        recorder.on_tick(40, Some(&status(3.0, 4.0, 100)), start);
+        recorder.on_tick(640, Some(&status(3.0, 4.0, 100)), start);
+        recorder.on_tick(
+            640,
+            Some(&status(3.0, 4.0, 100)),
+            start + Duration::from_secs(2),
+        );
+        drop(recorder);
+        let saved = saved_bookmark(&dir);
+        assert_eq!(saved.acked_line, 640);
+        assert_eq!(saved.last_machine_xy, Some([3.0, 4.0]));
+        assert_eq!(saved.position_acked_line, Some(40));
     }
 
     #[test]

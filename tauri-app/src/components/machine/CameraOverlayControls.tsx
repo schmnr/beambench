@@ -9,6 +9,11 @@ import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { drawCameraWorkArea } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { rangeTrackBackground } from '../shared/RangeInput';
+import { NumberInput } from '../shared/NumberInput';
+import { useAppStore } from '../../stores/appStore';
+import {
+  displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength,
+} from '../../utils/lengthUnits';
 
 interface CameraCaptureActionsProps {
   controlsEnabled: boolean;
@@ -191,9 +196,75 @@ export function CameraOverlayControls() {
         />
         <span className="w-8 text-right">{Math.round(overlayOpacity * 100)}%</span>
       </label>
+      <MaterialThicknessField />
     </div>
   );
 }
+
+/**
+ * How thick the material on the bed is. A camera lined up from a lasered
+ * pattern redraws its picture for the top of the material, so the overlay
+ * stays right on a box or a thick board without a new line-up.
+ */
+function MaterialThicknessField() {
+  const { t } = useTranslation();
+  const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
+  const alignment = useCameraStore((s) => s.overlayState?.alignment ?? s.alignment);
+  const setMaterialThickness = useCameraStore((s) => s.setMaterialThickness);
+  const savedMm = alignment?.pattern_fit?.surface_height_mm ?? 0;
+  // The value being typed or stepped, until its save has landed. The stepper
+  // arrows repeat quickly, so only the value they stop on is saved.
+  const [pendingMm, setPendingMm] = useState<number | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+  }, []);
+
+  // A laser that focuses by moving its head carries the camera with it, so
+  // the top of the material stays where the pattern was. Nothing to type.
+  if (!alignment || alignment.centered_bed_mm) return null;
+  const usable = Boolean(alignment.pattern_fit);
+  const shownMm = pendingMm ?? savedMm;
+
+  const change = (value: number) => {
+    const mm = displayToMm(value, displayUnit);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (Math.abs(mm - savedMm) <= 1e-6) {
+      setPendingMm(null);
+      return;
+    }
+    setPendingMm(mm);
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      void setMaterialThickness(mm).finally(() => {
+        // A newer value typed meanwhile stays until its own save lands.
+        setPendingMm((current) => (current === mm ? null : current));
+      });
+    }, MATERIAL_THICKNESS_SAVE_DELAY_MS);
+  };
+
+  return (
+    <div className="space-y-1">
+      <NumberInput
+        label={labelWithUnit(t('panels.machine.camera.material_thickness'), lengthUnitLabel(displayUnit))}
+        value={roundDisplayLength(mmToDisplay(shownMm, displayUnit), displayUnit)}
+        min={0}
+        step={lengthStep(displayUnit)}
+        disabled={!usable}
+        commit="blur"
+        onChange={change}
+      />
+      {!usable && (
+        <p className="text-bb-text-muted">{t('panels.machine.camera.material_thickness_needs_pattern')}</p>
+      )}
+      {usable && savedMm > 0 && (
+        <p className="text-bb-text-muted">{t('panels.machine.camera.material_thickness_estimate')}</p>
+      )}
+    </div>
+  );
+}
+
+const MATERIAL_THICKNESS_SAVE_DELAY_MS = 300;
 
 export function CameraOverlayStatus() {
   const { t } = useTranslation();

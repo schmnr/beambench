@@ -124,6 +124,7 @@ mod tests {
         SentLine {
             text: text.to_string(),
             end,
+            holds_beam_on: false,
         }
     }
 

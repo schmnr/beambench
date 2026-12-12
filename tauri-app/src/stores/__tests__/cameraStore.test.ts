@@ -40,6 +40,7 @@ vi.mock('../../services/cameraService', () => ({
     resetCalibration: vi.fn(),
     solveAlignment: vi.fn(),
     updateAlignment: vi.fn(),
+    setMaterialThickness: vi.fn(),
     resetAlignment: vi.fn(),
   },
 }));
@@ -506,6 +507,36 @@ describe('cameraStore overlay display state', () => {
     expect(cameraService.saveOverlayAlignment).toHaveBeenCalled();
     expect(useCameraStore.getState().overlayAdjustMode).toBe(false);
     expect(useCameraStore.getState().draftOverlayTransform).toBeNull();
+  });
+
+  it('takes over the alignment saved for a material thickness', async () => {
+    const raised = {
+      transform: { scale: 0.4, rotation_deg: 0, translation_x: 1, translation_y: 2 },
+      rmse_mm: 0.1,
+      quality_score: 0.9,
+      solved_at: '2026-12-11T00:00:00Z',
+      source: 'pattern',
+    } as CameraAlignment;
+    vi.mocked(cameraService.setMaterialThickness).mockResolvedValueOnce(raised);
+    vi.mocked(cameraService.getAgentState).mockResolvedValue(agentState({ alignment: raised }));
+    useCameraStore.setState({ selectedCameraId: 'cam-1', overlayAdjustMode: true, overlayDraftDirty: true });
+
+    await expect(useCameraStore.getState().setMaterialThickness(20)).resolves.toBe(true);
+
+    expect(cameraService.setMaterialThickness).toHaveBeenCalledWith(20);
+    expect(useCameraStore.getState().alignment).toEqual(raised);
+    expect(useCameraStore.getState().overlayAdjustMode).toBe(false);
+  });
+
+  it('keeps the alignment when a material thickness is refused', async () => {
+    vi.mocked(cameraService.setMaterialThickness).mockRejectedValueOnce(
+      new Error('That is too thick for this camera line-up.'),
+    );
+    const before = useCameraStore.getState().alignment;
+
+    await expect(useCameraStore.getState().setMaterialThickness(900)).resolves.toBe(false);
+
+    expect(useCameraStore.getState().alignment).toBe(before);
   });
 
   it('keeps drag transforms local until final pointer-up commit', async () => {

@@ -236,7 +236,16 @@ fn camera_mm_per_px(
             _ => per_px,
         };
         if let Some(per_px) = usable(per_px) {
-            return Some(per_px);
+            // A saved line-up covers the work area only, so its scale can
+            // come out finer than the camera's real pixels. Never size the
+            // rings smaller than a camera with no line-up would get.
+            let unaligned = camera_dimensions_mm_per_px(
+                super::camera_dimensions_for_profile(ctx, profile, camera)
+                    .ok()
+                    .flatten(),
+                workspace,
+            );
+            return Some(unaligned.map_or(per_px, |floor| per_px.max(floor)));
         }
     }
     let size = if Some(camera) == selected {
@@ -245,13 +254,18 @@ fn camera_mm_per_px(
         super::ensure_device(ctx, camera)
             .ok()
             .map(|device| (device.width_px, device.height_px))
-    }?;
-    if size.0 == 0 || size.1 == 0 {
-        return None;
-    }
+    };
+    camera_dimensions_mm_per_px(size, workspace)
+}
+
+/// Millimetres per pixel for a camera that sees the whole work area, with
+/// room to spare for what it sees around it.
+fn camera_dimensions_mm_per_px(size: Option<(u32, u32)>, workspace: &Workspace) -> Option<f64> {
+    let size = size.filter(|size| size.0 > 0 && size.1 > 0)?;
     let spread = (workspace.bed_width_mm / f64::from(size.0))
         .max(workspace.bed_height_mm / f64::from(size.1));
-    usable(spread * CAPTURE_SCALE_MARGIN)
+    let per_px = spread * CAPTURE_SCALE_MARGIN;
+    (per_px.is_finite() && per_px > 0.0).then_some(per_px)
 }
 
 /// Fit the camera to the pattern burned from the canvas's camera pattern

@@ -1406,6 +1406,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       await machineService.emergencyStop();
       if (remote) {
         notifySuccess(sent);
+        if (stoppedPass) notifyDepthPassStopped(stoppedPass);
         return;
       }
       const sessionState = await machineService.getSessionState().catch(() => null);

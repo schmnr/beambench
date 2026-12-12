@@ -793,6 +793,26 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(removeLayer).toHaveBeenCalledWith('pattern-layer');
   });
 
+  it('saves a pattern alignment once when Save is clicked twice', async () => {
+    const { saveAlignment } = setUpCamera();
+    const layer = { ...makeProject().layers[0], id: 'pattern-layer', name: 'Camera pattern', camera_pattern: { pitch_mm: 16, cols: 13, rows: 9 } };
+    const removeLayer = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [layer], objects: [] }), removeLayer });
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.click(save);
+    fireEvent.click(save);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(saveAlignment).toHaveBeenCalledTimes(1);
+    expect(removeLayer).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the Camera pattern layer when Save fails', async () => {
     const { saveAlignment } = setUpCamera();
     saveAlignment.mockRejectedValue(new Error('disk full'));

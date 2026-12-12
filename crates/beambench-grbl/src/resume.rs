@@ -10,7 +10,9 @@ use std::io::{self, BufRead, BufReader, Read};
 
 use sha2::{Digest, Sha256};
 
-use crate::gcode::{RestartKind, RestartPoint, air_assist_on_lines, fmt_feed, split_gcode_words};
+use crate::gcode::{
+    RestartKind, RestartPoint, air_assist_on_lines, custom_start_lines, fmt_feed, split_gcode_words,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LaserState {
@@ -142,6 +144,8 @@ pub struct ResumeScan {
     /// Lines fed so far, which is also the index of the next one.
     seen: usize,
     acked_line: usize,
+    /// The line acknowledged when `target` was reported, when known.
+    position_line: Option<usize>,
     target: Option<(f64, f64)>,
     first_match: Option<usize>,
     keep_after: Option<usize>,
@@ -159,6 +163,7 @@ impl ResumeScan {
             state: ModalState::initial(),
             seen: 0,
             acked_line,
+            position_line: None,
             target: last_work_xy,
             first_match: None,
             keep_after: None,
@@ -166,6 +171,15 @@ impl ResumeScan {
             bounds_lines: None,
             bounds: None,
         }
+    }
+
+    /// The position was reported when `line` lines were acknowledged. The
+    /// report can be up to a second old, and on a fast job hundreds of lines
+    /// are acknowledged in that time, so the search window ends at
+    /// `acked_line` but reaches back from this line instead.
+    pub fn position_seen_at(mut self, line: Option<usize>) -> Self {
+        self.position_line = line;
+        self
     }
 
     /// Also keep the machine state after executing line `line`.
@@ -212,8 +226,14 @@ impl ResumeScan {
         self.seen
     }
 
+    /// The line the window reaches back from.
+    fn window_anchor(&self) -> usize {
+        self.position_line
+            .map_or(self.acked_line, |line| line.min(self.acked_line))
+    }
+
     fn window_start(&self) -> usize {
-        self.acked_line.saturating_sub(WINDOW_LINES)
+        self.window_anchor().saturating_sub(WINDOW_LINES)
     }
 
     /// The earliest line in the window before `acked_line` whose move passes
@@ -227,7 +247,7 @@ impl ResumeScan {
             return start;
         }
         self.first_match
-            .unwrap_or_else(|| self.acked_line.saturating_sub(2 * WINDOW_LINES))
+            .unwrap_or_else(|| self.window_anchor().saturating_sub(2 * WINDOW_LINES))
     }
 
     /// The state after the line given to `keep_state_after`, once fed.
@@ -364,17 +384,21 @@ pub struct AirAssistOn<'a> {
 pub fn rebuilt_start(
     lines: &[String],
     restart_line: usize,
+    start_gcode: &str,
     air_assist: Option<AirAssistOn<'_>>,
 ) -> Option<Vec<String>> {
     let end = restart_line.saturating_add(1).min(lines.len());
     let state = scan_modal_state(lines[..end].iter().map(String::as_str));
-    rebuilt_start_from(&state, air_assist)
+    rebuilt_start_from(&state, start_gcode, air_assist)
 }
 
 /// `rebuilt_start` from the state after the restart line, as
-/// `ResumeScan::state_after` keeps it.
+/// `ResumeScan::state_after` keeps it. `start_gcode` is the job's custom
+/// start block, sent again where the job first sent it: a controller that
+/// was reset has forgotten what it switched on (air, an exhaust).
 pub fn rebuilt_start_from(
     state: &ModalState,
+    start_gcode: &str,
     air_assist: Option<AirAssistOn<'_>>,
 ) -> Option<Vec<String>> {
     // Without a full position, or in relative mode (the rebuilt start forces
@@ -384,6 +408,7 @@ pub fn rebuilt_start_from(
         return None;
     }
     let mut out: Vec<String> = ["G90", "G21", "M5"].map(String::from).into();
+    out.extend(custom_start_lines(start_gcode));
     if let Some(air) = air_assist {
         out.extend(air_assist_on_lines(air.gcode, air.delay_ms));
     }
@@ -493,6 +518,40 @@ mod tests {
     }
 
     #[test]
+    fn lower_bound_reaches_back_from_where_the_position_was_reported() {
+        // Pass 1 ends near line 100; pass 2 crosses the same spot at line
+        // 900. The position was reported at line 150, and 850 more lines
+        // were acknowledged before the job stopped.
+        let mut lines: Vec<String> = (0..1000).map(|i| format!("G1 X{}", 1000 + i)).collect();
+        lines[100] = "G1 X5 Y5".into();
+        lines[900] = "G1 X5 Y5".into();
+        let lines_ref: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let scan_with = |position_line| {
+            let mut scan = ResumeScan::new(1000, Some((5.0, 5.0))).position_seen_at(position_line);
+            for line in &lines_ref {
+                scan.feed(line);
+            }
+            scan.lower_bound()
+        };
+        // Without the line, only the last 200 lines are searched: pass 2.
+        assert_eq!(scan_with(None), 900);
+        // With it, the earlier pass is found, so none of it is skipped.
+        assert_eq!(scan_with(Some(150)), 100);
+        // A line past the acknowledged one is not trusted.
+        assert_eq!(scan_with(Some(5000)), 900);
+    }
+
+    #[test]
+    fn rebuilt_start_sends_the_custom_start_block_again() {
+        let start = rebuilt_start(&fixture_107(), 7, "M8\n\n  G91  \nM106 S255", None).unwrap();
+        assert_eq!(
+            &start[..8],
+            &s(&["G90", "G21", "M5", "M8", "G91", "M106 S255", "G90", "G21"])[..]
+        );
+        assert!(start[8].starts_with("G0 X"));
+    }
+
+    #[test]
     fn lower_bound_without_position_is_window_start() {
         let lines: Vec<String> = (0..600).map(|_| "G0 X1 Y1".to_string()).collect();
         assert_eq!(running_line_lower_bound(&lines, 500, None), 300);
@@ -596,6 +655,7 @@ mod tests {
         let start = rebuilt_start(
             &lines,
             7,
+            "",
             Some(AirAssistOn {
                 gcode: "M8",
                 delay_ms: 500,
@@ -623,6 +683,7 @@ mod tests {
         let start = rebuilt_start(
             &lines,
             7,
+            "",
             Some(AirAssistOn {
                 gcode: "G91\nM8",
                 delay_ms: 0,
@@ -637,7 +698,7 @@ mod tests {
 
     #[test]
     fn rebuilt_start_without_air_assist() {
-        let start = rebuilt_start(&fixture_107(), 7, None).unwrap();
+        let start = rebuilt_start(&fixture_107(), 7, "", None).unwrap();
         assert_eq!(
             start,
             s(&["G90", "G21", "M5", "G0 X67.972 Y28.326", "M4 S0", "F1000"])
@@ -654,14 +715,14 @@ mod tests {
             "G1 X60.000 Y28.400 S0 F1000",
             "G0 X70.000",
         ]);
-        let start = rebuilt_start(&lines, 5, None).unwrap();
+        let start = rebuilt_start(&lines, 5, "", None).unwrap();
         assert!(start.contains(&"G0 X70.000 Y28.400".to_string()));
     }
 
     #[test]
     fn rebuilt_start_leaves_laser_off_between_segments() {
         let lines = s(&["G90", "G21", "M5", "G0 X5.000 Y6.000", "G1 X9 Y6 S0 F500"]);
-        let start = rebuilt_start(&lines, 3, None).unwrap();
+        let start = rebuilt_start(&lines, 3, "", None).unwrap();
         assert_eq!(start, s(&["G90", "G21", "M5", "G0 X5.000 Y6.000"]));
         assert!(
             !start
@@ -673,13 +734,13 @@ mod tests {
     #[test]
     fn rebuilt_start_refuses_unknown_position() {
         let lines = s(&["G90", "G21", "M5", "M4 S0", "G0 X5.000", "G1 X9 S0 F500"]);
-        assert!(rebuilt_start(&lines, 4, None).is_none());
+        assert!(rebuilt_start(&lines, 4, "", None).is_none());
     }
 
     #[test]
     fn rebuilt_start_refuses_relative_mode() {
         let lines = s(&["G90", "G0 X5 Y5", "G91", "G1 X1 S0 F500"]);
-        assert!(rebuilt_start(&lines, 3, None).is_none());
+        assert!(rebuilt_start(&lines, 3, "", None).is_none());
     }
 
     #[test]
@@ -844,8 +905,8 @@ mod tests {
                 running_line_lower_bound(&lines, acked, target)
             );
             assert_eq!(
-                rebuilt_start_from(scanned.scan.state_after().unwrap(), None),
-                rebuilt_start(&lines, restart, None)
+                rebuilt_start_from(scanned.scan.state_after().unwrap(), "", None),
+                rebuilt_start(&lines, restart, "", None)
             );
             assert_eq!(
                 scanned.scan.move_bounds(),
