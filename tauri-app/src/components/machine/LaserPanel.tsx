@@ -565,6 +565,12 @@ function LocalLaserPanel() {
           </p>
         )}
         {g3StatusOnly && bslCanStop && stopButton}
+        {isJobActive && jobProgress?.planned_laser_source && (
+          <div className="flex flex-wrap items-center justify-between gap-1" role="status">
+            <span className="text-bb-text-muted">{t('panels.machine.laser.planned_source')}</span>
+            <strong className="text-bb-text">{t(`controller_choice.galvo_source_${jobProgress.planned_laser_source}`)}</strong>
+          </div>
+        )}
         {(isConnected || bslCanStop) && !g3StatusOnly && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
             <button

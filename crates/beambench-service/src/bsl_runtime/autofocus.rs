@@ -1,6 +1,7 @@
 use super::{Ordering, SessionState, WaitOwner, sdk};
 use crate::context::{PendingG3FocusFrame, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
+use crate::ops::camera::g3_height::compact::{PilotCheck, check_pilots};
 use crate::ops::{
     camera::{g3_height, g3_lens::FACTORY_CAMERA},
     machine::active_profile,
@@ -189,6 +190,7 @@ pub struct FocusResult {
     pub moves: u32,
     pub travel_mm: f64,
     pub residual_mm: f64,
+    pub pilot_check: PilotCheck,
 }
 
 fn converge(
@@ -213,6 +215,7 @@ fn converge(
                     moves,
                     travel_mm: travel,
                     residual_mm: check,
+                    pilot_check: PilotCheck::Unconfirmed,
                 });
             }
             return Err("The G3 focus reading changed during final verification.".into());
@@ -239,6 +242,7 @@ fn converge(
                     moves,
                     travel_mm: travel,
                     residual_mm: check,
+                    pilot_check: PilotCheck::Unconfirmed,
                 });
             }
             return Err("The G3 focus reading changed during final verification.".into());
@@ -493,6 +497,7 @@ pub fn autofocus_g3(
     let run = Run::claim(ctx, &setup, Some(&config.controller_port), generation)?;
     let sampled = Cell::new(None);
     let compact_locked = Cell::new(false);
+    let mut last_frame = None;
     let measure = || {
         let (frame, axes) = run.still_frame()?;
         let compact_error = match compact {
@@ -516,6 +521,7 @@ pub fn autofocus_g3(
             }
         };
         sampled.set(Some(axes));
+        last_frame = Some(frame);
         Ok(height)
     };
     let adjust = |delta: f64| {
@@ -534,7 +540,17 @@ pub fn autofocus_g3(
         Ok(())
     };
     let max_step_mm = (3200. / f64::from(setup.half_mm.unsigned_abs())).min(2.);
-    converge(target, max_step_mm, measure, adjust).map_err(ServiceError::machine)
+    let mut report =
+        converge(target, max_step_mm, measure, adjust).map_err(ServiceError::machine)?;
+    if let Some(frame) = last_frame {
+        let reference_row = if compact_locked.get() {
+            compact.map_or(row, |p| p.row_px)
+        } else {
+            row
+        };
+        report.pilot_check = check_pilots(&table, &frame, reference_row);
+    }
+    Ok(report)
 }
 
 /// The height table of the active G3: the one already beside its focus

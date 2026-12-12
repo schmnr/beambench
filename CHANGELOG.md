@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- G3 autofocus now checks the red and blue dots in its final photo. It
+  warns you if they appear separate or it cannot confirm overlap, even
+  when the measured height matches the saved position.
+- During a G3 job, the Job panel shows the planned laser source from the
+  compiled job. This stays the same if you edit a layer during the run.
 - The Prepare step in camera alignment now reminds you to focus the laser
   on the material before placing the pattern and keep that focus through
   the final photo.

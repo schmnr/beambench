@@ -245,7 +245,12 @@ export const machineService = {
   },
 
   async autofocusG3(source: string) {
-    return invoke<{ moves: number; travel_mm: number; residual_mm: number }>('autofocus_g3', { source });
+    return invoke<{
+      moves: number;
+      travel_mm: number;
+      residual_mm: number;
+      pilot_check?: 'together' | 'separated' | 'unconfirmed';
+    }>('autofocus_g3', { source });
   },
 
   /** Save where the focus spot is now as one source's focus position. */

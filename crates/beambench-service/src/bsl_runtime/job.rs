@@ -62,6 +62,7 @@ impl BslStatusSession {
         let reached = Arc::clone(&passes);
         let pass_markers = prepared.pass_markers();
         let total_lines = prepared.instruction_count();
+        let planned_laser_source = prepared.planned_source();
         std::thread::Builder::new()
             .name("g3-marking-job".into())
             .spawn(move || {
@@ -120,6 +121,7 @@ impl BslStatusSession {
             estimated_secs: estimated,
             progress: JobProgress {
                 state: JobState::Running,
+                planned_laser_source,
                 total_lines,
                 estimated_remaining_secs: estimated,
                 ..Default::default()

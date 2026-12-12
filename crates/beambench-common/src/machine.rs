@@ -378,6 +378,14 @@ pub struct ContinuousFrameProgress {
     pub finishing: bool,
 }
 
+/// The marking source selected in the compiled job, not optical feedback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlannedLaserSource {
+    Fiber,
+    Diode,
+}
+
 /// Snapshot of job streaming progress.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct JobProgress {
@@ -398,6 +406,8 @@ pub struct JobProgress {
     /// The pass a sliced depth engraving is on. Absent for every other job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth_pass: Option<DepthPassProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned_laser_source: Option<PlannedLaserSource>,
     /// How many times lines the controller lost were cleared and sent again.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub resent_line_batches: u32,
@@ -775,6 +785,7 @@ mod tests {
                 finishing: true,
             }),
             depth_pass: None,
+            planned_laser_source: Some(PlannedLaserSource::Fiber),
             resent_line_batches: 2,
         };
         let json = serde_json::to_string(&progress).unwrap();
