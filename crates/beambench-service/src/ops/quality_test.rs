@@ -18,6 +18,7 @@ use beambench_common::geometry::{Bounds, Point2D};
 use beambench_common::machine::JobProgress;
 use beambench_common::{AnchorPoint, ColorTag};
 use beambench_core::ProjectOptimization;
+use beambench_core::galvo::{GalvoEntrySettings, GalvoProfileSettings, GalvoSource};
 use beambench_core::{
     CutEntry, CutEntryId, FocusTestSettings, FocusTestZMode, IntervalTestSettings, Layer, LayerRef,
     MachineProfile, MaterialTestAxis, MaterialTestAxisParam, MaterialTestSettings, ObjectData,
@@ -188,10 +189,11 @@ pub fn build_synthetic_project(
     synthetic.machine_profile_id = Some(machine_profile.id);
     synthetic.machine_profile_snapshot = Some(machine_profile.snapshot());
 
+    let galvo = machine_profile.galvo.as_ref();
     let (sample_layers, sample_objects, label_objects) = match request {
-        QualityTestRequest::Material(s) => generate_material_test(s, &proj_ctx.seed_entry),
+        QualityTestRequest::Material(s) => generate_material_test(s, galvo),
         QualityTestRequest::Focus(s) => generate_focus_test(s, &proj_ctx.seed_entry),
-        QualityTestRequest::Interval(s) => generate_interval_test(s, &proj_ctx.seed_entry),
+        QualityTestRequest::Interval(s) => generate_interval_test(s, &proj_ctx.seed_entry, galvo),
     };
 
     // `perforated_labels` is a Focus Test annotation knob — when on, the dedicated label layer
@@ -203,7 +205,7 @@ pub fn build_synthetic_project(
             request,
             QualityTestRequest::Focus(s) if s.perforated_labels
         );
-        let label_entry = match request {
+        let mut label_entry = match request {
             QualityTestRequest::Material(s) => material_text_entry(&s.text_entry),
             QualityTestRequest::Focus(s) => {
                 let focus_seed = focus_test_internal_seed(s);
@@ -211,6 +213,7 @@ pub fn build_synthetic_project(
             }
             _ => interval_label_entry(&proj_ctx.seed_entry),
         };
+        label_entry.galvo = sample_galvo_settings(request, galvo);
         let labels_layer_id = LayerRef::new();
         let labels_layer = Layer {
             id: labels_layer_id,
@@ -245,9 +248,70 @@ pub fn build_synthetic_project(
         }
     }
 
+    if machine_profile.galvo.is_some() {
+        // A galvo head has no position to start from: the test sits where it
+        // is placed in the field. The middle of the field marks best.
+        synthetic.workspace = profile_workspace(machine_profile);
+        synthetic.job_origin = AnchorPoint::TopLeft;
+        synthetic.user_origin = None;
+        synthetic.start_from = StartFromMode::AbsoluteCoords;
+        if let Some(bounds) = union_bounds(&objects) {
+            let (x, y) = galvo_test_center(request, machine_profile);
+            translate_project_objects(
+                &mut objects,
+                x - (bounds.min.x + bounds.width() * 0.5),
+                y - (bounds.min.y + bounds.height() * 0.5),
+            );
+        }
+    }
+
     synthetic.layers = layers;
     synthetic.objects = objects;
     (synthetic, warnings)
+}
+
+/// Where a test is centered on a galvo profile, in the drawing's own
+/// coordinates: the center the user set, or the middle of the field.
+fn galvo_test_center(request: &QualityTestRequest, profile: &MachineProfile) -> (f64, f64) {
+    match request {
+        QualityTestRequest::Material(settings) if settings.absolute_center_enabled => {
+            let y = if profile.origin == beambench_core::workspace::WorkspaceOrigin::TopLeft {
+                settings.y_center_mm
+            } else {
+                profile.bed_height_mm - settings.y_center_mm
+            };
+            (settings.x_center_mm, y)
+        }
+        _ => (profile.bed_width_mm * 0.5, profile.bed_height_mm * 0.5),
+    }
+}
+
+/// The source the test marks with: the one its settings name, or the
+/// profile's first source.
+fn test_source<'a>(
+    galvo: Option<&'a GalvoProfileSettings>,
+    entry: Option<&GalvoEntrySettings>,
+) -> Option<&'a GalvoSource> {
+    let galvo = galvo?;
+    match entry.and_then(|entry| entry.source_id.as_deref()) {
+        Some(id) => galvo.sources.iter().find(|source| source.id == id),
+        None => galvo.sources.first(),
+    }
+}
+
+/// Source, frequency and pulse width shared by everything a test marks, so
+/// labels and border run on the same source as the samples. None on a
+/// machine that is not a galvo.
+fn sample_galvo_settings(
+    request: &QualityTestRequest,
+    galvo: Option<&GalvoProfileSettings>,
+) -> Option<GalvoEntrySettings> {
+    galvo?;
+    match request {
+        QualityTestRequest::Material(settings) => settings.sample_entry.galvo.clone(),
+        QualityTestRequest::Interval(settings) => settings.galvo.clone(),
+        QualityTestRequest::Focus(_) => None,
+    }
 }
 
 fn focus_label_entry(seed: &CutEntry, perforated: bool) -> CutEntry {
@@ -315,8 +379,10 @@ struct MaterialCell {
 
 fn generate_material_test(
     settings: &MaterialTestSettings,
-    _seed: &CutEntry,
+    galvo: Option<&GalvoProfileSettings>,
 ) -> (Vec<Layer>, Vec<ProjectObject>, Vec<ProjectObject>) {
+    let source = test_source(galvo, settings.sample_entry.galvo.as_ref());
+    let shared_galvo = galvo.and(settings.sample_entry.galvo.clone());
     let mut sample_layers = Vec::new();
     let mut sample_objects = Vec::new();
     let mut label_objects = Vec::new();
@@ -324,8 +390,8 @@ fn generate_material_test(
     let cw = settings.cell_w_mm.max(1.0);
     let ch = settings.cell_h_mm.max(1.0);
     let gap = settings.cell_spacing_mm.max(0.0);
-    let x_axis = normalize_material_axis(&settings.x_axis, &settings.sample_entry);
-    let y_axis = normalize_material_axis(&settings.y_axis, &settings.sample_entry);
+    let x_axis = normalize_material_axis(&settings.x_axis, &settings.sample_entry, source);
+    let y_axis = normalize_material_axis(&settings.y_axis, &settings.sample_entry, source);
     let cols = x_axis.count.clamp(1, 10);
     let rows = y_axis.count.clamp(1, 10);
     let grid_w = cols as f64 * cw + (cols.saturating_sub(1)) as f64 * gap;
@@ -339,7 +405,7 @@ fn generate_material_test(
     let mut cells = Vec::new();
 
     for row in 0..rows {
-        let y_value = material_axis_value(&y_axis, row);
+        let y_value = material_axis_value(&y_axis, row, source);
         let row_y = grid_y + (row as f64) * (ch + gap);
         if settings.enable_text {
             label_objects.push(make_text_label(
@@ -352,7 +418,7 @@ fn generate_material_test(
         }
 
         for col in 0..cols {
-            let x_value = material_axis_value(&x_axis, col);
+            let x_value = material_axis_value(&x_axis, col, source);
             let col_x = grid_x + (col as f64) * (cw + gap);
 
             if settings.enable_text && row == 0 {
@@ -366,6 +432,7 @@ fn generate_material_test(
             }
 
             let mut entry = normalize_material_sample_entry(settings.sample_entry.clone());
+            entry.galvo = shared_galvo.clone();
             apply_material_axis_value(&mut entry, y_axis.param, y_value);
             apply_material_axis_value(&mut entry, x_axis.param, x_value);
             let grid_index = row * cols + col;
@@ -437,7 +504,11 @@ fn generate_material_test(
             visible: true,
             is_tool_layer: false,
             fill_opacity: 1.0,
-            entries: vec![material_border_entry(&settings.border_entry)],
+            entries: vec![{
+                let mut entry = material_border_entry(&settings.border_entry);
+                entry.galvo = shared_galvo.clone();
+                entry
+            }],
             camera_pattern: None,
         });
         sample_objects.push(make_outline_rect(
@@ -453,23 +524,54 @@ fn generate_material_test(
     (sample_layers, sample_objects, label_objects)
 }
 
-fn normalize_material_axis(axis: &MaterialTestAxis, sample_entry: &CutEntry) -> MaterialTestAxis {
+/// A side the machine cannot vary becomes Speed: line interval on an
+/// operation without fill lines, frequency without a galvo source, pulse
+/// width on a source with no choice of widths.
+fn normalize_material_axis(
+    axis: &MaterialTestAxis,
+    sample_entry: &CutEntry,
+    source: Option<&GalvoSource>,
+) -> MaterialTestAxis {
     let mut axis = axis.clone();
     axis.count = axis.count.clamp(1, 10);
-    if axis.param == MaterialTestAxisParam::Interval
-        && !sample_entry.operation.uses_raster_settings()
-    {
+    let unavailable = match axis.param {
+        MaterialTestAxisParam::Interval => !sample_entry.operation.uses_raster_settings(),
+        MaterialTestAxisParam::Frequency => source.is_none(),
+        MaterialTestAxisParam::PulseWidth => {
+            source.is_none_or(|source| source.pulse_widths_ns.is_empty())
+        }
+        MaterialTestAxisParam::Speed
+        | MaterialTestAxisParam::Power
+        | MaterialTestAxisParam::Passes => false,
+    };
+    if unavailable {
         axis.param = MaterialTestAxisParam::Speed;
     }
     axis
 }
 
-fn material_axis_value(axis: &MaterialTestAxis, index: u32) -> f64 {
-    if axis.count > 1 {
+/// The value a step of a side uses, as the machine will run it: a frequency
+/// stays inside the source's range and a pulse width is one the source has.
+fn material_axis_value(axis: &MaterialTestAxis, index: u32, source: Option<&GalvoSource>) -> f64 {
+    let value = if axis.count > 1 {
         let t = index as f64 / (axis.count - 1) as f64;
         lerp(axis.min, axis.max, t)
     } else {
         lerp(axis.min, axis.max, 0.5)
+    };
+    match (axis.param, source) {
+        (MaterialTestAxisParam::Frequency, Some(source))
+            if source.frequency_khz_min <= source.frequency_khz_max =>
+        {
+            value.clamp(source.frequency_khz_min, source.frequency_khz_max)
+        }
+        (MaterialTestAxisParam::PulseWidth, Some(source)) => source
+            .pulse_widths_ns
+            .iter()
+            .map(|width| f64::from(*width))
+            .min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs()))
+            .unwrap_or(value),
+        _ => value,
     }
 }
 
@@ -512,6 +614,18 @@ fn apply_material_axis_value(entry: &mut CutEntry, param: MaterialTestAxisParam,
                 .get_or_insert_with(RasterSettings::default);
             rs.line_interval_mm = interval;
             rs.dpi = (25.4 / interval).round().max(1.0) as u32;
+        }
+        MaterialTestAxisParam::Frequency => {
+            entry
+                .galvo
+                .get_or_insert_with(Default::default)
+                .frequency_khz = Some(value);
+        }
+        MaterialTestAxisParam::PulseWidth => {
+            entry
+                .galvo
+                .get_or_insert_with(Default::default)
+                .pulse_width_ns = Some(value.round().max(0.0) as u32);
         }
         MaterialTestAxisParam::Passes => {
             let passes = value.round().max(1.0) as u32;
@@ -570,6 +684,8 @@ fn material_axis_name(param: MaterialTestAxisParam) -> &'static str {
         MaterialTestAxisParam::Power => "Power",
         MaterialTestAxisParam::Interval => "Interval",
         MaterialTestAxisParam::Passes => "Passes",
+        MaterialTestAxisParam::Frequency => "Frequency",
+        MaterialTestAxisParam::PulseWidth => "Pulse width",
     }
 }
 
@@ -579,6 +695,11 @@ fn format_material_axis_label(param: MaterialTestAxisParam, value: f64) -> Strin
         MaterialTestAxisParam::Power => format!("P{value:.0}"),
         MaterialTestAxisParam::Interval => format!("I{value:.3}"),
         MaterialTestAxisParam::Passes => format!("Pass{:.0}", value.round().max(1.0)),
+        MaterialTestAxisParam::Frequency if (value - value.round()).abs() < 0.05 => {
+            format!("F{value:.0}")
+        }
+        MaterialTestAxisParam::Frequency => format!("F{value:.1}"),
+        MaterialTestAxisParam::PulseWidth => format!("W{value:.0}"),
     }
 }
 
@@ -663,7 +784,9 @@ fn generate_focus_test(
 fn generate_interval_test(
     settings: &IntervalTestSettings,
     seed: &CutEntry,
+    galvo: Option<&GalvoProfileSettings>,
 ) -> (Vec<Layer>, Vec<ProjectObject>, Vec<ProjectObject>) {
+    let shared_galvo = galvo.and(settings.galvo.clone());
     let mut sample_layers = Vec::new();
     let mut sample_objects = Vec::new();
     let mut label_objects = Vec::new();
@@ -691,6 +814,7 @@ fn generate_interval_test(
         rs.dpi = (25.4 / interval).round().max(1.0) as u32;
         entry.raster_settings = Some(rs);
         entry.vector_settings = None;
+        entry.galvo = shared_galvo.clone();
 
         let layer_id = LayerRef::new();
         sample_layers.push(Layer {
@@ -980,7 +1104,7 @@ pub fn quality_test_create_material_on_canvas(
             message: e.to_string(),
         })?;
     let (mut synthetic, warnings) = build_synthetic_project(&request, &proj_ctx, &profile);
-    place_synthetic_project_on_canvas(&mut synthetic, &request);
+    place_synthetic_project_on_canvas(&mut synthetic, &request, &profile);
     if union_bounds(&synthetic.objects).is_none() {
         return Err(no_geometry_error());
     }
@@ -1036,8 +1160,11 @@ fn apply_project_transforms(
     Ok(())
 }
 
-fn material_center(request: &QualityTestRequest) -> Option<(f64, f64)> {
+/// The center the finished plan is moved to. A galvo test is placed when its
+/// drawing is built, so its plan stays where it is.
+fn material_center(request: &QualityTestRequest, profile: &MachineProfile) -> Option<(f64, f64)> {
     match request {
+        _ if profile.galvo.is_some() => None,
         QualityTestRequest::Material(settings) if settings.absolute_center_enabled => {
             Some((settings.x_center_mm, settings.y_center_mm))
         }
@@ -1108,8 +1235,12 @@ fn translate_project_objects(objects: &mut [ProjectObject], dx: f64, dy: f64) {
     }
 }
 
-fn place_synthetic_project_on_canvas(synthetic: &mut Project, request: &QualityTestRequest) {
-    if let Some((x, y)) = material_center(request)
+fn place_synthetic_project_on_canvas(
+    synthetic: &mut Project,
+    request: &QualityTestRequest,
+    profile: &MachineProfile,
+) {
+    if let Some((x, y)) = material_center(request, profile)
         && let Some(bounds) = union_bounds(&synthetic.objects)
     {
         let center_x = bounds.min.x + bounds.width() * 0.5;
@@ -1172,7 +1303,7 @@ fn build_placed_transient_plan(
     apply_project_during_planning: bool,
 ) -> ServiceResult<ExecutionPlan> {
     let neutralize_project_placement =
-        material_center(request).is_some() || !apply_project_during_planning;
+        material_center(request, profile).is_some() || !apply_project_during_planning;
     let neutral_project;
     let plan_project = if neutralize_project_placement {
         neutral_project = neutral_placement_project(synthetic);
@@ -1181,7 +1312,7 @@ fn build_placed_transient_plan(
         synthetic
     };
     let mut plan = build_transient_plan(plan_project, profile)?;
-    if let Some((x, y)) = material_center(request) {
+    if let Some((x, y)) = material_center(request, profile) {
         translate_plan_to_center(&mut plan, x, y);
     }
     Ok(plan)
@@ -1197,7 +1328,7 @@ fn build_live_quality_test_plan(
     // Frame and Start must use this same positioned plan or bottom-left workspaces
     // and Current Position jobs can target different parts of the bed.
     let mut plan = build_placed_transient_plan(synthetic, profile, request, false)?;
-    if material_center(request).is_none() {
+    if material_center(request, profile).is_none() {
         apply_project_transforms(&mut plan, synthetic, ctx)?;
     }
     Ok(plan)
@@ -1664,6 +1795,205 @@ mod tests {
         );
     }
 
+    fn galvo_profile() -> MachineProfile {
+        let fiber = GalvoSource {
+            id: "fiber".to_owned(),
+            frequency_khz_min: 20.0,
+            frequency_khz_max: 100.0,
+            pulse_widths_ns: vec![100, 200, 350],
+            ..GalvoSource::default()
+        };
+        let diode = GalvoSource {
+            id: "diode".to_owned(),
+            kind: beambench_core::galvo::GalvoSourceKind::Diode,
+            ..GalvoSource::default()
+        };
+        MachineProfile {
+            bed_width_mm: 110.0,
+            bed_height_mm: 110.0,
+            galvo: Some(GalvoProfileSettings {
+                field_width_mm: 110.0,
+                field_height_mm: 110.0,
+                sources: vec![fiber, diode],
+                ..GalvoProfileSettings::default()
+            }),
+            ..MachineProfile::default()
+        }
+    }
+
+    fn galvo_material_settings(
+        x: MaterialTestAxisParam,
+        min: f64,
+        max: f64,
+        count: u32,
+    ) -> MaterialTestSettings {
+        let mut settings = MaterialTestSettings::default();
+        settings.x_axis = MaterialTestAxis {
+            param: x,
+            count,
+            min,
+            max,
+        };
+        settings.y_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Power,
+            count: 1,
+            min: 30.0,
+            max: 30.0,
+        };
+        settings
+    }
+
+    fn sample_galvo_values(layers: &[Layer]) -> Vec<(Option<f64>, Option<u32>)> {
+        let mut cells: Vec<_> = layers
+            .iter()
+            .filter(|layer| layer.name.starts_with(SAMPLES_LAYER_PREFIX))
+            .collect();
+        cells.sort_by(|a, b| a.name.cmp(&b.name));
+        cells
+            .iter()
+            .map(|layer| {
+                let galvo = layer.entries[0].galvo.clone().unwrap_or_default();
+                (galvo.frequency_khz, galvo.pulse_width_ns)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn frequency_side_keeps_each_square_inside_the_source_range() {
+        let profile = galvo_profile();
+        let settings = galvo_material_settings(MaterialTestAxisParam::Frequency, 10.0, 200.0, 3);
+        let (layers, _, labels) = generate_material_test(&settings, profile.galvo.as_ref());
+        let frequencies: Vec<_> = sample_galvo_values(&layers).iter().map(|v| v.0).collect();
+        assert_eq!(frequencies, vec![Some(20.0), Some(100.0), Some(100.0)]);
+        let text: Vec<String> = labels
+            .iter()
+            .filter_map(|label| match &label.data {
+                ObjectData::Text { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(text.contains(&"F20".to_owned()), "{text:?}");
+        assert!(
+            text.iter().any(|label| label.contains("Frequency")),
+            "{text:?}"
+        );
+    }
+
+    #[test]
+    fn pulse_width_side_uses_only_widths_the_source_has() {
+        let profile = galvo_profile();
+        let settings = galvo_material_settings(MaterialTestAxisParam::PulseWidth, 100.0, 350.0, 4);
+        let (layers, _, _) = generate_material_test(&settings, profile.galvo.as_ref());
+        let widths: Vec<_> = sample_galvo_values(&layers).iter().map(|v| v.1).collect();
+        assert_eq!(widths, vec![Some(100), Some(200), Some(200), Some(350)]);
+    }
+
+    #[test]
+    fn galvo_sides_become_speed_on_a_gantry_machine() {
+        let settings = galvo_material_settings(MaterialTestAxisParam::Frequency, 20.0, 60.0, 3);
+        let (layers, _, _) = generate_material_test(&settings, None);
+        let samples: Vec<_> = layers
+            .iter()
+            .filter(|layer| layer.name.starts_with(SAMPLES_LAYER_PREFIX))
+            .collect();
+        assert_eq!(samples.len(), 3);
+        assert!(layers.iter().all(|layer| layer.entries[0].galvo.is_none()));
+        let mut speeds: Vec<_> = samples.iter().map(|l| l.entries[0].speed_mm_min).collect();
+        speeds.sort_by(f64::total_cmp);
+        assert_eq!(speeds, vec![20.0, 40.0, 60.0]);
+    }
+
+    #[test]
+    fn pulse_width_side_becomes_speed_when_the_source_has_one_width() {
+        let profile = galvo_profile();
+        let mut settings =
+            galvo_material_settings(MaterialTestAxisParam::PulseWidth, 100.0, 300.0, 2);
+        settings.sample_entry.galvo = Some(GalvoEntrySettings {
+            source_id: Some("diode".to_owned()),
+            ..GalvoEntrySettings::default()
+        });
+        let (layers, _, _) = generate_material_test(&settings, profile.galvo.as_ref());
+        let values = sample_galvo_values(&layers);
+        assert_eq!(values, vec![(None, None), (None, None)]);
+        assert!(layers.iter().all(|layer| {
+            layer.entries[0]
+                .galvo
+                .as_ref()
+                .and_then(|g| g.source_id.as_deref())
+                == Some("diode")
+        }));
+    }
+
+    #[test]
+    fn galvo_test_is_centered_in_the_field_in_absolute_coordinates() {
+        let profile = galvo_profile();
+        let mut settings = galvo_material_settings(MaterialTestAxisParam::Frequency, 20.0, 60.0, 3);
+        settings.sample_entry.galvo = Some(GalvoEntrySettings {
+            source_id: Some("fiber".to_owned()),
+            frequency_khz: Some(45.0),
+            pulse_width_ns: Some(200),
+            ..GalvoEntrySettings::default()
+        });
+        let request = QualityTestRequest::Material(settings);
+        let proj_ctx = ProjectContext {
+            workspace: Workspace {
+                bed_width_mm: 400.0,
+                bed_height_mm: 400.0,
+                origin: profile.origin,
+            },
+            job_origin: AnchorPoint::Center,
+            user_origin: Some((5.0, 5.0)),
+            start_from: StartFromMode::CurrentPosition,
+            optimization: ProjectOptimization::default(),
+            material_height_mm: None,
+            seed_entry: internal_seed_for_request(&request),
+        };
+        let (synthetic, warnings) = build_synthetic_project(&request, &proj_ctx, &profile);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(synthetic.start_from, StartFromMode::AbsoluteCoords);
+        assert_eq!(synthetic.workspace.bed_width_mm, 110.0);
+        assert_bounds_center(union_bounds(&synthetic.objects).unwrap(), 55.0, 55.0);
+        // Labels and border mark with the same source and base values as the squares.
+        for layer in &synthetic.layers {
+            let galvo = layer.entries[0].galvo.as_ref().expect("galvo settings");
+            assert_eq!(galvo.source_id.as_deref(), Some("fiber"), "{}", layer.name);
+            assert_eq!(galvo.pulse_width_ns, Some(200), "{}", layer.name);
+        }
+        let plan = build_placed_transient_plan(&synthetic, &profile, &request, false).unwrap();
+        let marks = calculate_work_bounds(&plan.segments);
+        assert!(marks.min.x >= 0.0 && marks.max.x <= 110.0, "{marks:?}");
+        assert!(marks.min.y >= 0.0 && marks.max.y <= 110.0, "{marks:?}");
+        let (x, y) = (
+            marks.min.x + marks.width() * 0.5,
+            marks.min.y + marks.height() * 0.5,
+        );
+        assert!(
+            (x - 55.0).abs() < 2.0 && (y - 55.0).abs() < 2.0,
+            "{marks:?}"
+        );
+    }
+
+    #[test]
+    fn interval_test_marks_with_its_galvo_source() {
+        let profile = galvo_profile();
+        let settings = IntervalTestSettings {
+            galvo: Some(GalvoEntrySettings {
+                source_id: Some("diode".to_owned()),
+                ..GalvoEntrySettings::default()
+            }),
+            ..IntervalTestSettings::default()
+        };
+        let (layers, _, _) =
+            generate_interval_test(&settings, &make_seed(), profile.galvo.as_ref());
+        assert!(
+            layers
+                .iter()
+                .all(|layer| layer.entries[0].galvo == settings.galvo)
+        );
+        let (gantry, _, _) = generate_interval_test(&settings, &make_seed(), None);
+        assert!(gantry.iter().all(|layer| layer.entries[0].galvo.is_none()));
+    }
+
     #[test]
     fn translate_segment_preserves_vertical_raster_transposed_axes() {
         use beambench_planner::{
@@ -1757,7 +2087,7 @@ mod tests {
     fn material_labels_keep_resolved_glyphs_outside_sample_grid() {
         use beambench_core::vector::convert::object_to_world_vecpath;
         let settings = reported_material_settings(1.0, false);
-        let (_, samples, labels) = generate_material_test(&settings, &make_seed());
+        let (_, samples, labels) = generate_material_test(&settings, None);
         let grid = union_bounds(&samples).unwrap();
         for label in labels {
             let ObjectData::Text { content, .. } = &label.data else {
@@ -2092,7 +2422,7 @@ mod tests {
     #[test]
     fn material_test_layer_count_matches_grid() {
         let s = material_settings();
-        let (layers, samples, _labels) = generate_material_test(&s, &make_seed());
+        let (layers, samples, _labels) = generate_material_test(&s, None);
         let cells = (s.x_axis.count * s.y_axis.count) as usize;
         assert_eq!(layers.len(), cells + 1);
         assert_eq!(samples.len(), cells + 1);
@@ -2101,7 +2431,7 @@ mod tests {
     #[test]
     fn material_test_per_sample_speed_and_power_are_set() {
         let s = material_settings();
-        let (layers, _, _) = generate_material_test(&s, &make_seed());
+        let (layers, _, _) = generate_material_test(&s, None);
         let sample_entries = layers
             .iter()
             .filter(|l| l.name.starts_with(SAMPLES_LAYER_PREFIX))
@@ -2163,7 +2493,7 @@ mod tests {
             max: 20.0,
         };
 
-        let (layers, _, _) = generate_material_test(&s, &make_seed());
+        let (layers, _, _) = generate_material_test(&s, None);
         let entries = layers.iter().map(|l| &l.entries[0]).collect::<Vec<_>>();
         assert_eq!(entries.len(), 2);
         assert!(entries.iter().all(|e| e.operation == OperationType::Line));
@@ -2190,7 +2520,7 @@ mod tests {
             max: 20.0,
         };
 
-        let (layers, _, _) = generate_material_test(&s, &make_seed());
+        let (layers, _, _) = generate_material_test(&s, None);
         let order = layers
             .iter()
             .map(|l| (l.entries[0].speed_mm_min, l.entries[0].power_percent))
@@ -2688,7 +3018,7 @@ mod tests {
     #[test]
     fn interval_test_intervals_strictly_increasing() {
         let s = interval_settings();
-        let (layers, _, _) = generate_interval_test(&s, &make_seed());
+        let (layers, _, _) = generate_interval_test(&s, &make_seed(), None);
         let mut prev: Option<f64> = None;
         for l in layers {
             let interval = l.entries[0]
@@ -2709,7 +3039,7 @@ mod tests {
         s.speed_mm_min = 2222.0;
         s.power_percent = 37.0;
         let seed = interval_test_internal_seed(&s);
-        let (layers, _, _) = generate_interval_test(&s, &seed);
+        let (layers, _, _) = generate_interval_test(&s, &seed, None);
         for l in layers {
             assert_eq!(l.entries[0].speed_mm_min, 2222.0);
             assert_eq!(l.entries[0].power_percent, 37.0);
@@ -2858,7 +3188,7 @@ mod tests {
     #[test]
     fn material_test_uses_fill_operation() {
         let s = material_settings();
-        let (layers, _, _) = generate_material_test(&s, &make_seed());
+        let (layers, _, _) = generate_material_test(&s, None);
         for l in layers
             .iter()
             .filter(|l| l.name.starts_with(SAMPLES_LAYER_PREFIX))
