@@ -4,6 +4,10 @@
 
 - Galvo layers: the laser source and pulse width lists now show the value
   the layer uses, instead of a separate "Profile default" entry.
+- The Stop button in Laser Control and in the quality test now reads as a
+  plain button label in Czech, Greek, Finnish, Hungarian, Italian, Polish,
+  Brazilian Portuguese and Swedish. Before, it read like an order to a
+  person rather than a button.
 
 ## 0.2.50
 

@@ -1015,7 +1015,7 @@
       "pausing": "Wstrzymywanie...",
       "pause": "Pauza",
       "stopping": "Zatrzymywanie...",
-      "stop": "Zatrzymaj się",
+      "stop": "Zatrzymaj",
       "resuming": "Wznawianie...",
       "resume": "Wznów",
       "starting": "Zaczynam...",
@@ -2335,7 +2335,7 @@
           "current_position": "Job Origin zakotwicza dane wyjściowe w odniesieniu do bieżącej pozycji głowy.",
           "user_origin": "Job Origin zakotwicza dane wyjściowe względem zapisanego pochodzenia użytkownika."
         },
-        "stop": "Zatrzymaj się",
+        "stop": "Zatrzymaj",
         "tolerance_mm": "Tolerancja",
         "travel": "Podróż",
         "unlock": "Odblokuj",

@@ -1015,7 +1015,7 @@
       "pausing": "Pausa...",
       "pause": "Pausa",
       "stopping": "Parando...",
-      "stop": "Pare",
+      "stop": "Parar",
       "resuming": "Retomando...",
       "resume": "Currículo",
       "starting": "Começando...",
@@ -2335,7 +2335,7 @@
           "current_position": "A origem do trabalho ancora a saída em relação à posição atual do chefe.",
           "user_origin": "A origem do trabalho ancora a saída em relação à origem do usuário armazenada."
         },
-        "stop": "Pare",
+        "stop": "Parar",
         "tolerance_mm": "Tolerância",
         "travel": "Viajar",
         "unlock": "Desbloquear",
