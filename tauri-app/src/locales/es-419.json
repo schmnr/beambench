@@ -586,7 +586,7 @@
       "pattern_width": "Ancho",
       "pattern_height": "Alto",
       "pattern_place": "Colocar patrón",
-      "pattern_placed": "El patrón está en el lienzo como la capa \"Camera pattern\". Desactiva Salida en tus otras capas, ajusta la potencia y la velocidad de esta capa para una marca suave en tu material y luego recórrelo con el marco y arráncalo desde Laser Control. Deja la placa donde está.",
+      "pattern_placed": "El patrón está en el lienzo como la capa \"Camera pattern\". Desactiva Salida en tus otras capas, ajusta la potencia y la velocidad de esta capa para una marca suave en tu material y luego recórrelo con el marco y arráncalo desde Laser Control. Marca círculos finos y cerrados sin atravesar el material.",
       "step_prepare": "Preparar",
       "step_burn": "Grabar",
       "step_capture": "Capturar",

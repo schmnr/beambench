@@ -586,7 +586,7 @@
       "pattern_width": "Larghezza",
       "pattern_height": "Altezza",
       "pattern_place": "Posiziona il motivo",
-      "pattern_placed": "Il motivo è sull'area di lavoro come livello \"Camera pattern\". Disattiva Output sugli altri livelli, imposta potenza e velocità di questo livello per un segno leggero sul tuo materiale, poi traccia il contorno e avvialo da Laser Control. Lascia la tavoletta dov'è.",
+      "pattern_placed": "Il motivo è sull'area di lavoro come livello \"Camera pattern\". Disattiva Output sugli altri livelli, imposta potenza e velocità di questo livello per un segno leggero sul tuo materiale, poi traccia il contorno e avvialo da Laser Control. Traccia cerchi sottili e chiusi senza tagliare il materiale da parte a parte.",
       "step_prepare": "Prepara",
       "step_burn": "Incidi",
       "step_capture": "Acquisisci",

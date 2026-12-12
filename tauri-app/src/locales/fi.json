@@ -586,7 +586,7 @@
       "pattern_width": "Leveys",
       "pattern_height": "Korkeus",
       "pattern_place": "Sijoita kuvio",
-      "pattern_placed": "Kuvio on piirtoalueella tasona \"Camera pattern\". Poista Tulostus käytöstä muilta tasoiltasi, aseta tämän tason teho ja nopeus niin, että materiaaliin jää kevyt jälki, aja sitten kehys ja käynnistä se Laser Control -paneelista. Jätä levy paikalleen.",
+      "pattern_placed": "Kuvio on piirtoalueella tasona \"Camera pattern\". Poista Tulostus käytöstä muilta tasoiltasi, aseta tämän tason teho ja nopeus niin, että materiaaliin jää kevyt jälki, aja sitten kehys ja käynnistä se Laser Control -paneelista. Merkitse ohuet, yhtenäiset renkaat leikkaamatta materiaalin läpi.",
       "step_prepare": "Valmistelu",
       "step_burn": "Kaiverrus",
       "step_capture": "Kuvaus",

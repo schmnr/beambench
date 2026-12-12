@@ -586,7 +586,7 @@
       "pattern_width": "Bredde",
       "pattern_height": "Højde",
       "pattern_place": "Placér mønster",
-      "pattern_placed": "Mønstret ligger på lærredet som laget \"Camera pattern\". Slå Output fra på dine andre lag, indstil dette lags effekt og hastighed til et let mærke på dit materiale, og lav derefter en ramme og start det fra Laser Control. Lad pladen ligge, hvor den er.",
+      "pattern_placed": "Mønstret ligger på lærredet som laget \"Camera pattern\". Slå Output fra på dine andre lag, indstil dette lags effekt og hastighed til et let mærke på dit materiale, og lav derefter en ramme og start det fra Laser Control. Markér tynde, lukkede ringe uden at skære igennem materialet.",
       "step_prepare": "Forbered",
       "step_burn": "Gravér",
       "step_capture": "Tag billede",

@@ -586,7 +586,7 @@
       "pattern_width": "Breedte",
       "pattern_height": "Hoogte",
       "pattern_place": "Patroon plaatsen",
-      "pattern_placed": "Het patroon staat op het canvas als de laag \"Camera pattern\". Zet Uitvoer uit op je andere lagen, stel het vermogen en de snelheid van deze laag in voor een lichte markering op je materiaal, en laat het daarna vanuit Laser Control de omtrek volgen en starten. Laat de plaat liggen waar hij ligt.",
+      "pattern_placed": "Het patroon staat op het canvas als de laag \"Camera pattern\". Zet Uitvoer uit op je andere lagen, stel het vermogen en de snelheid van deze laag in voor een lichte markering op je materiaal, en laat het daarna vanuit Laser Control de omtrek volgen en starten. Markeer dunne, gesloten ringen zonder door het materiaal heen te snijden.",
       "step_prepare": "Voorbereiden",
       "step_burn": "Graveren",
       "step_capture": "Opname",

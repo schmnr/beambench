@@ -586,7 +586,7 @@
       "pattern_width": "Šířka",
       "pattern_height": "Výška",
       "pattern_place": "Umístit vzor",
-      "pattern_placed": "Vzor je na plátně jako vrstva „Camera pattern“. Ostatním vrstvám vypněte Výstup, této vrstvě nastavte výkon a rychlost pro slabou stopu na vašem materiálu, potom ho ohraničte a spusťte z panelu Laser Control. Desku nechte ležet na místě.",
+      "pattern_placed": "Vzor je na plátně jako vrstva „Camera pattern“. Ostatním vrstvám vypněte Výstup, této vrstvě nastavte výkon a rychlost pro slabou stopu na vašem materiálu, potom ho ohraničte a spusťte z panelu Laser Control. Vyznačte tenké uzavřené kroužky, aniž byste materiál prořízli.",
       "step_prepare": "Příprava",
       "step_burn": "Gravírování",
       "step_capture": "Snímek",

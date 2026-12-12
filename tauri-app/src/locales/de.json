@@ -586,7 +586,7 @@
       "pattern_width": "Breite",
       "pattern_height": "Höhe",
       "pattern_place": "Muster platzieren",
-      "pattern_placed": "Das Muster liegt auf der Arbeitsfläche als Ebene „Camera pattern“. Schalte bei deinen anderen Ebenen die Ausgabe aus, stelle für diese Ebene Leistung und Geschwindigkeit für eine leichte Markierung auf deinem Material ein, dann umfahre und starte es über Laser Control. Lass die Platte liegen, wo sie ist.",
+      "pattern_placed": "Das Muster liegt auf der Arbeitsfläche als Ebene „Camera pattern“. Schalte bei deinen anderen Ebenen die Ausgabe aus, stelle für diese Ebene Leistung und Geschwindigkeit für eine leichte Markierung auf deinem Material ein, dann umfahre und starte es über Laser Control. Markiere dünne, geschlossene Ringe, ohne das Material durchzuschneiden.",
       "step_prepare": "Vorbereiten",
       "step_burn": "Gravieren",
       "step_capture": "Aufnehmen",

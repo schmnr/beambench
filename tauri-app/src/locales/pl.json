@@ -586,7 +586,7 @@
       "pattern_width": "Szerokość",
       "pattern_height": "Wysokość",
       "pattern_place": "Umieść wzór",
-      "pattern_placed": "Wzór jest na płótnie jako warstwa „Camera pattern”. Wyłącz Wyjście na pozostałych warstwach, ustaw moc i prędkość tej warstwy tak, by zostawić lekki ślad na materiale, potem obrysuj go ramką i uruchom z panelu Laser Control. Zostaw płytę tam, gdzie leży.",
+      "pattern_placed": "Wzór jest na płótnie jako warstwa „Camera pattern”. Wyłącz Wyjście na pozostałych warstwach, ustaw moc i prędkość tej warstwy tak, by zostawić lekki ślad na materiale, potem obrysuj go ramką i uruchom z panelu Laser Control. Zaznacz cienkie, zamknięte okręgi bez przecinania materiału na wylot.",
       "step_prepare": "Przygotowanie",
       "step_burn": "Grawerowanie",
       "step_capture": "Zdjęcie",

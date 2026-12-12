@@ -586,7 +586,7 @@
       "pattern_width": "宽度",
       "pattern_height": "高度",
       "pattern_place": "放置图案",
-      "pattern_placed": "图案已放在画布上的“Camera pattern”图层中。关闭其他图层的“输出”，为此图层设置能在材料上留下浅痕的功率和速度，然后在 Laser Control 中走边框并开始。木板请保持不动。",
+      "pattern_placed": "图案已放在画布上的“Camera pattern”图层中。关闭其他图层的“输出”，为此图层设置能在材料上留下浅痕的功率和速度，然后在 Laser Control 中走边框并开始。木板请保持不动。标记出细而闭合的圆环，避免切穿材料。",
       "step_prepare": "准备",
       "step_burn": "雕刻",
       "step_capture": "拍摄",

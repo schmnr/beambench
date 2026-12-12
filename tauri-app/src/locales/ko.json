@@ -586,7 +586,7 @@
       "pattern_width": "너비",
       "pattern_height": "높이",
       "pattern_place": "패턴 배치",
-      "pattern_placed": "패턴이 캔버스의 \"Camera pattern\" 레이어에 있습니다. 다른 레이어는 출력 열을 꺼서 작업에서 빼고, 이 레이어는 소재에 옅은 자국이 남도록 파워와 속도를 설정한 다음, Laser Control에서 프레임을 확인하고 시작하세요. 판은 그대로 두세요.",
+      "pattern_placed": "패턴이 캔버스의 \"Camera pattern\" 레이어에 있습니다. 다른 레이어는 출력 열을 꺼서 작업에서 빼고, 이 레이어는 소재에 옅은 자국이 남도록 파워와 속도를 설정한 다음, Laser Control에서 프레임을 확인하고 시작하세요. 소재를 관통하지 않도록 가늘고 끊김 없는 원을 표시하세요.",
       "step_prepare": "준비",
       "step_burn": "각인",
       "step_capture": "촬영",

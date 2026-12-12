@@ -691,9 +691,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     fireEvent.change(screen.getByLabelText('Height (mm)'), { target: { value: '250' } });
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
 
-    expect(await screen.findByText(
-      'The pattern is on the canvas as the Camera pattern layer. Turn off output on your other layers, set this layer\'s power and speed for a light mark on your material, then frame and start it from Laser Control. Leave the board where it is.',
-    )).toBeTruthy();
+    expect(await screen.findByText(/mark thin, closed rings without cutting through the material/)).toBeTruthy();
     expect(placePattern).toHaveBeenCalledWith(400, 250, 'cam-1');
     expect(applyBackendProjectUpdate).toHaveBeenCalledWith(placed.project, { selectedLayerId: 'pattern-layer' });
     await waitFor(() => expect(captureFrame).toHaveBeenCalledTimes(1));

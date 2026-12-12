@@ -586,7 +586,7 @@
       "pattern_width": "Largeur",
       "pattern_height": "Hauteur",
       "pattern_place": "Placer le motif",
-      "pattern_placed": "Le motif est sur le canevas, dans le calque « Camera pattern ». Désactivez Sortie sur vos autres calques, réglez la puissance et la vitesse de ce calque pour une marque légère sur votre matériau, puis faites le contour et lancez-le depuis Laser Control. Laissez la planche où elle est.",
+      "pattern_placed": "Le motif est sur le canevas, dans le calque « Camera pattern ». Désactivez Sortie sur vos autres calques, réglez la puissance et la vitesse de ce calque pour une marque légère sur votre matériau, puis faites le contour et lancez-le depuis Laser Control. Tracez des cercles fins et fermés sans traverser le matériau.",
       "step_prepare": "Préparer",
       "step_burn": "Graver",
       "step_capture": "Capturer",

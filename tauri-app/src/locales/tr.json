@@ -586,7 +586,7 @@
       "pattern_width": "Genişlik",
       "pattern_height": "Yükseklik",
       "pattern_place": "Deseni yerleştir",
-      "pattern_placed": "Desen tuvalde \"Camera pattern\" katmanı olarak duruyor. Diğer katmanlarınızda Çıkış'ı kapatın, bu katmanın güç ve hızını malzemenizde hafif bir iz bırakacak şekilde ayarlayın, ardından Laser Control üzerinden çerçeveleyip başlatın. Levhayı yerinden oynatmayın.",
+      "pattern_placed": "Desen tuvalde \"Camera pattern\" katmanı olarak duruyor. Diğer katmanlarınızda Çıkış'ı kapatın, bu katmanın güç ve hızını malzemenizde hafif bir iz bırakacak şekilde ayarlayın, ardından Laser Control üzerinden çerçeveleyip başlatın. Malzemeyi kesip geçmeden ince, kapalı halkalar çizin.",
       "step_prepare": "Hazırla",
       "step_burn": "Kazı",
       "step_capture": "Fotoğraf çek",

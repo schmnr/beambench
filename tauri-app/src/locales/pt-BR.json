@@ -586,7 +586,7 @@
       "pattern_width": "Largura",
       "pattern_height": "Altura",
       "pattern_place": "Posicionar padrão",
-      "pattern_placed": "O padrão está na tela como a camada \"Camera pattern\". Desative Saída nas suas outras camadas, ajuste a potência e a velocidade desta camada para uma marca leve no seu material, depois faça o contorno e inicie pelo Laser Control. Deixe a placa onde está.",
+      "pattern_placed": "O padrão está na tela como a camada \"Camera pattern\". Desative Saída nas suas outras camadas, ajuste a potência e a velocidade desta camada para uma marca leve no seu material, depois faça o contorno e inicie pelo Laser Control. Marque círculos finos e fechados sem atravessar o material.",
       "step_prepare": "Preparar",
       "step_burn": "Gravar",
       "step_capture": "Capturar",

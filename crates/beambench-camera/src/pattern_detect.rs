@@ -32,7 +32,7 @@ impl fmt::Display for PatternDetectError {
         match self {
             Self::TooFewRings { found } => write!(
                 f,
-                "Beam Bench found only {found} rings in the camera picture. Burn the pattern darker or light the bed more evenly, then try again."
+                "Beam Bench found only {found} rings in the camera picture. Check that the whole grid is evenly lit and the rings have light, intact centers. Take another photo."
             ),
             Self::KeyRingsNotFound { found, .. } => write!(
                 f,
@@ -1502,7 +1502,7 @@ mod tests {
     fn messages_tell_the_user_what_to_do() {
         assert_eq!(
             PatternDetectError::TooFewRings { found: 12 }.to_string(),
-            "Beam Bench found only 12 rings in the camera picture. Burn the pattern darker or light the bed more evenly, then try again."
+            "Beam Bench found only 12 rings in the camera picture. Check that the whole grid is evenly lit and the rings have light, intact centers. Take another photo."
         );
         assert_eq!(
             PatternDetectError::KeyRingsNotFound {

@@ -715,7 +715,7 @@
       "pattern_width": "Width",
       "pattern_height": "Height",
       "pattern_place": "Place pattern",
-      "pattern_placed": "The pattern is on the canvas as the Camera pattern layer. Turn off output on your other layers, set this layer's power and speed for a light mark on your material, then frame and start it from Laser Control. Leave the board where it is.",
+      "pattern_placed": "The pattern is on the canvas as the Camera pattern layer. Turn off output on all other layers. Set power and speed to mark thin, closed rings without cutting through the material. Frame and start the pattern from Laser Control.",
       "step_prepare": "Prepare",
       "step_burn": "Burn",
       "step_capture": "Capture",

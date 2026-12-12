@@ -586,7 +586,7 @@
       "pattern_width": "Bredd",
       "pattern_height": "Höjd",
       "pattern_place": "Placera mönster",
-      "pattern_placed": "Mönstret finns på arbetsytan som lagret \"Camera pattern\". Stäng av Utdata på dina andra lager, ställ in effekt och hastighet för det här lagret för ett lätt märke på ditt material, kör sedan ram och starta det från Laser Control. Låt skivan ligga kvar där den är.",
+      "pattern_placed": "Mönstret finns på arbetsytan som lagret \"Camera pattern\". Stäng av Utdata på dina andra lager, ställ in effekt och hastighet för det här lagret för ett lätt märke på ditt material, kör sedan ram och starta det från Laser Control. Markera tunna, slutna ringar utan att skära igenom materialet.",
       "step_prepare": "Förbered",
       "step_burn": "Gravera",
       "step_capture": "Ta bild",

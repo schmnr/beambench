@@ -586,7 +586,7 @@
       "pattern_width": "Bredde",
       "pattern_height": "Høyde",
       "pattern_place": "Plasser mønster",
-      "pattern_placed": "Mønsteret ligger på lerretet som laget «Camera pattern». Slå av Utdata på de andre lagene dine, still inn effekt og hastighet for dette laget for et lett merke på materialet ditt, og kjør deretter ramme og start det fra Laser Control. La platen ligge der den er.",
+      "pattern_placed": "Mønsteret ligger på lerretet som laget «Camera pattern». Slå av Utdata på de andre lagene dine, still inn effekt og hastighet for dette laget for et lett merke på materialet ditt, og kjør deretter ramme og start det fra Laser Control. Merk av tynne, sammenhengende ringer uten å skjære gjennom materialet.",
       "step_prepare": "Forbered",
       "step_burn": "Graver",
       "step_capture": "Ta bilde",

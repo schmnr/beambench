@@ -586,7 +586,7 @@
       "pattern_width": "Szélesség",
       "pattern_height": "Magasság",
       "pattern_place": "Minta elhelyezése",
-      "pattern_placed": "A minta a vásznon van, a „Camera pattern” rétegen. Kapcsolja ki a Kimenetet a többi rétegén, állítsa be ennek a rétegnek a teljesítményét és sebességét egy halvány jelöléshez az anyagán, majd keretezze körbe és indítsa el a Laser Control panelről. Hagyja a lapot a helyén.",
+      "pattern_placed": "A minta a vásznon van, a „Camera pattern” rétegen. Kapcsolja ki a Kimenetet a többi rétegén, állítsa be ennek a rétegnek a teljesítményét és sebességét egy halvány jelöléshez az anyagán, majd keretezze körbe és indítsa el a Laser Control panelről. Vékony, zárt köröket jelöljön meg az anyag átvágása nélkül.",
       "step_prepare": "Előkészítés",
       "step_burn": "Gravírozás",
       "step_capture": "Fénykép",
