@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- After stopping a G3 engraving, you can use **Center mirrors** in the
+  Focus panel to return the scanner to the center without moving the lift
+  or restarting the job.
+
 - G3 autofocus now checks the red and blue dots in its final photo. It
   warns you if they appear separate or it cannot confirm overlap, even
   when the measured height matches the saved position.

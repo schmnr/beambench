@@ -280,6 +280,10 @@ export const machineService = {
     return invoke<void>('fail_g3_focus_frame', { requestId, error });
   },
 
+  async centerG3Mirrors(): Promise<void> {
+    return invoke<void>('center_g3_mirrors');
+  },
+
   async previewG3Frame(projectId: string, frameMode: 'rectangular' | 'rubber_band' = 'rectangular') {
     return invoke<void>('preview_g3_frame', { projectId, frameMode });
   },

@@ -7,8 +7,9 @@ pub use crate::bsl_runtime::cover::{
     CoverInputStatus, CoverObservation, CoverPosition, inspect_cover, observe_cover,
 };
 pub use crate::bsl_runtime::{
-    InputReading, read_axes as read_session_bsl_axes, read_inputs as read_bsl_inputs,
-    set_work_light as set_session_g3_work_light, step_lift as step_bsl_lift,
+    InputReading, center_g3_mirrors, read_axes as read_session_bsl_axes,
+    read_inputs as read_bsl_inputs, set_work_light as set_session_g3_work_light,
+    step_lift as step_bsl_lift,
 };
 pub use crate::bsl_runtime::{
     check_stop as check_bsl_stop, read_board_status as read_session_bsl_board_status,

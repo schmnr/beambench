@@ -4,7 +4,7 @@ import { G3Autofocus } from '../G3Autofocus';
 import { machineService } from '../../../services/machineService';
 
 vi.mock('../../../services/machineService', () => ({
-  machineService: { autofocusG3: vi.fn(), saveG3Focus: vi.fn(), g3FocusReference: vi.fn() },
+  machineService: { centerG3Mirrors: vi.fn(), autofocusG3: vi.fn(), saveG3Focus: vi.fn(), g3FocusReference: vi.fn() },
 }));
 // Unless a test says otherwise, which positions are saved is not known.
 beforeEach(() => { vi.mocked(machineService.g3FocusReference).mockRejectedValue('not known'); });
@@ -92,4 +92,31 @@ it('keeps every button usable while the saved positions are not known', async ()
   await waitFor(() => expect(machineService.g3FocusReference).toHaveBeenCalled());
   expect(autofocusButton('Fiber').disabled).toBe(false);
   expect(saveButton('Fiber').disabled).toBe(false);
+});
+
+it('centers only on request after idle and excludes focus and save during the move', async () => {
+  let finish!: () => void;
+  vi.mocked(machineService.centerG3Mirrors).mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  const ui = render(<G3Autofocus sources={both} ready={false} canCenter />);
+  const center = screen.getByRole('button', { name: 'Center mirrors' });
+  fireEvent.click(center);
+  ui.rerender(<G3Autofocus sources={both} ready canCenter />);
+  expect(machineService.centerG3Mirrors).not.toHaveBeenCalled();
+  fireEvent.click(center);
+  fireEvent.click(center);
+  expect(machineService.centerG3Mirrors).toHaveBeenCalledTimes(1);
+  expect(autofocusButton('Fiber').disabled).toBe(true);
+  expect(saveButton('Fiber').disabled).toBe(true);
+  finish();
+  expect(await screen.findByText('Controller acknowledged the move. Check the dots before focusing.')).toBeDefined();
+  expect(machineService.autofocusG3).not.toHaveBeenCalled();
+  expect(machineService.saveG3Focus).not.toHaveBeenCalled();
+});
+
+it('reports a failed center request without claiming focus', async () => {
+  vi.mocked(machineService.centerG3Mirrors).mockRejectedValue('Centering interrupted');
+  render(<G3Autofocus sources={both} ready canCenter />);
+  fireEvent.click(screen.getByRole('button', { name: 'Center mirrors' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Centering interrupted');
+  expect(machineService.centerG3Mirrors).toHaveBeenCalledTimes(1);
 });
