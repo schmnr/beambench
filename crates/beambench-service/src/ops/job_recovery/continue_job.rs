@@ -21,7 +21,7 @@ use beambench_core::MachineProfile;
 use beambench_grbl::resume::{
     AirAssistOn, ResumeScan, choose_restart_point, rebuilt_start_from, scan_saved_job,
 };
-use beambench_grbl::{GcodeSpool, GrblError};
+use beambench_grbl::{GcodeSpool, GrblError, RestartPoint};
 use beambench_preview::PreviewData;
 use beambench_streamer::JobController;
 use chrono::{DateTime, Utc};
@@ -452,18 +452,38 @@ fn preview_sequence(sequences: &[Option<usize>], segment: usize) -> usize {
         .unwrap_or(0)
 }
 
+impl Verified {
+    /// The restart points that may be chosen: up to the one holding the
+    /// running-line lower bound. Later ones may have been buffered by the
+    /// controller and never run.
+    fn offered_points(&self) -> &[RestartPoint] {
+        let points = &self.loaded.record.index.restart_points;
+        let last = points
+            .iter()
+            .rposition(|point| point.line <= self.lower_bound)
+            .unwrap_or(0);
+        &points[..points.len().min(last + 1)]
+    }
+
+    /// The offered restart point at `restart_line`, or why there is none.
+    /// Refuses before anything is sent.
+    fn offered_point(&self, restart_line: usize) -> ServiceResult<&RestartPoint> {
+        self.offered_points()
+            .iter()
+            .find(|point| point.line == restart_line)
+            .ok_or_else(|| {
+                ServiceError::invalid_input("That line is not a place where the job can restart.")
+            })
+    }
+}
+
 fn restart_point_views(
     record: &JobRecoveryRecord,
-    acked_line: usize,
+    offered: usize,
     suggested: usize,
 ) -> Vec<RestartPointView> {
     let index = &record.index;
-    let reached = index
-        .restart_points
-        .iter()
-        .take_while(|point| point.line <= acked_line)
-        .count()
-        .max(suggested + 1);
+    let reached = offered.max(suggested + 1);
     index
         .restart_points
         .iter()
@@ -515,7 +535,7 @@ fn check_job_continue_waiting(
         .map_err(|_| refuse_loaded(ContinueBlocker::FileDamaged))?;
     Ok(JobContinuePlan {
         preview,
-        restart_points: restart_point_views(record, verified.loaded.bookmark.acked_line, suggested),
+        restart_points: restart_point_views(record, verified.offered_points().len(), suggested),
         suggested,
     })
 }
@@ -541,14 +561,7 @@ fn start_job_continue_with(
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let verified = verify(ctx, OFFSET_WAIT, Some(restart_line))?;
     let record = &verified.loaded.record;
-    let point = record
-        .index
-        .restart_points
-        .iter()
-        .find(|point| point.line == restart_line)
-        .ok_or_else(|| {
-            ServiceError::invalid_input("That line is not a place where the job can restart.")
-        })?;
+    let point = verified.offered_point(restart_line)?;
     let air_assist = point.air_assist_on.then(|| AirAssistOn {
         gcode: &record.air_assist_on_gcode,
         delay_ms: record.air_assist_on_delay_ms,
@@ -627,17 +640,7 @@ fn frame_job_continue_remainder_with(
 ) -> ServiceResult<JobProgress> {
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let verified = verify(ctx, OFFSET_WAIT, Some(restart_line))?;
-    let record = &verified.loaded.record;
-    if !record
-        .index
-        .restart_points
-        .iter()
-        .any(|point| point.line == restart_line)
-    {
-        return Err(ServiceError::invalid_input(
-            "That line is not a place where the job can restart.",
-        ));
-    }
+    verified.offered_point(restart_line)?;
     let (min_x, min_y, max_x, max_y) = verified
         .scan
         .move_bounds()
@@ -1306,6 +1309,75 @@ mod tests {
         );
         assert_nothing_sent(&stopped.wire, mark);
         assert_set_untouched(&stopped);
+    }
+
+    /// The stopped job with restart points at lines 3, 5 and 7, stopped
+    /// with line 9 acknowledged while the head was on line 5, the move from
+    /// (0, 400) to (10, 400). Lines 6 to 8 were buffered, not run.
+    fn stopped_on_line_five() -> Stopped {
+        let mut stopped = stopped_job();
+        set_record(&stopped, |record| {
+            let first = record.index.restart_points[0];
+            record.index.restart_points = [3, 5, 7]
+                .into_iter()
+                .map(|line| beambench_grbl::RestartPoint { line, ..first })
+                .collect();
+        });
+        set_bookmark(&stopped, |bookmark| {
+            bookmark.acked_line = 9;
+            bookmark.last_machine_xy = Some([5.0, 400.0]);
+        });
+        stopped.saved = store::load().unwrap().unwrap();
+        stopped
+    }
+
+    #[test]
+    fn check_offers_no_restart_point_past_the_running_line() {
+        let stopped = stopped_on_line_five();
+
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+
+        let lines: Vec<usize> = plan.restart_points.iter().map(|p| p.line).collect();
+        assert_eq!(lines, vec![3, 5], "line 7 may not have run yet");
+        assert_eq!(plan.restart_points[plan.suggested].line, 5);
+    }
+
+    #[test]
+    fn start_refuses_a_restart_point_past_the_running_line() {
+        let stopped = stopped_on_line_five();
+        let mark = wire_mark(&stopped.wire);
+
+        assert!(start_job_continue(&stopped.ctx, 7).is_err());
+
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn frame_refuses_a_restart_point_past_the_running_line() {
+        let stopped = stopped_on_line_five();
+        let mark = wire_mark(&stopped.wire);
+
+        assert!(frame_job_continue_remainder(&stopped.ctx, 7).is_err());
+
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn start_accepts_the_restart_point_holding_the_running_line() {
+        let stopped = stopped_on_line_five();
+        let expected = expected_stream(&stopped.saved, 5);
+        let mark = wire_mark(&stopped.wire);
+
+        let progress = start_job_continue(&stopped.ctx, 5).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        let sent: Vec<String> = stopped.wire.lock().unwrap().lines[mark.0..].to_vec();
+        assert_eq!(sent, expected);
     }
 
     #[test]
