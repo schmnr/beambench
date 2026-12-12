@@ -385,7 +385,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     const next = [...byId.values()];
     await persistQualityTestSettings(next, imported[0].id);
     setSelectedRecipeId(imported[0].id);
-    setSettings(normalizeMaterialSettings(imported[0].settings));
+    setSettings(fitMaterialSettingsToMachine(normalizeMaterialSettings(imported[0].settings), galvo));
     setRecipeName(imported[0].name);
     push(t('dialog.material_test.recipes_imported'), 'success');
   };

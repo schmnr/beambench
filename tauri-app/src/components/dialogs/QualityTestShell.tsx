@@ -181,6 +181,15 @@ export function QualityTestShell({
   const isGalvo = !!activeProfile?.galvo;
   const isG3 = isGalvo && activeProfile?.firmware_type?.toLowerCase() === 'bsl';
   const [g3Framing, setG3Framing] = useState(false);
+  // Closing the window must not leave the G3 framing with no button to end it.
+  const g3FramingRef = useRef(false);
+  g3FramingRef.current = g3Framing;
+  useEffect(
+    () => () => {
+      if (g3FramingRef.current) void emergencyStop().catch(() => {});
+    },
+    [emergencyStop],
+  );
 
   const previewLayers = useMemo(
     () => (previewResp ? buildStubLayersForPreview(previewResp.preview) : []),
@@ -255,6 +264,8 @@ export function QualityTestShell({
   };
 
   const runG3Frame = async () => {
+    if (g3FramingRef.current) return;
+    g3FramingRef.current = true;
     setErrorText(null);
     setG3Framing(true);
     try {

@@ -545,7 +545,15 @@ fn normalize_material_axis(
         | MaterialTestAxisParam::Passes => false,
     };
     if unavailable {
+        // The side's range was in another unit (mm, kHz or ns). As speeds
+        // those numbers could crawl and burn, so the side keeps the test's
+        // own speed.
+        let keeps_speed_range = axis.param == MaterialTestAxisParam::Interval;
         axis.param = MaterialTestAxisParam::Speed;
+        if !keeps_speed_range {
+            axis.min = sample_entry.speed_mm_min;
+            axis.max = sample_entry.speed_mm_min;
+        }
     }
     axis
 }
@@ -1445,6 +1453,22 @@ enum GalvoBoard {
     Jcz,
 }
 
+/// A galvo profile's test is laid out for the galvo field. Another kind of
+/// machine must not run it.
+fn refuse_galvo_profile_on_other_machine(ctx: &ServiceContext) -> Result<(), QualityTestError> {
+    let galvo_profile = active_machine_profile(ctx).is_ok_and(|profile| profile.galvo.is_some());
+    let emulated_galvo = matches!(
+        ctx.session.lock().ok().as_deref(),
+        Some(Some(MachineSessionHandle::Galvo(_)))
+    );
+    if galvo_profile && !emulated_galvo {
+        return Err(QualityTestError::Refused {
+            message: "Connect the galvo laser this machine profile is for, or choose the profile of the connected machine.".to_string(),
+        });
+    }
+    Ok(())
+}
+
 fn connected_galvo_board(ctx: &ServiceContext) -> Option<GalvoBoard> {
     match ctx.session.lock().ok()?.as_ref()? {
         MachineSessionHandle::Bsl(_) => Some(GalvoBoard::G3),
@@ -1547,7 +1571,7 @@ pub fn quality_test_frame(
                 message: "The G3 frames a test with its positioning light.".to_string(),
             });
         }
-        None => {}
+        None => refuse_galvo_profile_on_other_machine(ctx)?,
     }
     let mut job_lock = ctx
         .job
@@ -1601,6 +1625,7 @@ pub fn quality_test_start(
         let snapshot = build_galvo_test(ctx, request)?;
         return machine::start_prepared_job(ctx, snapshot).map_err(refused);
     }
+    refuse_galvo_profile_on_other_machine(ctx)?;
     let mut job_lock = ctx
         .job
         .lock()
@@ -2009,9 +2034,9 @@ mod tests {
             .collect();
         assert_eq!(samples.len(), 3);
         assert!(layers.iter().all(|layer| layer.entries[0].galvo.is_none()));
-        let mut speeds: Vec<_> = samples.iter().map(|l| l.entries[0].speed_mm_min).collect();
-        speeds.sort_by(f64::total_cmp);
-        assert_eq!(speeds, vec![20.0, 40.0, 60.0]);
+        // The kHz range is not reused as speeds: every square keeps the test's speed.
+        let speed = settings.sample_entry.speed_mm_min;
+        assert!(samples.iter().all(|l| l.entries[0].speed_mm_min == speed));
     }
 
     #[test]
