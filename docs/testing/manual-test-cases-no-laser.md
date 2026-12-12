@@ -13,7 +13,7 @@ Shared fixtures:
 ## Startup, Recovery, Autosave
 
 ### NL-001 — Clean Launch
-- Source Ref: `FSW-002`, `FSW-024`; `LB 1.1`, `LB 17`
+- Source Ref: `FSW-002`, `FSW-024`
 - Feature / Function: Launch on a clean profile
 - Hardware Requirement: None
 - Prerequisites: No saved layout, recent files, or recovery files
@@ -27,7 +27,7 @@ Shared fixtures:
 
 
 ### NL-002 — Warm Launch With Persisted State
-- Source Ref: `FSW-002`, `FSW-024`; `LB 17`
+- Source Ref: `FSW-002`, `FSW-024`
 - Feature / Function: Restore recent files, layout, and persisted shell state
 - Hardware Requirement: None
 - Prerequisites: Existing saved project, modified layout, visible/hidden panels, recent file entries
@@ -40,7 +40,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-003 — Recovery Detection And Restore
-- Source Ref: `FSW-003`; `LB 1.1`, `LB 1.5`
+- Source Ref: `FSW-003`
 - Feature / Function: Recovery prompt and restore workflow
 - Hardware Requirement: None
 - Prerequisites: Autosave/recovery artifact exists for a dirty project
@@ -66,7 +66,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-005 — Unsaved Close Prompt
-- Source Ref: `FSW-002`, `FSW-003`; `LB 1.1`
+- Source Ref: `FSW-002`, `FSW-003`
 - Feature / Function: Save / discard / cancel when closing with unsaved edits
 - Hardware Requirement: None
 - Prerequisites: Dirty project
@@ -107,7 +107,7 @@ Shared fixtures:
 ## Menus, Toolbars, Panels, Layout, Dialog Shell
 
 ### NL-008 — File Menu Inventory And Enablement
-- Source Ref: `FSW-024`; `LB 1.1`
+- Source Ref: `FSW-024`
 - Feature / Function: File menu actions and enable/disable state
 - Hardware Requirement: None
 - Prerequisites: App running with and without an open project
@@ -120,7 +120,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-009 — Edit Menu Inventory And Enablement
-- Source Ref: `FSW-024`; `LB 1.2`, `LB 4`, `LB 5`
+- Source Ref: `FSW-024`
 - Feature / Function: Edit menu action availability
 - Hardware Requirement: None
 - Prerequisites: Cases with no selection, single selection, multi-selection, and clipboard content
@@ -133,7 +133,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-010 — View And Window Menus
-- Source Ref: `FSW-024`; `LB 1.3`, `LB 17`
+- Source Ref: `FSW-024`
 - Feature / Function: View toggles and window/panel visibility flows
 - Hardware Requirement: None
 - Prerequisites: App running
@@ -146,7 +146,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-011 — Tools And Arrange Menus
-- Source Ref: `FSW-024`; `LB 2`, `LB 4`, `LB 5`
+- Source Ref: `FSW-024`
 - Feature / Function: Tool activation and arrange-command access from menus
 - Hardware Requirement: None
 - Prerequisites: Standard vector fixture with valid selections
@@ -159,7 +159,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-012 — Machine, Laser Tools, And Help Menus With No Hardware
-- Source Ref: `FSW-024`, `FSW-031`; `LB 11`, `LB 13`
+- Source Ref: `FSW-024`, `FSW-031`
 - Feature / Function: Safe gating of machine-related menus when disconnected
 - Hardware Requirement: None
 - Prerequisites: No machine connected
@@ -172,7 +172,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-013 — Panel Visibility And Docking
-- Source Ref: `FSW-024`; `LB 17`
+- Source Ref: `FSW-024`
 - Feature / Function: Show/hide and re-dock panels
 - Hardware Requirement: None
 - Prerequisites: Panel system active
@@ -211,7 +211,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-016 — Preview Window And Modal Shell Behavior
-- Source Ref: `FSW-015`, `FSW-024`; `LB 1.5`
+- Source Ref: `FSW-015`, `FSW-024`
 - Feature / Function: Preview window open/close shell behavior
 - Hardware Requirement: None
 - Prerequisites: Project capable of preview generation
@@ -224,7 +224,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-017 — Settings, About, Notes, And Support Dialog Shell
-- Source Ref: `FSW-003`, `FSW-024`; `LB 16`
+- Source Ref: `FSW-003`, `FSW-024`
 - Feature / Function: Non-machine dialog shell behavior
 - Hardware Requirement: None
 - Prerequisites: App running
@@ -237,7 +237,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-018 — Main Toolbar Command Inventory
-- Source Ref: `FSW-024`; `LB 5`, `LB 17`
+- Source Ref: `FSW-024`
 - Feature / Function: Main toolbar actions
 - Hardware Requirement: None
 - Prerequisites: Fixture states for empty, selected, and multi-selected objects
@@ -250,7 +250,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-019 — Creation Toolbar Command Inventory
-- Source Ref: `FSW-024`; `LB 2`
+- Source Ref: `FSW-024`
 - Feature / Function: Creation toolbar tool activation
 - Hardware Requirement: None
 - Prerequisites: Canvas available
@@ -263,7 +263,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-020 — Modifiers Toolbar Inventory
-- Source Ref: `FSW-024`; `LB 4`, `LB 5`
+- Source Ref: `FSW-024`
 - Feature / Function: Modifiers toolbar actions and dialogs
 - Hardware Requirement: None
 - Prerequisites: Valid single and multi-object selections
@@ -276,7 +276,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-021 — Node Subtoolbar Inventory
-- Source Ref: `FSW-024`; `LB 3.1`
+- Source Ref: `FSW-024`
 - Feature / Function: Node subtoolbar modes and immediate actions
 - Hardware Requirement: None
 - Prerequisites: Active node-editable vector object
@@ -289,7 +289,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-022 — Status Bar Live State
-- Source Ref: `FSW-024`, `FSW-033`; `LB 17`
+- Source Ref: `FSW-024`, `FSW-033`
 - Feature / Function: Status bar readouts and toggles
 - Hardware Requirement: None
 - Prerequisites: Project with selectable objects
@@ -304,7 +304,7 @@ Shared fixtures:
 ## Project Lifecycle, Import, Persistence
 
 ### NL-023 — New / Open / Save / Save As Lifecycle
-- Source Ref: `FSW-002`; `LB 1.1`
+- Source Ref: `FSW-002`
 - Feature / Function: Core project document lifecycle
 - Hardware Requirement: None
 - Prerequisites: At least one saved project path available
@@ -317,7 +317,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-024 — Recent Projects Handling
-- Source Ref: `FSW-002`; `LB 1.1`
+- Source Ref: `FSW-002`
 - Feature / Function: Recent project list population and use
 - Hardware Requirement: None
 - Prerequisites: Multiple saved projects
@@ -330,7 +330,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-025 — Import Picker Cancel And Mixed Invalid Files
-- Source Ref: `FSW-012`, `FSW-013`; `LB 1.1`
+- Source Ref: `FSW-012`, `FSW-013`
 - Feature / Function: Picker-based import error handling
 - Hardware Requirement: None
 - Prerequisites: Existing project open
@@ -343,7 +343,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-026 — Drag-And-Drop Import Routing
-- Source Ref: `FSW-012`; `LB 1.1`
+- Source Ref: `FSW-012`
 - Feature / Function: Drop-zone import for single and multi-file batches
 - Hardware Requirement: None
 - Prerequisites: App open with visible canvas
@@ -384,7 +384,7 @@ Shared fixtures:
 ## Canvas Navigation, View, Selection
 
 ### NL-029 — Zoom Controls
-- Source Ref: `FSW-005`, `FSW-024`; `LB 1.3`
+- Source Ref: `FSW-005`, `FSW-024`
 - Feature / Function: Zoom in, zoom out, fit page, fit selection, menu zoom
 - Hardware Requirement: None
 - Prerequisites: Project with objects spread across the bed
@@ -397,7 +397,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-030 — Pan Controls
-- Source Ref: `FSW-005`; `LB 1.3`
+- Source Ref: `FSW-005`
 - Feature / Function: Spacebar pan and middle-mouse pan
 - Hardware Requirement: None
 - Prerequisites: Zoomed-in canvas
@@ -410,7 +410,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-031 — Grid, Snap, And View Style Toggles
-- Source Ref: `FSW-005`, `FSW-024`; `LB 1.4`, `LB 19.2`, `LB 19.3`
+- Source Ref: `FSW-005`, `FSW-024`
 - Feature / Function: Grid visibility, snap modes, and view styles
 - Hardware Requirement: None
 - Prerequisites: Objects positioned away from integer grid intersections
@@ -423,7 +423,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-032 — Ruler, Cursor, And Selection Readouts
-- Source Ref: `FSW-024`; `LB 17`, `LB 22`
+- Source Ref: `FSW-024`
 - Feature / Function: Live positional readouts
 - Hardware Requirement: None
 - Prerequisites: Project with selectable objects
@@ -436,7 +436,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-033 — Basic Selection Gestures
-- Source Ref: `FSW-005`; `LB 1.2`
+- Source Ref: `FSW-005`
 - Feature / Function: Click, shift-click, ctrl/cmd-click, drag-enclose, drag-crossing, deselect
 - Hardware Requirement: None
 - Prerequisites: Multiple nearby objects
@@ -449,7 +449,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-034 — Overlapping, Grouped, Locked, And Hidden Selection
-- Source Ref: `FSW-004`, `FSW-005`; `LB 1.2`, `LB 18`
+- Source Ref: `FSW-004`, `FSW-005`
 - Feature / Function: Selection behavior on special object states
 - Hardware Requirement: None
 - Prerequisites: Overlapping objects, group, locked object, hidden object
@@ -477,7 +477,7 @@ Shared fixtures:
 ## Creation Tools
 
 ### NL-036 — Line And Bezier Creation
-- Source Ref: `FSW-005`; `LB 2.1`
+- Source Ref: `FSW-005`
 - Feature / Function: Pen tool for corner and bezier creation
 - Hardware Requirement: None
 - Prerequisites: Empty or scratch layer
@@ -490,7 +490,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-037 — Shape Creation Presets
-- Source Ref: `FSW-005`; `LB 2.2`
+- Source Ref: `FSW-005`
 - Feature / Function: Rectangle, ellipse, polygon presets, star, dual star
 - Hardware Requirement: None
 - Prerequisites: Empty or scratch layer
@@ -503,7 +503,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-038 — Text Creation And Direct Edit
-- Source Ref: `FSW-008`; `LB 2.3`
+- Source Ref: `FSW-008`
 - Feature / Function: Create text object and edit content
 - Hardware Requirement: None
 - Prerequisites: Text tool available
@@ -516,7 +516,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-039 — Tool Switch / Cancel Safety
-- Source Ref: `FSW-024`; `LB 2`, `LB 17`
+- Source Ref: `FSW-024`
 - Feature / Function: Safe interruption of creation and edit tools
 - Hardware Requirement: None
 - Prerequisites: A tool with in-progress state
@@ -529,7 +529,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-040 — Measure And Laser-Position Tool Safety
-- Source Ref: `FSW-024`; `LB 2.6`
+- Source Ref: `FSW-024`
 - Feature / Function: Non-edit tools that should not mutate geometry
 - Hardware Requirement: None
 - Prerequisites: Existing objects on canvas
@@ -544,7 +544,7 @@ Shared fixtures:
 ## Layers, Properties, Text, And Path Editing
 
 ### NL-041 — Layer CRUD And Family Naming
-- Source Ref: `FSW-004`, `FSW-016`; `LB 8.1`
+- Source Ref: `FSW-004`, `FSW-016`
 - Feature / Function: Add, rename, recolor, duplicate, delete, and reorder layers
 - Hardware Requirement: None
 - Prerequisites: Project with multiple layers
@@ -557,7 +557,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-042 — Layer Toggles And Global Actions
-- Source Ref: `FSW-004`, `FSW-016`; `LB 8.1`
+- Source Ref: `FSW-004`, `FSW-016`
 - Feature / Function: Visible/output/air-assist toggles plus enable/show-all and sort helpers
 - Hardware Requirement: None
 - Prerequisites: Project with several layers
@@ -570,7 +570,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-043 — Cut Settings Per Operation
-- Source Ref: `FSW-014`, `FSW-016`; `LB 8.2`, `LB 21.*`
+- Source Ref: `FSW-014`, `FSW-016`
 - Feature / Function: Layer settings for Line, Fill, Offset Fill and Image modes, plus legacy Cut/Score compatibility
 - Hardware Requirement: None
 - Prerequisites: Layers for the current modes; a raster image for Image mode; separate saved/imported legacy Cut and Score entries
@@ -596,7 +596,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-045 — Transform Interactions And Locks
-- Source Ref: `FSW-005`; `LB 1.4`
+- Source Ref: `FSW-005`
 - Feature / Function: Move, resize, rotate, shear, and transform-lock gating
 - Hardware Requirement: None
 - Prerequisites: Unlocked and locked objects
@@ -609,7 +609,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-046 — Numeric Arrange / Move / Align / Distribute
-- Source Ref: `FSW-004`, `FSW-005`; `LB 5`, `LB 22`
+- Source Ref: `FSW-004`, `FSW-005`
 - Feature / Function: Numeric placement, align/distribute, same-size, move-together, center-on-page
 - Hardware Requirement: None
 - Prerequisites: Multi-selection with varying sizes
@@ -622,7 +622,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-047 — Grouping, Draw Order, Lock, And Visibility
-- Source Ref: `FSW-004`; `LB 5`, `LB 18`
+- Source Ref: `FSW-004`
 - Feature / Function: Group/ungroup, lock/unlock, push draw order, object visibility
 - Hardware Requirement: None
 - Prerequisites: Several overlapping objects
@@ -635,7 +635,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-048 — Single-Object Properties
-- Source Ref: `FSW-004`; `LB 22`
+- Source Ref: `FSW-004`
 - Feature / Function: Name, layer, power scale, cut priority, visible, locked, shape-specific fields
 - Hardware Requirement: None
 - Prerequisites: Single object selected
@@ -661,7 +661,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-050 — Text Formatting Toolbar / Properties Sync
-- Source Ref: `FSW-008`; `LB 2.3`, `LB 22`
+- Source Ref: `FSW-008`
 - Feature / Function: Font, size, style, alignment, spacing, text defaults
 - Hardware Requirement: None
 - Prerequisites: Selected text object and active Text tool
@@ -674,7 +674,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-051 — Text On Path
-- Source Ref: `FSW-009`; `LB 2.3`
+- Source Ref: `FSW-009`
 - Feature / Function: Apply path to text and revert/remove path text
 - Hardware Requirement: None
 - Prerequisites: One text object and one compatible path
@@ -687,7 +687,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-052 — Barcode Dialog
-- Source Ref: `FSW-010`; `LB 2.5`
+- Source Ref: `FSW-010`
 - Feature / Function: Barcode creation across supported symbologies
 - Hardware Requirement: None
 - Prerequisites: Existing target layer
@@ -726,7 +726,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-055 — Convert / Close / Join / Optimize / Delete Duplicates
-- Source Ref: `FSW-006`; `LB 3.3`, `LB 4`
+- Source Ref: `FSW-006`
 - Feature / Function: Core path operations
 - Hardware Requirement: None
 - Prerequisites: Convertible text/shape objects and open paths
@@ -739,7 +739,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-056 — Boolean Ops And Weld
-- Source Ref: `FSW-006`; `LB 4`
+- Source Ref: `FSW-006`
 - Feature / Function: Union, subtract, intersection, exclude, weld
 - Hardware Requirement: None
 - Prerequisites: Compatible overlapping vector shapes
@@ -752,7 +752,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-057 — Node Edit Submodes
-- Source Ref: `FSW-006`; `LB 3.1`
+- Source Ref: `FSW-006`
 - Feature / Function: Insert, delete, break, delete segment, line/smooth/corner, close/open, auto-join
 - Hardware Requirement: None
 - Prerequisites: Editable path
@@ -765,7 +765,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-058 — Trim, Tabs, Offset, Arrays, Radius, Start Point
-- Source Ref: `FSW-007`; `LB 3.2`, `LB 4`, `LB 5`
+- Source Ref: `FSW-007`
 - Feature / Function: Manufacturing-oriented edit flows
 - Hardware Requirement: None
 - Prerequisites: Valid vector shapes and selections
@@ -778,7 +778,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-059 — Copy Along Path, Rubber-Band Outline, Dock, Resize Slots, Mirror Across Line
-- Source Ref: `FSW-007`, `FSW-006`; `LB 3.3`, `LB 5`
+- Source Ref: `FSW-007`, `FSW-006`
 - Feature / Function: Advanced arrange/path workflows
 - Hardware Requirement: None
 - Prerequisites: Valid source object/path combinations
@@ -793,7 +793,7 @@ Shared fixtures:
 ## Raster, Import/Export, Preview, Libraries, Settings
 
 ### NL-060 — Raster Import, Replace, Convert, And Mask
-- Source Ref: `FSW-011`; `LB 6`, `LB 7`
+- Source Ref: `FSW-011`
 - Feature / Function: Raster-image object lifecycle
 - Hardware Requirement: None
 - Prerequisites: Bitmap files and image layer or compatible selection
@@ -806,7 +806,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-061 — Trace Image And Adjust Image
-- Source Ref: `FSW-011`; `LB 6`
+- Source Ref: `FSW-011`
 - Feature / Function: Trace and image adjustment dialogs
 - Hardware Requirement: None
 - Prerequisites: Selected raster image
@@ -819,7 +819,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-062 — Import / Export By File Type
-- Source Ref: `FSW-012`, `FSW-013`, `FSW-014`; `LB 1.1`
+- Source Ref: `FSW-012`, `FSW-013`, `FSW-014`
 - Feature / Function: Supported import/export formats
 - Hardware Requirement: None
 - Prerequisites: Existing project and import fixture set
@@ -832,7 +832,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-063 — Preview Generation And Invalidation
-- Source Ref: `FSW-015`; `LB 1.5`, `LB 9`
+- Source Ref: `FSW-015`
 - Feature / Function: Preview generation after project changes
 - Hardware Requirement: None
 - Prerequisites: Project with visible output-bearing objects
@@ -845,7 +845,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-064 — Preview Edge Cases And Persistence
-- Source Ref: `FSW-015`; `LB 1.5`, `LB 9`
+- Source Ref: `FSW-015`
 - Feature / Function: Preview with empty, hidden, disabled, selected-only, and complex projects
 - Hardware Requirement: None
 - Prerequisites: Empty project and mixed project variants
@@ -858,7 +858,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-065 — Material Library CRUD / Import / Export
-- Source Ref: `FSW-016`; `LB 23`
+- Source Ref: `FSW-016`
 - Feature / Function: Material preset management
 - Hardware Requirement: None
 - Prerequisites: Material panel available
@@ -871,7 +871,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-066 — Material Preset Apply And Create-From-Layer
-- Source Ref: `FSW-016`; `LB 8.2`, `LB 23`
+- Source Ref: `FSW-016`
 - Feature / Function: Applying presets to layers and generating presets from current layer
 - Hardware Requirement: None
 - Prerequisites: Layer with editable cut settings
@@ -884,7 +884,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-067 — Art Library File Lifecycle / Preview / Organization
-- Source Ref: `FSW-024`; `LB 24`
+- Source Ref: `FSW-024`
 - Feature / Function: User-managed `.bbart` libraries, thumbnails, search, category filter, rename, load, unload, and save-as flows
 - Hardware Requirement: None
 - Prerequisites: Art Library panel visible
@@ -897,7 +897,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-068 — Art Library Selection Capture / Insert / Drag Flows
-- Source Ref: `FSW-024`; `LB 24`
+- Source Ref: `FSW-024`
 - Feature / Function: Add-selection snapshots, insert-to-project, context actions, drag-to-canvas, and cross-library copy/move semantics
 - Hardware Requirement: None
 - Prerequisites: Existing art library with at least one item
@@ -936,7 +936,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-071 — Notes And Settings Persistence
-- Source Ref: `FSW-003`, `FSW-024`; `LB 16`, `LB 19.*`
+- Source Ref: `FSW-003`, `FSW-024`
 - Feature / Function: Project notes and application settings persistence
 - Hardware Requirement: None
 - Prerequisites: Settings dialog and Notes dialog accessible
@@ -949,7 +949,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-072 — Diagnostics / Support Export
-- Source Ref: `FSW-003`; `LB 16`
+- Source Ref: `FSW-003`
 - Feature / Function: Generate support-data/diagnostics export
 - Hardware Requirement: None
 - Prerequisites: Help menu available
@@ -975,7 +975,7 @@ Shared fixtures:
 - Status: Active
 
 ### NL-074 — Accessibility, Keyboard, And Dialog Focus
-- Source Ref: `FSW-033`; `LB 17`
+- Source Ref: `FSW-033`
 - Feature / Function: Basic keyboard accessibility and modal focus behavior
 - Hardware Requirement: None
 - Prerequisites: Several dialogs and icon-button surfaces available
