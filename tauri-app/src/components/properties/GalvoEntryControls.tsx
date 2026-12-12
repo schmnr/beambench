@@ -22,6 +22,10 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
   const widths = source?.pulse_widths_ns;
   const width = settings?.pulse_width_ns;
   const frequency = settings?.frequency_khz;
+  const sourceLabel = (option: (typeof sources)[number]) =>
+    `${option.name || t(sourceLabels[option.kind])}${!option.name && option.id !== option.kind ? ` (${option.id})` : ''}`;
+  // A layer with no source of its own uses the profile's first one. Say which.
+  const defaultSource = profile?.sources[0];
   const labelClass = 'flex items-center justify-between gap-2 text-xs text-bb-text-muted';
   const selectClass = 'rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text';
 
@@ -46,11 +50,13 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
         {t('dialog.preview.galvo_source')}
         <select className={selectClass} value={settings?.source_id ?? ''}
           onChange={event => selectSource(event.target.value)}>
-          <option value="">{t('dialog.preview.source_default')}</option>
+          <option value="">
+            {t('dialog.preview.source_default')}{defaultSource ? ` (${sourceLabel(defaultSource)})` : ''}
+          </option>
           {settings?.source_id && !source && <option value={settings.source_id}>{settings.source_id}</option>}
           {sources.map(option => (
             <option key={option.id} value={option.id}>
-              {option.name || t(sourceLabels[option.kind])}{!option.name && option.id !== option.kind ? ` (${option.id})` : ''}
+              {sourceLabel(option)}
             </option>
           ))}
         </select>

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Galvo layers: "Profile default" for the laser source and pulse width now
+  says which source and pulse width that is.
 - Camera: Material thickness messages are translated, a thickness typed
   after a hand nudge of the overlay replaces that nudge, and Save and Line
   up again wait while a pattern line-up is saving.
