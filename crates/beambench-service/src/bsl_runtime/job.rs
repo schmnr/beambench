@@ -42,6 +42,10 @@ impl BslStatusSession {
             plan: prepared,
             cover,
         } = job;
+        // The plan's figure leaves out the galvo's settling delays, which are
+        // most of the run at high mark speeds. Never allow less than the
+        // lists themselves take.
+        let estimated = estimated.max(prepared.estimated_secs());
         let timeout = Duration::try_from_secs_f64(estimated * 2.0 + 10.0)
             .map_err(|_| ServiceError::invalid_input("Invalid G3 job time estimate."))?;
         let port = self.port_path.clone();

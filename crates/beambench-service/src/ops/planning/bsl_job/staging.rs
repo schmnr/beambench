@@ -8,6 +8,7 @@ use std::num::NonZeroUsize;
 pub struct PreparedBslRun {
     pub(super) job: BslJobPlan<ListCall>,
     grids: crate::ops::bsl_calibration::SourceGrids,
+    estimated_secs: f64,
 }
 
 impl PreparedBslRun {
@@ -20,7 +21,9 @@ impl PreparedBslRun {
         let settings = super::super::galvo_job_settings(project, profile)?;
         let grids = read_source_grids(&artwork_area(area, profile)?)?;
         let paths = paths_from_plan(plan, project, settings, &grids)?;
-        let job = job_from_paths(paths, profile)?.into_sdk_calls()?;
+        let job = job_from_paths(paths, profile)?;
+        let estimated_secs = job.estimated_secs();
+        let job = job.into_sdk_calls()?;
         if job.groups.is_empty() {
             let mut entries = project
                 .layers
@@ -40,7 +43,16 @@ impl PreparedBslRun {
                 "The enabled artwork contains no G3 marking paths.",
             ));
         }
-        Ok(Self { job, grids })
+        Ok(Self {
+            job,
+            grids,
+            estimated_secs,
+        })
+    }
+
+    /// Run time of the lists as the board runs them, settling delays included.
+    pub(crate) fn estimated_secs(&self) -> f64 {
+        self.estimated_secs
     }
 
     pub(crate) fn fiber_start_us(&self) -> Option<u16> {

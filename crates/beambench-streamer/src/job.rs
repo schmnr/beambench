@@ -397,6 +397,12 @@ impl JobController {
         if self.last_lost_first_line == Some(self.engine.first_pending_line_number()) {
             return Err("same line lost twice".into());
         }
+        // Waiting on the flush and the confirming report keeps the head where
+        // it is. In constant power the laser would burn that spot the whole
+        // time, so the job stops at once instead.
+        if self.engine.last_acknowledged_holds_beam_on() {
+            return Err("laser on at rest in constant power".into());
+        }
         let position = fresh_position_mm(session)?;
         let unacknowledged: Vec<&SentLine> = self.engine.unacknowledged().collect();
         match resend_refusal(
@@ -1707,6 +1713,30 @@ mod tests {
 
         rig.finish(IDLE_END);
         assert_completed_once_resent(&rig);
+    }
+
+    #[test]
+    fn constant_power_with_the_laser_on_fails_without_flush() {
+        // The last acknowledged line left the laser on (S500) under M3, so
+        // it is burning one spot for as long as the head rests there.
+        let lines = job_lines(&[&["M3 S0"], &ACKED_108, &LOST_108, &TAIL_108]);
+        let mut rig = Rig::buffered(lines);
+        rig.ack_through(1 + ACKED_108.len());
+        assert_stall_refused(
+            &mut rig,
+            IDLE_108_WCO,
+            IDLE_108,
+            "laser on at rest in constant power",
+        );
+    }
+
+    #[test]
+    fn dynamic_power_lost_lines_are_still_resent() {
+        let lines = job_lines(&[&["M4 S0"], &ACKED_108, &LOST_108, &TAIL_108]);
+        let mut rig = Rig::buffered(lines);
+        rig.ack_through(1 + ACKED_108.len());
+        rig.clear_and_resend(IDLE_108_WCO, IDLE_108);
+        assert_eq!(rig.sent_after_flush(), LOST_108);
     }
 
     #[test]

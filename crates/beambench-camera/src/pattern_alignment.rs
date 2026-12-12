@@ -13,6 +13,9 @@ const GRID: usize = 9;
 /// `measured_area_mm` (x, y, width, height) is projected into the picture
 /// with the fit, and the picture correction is solved from those pairs with
 /// the fitted lens, so the canvas draws the camera the way the fit sees it.
+/// Grid points the camera does not see are left out: a tilted or wide camera
+/// crops the corners of the box around the rings it measured. At least half
+/// the grid must be in the picture.
 /// `point_count` is the number of rings the fit was made from. An error is
 /// the technical reason, for the log; the caller tells the user in plain words.
 pub fn alignment_from_fit(
@@ -30,8 +33,16 @@ pub fn alignment_from_fit(
                 x + width * column as f64 / (GRID - 1) as f64,
                 y + height * row as f64 / (GRID - 1) as f64,
             );
-            let pixel = project_bed_point(&fit.lens, &fit.pose, bed)
-                .ok_or("Measured area does not project into the camera picture")?;
+            let Some(pixel) = project_bed_point(&fit.lens, &fit.pose, bed) else {
+                continue;
+            };
+            if pixel.0 < 0.0
+                || pixel.1 < 0.0
+                || pixel.0 > f64::from(image_size.0)
+                || pixel.1 > f64::from(image_size.1)
+            {
+                continue;
+            }
             points.push(AlignmentPoint {
                 camera_x: pixel.0,
                 camera_y: pixel.1,
@@ -39,6 +50,9 @@ pub fn alignment_from_fit(
                 workspace_y_mm: bed.1,
             });
         }
+    }
+    if points.len() * 2 < GRID * GRID {
+        return Err("Measured area does not project into the camera picture".to_string());
     }
     let mut alignment = solve_warped_alignment_with_lens(
         &AlignmentPointSet { points },
@@ -217,6 +231,37 @@ mod tests {
         fit.pose = pose_over_bed(0.0, [150.0, 100.0, 60.0]);
         let message = alignment_from_fit(&fit, AREA, 77, IMAGE, BED).unwrap_err();
         assert!(!message.contains('\u{2014}') && !message.is_empty());
+    }
+
+    #[test]
+    fn a_measured_area_with_corners_out_of_the_picture_still_lines_up() {
+        // A low, tipped camera: the box around the rings reaches past the
+        // picture on some sides.
+        let mut fit = pinhole_fit();
+        fit.pose = pose_over_bed(20.0, [150.0, 100.0, 170.0]);
+        let area = [0.0, 0.0, 300.0, 200.0];
+        let in_picture = |bed: (f64, f64)| {
+            project_bed_point(&fit.lens, &fit.pose, bed).filter(|pixel| {
+                (0.0..=f64::from(IMAGE.0)).contains(&pixel.0)
+                    && (0.0..=f64::from(IMAGE.1)).contains(&pixel.1)
+            })
+        };
+        let alignment = alignment_from_fit(&fit, area, 81, IMAGE, BED).unwrap();
+        let (mut seen, mut unseen, mut worst) = (0, 0, 0.0_f64);
+        for i in 0..=12 {
+            for j in 0..=8 {
+                let bed = (300.0 * f64::from(i) / 12.0, 200.0 * f64::from(j) / 8.0);
+                let Some(pixel) = in_picture(bed) else {
+                    unseen += 1;
+                    continue;
+                };
+                seen += 1;
+                let mapped = through_the_warp(&alignment, pixel).unwrap();
+                worst = worst.max((mapped.0 - bed.0).hypot(mapped.1 - bed.1));
+            }
+        }
+        assert!(unseen > 0 && seen > unseen, "seen {seen}, unseen {unseen}");
+        assert!(worst < 0.25, "worst {worst}");
     }
 
     #[test]

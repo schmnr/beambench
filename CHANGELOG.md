@@ -18,6 +18,7 @@
   overlay's captures are taken in, so framing and brightness match them.
   Before, live view showed the whole camera picture in a smaller camera mode,
   which could look darker, and the latest capture was shown uncorrected.
+  Not yet run on a physical camera.
 - Importing a file into a drawing with no layers works after a palette color
   has been picked. Before, Import failed with "Invalid ID".
 - When an Ortur's motion sensor stops a job, Beam Bench now says so and
@@ -41,8 +42,14 @@
 - If the connection to a GRBL laser loses a few lines during a job, Beam Bench
   now sends them again and the job carries on, when the laser's position shows
   none of them ran. When the job finishes, a note says it happened. Before, the job
-  stopped with "The command stream is desynchronized". Tested with a simulated
-  connection; not yet seen on a laser that drops data.
+  stopped with "The command stream is desynchronized". A constant power job
+  with the laser on still stops at once, so the laser does not sit on one spot
+  while Beam Bench checks. Tested with a simulated connection; not yet seen on
+  a laser that drops data.
+- On a Gweike G3, or another laser with the same board, the time allowed for a
+  job and the remaining time now count the galvo's settling delays. Before,
+  a fast job with many short lines could be stopped partway for taking too
+  long. Not yet run on a laser.
 
 ## 0.2.49
 
