@@ -75,7 +75,52 @@ pub fn alignment_from_fit(
         typical_error_mm: fit.typical_error_mm,
         worst_error_mm: fit.worst_error_mm,
         point_count,
+        surface_height_mm: 0.0,
     });
+    Ok(alignment)
+}
+
+/// The saved pattern alignment redrawn for a surface `height_mm` above the
+/// one the pattern was burned on. Only the picture correction changes; the
+/// measured lens and pose stay, so any height can be worked out again later.
+/// An error is the technical reason, for the log.
+pub fn alignment_at_height(
+    saved: &CameraAlignment,
+    height_mm: f64,
+    workspace_mm: (f64, f64),
+) -> Result<CameraAlignment, String> {
+    let measured = saved
+        .pattern_fit
+        .as_ref()
+        .ok_or("Alignment has no camera model")?;
+    let image_size = saved
+        .image_width_px
+        .zip(saved.image_height_px)
+        .ok_or("Alignment has no picture size")?;
+    let pose = measured
+        .pose
+        .raised(height_mm)
+        .ok_or("Surface height is out of the camera's range")?;
+    let fit = CameraFit {
+        lens: measured.lens,
+        pose,
+        typical_error_mm: measured.typical_error_mm,
+        worst_error_mm: measured.worst_error_mm,
+        dropped_points: 0,
+    };
+    let solved = alignment_from_fit(
+        &fit,
+        measured.measured_area_mm,
+        measured.point_count,
+        image_size,
+        workspace_mm,
+    )?;
+    let mut alignment = saved.clone();
+    alignment.transform = solved.transform;
+    alignment.image_warp = solved.image_warp;
+    if let Some(fit) = alignment.pattern_fit.as_mut() {
+        fit.surface_height_mm = height_mm;
+    }
     Ok(alignment)
 }
 
@@ -262,6 +307,74 @@ mod tests {
         }
         assert!(unseen > 0 && seen > unseen, "seen {seen}, unseen {unseen}");
         assert!(worst < 0.25, "worst {worst}");
+    }
+
+    /// Worst distance between where points `height` above the bed are
+    /// drawn and their own bed position, over the measured area.
+    fn worst_error_at_height(alignment: &CameraAlignment, fit: &CameraFit, height: f64) -> f64 {
+        let seen_from = fit.pose.raised(height).unwrap();
+        let mut worst = 0.0_f64;
+        for i in 0..=10 {
+            for j in 0..=8 {
+                let bed = (
+                    AREA[0] + AREA[2] * f64::from(i) / 10.0,
+                    AREA[1] + AREA[3] * f64::from(j) / 8.0,
+                );
+                let pixel = project_bed_point(&fit.lens, &seen_from, bed).unwrap();
+                let mapped = through_the_warp(alignment, pixel).unwrap();
+                worst = worst.max((mapped.0 - bed.0).hypot(mapped.1 - bed.1));
+            }
+        }
+        worst
+    }
+
+    #[test]
+    fn a_raised_surface_maps_its_own_points() {
+        let fit = pinhole_fit();
+        let on_bed = alignment_from_fit(&fit, AREA, 81, IMAGE, BED).unwrap();
+        // A 20 mm board drawn with the bed's correction is well off.
+        assert!(worst_error_at_height(&on_bed, &fit, 20.0) > 1.0);
+        let raised = alignment_at_height(&on_bed, 20.0, BED).unwrap();
+        let worst = worst_error_at_height(&raised, &fit, 20.0);
+        assert!(worst < 0.25, "worst {worst}");
+        let saved = raised.pattern_fit.as_ref().unwrap();
+        assert_eq!(saved.surface_height_mm, 20.0);
+        // The measured camera stays, so another height starts from it.
+        assert_eq!(saved.pose, fit.pose);
+        assert_eq!(saved.lens, fit.lens);
+        assert_eq!(raised.source, CameraAlignmentSource::Pattern);
+        assert_eq!(raised.solved_at, on_bed.solved_at);
+    }
+
+    #[test]
+    fn height_zero_gives_back_the_saved_correction() {
+        let fit = pinhole_fit();
+        let on_bed = alignment_from_fit(&fit, AREA, 81, IMAGE, BED).unwrap();
+        let raised = alignment_at_height(&on_bed, 35.0, BED).unwrap();
+        let back = alignment_at_height(&raised, 0.0, BED).unwrap();
+        assert_eq!(back.pattern_fit, on_bed.pattern_fit);
+        assert!(worst_error_at_height(&back, &fit, 0.0) < 0.25);
+    }
+
+    #[test]
+    fn a_height_the_camera_cannot_see_is_refused() {
+        let fit = pinhole_fit();
+        let on_bed = alignment_from_fit(&fit, AREA, 81, IMAGE, BED).unwrap();
+        let camera_height = fit.pose.height_above_bed_mm();
+        assert!((camera_height - 420.0).abs() < 1e-6, "{camera_height}");
+        for height in [-1.0, f64::NAN, f64::INFINITY, 0.8 * camera_height, 500.0] {
+            assert!(
+                alignment_at_height(&on_bed, height, BED).is_err(),
+                "{height}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_alignment_without_a_camera_model_is_refused() {
+        let mut clicked = alignment_from_fit(&pinhole_fit(), AREA, 81, IMAGE, BED).unwrap();
+        clicked.pattern_fit = None;
+        assert!(alignment_at_height(&clicked, 10.0, BED).is_err());
     }
 
     #[test]
