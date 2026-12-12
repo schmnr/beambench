@@ -4,7 +4,7 @@
 pub mod distill;
 pub mod types;
 
-pub use distill::distill_preview;
+pub use distill::{distill_preview, segment_preview_sequences};
 pub use types::{
     PreviewData, PreviewFrame, PreviewLayer, PreviewStats, RasterPreview, RasterPreviewBitmap,
     RasterRunExtent, TravelMove, VectorPreview,

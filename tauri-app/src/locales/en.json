@@ -3376,6 +3376,32 @@
         "edit_short": "E",
         "delete": "Delete",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Continue where it stopped",
+        "discard": "Discard",
+        "summary": "{name} stopped {percent}% of the way through.",
+        "homing": "Homing...",
+        "notice": "Check that the material hasn't moved.",
+        "start_here": "Start Here",
+        "frame": "Frame",
+        "blocker": {
+          "no_home_switches": "This laser has no home switches, so it can't find its place again. Start the job again.",
+          "not_homed": "This job started before the laser was homed, so it can't find its place again. Start the job again.",
+          "rotary": "This kind of job can't be continued yet. Start the job again.",
+          "z_moves": "This kind of job can't be continued yet. Start the job again.",
+          "relative_coordinates": "This kind of job can't be continued yet. Start the job again.",
+          "custom_gcode_moves": "This kind of job can't be continued yet. Start the job again.",
+          "job_content": "The laser rejected part of this job, so it would stop again. Start the job again.",
+          "different_machine": "This job was run with a different machine. Connect that machine to continue.",
+          "position_mismatch": "After homing, the laser isn't where it was when the job started, so it can't continue safely. Start the job again.",
+          "offset_changed": "The laser's work origin changed since the job started, so it can't continue safely. Start the job again.",
+          "settings_changed": "The laser's settings changed since the job started, so it can't continue safely. Start the job again.",
+          "file_damaged": "The saved job can't be read. Start the job again.",
+          "unsupported_version": "The saved job can't be read. Start the job again."
+        },
+        "nothing_left": "Nothing is left to burn.",
+        "connect_first": "Connect the laser to continue."
       }
     }
   },

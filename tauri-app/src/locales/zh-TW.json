@@ -3224,6 +3224,32 @@
         "edit_short": "E",
         "delete": "刪除",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "從停止處繼續",
+        "discard": "捨棄",
+        "summary": "{name} 在 {percent}% 處停止。",
+        "homing": "正在回原點...",
+        "notice": "請檢查材料是否移動。",
+        "start_here": "從此處開始",
+        "frame": "框架",
+        "blocker": {
+          "no_home_switches": "這台雷射沒有原點開關，無法重新找到自己的位置。請重新開始工作。",
+          "not_homed": "這個工作在雷射回原點之前開始，無法重新找到自己的位置。請重新開始工作。",
+          "rotary": "暫時無法繼續這類工作。請重新開始工作。",
+          "z_moves": "暫時無法繼續這類工作。請重新開始工作。",
+          "relative_coordinates": "暫時無法繼續這類工作。請重新開始工作。",
+          "custom_gcode_moves": "暫時無法繼續這類工作。請重新開始工作。",
+          "job_content": "雷射拒絕了這個工作的一部分，繼續會再次停止。請重新開始工作。",
+          "different_machine": "這個工作是用另一台機器執行的。請連接那台機器後繼續。",
+          "position_mismatch": "回原點後，雷射不在工作開始時的位置，無法安全繼續。請重新開始工作。",
+          "offset_changed": "自工作開始後，雷射的工作原點已改變，無法安全繼續。請重新開始工作。",
+          "settings_changed": "自工作開始後，雷射的設定已改變，無法安全繼續。請重新開始工作。",
+          "file_damaged": "無法讀取已儲存的工作。請重新開始工作。",
+          "unsupported_version": "無法讀取已儲存的工作。請重新開始工作。"
+        },
+        "nothing_left": "沒有剩餘內容需要加工。",
+        "connect_first": "請連接雷射後繼續。"
       }
     },
     "diagnostics": {

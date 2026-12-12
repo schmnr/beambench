@@ -3224,6 +3224,32 @@
         "edit_short": "E",
         "delete": "Slett",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Fortsett der det stoppet",
+        "discard": "Forkast",
+        "summary": "{name} stoppet {percent} % ut i jobben.",
+        "homing": "Referansekjøring...",
+        "notice": "Sjekk at materialet ikke har flyttet seg.",
+        "start_here": "Start her",
+        "frame": "Ramme",
+        "blocker": {
+          "no_home_switches": "Denne laseren har ingen hjemmebrytere, så den kan ikke finne plassen sin igjen. Start jobben på nytt.",
+          "not_homed": "Denne jobben startet før laseren ble referansekjørt, så den kan ikke finne plassen sin igjen. Start jobben på nytt.",
+          "rotary": "Denne typen jobb kan ikke fortsettes ennå. Start jobben på nytt.",
+          "z_moves": "Denne typen jobb kan ikke fortsettes ennå. Start jobben på nytt.",
+          "relative_coordinates": "Denne typen jobb kan ikke fortsettes ennå. Start jobben på nytt.",
+          "custom_gcode_moves": "Denne typen jobb kan ikke fortsettes ennå. Start jobben på nytt.",
+          "job_content": "Laseren avviste en del av denne jobben og ville stoppet igjen. Start jobben på nytt.",
+          "different_machine": "Denne jobben ble kjørt med en annen maskin. Koble til den maskinen for å fortsette.",
+          "position_mismatch": "Etter referansekjøring er ikke laseren der den var da jobben startet, så det er ikke trygt å fortsette. Start jobben på nytt.",
+          "offset_changed": "Laserens arbeidsnullpunkt har endret seg siden jobben startet, så det er ikke trygt å fortsette. Start jobben på nytt.",
+          "settings_changed": "Laserens innstillinger har endret seg siden jobben startet, så det er ikke trygt å fortsette. Start jobben på nytt.",
+          "file_damaged": "Den lagrede jobben kan ikke leses. Start jobben på nytt.",
+          "unsupported_version": "Den lagrede jobben kan ikke leses. Start jobben på nytt."
+        },
+        "nothing_left": "Det er ingenting igjen å brenne.",
+        "connect_first": "Koble til laseren for å fortsette."
       }
     },
     "diagnostics": {

@@ -37,6 +37,7 @@ pub struct GrblSession {
     /// Whether the most recent status report itself carried a position.
     last_status_had_position: bool,
     last_work_coordinate_offset: Option<MachinePosition>,
+    work_offset_since_homing: Option<MachinePosition>,
     machine_position_valid: bool,
     work_position_valid: bool,
     unanswered_status_since: Option<Instant>,
@@ -65,6 +66,7 @@ impl GrblSession {
             position_report_count: 0,
             last_status_had_position: false,
             last_work_coordinate_offset: None,
+            work_offset_since_homing: None,
             machine_position_valid: false,
             work_position_valid: false,
             unanswered_status_since: None,
@@ -115,6 +117,19 @@ impl GrblSession {
     /// This is deliberately not inferred from zero, travel settings or direction bits.
     pub fn homed_position(&self) -> Option<MachinePosition> {
         self.homed_position
+    }
+
+    /// Work coordinate offset (`WCO`) from the latest status report that
+    /// carried one since connect or the controller's last restart.
+    pub fn last_work_coordinate_offset(&self) -> Option<MachinePosition> {
+        self.last_work_coordinate_offset
+    }
+
+    /// Work coordinate offset from a status report received after the latest
+    /// homing cycle finished (the report that finished it counts). `None`
+    /// until one arrives, even when an older offset is cached.
+    pub fn work_offset_since_homing(&self) -> Option<MachinePosition> {
+        self.work_offset_since_homing
     }
 
     pub fn is_homing(&self) -> bool {
@@ -206,6 +221,7 @@ impl GrblSession {
         self.position_report_count = 0;
         self.last_status_had_position = false;
         self.last_work_coordinate_offset = None;
+        self.work_offset_since_homing = None;
         self.machine_position_valid = false;
         self.work_position_valid = false;
         self.unanswered_status_since = None;
@@ -375,6 +391,13 @@ impl GrblSession {
                         _ => {}
                     }
                 }
+                // `homed_position` is only set once homing finished, so this
+                // also takes the offset of the report that finished it.
+                if self.homed_position.is_some()
+                    && let Some(offset) = positions.work_coordinate_offset
+                {
+                    self.work_offset_since_homing = Some(offset);
+                }
                 if merged.run_state == MachineRunState::Alarm {
                     self.clear_pending_homing();
                     self.state_machine.force(SessionState::Alarm);
@@ -436,6 +459,7 @@ impl GrblSession {
         self.homing_state_observed = false;
         self.homing_completed = false;
         self.homed_position = None;
+        self.work_offset_since_homing = None;
     }
 
     fn log_console_entry(&mut self, direction: ConsoleDirection, content: &str) {
@@ -1031,6 +1055,52 @@ mod tests {
             assert!(session.return_to_homed_xy(1500.0).is_err());
             assert_eq!(handle.sent_lines(), vec!["$H"]);
         }
+    }
+
+    #[test]
+    fn work_offset_since_homing_ignores_an_offset_cached_before_homing() {
+        let transport = MockSerialTransport::new("offset-since-homing");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.settings.set(13, 0.0);
+        handle.enqueue_response("<Idle|MPos:-1,-2,0|WCO:-5,-6,0>");
+        session.poll().unwrap();
+        assert!(session.last_work_coordinate_offset().is_some());
+        assert!(session.work_offset_since_homing().is_none());
+
+        // The report that ends homing carries no WCO: the cached one is older.
+        session.home().unwrap();
+        handle.enqueue_response("ok");
+        handle.enqueue_response("<Idle|MPos:-299,-179,-1>");
+        session.poll().unwrap();
+        assert!(session.homed_position().is_some());
+        assert!(session.last_work_coordinate_offset().is_some());
+        assert!(session.work_offset_since_homing().is_none());
+
+        handle.enqueue_response("<Idle|MPos:-299,-179,-1|WCO:-7,-8,0>");
+        session.poll().unwrap();
+        let fresh = session.work_offset_since_homing().expect("a fresh offset");
+        assert_eq!((fresh.x, fresh.y), (-7.0, -8.0));
+
+        // Homing again forgets it until a report after that homing carries one.
+        session.home().unwrap();
+        assert!(session.work_offset_since_homing().is_none());
+    }
+
+    #[test]
+    fn work_offset_in_the_report_that_ends_homing_counts() {
+        let transport = MockSerialTransport::new("offset-in-homing-report");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.settings.set(13, 0.0);
+        session.home().unwrap();
+        handle.enqueue_response("ok");
+        handle.enqueue_response("<Idle|MPos:-299,-179,-1|WCO:-5,-6,0>");
+        session.poll().unwrap();
+        let fresh = session.work_offset_since_homing().expect("a fresh offset");
+        assert_eq!((fresh.x, fresh.y), (-5.0, -6.0));
     }
 
     #[test]

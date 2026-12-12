@@ -9,6 +9,7 @@ import { useProjectStore } from '../../../stores/projectStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { useAppStore } from '../../../stores/appStore';
+import { useJobRecoveryStore } from '../../../stores/jobRecoveryStore';
 import { machineService } from '../../../services/machineService';
 import { previewService } from '../../../services/previewService';
 import {
@@ -98,6 +99,7 @@ const initialProjectState = useProjectStore.getState();
 const initialUiState = useUiStore.getState();
 const initialNotificationState = useNotificationStore.getState();
 const initialAppState = useAppStore.getState();
+const initialRecoveryState = useJobRecoveryStore.getState();
 
 // Most panel scenarios exercise a ready GRBL controller.
 const grblCapabilities = {
@@ -132,6 +134,7 @@ afterEach(() => {
   useUiStore.setState(initialUiState, true);
   useNotificationStore.setState(initialNotificationState, true);
   useAppStore.setState(initialAppState, true);
+  useJobRecoveryStore.setState(initialRecoveryState, true);
 });
 
 const setConnectedWithProject = () => {
@@ -1321,5 +1324,91 @@ describe('LaserPanel', () => {
     fireEvent.change(screen.getByTestId('profile-select'), { target: { value: 'p1' } });
 
     expect(setActiveProfile).toHaveBeenCalledWith('p1');
+  });
+});
+
+describe('LaserPanel continue a stopped job', () => {
+  const summary = {
+    job_id: 'j1', project_name: 'Sign', percent_done: 40,
+    stopped_at: '2026-12-11T10:00:00Z', blocker: null,
+  };
+
+  it('shows_continue_for_recoverable_job', () => {
+    setConnectedWithProject();
+    useJobRecoveryStore.setState({ summary });
+    render(<LaserPanel />);
+    expect(screen.getByTestId('continue-job-card').textContent).toContain(
+      'Sign stopped 40% of the way through.',
+    );
+    expect(screen.getByRole('button', { name: 'Continue where it stopped' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+  });
+
+  it('shows_blocker_line_instead_of_continue', () => {
+    setConnectedWithProject();
+    useJobRecoveryStore.setState({
+      summary: { ...summary, blocker: 'no_home_switches' },
+    });
+    render(<LaserPanel />);
+    expect(screen.getByTestId('continue-job-card').textContent).toContain(
+      "This laser has no home switches, so it can't find its place again. Start the job again.",
+    );
+    expect(screen.queryByRole('button', { name: 'Continue where it stopped' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+  });
+
+  it('a_refused_check_shows_its_line_and_keeps_continue', () => {
+    setConnectedWithProject();
+    useJobRecoveryStore.setState({ summary, error: 'position_mismatch' });
+    render(<LaserPanel />);
+    const card = screen.getByTestId('continue-job-card');
+    expect(card.textContent).toContain('Sign stopped 40% of the way through.');
+    expect(card.textContent).toContain("After homing, the laser isn't where it was");
+    expect(screen.getByRole('button', { name: 'Continue where it stopped' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+  });
+
+  it('a_blocker_in_the_summary_hides_continue_even_with_a_refusal_line', () => {
+    setConnectedWithProject();
+    useJobRecoveryStore.setState({
+      summary: { ...summary, blocker: 'different_machine' },
+      error: 'position_mismatch',
+    });
+    render(<LaserPanel />);
+    expect(screen.queryByRole('button', { name: 'Continue where it stopped' })).toBeNull();
+  });
+
+  it('shows_only_the_blocker_for_an_unreadable_set', () => {
+    setConnectedWithProject();
+    useJobRecoveryStore.setState({
+      summary: {
+        job_id: null, project_name: null, percent_done: null, stopped_at: null,
+        blocker: 'file_damaged',
+      },
+    });
+    render(<LaserPanel />);
+    const card = screen.getByTestId('continue-job-card');
+    expect(card.textContent).toContain("The saved job can't be read. Start the job again.");
+    expect(card.textContent).not.toContain('stopped');
+  });
+
+  it('asks_to_connect_when_disconnected', () => {
+    useMachineStore.setState({ sessionState: 'disconnected', jobProgress: null });
+    useJobRecoveryStore.setState({ summary });
+    render(<LaserPanel />);
+    expect(screen.getByTestId('continue-job-card').textContent).toContain(
+      'Connect the laser to continue.',
+    );
+    expect(screen.queryByRole('button', { name: 'Continue where it stopped' })).toBeNull();
+  });
+
+  it('discard_also_dismisses_the_failure_text', async () => {
+    setConnectedWithProject();
+    useMachineStore.setState({ lastJobFailure: 'boom' });
+    useJobRecoveryStore.setState({ summary });
+    render(<LaserPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByTestId('continue-job-card')).toBeNull());
+    expect(useMachineStore.getState().lastJobFailure).toBeNull();
   });
 });

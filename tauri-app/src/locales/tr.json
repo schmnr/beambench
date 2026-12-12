@@ -3224,6 +3224,32 @@
         "edit_short": "E",
         "delete": "Silmek",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Durduğu yerden devam et",
+        "discard": "Vazgeç",
+        "summary": "{name} işi %{percent} noktasında durdu.",
+        "homing": "Sıfırlanıyor...",
+        "notice": "Malzemenin kımıldamadığını kontrol edin.",
+        "start_here": "Buradan başlat",
+        "frame": "Çerçeve",
+        "blocker": {
+          "no_home_switches": "Bu lazerde sıfır noktası anahtarı yok, bu yüzden yerini yeniden bulamaz. İşi baştan başlatın.",
+          "not_homed": "Bu iş, lazer sıfırlanmadan önce başladı, bu yüzden lazer yerini yeniden bulamaz. İşi baştan başlatın.",
+          "rotary": "Bu tür bir işe henüz devam edilemiyor. İşi baştan başlatın.",
+          "z_moves": "Bu tür bir işe henüz devam edilemiyor. İşi baştan başlatın.",
+          "relative_coordinates": "Bu tür bir işe henüz devam edilemiyor. İşi baştan başlatın.",
+          "custom_gcode_moves": "Bu tür bir işe henüz devam edilemiyor. İşi baştan başlatın.",
+          "job_content": "Lazer bu işin bir kısmını reddetti, bu yüzden yine duracaktı. İşi baştan başlatın.",
+          "different_machine": "Bu iş başka bir makineyle çalıştırıldı. Devam etmek için o makineyi bağlayın.",
+          "position_mismatch": "Sıfırlamadan sonra lazer, iş başladığındaki yerinde değil, bu yüzden güvenle devam edilemez. İşi baştan başlatın.",
+          "offset_changed": "Lazerin iş orijini, iş başladığından beri değişti, bu yüzden güvenle devam edilemez. İşi baştan başlatın.",
+          "settings_changed": "Lazerin ayarları, iş başladığından beri değişti, bu yüzden güvenle devam edilemez. İşi baştan başlatın.",
+          "file_damaged": "Kayıtlı iş okunamıyor. İşi baştan başlatın.",
+          "unsupported_version": "Kayıtlı iş okunamıyor. İşi baştan başlatın."
+        },
+        "nothing_left": "Yakılacak bir şey kalmadı.",
+        "connect_first": "Devam etmek için lazeri bağlayın."
       }
     },
     "diagnostics": {

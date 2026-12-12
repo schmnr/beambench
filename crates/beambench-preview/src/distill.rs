@@ -5,7 +5,7 @@ use std::io::Cursor;
 
 use beambench_common::geometry::{Bounds, Point2D};
 use beambench_planner::stats::segment_duration;
-use beambench_planner::{ExecutionPlan, PlanSegment, ScanAxis, ScanDirection};
+use beambench_planner::{DepthPassTag, ExecutionPlan, PlanSegment, ScanAxis, ScanDirection};
 use image::{ImageBuffer, LumaA};
 
 use crate::types::{
@@ -75,6 +75,75 @@ fn raster_travel_mm(
     travel_mm
 }
 
+/// First main pass of each sliced depth stack, which decides the passes the
+/// preview draws.
+fn depth_first_passes(plan: &ExecutionPlan) -> BTreeMap<u32, u32> {
+    let mut first_passes: BTreeMap<u32, u32> = BTreeMap::new();
+    for segment in &plan.segments {
+        if let PlanSegment::Raster {
+            depth_pass: Some(tag),
+            ..
+        } = segment
+            && !tag.cleanup
+        {
+            first_passes
+                .entry(tag.stack)
+                .and_modify(|first| *first = (*first).min(tag.pass))
+                .or_insert(tag.pass);
+        }
+    }
+    first_passes
+}
+
+/// A depth pass the preview leaves out: every cleanup pass, and the main
+/// passes between the evenly spaced drawn ones.
+fn depth_pass_is_skipped(tag: Option<&DepthPassTag>, first_passes: &BTreeMap<u32, u32>) -> bool {
+    tag.is_some_and(|tag| {
+        let first = first_passes.get(&tag.stack).copied().unwrap_or(1);
+        tag.cleanup || !depth_pass_is_drawn(tag.pass, first, tag.total)
+    })
+}
+
+/// Whether the preview draws an item for `segment`. Frames and Offset Fill
+/// placeholders are never drawn, nor is a raster with nothing to burn.
+fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<u32, u32>) -> bool {
+    match segment {
+        PlanSegment::Travel { .. } | PlanSegment::Vector { .. } => true,
+        PlanSegment::Raster {
+            scanlines,
+            depth_pass,
+            ..
+        } => {
+            !depth_pass_is_skipped(depth_pass.as_ref(), first_passes)
+                && scanlines.iter().any(|scanline| !scanline.runs.is_empty())
+        }
+        PlanSegment::Frame { .. } | PlanSegment::OffsetFill { .. } => false,
+    }
+}
+
+fn preview_sequences(
+    plan: &ExecutionPlan,
+    first_passes: &BTreeMap<u32, u32>,
+) -> Vec<Option<usize>> {
+    let mut next = 0;
+    plan.segments
+        .iter()
+        .map(|segment| {
+            segment_is_drawn(segment, first_passes).then(|| {
+                next += 1;
+                next - 1
+            })
+        })
+        .collect()
+}
+
+/// The `sequence` the preview gives each plan segment's drawn item, one entry
+/// per segment, `None` for a segment it does not draw. `distill_preview`
+/// numbers its items with this, so the two always agree.
+pub fn segment_preview_sequences(plan: &ExecutionPlan) -> Vec<Option<usize>> {
+    preview_sequences(plan, &depth_first_passes(plan))
+}
+
 /// Distill an ExecutionPlan into lightweight PreviewData.
 ///
 /// Raster scanlines are compressed into bounding boxes with fill density,
@@ -88,37 +157,23 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
     let mut travel_distance_mm = 0.0;
     let mut burn_distance_mm = 0.0;
     let mut raster_line_count: usize = 0;
-    let mut sequence: usize = 0;
     let mut distill_warnings: Vec<String> = Vec::new();
 
-    // First main pass of each sliced depth stack, which decides the passes
-    // the preview draws.
-    let mut depth_first_pass: BTreeMap<u32, u32> = BTreeMap::new();
-    for segment in &plan.segments {
-        if let PlanSegment::Raster {
-            depth_pass: Some(tag),
-            ..
-        } = segment
-            && !tag.cleanup
-        {
-            depth_first_pass
-                .entry(tag.stack)
-                .and_modify(|first| *first = (*first).min(tag.pass))
-                .or_insert(tag.pass);
-        }
-    }
+    let depth_first_pass = depth_first_passes(plan);
+    let sequences = preview_sequences(plan, &depth_first_pass);
     let mut depth_summary_noted = false;
 
-    for segment in &plan.segments {
+    for (segment, drawn_sequence) in plan.segments.iter().zip(sequences) {
         let seg_duration_secs = segment_duration(segment);
         match segment {
             PlanSegment::Travel { start, end } => {
-                travel_moves.push(TravelMove {
-                    from: *start,
-                    to: *end,
-                    sequence,
-                });
-                sequence += 1;
+                if let Some(sequence) = drawn_sequence {
+                    travel_moves.push(TravelMove {
+                        from: *start,
+                        to: *end,
+                        sequence,
+                    });
+                }
                 travel_distance_mm += start.distance_to(end);
             }
             PlanSegment::Vector {
@@ -130,16 +185,17 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 cut_entry_id,
                 ..
             } => {
-                let entry = layer_map.entry(layer_id.clone()).or_default();
-                entry.0.push(VectorPreview {
-                    cut_entry_id: cut_entry_id.clone(),
-                    points: polyline.clone(),
-                    closed: *closed,
-                    power_percent: *power_percent,
-                    speed_mm_min: *speed_mm_min,
-                    sequence,
-                });
-                sequence += 1;
+                if let Some(sequence) = drawn_sequence {
+                    let entry = layer_map.entry(layer_id.clone()).or_default();
+                    entry.0.push(VectorPreview {
+                        cut_entry_id: cut_entry_id.clone(),
+                        points: polyline.clone(),
+                        closed: *closed,
+                        power_percent: *power_percent,
+                        speed_mm_min: *speed_mm_min,
+                        sequence,
+                    });
+                }
                 burn_distance_mm += beambench_planner::plan::vector_path_length(polyline, *closed);
             }
             PlanSegment::Raster {
@@ -162,27 +218,24 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 x_pixel_mm,
                 depth_pass,
             } => {
-                if let Some(tag) = depth_pass {
-                    let first = depth_first_pass.get(&tag.stack).copied().unwrap_or(1);
-                    if tag.cleanup || !depth_pass_is_drawn(tag.pass, first, tag.total) {
-                        // Not drawn, but it is still marked: count its
-                        // distance and lines.
-                        let row_burn_widths: Vec<f64> = scanlines
-                            .iter()
-                            .map(|scanline| {
-                                scanline
-                                    .runs
-                                    .iter()
-                                    .map(|run| (run.end_x_mm - run.start_x_mm).abs())
-                                    .sum()
-                            })
-                            .collect();
-                        burn_distance_mm += row_burn_widths.iter().sum::<f64>();
-                        travel_distance_mm +=
-                            raster_travel_mm(scanlines, &row_burn_widths, *overscan_mm);
-                        raster_line_count += scanlines.len();
-                        continue;
-                    }
+                if depth_pass_is_skipped(depth_pass.as_ref(), &depth_first_pass) {
+                    // Not drawn, but it is still marked: count its distance
+                    // and lines.
+                    let row_burn_widths: Vec<f64> = scanlines
+                        .iter()
+                        .map(|scanline| {
+                            scanline
+                                .runs
+                                .iter()
+                                .map(|run| (run.end_x_mm - run.start_x_mm).abs())
+                                .sum()
+                        })
+                        .collect();
+                    burn_distance_mm += row_burn_widths.iter().sum::<f64>();
+                    travel_distance_mm +=
+                        raster_travel_mm(scanlines, &row_burn_widths, *overscan_mm);
+                    raster_line_count += scanlines.len();
+                    continue;
                 }
                 // A drawn depth pass is shaded by how deep it is rather
                 // than by its laser power: later passes paint darker over
@@ -454,7 +507,11 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 // emitted G-code and inserted travel segments.
                 let end_point = segment.motion_end();
 
-                if min_x.is_finite() && max_x.is_finite() && min_y.is_finite() && max_y.is_finite()
+                if let Some(sequence) = drawn_sequence
+                    && min_x.is_finite()
+                    && max_x.is_finite()
+                    && min_y.is_finite()
+                    && max_y.is_finite()
                 {
                     entry.1.push(RasterPreview {
                         cut_entry_id: cut_entry_id.clone(),
@@ -483,7 +540,6 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                         scanline_extents,
                         overscan_run_extents,
                     });
-                    sequence += 1;
                 }
             }
             PlanSegment::Frame {
@@ -918,6 +974,110 @@ mod tests {
             layer_order: vec!["layer1".to_string(), "layer2".to_string()],
             warnings: vec![],
             failed_entries: vec![],
+        }
+    }
+
+    #[test]
+    fn segment_preview_sequences_agree_with_distill() {
+        let vector = |cut: &str| PlanSegment::Vector {
+            polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
+            closed: false,
+            power_percent: 80.0,
+            speed_mm_min: 1000.0,
+            layer_id: "layer1".to_string(),
+            cut_entry_id: cut.into(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        };
+        let raster = |cut: &str, burns: bool| PlanSegment::Raster {
+            scanlines: vec![Scanline {
+                y_mm: 5.0,
+                runs: if burns {
+                    vec![ScanRun {
+                        start_x_mm: 0.0,
+                        end_x_mm: 50.0,
+                        power_values: vec![],
+                    }]
+                } else {
+                    vec![]
+                }
+                .into(),
+                direction: ScanDirection::LeftToRight,
+            }],
+            line_interval_mm: 0.1,
+            direction_mode: DirectionMode::Unidirectional,
+            power_mode: PowerMode::Binary,
+            speed_mm_min: 2000.0,
+            layer_id: "layer1".to_string(),
+            cut_entry_id: cut.into(),
+            scan_angle_deg: 0.0,
+            scan_origin: Point2D::new(0.0, 0.0),
+            overscan_mm: 0.0,
+            outlines: vec![],
+            scan_axis: ScanAxis::default(),
+            power_max_percent: 100.0,
+            power_min_percent: 0.0,
+            dot_width_correction_mm: 0.0,
+            ramp_length_mm: 0.0,
+            x_pixel_mm: 0.0,
+            depth_pass: None,
+        };
+        let plan = make_plan(vec![
+            PlanSegment::Travel {
+                start: Point2D::new(0.0, 0.0),
+                end: Point2D::new(10.0, 10.0),
+            },
+            vector("vector-a"),
+            raster("image", true),
+            raster("empty", false),
+            PlanSegment::Frame {
+                path: vec![Point2D::new(0.0, 0.0), Point2D::new(100.0, 0.0)],
+                power_percent: 5.0,
+                speed_mm_min: 3000.0,
+            },
+            // A cleanup pass of a sliced depth stack is never drawn.
+            depth_segment(1, 2, true, 3),
+            vector("vector-b"),
+        ]);
+
+        let sequences = segment_preview_sequences(&plan);
+        assert_eq!(
+            sequences,
+            vec![Some(0), Some(1), Some(2), None, None, None, Some(3)]
+        );
+
+        let preview = distill_preview(&plan);
+        let segment_of_cut = |cut: &str| match cut {
+            "vector-a" => 1,
+            "image" => 2,
+            "vector-b" => 6,
+            other => panic!("segment {other} should not be drawn"),
+        };
+        let mut drawn: Vec<(usize, usize)> = preview
+            .travel_moves
+            .iter()
+            .map(|travel| (0, travel.sequence))
+            .collect();
+        for layer in &preview.layers {
+            drawn.extend(
+                layer
+                    .vector_paths
+                    .iter()
+                    .map(|path| (segment_of_cut(&path.cut_entry_id), path.sequence)),
+            );
+            drawn.extend(
+                layer
+                    .raster_regions
+                    .iter()
+                    .map(|region| (segment_of_cut(&region.cut_entry_id), region.sequence)),
+            );
+        }
+        assert_eq!(drawn.len(), sequences.iter().flatten().count());
+        for (segment, sequence) in drawn {
+            assert_eq!(sequences[segment], Some(sequence), "segment {segment}");
         }
     }
 
