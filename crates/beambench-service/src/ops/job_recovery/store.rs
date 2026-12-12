@@ -64,9 +64,36 @@ pub(crate) const GCODE_FILE: &str = "job.gcode";
 /// Held by every change to the folder for its whole check and write, so a
 /// late writer of one job cannot slip between a discard and the next job's
 /// `begin`, or between its own check and its write.
-static STORE_LOCK: Mutex<()> = Mutex::new(());
+///
+/// It also holds the job each folder records, so the job-id guard of a
+/// bookmark written every second does not parse a `record.json` that can be
+/// many megabytes. `begin` sets a folder's job, a discard forgets it, and a
+/// folder that is not listed (after a relaunch) has its record read once.
+static STORE_LOCK: Mutex<RecordedJobs> = Mutex::new(RecordedJobs(Vec::new()));
 
-fn store_lock() -> MutexGuard<'static, ()> {
+/// The job id each recovery folder records. One folder in the app; tests
+/// each use their own.
+struct RecordedJobs(Vec<(PathBuf, Uuid)>);
+
+impl RecordedJobs {
+    fn get(&self, dir: &Path) -> Option<Uuid> {
+        self.0
+            .iter()
+            .find(|(folder, _)| folder == dir)
+            .map(|(_, job_id)| *job_id)
+    }
+
+    fn set(&mut self, dir: &Path, job_id: Uuid) {
+        self.forget(dir);
+        self.0.push((dir.to_path_buf(), job_id));
+    }
+
+    fn forget(&mut self, dir: &Path) {
+        self.0.retain(|(folder, _)| folder != dir);
+    }
+}
+
+fn store_lock() -> MutexGuard<'static, RecordedJobs> {
     STORE_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -112,9 +139,12 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> ServiceResult<()> {
 
 /// Save the record and an initial bookmark. `job.gcode` is already in place.
 pub fn begin(record: &JobRecoveryRecord) -> ServiceResult<()> {
-    let _lock = store_lock();
+    let mut recorded = store_lock();
     let dir = recovery_dir()?;
+    // Unknown until the record is written: a failed write may leave either.
+    recorded.forget(&dir);
     write_json(&dir.join(RECORD_FILE), record)?;
+    recorded.set(&dir, record.job_id);
     write_json(
         &dir.join(BOOKMARK_FILE),
         &Bookmark {
@@ -146,8 +176,8 @@ pub(crate) fn write_preview_in(
 ) -> ServiceResult<()> {
     // A large Preview is encoded before taking the lock.
     let bytes = encode(preview)?;
-    let _lock = store_lock();
-    ensure_recorded_job(dir, job_id)?;
+    let mut recorded = store_lock();
+    ensure_recorded_job(&mut recorded, dir, job_id)?;
     write_atomic(&preview_path(dir, job_id), &bytes)?;
     Ok(())
 }
@@ -163,14 +193,21 @@ pub fn write_bookmark(bookmark: &Bookmark) -> ServiceResult<()> {
 /// returned on the thread that started the job.
 pub(crate) fn write_bookmark_in(dir: &Path, bookmark: &Bookmark) -> ServiceResult<()> {
     let encoded = encode(bookmark)?;
-    let _lock = store_lock();
-    ensure_recorded_job(dir, bookmark.job_id)?;
+    let mut recorded = store_lock();
+    ensure_recorded_job(&mut recorded, dir, bookmark.job_id)?;
     write_atomic(&dir.join(BOOKMARK_FILE), &encoded)?;
     Ok(())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread read `record.json` to check a job id.
+    static RECORD_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// With the store lock held: `dir` exists and its record belongs to `job_id`.
-fn ensure_recorded_job(dir: &Path, job_id: Uuid) -> ServiceResult<()> {
+/// Reads `record.json` only when the folder's job is not known yet.
+fn ensure_recorded_job(recorded: &mut RecordedJobs, dir: &Path, job_id: Uuid) -> ServiceResult<()> {
     #[derive(Deserialize)]
     struct Header {
         job_id: Uuid,
@@ -178,16 +215,31 @@ fn ensure_recorded_job(dir: &Path, job_id: Uuid) -> ServiceResult<()> {
     if !dir.is_dir() {
         return Err(ServiceError::not_found("job recovery folder is gone"));
     }
-    let bytes = std::fs::read(dir.join(RECORD_FILE))
-        .map_err(|_| ServiceError::not_found("job recovery record is missing"))?;
-    let header: Header = serde_json::from_slice(&bytes)
-        .map_err(|_| ServiceError::persistence("job recovery record is unreadable"))?;
-    if header.job_id != job_id {
+    let recorded_job = match recorded.get(dir) {
+        Some(known) => known,
+        None => {
+            #[cfg(test)]
+            RECORD_READS.with(|reads| reads.set(reads.get() + 1));
+            let bytes = std::fs::read(dir.join(RECORD_FILE))
+                .map_err(|_| ServiceError::not_found("job recovery record is missing"))?;
+            let header: Header = serde_json::from_slice(&bytes)
+                .map_err(|_| ServiceError::persistence("job recovery record is unreadable"))?;
+            recorded.set(dir, header.job_id);
+            header.job_id
+        }
+    };
+    if recorded_job != job_id {
         return Err(ServiceError::conflict(
             "the file belongs to a different job than the recorded one",
         ));
     }
     Ok(())
+}
+
+/// As after a relaunch: no folder's job is known.
+#[cfg(test)]
+fn forget_recorded_jobs() {
+    store_lock().0.clear();
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, ContinueBlocker> {
@@ -212,7 +264,7 @@ fn check_version(path: &Path) -> Result<(), ContinueBlocker> {
 
 pub fn load() -> Result<Option<LoadedRecovery>, ContinueBlocker> {
     // Read the record and bookmark of one job, never one of each.
-    let _lock = store_lock();
+    let _recorded = store_lock();
     let dir = folder_path().map_err(|_| ContinueBlocker::FileDamaged)?;
     let record_path = dir.join(RECORD_FILE);
     match record_path.try_exists() {
@@ -248,8 +300,10 @@ pub fn load_preview(job_id: Uuid) -> ServiceResult<PreviewData> {
 
 /// Remove every recovery file. An absent folder is fine.
 pub fn discard() -> ServiceResult<()> {
-    let _lock = store_lock();
-    match std::fs::remove_dir_all(folder_path()?) {
+    let mut recorded = store_lock();
+    let dir = folder_path()?;
+    recorded.forget(&dir);
+    match std::fs::remove_dir_all(&dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e.into()),
@@ -260,13 +314,14 @@ pub fn discard() -> ServiceResult<()> {
 /// job that ended calls this, so it never removes the set of a job that
 /// started after it.
 pub fn discard_job(job_id: Uuid) -> ServiceResult<()> {
-    let _lock = store_lock();
+    let mut recorded = store_lock();
     let dir = folder_path()?;
-    match ensure_recorded_job(&dir, job_id) {
+    match ensure_recorded_job(&mut recorded, &dir, job_id) {
         Ok(()) => {}
         // Gone, or already another job's: nothing of this job to remove.
         Err(_) => return Ok(()),
     }
+    recorded.forget(&dir);
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -625,6 +680,76 @@ pub(crate) mod tests {
         assert!(write_bookmark_in(&dir, &bookmark(rec.job_id, 6)).is_err());
         assert!(write_preview_in(&dir, rec.job_id, &preview()).is_err());
         assert!(!dir.exists());
+    }
+
+    fn record_reads() -> usize {
+        RECORD_READS.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn a_bookmark_write_does_not_read_the_record_when_the_job_is_known() {
+        let _guard = PersistTestGuard::new();
+        let rec = record(Uuid::new_v4());
+        write_gcode();
+        begin(&rec).unwrap();
+        let before = record_reads();
+
+        for line in 0..5 {
+            write_bookmark(&bookmark(rec.job_id, line)).unwrap();
+        }
+        // Another job's late writer is still refused, without a read.
+        assert!(write_bookmark(&bookmark(Uuid::new_v4(), 9)).is_err());
+
+        assert_eq!(record_reads(), before);
+        assert_eq!(load().unwrap().unwrap().bookmark.acked_line, 4);
+    }
+
+    #[test]
+    fn an_unknown_job_id_is_read_from_the_record_once() {
+        let _guard = PersistTestGuard::new();
+        let rec = record(Uuid::new_v4());
+        write_gcode();
+        begin(&rec).unwrap();
+        // As after a relaunch: the set is on disk, the id is not in memory.
+        forget_recorded_jobs();
+        let before = record_reads();
+
+        for line in 0..3 {
+            write_bookmark(&bookmark(rec.job_id, line)).unwrap();
+        }
+
+        assert_eq!(record_reads(), before + 1);
+    }
+
+    #[test]
+    fn discard_forgets_the_recorded_job() {
+        let _guard = PersistTestGuard::new();
+        let rec = record(Uuid::new_v4());
+        write_gcode();
+        begin(&rec).unwrap();
+        let dir = recovery_dir().unwrap();
+        discard().unwrap();
+        // The same folder made again by hand, with the old job's record:
+        // the guard reads it rather than trusting the forgotten id.
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("record.json"),
+            serde_json::json!({ "job_id": Uuid::new_v4() }).to_string(),
+        )
+        .unwrap();
+        assert!(write_bookmark(&bookmark(rec.job_id, 1)).is_err());
+
+        let other = record(Uuid::new_v4());
+        write_gcode();
+        begin(&other).unwrap();
+        discard_job(other.job_id).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("record.json"),
+            serde_json::json!({ "job_id": Uuid::new_v4() }).to_string(),
+        )
+        .unwrap();
+        assert!(write_bookmark(&bookmark(other.job_id, 1)).is_err());
     }
 
     #[test]
