@@ -36,6 +36,62 @@ pub struct InputReading {
     pub previous_mask: Option<u32>,
 }
 
+/// Recovery is a separate operator request. Stop itself must never start a
+/// new list after interrupting a marking job.
+pub fn center_g3_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResult<()> {
+    let cancelled = || {
+        ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    };
+    let busy = || ServiceError::busy("The G3 must be idle to center the mirrors.");
+    let job = ctx.job.try_lock().map_err(|_| busy())?;
+    if job.is_some() || cancelled() {
+        return Err(busy());
+    }
+    let profile = crate::ops::machine::active_profile(ctx)?;
+    if !profile.firmware_type.eq_ignore_ascii_case("bsl")
+        || profile.rotary_enabled
+        || profile.galvo.as_ref().is_none_or(|g| g.other_bsl_machine)
+    {
+        return Err(ServiceError::invalid_state(
+            "Select a flat G3 profile to center the mirrors.",
+        ));
+    }
+    let area = profile
+        .galvo
+        .as_ref()
+        .and_then(|g| g.g3_area_profile.as_deref())
+        .ok_or_else(|| ServiceError::invalid_state("The G3 needs its lens settings."))?;
+    let grids = crate::ops::bsl_calibration::read_source_grids(std::path::Path::new(area))?;
+    let grid = grids.framing()?;
+    let mut session = ctx.session.try_lock().map_err(|_| busy())?;
+    let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect the G3 before centering its mirrors.",
+        ));
+    };
+    board.reap_wait();
+    if board.state().0 != SessionState::Ready
+        || board.marking_started
+        || board.wait.is_some()
+        || !board.lens_maps
+        || board.other_machine
+        || cancelled()
+        || crate::ops::machine::active_profile(ctx)? != profile
+    {
+        return Err(busy());
+    }
+    let (_, cover) = board.cover_preflight(&profile)?;
+    board.previous_inputs = None;
+    board.cover_trial = None;
+    board.board = None;
+    let idle = sdk::center_mirrors_at(&board.port_path, grid, &cover, &cancelled)
+        .map_err(ServiceError::machine)?;
+    board.board = Some(idle);
+    board.last_read = Instant::now();
+    Ok(())
+}
+
 pub(crate) fn preview_frame(
     ctx: &ServiceContext,
     generation: u64,
@@ -479,6 +535,31 @@ mod tests {
     use super::*;
     use crate::runtime::MachineSessionHandle;
     use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
+
+    #[test]
+    fn mirror_recovery_never_queues_behind_a_job_or_survives_stop_or_shutdown() {
+        let ctx = crate::ServiceContext::new();
+        let refused = || {
+            assert!(
+                center_g3_mirrors(&ctx, 0)
+                    .unwrap_err()
+                    .message
+                    .contains("idle")
+            )
+        };
+        let job = ctx.job.lock().unwrap();
+        refused();
+        drop(job);
+        ctx.emergency_stop_generation.store(1, Ordering::Release);
+        refused();
+        ctx.shutting_down.store(true, Ordering::Release);
+        assert!(
+            center_g3_mirrors(&ctx, 1)
+                .unwrap_err()
+                .message
+                .contains("idle")
+        );
+    }
 
     #[test]
     fn a_profile_chosen_while_connected_reaches_the_connection() {

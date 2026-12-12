@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- After stopping a G3 engraving, you can use **Center mirrors** in the
+  Focus panel to return the scanner to the center without moving the lift
+  or restarting the job.
 - Deleting or switching off the active machine profile while a GRBL laser
   is connected no longer leaves the app checking jobs against a 200 × 200 mm
   placeholder. A profile is rebuilt from the size the laser reports, so

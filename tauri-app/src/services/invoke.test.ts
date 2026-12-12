@@ -74,6 +74,13 @@ describe('remote mode', () => {
     useRemoteHostStore.setState({ enabled: false });
   });
 
+  it('keeps G3 mirror recovery local', async () => {
+    vi.mocked(tauriInvoke).mockReset();
+    useRemoteHostStore.setState({ enabled: true });
+    await expect(invoke('center_g3_mirrors')).rejects.toThrow('[remote_mode_local_control]');
+    expect(tauriInvoke).not.toHaveBeenCalled();
+  });
+
   it('refuses a manual serial connection on this computer while remote mode is selected', async () => {
     vi.mocked(tauriInvoke).mockReset();
     useRemoteHostStore.setState({ enabled: true });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Focus, Save } from 'lucide-react';
+import { Crosshair, Focus, Save } from 'lucide-react';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import type { G3FocusReference } from '../../types/machine';
@@ -12,13 +12,14 @@ type Result = { text: string; failed: boolean } | null;
  * Autofocus, and saving the position it returns to. Autofocus brings the lift
  * back to where the focus spot was when the source's position was saved.
  */
-export function G3Autofocus({ sources, ready, onMoved }: {
+export function G3Autofocus({ sources, ready, onMoved, canCenter = false }: {
   sources: { id: string; name?: string }[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
   onMoved?(): void;
+  canCenter?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const [pending, setPending] = useState<'focus' | 'save' | null>(null);
+  const [pending, setPending] = useState<'focus' | 'save' | 'center' | null>(null);
   const [result, setResult] = useState<Result>(null);
   const [saveResult, setSaveResult] = useState<Result>(null);
   // Null until it is known, and then every button stays usable.
@@ -45,6 +46,21 @@ export function G3Autofocus({ sources, ready, onMoved }: {
 
   const name = (source: { id: string; name?: string }) => source.name || source.id;
   const saved = (id: string) => reference === null || reference.sources.includes(id);
+
+  async function center() {
+    if (!canCenter || !ready || pending) return;
+    setPending('center');
+    setResult(null);
+    setSaveResult(null);
+    try {
+      await machineService.centerG3Mirrors();
+      setResult({ text: t('panels.machine.camera.center_ack'), failed: false });
+    } catch (e) {
+      setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
+    } finally {
+      setPending(null);
+    }
+  }
 
   async function focus(source: { id: string; name?: string }) {
     if (!ready || pending) return;
@@ -89,6 +105,14 @@ export function G3Autofocus({ sources, ready, onMoved }: {
   const noneSaved = reference !== null && reference.sources.length === 0;
   const savedNames = sources.filter(source => reference?.sources.includes(source.id)).map(name);
   return <div className="space-y-1.5">
+    {canCenter && <>
+      <button type="button" disabled={!ready || pending !== null} className={`${G3_BTN} w-full`}
+        onClick={() => void center()}>
+        <Crosshair size={14} aria-hidden />
+        {t('panels.machine.camera.center_mirrors')}
+      </button>
+      <p className="text-bb-text-muted">{t('panels.machine.camera.center_help')}</p>
+    </>}
     <p className="text-bb-text-muted">{label}</p>
     <div className="flex flex-wrap gap-1.5">
       {sources.map(source => <button key={source.id} type="button"

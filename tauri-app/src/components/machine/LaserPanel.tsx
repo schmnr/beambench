@@ -188,6 +188,7 @@ function LocalLaserPanel() {
   const machineStatus = useMachineStore((s) => s.machineStatus);
   const preflightReport = useMachineStore((s) => s.preflightReport);
   const emergencyStop = useMachineStore((s) => s.emergencyStop);
+  const stopCount = useMachineStore((s) => s.emergencyStopGeneration);
   const lastJobFailure = useMachineStore((s) => s.lastJobFailure);
   const dismissJobFailure = useMachineStore((s) => s.dismissJobFailure);
   const recoverySummary = useJobRecoveryStore((s) => s.summary);
@@ -608,9 +609,11 @@ function LocalLaserPanel() {
         {g3Profile?.galvo && (
           <div className="flex flex-col gap-2" data-testid="g3-console">
             {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
-              <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}`}
+              <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}-${stopCount}`}
+                canCenter={!g3Profile.galvo.other_bsl_machine}
                 sources={g3Profile.galvo.sources}
-                ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
+                ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
+                zAxisIndex={g3Profile.galvo.g3_z_axis_index}
                 liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
             )}
             {project && !g3Profile.rotary_enabled && (
