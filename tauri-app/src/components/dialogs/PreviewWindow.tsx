@@ -58,6 +58,29 @@ interface PreviewWindowProps {
   onRefresh?: () => void;
   onCancelGeneration?: () => void;
   onClose: () => void;
+  /**
+   * Continue mode: the frozen preview of a stopped job, opened at a restart
+   * point. `restartTimes[i]` is the playback time of restart point `i`.
+   */
+  continueMode?: ContinueModeProps;
+}
+
+export interface ContinueModeProps {
+  restartTimes: number[];
+  selected: number;
+  onSelect: (index: number) => void;
+  onStartHere: () => void;
+  onFrame?: () => void;
+  starting: boolean;
+}
+
+/** The restart point at or before `time`; ties go to the later point, and the order of `times` does not matter. */
+function restartIndexAtOrBefore(times: number[], time: number): number {
+  let best = -1;
+  for (let i = 0; i < times.length; i++) {
+    if (times[i] <= time + 1e-6 && (best < 0 || times[i] >= times[best])) best = i;
+  }
+  return Math.max(best, 0);
 }
 
 function formatTime(secs: number): string {
@@ -91,6 +114,7 @@ export function PreviewWindow({
   onRefresh,
   onCancelGeneration,
   onClose,
+  continueMode,
 }: PreviewWindowProps) {
   const { t } = useTranslation();
   const appSettings = useAppStore((s) => s.settings);
@@ -347,6 +371,16 @@ export function PreviewWindow({
     }
   }, [data?.plan_id, playbackDuration, setPlaybackTime]);
 
+  // Continue mode shows the job as it stood at the chosen restart point: the
+  // burned rendering draws everything before that time as done. Declared after
+  // the completed-state effect above so it wins on the first render.
+  const continueTime = continueMode ? continueMode.restartTimes[continueMode.selected] : undefined;
+  useEffect(() => {
+    if (continueTime === undefined) return;
+    pausePlayback();
+    setPlaybackTime(Math.min(continueTime, playbackDuration));
+  }, [continueTime, data?.plan_id, playbackDuration, pausePlayback, setPlaybackTime]);
+
   // Dispose the cache on unmount.
   useEffect(() => {
     return () => {
@@ -507,6 +541,30 @@ export function PreviewWindow({
       }
       footer={
         <div className="flex flex-col gap-1.5 bg-bb-surface px-3 py-2 text-xs text-bb-muted">
+          {continueMode && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 flex-1 text-xs text-bb-text">
+                {t('panels.machine.continue_job.notice')}
+              </span>
+              {continueMode.onFrame && (
+                <button
+                  type="button"
+                  onClick={continueMode.onFrame}
+                  className="flex h-8 items-center rounded-lg border border-bb-border bg-bb-bg px-3 text-xs text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover"
+                >
+                  {t('panels.machine.continue_job.frame')}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={continueMode.starting}
+                onClick={continueMode.onStartHere}
+                className="flex h-8 items-center rounded-lg bg-bb-accent px-3 text-xs font-medium text-bb-on-accent transition-colors hover:bg-bb-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t('panels.machine.continue_job.start_here')}
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">
             <PreviewOption
               checked={showTravel}
@@ -786,7 +844,15 @@ export function PreviewWindow({
             </div>
 
             {/* Scrubber */}
-            <div className="flex min-w-0 flex-1 items-center">
+            <div className="relative flex min-w-0 flex-1 items-center">
+              {continueMode && continueTime !== undefined && playbackDuration > 0 && (
+                <div
+                  data-testid="continue-restart-marker"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 h-full w-0.5 -translate-x-1/2 bg-bb-warning-fg"
+                  style={{ left: `${Math.min(100, Math.max(0, (continueTime / playbackDuration) * 100))}%` }}
+                />
+              )}
               <input
                 type="range"
                 min={0}
@@ -796,7 +862,15 @@ export function PreviewWindow({
                 onPointerDown={pausePlayback}
                 onChange={(e) => {
                   pausePlayback();
-                  setPlaybackTime(Number(e.target.value));
+                  const value = Number(e.target.value);
+                  if (continueMode) {
+                    // Snap to a restart point so the user can only pick real ones.
+                    const index = restartIndexAtOrBefore(continueMode.restartTimes, value);
+                    setPlaybackTime(continueMode.restartTimes[index] ?? 0);
+                    continueMode.onSelect(index);
+                    return;
+                  }
+                  setPlaybackTime(value);
                 }}
                 className="h-2 w-full cursor-pointer accent-bb-accent disabled:cursor-not-allowed"
                 disabled={!timeline}

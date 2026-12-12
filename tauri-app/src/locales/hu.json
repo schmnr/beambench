@@ -3224,6 +3224,32 @@
         "edit_short": "E",
         "delete": "Töröl",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Folytatás ott, ahol leállt",
+        "discard": "Elvetés",
+        "summary": "A(z) {name} {percent}%-nál állt le.",
+        "homing": "Referenciapont-keresés...",
+        "notice": "Ellenőrizze, hogy az anyag nem mozdult-e el.",
+        "start_here": "Indítás innen",
+        "frame": "Keret",
+        "blocker": {
+          "no_home_switches": "Ennek a lézernek nincsenek referenciakapcsolói, ezért nem találja meg újra a helyét. Indítsa újra a feladatot.",
+          "not_homed": "Ez a feladat azelőtt indult, hogy a lézer referenciapontot keresett volna, ezért nem találja meg újra a helyét. Indítsa újra a feladatot.",
+          "rotary": "Ez a fajta feladat még nem folytatható. Indítsa újra a feladatot.",
+          "z_moves": "Ez a fajta feladat még nem folytatható. Indítsa újra a feladatot.",
+          "relative_coordinates": "Ez a fajta feladat még nem folytatható. Indítsa újra a feladatot.",
+          "custom_gcode_moves": "Ez a fajta feladat még nem folytatható. Indítsa újra a feladatot.",
+          "job_content": "A lézer elutasította a feladat egy részét, ezért újra leállna. Indítsa újra a feladatot.",
+          "different_machine": "Ezt a feladatot másik géppel futtatták. A folytatáshoz csatlakoztassa azt a gépet.",
+          "position_mismatch": "A referenciapont-keresés után a lézer nem ott van, ahol a feladat indulásakor volt, ezért nem folytatható biztonságosan. Indítsa újra a feladatot.",
+          "offset_changed": "A lézer munka-nullpontja megváltozott a feladat indítása óta, ezért nem folytatható biztonságosan. Indítsa újra a feladatot.",
+          "settings_changed": "A lézer beállításai megváltoztak a feladat indítása óta, ezért nem folytatható biztonságosan. Indítsa újra a feladatot.",
+          "file_damaged": "A mentett feladat nem olvasható. Indítsa újra a feladatot.",
+          "unsupported_version": "A mentett feladat nem olvasható. Indítsa újra a feladatot."
+        },
+        "nothing_left": "Nincs több égetnivaló.",
+        "connect_first": "A folytatáshoz csatlakoztassa a lézert."
       }
     },
     "diagnostics": {

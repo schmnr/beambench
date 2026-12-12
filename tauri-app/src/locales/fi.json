@@ -3224,6 +3224,32 @@
         "edit_short": "E",
         "delete": "Poistaa",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Jatka siitä, mihin se pysähtyi",
+        "discard": "Hylkää",
+        "summary": "{name} pysähtyi {percent} %:n kohdalla.",
+        "homing": "Kotiinajo...",
+        "notice": "Tarkista, ettei materiaali ole liikkunut.",
+        "start_here": "Aloita tästä",
+        "frame": "Kehys",
+        "blocker": {
+          "no_home_switches": "Tässä laserissa ei ole kotikytkimiä, joten se ei löydä paikkaansa uudelleen. Käynnistä työ uudelleen.",
+          "not_homed": "Tämä työ alkoi ennen kuin laser kotiutettiin, joten se ei löydä paikkaansa uudelleen. Käynnistä työ uudelleen.",
+          "rotary": "Tämän tyyppistä työtä ei voi vielä jatkaa. Käynnistä työ uudelleen.",
+          "z_moves": "Tämän tyyppistä työtä ei voi vielä jatkaa. Käynnistä työ uudelleen.",
+          "relative_coordinates": "Tämän tyyppistä työtä ei voi vielä jatkaa. Käynnistä työ uudelleen.",
+          "custom_gcode_moves": "Tämän tyyppistä työtä ei voi vielä jatkaa. Käynnistä työ uudelleen.",
+          "job_content": "Laser hylkäsi osan tästä työstä ja pysähtyisi uudelleen. Käynnistä työ uudelleen.",
+          "different_machine": "Tämä työ ajettiin toisella laitteella. Yhdistä kyseinen laite jatkaaksesi.",
+          "position_mismatch": "Kotiinajon jälkeen laser ei ole siinä, missä se oli työn alkaessa, joten jatkaminen ei ole turvallista. Käynnistä työ uudelleen.",
+          "offset_changed": "Laserin työnollapiste on muuttunut työn alkamisen jälkeen, joten jatkaminen ei ole turvallista. Käynnistä työ uudelleen.",
+          "settings_changed": "Laserin asetukset ovat muuttuneet työn alkamisen jälkeen, joten jatkaminen ei ole turvallista. Käynnistä työ uudelleen.",
+          "file_damaged": "Tallennettua työtä ei voi lukea. Käynnistä työ uudelleen.",
+          "unsupported_version": "Tallennettua työtä ei voi lukea. Käynnistä työ uudelleen."
+        },
+        "nothing_left": "Poltettavaa ei ole enää jäljellä.",
+        "connect_first": "Yhdistä laser jatkaaksesi."
       }
     },
     "diagnostics": {

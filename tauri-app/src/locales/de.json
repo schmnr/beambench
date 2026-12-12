@@ -3224,6 +3224,32 @@
         "edit_short": "E",
         "delete": "Löschen",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Dort fortsetzen, wo es gestoppt hat",
+        "discard": "Verwerfen",
+        "summary": "{name} wurde bei {percent} % gestoppt.",
+        "homing": "Referenzfahrt...",
+        "notice": "Prüfen Sie, ob sich das Material nicht bewegt hat.",
+        "start_here": "Hier starten",
+        "frame": "Rahmen",
+        "blocker": {
+          "no_home_switches": "Dieser Laser hat keine Referenzschalter und kann seine Position nicht wiederfinden. Starten Sie den Auftrag neu.",
+          "not_homed": "Dieser Auftrag wurde gestartet, bevor der Laser referenziert war, daher kann er seine Position nicht wiederfinden. Starten Sie den Auftrag neu.",
+          "rotary": "Diese Art von Auftrag kann noch nicht fortgesetzt werden. Starten Sie den Auftrag neu.",
+          "z_moves": "Diese Art von Auftrag kann noch nicht fortgesetzt werden. Starten Sie den Auftrag neu.",
+          "relative_coordinates": "Diese Art von Auftrag kann noch nicht fortgesetzt werden. Starten Sie den Auftrag neu.",
+          "custom_gcode_moves": "Diese Art von Auftrag kann noch nicht fortgesetzt werden. Starten Sie den Auftrag neu.",
+          "job_content": "Der Laser hat einen Teil dieses Auftrags abgelehnt und würde erneut stoppen. Starten Sie den Auftrag neu.",
+          "different_machine": "Dieser Auftrag lief auf einer anderen Maschine. Verbinden Sie diese Maschine, um fortzusetzen.",
+          "position_mismatch": "Nach der Referenzfahrt steht der Laser nicht dort, wo er beim Start des Auftrags stand, daher kann nicht sicher fortgesetzt werden. Starten Sie den Auftrag neu.",
+          "offset_changed": "Der Arbeitsnullpunkt des Lasers hat sich seit dem Start des Auftrags geändert, daher kann nicht sicher fortgesetzt werden. Starten Sie den Auftrag neu.",
+          "settings_changed": "Die Einstellungen des Lasers haben sich seit dem Start des Auftrags geändert, daher kann nicht sicher fortgesetzt werden. Starten Sie den Auftrag neu.",
+          "file_damaged": "Der gespeicherte Auftrag kann nicht gelesen werden. Starten Sie den Auftrag neu.",
+          "unsupported_version": "Der gespeicherte Auftrag kann nicht gelesen werden. Starten Sie den Auftrag neu."
+        },
+        "nothing_left": "Es ist nichts mehr zu brennen übrig.",
+        "connect_first": "Verbinden Sie den Laser, um fortzusetzen."
       }
     },
     "diagnostics": {

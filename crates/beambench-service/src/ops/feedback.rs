@@ -152,6 +152,17 @@ pub fn build_bundle(
         });
     }
 
+    // One line in the existing known-issues text; no new report fields.
+    if !is_successful_job_compatibility_report(input)
+        && let Some(message) = super::job_recovery::continue_job::report_line(ctx)
+    {
+        bundle.known_issues.push(KnownIssueWarning {
+            code: "job_recovery".to_owned(),
+            severity: "info".to_owned(),
+            message,
+        });
+    }
+
     if is_successful_job_compatibility_report(input) {
         minimize_successful_job_compatibility_bundle(&mut bundle);
     }
@@ -1703,6 +1714,171 @@ mod tests {
             machine_profiles: vec![profile],
             ..beambench_core::AppSettings::default()
         })
+    }
+
+    fn key_paths(
+        value: &serde_json::Value,
+        prefix: &str,
+        out: &mut std::collections::BTreeSet<String>,
+    ) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, inner) in map {
+                    let path = format!("{prefix}/{key}");
+                    out.insert(path.clone());
+                    key_paths(inner, &path, out);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    key_paths(item, &format!("{prefix}[]"), out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn bug_report_mentions_job_recovery_state() {
+        use crate::ops::job_recovery::store::{self, tests as store_tests};
+        use beambench_grbl::{RestartKind, RestartPoint};
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = grbl_diagnostic_context();
+        let find = |bundle: &DiagnosticBundleV1| {
+            bundle
+                .known_issues
+                .iter()
+                .find(|issue| issue.code == "job_recovery")
+                .cloned()
+        };
+
+        // Nothing saved: no line, and this is the key set before the change.
+        let before = serde_json::to_value(build_bundle(&bug_input(), &ctx).unwrap()).unwrap();
+        assert!(
+            before["known_issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|issue| issue["code"] != "job_recovery")
+        );
+        let mut before_keys = std::collections::BTreeSet::new();
+        key_paths(&before, "", &mut before_keys);
+
+        // A stopped job with a recovery set.
+        let job_id = uuid::Uuid::new_v4();
+        let mut record = store_tests::record(job_id);
+        record.project_name = "Private Name".into();
+        record.line_count = 200;
+        record.profile_id = ctx
+            .settings
+            .lock()
+            .unwrap()
+            .active_profile_id
+            .unwrap()
+            .to_string();
+        record.index.restart_points = [10usize, 60, 120]
+            .into_iter()
+            .map(|line| RestartPoint {
+                line,
+                kind: RestartKind::VectorPath,
+                segment: 0,
+                air_assist_on: false,
+            })
+            .collect();
+        store_tests::write_gcode();
+        store::begin(&record).unwrap();
+        store::write_bookmark(&store::Bookmark {
+            format_version: store::FORMAT_VERSION,
+            job_id,
+            written_at: Utc::now(),
+            acked_line: 70,
+            last_machine_xy: None,
+            feed_override: 100,
+            spindle_override: 100,
+            stopped_by_job_content: false,
+        })
+        .unwrap();
+        *ctx.job_recovery_last_check.lock().unwrap() =
+            Some("start: blocked (position_mismatch)".into());
+
+        let bundle = build_bundle(&bug_input(), &ctx).unwrap();
+        let issue = find(&bundle).expect("a job recovery line");
+        assert_eq!(
+            issue.message,
+            format!(
+                "Job recovery: set present, job {job_id}, 35% done, can continue, suggested restart line 60, last check: start: blocked (position_mismatch)"
+            )
+        );
+        let text = serde_json::to_string(&bundle).unwrap();
+        assert!(!text.contains("Private Name"));
+        assert!(!text.contains("job.gcode"));
+
+        // No new keys anywhere except inside the existing known_issues items.
+        let after = serde_json::to_value(&bundle).unwrap();
+        let mut after_keys = std::collections::BTreeSet::new();
+        key_paths(&after, "", &mut after_keys);
+        let added: Vec<_> = after_keys.difference(&before_keys).cloned().collect();
+        assert!(
+            added.iter().all(|key| matches!(
+                key.as_str(),
+                "/known_issues[]/code" | "/known_issues[]/message" | "/known_issues[]/severity"
+            )),
+            "only the existing known issue fields may appear, got {added:?}"
+        );
+        assert!(
+            before_keys
+                .iter()
+                .all(|key| after_keys.contains(key) || key.starts_with("/known_issues[]"))
+        );
+
+        // A set from another machine names its blocker.
+        let mut other = record.clone();
+        other.profile_id = "another-machine".into();
+        store::begin(&other).unwrap();
+        let message = find(&build_bundle(&bug_input(), &ctx).unwrap())
+            .unwrap()
+            .message;
+        assert!(message.contains("blocker different_machine"), "{message}");
+
+        // Discarding the set removes the line again.
+        store::discard().unwrap();
+        assert!(find(&build_bundle(&bug_input(), &ctx).unwrap()).is_none());
+
+        // Discard in the app also forgets the last check, so a later set
+        // never reports one made for another job.
+        store_tests::write_gcode();
+        store::begin(&record).unwrap();
+        crate::ops::job_recovery::continue_job::discard_job_recovery(&ctx).unwrap();
+        assert!(find(&build_bundle(&bug_input(), &ctx).unwrap()).is_none());
+        store_tests::write_gcode();
+        store::begin(&record).unwrap();
+        let message = find(&build_bundle(&bug_input(), &ctx).unwrap())
+            .unwrap()
+            .message;
+        assert!(message.ends_with("last check: none"), "{message}");
+
+        // So does starting a new job.
+        *ctx.job_recovery_last_check.lock().unwrap() = Some("check: ok".into());
+        crate::ops::job_recovery::live::discard_for_new_job(&ctx);
+        store_tests::write_gcode();
+        store::begin(&record).unwrap();
+        let message = find(&build_bundle(&bug_input(), &ctx).unwrap())
+            .unwrap()
+            .message;
+        assert!(message.ends_with("last check: none"), "{message}");
+
+        // No set, but the last job could not be recorded: why it can't
+        // continue, in the same item shape.
+        store::discard().unwrap();
+        *ctx.job_recovery_blocker.lock().unwrap() =
+            Some(crate::ops::job_recovery::ContinueBlocker::NoHomeSwitches);
+        let issue = find(&build_bundle(&bug_input(), &ctx).unwrap())
+            .expect("the reason the last job cannot continue");
+        assert_eq!(
+            issue.message,
+            "Job recovery: no set, last job cannot continue: blocker no_home_switches"
+        );
+        assert_eq!(issue.severity, "info");
     }
 
     #[test]

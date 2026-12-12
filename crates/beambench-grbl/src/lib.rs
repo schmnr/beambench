@@ -9,6 +9,7 @@ pub mod identity;
 mod identity_probe;
 pub mod modal;
 pub mod parser;
+pub mod resume;
 pub mod session;
 pub mod settings;
 pub mod state;
@@ -22,7 +23,8 @@ pub use beambench_common::{
 };
 pub use error::GrblError;
 pub use gcode::{
-    GcodeConfig, RotaryGcodeConfig, generate_gcode, generate_gcode_to, interpolate_scanning_offset,
+    GcodeConfig, GcodeIndex, RestartKind, RestartPoint, RotaryGcodeConfig, generate_gcode,
+    generate_gcode_indexed_to, generate_gcode_to, interpolate_scanning_offset,
 };
 pub use identity::{GrblFamilyIdentityDetector, MAX_IDENTITY_LINE_BYTES};
 pub use identity_probe::{
@@ -35,4 +37,4 @@ pub use settings::{GrblSettingId, GrblSettings, parse_setting_id, parse_setting_
 pub use state::SessionStateMachine;
 
 mod spool;
-pub use spool::GcodeSpool;
+pub use spool::{GcodeSpool, RecoverableGcode};

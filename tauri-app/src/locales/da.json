@@ -3224,6 +3224,32 @@
         "edit_short": "E",
         "delete": "Slet",
         "delete_short": "X"
+      },
+      "continue_job": {
+        "continue": "Fortsæt hvor det stoppede",
+        "discard": "Kassér",
+        "summary": "{name} stoppede {percent} % henne.",
+        "homing": "Referencekørsel...",
+        "notice": "Tjek at materialet ikke har rykket sig.",
+        "start_here": "Start her",
+        "frame": "Ramme",
+        "blocker": {
+          "no_home_switches": "Denne laser har ingen hjemmekontakter, så den kan ikke finde sin plads igen. Start jobbet forfra.",
+          "not_homed": "Dette job startede, før laseren blev referencekørt, så den kan ikke finde sin plads igen. Start jobbet forfra.",
+          "rotary": "Denne type job kan ikke fortsættes endnu. Start jobbet forfra.",
+          "z_moves": "Denne type job kan ikke fortsættes endnu. Start jobbet forfra.",
+          "relative_coordinates": "Denne type job kan ikke fortsættes endnu. Start jobbet forfra.",
+          "custom_gcode_moves": "Denne type job kan ikke fortsættes endnu. Start jobbet forfra.",
+          "job_content": "Laseren afviste en del af dette job og ville stoppe igen. Start jobbet forfra.",
+          "different_machine": "Dette job blev kørt med en anden maskine. Tilslut den maskine for at fortsætte.",
+          "position_mismatch": "Efter referencekørsel er laseren ikke, hvor den var, da jobbet startede, så det er ikke sikkert at fortsætte. Start jobbet forfra.",
+          "offset_changed": "Laserens arbejdsnulpunkt er ændret, siden jobbet startede, så det er ikke sikkert at fortsætte. Start jobbet forfra.",
+          "settings_changed": "Laserens indstillinger er ændret, siden jobbet startede, så det er ikke sikkert at fortsætte. Start jobbet forfra.",
+          "file_damaged": "Det gemte job kan ikke læses. Start jobbet forfra.",
+          "unsupported_version": "Det gemte job kan ikke læses. Start jobbet forfra."
+        },
+        "nothing_left": "Der er intet tilbage at brænde.",
+        "connect_first": "Tilslut laseren for at fortsætte."
       }
     },
     "diagnostics": {

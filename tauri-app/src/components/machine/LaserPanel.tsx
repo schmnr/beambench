@@ -13,6 +13,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { useMachineStore } from '../../stores/machineStore';
+import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
 import { useUiStore } from '../../stores/uiStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -190,6 +191,12 @@ function LocalLaserPanel() {
   const emergencyStop = useMachineStore((s) => s.emergencyStop);
   const lastJobFailure = useMachineStore((s) => s.lastJobFailure);
   const dismissJobFailure = useMachineStore((s) => s.dismissJobFailure);
+  const recoverySummary = useJobRecoveryStore((s) => s.summary);
+  const recoveryPhase = useJobRecoveryStore((s) => s.phase);
+  const recoveryError = useJobRecoveryStore((s) => s.error);
+  const beginContinue = useJobRecoveryStore((s) => s.beginContinue);
+  const startHere = useJobRecoveryStore((s) => s.startHere);
+  const discardRecovery = useJobRecoveryStore((s) => s.discard);
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
   const frameJob = useMachineStore((s) => s.frameJob);
   const finishFraming = useMachineStore((s) => s.finishFraming);
@@ -627,6 +634,71 @@ function LocalLaserPanel() {
           </div>
         )}
         {!isGalvo && boardPanel}
+
+        {(recoverySummary || recoveryError === 'nothing_left') && !hasJob && (() => {
+          const reason = recoveryError ?? recoverySummary?.blocker ?? null;
+          // Only the saved set's own blocker ends it. A refused check, start
+          // or frame shows its line, and Continue stays to try again.
+          const blocked = recoverySummary?.blocker != null || recoveryError === 'nothing_left';
+          // A set with no name or progress carries only the reason it cannot continue.
+          const named = recoverySummary?.project_name != null && recoverySummary.percent_done != null;
+          const busy = recoveryPhase !== 'idle' && recoveryPhase !== 'choosing';
+          return (
+            <div
+              className="flex flex-col gap-2 rounded border border-bb-border bg-bb-bg p-2 text-xs text-bb-text"
+              data-testid="continue-job-card"
+            >
+              {named && (
+                <span>
+                  {t('panels.machine.continue_job.summary', {
+                    name: recoverySummary.project_name,
+                    percent: recoverySummary.percent_done,
+                  })}
+                </span>
+              )}
+              {reason === 'nothing_left' && <span>{t('panels.machine.continue_job.nothing_left')}</span>}
+              {reason && reason !== 'nothing_left' && reason !== 'not_grbl' && (
+                <span>{t(`panels.machine.continue_job.blocker.${reason}`)}</span>
+              )}
+              {recoveryPhase === 'choosing' && (
+                <span>{t('panels.machine.continue_job.notice')}</span>
+              )}
+              <div className="flex items-center gap-2">
+                {!blocked && recoveryPhase === 'choosing' && (
+                  <button
+                    type="button"
+                    className="px-2 py-1 rounded border bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover"
+                    onClick={() => void startHere()}
+                  >
+                    {t('panels.machine.continue_job.start_here')}
+                  </button>
+                )}
+                {!blocked && recoveryPhase !== 'choosing' && named && isConnected && (
+                  <button
+                    type="button"
+                    className="px-2 py-1 rounded border bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled={busy || loading}
+                    onClick={() => void beginContinue()}
+                  >
+                    {recoveryPhase === 'homing'
+                      ? t('panels.machine.continue_job.homing')
+                      : t('panels.machine.continue_job.continue')}
+                  </button>
+                )}
+                {!blocked && recoveryPhase !== 'choosing' && named && !isConnected && (
+                  <span>{t('panels.machine.continue_job.connect_first')}</span>
+                )}
+                <button
+                  type="button"
+                  className="shrink-0 underline"
+                  onClick={() => void discardRecovery()}
+                >
+                  {t('panels.machine.continue_job.discard')}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {lastJobFailure && !hasJob && (
           <div

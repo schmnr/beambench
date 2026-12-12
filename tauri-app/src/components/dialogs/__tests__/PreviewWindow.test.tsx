@@ -317,4 +317,131 @@ describe('PreviewWindow', () => {
 
     expect(screen.queryByText('Generating preview...')).toBeNull();
   });
+
+  describe('continue mode', () => {
+    function twoPartData() {
+      const data = buildPreviewData('continue-plan', 10);
+      const path = data.layers[0].vector_paths[0];
+      data.layers[0].vector_paths = [
+        { ...path, sequence: 1 },
+        { ...path, sequence: 2 },
+      ];
+      data.stats = { ...data.stats, estimated_duration_secs: 20 };
+      return data;
+    }
+
+    function renderContinue(overrides: Partial<{
+      selected: number;
+      onSelect: (i: number) => void;
+      onStartHere: () => void;
+      onFrame: () => void;
+      starting: boolean;
+      onClose: () => void;
+    }> = {}) {
+      const { onClose = vi.fn(), ...rest } = overrides;
+      const continueMode = {
+        restartTimes: [0, 10, 15],
+        selected: 2,
+        onSelect: vi.fn(),
+        onStartHere: vi.fn(),
+        starting: false,
+        ...rest,
+      };
+      render(
+        <PreviewWindow
+          title="Coaster"
+          data={twoPartData()}
+          previewState="current"
+          layers={[makeLayer({ id: 'layer-1', operation: 'cut', color_tag: '#ff0000' })]}
+          workspace={makeWorkspace()}
+          onClose={onClose}
+          continueMode={continueMode}
+        />,
+      );
+      return { continueMode, onClose };
+    }
+
+    it('continue_mode_opens_at_selected_restart_time', () => {
+      renderContinue();
+      expect(screen.getByText('Playback: 0:15 / 0:20')).toBeDefined();
+      expect(screen.getByText('Coaster')).toBeDefined();
+      expect(screen.getByText("Check that the material hasn't moved.")).toBeDefined();
+      expect(screen.getByTestId('continue-restart-marker')).toBeDefined();
+    });
+
+    it('continue_mode_slider_snaps_to_earlier_restart_point', () => {
+      const { continueMode } = renderContinue();
+      const slider = screen.getByRole('slider');
+      fireEvent.change(slider, { target: { value: '12' } });
+      expect(continueMode.onSelect).toHaveBeenLastCalledWith(1);
+      fireEvent.change(slider, { target: { value: '3' } });
+      expect(continueMode.onSelect).toHaveBeenLastCalledWith(0);
+    });
+
+    it('continue_mode_snaps_without_assuming_sorted_times', () => {
+      const onSelect = vi.fn();
+      const { continueMode } = renderContinue({ onSelect });
+      expect(continueMode.restartTimes).toEqual([0, 10, 15]);
+      cleanup();
+      render(
+        <PreviewWindow
+          data={twoPartData()}
+          previewState="current"
+          layers={[makeLayer({ id: 'layer-1', operation: 'cut', color_tag: '#ff0000' })]}
+          workspace={makeWorkspace()}
+          onClose={vi.fn()}
+          continueMode={{ restartTimes: [10, 0, 15], selected: 0, onSelect, onStartHere: vi.fn(), starting: false }}
+        />,
+      );
+      fireEvent.change(screen.getByRole('slider'), { target: { value: '12' } });
+      // Index 0 (time 10) is the last point at or before 12; index 1 (time 0) is earlier in time.
+      expect(onSelect).toHaveBeenLastCalledWith(0);
+    });
+
+    it('continue_mode_start_here_calls_handler', () => {
+      const { continueMode } = renderContinue();
+      fireEvent.click(screen.getByRole('button', { name: 'Start Here' }));
+      expect(continueMode.onStartHere).toHaveBeenCalledTimes(1);
+    });
+
+    it('continue_mode_start_here_is_disabled_while_starting', () => {
+      const { continueMode } = renderContinue({ starting: true });
+      const button = screen.getByRole('button', { name: 'Start Here' }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+      expect(continueMode.onStartHere).not.toHaveBeenCalled();
+    });
+
+    it('continue_mode_shows_frame_only_when_wired', () => {
+      renderContinue();
+      expect(screen.queryByRole('button', { name: 'Frame' })).toBeNull();
+      cleanup();
+      const onFrame = vi.fn();
+      renderContinue({ onFrame });
+      fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+      expect(onFrame).toHaveBeenCalledTimes(1);
+    });
+
+    it('continue_mode_close_button_calls_on_close', () => {
+      const { onClose } = renderContinue();
+      fireEvent.click(screen.getByLabelText('Close'));
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('preview_without_continue_mode_is_unchanged', () => {
+      render(
+        <PreviewWindow
+          data={twoPartData()}
+          previewState="current"
+          layers={[makeLayer({ id: 'layer-1', operation: 'cut', color_tag: '#ff0000' })]}
+          workspace={makeWorkspace()}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(screen.getByText('Playback: 0:20 / 0:20')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Start Here' })).toBeNull();
+      expect(screen.queryByTestId('continue-restart-marker')).toBeNull();
+      expect(screen.queryByText("Check that the material hasn't moved.")).toBeNull();
+    });
+  });
 });

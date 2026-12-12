@@ -7,6 +7,7 @@ import { AppShell } from './components/layout/AppShell';
 import { ToastContainer } from './components/shared/ToastContainer';
 import { RecoveryDialog } from './components/settings/RecoveryDialog';
 import { PreviewWindow } from './components/dialogs/PreviewWindow';
+import { ContinueJobPreviewBridge } from './components/dialogs/ContinueJobPreviewBridge';
 import { AboutDialog } from './components/settings/AboutDialog';
 import { UpdateDialog } from './components/settings/UpdateDialog';
 import { WelcomeDialog } from './components/welcome/WelcomeDialog';
@@ -38,6 +39,7 @@ import { useUndoStore } from './stores/undoStore';
 import { useUnsavedGuardStore } from './stores/unsavedGuardStore';
 import i18n from './i18n';
 import { useMachineStore } from './stores/machineStore';
+import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { reportedPosition } from './utils/workspaceCoordinates';
 import { consumeSuppressedProfileEvent } from './stores/machineStore';
 import { captureG3FocusFrame, captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
@@ -123,6 +125,15 @@ const JOB_PROGRESS_EVENT_TYPES = new Set([
   'job.completed',
   'job.failed',
   'job.cancelled',
+]);
+// The stopped-job card reads the saved job set again after any of these.
+const RECOVERY_REFRESH_EVENT_TYPES = new Set([
+  'job.completed',
+  'job.failed',
+  'job.cancelled',
+  'job.tick_failed',
+  'machine.connected',
+  'machine.disconnected',
 ]);
 const TERMINAL_JOB_STATES = new Set<JobProgress['state']>(['completed', 'failed', 'cancelled']);
 
@@ -263,6 +274,11 @@ function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogAc
     invoke('mark_frontend_ready').catch(() => {
       // Non-fatal: only the watchdog depends on it.
     });
+  }, []);
+
+  // A job that stopped in an earlier run may still be continuable.
+  useEffect(() => {
+    void useJobRecoveryStore.getState().refresh();
   }, []);
 
   // Apply persisted display_language to i18next when settings hydrate or
@@ -1281,7 +1297,11 @@ function App() {
         autoDismissMs: null,
       });
     }
+    if (RECOVERY_REFRESH_EVENT_TYPES.has(event.type)) {
+      void useJobRecoveryStore.getState().refresh();
+    }
     if (event.type === 'machine.disconnected') {
+      useJobRecoveryStore.getState().notifyHomeAborted();
       const payload = event.payload as { stop_warning?: unknown; message?: unknown } | undefined;
       if (typeof payload?.stop_warning === 'string' && payload.stop_warning.trim().length > 0) {
         useNotificationStore.getState().push(wrapBackendError(payload.stop_warning), 'warning');
@@ -1304,6 +1324,7 @@ function App() {
     }
     if (event.type === 'machine.homed') {
       useMachineStore.setState({ machineCoordinatesValid: true });
+      useJobRecoveryStore.getState().notifyHomed();
     }
     // Surface import feedback as toast
     if (event.type === 'project.import.auto_routed') {
@@ -1942,6 +1963,7 @@ function App() {
       <PdfPagePickerDialog />
       <UnsavedChangesDialog />
       <PreviewWindowBridge />
+      <ContinueJobPreviewBridge />
     </>
   );
 }
