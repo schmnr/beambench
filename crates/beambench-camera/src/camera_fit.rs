@@ -131,7 +131,18 @@ pub fn fit_camera(
         (true, false) => &[9, 10, 11, 12],
         (true, true) => &[9, 10, 11, 12, 13],
     };
-    let pinhole = fit_kind(Kind::Pinhole, points, &starts, pinhole_distortion);
+    let mut pinhole = fit_kind(Kind::Pinhole, points, &starts, pinhole_distortion);
+    // A grid near the middle can fit well while its extrapolated distortion
+    // folds at the edges of the picture. Keep the factory tangential and k3
+    // coefficients in that case and solve again with just k1 and k2 free.
+    let stable = |fit: &CameraFit| stable_over_frame(&fit.lens, image_size);
+    if full
+        && start_lens.is_some()
+        && !pinhole.as_ref().is_some_and(stable)
+        && let Some(reduced) = fit_kind(Kind::Pinhole, points, &starts, &[9, 10]).filter(stable)
+    {
+        pinhole = Some(reduced);
+    }
     let fisheye = if full {
         let fisheye_starts: Vec<Start> = starts
             .iter()
@@ -145,6 +156,13 @@ pub fn fit_camera(
         None
     };
     let best = match (pinhole, fisheye) {
+        (Some(p), Some(f)) if stable(&p) != stable(&f) => {
+            if stable(&p) {
+                p
+            } else {
+                f
+            }
+        }
         (Some(p), Some(f)) => {
             if f.typical_error_mm < p.typical_error_mm * (1.0 - FISHEYE_MARGIN) {
                 f
@@ -161,6 +179,20 @@ pub fn fit_camera(
         return Err(failed());
     }
     Ok(best)
+}
+
+/// Use the same sampling grid as the final alignment validator. The
+/// validator still checks the complete warp, including the homography.
+fn stable_over_frame(lens: &LensModel, size: (u32, u32)) -> bool {
+    (0..=4).all(|x| {
+        (0..=4).all(|y| {
+            lens.undistort_pixel((
+                f64::from(size.0) * x as f64 / 4.,
+                f64::from(size.1) * y as f64 / 4.,
+            ))
+            .is_some()
+        })
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1099,6 +1131,36 @@ mod tests {
         let truth = describe("part of the bed", &scene, &fit, &pairs);
         assert!(fit.typical_error_mm < 0.2, "{fit:?}");
         assert!(truth.0 < 0.2, "against truth {truth:?}");
+    }
+
+    #[test]
+    fn a_central_grid_cannot_justify_unstable_corner_distortion() {
+        // A small systematic shift across the marks can look like large
+        // tangential distortion when extrapolated to the entire picture.
+        let factory = PinholeLens {
+            focal_px: [2100., 2100.],
+            center_px: [1600., 1200.],
+            distortion: [0.; 5],
+        };
+        let apparent = LensModel::Pinhole(PinholeLens {
+            distortion: [0., 0., 0.13, 0., 0.],
+            ..factory
+        });
+        let size = (3200, 2400);
+        assert!(!stable_over_frame(&apparent, size));
+        let pose = look_at((85., 85.), 1020., 25., 0.);
+        let points: Vec<_> = PatternLayout::for_area(170., 170.)
+            .unwrap()
+            .rings()
+            .iter()
+            .map(|r| PointPair {
+                pixel: project_bed_point(&apparent, &pose, r.center_mm).unwrap(),
+                bed_mm: r.center_mm,
+            })
+            .collect();
+        let fit = fit_camera(&points, size, Some(factory)).unwrap();
+        assert!(stable_over_frame(&fit.lens, size), "{fit:?}");
+        assert!(fit.typical_error_mm < 1.);
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use beambench_camera::camera_fit::{FIT_FAILED, PointPair, fit_camera};
 use beambench_camera::pattern::PatternLayout;
 use beambench_camera::pattern_alignment::alignment_from_fit;
-use beambench_camera::pattern_detect::{DetectedRing, PatternDetectError, detect_pattern};
+use beambench_camera::pattern_detect::{PatternDetectError, ReferenceMarks, detect_with_marks};
 use beambench_common::camera::bed_point_from_pixel;
 use beambench_common::{Bounds, CameraAlignment, Point2D, StartFromMode};
 use beambench_core::object::{ObjectData, ShapeKind};
@@ -263,6 +263,21 @@ fn camera_dimensions_mm_per_px(size: Option<(u32, u32)>, workspace: &Workspace) 
     (per_px.is_finite() && per_px > 0.0).then_some(per_px)
 }
 
+/// The measured pixels are transient preview data, never part of a saved alignment.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum PatternSolution {
+    Aligned {
+        alignment: Box<CameraAlignment>,
+        pixels: Vec<(f64, f64)>,
+    },
+    Unoriented {
+        found: usize,
+        total: u32,
+        centre: Option<(u32, u32)>,
+    },
+}
+
 /// Fit the camera to the pattern burned from the canvas's camera pattern
 /// layer, seen in `after_frame_id` (and, to tell the burn from the board,
 /// `before_frame_id`). Returns the alignment without saving it.
@@ -271,7 +286,8 @@ pub fn solve_pattern_alignment(
     camera_id: Option<String>,
     after_frame_id: String,
     before_frame_id: Option<String>,
-) -> ServiceResult<CameraAlignment> {
+    marks: Option<ReferenceMarks>,
+) -> ServiceResult<PatternSolution> {
     // Selecting another camera would drop the saved alignment, so the
     // line-up only uses the camera already selected.
     let profile = super::active_profile(ctx)?;
@@ -304,9 +320,6 @@ pub fn solve_pattern_alignment(
             None
         }
     });
-    let found = detect_with_or_without_before(&after, before.as_ref(), &layout)
-        .map_err(|error| ServiceError::invalid_state(error.to_string()))?;
-
     // The fit works in the coordinates the manual line-up uses: the work
     // area on a gantry; on a G3 the field, centred on the work area, as the
     // outline line-up places it.
@@ -324,16 +337,6 @@ pub fn solve_pattern_alignment(
     } else {
         (workspace, (0.0, 0.0))
     };
-    let pairs: Vec<PointPair> = found
-        .iter()
-        .filter_map(|ring| {
-            let canvas = canvas_rings.get(&ring.index)?;
-            Some(PointPair {
-                pixel: ring.center_px,
-                bed_mm: (canvas.0 + shift.0, canvas.1 + shift.1),
-            })
-        })
-        .collect();
     let size = after.dimensions();
     let start_lens = if bsl {
         let device = super::ensure_device(ctx, &camera_id)?;
@@ -341,68 +344,90 @@ pub fn solve_pattern_alignment(
     } else {
         None
     };
-    let fit = fit_camera(&pairs, size, start_lens).map_err(|reason| plain_fit_error(&reason))?;
-    let kept = kept_pairs(&fit, &pairs);
-    let area = measured_area(&kept);
-    let inside = area[0] >= -1e-6
-        && area[1] >= -1e-6
-        && area[0] + area[2] <= frame.0 + 1e-6
-        && area[1] + area[3] <= frame.1 + 1e-6;
-    if !inside {
-        return Err(ServiceError::invalid_state(PATTERN_OFF_BED));
-    }
-    tracing::info!(
-        rings = pairs.len(),
-        dropped = fit.dropped_points,
-        typical_error_mm = fit.typical_error_mm,
-        worst_error_mm = fit.worst_error_mm,
-        "Camera lined up from a lasered pattern"
-    );
-    let mut alignment = alignment_from_fit(&fit, area, kept.len() as u32, size, frame)
-        .map_err(|reason| plain_fit_error(&reason))?;
-    if bsl {
-        alignment.centered_bed_mm = Some([frame.0, frame.1]);
-    }
-    super::validate_camera_alignment(&alignment).map_err(plain_validation_error)?;
-    ctx.emit_event(
-        "camera.alignment.solved",
-        json!({
-            "camera_id": camera_id,
-            "profile_id": profile.id,
-            "quality_score": alignment.quality_score,
-            "point_count": kept.len(),
-        }),
-    );
-    Ok(alignment)
-}
-
-/// Find the rings, with the before picture if there is one. A before picture
-/// taken after the burn (the pattern placed again) hides the rings, so when it
-/// finds too few, the after picture alone is tried once more.
-fn detect_with_or_without_before(
-    after: &GrayImage,
-    before: Option<&GrayImage>,
-    layout: &PatternLayout,
-) -> Result<Vec<DetectedRing>, PatternDetectError> {
-    let Some(before) = before else {
-        tracing::info!("Camera pattern detected from the after picture alone");
-        return detect_pattern(after, None, layout);
-    };
-    match detect_pattern(after, Some(before), layout) {
-        Ok(found) => {
-            tracing::info!("Camera pattern detected against the before picture");
-            Ok(found)
-        }
-        Err(with_before) => match detect_pattern(after, None, layout) {
-            Ok(found) => {
-                tracing::info!(
-                    %with_before,
-                    "Camera pattern detected from the after picture alone after the before picture failed"
-                );
-                Ok(found)
+    let solve = |reference: Option<&GrayImage>| {
+        let found = match detect_with_marks(&after, reference, &layout, marks) {
+            Ok(rings) => rings,
+            Err(PatternDetectError::KeyRingsNotFound { found, centre }) => {
+                return Ok(PatternSolution::Unoriented {
+                    found,
+                    total: layout.rows * layout.cols,
+                    centre,
+                });
             }
-            Err(_) => Err(with_before),
-        },
+            Err(error) => return Err(ServiceError::invalid_state(error.to_string())),
+        };
+
+        let pairs: Vec<PointPair> = found
+            .iter()
+            .filter_map(|ring| {
+                let canvas = canvas_rings.get(&ring.index)?;
+                Some(PointPair {
+                    pixel: ring.center_px,
+                    bed_mm: (canvas.0 + shift.0, canvas.1 + shift.1),
+                })
+            })
+            .collect();
+        let fit =
+            fit_camera(&pairs, size, start_lens).map_err(|reason| plain_fit_error(&reason))?;
+        let kept = kept_pairs(&fit, &pairs);
+        let area = measured_area(&kept);
+        let inside = area[0] >= -1e-6
+            && area[1] >= -1e-6
+            && area[0] + area[2] <= frame.0 + 1e-6
+            && area[1] + area[3] <= frame.1 + 1e-6;
+        if !inside {
+            return Err(ServiceError::invalid_state(PATTERN_OFF_BED));
+        }
+        let mut alignment = alignment_from_fit(&fit, area, kept.len() as u32, size, frame)
+            .map_err(|reason| plain_fit_error(&reason))?;
+        if bsl {
+            alignment.centered_bed_mm = Some([frame.0, frame.1]);
+        }
+        super::validate_camera_alignment(&alignment).map_err(plain_validation_error)?;
+        tracing::info!(
+            rings = pairs.len(),
+            dropped = fit.dropped_points,
+            typical_error_mm = fit.typical_error_mm,
+            worst_error_mm = fit.worst_error_mm,
+            "Camera lined up from a lasered pattern"
+        );
+        ctx.emit_event(
+            "camera.alignment.solved",
+            json!({
+                "camera_id": camera_id,
+                "profile_id": profile.id,
+                "quality_score": alignment.quality_score,
+                "point_count": kept.len(),
+            }),
+        );
+        Ok(PatternSolution::Aligned {
+            alignment: Box::new(alignment),
+            pixels: kept.iter().map(|p| p.pixel).collect(),
+        })
+    };
+
+    // Subtraction can hide rings or leave a biased set whose lens correction
+    // fails validation. Retry the entire measurement on the same photo alone.
+    let first = solve(before.as_ref());
+    if before.is_none() || matches!(first, Ok(PatternSolution::Aligned { .. })) {
+        return first;
+    }
+    let second = solve(None);
+    // If neither fit works, prefer the grid that supports guided recovery.
+    let rank = |result: &ServiceResult<PatternSolution>| match result {
+        Ok(PatternSolution::Aligned { .. }) => (3, 0),
+        Ok(PatternSolution::Unoriented {
+            found,
+            centre: Some(_),
+            ..
+        }) => (2, *found),
+        Ok(PatternSolution::Unoriented { found, .. }) => (1, *found),
+        Err(_) => (0, 0),
+    };
+    if rank(&second) > rank(&first) {
+        second
+    } else {
+        first
     }
 }
 
@@ -950,6 +975,24 @@ mod tests {
                 (seen.0 - c.0).hypot(seen.1 - c.1)
             })
             .fold(0.0, f64::max)
+    }
+
+    fn solve_pattern_alignment(
+        ctx: &ServiceContext,
+        camera: Option<String>,
+        after: String,
+        before: Option<String>,
+    ) -> ServiceResult<CameraAlignment> {
+        match super::solve_pattern_alignment(ctx, camera, after, before, None)? {
+            PatternSolution::Aligned { alignment, pixels } => {
+                assert_eq!(
+                    alignment.pattern_fit.as_ref().unwrap().point_count as usize,
+                    pixels.len()
+                );
+                Ok(*alignment)
+            }
+            other => panic!("Expected a solved pattern, got {other:?}"),
+        }
     }
 
     fn line_up(bench: &Bench, camera: &str) -> ServiceResult<CameraAlignment> {

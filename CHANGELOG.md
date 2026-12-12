@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Camera alignment now guides you through burning, photographing and checking
+  the ring pattern. It can recognize broken double rings and lets you mark
+  three of them on the same photo when it needs help. Check the detected
+  ring centers and error measurements before saving.
+- Camera alignment retries an unstable lens correction using more of the
+  factory calibration when available.
+
 - Material Test and Interval Test now run on galvo lasers (Gweike G3 and
   JCZ boards): Start and Frame work from the test window, with the same
   checks as a normal job. On a galvo laser each side of the Material Test

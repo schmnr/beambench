@@ -10,6 +10,8 @@ import type {
   CameraFrameHandle,
   CameraOverlayState,
   CameraPatternPlaced,
+  PatternSolution,
+  PatternPixel,
 } from '../types/camera';
 
 export const cameraService = {
@@ -94,9 +96,11 @@ export const cameraService = {
     afterFrameId: string,
     beforeFrameId?: string | null,
     cameraId?: string | null,
-  ): Promise<CameraAlignment> {
-    return invoke<CameraAlignment>('solve_pattern_alignment', {
+    marks?: PatternPixel[],
+  ): Promise<PatternSolution> {
+    return invoke<PatternSolution>('solve_pattern_alignment', {
       afterFrameId,
+      ...(marks && { marks }),
       beforeFrameId: beforeFrameId ?? null,
       cameraId: cameraId ?? null,
     });

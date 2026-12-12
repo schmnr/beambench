@@ -128,6 +128,11 @@ export interface CameraPatternPlaced {
   notice?: string | null;
 }
 
+export type PatternPixel = [number, number];
+export type PatternSolution =
+  | { alignment: CameraAlignment; pixels: PatternPixel[] }
+  | { found: number; total: number; centre: PatternPixel | null };
+
 export interface CameraFrameHandle {
   handle_id: string;
   file_path: string;

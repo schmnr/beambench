@@ -18,8 +18,13 @@ pub struct DetectedRing {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PatternDetectError {
-    TooFewRings { found: usize },
-    KeyRingsNotFound,
+    TooFewRings {
+        found: usize,
+    },
+    KeyRingsNotFound {
+        found: usize,
+        centre: Option<(u32, u32)>,
+    },
 }
 
 impl fmt::Display for PatternDetectError {
@@ -27,11 +32,11 @@ impl fmt::Display for PatternDetectError {
         match self {
             Self::TooFewRings { found } => write!(
                 f,
-                "Beam Bench found only {found} rings in the camera picture. Burn the pattern darker or light the bed more evenly, then try again."
+                "Beam Bench found only {found} rings in the camera picture. Check that the whole grid is evenly lit and the rings have light, intact centers. Take another photo."
             ),
-            Self::KeyRingsNotFound => write!(
+            Self::KeyRingsNotFound { found, .. } => write!(
                 f,
-                "Beam Bench cannot see the middle of the pattern. Make sure nothing covers it, then try again."
+                "Found {found} rings but could not identify the three double rings. Check the lighting or mark them in the picture."
             ),
         }
     }
@@ -124,6 +129,19 @@ pub fn detect_pattern(
     before: Option<&GrayImage>,
     layout: &PatternLayout,
 ) -> Result<Vec<DetectedRing>, PatternDetectError> {
+    detect_with_marks(after, before, layout, None)
+}
+
+/// Clicks, in camera pixels, identify the centre, the adjacent double ring
+/// and the double ring two steps away. They never become fit measurements.
+pub type ReferenceMarks = [(f64, f64); 3];
+
+pub fn detect_with_marks(
+    after: &GrayImage,
+    before: Option<&GrayImage>,
+    layout: &PatternLayout,
+    marks: Option<ReferenceMarks>,
+) -> Result<Vec<DetectedRing>, PatternDetectError> {
     let (w, h) = (after.width() as usize, after.height() as usize);
     if w == 0 || h == 0 {
         return Err(PatternDetectError::TooFewRings { found: 0 });
@@ -143,22 +161,46 @@ pub fn detect_pattern(
     if rings.len() < MIN_NUMBERED_RINGS {
         return Err(PatternDetectError::TooFewRings { found: rings.len() });
     }
-    let keys: Vec<usize> = (0..rings.len()).filter(|&i| rings[i].key).collect();
-    if keys.len() < 3 {
-        return Err(PatternDetectError::KeyRingsNotFound);
-    }
     let lookup = SpatialIndex::new(&rings);
-    let mut best: Option<HashMap<(i32, i32), usize>> = None;
-    for &seed in &keys {
-        let Some(grid) = walk_grid(&rings, &lookup, seed) else {
-            continue;
-        };
-        if best.as_ref().is_none_or(|b| grid.len() > b.len()) {
-            best = Some(grid);
+    let mut seeds: Vec<usize> = (0..rings.len()).filter(|&i| rings[i].key).collect();
+    // Even when no inner rings close, ordinary rings can establish the grid.
+    // Include seeds near the picture centre (or the first click) so reflections
+    // along the sides are not the only grids considered.
+    let target = marks.map_or((w as f64 / 2., h as f64 / 2.), |m| m[0]);
+    let mut near: Vec<_> = (0..rings.len()).collect();
+    near.sort_by(|&a, &b| {
+        distance(rings[a].centre, target).total_cmp(&distance(rings[b].centre, target))
+    });
+    seeds.extend(near.into_iter().take(6).filter(|&i| !rings[i].key));
+    let mut best = HashMap::new();
+    for seed in seeds {
+        if let Some(grid) = walk_grid(&rings, &lookup, seed)
+            && grid.len() > best.len()
+        {
+            best = grid;
         }
     }
-    let grid = best.ok_or(PatternDetectError::KeyRingsNotFound)?;
-    let to_index = orient(&grid, &rings, layout).ok_or(PatternDetectError::KeyRingsNotFound)?;
+    let grid = best;
+    let found = grid.len();
+    let middle = grid_middle(&grid, layout);
+    let missing = PatternDetectError::KeyRingsNotFound {
+        found: found.min((layout.cols * layout.rows) as usize),
+        centre: middle
+            .and_then(|(cell, _)| predict(&grid, &rings, cell))
+            .map(|((x, y), _)| (x.round() as u32, y.round() as u32)),
+    };
+    let orientation = if marks.is_none() {
+        orient(&grid, &rings, layout)
+    } else {
+        None
+    };
+    let (rotation, shift) = orientation
+        .or_else(|| recover_orientation(&grid, &rings, layout, after, marks, middle?))
+        .ok_or(missing)?;
+    let to_index = |cell| {
+        let (i, j) = apply(rotation, cell);
+        (i + shift.0, j + shift.1)
+    };
     let (half_cols, half_rows) = ((layout.cols / 2) as i32, (layout.rows / 2) as i32);
     let mut found: Vec<DetectedRing> = grid
         .iter()
@@ -831,13 +873,107 @@ fn solve(m: [[f64; 3]; 3], b: [f64; 3]) -> [f64; 3] {
     out
 }
 
+type Cell = (i32, i32);
+type Rotation = [[i32; 2]; 2];
+type Grid = HashMap<Cell, usize>;
+
+fn apply(s: Rotation, c: Cell) -> Cell {
+    (s[0][0] * c.0 + s[0][1] * c.1, s[1][0] * c.0 + s[1][1] * c.1)
+}
+
+/// A thick burn can join both circles or leave gaps. Sample the two ink
+/// bands at their design radii using the local grid spacing. Require
+/// contrast around most of each circle so a scratch cannot stand in for one.
+fn double_ring(image: &GrayImage, centre: (f64, f64), pitch: f64) -> bool {
+    if pitch < 20.0 {
+        return false;
+    }
+    let mut hits = 0;
+    for i in 0..32 {
+        let (dy, dx) = (std::f64::consts::TAU * i as f64 / 32.).sin_cos();
+        let sample = |r: f64| {
+            let x = (centre.0 + pitch * r * dx).round();
+            let y = (centre.1 + pitch * r * dy).round();
+            (x >= 0. && y >= 0. && x < image.width() as f64 && y < image.height() as f64)
+                .then(|| image.get_pixel(x as u32, y as u32)[0] as i16)
+        };
+        if let (Some(core), Some(inner), Some(outer), Some(paper)) =
+            (sample(0.025), sample(0.10), sample(0.21), sample(0.31))
+            && core - inner >= 16
+            && paper - outer >= 16
+        {
+            hits += 1;
+        }
+    }
+    hits >= 20
+}
+
+/// Only infer a centre from a nearly complete grid spanning the placed
+/// pattern. Never use predicted positions as extra points in the fit.
+fn grid_middle(grid: &Grid, layout: &PatternLayout) -> Option<(Cell, (u32, u32))> {
+    let bounds = |axis: fn(&Cell) -> i32| {
+        let lo = grid.keys().map(axis).min()?;
+        let hi = grid.keys().map(axis).max()?;
+        Some(((lo + hi) / 2, (hi - lo + 1) as u32))
+    };
+    let (x, w) = bounds(|c| c.0)?;
+    let (y, h) = bounds(|c| c.1)?;
+    if grid.len() * 10 < 7 * (layout.cols * layout.rows) as usize {
+        return None;
+    }
+    let size = (layout.cols, layout.rows);
+    if (w, h) != size && (h, w) != size {
+        return None;
+    }
+    Some(((x, y), (w, h)))
+}
+
+fn recover_orientation(
+    grid: &Grid,
+    rings: &[Ring],
+    layout: &PatternLayout,
+    image: &GrayImage,
+    marks: Option<ReferenceMarks>,
+    ((x, y), (w, h)): (Cell, (u32, u32)),
+) -> Option<(Rotation, Cell)> {
+    let mut matched = None;
+    for s in GRID_SYMMETRIES {
+        let dims = if s[0][0] == 0 { (h, w) } else { (w, h) };
+        if dims != (layout.cols, layout.rows) {
+            continue;
+        }
+        // Inverse of an orthogonal grid symmetry is its transpose.
+        let inverse = [[s[0][0], s[1][0]], [s[0][1], s[1][1]]];
+        let fits = crate::pattern::KEY_INDICES
+            .iter()
+            .enumerate()
+            .all(|(i, &key)| {
+                let (dx, dy) = apply(inverse, key);
+                let Some((centre, pitch)) = predict(grid, rings, (x + dx, y + dy)) else {
+                    return false;
+                };
+                match marks {
+                    Some(points) => distance(points[i], centre) <= 0.35 * pitch,
+                    None => double_ring(image, centre, pitch),
+                }
+            });
+        if fits {
+            if matched.is_some() {
+                return None;
+            }
+            matched = Some((s, apply(s, (-x, -y))));
+        }
+    }
+    matched
+}
+
 /// The turn, mirror and shift taking provisional cells to layout indices:
 /// the only one that lands numbered key rings exactly on all the layout's keys.
 fn orient(
     grid: &HashMap<(i32, i32), usize>,
     rings: &[Ring],
     layout: &PatternLayout,
-) -> Option<impl Fn((i32, i32)) -> (i32, i32)> {
+) -> Option<(Rotation, Cell)> {
     let mut layout_keys: Vec<(i32, i32)> = layout
         .rings()
         .into_iter()
@@ -851,9 +987,6 @@ fn orient(
         .filter(|&(_, &ring)| rings[ring].key)
         .map(|(&cell, _)| cell)
         .collect();
-    let apply = |s: [[i32; 2]; 2], c: (i32, i32)| {
-        (s[0][0] * c.0 + s[0][1] * c.1, s[1][0] * c.0 + s[1][1] * c.1)
-    };
     let mut fits = Vec::new();
     for s in GRID_SYMMETRIES {
         for &anchor in &key_cells {
@@ -878,10 +1011,7 @@ fn orient(
     let [(s, shift)] = fits[..] else {
         return None;
     };
-    Some(move |c: (i32, i32)| {
-        let t = apply(s, c);
-        (t.0 + shift.0, t.1 + shift.1)
-    })
+    Some((s, shift))
 }
 
 #[cfg(test)]
@@ -1218,6 +1348,61 @@ mod tests {
     }
 
     #[test]
+    fn broken_double_rings_recover_from_grid_even_when_their_centres_are_missing() {
+        // An opening in both bands defeats the closed-contour detector.
+        let layout = PatternLayout::from_grid(8., 11, 11).unwrap();
+        let mut image = GrayImage::from_pixel(600, 600, image::Luma([240]));
+        for ring in layout.rings() {
+            // Rotate a quarter turn. Mirror the two axes as well.
+            let (i, j) = ring.index;
+            let (x, y) = (300 + 50 * j, 300 + 50 * i);
+            for dy in -12..=12 {
+                for dx in -12..=12 {
+                    if ring.key && dx > 0 && (-2..=2).contains(&dy) {
+                        continue;
+                    }
+                    let r = (dx as f64).hypot(dy as f64);
+                    if (r - 10.).abs() <= 1.5 || (ring.key && (r - 5.).abs() <= 1.5) {
+                        image.put_pixel((x + dx) as u32, (y + dy) as u32, image::Luma([45]));
+                    }
+                }
+            }
+        }
+        let found = detect_pattern(&image, None, &layout).unwrap();
+        assert_eq!(found.len(), 118);
+        for ring in &found {
+            let (i, j) = ring.index;
+            assert_eq!(
+                ring.center_px,
+                (300. + 50. * j as f64, 300. + 50. * i as f64)
+            );
+        }
+
+        // A washed-out central mark needs help. Clicks give orientation
+        // only, even if several pixels off. Reject wrong order and duplicates.
+        for y in 293..=307 {
+            for x in 293..=307 {
+                image.put_pixel(x, y, image::Luma([240]));
+            }
+        }
+        assert_eq!(
+            detect_pattern(&image, None, &layout),
+            Err(PatternDetectError::KeyRingsNotFound {
+                found: 118,
+                centre: Some((300, 300))
+            })
+        );
+        let [a, b, c] = [(302., 299.), (301., 347.), (396., 304.)];
+        assert_eq!(
+            detect_with_marks(&image, None, &layout, Some([a, b, c])).unwrap(),
+            found
+        );
+        for bad in [[a, c, b], [a, a, c], [b, a, c]] {
+            assert!(detect_with_marks(&image, None, &layout, Some(bad)).is_err());
+        }
+    }
+
+    #[test]
     fn says_so_when_the_middle_is_covered() {
         let scene = angled_scene(560.0);
         let covered = Some((gap_mm(&scene, (-2, -2)), gap_mm(&scene, (1, 1))));
@@ -1227,10 +1412,10 @@ mod tests {
             ..RenderOptions::default()
         };
         let (after, before) = render(&scene, &opts);
-        assert_eq!(
+        assert!(matches!(
             detect(&after, Some(&before), &scene.layout),
-            Err(PatternDetectError::KeyRingsNotFound)
-        );
+            Err(PatternDetectError::KeyRingsNotFound { .. })
+        ));
     }
 
     #[test]
@@ -1254,10 +1439,10 @@ mod tests {
             ..RenderOptions::default()
         };
         let (after, before) = render(&scene, &opts);
-        assert_eq!(
+        assert!(matches!(
             detect(&after, Some(&before), &scene.layout),
-            Err(PatternDetectError::KeyRingsNotFound)
-        );
+            Err(PatternDetectError::KeyRingsNotFound { .. })
+        ));
     }
 
     #[test]
@@ -1317,11 +1502,15 @@ mod tests {
     fn messages_tell_the_user_what_to_do() {
         assert_eq!(
             PatternDetectError::TooFewRings { found: 12 }.to_string(),
-            "Beam Bench found only 12 rings in the camera picture. Burn the pattern darker or light the bed more evenly, then try again."
+            "Beam Bench found only 12 rings in the camera picture. Check that the whole grid is evenly lit and the rings have light, intact centers. Take another photo."
         );
         assert_eq!(
-            PatternDetectError::KeyRingsNotFound.to_string(),
-            "Beam Bench cannot see the middle of the pattern. Make sure nothing covers it, then try again."
+            PatternDetectError::KeyRingsNotFound {
+                found: 100,
+                centre: None
+            }
+            .to_string(),
+            "Found 100 rings but could not identify the three double rings. Check the lighting or mark them in the picture."
         );
     }
 }

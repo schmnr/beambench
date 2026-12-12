@@ -658,7 +658,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     });
     const placed = { project: makeProject(), layer_id: 'pattern-layer', ring_count: 63 };
     const placePattern = vi.spyOn(cameraService, 'placePattern').mockResolvedValue(placed);
-    const solvePattern = vi.spyOn(cameraService, 'solvePatternAlignment').mockResolvedValue(patternAlignment);
+    const solvePattern = vi.spyOn(cameraService, 'solvePatternAlignment').mockResolvedValue({ alignment: patternAlignment, pixels: [[125, 120]] });
     return { captureFrame, saveAlignment, applyBackendProjectUpdate, placePattern, solvePattern, placed };
   }
 
@@ -691,9 +691,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     fireEvent.change(screen.getByLabelText('Height (mm)'), { target: { value: '250' } });
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
 
-    expect(await screen.findByText(
-      'The pattern is on the canvas as the Camera pattern layer. Turn off output on your other layers, set this layer\'s power and speed for a light mark on your material, then frame and start it from Laser Control. Leave the board where it is.',
-    )).toBeTruthy();
+    expect(await screen.findByText(/mark thin, closed rings without cutting through the material/)).toBeTruthy();
     expect(placePattern).toHaveBeenCalledWith(400, 250, 'cam-1');
     expect(applyBackendProjectUpdate).toHaveBeenCalledWith(placed.project, { selectedLayerId: 'pattern-layer' });
     await waitFor(() => expect(captureFrame).toHaveBeenCalledTimes(1));
@@ -733,6 +731,71 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(useCameraStore.getState().measuredAreaField).toBeNull();
   });
 
+  it('guides recovery on the same G3 photo and previews measured points before saving', async () => {
+    const { solvePattern, saveAlignment, captureFrame } = setUpCamera();
+    const g3 = makeMachineProfile({ id: 'g3', firmware_type: 'bsl' });
+    useMachineStore.setState({ profiles: [g3], activeProfileId: 'g3' });
+    const missing = { found: 60, total: 63, centre: [640, 480] as [number, number] };
+    solvePattern.mockResolvedValueOnce(missing).mockResolvedValueOnce(missing);
+    const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByText(/Prepare$/).getAttribute('aria-current')).toBe('step');
+    click('Place pattern');
+    await screen.findByText(placedText);
+    expect(screen.getByText(/Burn$/).getAttribute('aria-current')).toBe('step');
+    first.unmount();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.getByText(/Capture$/).getAttribute('aria-current')).toBe('step');
+    expect(screen.getByText(/clear the positioning dots/)).toBeTruthy();
+    click('Line up');
+    expect((await screen.findByRole('alert')).textContent).toContain('60 of 63');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    click('Mark rings manually');
+    const pick = (i: number, x: number, y: number) => {
+      const photo = screen.getByRole('button', { name: 'Point ' + i });
+      photo.getBoundingClientRect = () => ({ left: 10, top: 10, width: 320, height: 240 } as DOMRect);
+      fireEvent.click(photo, { clientX: x + 10, clientY: y + 10 });
+    };
+    pick(1, 160, 120);
+    click('Undo');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Solve' }).disabled).toBe(true);
+    for (const offset of [0, 40]) {
+      pick(1, 160, 120);
+      pick(2, 160 + offset, 120);
+      pick(3, 160, 200);
+      click('Solve');
+      if (!offset) expect((await screen.findByRole('alert')).textContent).toContain('Check the order');
+    }
+    await screen.findByText(/^Lined up from/);
+    expect(screen.getByText(/Verify$/).getAttribute('aria-current')).toBe('step');
+    expect(document.querySelector('image')?.getAttribute('href')).toBe('asset:///tmp/after.png');
+    expect(captureFrame).toHaveBeenCalledTimes(2);
+    expect(solvePattern).toHaveBeenLastCalledWith('frame-after', 'frame-before', 'cam-1',
+      [[640, 480], [680, 480], [640, 560]]);
+    expect(saveAlignment).not.toHaveBeenCalled();
+    click('Save');
+    await waitFor(() => expect(saveAlignment).toHaveBeenCalledWith(patternAlignment));
+  });
+
+  it('can cancel picking marks and take a fresh photo without a new burn', async () => {
+    const { solvePattern, placePattern, saveAlignment, captureFrame } = setUpCamera();
+    solvePattern.mockResolvedValueOnce({ found: 61, total: 63, centre: [640, 480] });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    click('Place pattern');
+    await screen.findByText(placedText);
+    click('Line up');
+    await screen.findByRole('alert');
+    expect(screen.queryByText(/positioning dots/)).toBeNull();
+    click('Mark rings manually');
+    click('Cancel');
+    click('Line up again');
+    await screen.findByText(/^Lined up from/);
+    expect(captureFrame).toHaveBeenCalledTimes(3);
+    expect(placePattern).toHaveBeenCalledTimes(1);
+    expect(saveAlignment).not.toHaveBeenCalled();
+  });
+
   it('shows errors in mm with two decimals', async () => {
     setUpCamera();
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
@@ -742,7 +805,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
   it('keeps a centred field with the measured area', async () => {
     const { solvePattern } = setUpCamera();
-    solvePattern.mockResolvedValue({ ...patternAlignment, centered_bed_mm: [170, 170] });
+    solvePattern.mockResolvedValue({ alignment: { ...patternAlignment, centered_bed_mm: [170, 170] }, pixels: [] });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     await placeAndLineUp();
     expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 360, 250]);
@@ -832,7 +895,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
   it('says it is lining up while the line-up runs', async () => {
     const { solvePattern } = setUpCamera();
     let finish!: (alignment: CameraAlignment) => void;
-    solvePattern.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    solvePattern.mockReturnValue(new Promise((resolve) => { finish = (alignment) => resolve({ alignment, pixels: [] }); }));
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
     await screen.findByText(placedText);
@@ -924,7 +987,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
     // The user burns the pattern from Laser Control, then opens the dialog again.
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
-    expect(screen.getByText(placedText)).toBeTruthy();
+    expect(screen.queryByText(placedText)).toBeNull();
     expect((screen.getByLabelText('Width (mm)') as HTMLInputElement).value).toBe('200');
     fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
     await screen.findByText(/^Lined up from/);
@@ -975,13 +1038,14 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(placePattern).not.toHaveBeenCalled();
   });
 
-  it('makes Line up the main button once the pattern is placed', async () => {
+  it('emphasizes closing for the burn before taking a new photo', async () => {
     setUpCamera();
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Place pattern' }).className).toContain('bg-bb-accent');
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
     await screen.findByText(placedText);
-    expect(screen.getByRole('button', { name: 'Line up' }).className).toContain('bg-bb-accent');
+    expect(screen.getAllByRole('button', { name: 'Close' }).some((button) => button.className.includes('bg-bb-accent'))).toBe(true);
+    expect(screen.getByRole('button', { name: 'Line up' }).className).not.toContain('bg-bb-accent');
     expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');
   });
 
