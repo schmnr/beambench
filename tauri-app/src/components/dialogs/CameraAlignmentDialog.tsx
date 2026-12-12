@@ -155,6 +155,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const [patternError, setPatternError] = useState<string | null>(null);
   // Bumped whenever a shown result is put away, so a line-up still running then is dropped.
   const patternRun = useRef(0);
+  // A second click on Save while the first is still saving does nothing.
+  const patternSaving = useRef(false);
   const showMeasuredArea = useCameraStore((s) => s.showMeasuredArea);
   const manualAlignment = solvedAlignment?.source === 'manual_adjust';
   const imageViewport = useRef<HTMLDivElement>(null);
@@ -459,25 +461,30 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   };
 
   const handleSavePattern = async () => {
-    if (!patternResult) return;
+    if (!patternResult || patternSaving.current) return;
     const saved = patternResult;
+    patternSaving.current = true;
     try {
-      await saveAlignment(saved);
-    } catch {
-      // Store already surfaced the error; keep the result for another try.
-      return;
+      try {
+        await saveAlignment(saved);
+      } catch {
+        // Store already surfaced the error; keep the result for another try.
+        return;
+      }
+      patternProgress.delete(patternKey);
+      // The pattern has done its job: take it off the canvas so it is not
+      // burned with the next design. It is one undo step, like any layer removal.
+      const project = useProjectStore.getState();
+      for (const layer of project.project?.layers.filter((l) => l.camera_pattern) ?? []) {
+        await project.removeLayer(layer.id);
+      }
+      clearPatternResult();
+      // Show the measured area on the canvas, where it can be seen, for a while.
+      useCameraStore.getState().lingerMeasuredArea(saved);
+      onClose();
+    } finally {
+      patternSaving.current = false;
     }
-    patternProgress.delete(patternKey);
-    // The pattern has done its job: take it off the canvas so it is not
-    // burned with the next design. It is one undo step, like any layer removal.
-    const project = useProjectStore.getState();
-    for (const layer of project.project?.layers.filter((l) => l.camera_pattern) ?? []) {
-      await project.removeLayer(layer.id);
-    }
-    clearPatternResult();
-    // Show the measured area on the canvas, where it can be seen, for a while.
-    useCameraStore.getState().lingerMeasuredArea(saved);
-    onClose();
   };
 
   const formatLength = (mm: number) =>
