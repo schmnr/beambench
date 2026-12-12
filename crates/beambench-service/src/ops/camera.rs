@@ -1285,6 +1285,55 @@ pub(crate) fn save_measured_alignment(
     store_alignment(ctx, &profile, &camera_id, alignment)
 }
 
+pub const THICKNESS_NEEDS_PATTERN: &str =
+    "Material thickness needs a camera line-up made with Laser a pattern.";
+pub const THICKNESS_TOO_THICK: &str = "That is too thick for this camera line-up.";
+
+/// Redraw the saved pattern line-up for material `thickness_mm` thick: the
+/// camera then shows the top of the material where the laser will mark it.
+/// The measured camera is kept, so any other thickness, or none, can follow.
+pub fn set_camera_material_thickness(
+    ctx: &ServiceContext,
+    thickness_mm: f64,
+) -> ServiceResult<CameraAlignment> {
+    let profile = active_profile(ctx)?;
+    let camera_id = profile
+        .selected_camera_id
+        .clone()
+        .ok_or_else(|| ServiceError::invalid_state("No camera selected on the active profile"))?;
+    let saved = profile
+        .camera_alignment
+        .as_ref()
+        .filter(|alignment| alignment.pattern_fit.is_some())
+        .ok_or_else(|| ServiceError::invalid_state(THICKNESS_NEEDS_PATTERN))?;
+    // The line-up was solved in the field on a centred-field laser, and in
+    // the work area on any other.
+    let workspace = match saved.centered_bed_mm {
+        Some([width, height]) => (width, height),
+        None => ctx
+            .project
+            .lock()
+            .map_err(|e| lock_err("project", e))?
+            .as_ref()
+            .map(|project| {
+                (
+                    project.workspace.bed_width_mm,
+                    project.workspace.bed_height_mm,
+                )
+            })
+            .unwrap_or((profile.bed_width_mm, profile.bed_height_mm)),
+    };
+    let alignment =
+        camera_backend::pattern_alignment::alignment_at_height(saved, thickness_mm, workspace)
+            .map_err(|reason| {
+                tracing::warn!(thickness_mm, %reason, "Camera material thickness refused");
+                ServiceError::invalid_input(THICKNESS_TOO_THICK)
+            })?;
+    validate_camera_alignment(&alignment)
+        .map_err(|_| ServiceError::invalid_input(THICKNESS_TOO_THICK))?;
+    store_alignment(ctx, &profile, &camera_id, alignment)
+}
+
 pub fn reset_camera_alignment(
     ctx: &ServiceContext,
     camera_id: Option<String>,
@@ -2096,6 +2145,73 @@ mod tests {
         .unwrap_err();
         assert_eq!(mismatched.code, ServiceErrorCode::InvalidInput);
         assert!(mismatched.message.contains("2x3"));
+    }
+
+    /// A pattern line-up for the 640 x 480 test camera, 400 mm over the
+    /// middle of the profile's bed and looking straight down.
+    fn pattern_alignment(ctx: &ServiceContext) -> CameraAlignment {
+        use beambench_common::camera::{CameraPose, LensModel, PinholeLens};
+        let profile = active_profile(ctx).unwrap();
+        let bed = (profile.bed_width_mm, profile.bed_height_mm);
+        let fit = camera_backend::camera_fit::CameraFit {
+            lens: LensModel::Pinhole(PinholeLens {
+                focal_px: [500.0, 500.0],
+                center_px: [320.0, 240.0],
+                distortion: [0.0; 5],
+            }),
+            // R = diag(1, -1, -1); the camera centre is over the bed middle.
+            pose: CameraPose {
+                rotation: [std::f64::consts::PI, 0.0, 0.0],
+                translation_mm: [-bed.0 / 2.0, bed.1 / 2.0, 400.0],
+            },
+            typical_error_mm: 0.1,
+            worst_error_mm: 0.3,
+            dropped_points: 0,
+        };
+        let area = [bed.0 * 0.25, bed.1 * 0.25, bed.0 * 0.5, bed.1 * 0.5];
+        camera_backend::pattern_alignment::alignment_from_fit(&fit, area, 81, (640, 480), bed)
+            .unwrap()
+    }
+
+    #[test]
+    fn material_thickness_redraws_and_saves_the_pattern_line_up() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let on_bed =
+            save_camera_alignment(&ctx, Some("cam-a".to_string()), pattern_alignment(&ctx))
+                .unwrap();
+
+        let raised = set_camera_material_thickness(&ctx, 40.0).unwrap();
+        assert_eq!(raised.pattern_fit.as_ref().unwrap().surface_height_mm, 40.0);
+        assert_ne!(raised.image_warp, on_bed.image_warp);
+        // Nearer the camera, each pixel covers less of the surface.
+        assert_eq!(get_camera_alignment(&ctx).unwrap(), Some(raised));
+
+        let back = set_camera_material_thickness(&ctx, 0.0).unwrap();
+        assert_eq!(back.pattern_fit, on_bed.pattern_fit);
+        let (a, b) = (back.transform, on_bed.transform);
+        assert!((a.scale - b.scale).abs() < 1e-9);
+        assert!((a.translation_x - b.translation_x).abs() < 1e-6);
+        assert!((a.translation_y - b.translation_y).abs() < 1e-6);
+    }
+
+    #[test]
+    fn material_thickness_is_refused_without_a_pattern_line_up_or_when_too_thick() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), test_alignment()).unwrap();
+        let clicked = get_camera_alignment(&ctx).unwrap();
+        let error = set_camera_material_thickness(&ctx, 10.0).unwrap_err();
+        assert_eq!(error.message, THICKNESS_NEEDS_PATTERN);
+        assert_eq!(get_camera_alignment(&ctx).unwrap(), clicked);
+
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), pattern_alignment(&ctx)).unwrap();
+        let saved = get_camera_alignment(&ctx).unwrap();
+        for refused in [-1.0, f64::NAN, 320.0, 1000.0] {
+            let error = set_camera_material_thickness(&ctx, refused).unwrap_err();
+            assert_eq!(error.message, THICKNESS_TOO_THICK, "{refused}");
+        }
+        assert_eq!(get_camera_alignment(&ctx).unwrap(), saved);
     }
 
     #[test]

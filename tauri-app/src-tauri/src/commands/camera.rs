@@ -223,6 +223,14 @@ pub fn update_camera_alignment(
 }
 
 #[tauri::command]
+pub fn set_camera_material_thickness(
+    thickness_mm: f64,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<CameraAlignment, String> {
+    camera::set_camera_material_thickness(&svc, thickness_mm).map_err(Into::into)
+}
+
+#[tauri::command]
 pub fn reset_camera_alignment(
     camera_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,

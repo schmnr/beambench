@@ -367,6 +367,7 @@ fn main() {
             commands::camera::solve_camera_alignment,
             commands::camera::place_camera_pattern,
             commands::camera::solve_pattern_alignment,
+            commands::camera::set_camera_material_thickness,
             commands::camera::update_camera_alignment,
             commands::camera::reset_camera_alignment,
             commands::camera::get_camera_overlay_state,
