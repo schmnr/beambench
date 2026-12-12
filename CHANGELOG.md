@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.51
+
 - Camera: new **Exposure** and **Shadows** sliders next to Opacity brighten
   the camera picture on the canvas, the latest capture and the live view.
   Shadows lifts dark material without washing out light material. They
@@ -52,6 +54,10 @@
   plain button label in Czech, Greek, Finnish, Hungarian, Italian, Polish,
   Brazilian Portuguese and Swedish. Before, it read like an order to a
   person rather than a button.
+- Deleting or switching off the active machine profile while a GRBL laser
+  is connected no longer leaves the app checking jobs against a 200 × 200 mm
+  placeholder. A profile is rebuilt from the size the laser reports, so
+  framing and jobs that fit the real machine are no longer refused.
 
 ## 0.2.50
 
