@@ -1077,6 +1077,13 @@ impl ServiceContext {
     }
 
     pub fn send_gcode_line(&self, line: &str) -> Result<(), String> {
+        // One line means one command. A line break would send a second
+        // command that the checks made on this text did not read.
+        if line.chars().any(char::is_control) {
+            return Err(
+                "G-code must be one line with no line breaks or control characters.".to_string(),
+            );
+        }
         // A macro is waiting on the controller's replies line by line. A
         // line sent in between would have its reply counted for the macro.
         if self.macro_running.load(Ordering::Acquire) {

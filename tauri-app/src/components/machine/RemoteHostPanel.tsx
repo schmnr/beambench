@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { remoteHostService } from '../../services/remoteHostService';
 import { remoteJobActive, useRemoteHostStore } from '../../stores/remoteHostStore';
+import { notifyDepthPassStopped } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { sessionJobOptions } from '../../types/jobOptions';
@@ -208,8 +209,14 @@ export function RemoteHostPanel() {
         disabled={!state.configured}
         onClick={() => {
           // Stop must remain available while another command is pending.
+          // It clears the job's progress, so keep the pass a sliced job reached.
+          const stoppedPass = progress && progress.state !== 'completed'
+            ? progress.depth_pass : undefined;
           void remoteHostService
             .request('machine/emergency-stop', {})
+            .then(() => {
+              if (stoppedPass) notifyDepthPassStopped(stoppedPass);
+            })
             .then(refresh)
             .catch((e) => useRemoteHostStore.setState({ error: String(e) }));
         }}

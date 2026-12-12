@@ -1395,7 +1395,10 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     const sent = typeof sentMessage === 'string'
       ? sentMessage : i18n.t('notifications.machine.estop_sent');
     // Stop clears the job's progress, so keep the pass a sliced job reached.
-    const progress = get().jobProgress;
+    // On a remote host the job's progress is in that host's snapshot.
+    const progress = remote
+      ? useRemoteHostStore.getState().snapshot?.progress
+      : get().jobProgress;
     const stoppedPass = progress?.state !== 'completed' ? progress?.depth_pass : undefined;
     // Invalidate UI preparation before waiting for the backend stop request.
     set({

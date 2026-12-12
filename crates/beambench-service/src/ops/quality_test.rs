@@ -1210,7 +1210,13 @@ fn build_live_quality_test_frame_plan(
     request: &QualityTestRequest,
 ) -> ServiceResult<ExecutionPlan> {
     let placed_plan = build_live_quality_test_plan(synthetic, profile, ctx, request)?;
-    Ok(build_frame_plan(&placed_plan.bounds, 1.0, 3000.0))
+    // The laser is on only when the profile frames with it on, as for a job.
+    let power = if profile.laser_on_when_framing {
+        1.0
+    } else {
+        0.0
+    };
+    Ok(build_frame_plan(&placed_plan.bounds, power, 3000.0))
 }
 
 fn translate_plan_to_center(plan: &mut ExecutionPlan, x: f64, y: f64) {

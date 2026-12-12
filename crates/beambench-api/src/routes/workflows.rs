@@ -60,7 +60,10 @@ async fn execute(
         if !motion {
             missing.push("confirm_motion");
         }
-        if operation == "quality_test_start" && !laser {
+        // Framing a test has the laser on when the profile frames that way.
+        let fires = operation == "quality_test_start"
+            || beambench_service::ops::machine::framing_fires_laser(&ctx, false).unwrap_or(false);
+        if fires && !laser {
             missing.push("confirm_laser_on");
         }
         if !missing.is_empty() {

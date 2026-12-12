@@ -7122,6 +7122,12 @@ fn bounds_of(objects: &[beambench_core::ProjectObject]) -> Bounds {
         .unwrap_or_else(|| Bounds::new(Point2D::zero(), Point2D::zero()))
 }
 
+/// True when framing would run with the laser on at low power: asked for,
+/// or set on the active machine profile.
+pub fn framing_fires_laser(ctx: &ServiceContext, laser_on_override: bool) -> ServiceResult<bool> {
+    Ok(laser_on_override || active_profile(ctx)?.laser_on_when_framing)
+}
+
 fn frame_power_percent(laser_on_override: bool, profile: &MachineProfile) -> f64 {
     if laser_on_override || profile.laser_on_when_framing {
         1.0
