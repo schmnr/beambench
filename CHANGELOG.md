@@ -2,18 +2,28 @@
 
 ## Unreleased
 
-- After stopping a G3 engraving, you can use **Center mirrors** in the
-  Focus panel to return the scanner to the center without moving the lift
-  or restarting the job.
-- Deleting or switching off the active machine profile while a GRBL laser
-  is connected no longer leaves the app checking jobs against a 200 × 200 mm
-  placeholder. A profile is rebuilt from the size the laser reports, so
-  framing and jobs that fit the real machine are no longer refused.
-- G3 autofocus now checks the red and blue dots in its final photo. It
-  warns you if they appear separate or it cannot confirm overlap, even
-  when the measured height matches the saved position.
-- During a G3 job, the Job panel shows the planned laser source from the
-  compiled job. This stays the same if you edit a layer during the run.
+- Stop now cancels quality tests even while Beam Bench is preparing the
+  pattern. Changing the connection or machine settings also cancels pending
+  tests. Galvo tests require a matching flat-bed profile.
+- Material Test keeps two different axes when you change the operation,
+  recipe or laser source. It uses the selected source’s frequency limits
+  and offers only distinct pulse widths the source supports.
+- Finishing a G3 test frame ignores repeated clicks. Preview is disabled
+  while framing, and test errors now show the translated message.
+- After stopping a G3 engraving, use **Center mirrors** on the Focus card
+  to return the scanner to the center without moving the lift or restarting
+  the job. One G3 acknowledged the command over USB on macOS. The final
+  mirror position was not independently verified.
+- On a calibrated G3, **Autofocus** and **Save focus position** center the
+  mirrors first. Saving requires the camera to confirm overlapping dots
+  in three pictures. Existing positions stay separate for each source.
+  Autofocus warns if it reaches the saved height but cannot confirm overlap.
+  The new sequence and dot checks have only been tested offline.
+- During a single-source G3 job, the Job card shows the planned source
+  from the compiled job. Mixed-source jobs omit the label. The display
+  was tested with simulated jobs.
+- If marking three rings manually loses the pattern center, **Line up again**
+  lets you take a new picture. Alignment modes stay locked during capture.
 - The Prepare step in camera alignment now reminds you to focus the laser
   on the material before placing the pattern and keep that focus through
   the final photo.
@@ -22,10 +32,10 @@
 - Camera alignment now guides you through burning, photographing and checking
   the ring pattern. It can recognize broken double rings and lets you mark
   three of them on the same photo when it needs help. Check the detected
-  ring centers and error measurements before saving.
+  ring centers and error measurements before saving. Ring recovery was
+  tested offline with saved images.
 - Camera alignment retries an unstable lens correction using more of the
   factory calibration when available.
-
 - Material Test and Interval Test now run on galvo lasers (Gweike G3 and
   JCZ boards): Start and Frame work from the test window, with the same
   checks as a normal job. On a galvo laser each side of the Material Test
@@ -38,6 +48,10 @@
   plain button label in Czech, Greek, Finnish, Hungarian, Italian, Polish,
   Brazilian Portuguese and Swedish. Before, it read like an order to a
   person rather than a button.
+- Deleting or switching off the active machine profile while a GRBL laser
+  is connected no longer leaves the app checking jobs against a 200 × 200 mm
+  placeholder. A profile is rebuilt from the size the laser reports, so
+  framing and jobs that fit the real machine are no longer refused.
 
 ## 0.2.50
 

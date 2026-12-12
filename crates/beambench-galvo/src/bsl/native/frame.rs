@@ -145,7 +145,7 @@ fn idle(controller: &mut impl Controller) -> Result<StatusReply, String> {
     if reply.ready && reply.list_state()? == ListState::Idle {
         Ok(reply)
     } else {
-        Err("The G3 must be ready and idle to frame.".into())
+        Err("The G3 must be ready and idle to move the mirrors.".into())
     }
 }
 
@@ -167,7 +167,13 @@ fn run_batch(
     let started = controller.elapsed();
     let timeout = batch.travel * 2 + Duration::from_secs(2);
     let late = |now: Duration| {
-        (now - started >= timeout).then(|| "The G3 frame batch did not finish.".to_owned())
+        (now - started >= timeout).then(|| {
+            if cover.is_some() {
+                "The G3 did not finish centering the mirrors.".to_owned()
+            } else {
+                "The G3 frame batch did not finish.".to_owned()
+            }
+        })
     };
     if cancelled() {
         return Ok(false);
@@ -199,7 +205,12 @@ fn run_batch(
         }
         let reply = check(controller.status()?)?;
         if reply.list_state()? == ListState::Paused {
-            return Err("The G3 paused during framing.".into());
+            return Err(if cover.is_some() {
+                "The G3 paused while centering the mirrors."
+            } else {
+                "The G3 paused during framing."
+            }
+            .into());
         }
         if reply.ready && reply.mark_count == expected {
             return Ok(true);

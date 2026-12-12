@@ -665,6 +665,29 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
   const modeNames = () => within(screen.getByRole('radiogroup', { name: 'How to line up' }))
     .getAllByRole('radio').map((radio) => radio.textContent);
   const placedText = /The pattern is on the canvas as the Camera pattern layer/;
+  it('offers Line up after manual marks lose the grid centre', async () => {
+    const { solvePattern } = setUpCamera();
+    solvePattern
+      .mockResolvedValueOnce({ found: 60, total: 63, centre: [640, 480] })
+      .mockResolvedValueOnce({ found: 33, total: 63, centre: null });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    click('Place pattern');
+    await screen.findByText(placedText);
+    click('Line up');
+    await screen.findByRole('alert');
+    click('Mark rings manually');
+    for (let i = 1; i <= 3; i++) {
+      const photo = screen.getByRole('button', { name: 'Point ' + i });
+      photo.getBoundingClientRect = () => ({ left: 10, top: 10, width: 320, height: 240 } as DOMRect);
+      fireEvent.click(photo, { clientX: 140 + i * 20, clientY: 130, detail: 1 });
+    }
+    click('Solve');
+    expect((screen.getByRole('radio', { name: 'Click points' }) as HTMLButtonElement).disabled).toBe(true);
+    await screen.findByText(/Check the order/);
+    expect(screen.getByRole('button', { name: 'Line up again' })).toBeTruthy();
+  });
+
 
   async function placeAndLineUp() {
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));

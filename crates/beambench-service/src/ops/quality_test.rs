@@ -128,6 +128,9 @@ fn snapshot_context(
     request: &QualityTestRequest,
     profile: &MachineProfile,
 ) -> ServiceResult<ProjectContext> {
+    if let QualityTestRequest::Material(settings) = request {
+        validate_material_axes(settings, profile.galvo.as_ref())?;
+    }
     let project_guard = ctx
         .project
         .lock()
@@ -524,9 +527,47 @@ fn generate_material_test(
     (sample_layers, sample_objects, label_objects)
 }
 
-/// A side the machine cannot vary becomes Speed: line interval on an
-/// operation without fill lines, frequency without a galvo source, pulse
-/// width on a source with no choice of widths.
+/// All entry points, including imported recipes and direct requests, must
+/// agree on the parameters and units before any geometry is produced.
+fn validate_material_axes(
+    settings: &MaterialTestSettings,
+    galvo: Option<&GalvoProfileSettings>,
+) -> ServiceResult<()> {
+    let source = test_source(galvo, settings.sample_entry.galvo.as_ref());
+    if settings.x_axis.param == settings.y_axis.param {
+        return Err(ServiceError::invalid_input(
+            "Choose two different Material Test axes.",
+        ));
+    }
+    for axis in [&settings.x_axis, &settings.y_axis] {
+        if normalize_material_axis(axis, &settings.sample_entry, source).param != axis.param {
+            return Err(ServiceError::invalid_input(
+                "Choose a Material Test axis supported by this operation and source.",
+            ));
+        }
+        let valid = |v: f64| {
+            v.is_finite()
+                && match (axis.param, source) {
+                    (MaterialTestAxisParam::Frequency, Some(src)) => {
+                        (src.frequency_khz_min..=src.frequency_khz_max).contains(&v)
+                    }
+                    (MaterialTestAxisParam::PulseWidth, Some(src)) => {
+                        src.pulse_widths_ns.iter().any(|&w| f64::from(w) == v)
+                    }
+                    _ => true,
+                }
+        };
+        if !valid(axis.min) || !valid(axis.max) {
+            return Err(ServiceError::invalid_input(
+                "Choose a range supported by the selected laser source.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Even internal callers constructing a preview must never reuse a spacing,
+/// frequency or pulse width as a speed.
 fn normalize_material_axis(
     axis: &MaterialTestAxis,
     sample_entry: &CutEntry,
@@ -536,26 +577,40 @@ fn normalize_material_axis(
     axis.count = axis.count.clamp(1, 10);
     let unavailable = match axis.param {
         MaterialTestAxisParam::Interval => !sample_entry.operation.uses_raster_settings(),
-        MaterialTestAxisParam::Frequency => source.is_none(),
-        MaterialTestAxisParam::PulseWidth => {
-            source.is_none_or(|source| source.pulse_widths_ns.is_empty())
+        MaterialTestAxisParam::Frequency => {
+            source.is_none_or(|s| s.frequency_khz_min >= s.frequency_khz_max)
         }
-        MaterialTestAxisParam::Speed
-        | MaterialTestAxisParam::Power
-        | MaterialTestAxisParam::Passes => false,
+        MaterialTestAxisParam::PulseWidth => {
+            source.is_none_or(|s| s.pulse_widths_ns.iter().min() == s.pulse_widths_ns.iter().max())
+        }
+        _ => false,
     };
     if unavailable {
-        // The side's range was in another unit (mm, kHz or ns). As speeds
-        // those numbers could crawl and burn, so the side keeps the test's
-        // own speed.
-        let keeps_speed_range = axis.param == MaterialTestAxisParam::Interval;
         axis.param = MaterialTestAxisParam::Speed;
-        if !keeps_speed_range {
-            axis.min = sample_entry.speed_mm_min;
-            axis.max = sample_entry.speed_mm_min;
-        }
+        axis.min = sample_entry.speed_mm_min;
+        axis.max = sample_entry.speed_mm_min;
+    } else if let (MaterialTestAxisParam::PulseWidth, Some(source)) = (axis.param, source) {
+        axis.count = axis
+            .count
+            .min(pulse_steps(&axis, source).len().max(1) as u32);
     }
     axis
+}
+
+fn pulse_steps(axis: &MaterialTestAxis, source: &GalvoSource) -> Vec<f64> {
+    let mut widths: Vec<_> = source
+        .pulse_widths_ns
+        .iter()
+        .copied()
+        .map(f64::from)
+        .filter(|w| (axis.min.min(axis.max)..=axis.max.max(axis.min)).contains(w))
+        .collect();
+    widths.sort_by(f64::total_cmp);
+    widths.dedup();
+    if axis.min > axis.max {
+        widths.reverse();
+    }
+    widths
 }
 
 /// The value a step of a side uses, as the machine will run it: a frequency
@@ -573,12 +628,16 @@ fn material_axis_value(axis: &MaterialTestAxis, index: u32, source: Option<&Galv
         {
             value.clamp(source.frequency_khz_min, source.frequency_khz_max)
         }
-        (MaterialTestAxisParam::PulseWidth, Some(source)) => source
-            .pulse_widths_ns
-            .iter()
-            .map(|width| f64::from(*width))
-            .min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs()))
-            .unwrap_or(value),
+        (MaterialTestAxisParam::PulseWidth, Some(source)) => {
+            let widths = pulse_steps(axis, source);
+            let fraction = if axis.count > 1 {
+                f64::from(index) / f64::from(axis.count - 1)
+            } else {
+                0.5
+            };
+            let step = (fraction * widths.len().saturating_sub(1) as f64).round() as usize;
+            widths.get(step).copied().unwrap_or(value)
+        }
         _ => value,
     }
 }
@@ -1446,6 +1505,48 @@ fn galvo_field_overflow(synthetic: &Project, profile: &MachineProfile) -> Option
     bounds_exceeded_error(&union_bounds(&synthetic.objects)?, profile)
 }
 
+/// Capture at the UI command boundary, before queuing work or building geometry.
+/// A stop, reconnect or change of profile invalidates the whole request.
+pub struct QualityTestLaunch {
+    pub(super) generation: u64,
+    pub(super) epoch: u64,
+    pub(super) profile: Option<MachineProfile>,
+}
+
+impl QualityTestLaunch {
+    fn machine(ctx: &ServiceContext) -> Option<MachineProfile> {
+        let mut profile = active_machine_profile(ctx).ok()?;
+        // The dialog persists its last inputs on a timer. These do not change
+        // the machine or the immutable request already being planned.
+        profile.quality_test_settings = Default::default();
+        Some(profile)
+    }
+
+    pub fn capture(ctx: &ServiceContext) -> Self {
+        use std::sync::atomic::Ordering;
+        Self {
+            generation: ctx.emergency_stop_generation.load(Ordering::Acquire),
+            epoch: ctx.session_epoch.load(Ordering::Acquire),
+            profile: Self::machine(ctx),
+        }
+    }
+
+    pub(crate) fn check(&self, ctx: &ServiceContext) -> ServiceResult<()> {
+        use std::sync::atomic::Ordering;
+        // Check Stop last, after any wait for the profile lock.
+        if Self::machine(ctx) != self.profile
+            || ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.session_epoch.load(Ordering::Acquire) != self.epoch
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != self.generation
+        {
+            return Err(ServiceError::invalid_state(
+                "Test cancelled. Stop was pressed or the machine or profile changed.",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The galvo boards whose tests run through the normal job path.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GalvoBoard {
@@ -1488,13 +1589,32 @@ fn refused(error: ServiceError) -> QualityTestError {
 fn build_galvo_test(
     ctx: &ServiceContext,
     request: &QualityTestRequest,
+    board: GalvoBoard,
+    launch: &QualityTestLaunch,
 ) -> Result<machine::JobSnapshot, QualityTestError> {
     if matches!(request, QualityTestRequest::Focus(_)) {
         return Err(QualityTestError::UnsupportedZBackend);
     }
-    let profile =
-        active_machine_profile(ctx).map_err(|_| QualityTestError::NoActiveMachineProfile)?;
-    if profile.galvo.is_none() {
+    let profile = launch
+        .profile
+        .clone()
+        .ok_or(QualityTestError::NoActiveMachineProfile)?;
+    if profile.rotary_enabled {
+        return Err(QualityTestError::Refused {
+            message: "Turn off rotary mode before running or framing a galvo test.".into(),
+        });
+    }
+    let matches = match (board, profile.galvo.as_ref()) {
+        (GalvoBoard::G3, Some(_)) => profile.firmware_type.eq_ignore_ascii_case("bsl"),
+        (GalvoBoard::Jcz, Some(settings)) => {
+            // A first JCZ connection attaches settings to the existing profile.
+            !profile.firmware_type.eq_ignore_ascii_case("bsl")
+                && ctx.session.lock().is_ok_and(|guard| matches!(guard.as_ref(),
+                    Some(MachineSessionHandle::Jcz(session)) if session.job_inputs().settings == *settings))
+        }
+        _ => false,
+    };
+    if !matches {
         return Err(QualityTestError::Refused {
             message: "Choose the machine profile of the connected galvo laser.".to_string(),
         });
@@ -1547,11 +1667,18 @@ pub(crate) fn offline_galvo_test(
 pub fn quality_test_g3_frame(
     ctx: &ServiceContext,
     request: &QualityTestRequest,
-    generation: u64,
+    launch: QualityTestLaunch,
 ) -> Result<(), QualityTestError> {
-    let (_, synthetic, _) = build_galvo_test(ctx, request)?;
-    planning::preview_g3_frame_of(ctx, synthetic, planning::FrameShape::Box, generation)
-        .map_err(refused)
+    launch.check(ctx).map_err(refused)?;
+    let (_, synthetic, _) = build_galvo_test(ctx, request, GalvoBoard::G3, &launch)?;
+    planning::preview_g3_frame_of(
+        ctx,
+        synthetic,
+        planning::FrameShape::Box,
+        launch.generation,
+        Some(&launch),
+    )
+    .map_err(refused)
 }
 
 /// Frame the union bounding box of a generated quality-test job through the active session.
@@ -1559,12 +1686,18 @@ pub fn quality_test_g3_frame(
 pub fn quality_test_frame(
     ctx: &ServiceContext,
     request: &QualityTestRequest,
+    launch: QualityTestLaunch,
 ) -> Result<JobProgress, QualityTestError> {
+    launch.check(ctx).map_err(refused)?;
     match connected_galvo_board(ctx) {
         Some(GalvoBoard::Jcz) => {
-            let (plan, _, _) = build_galvo_test(ctx, request)?;
-            return machine::start_jcz_frame_of_bounds(ctx, &calculate_work_bounds(&plan.segments))
-                .map_err(refused);
+            let (plan, _, _) = build_galvo_test(ctx, request, GalvoBoard::Jcz, &launch)?;
+            return machine::start_jcz_frame_of_bounds(
+                ctx,
+                &calculate_work_bounds(&plan.segments),
+                &launch,
+            )
+            .map_err(refused);
         }
         Some(GalvoBoard::G3) => {
             return Err(QualityTestError::Refused {
@@ -1581,8 +1714,10 @@ pub fn quality_test_frame(
         return Err(QualityTestError::JobInProgress);
     }
     gate_focus_test(ctx, request, true)?;
-    let profile =
-        active_machine_profile(ctx).map_err(|_| QualityTestError::NoActiveMachineProfile)?;
+    let profile = launch
+        .profile
+        .clone()
+        .ok_or(QualityTestError::NoActiveMachineProfile)?;
     let proj_ctx =
         snapshot_context(ctx, request, &profile).map_err(|e| QualityTestError::Internal {
             message: e.to_string(),
@@ -1606,7 +1741,7 @@ pub fn quality_test_frame(
         frame_plan,
         gcode_config,
         &synthetic,
-        &profile,
+        &launch,
         "job.frame.started",
     )
     .map_err(|e| QualityTestError::Internal {
@@ -1619,11 +1754,13 @@ pub fn quality_test_frame(
 pub fn quality_test_start(
     ctx: &ServiceContext,
     request: &QualityTestRequest,
+    launch: QualityTestLaunch,
 ) -> Result<JobProgress, QualityTestError> {
-    if connected_galvo_board(ctx).is_some() {
+    launch.check(ctx).map_err(refused)?;
+    if let Some(board) = connected_galvo_board(ctx) {
         // A galvo test starts like any galvo job, with every check a job gets.
-        let snapshot = build_galvo_test(ctx, request)?;
-        return machine::start_prepared_job(ctx, snapshot).map_err(refused);
+        let snapshot = build_galvo_test(ctx, request, board, &launch)?;
+        return machine::start_prepared_job(ctx, snapshot, &launch).map_err(refused);
     }
     refuse_galvo_profile_on_other_machine(ctx)?;
     let mut job_lock = ctx
@@ -1634,8 +1771,10 @@ pub fn quality_test_start(
         return Err(QualityTestError::JobInProgress);
     }
     gate_focus_test(ctx, request, true)?;
-    let profile =
-        active_machine_profile(ctx).map_err(|_| QualityTestError::NoActiveMachineProfile)?;
+    let profile = launch
+        .profile
+        .clone()
+        .ok_or(QualityTestError::NoActiveMachineProfile)?;
     let proj_ctx =
         snapshot_context(ctx, request, &profile).map_err(|e| QualityTestError::Internal {
             message: e.to_string(),
@@ -1659,7 +1798,7 @@ pub fn quality_test_start(
         plan,
         gcode_config,
         &synthetic,
-        &profile,
+        &launch,
         "job.started",
     )
     .map_err(|e| QualityTestError::Internal {
@@ -1675,7 +1814,7 @@ fn stream_job(
     mut plan: ExecutionPlan,
     gcode_config: GcodeConfig,
     project: &Project,
-    profile: &MachineProfile,
+    launch: &QualityTestLaunch,
     event_name: &str,
 ) -> ServiceResult<JobProgress> {
     if job_slot.is_some() {
@@ -1683,6 +1822,10 @@ fn stream_job(
             "A job is already active. Cancel or wait for it to finish.",
         ));
     }
+    let profile = launch
+        .profile
+        .as_ref()
+        .ok_or_else(|| ServiceError::invalid_state("No active machine profile selected"))?;
     if profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
             "Material, focus, and interval test jobs are not available while rotary mode is active",
@@ -1700,6 +1843,7 @@ fn stream_job(
     } else {
         "Quality-test start"
     };
+    launch.check(ctx)?;
     machine::require_idle_ready_for_motion(session, action)?;
     let job = match session {
         MachineSessionHandle::Bsl(_) | MachineSessionHandle::Jcz(_) => {
@@ -1712,6 +1856,7 @@ fn stream_job(
             let mut job = JobController::prepare(&plan, &gcode_config)
                 .map_err(|e| ServiceError::machine(format!("Job prepare failed: {e}")))?;
             let separate_status_queries = session.separate_status_queries(profile);
+            launch.check(ctx)?;
             job.start_with_status_query_separation(session, separate_status_queries)
                 .map_err(|e| ServiceError::machine(format!("Job start failed: {e}")))?;
             ActiveJobHandle::Grbl(job)
@@ -1720,6 +1865,7 @@ fn stream_job(
             let driver = session.driver();
             let commands = machine::acknowledged_gcode_commands(driver, &plan, gcode_config)
                 .map_err(ServiceError::machine)?;
+            launch.check(ctx)?;
             ActiveJobHandle::Marlin(
                 MarlinRuntimeJob::start_with_duration(
                     commands,
@@ -1734,6 +1880,7 @@ fn stream_job(
         MachineSessionHandle::Smoothieware(session) => {
             let commands = machine::smoothieware_gcode_commands(session, &plan, gcode_config)
                 .map_err(ServiceError::machine)?;
+            launch.check(ctx)?;
             ActiveJobHandle::Smoothieware(
                 SmoothiewareRuntimeJob::start_with_duration(
                     commands,
@@ -1765,6 +1912,7 @@ fn stream_job(
             }
             let compiled = machine::compile_ruida_execution_plan(&plan, project, profile)
                 .map_err(ServiceError::machine)?;
+            launch.check(ctx)?;
             ActiveJobHandle::Ruida(
                 session
                     .start_job(&compiled, event_name == "job.frame.started")
@@ -1793,6 +1941,7 @@ fn stream_job(
             }
             let compiled = machine::compile_lihuiyu_execution_plan(&plan, project, profile)
                 .map_err(ServiceError::machine)?;
+            launch.check(ctx)?;
             ActiveJobHandle::Lihuiyu(
                 session
                     .start_job(&compiled, event_name == "job.frame.started")
@@ -1828,6 +1977,7 @@ fn stream_job(
             .map_err(|error| {
                 ServiceError::machine(format!("xTool M1 quality-test prepare failed: {error}"))
             })?;
+            launch.check(ctx)?;
             ActiveJobHandle::XToolM1(
                 XToolM1RuntimeJob::start(&compiled, session, Some(plan.estimated_duration_secs))
                     .map_err(|error| {
@@ -1995,6 +2145,18 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_ranges_and_fixed_width_axes_are_refused() {
+        let mut profile = galvo_profile();
+        let g = profile.galvo.as_mut().unwrap();
+        let frequency = galvo_material_settings(MaterialTestAxisParam::Frequency, 10., 200., 3);
+        assert!(validate_material_axes(&frequency, Some(g)).is_err());
+        let width = galvo_material_settings(MaterialTestAxisParam::PulseWidth, 100., 350., 3);
+        assert!(validate_material_axes(&width, Some(g)).is_ok());
+        g.sources[0].pulse_widths_ns = vec![100];
+        assert!(validate_material_axes(&width, Some(g)).is_err());
+    }
+
+    #[test]
     fn frequency_side_keeps_each_square_inside_the_source_range() {
         let profile = galvo_profile();
         let settings = galvo_material_settings(MaterialTestAxisParam::Frequency, 10.0, 200.0, 3);
@@ -2021,7 +2183,7 @@ mod tests {
         let settings = galvo_material_settings(MaterialTestAxisParam::PulseWidth, 100.0, 350.0, 4);
         let (layers, _, _) = generate_material_test(&settings, profile.galvo.as_ref());
         let widths: Vec<_> = sample_galvo_values(&layers).iter().map(|v| v.1).collect();
-        assert_eq!(widths, vec![Some(100), Some(200), Some(200), Some(350)]);
+        assert_eq!(widths, vec![Some(100), Some(200), Some(350)]);
     }
 
     #[test]
@@ -2383,8 +2545,11 @@ mod tests {
 
     #[test]
     fn frame_and_start_reject_ready_non_idle_machine_without_sending_commands() {
-        type LiveAction =
-            fn(&ServiceContext, &QualityTestRequest) -> Result<JobProgress, QualityTestError>;
+        type LiveAction = fn(
+            &ServiceContext,
+            &QualityTestRequest,
+            QualityTestLaunch,
+        ) -> Result<JobProgress, QualityTestError>;
         let actions: [(&str, LiveAction); 2] =
             [("frame", quality_test_frame), ("start", quality_test_start)];
 
@@ -2393,7 +2558,7 @@ mod tests {
                 "<Jog|MPos:10.000,20.000,0.000|WPos:10.000,20.000,0.000|FS:0,0>",
             );
 
-            let error = match action(&ctx, &request) {
+            let error = match action(&ctx, &request, QualityTestLaunch::capture(&ctx)) {
                 Ok(_) => panic!("{name} should reject a non-idle machine"),
                 Err(error) => error,
             };
@@ -2449,11 +2614,11 @@ mod tests {
         assert_eq!(export_err.message, "No active machine profile selected");
 
         assert!(matches!(
-            quality_test_frame(&ctx, &req),
+            quality_test_frame(&ctx, &req, QualityTestLaunch::capture(&ctx)),
             Err(QualityTestError::NoActiveMachineProfile)
         ));
         assert!(matches!(
-            quality_test_start(&ctx, &req),
+            quality_test_start(&ctx, &req, QualityTestLaunch::capture(&ctx)),
             Err(QualityTestError::NoActiveMachineProfile)
         ));
     }
@@ -2619,8 +2784,8 @@ mod tests {
         s.x_axis = MaterialTestAxis {
             param: MaterialTestAxisParam::Interval,
             count: 2,
-            min: 1000.0,
-            max: 2000.0,
+            min: 0.05,
+            max: 0.3,
         };
         s.y_axis = MaterialTestAxis {
             param: MaterialTestAxisParam::Power,
@@ -2634,8 +2799,14 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert!(entries.iter().all(|e| e.operation == OperationType::Line));
         assert!(entries.iter().all(|e| e.raster_settings.is_none()));
-        assert!(entries.iter().any(|e| e.speed_mm_min == 1000.0));
-        assert!(entries.iter().any(|e| e.speed_mm_min == 2000.0));
+        assert!(
+            entries
+                .iter()
+                .all(|e| e.speed_mm_min == s.sample_entry.speed_mm_min)
+        );
+        assert!(validate_material_axes(&s, None).is_err());
+        s.x_axis.param = MaterialTestAxisParam::Power;
+        assert!(validate_material_axes(&s, None).is_err());
     }
 
     #[test]
@@ -2910,11 +3081,11 @@ mod tests {
         let ctx = ServiceContext::with_settings(settings_with_active_profile(profile));
 
         assert!(matches!(
-            quality_test_frame(&ctx, &req),
+            quality_test_frame(&ctx, &req, QualityTestLaunch::capture(&ctx)),
             Err(QualityTestError::BoundsExceeded { .. })
         ));
         assert!(matches!(
-            quality_test_start(&ctx, &req),
+            quality_test_start(&ctx, &req, QualityTestLaunch::capture(&ctx)),
             Err(QualityTestError::BoundsExceeded { .. })
         ));
     }

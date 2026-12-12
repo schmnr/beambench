@@ -154,7 +154,7 @@ pub fn preview_g3_frame(
             "The open project changed before framing.",
         ));
     }
-    preview_g3_frame_of(ctx, project, shape, generation)
+    preview_g3_frame_of(ctx, project, shape, generation, None)
 }
 
 /// Frame any project with the G3 guide, such as a generated material test.
@@ -164,8 +164,18 @@ pub(crate) fn preview_g3_frame_of(
     project: Project,
     shape: FrameShape,
     generation: u64,
+    test: Option<&crate::ops::quality_test::QualityTestLaunch>,
 ) -> ServiceResult<()> {
-    let profile = machine::active_profile(ctx)?;
+    if let Some(test) = test {
+        test.check(ctx)?;
+    }
+    let profile = match test {
+        Some(test) => test
+            .profile
+            .clone()
+            .ok_or_else(|| ServiceError::invalid_state("Select a G3 profile before framing."))?,
+        None => machine::active_profile(ctx)?,
+    };
     if profile.firmware_type != "bsl" || profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
             "Select a flat G3 profile for framing.",
@@ -185,7 +195,7 @@ pub(crate) fn preview_g3_frame_of(
     let batch =
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, outline)
             .map_err(ServiceError::invalid_input)?;
-    crate::bsl_runtime::preview_frame(ctx, generation, &batch, grids.framing()?).inspect_err(
+    crate::bsl_runtime::preview_frame(ctx, generation, &batch, grids.framing()?, test).inspect_err(
         |error| {
             // Kept for a bug report: where framing stopped on this laser.
             ctx.record_support_diagnostic(

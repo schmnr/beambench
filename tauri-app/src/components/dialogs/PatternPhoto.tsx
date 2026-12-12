@@ -37,6 +37,7 @@ export function PatternPhoto({ frame, pixels, centre, busy, onPick }: Props) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState(true);
   const { width_px: w, height_px: h } = frame;
+  if (!(w > 0 && h > 0)) return null;
   const scale = centre && detail ? 4 : 1;
   const width = w / scale;
   const height = h / scale;
@@ -63,6 +64,7 @@ export function PatternPhoto({ frame, pixels, centre, busy, onPick }: Props) {
         aria-label={t('dialog.camera_alignment.point', { index: next })}
         disabled={busy || pixels.length === 3}
         onClick={(event) => {
+          if (!event.detail && !event.clientX && !event.clientY) return;
           const box = event.currentTarget.getBoundingClientRect();
           if (!box.width || !box.height) return;
           const x = (event.clientX - box.left) / box.width;

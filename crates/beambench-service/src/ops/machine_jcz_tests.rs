@@ -411,6 +411,48 @@ fn frequency_material_test(cell_mm: f64) -> beambench_core::QualityTestRequest {
 }
 
 #[test]
+fn queued_quality_tests_are_invalidated_by_stop_reconnect_or_profile_edit() {
+    use crate::ops::quality_test::{QualityTestLaunch, quality_test_frame, quality_test_start};
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    let request = frequency_material_test(6.);
+    for change in 0..3 {
+        let start = QualityTestLaunch::capture(&ctx);
+        let frame = QualityTestLaunch::capture(&ctx);
+        match change {
+            0 => {
+                ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
+            }
+            1 => {
+                ctx.session_epoch.fetch_add(1, Ordering::AcqRel);
+            }
+            _ => {
+                ctx.settings.lock().unwrap().machine_profiles[0].bed_width_mm += 1.;
+            }
+        }
+        assert!(quality_test_start(&ctx, &request, start).is_err());
+        assert!(quality_test_frame(&ctx, &request, frame).is_err());
+    }
+    for rotary in [true, false] {
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.rotary_enabled = rotary;
+            if !rotary {
+                profile.firmware_type = "bsl".to_string();
+            }
+        }
+        assert!(quality_test_frame(&ctx, &request, QualityTestLaunch::capture(&ctx)).is_err());
+        assert!(quality_test_start(&ctx, &request, QualityTestLaunch::capture(&ctx)).is_err());
+    }
+    assert!(ctx.job.lock().unwrap().is_none());
+    assert_eq!(board.with(|board| board.jumps()), 0);
+    assert!(board.with(|board| board.marks().is_empty()));
+}
+
+#[test]
 fn a_material_test_frames_and_marks_on_a_galvo_board() {
     use crate::ops::quality_test::{quality_test_frame, quality_test_start};
 
@@ -426,14 +468,25 @@ fn a_material_test_frames_and_marks_on_a_galvo_board() {
     let request = frequency_material_test(6.0);
 
     // Frame traces the test with the source off.
-    quality_test_frame(&ctx, &request).unwrap();
+    quality_test_frame(
+        &ctx,
+        &request,
+        crate::ops::quality_test::QualityTestLaunch::capture(&ctx),
+    )
+    .unwrap();
     assert_eq!(run_to_end(&ctx), JobState::Completed);
     assert!(board.with(|board| board.marks().is_empty()));
     assert!(board.with(|board| board.jumps()) > 0);
 
     // Start marks every square, at more than one frequency and power.
     assert_eq!(
-        quality_test_start(&ctx, &request).unwrap().state,
+        quality_test_start(
+            &ctx,
+            &request,
+            crate::ops::quality_test::QualityTestLaunch::capture(&ctx)
+        )
+        .unwrap()
+        .state,
         JobState::Running
     );
     assert_eq!(run_to_end(&ctx), JobState::Completed);
@@ -466,8 +519,16 @@ fn a_material_test_too_large_for_the_field_sends_nothing() {
     let request = frequency_material_test(40.0);
 
     for result in [
-        quality_test_frame(&ctx, &request),
-        quality_test_start(&ctx, &request),
+        quality_test_frame(
+            &ctx,
+            &request,
+            crate::ops::quality_test::QualityTestLaunch::capture(&ctx),
+        ),
+        quality_test_start(
+            &ctx,
+            &request,
+            crate::ops::quality_test::QualityTestLaunch::capture(&ctx),
+        ),
     ] {
         assert!(
             matches!(

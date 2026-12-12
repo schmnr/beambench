@@ -58,8 +58,8 @@ pub(crate) fn check_pilots(table: &str, img: &RgbImage, row_px: f64) -> PilotChe
 fn separate_red_core(img: &RgbImage, x: f64, y: f64) -> bool {
     let mut hits = 0;
     let (cx, cy) = (x.round() as i32, y.round() as i32);
-    for j in (cy - 96).max(5)..=(cy + 96).min(img.height() as i32 - 6) {
-        for i in (cx - 96).max(5)..=(cx + 96).min(img.width() as i32 - 6) {
+    for j in cy.saturating_sub(96).max(5)..=cy.saturating_add(96).min(img.height() as i32 - 6) {
+        for i in cx.saturating_sub(96).max(5)..=cx.saturating_add(96).min(img.width() as i32 - 6) {
             let [r, g, b] = img.get_pixel(i as u32, j as u32).0;
             if r < 190
                 || g < 150

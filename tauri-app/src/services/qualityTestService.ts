@@ -2,6 +2,7 @@ import { invoke } from './invoke';
 import { open, save } from '@tauri-apps/plugin-dialog';
 
 import i18n from '../i18n';
+import { localizeBackendMessage } from '../i18n/errors';
 import type { PreviewData } from '../types/preview';
 import type { CutEntry, Project } from '../types/project';
 import type {
@@ -213,9 +214,9 @@ function stringifyUnknownError(e: unknown): string {
 
 /** Format a `QualityTestError` for display in the dialog. */
 export function formatQualityTestError(e: QualityTestError | string | unknown): string {
-  if (typeof e === 'string') return e;
+  if (typeof e === 'string') return localizeBackendMessage(e);
   if (e === null || typeof e !== 'object' || !('kind' in e)) {
-    return stringifyUnknownError(e);
+    return localizeBackendMessage(stringifyUnknownError(e));
   }
   const err = e as QualityTestError;
   switch (err.kind) {
@@ -236,12 +237,12 @@ export function formatQualityTestError(e: QualityTestError | string | unknown): 
     case 'user_origin_not_set':
       return 'User Origin is selected, but no origin has been set. Move the laser to the intended origin and choose Set Here before framing.';
     case 'refused':
-      return err.message;
+      return localizeBackendMessage(err.message);
     case 'internal': {
-      const detail = err.message;
+      const detail = localizeBackendMessage(err.message ?? '');
       return detail ? `Internal error: ${detail}` : 'Internal error while running quality test.';
     }
     default:
-      return stringifyUnknownError(e);
+      return localizeBackendMessage(stringifyUnknownError(e));
   }
 }
