@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.51
+
 - Camera: new **Exposure** and **Shadows** sliders next to Opacity brighten
   the camera picture on the canvas, the latest capture and the live view.
   Shadows lifts dark material without washing out light material. They
