@@ -54,6 +54,7 @@ const localMachineCommands = new Set([
   'preview_g3_frame',
   'return_to_homed_xy',
   'set_g3_work_light',
+  'allow_usb_access',
 ]);
 
 const failures: { command: string; message: string; at: number }[] = [];

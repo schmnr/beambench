@@ -118,7 +118,7 @@ Beam Bench takes a few pictures, draws an outline about 40 mm across with the
 positioning light for a few seconds, and takes a few more. Only the mirrors
 move. It finds the outline in the pictures, saves the alignment and captures a
 new image. The dialog stays open while this runs, and **Stop** in it ends the
-run. Automatic alignment is not offered on Linux.
+run. On Linux it has not been run with a G3 yet.
 
 If the camera does not see the whole outline, Beam Bench says so and changes
 nothing. The usual causes are the laser-power button being off, and a

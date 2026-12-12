@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "この PC で G3 コントローラーの現在の状態を確認できます。",
       "bsl_status_read_only": "このコンピューターで G3 コントローラーの現在の状態を確認できます。ジョブの実行にはまだ対応していません。",
       "g3_needs_own_settings": "状態の確認と停止のみです。フレーミング、フォーカス、ジョブにはこのレーザー固有の設定が必要です。{setup} で読み込んでください。",
-      "g3_autofocus_not_here": "このコンピューターでは自動焦点調整はまだ使えません。",
       "g3_setup": "Gweike G3 をセットアップ",
       "g3_setup_looking": "このコンピューターを検索中...",
       "g3_setup_reading": "レーザーの設定を読み取り中...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "レーザーとの接続が切断されました。ケーブルと電源を確認してから、再接続してください。詳細: {detail}",
     "camera_thickness_needs_pattern": "素材の厚さを使うには、レーザーで焼いたパターンによるカメラ位置合わせが必要です。",
     "camera_thickness_too_thick": "このカメラ位置合わせには厚すぎます。",
+    "usb_access_refused": "Linux が Beam Bench によるレーザーの USB ポートの使用を許可しませんでした。「USB アクセスを許可」を選んでから、もう一度接続してください。",
+    "usb_access_allow": "USB アクセスを許可",
+    "usb_access_allowed": "USB アクセスが許可されました。もう一度接続してください。まだ拒否される場合は、レーザーの USB ケーブルを抜いて差し直してください。",
+    "usb_access_not_allowed": "USB アクセスは変更されませんでした。パスワードの入力画面が閉じられたか、パスワードが受け付けられませんでした。",
+    "usb_access_no_prompt": "このデスクトップでは管理者パスワードを要求できませんでした。手動で USB アクセスを許可する方法は Beam Bench のドキュメントにあります。",
     "depth_map_too_large": "この 3D スライス画像は大きすぎて準備できません。パス数を減らすか、ライン間隔を広げるか、サイズを小さくしてください。"
   },
   "import": {

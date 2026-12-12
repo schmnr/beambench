@@ -492,7 +492,7 @@ describe('LaserPanel', () => {
     expect(machineService.emergencyStop).toHaveBeenCalled();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
-  it('offers Start, framing and the lift on a USB-only G3 connection on Linux, still without autofocus', async () => {
+  it('offers Start, framing, the lift and autofocus on a USB-only G3 connection on Linux', async () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
     try {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
@@ -520,8 +520,8 @@ describe('LaserPanel', () => {
       expect(screen.getByTestId('start-button')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Frame' })).toBeTruthy();
       expect(within(focus).getByRole('button', { name: 'Raise the lift' })).toBeTruthy();
-      expect(within(focus).getByRole('note').textContent).toBe('Autofocus does not work on this computer yet.');
-      expect(within(focus).queryByRole('button', { name: /Autofocus/ })).toBeNull();
+      expect(within(focus).queryByRole('note')).toBeNull();
+      expect(within(focus).getAllByRole('button', { name: /Autofocus/ }).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
     } finally {
       platform.mockRestore();

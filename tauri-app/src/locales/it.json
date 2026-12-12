@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "Su questo PC è disponibile lo stato in tempo reale del controller G3.",
       "bsl_status_read_only": "Su questo computer è disponibile lo stato in tempo reale del controller G3. Non è ancora possibile eseguire lavori da qui.",
       "g3_needs_own_settings": "Solo stato e Arresta. Inquadratura, messa a fuoco e lavori richiedono le impostazioni proprie di questo laser. Leggile con {setup}.",
-      "g3_autofocus_not_here": "La messa a fuoco automatica non funziona ancora su questo computer.",
       "g3_setup": "Configura Gweike G3",
       "g3_setup_looking": "Ricerca su questo computer...",
       "g3_setup_reading": "Lettura delle impostazioni del tuo laser...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "La connessione con il laser si è interrotta. Controllare il cavo e l’alimentazione, quindi riconnettersi. Dettagli: {detail}",
     "camera_thickness_needs_pattern": "Lo spessore del materiale richiede un allineamento della fotocamera fatto con un motivo inciso dal laser.",
     "camera_thickness_too_thick": "È troppo spesso per questo allineamento della fotocamera.",
+    "usb_access_refused": "Linux non ha permesso a Beam Bench di usare la porta USB del laser. Scegli Consenti accesso USB, poi connetti di nuovo.",
+    "usb_access_allow": "Consenti accesso USB",
+    "usb_access_allowed": "L'accesso USB è consentito. Connetti di nuovo. Se viene ancora rifiutato, scollega il cavo USB del laser e ricollegalo.",
+    "usb_access_not_allowed": "L'accesso USB non è stato modificato. La richiesta della password è stata chiusa o la password non è stata accettata.",
+    "usb_access_no_prompt": "Questo desktop non ha potuto chiedere la password di amministratore. La documentazione di Beam Bench mostra come consentire l'accesso USB a mano.",
     "depth_map_too_large": "Questa immagine 3D a strati è troppo grande da preparare. Usa meno passate, un intervallo linee più ampio o una dimensione più piccola."
   },
   "import": {

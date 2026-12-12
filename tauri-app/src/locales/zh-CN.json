@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "此电脑可读取 G3 控制器的实时状态。",
       "bsl_status_read_only": "此电脑可读取 G3 控制器的实时状态。目前还不能从此电脑运行作业。",
       "g3_needs_own_settings": "仅可查看状态和停止。边框预览、对焦和作业需要此激光器自己的设置。请用 {setup} 读取。",
-      "g3_autofocus_not_here": "自动对焦在此电脑上尚不可用。",
       "g3_setup": "设置 Gweike G3",
       "g3_setup_looking": "正在此电脑上查找...",
       "g3_setup_reading": "正在读取激光器的设置...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "与激光器的连接已断开。请检查线缆和电源，然后重新连接。详细信息：{detail}",
     "camera_thickness_needs_pattern": "材料厚度需要用激光烧出的图案完成的相机对齐。",
     "camera_thickness_too_thick": "对于此相机对齐来说太厚了。",
+    "usb_access_refused": "Linux 不允许 Beam Bench 使用激光器的 USB 端口。请选择“允许 USB 访问”，然后重新连接。",
+    "usb_access_allow": "允许 USB 访问",
+    "usb_access_allowed": "已允许 USB 访问。请重新连接。如果仍被拒绝，请拔下激光器的 USB 线再重新插上。",
+    "usb_access_not_allowed": "USB 访问未更改。密码提示已关闭，或密码未被接受。",
+    "usb_access_no_prompt": "此桌面无法询问管理员密码。Beam Bench 文档说明了如何手动允许 USB 访问。",
     "depth_map_too_large": "此 3D 分层图像过大，无法准备。请减少通过次数、加大线间距或缩小尺寸。"
   },
   "import": {

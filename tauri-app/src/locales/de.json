@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "Der G3-Controllerstatus ist auf diesem PC abrufbar.",
       "bsl_status_read_only": "Der G3-Controllerstatus ist auf diesem Computer abrufbar. Aufträge können von hier noch nicht ausgeführt werden.",
       "g3_needs_own_settings": "Nur Status und Stopp. Rahmen, Fokus und Aufträge brauchen die eigenen Einstellungen dieses Lasers. Lesen Sie sie mit {setup} ein.",
-      "g3_autofocus_not_here": "Autofokus funktioniert auf diesem Computer noch nicht.",
       "g3_setup": "Gweike G3 einrichten",
       "g3_setup_looking": "Suche auf diesem Computer...",
       "g3_setup_reading": "Einstellungen Ihres Lasers werden gelesen...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "Die Verbindung zum Laser wurde unterbrochen. Prüfen Sie Kabel und Stromversorgung und verbinden Sie sich dann erneut. Details: {detail}",
     "camera_thickness_needs_pattern": "Die Materialstärke braucht eine Kameraausrichtung, die mit einem gelaserten Muster erstellt wurde.",
     "camera_thickness_too_thick": "Das ist für diese Kameraausrichtung zu dick.",
+    "usb_access_refused": "Linux hat Beam Bench den Zugriff auf den USB-Anschluss des Lasers verweigert. Wähle USB-Zugriff erlauben und verbinde dann erneut.",
+    "usb_access_allow": "USB-Zugriff erlauben",
+    "usb_access_allowed": "Der USB-Zugriff ist erlaubt. Verbinde erneut. Wird er weiterhin verweigert, ziehe das USB-Kabel des Lasers ab und stecke es wieder ein.",
+    "usb_access_not_allowed": "Der USB-Zugriff wurde nicht geändert. Die Passwortabfrage wurde geschlossen oder das Passwort wurde nicht akzeptiert.",
+    "usb_access_no_prompt": "Diese Desktop-Umgebung konnte nicht nach dem Administratorpasswort fragen. Die Beam Bench-Dokumentation zeigt, wie du den USB-Zugriff von Hand erlaubst.",
     "depth_map_too_large": "Dieses Bild für 3D in Schichten ist zu groß für die Vorbereitung. Verwenden Sie weniger Durchgänge, einen größeren Linienabstand oder eine kleinere Größe."
   },
   "import": {

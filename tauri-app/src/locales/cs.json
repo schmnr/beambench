@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "Tento počítač může číst aktuální stav řídicí desky G3.",
       "bsl_status_read_only": "Tento počítač může číst aktuální stav řídicí desky G3. Úlohy z něj zatím spouštět nelze.",
       "g3_needs_own_settings": "Pouze stav a Stop. Rámování, ostření a úlohy potřebují vlastní nastavení tohoto laseru. Načtěte je pomocí {setup}.",
-      "g3_autofocus_not_here": "Automatické ostření na tomto počítači zatím nefunguje.",
       "g3_setup": "Nastavit Gweike G3",
       "g3_setup_looking": "Hledání na tomto počítači...",
       "g3_setup_reading": "Načítání nastavení vašeho laseru...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "Spojení s laserem bylo ztraceno. Zkontrolujte kabel a napájení a poté se znovu připojte. Podrobnosti: {detail}",
     "camera_thickness_needs_pattern": "Tloušťka materiálu vyžaduje zarovnání kamery vytvořené pomocí vypáleného vzoru.",
     "camera_thickness_too_thick": "To je pro toto zarovnání kamery příliš tlusté.",
+    "usb_access_refused": "Linux nedovolil aplikaci Beam Bench použít USB port laseru. Zvolte Povolit přístup k USB a pak se připojte znovu.",
+    "usb_access_allow": "Povolit přístup k USB",
+    "usb_access_allowed": "Přístup k USB je povolen. Připojte se znovu. Pokud je stále odmítán, odpojte USB kabel laseru a znovu jej zapojte.",
+    "usb_access_not_allowed": "Přístup k USB se nezměnil. Výzva k zadání hesla byla zavřena nebo heslo nebylo přijato.",
+    "usb_access_no_prompt": "Tato pracovní plocha nedokázala požádat o heslo správce. Dokumentace Beam Bench ukazuje, jak povolit přístup k USB ručně.",
     "depth_map_too_large": "Tento obrázek 3D po vrstvách je příliš velký na přípravu. Použijte méně průchodů, větší interval čar nebo menší rozměr."
   },
   "import": {

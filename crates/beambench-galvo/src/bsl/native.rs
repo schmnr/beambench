@@ -881,6 +881,15 @@ mod usb {
         }
     }
 
+    /// The code a message starts with when Linux refused the USB device.
+    fn refused(error: &nusb::Error) -> &'static str {
+        if crate::usb_identity::usb_access_refused(error) {
+            "[usb_access_refused] "
+        } else {
+            ""
+        }
+    }
+
     /// Open the controller on `port`, or the only connected one.
     fn open(port: Option<&str>) -> Result<UsbPipe, String> {
         let mut boards: Vec<_> = nusb::list_devices()
@@ -917,10 +926,9 @@ mod usb {
         if !super::windows_driver::is_winusb(info.driver()) {
             return open_cypress(&info, fingerprint);
         }
-        let device = info
-            .open()
-            .wait()
-            .map_err(|error| format!("Opening the G3 over USB failed: {error}"))?;
+        let device = info.open().wait().map_err(|error| {
+            format!("{}Opening the G3 over USB failed: {error}", refused(&error))
+        })?;
         let config = device
             .active_configuration()
             .map_err(|error| format!("Reading the G3 USB layout failed: {error}"))?;
@@ -968,7 +976,10 @@ mod usb {
             ));
         }
         let interface = device.claim_interface(0).wait().map_err(|error| {
-            format!("The G3 is in use by another program, or USB access was refused: {error}")
+            format!(
+                "{}The G3 is in use by another program, or USB access was refused: {error}",
+                refused(&error)
+            )
         })?;
         let endpoint = |error: nusb::Error| format!("Opening the G3 control pipe failed: {error}");
         Ok(UsbPipe::new(

@@ -49,6 +49,12 @@ pub const KNOWN_GALVO_USB_IDS: [(u16, u16, GalvoUsbBoardHint); 4] = [
     (0x04b4, 0x8613, GalvoUsbBoardHint::UnprogrammedFx2),
 ];
 
+/// Whether Linux refused this program the USB device. A system rule fixes
+/// that; on other systems a refusal means something else has the device.
+pub fn usb_access_refused(error: &nusb::Error) -> bool {
+    cfg!(target_os = "linux") && error.kind() == nusb::ErrorKind::PermissionDenied
+}
+
 pub fn classify_usb_id(vendor_id: u16, product_id: u16) -> Option<GalvoUsbBoardHint> {
     KNOWN_GALVO_USB_IDS
         .iter()

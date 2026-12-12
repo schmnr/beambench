@@ -481,6 +481,17 @@ fn windows_driver_name_compatible(driver: Option<&str>) -> bool {
     })
 }
 
+impl JczUsbError {
+    /// Whether Linux refused this program the board.
+    pub fn access_refused(&self) -> bool {
+        matches!(
+            self,
+            Self::Open { source, .. } | Self::ClaimInterface { source, .. }
+                if crate::usb_identity::usb_access_refused(source)
+        )
+    }
+}
+
 fn map_claim_interface_error(
     selector: &JczUsbSelector,
     info: &DeviceInfo,

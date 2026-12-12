@@ -25,6 +25,7 @@ import { machineService } from '../services/machineService';
 import { discoveryService } from '../services/discoveryService';
 import { appService } from '../services/appService';
 import { useNotificationStore } from './notificationStore';
+import { notifyMachineError } from '../services/usbAccess';
 import { usePreviewStore } from './previewStore';
 import { useCameraStore } from './cameraStore';
 import { useProjectStore } from './projectStore';
@@ -47,8 +48,7 @@ const beginConnectionChange = () => {
 };
 const isCurrentConnection = (generation: number) => generation === connectionGeneration;
 
-const notifyError = (msg: string) =>
-  useNotificationStore.getState().push(wrapBackendError(msg), 'error');
+const notifyError = notifyMachineError;
 const notifySuccess = (msg: string) => useNotificationStore.getState().push(msg, 'success');
 
 function selectedBounds(project: Project | null | undefined, objectIds: string[] | undefined) {

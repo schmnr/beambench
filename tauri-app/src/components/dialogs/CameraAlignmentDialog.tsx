@@ -16,7 +16,6 @@ import { machineService } from '../../services/machineService';
 import { cameraService } from '../../services/cameraService';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { withFocusCamera } from '../machine/g3Ui';
-import { isLinuxPlatform } from '../../utils/platform';
 
 interface CameraAlignmentDialogProps {
   onClose: () => void;
@@ -350,9 +349,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   };
 
   // The G3 frames an outline and finds it in its own camera, so no points
-  // are clicked. The result is saved, and a new picture shows it. Linux has
-  // no way to take the G3's full-size pictures yet.
-  const canAutoAlign = physicalBed && !isLinuxPlatform();
+  // are clicked. The result is saved, and a new picture shows it.
+  const canAutoAlign = physicalBed;
   // The mirrors are moving while it runs, so the dialog stays until it ends.
   const close = () => {
     if (autoAligning) return;

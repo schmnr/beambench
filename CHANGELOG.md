@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Linux: when the system refuses a laser's USB port (Gweike G3, JCZ and
+  Lihuiyu boards), Beam Bench now says so and offers **Allow USB access**,
+  which installs the needed rule after the desktop's password prompt.
+- Linux: G3 autofocus and automatic camera alignment are now offered, as on
+  Windows and macOS. Not yet run with a G3 on Linux.
+- Linux: a camera the system lists as "Name: Name" is shown under its name
+  once.
 - Galvo layers: "Profile default" for the laser source and pulse width now
   says which source and pulse width that is.
 - Camera: Material thickness messages are translated, a thickness typed

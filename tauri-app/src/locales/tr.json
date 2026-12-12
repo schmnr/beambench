@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir.",
       "bsl_status_read_only": "Bu bilgisayarda G3 denetleyicisinin anlık durumu okunabilir. İşler henüz buradan çalıştırılamaz.",
       "g3_needs_own_settings": "Yalnızca durum ve Durdur. Çerçeveleme, odak ve işler için bu lazerin kendi ayarları gerekir. Bunları {setup} ile okuyun.",
-      "g3_autofocus_not_here": "Otomatik odaklama bu bilgisayarda henüz çalışmıyor.",
       "g3_setup": "Gweike G3 kurulumu",
       "g3_setup_looking": "Bu bilgisayarda aranıyor...",
       "g3_setup_reading": "Lazerinizin ayarları okunuyor...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "Lazerle bağlantı kesildi. Kabloyu ve gücü kontrol edin, ardından yeniden bağlanın. Ayrıntılar: {detail}",
     "camera_thickness_needs_pattern": "Malzeme kalınlığı, lazerle yakılan bir desenle yapılmış kamera hizalaması gerektirir.",
     "camera_thickness_too_thick": "Bu, bu kamera hizalaması için çok kalın.",
+    "usb_access_refused": "Linux, Beam Bench'in lazerin USB bağlantı noktasını kullanmasına izin vermedi. USB erişimine izin ver'i seçin, sonra yeniden bağlanın.",
+    "usb_access_allow": "USB erişimine izin ver",
+    "usb_access_allowed": "USB erişimine izin verildi. Yeniden bağlanın. Hâlâ reddediliyorsa lazerin USB kablosunu çıkarıp yeniden takın.",
+    "usb_access_not_allowed": "USB erişimi değiştirilmedi. Parola penceresi kapatıldı veya parola kabul edilmedi.",
+    "usb_access_no_prompt": "Bu masaüstü yönetici parolasını soramadı. Beam Bench belgeleri USB erişimine elle nasıl izin verileceğini gösterir.",
     "depth_map_too_large": "Bu 3D katmanlı resim hazırlanamayacak kadar büyük. Daha az geçiş, daha geniş çizgi aralığı veya daha küçük boyut kullanın."
   },
   "import": {
