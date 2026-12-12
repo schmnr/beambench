@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Galvo layers: the laser source and pulse width lists now show the value
+  the layer uses, instead of a separate "Profile default" entry.
+
 ## 0.2.50
 
 - Linux: when the system refuses a laser's USB port (Gweike G3, JCZ and

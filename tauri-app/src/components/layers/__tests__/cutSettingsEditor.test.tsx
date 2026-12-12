@@ -145,7 +145,7 @@ describe('CutSettingsEditor', () => {
     expect(screen.getByRole('combobox', { name: 'Galvo source' })).toBeDefined();
   });
 
-  it('says which source and pulse width the profile default is', () => {
+  it('shows the source and pulse width a layer uses instead of a profile default entry', () => {
     const layer = makeLayer();
     const profile = makeMachineProfile({ firmware_type: 'bsl', galvo: {
       field_width_mm: 170, field_height_mm: 170, swap_xy: false, flip_x: false, flip_y: false,
@@ -159,10 +159,12 @@ describe('CutSettingsEditor', () => {
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
-    const optionText = (name: string) =>
-      (screen.getByRole('combobox', { name }) as HTMLSelectElement).options[0].textContent?.replace(/\s+/g, ' ').trim();
-    expect(optionText('Galvo source')).toBe('Profile default (MOPA fiber)');
-    expect(optionText('Pulse width (ns)')).toBe('Profile default (100)');
+    const shown = (name: string) => {
+      const select = screen.getByRole('combobox', { name }) as HTMLSelectElement;
+      return [select.selectedOptions[0]?.textContent, [...select.options].map(option => option.textContent)];
+    };
+    expect(shown('Galvo source')).toEqual(['MOPA fiber', ['MOPA fiber', 'Blue diode']]);
+    expect(shown('Pulse width (ns)')).toEqual(['100', ['100', '180']]);
   });
 
   function galvoProfile(pulseWidths: number[]) {
@@ -241,7 +243,7 @@ describe('CutSettingsEditor', () => {
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
 
     const select = screen.getByRole('combobox', { name: 'Pulse width (ns)' }) as HTMLSelectElement;
-    expect([...select.options].map((option) => option.value)).toEqual(['', '4', '100', '200']);
+    expect([...select.options].map((option) => option.value)).toEqual(['4', '100', '200']);
     fireEvent.change(select, { target: { value: '100' } });
     expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
       galvo: { pulse_width_ns: 100 },
