@@ -1015,7 +1015,7 @@
       "pausing": "Keskeytetään...",
       "pause": "Tauko",
       "stopping": "Lopetetaan...",
-      "stop": "Pysähdy",
+      "stop": "Pysäytä",
       "resuming": "Jatketaan...",
       "resume": "Jatka",
       "starting": "Aloitetaan...",
@@ -2335,7 +2335,7 @@
           "current_position": "Job Origin ankkuroi tulosteen suhteessa pään nykyiseen sijaintiin.",
           "user_origin": "Työn alkuperä ankkuroi tulosteen suhteessa tallennettuun käyttäjän alkuperään."
         },
-        "stop": "Pysähdy",
+        "stop": "Pysäytä",
         "tolerance_mm": "Toleranssi",
         "travel": "Matkustaa",
         "unlock": "Avaa lukitus",

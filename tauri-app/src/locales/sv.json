@@ -1015,7 +1015,7 @@
       "pausing": "Pausar...",
       "pause": "Pausa",
       "stopping": "Stoppar...",
-      "stop": "Sluta",
+      "stop": "Stoppa",
       "resuming": "Återupptar...",
       "resume": "Återuppta",
       "starting": "Börjar...",
@@ -2335,7 +2335,7 @@
           "current_position": "Job Origin förankrar utdata i förhållande till den aktuella huvudpositionen.",
           "user_origin": "Jobbursprung förankrar utdata i förhållande till det lagrade användarursprunget."
         },
-        "stop": "Sluta",
+        "stop": "Stoppa",
         "tolerance_mm": "Tolerans",
         "travel": "Resor",
         "unlock": "Lås upp",

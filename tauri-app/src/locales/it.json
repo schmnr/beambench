@@ -1015,7 +1015,7 @@
       "pausing": "Pausa...",
       "pause": "Pausa",
       "stopping": "Arresto...",
-      "stop": "Fermare",
+      "stop": "Ferma",
       "resuming": "Riprendendo...",
       "resume": "Riprendi",
       "starting": "A partire...",
@@ -2335,7 +2335,7 @@
           "current_position": "L'origine del lavoro ancora l'output rispetto alla posizione corrente della testa.",
           "user_origin": "L'origine del lavoro ancora l'output relativo all'origine dell'utente memorizzato."
         },
-        "stop": "Fermare",
+        "stop": "Ferma",
         "tolerance_mm": "Tolleranza",
         "travel": "Viaggio",
         "unlock": "Sblocca",
