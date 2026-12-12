@@ -59,6 +59,11 @@ export const qualityTestService = {
     return invoke<JobProgress>('quality_test_frame', { request });
   },
 
+  /** Frame a test on the G3 with its positioning light. Resolves when framing is stopped. */
+  async g3Frame(request: QualityTestRequest): Promise<void> {
+    return invoke<void>('quality_test_g3_frame', { request });
+  },
+
   async start(request: QualityTestRequest): Promise<JobProgress> {
     return invoke<JobProgress>('quality_test_start', { request });
   },
@@ -230,6 +235,8 @@ export function formatQualityTestError(e: QualityTestError | string | unknown): 
       return 'Current Position needs a connected machine with a reported position. Reconnect or home the machine, then try again.';
     case 'user_origin_not_set':
       return 'User Origin is selected, but no origin has been set. Move the laser to the intended origin and choose Set Here before framing.';
+    case 'refused':
+      return err.message;
     case 'internal': {
       const detail = err.message;
       return detail ? `Internal error: ${detail}` : 'Internal error while running quality test.';

@@ -22,7 +22,14 @@ import {
   type MaterialTestSettings,
   type QualityTestRequest,
 } from '../../types/machine';
-import type { CutEntry, OperationType } from '../../types/project';
+import type { CutEntry, GalvoEntrySettings, OperationType } from '../../types/project';
+import { GalvoEntryControls } from '../properties/GalvoEntryControls';
+import {
+  axisParamAvailable,
+  axisRangeFor,
+  fitMaterialSettingsToMachine,
+  galvoTestSource,
+} from './galvoTestDefaults';
 import { defaultRasterSettings, defaultVectorSettings } from '../../types/cutEntryDefaults';
 import {
   displaySpeedToMmMin,
@@ -123,6 +130,12 @@ function axisValueFromDisplay(
   if (axis.param === 'interval') {
     return Math.max(0.01, displayToMm(value, displayUnit));
   }
+  if (axis.param === 'frequency') {
+    return Math.max(0.1, value);
+  }
+  if (axis.param === 'pulse_width') {
+    return Math.max(1, Math.round(value));
+  }
   return Math.max(0, Math.min(100, value));
 }
 
@@ -192,6 +205,10 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     { value: 'interval', label: t('dialog.material_test.axis_interval') },
     { value: 'passes', label: t('dialog.material_test.axis_passes') },
   ];
+  const galvoAxisOptions: Array<{ value: MaterialTestAxisParam; label: string }> = [
+    { value: 'frequency', label: t('dialog.preview.galvo_frequency') },
+    { value: 'pulse_width', label: t('dialog.preview.galvo_pulse_width') },
+  ];
   const operationOptions: Array<{ value: OperationType; label: string }> = [
     { value: 'fill', label: t('dialog.material_test.operation_fill') },
     { value: 'line', label: t('dialog.material_test.operation_line') },
@@ -204,8 +221,14 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     () => profiles.find((p) => p.id === activeProfileId) ?? null,
     [profiles, activeProfileId],
   );
+  const galvo = activeProfile?.galvo ?? null;
+  const isBslGalvo = !!galvo && activeProfile?.firmware_type?.toLowerCase() === 'bsl';
   const persisted = useMemo(
-    () => normalizeMaterialSettings(activeProfile?.quality_test_settings?.material),
+    () =>
+      fitMaterialSettingsToMachine(
+        normalizeMaterialSettings(activeProfile?.quality_test_settings?.material),
+        activeProfile?.galvo,
+      ),
     [activeProfile],
   );
   const recipes = activeProfile?.quality_test_settings?.material_recipes ?? [];
@@ -247,6 +270,30 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
             : Math.max(1, Math.min(10, Math.round(patch.count))),
       },
     }));
+  };
+
+  const source = galvoTestSource(galvo, settings.sample_entry.galvo);
+
+  // Another source has its own frequency range and pulse widths: a side that
+  // varies one of them follows the new source, or becomes Speed.
+  const setSampleGalvo = (next: GalvoEntrySettings) => {
+    setSettings((s) =>
+      fitMaterialSettingsToMachine(
+        (['x_axis', 'y_axis'] as const).reduce(
+          (acc, key) => {
+            const param = acc[key].param;
+            const nextSource = galvoTestSource(galvo, next);
+            const sourceChanged = nextSource?.id !== galvoTestSource(galvo, s.sample_entry.galvo)?.id;
+            return sourceChanged && (param === 'frequency' || param === 'pulse_width') &&
+              axisParamAvailable(param, nextSource)
+              ? { ...acc, [key]: { ...acc[key], ...axisRangeFor(param, true, nextSource) } }
+              : acc;
+          },
+          { ...s, sample_entry: { ...s.sample_entry, galvo: next } },
+        ),
+        galvo,
+      ),
+    );
   };
 
   const updateSampleEntry = (patch: Partial<CutEntry>) => {
@@ -311,7 +358,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   const loadRecipe = () => {
     const recipe = recipes.find((r) => r.id === selectedRecipeId);
     if (!recipe) return;
-    setSettings(normalizeMaterialSettings(recipe.settings));
+    setSettings(fitMaterialSettingsToMachine(normalizeMaterialSettings(recipe.settings), galvo));
     setRecipeName(recipe.name);
     push(t('dialog.material_test.recipe_loaded', { name: recipe.name }), 'info');
   };
@@ -338,7 +385,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     const next = [...byId.values()];
     await persistQualityTestSettings(next, imported[0].id);
     setSelectedRecipeId(imported[0].id);
-    setSettings(normalizeMaterialSettings(imported[0].settings));
+    setSettings(fitMaterialSettingsToMachine(normalizeMaterialSettings(imported[0].settings), galvo));
     setRecipeName(imported[0].name);
     push(t('dialog.material_test.recipes_imported'), 'success');
   };
@@ -384,14 +431,23 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
           ? mmToDisplay(0.01, displayUnit)
           : axis.param === 'passes'
             ? 1
-            : 0;
-    const max = axis.param === 'power' ? 100 : undefined;
+            : axis.param === 'frequency'
+              ? (source?.frequency_khz_min ?? 0.1)
+              : axis.param === 'pulse_width'
+                ? 1
+                : 0;
+    const max =
+      axis.param === 'power'
+        ? 100
+        : axis.param === 'frequency'
+          ? source?.frequency_khz_max
+          : undefined;
     const step =
       axis.param === 'speed'
         ? speedStep
         : axis.param === 'interval'
           ? lengthStep(displayUnit, 0.01, 0.001)
-          : axis.param === 'passes'
+          : axis.param === 'passes' || axis.param === 'pulse_width'
             ? 1
             : 5;
     return (
@@ -404,15 +460,19 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
             value={axis.param}
             onChange={(e) => {
               setAxisMessage(null);
-              updateAxis(axisKey, { param: e.target.value as MaterialTestAxisParam });
+              const param = e.target.value as MaterialTestAxisParam;
+              updateAxis(axisKey, { param, ...axisRangeFor(param, !!galvo, source) });
             }}
             className="flex-1 rounded border border-bb-border bg-bb-bg px-1 py-0.5 text-bb-text"
           >
-            {axisOptions.map((option) => (
+            {[...axisOptions, ...(galvo ? galvoAxisOptions : [])].map((option) => (
               <option
                 key={option.value}
                 value={option.value}
-                disabled={option.value === 'interval' && intervalDisabled}
+                disabled={
+                  (option.value === 'interval' && intervalDisabled) ||
+                  !axisParamAvailable(option.value, source)
+                }
               >
                 {option.label}
               </option>
@@ -552,6 +612,17 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         {renderAxisEditor('x_axis', t('dialog.material_test.x_axis'))}
         {renderAxisEditor('y_axis', t('dialog.material_test.y_axis'))}
       </div>
+
+      {galvo && (
+        <div className="rounded border border-bb-border p-2" data-testid="qt-material-galvo">
+          <GalvoEntryControls
+            bsl={isBslGalvo}
+            profile={galvo}
+            settings={settings.sample_entry.galvo}
+            onChange={setSampleGalvo}
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <label className="flex items-center gap-2 text-xs">

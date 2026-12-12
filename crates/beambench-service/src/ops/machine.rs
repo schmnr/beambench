@@ -5397,7 +5397,18 @@ fn run_preflight_check_with_plan(
             }
             Err(e) => return Err(e),
         };
+    run_preflight_for_snapshot(ctx, (plan, project_for_controller, profile))
+}
 
+/// A plan with the project and machine profile it was built from.
+pub(crate) type JobSnapshot = (ExecutionPlan, Project, MachineProfile);
+
+/// Check a built plan against the connected machine. The plan can come from
+/// the open project or from a generated one, such as a material test.
+fn run_preflight_for_snapshot(
+    ctx: &ServiceContext,
+    (plan, project_for_controller, profile): JobSnapshot,
+) -> ServiceResult<(PreflightReport, Option<PreflightPlan>)> {
     let tool_layer_check = check_tool_layers(&project_for_controller);
     let session_guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let session = session_guard
@@ -5924,6 +5935,43 @@ pub fn start_job_at_generation(
         }
     }
 
+    launch_preflighted_job(ctx, gate, session_epoch, preflight_plan, estop_generation)
+}
+
+/// Start a job from a plan that was built elsewhere, through the same checks
+/// and launch as a job from the open project. Used for generated jobs such
+/// as a material test on a galvo laser. Advisories do not stop it: there is
+/// no report on screen to accept them in.
+pub(super) fn start_prepared_job(
+    ctx: &ServiceContext,
+    snapshot: JobSnapshot,
+) -> ServiceResult<JobProgress> {
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let gate = begin_job_launch(ctx, estop_generation)?;
+    let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let (preflight, preflight_plan) = run_preflight_for_snapshot(ctx, snapshot)?;
+    if preflight.outcome == PreflightOutcome::Fail {
+        let reasons: Vec<&str> = preflight
+            .checks
+            .iter()
+            .filter(|check| !check.passed)
+            .map(|check| check.message.as_str())
+            .collect();
+        return Err(ServiceError::invalid_state(reasons.join(" "))
+            .with_details(json!({ "preflight": preflight })));
+    }
+    launch_preflighted_job(ctx, gate, session_epoch, preflight_plan, estop_generation)
+}
+
+/// Build the controller output for a plan that passed its checks and start
+/// it on the connected machine.
+fn launch_preflighted_job(
+    ctx: &ServiceContext,
+    gate: JobLaunchGate<'_>,
+    session_epoch: u64,
+    preflight_plan: Option<PreflightPlan>,
+    estop_generation: u64,
+) -> ServiceResult<JobProgress> {
     *ctx.pending_relative_frame_confirmation
         .lock()
         .map_err(|e| lock_err("pending_relative_frame_confirmation", e))? = None;
@@ -8005,6 +8053,43 @@ fn start_grbl_frame_in_work_coordinates_inner(
             // The relative-frame confirmation guards a frame of the open
             // project placed relative to the laser; this frame is not one, so
             // it is left as it was.
+            relative_fingerprint: None,
+            bounds: frame_plan.bounds,
+        },
+    )
+}
+
+/// Trace a rectangle given in bed coordinates with a JCZ galvo board, source
+/// off. Like `start_grbl_frame_in_work_coordinates` this reads no project:
+/// the caller knows where the frame goes (a generated test). It starts
+/// through the same tail as any frame.
+pub(super) fn start_jcz_frame_of_bounds(
+    ctx: &ServiceContext,
+    bounds: &Bounds,
+) -> ServiceResult<JobProgress> {
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let JobLaunchGate { sleep, job_lock } = begin_job_launch(ctx, estop_generation)?;
+    let frame_plan = build_frame_plan(bounds, 0.0, DEFAULT_MOVE_FEED_RATE_MM_MIN);
+    let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    let Some(MachineSessionHandle::Jcz(session)) = session_lock.as_ref() else {
+        return Err(ServiceError::invalid_state(
+            "Connect the galvo laser before framing.",
+        ));
+    };
+    let prepared = PreparedFrame::Jcz(Box::new(
+        build_jcz_frame_job(&session.job_inputs(), &frame_plan)
+            .map_err(ServiceError::invalid_state)?,
+    ));
+    finish_frame_start(
+        ctx,
+        prepared,
+        session_lock,
+        job_lock,
+        sleep,
+        estop_generation,
+        FrameStartOptions {
+            repeat: false,
             relative_fingerprint: None,
             bounds: frame_plan.bounds,
         },

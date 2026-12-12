@@ -48,6 +48,7 @@ const localMachineCommands = new Set([
   'frame_job_continue_remainder',
   'quality_test_frame',
   'quality_test_start',
+  'quality_test_g3_frame',
   'step_bsl_lift',
   'autofocus_g3',
   'align_g3_camera',

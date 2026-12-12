@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Material Test and Interval Test now run on galvo lasers (Gweike G3 and
+  JCZ boards): Start and Frame work from the test window, with the same
+  checks as a normal job. On a galvo laser each side of the Material Test
+  grid can also vary Frequency or Pulse width, a Laser source list chooses
+  which source the test uses, and the test is placed in the middle of the
+  field. Not yet run on a physical galvo laser.
 - Galvo layers: the laser source and pulse width lists now show the value
   the layer uses, instead of a separate "Profile default" entry.
 - The Stop button in Laser Control and in the quality test now reads as a

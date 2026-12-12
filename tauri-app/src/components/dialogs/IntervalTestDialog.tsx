@@ -25,6 +25,8 @@ import {
   speedUnitLabel,
 } from '../../utils/speedUnits';
 import type { DisplayUnit } from '../../utils/lengthUnits';
+import { GalvoEntryControls } from '../properties/GalvoEntryControls';
+import { fitIntervalSettingsToMachine } from './galvoTestDefaults';
 import {
   DEFAULT_INTERVAL_TEST_SETTINGS,
   type IntervalTestSettings,
@@ -85,10 +87,19 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
-  const persisted = useMemo(() => {
-    const p = profiles.find((p) => p.id === activeProfileId);
-    return normalizeIntervalSettings(p?.quality_test_settings?.interval);
-  }, [profiles, activeProfileId]);
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) ?? null,
+    [profiles, activeProfileId],
+  );
+  const galvo = activeProfile?.galvo ?? null;
+  const persisted = useMemo(
+    () =>
+      fitIntervalSettingsToMachine(
+        normalizeIntervalSettings(activeProfile?.quality_test_settings?.interval),
+        activeProfile?.galvo,
+      ),
+    [activeProfile],
+  );
 
   const [settings, setSettings] = useState<IntervalTestSettings>(persisted);
   // Re-seed when active profile changes — see MaterialTestDialog for rationale.
@@ -137,6 +148,16 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
       onClose={onClose}
     >
       <MaterialPresetPicker seedOperation="fill" onApplied={onPresetApplied} />
+      {galvo && (
+        <div className="mb-2 rounded border border-bb-border p-2" data-testid="qt-interval-galvo">
+          <GalvoEntryControls
+            bsl={activeProfile?.firmware_type?.toLowerCase() === 'bsl'}
+            profile={galvo}
+            settings={settings.galvo}
+            onChange={(next) => update('galvo', next)}
+          />
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <RasterIntervalInput label={t('dialog.interval_test.min_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_min_mm} onChange={(v) => update('interval_min_mm', v)} />
         <RasterIntervalInput label={t('dialog.interval_test.max_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_max_mm} onChange={(v) => update('interval_max_mm', v)} />

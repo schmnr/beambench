@@ -57,6 +57,13 @@ fn service_error_to_quality_test_error(error: ServiceError) -> QualityTestError 
         && error.message == "absolute Z mode requires Project.material_height_mm to be set"
     {
         QualityTestError::MaterialHeightRequired
+    } else if error.code == ServiceErrorCode::InvalidState
+        && error.message.starts_with("generated geometry (")
+    {
+        // A test that does not fit a galvo field: plain words, not an internal error.
+        QualityTestError::Refused {
+            message: error.message,
+        }
     } else {
         QualityTestError::Internal {
             message: error.to_string(),
@@ -95,6 +102,17 @@ pub fn quality_test_frame(
     request: QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
     quality_test::quality_test_frame(svc, &request)
+}
+
+/// Frame a test on the G3 with its positioning light, until framing is stopped.
+pub fn quality_test_g3_frame(
+    svc: &Arc<ServiceContext>,
+    request: QualityTestRequest,
+) -> Result<(), QualityTestError> {
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    quality_test::quality_test_g3_frame(svc, &request, generation)
 }
 
 pub fn quality_test_start(

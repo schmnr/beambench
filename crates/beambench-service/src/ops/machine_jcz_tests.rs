@@ -384,3 +384,99 @@ fn a_layer_added_while_a_galvo_board_is_connected_starts_weak() {
         LAYER_POWER_PERCENT
     );
 }
+
+fn frequency_material_test(cell_mm: f64) -> beambench_core::QualityTestRequest {
+    use beambench_core::{MaterialTestAxis, MaterialTestAxisParam, MaterialTestSettings};
+    let mut settings = MaterialTestSettings {
+        x_axis: MaterialTestAxis {
+            param: MaterialTestAxisParam::Frequency,
+            count: 3,
+            min: 20.0,
+            max: 60.0,
+        },
+        y_axis: MaterialTestAxis {
+            param: MaterialTestAxisParam::Power,
+            count: 2,
+            min: 20.0,
+            max: 40.0,
+        },
+        cell_w_mm: cell_mm,
+        cell_h_mm: cell_mm,
+        ..MaterialTestSettings::default()
+    };
+    settings.sample_entry.speed_mm_min = 60_000.0;
+    settings.text_entry.speed_mm_min = 60_000.0;
+    settings.border_entry.speed_mm_min = 60_000.0;
+    beambench_core::QualityTestRequest::Material(settings)
+}
+
+#[test]
+fn a_material_test_frames_and_marks_on_a_galvo_board() {
+    use crate::ops::quality_test::{quality_test_frame, quality_test_start};
+
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    // The open project asks for a placement a galvo cannot use. The test
+    // ignores it and sits in the middle of the field.
+    load_rectangle_project(&ctx);
+    ctx.project.lock().unwrap().as_mut().unwrap().start_from =
+        beambench_common::StartFromMode::CurrentPosition;
+    let request = frequency_material_test(6.0);
+
+    // Frame traces the test with the source off.
+    quality_test_frame(&ctx, &request).unwrap();
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert!(board.with(|board| board.marks().is_empty()));
+    assert!(board.with(|board| board.jumps()) > 0);
+
+    // Start marks every square, at more than one frequency and power.
+    assert_eq!(
+        quality_test_start(&ctx, &request).unwrap().state,
+        JobState::Running
+    );
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    let marks = board.with(|board| board.marks().to_vec());
+    assert!(!marks.is_empty());
+    let distinct = |values: Vec<Option<u16>>| {
+        values
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
+    assert!(distinct(marks.iter().map(|mark| mark.qswitch_period).collect()) >= 3);
+    assert!(distinct(marks.iter().map(|mark| mark.current).collect()) >= 2);
+    assert!(board.with(|board| board.is_dark()));
+    // The open project was not touched.
+    assert_eq!(
+        ctx.project.lock().unwrap().as_ref().unwrap().objects.len(),
+        1
+    );
+}
+
+#[test]
+fn a_material_test_too_large_for_the_field_sends_nothing() {
+    use crate::ops::quality_test::{quality_test_frame, quality_test_start};
+
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    let request = frequency_material_test(40.0);
+
+    for result in [
+        quality_test_frame(&ctx, &request),
+        quality_test_start(&ctx, &request),
+    ] {
+        assert!(
+            matches!(
+                result,
+                Err(beambench_core::QualityTestError::BoundsExceeded { .. })
+            ),
+            "{result:?}"
+        );
+    }
+    assert!(ctx.job.lock().unwrap().is_none());
+    assert!(board.with(|board| board.marks().is_empty() && board.jumps() == 0));
+}

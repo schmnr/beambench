@@ -154,6 +154,17 @@ pub fn preview_g3_frame(
             "The open project changed before framing.",
         ));
     }
+    preview_g3_frame_of(ctx, project, shape, generation)
+}
+
+/// Frame any project with the G3 guide, such as a generated material test.
+/// Returns when framing is stopped.
+pub(crate) fn preview_g3_frame_of(
+    ctx: &crate::ServiceContext,
+    project: Project,
+    shape: FrameShape,
+    generation: u64,
+) -> ServiceResult<()> {
     let profile = machine::active_profile(ctx)?;
     if profile.firmware_type != "bsl" || profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
