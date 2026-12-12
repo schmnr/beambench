@@ -37,7 +37,7 @@ use beambench_xtool::{M1CompileConfig, compile_m1_job};
 
 use crate::context::ServiceContext;
 use crate::error::{ServiceError, ServiceResult};
-use crate::ops::{output, planning};
+use crate::ops::{machine, output, planning};
 use crate::runtime::{
     ActiveJobHandle, MachineSessionHandle, MarlinRuntimeJob, SmoothiewareRuntimeJob,
 };
@@ -1012,6 +1012,9 @@ pub fn quality_test_preview(
     let proj_ctx = snapshot_context(ctx, request, &profile)?;
     gate_focus_material_height_for_context(request, &proj_ctx)?;
     let (synthetic, warnings) = build_synthetic_project(request, &proj_ctx, &profile);
+    if let Some(error) = galvo_field_overflow(&synthetic, &profile) {
+        return Err(ServiceError::invalid_state(error.to_string()));
+    }
     let plan = build_placed_transient_plan(&synthetic, &profile, request, false)?;
     let preview = distill_preview(&plan);
     Ok(TransientPreviewResponse { preview, warnings })
@@ -1428,12 +1431,103 @@ fn translate_segment(segment: &mut PlanSegment, dx: f64, dy: f64) {
     }
 }
 
+/// A galvo test is placed when it is drawn, so one that does not fit the
+/// field is known before planning, which would refuse it less clearly.
+fn galvo_field_overflow(synthetic: &Project, profile: &MachineProfile) -> Option<QualityTestError> {
+    profile.galvo.as_ref()?;
+    bounds_exceeded_error(&union_bounds(&synthetic.objects)?, profile)
+}
+
+/// The galvo boards whose tests run through the normal job path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GalvoBoard {
+    G3,
+    Jcz,
+}
+
+fn connected_galvo_board(ctx: &ServiceContext) -> Option<GalvoBoard> {
+    match ctx.session.lock().ok()?.as_ref()? {
+        MachineSessionHandle::Bsl(_) => Some(GalvoBoard::G3),
+        MachineSessionHandle::Jcz(_) => Some(GalvoBoard::Jcz),
+        _ => None,
+    }
+}
+
+fn refused(error: ServiceError) -> QualityTestError {
+    QualityTestError::Refused {
+        message: error.message,
+    }
+}
+
+/// The generated test for a galvo laser: its plan, placed in the field, with
+/// the project and profile it was built from.
+fn build_galvo_test(
+    ctx: &ServiceContext,
+    request: &QualityTestRequest,
+) -> Result<machine::JobSnapshot, QualityTestError> {
+    if matches!(request, QualityTestRequest::Focus(_)) {
+        return Err(QualityTestError::UnsupportedZBackend);
+    }
+    let profile =
+        active_machine_profile(ctx).map_err(|_| QualityTestError::NoActiveMachineProfile)?;
+    if profile.galvo.is_none() {
+        return Err(QualityTestError::Refused {
+            message: "Choose the machine profile of the connected galvo laser.".to_string(),
+        });
+    }
+    let proj_ctx =
+        snapshot_context(ctx, request, &profile).map_err(|e| QualityTestError::Internal {
+            message: e.to_string(),
+        })?;
+    let (synthetic, _warnings) = build_synthetic_project(request, &proj_ctx, &profile);
+    if union_bounds(&synthetic.objects).is_none() {
+        return Err(no_geometry_error());
+    }
+    if let Some(error) = galvo_field_overflow(&synthetic, &profile) {
+        return Err(error);
+    }
+    let plan = build_placed_transient_plan(&synthetic, &profile, request, false).map_err(|e| {
+        QualityTestError::Internal {
+            message: e.to_string(),
+        }
+    })?;
+    if let Some(error) = bounds_exceeded_error(&calculate_work_bounds(&plan.segments), &profile) {
+        return Err(error);
+    }
+    Ok((plan, synthetic, profile))
+}
+
+/// Frame a generated test on the G3 with its positioning light. Returns when
+/// framing is stopped.
+pub fn quality_test_g3_frame(
+    ctx: &ServiceContext,
+    request: &QualityTestRequest,
+    generation: u64,
+) -> Result<(), QualityTestError> {
+    let (_, synthetic, _) = build_galvo_test(ctx, request)?;
+    planning::preview_g3_frame_of(ctx, synthetic, planning::FrameShape::Box, generation)
+        .map_err(refused)
+}
+
 /// Frame the union bounding box of a generated quality-test job through the active session.
 /// Builds a transient frame plan, applies the synthetic project's transforms, and streams it.
 pub fn quality_test_frame(
     ctx: &ServiceContext,
     request: &QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
+    match connected_galvo_board(ctx) {
+        Some(GalvoBoard::Jcz) => {
+            let (plan, _, _) = build_galvo_test(ctx, request)?;
+            return machine::start_jcz_frame_of_bounds(ctx, &calculate_work_bounds(&plan.segments))
+                .map_err(refused);
+        }
+        Some(GalvoBoard::G3) => {
+            return Err(QualityTestError::Refused {
+                message: "The G3 frames a test with its positioning light.".to_string(),
+            });
+        }
+        None => {}
+    }
     let mut job_lock = ctx
         .job
         .lock()
@@ -1481,6 +1575,11 @@ pub fn quality_test_start(
     ctx: &ServiceContext,
     request: &QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
+    if connected_galvo_board(ctx).is_some() {
+        // A galvo test starts like any galvo job, with every check a job gets.
+        let snapshot = build_galvo_test(ctx, request)?;
+        return machine::start_prepared_job(ctx, snapshot).map_err(refused);
+    }
     let mut job_lock = ctx
         .job
         .lock()
@@ -1555,11 +1654,12 @@ fn stream_job(
     } else {
         "Quality-test start"
     };
-    crate::ops::machine::require_idle_ready_for_motion(session, action)?;
+    machine::require_idle_ready_for_motion(session, action)?;
     let job = match session {
-        MachineSessionHandle::Bsl(_) => {
+        MachineSessionHandle::Bsl(_) | MachineSessionHandle::Jcz(_) => {
+            // Galvo tests start through `machine::start_prepared_job`.
             return Err(ServiceError::invalid_state(
-                "Quality tests are unavailable on the G3 status connection.",
+                "This test starts as a galvo job.",
             ));
         }
         MachineSessionHandle::Grbl(session) => {
@@ -1572,9 +1672,8 @@ fn stream_job(
         }
         MachineSessionHandle::Marlin(session) => {
             let driver = session.driver();
-            let commands =
-                crate::ops::machine::acknowledged_gcode_commands(driver, &plan, gcode_config)
-                    .map_err(ServiceError::machine)?;
+            let commands = machine::acknowledged_gcode_commands(driver, &plan, gcode_config)
+                .map_err(ServiceError::machine)?;
             ActiveJobHandle::Marlin(
                 MarlinRuntimeJob::start_with_duration(
                     commands,
@@ -1587,9 +1686,8 @@ fn stream_job(
             )
         }
         MachineSessionHandle::Smoothieware(session) => {
-            let commands =
-                crate::ops::machine::smoothieware_gcode_commands(session, &plan, gcode_config)
-                    .map_err(ServiceError::machine)?;
+            let commands = machine::smoothieware_gcode_commands(session, &plan, gcode_config)
+                .map_err(ServiceError::machine)?;
             ActiveJobHandle::Smoothieware(
                 SmoothiewareRuntimeJob::start_with_duration(
                     commands,
@@ -1619,9 +1717,8 @@ fn stream_job(
                     }
                 }
             }
-            let compiled =
-                crate::ops::machine::compile_ruida_execution_plan(&plan, project, profile)
-                    .map_err(ServiceError::machine)?;
+            let compiled = machine::compile_ruida_execution_plan(&plan, project, profile)
+                .map_err(ServiceError::machine)?;
             ActiveJobHandle::Ruida(
                 session
                     .start_job(&compiled, event_name == "job.frame.started")
@@ -1648,9 +1745,8 @@ fn stream_job(
                     }
                 }
             }
-            let compiled =
-                crate::ops::machine::compile_lihuiyu_execution_plan(&plan, project, profile)
-                    .map_err(ServiceError::machine)?;
+            let compiled = machine::compile_lihuiyu_execution_plan(&plan, project, profile)
+                .map_err(ServiceError::machine)?;
             ActiveJobHandle::Lihuiyu(
                 session
                     .start_job(&compiled, event_name == "job.frame.started")
@@ -1694,12 +1790,6 @@ fn stream_job(
                         ))
                     })?,
             )
-        }
-        MachineSessionHandle::Jcz(_) => {
-            // Test patterns would skip the first-use checks for a galvo board.
-            return Err(ServiceError::invalid_state(
-                "Material and quality tests are not available for the Experimental JCZ galvo driver yet",
-            ));
         }
         MachineSessionHandle::Dsp(session) => ActiveJobHandle::Dsp(session.start_job(&plan)),
         MachineSessionHandle::Galvo(session) => ActiveJobHandle::Galvo(session.start_job(&plan)),

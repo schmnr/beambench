@@ -318,6 +318,9 @@ pub enum QualityTestError {
     CurrentPositionUnavailable,
     #[error("User Origin is selected, but no user origin has been set")]
     UserOriginNotSet,
+    /// The machine's own checks refused the test, with the reason to show.
+    #[error("{message}")]
+    Refused { message: String },
     #[error("{message}")]
     Internal { message: String },
 }
