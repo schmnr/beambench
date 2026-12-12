@@ -26,14 +26,3 @@ Run `scripts/build-gpl-source-archives` to make remedial corresponding-source
 archives for these tags. Attach each archive to its matching GitHub Release
 and place a source link beside every direct binary download and updater entry.
 Keep those archives available for as long as the binaries remain available.
-
-Before announcing completion:
-
-- make the source repository public, or use another source host accessible to
-  every binary recipient without authentication;
-- attach the generated source archives to releases `v0.1.0` through `v0.1.9`;
-- update `beambench.com` and `updates.beambench.com` download pages/manifests
-  with the license and exact-version source links;
-- ensure future release notes and download pages carry the same information;
-- send the release and archive URLs to Peter Selinger and request written
-  confirmation that the remediation is accepted.
