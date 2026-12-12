@@ -197,8 +197,9 @@ pub async fn solve_pattern_alignment(
     after_frame_id: String,
     before_frame_id: Option<String>,
     camera_id: Option<String>,
+    marks: Option<[(f64, f64); 3]>,
     svc: State<'_, Arc<ServiceContext>>,
-) -> Result<CameraAlignment, String> {
+) -> Result<camera::pattern_lineup::PatternSolution, String> {
     let svc = svc.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         camera::pattern_lineup::solve_pattern_alignment(
@@ -206,6 +207,7 @@ pub async fn solve_pattern_alignment(
             camera_id,
             after_frame_id,
             before_frame_id,
+            marks,
         )
         .map_err(String::from)
     })

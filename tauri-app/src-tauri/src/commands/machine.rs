@@ -302,6 +302,18 @@ pub async fn rehearse_bsl_frame(
 }
 
 #[tauri::command]
+pub async fn center_g3_mirrors(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || discovery::center_g3_mirrors(&svc, generation))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(String::from)
+}
+
+#[tauri::command]
 pub async fn preview_g3_frame(
     project_id: Uuid,
     frame_mode: Option<String>,
@@ -320,6 +332,28 @@ pub async fn preview_g3_frame(
     .await
     .map_err(|error| error.to_string())?
     .map_err(String::from)
+}
+
+/// Frame a generated material or interval test on the G3 with its
+/// positioning light. Returns when framing is stopped. It lives here, next
+/// to `preview_g3_frame`, because it holds the laser until then and is not
+/// one of the short test workflows.
+#[tauri::command]
+pub async fn quality_test_g3_frame(
+    request: beambench_core::QualityTestRequest,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<(), beambench_core::QualityTestError> {
+    let svc = Arc::clone(svc.inner());
+    let launch = beambench_service::ops::quality_test::QualityTestLaunch::capture(&svc);
+    tauri::async_runtime::spawn_blocking(move || {
+        beambench_service::ops::workflows::quality_test::quality_test_g3_frame(
+            &svc, request, launch,
+        )
+    })
+    .await
+    .map_err(|error| beambench_core::QualityTestError::Internal {
+        message: format!("Framing task failed: {error}"),
+    })?
 }
 
 #[tauri::command]
@@ -353,10 +387,8 @@ pub async fn autofocus_g3(
     source: String,
 ) -> Result<discovery::FocusResult, String> {
     let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_g3(&svc, &source, generation))
+    let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
+    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_g3(&svc, &source, request))
         .await
         .map_err(|e| format!("G3 autofocus failed: {e}"))?
         .map_err(String::from)
@@ -369,15 +401,11 @@ pub async fn save_g3_focus(
     source: String,
 ) -> Result<discovery::FocusReferenceStatus, String> {
     let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::save_g3_focus(&svc, &source, generation)
-    })
-    .await
-    .map_err(|e| format!("Saving the G3 focus position failed: {e}"))?
-    .map_err(String::from)
+    let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
+    tauri::async_runtime::spawn_blocking(move || discovery::save_g3_focus(&svc, &source, request))
+        .await
+        .map_err(|e| format!("Saving the G3 focus position failed: {e}"))?
+        .map_err(String::from)
 }
 
 /// Place the G3 camera picture on the bed by framing one outline and

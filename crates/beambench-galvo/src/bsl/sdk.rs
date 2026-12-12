@@ -192,6 +192,9 @@ pub fn stop_marking_at(port_path: &str) -> Result<BoardStatus, String> {
     super::native::stop_session(port_path)
 }
 
+/// One user-requested return to field center, with no outline or marking moves.
+pub use super::native::center_mirrors_session as center_mirrors_at;
+
 /// Trace a jump-only preview on the selected G3 until Stop.
 pub fn preview_outline_at(
     port: &str,

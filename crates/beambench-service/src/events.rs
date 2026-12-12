@@ -150,6 +150,9 @@ pub fn job_summary(progress: &JobProgress) -> Value {
     if let Some(frame) = progress.continuous_frame {
         summary["continuous_frame"] = json!(frame);
     }
+    if let Some(source) = progress.planned_laser_source {
+        summary["planned_laser_source"] = json!(source);
+    }
     if progress.resent_line_batches > 0 {
         summary["resent_line_batches"] = json!(progress.resent_line_batches);
     }
@@ -253,6 +256,14 @@ pub fn system_warning_payload(message: impl Into<String>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn job_summary_includes_the_planned_source_only_when_known() {
+        let mut progress = JobProgress::default();
+        assert!(job_summary(&progress).get("planned_laser_source").is_none());
+        progress.planned_laser_source = Some(beambench_common::machine::PlannedLaserSource::Diode);
+        assert_eq!(job_summary(&progress)["planned_laser_source"], "diode");
+    }
 
     #[test]
     fn job_summary_carries_resent_line_batches_only_when_some_were_resent() {

@@ -303,10 +303,12 @@ count as white, as in every other image mode: they are left untouched unless
 Negative Image or a whole-image cleanup is switched on. If a job stops, a
 message keeps the pass it stopped in, for **Start at pass**.
 
-Other limits of this first version: a job must use Absolute Coordinates;
-grayscale images, perforation and offset fills are refused; material and
-quality tests are not available; layers added while the board is connected
-start at 10% power and 500 mm/s, and existing layers keep their settings.
+**Material Test** and **Interval Test** can frame and run on a flat bed.
+**Focus Test** is unavailable on galvo controllers. The tests have been
+checked with simulated controllers only. Jobs require Absolute Coordinates.
+Grayscale images, perforation and offset fills are unavailable. Layers
+added while the board is connected start at 10% power and 500 mm/s.
+Existing layers keep their settings.
 Stop sends the full stop sequence and ends with the source closed. It waits up
 to two seconds for the board to confirm. If the board does not, Beam Bench
 says the laser may still be active and points to the machine's own stop. A
@@ -450,6 +452,16 @@ while it waits and Beam Bench reports how long the controller took to go idle.
 On one G3 from a Mac, Stop ended such a list at once. Stopping a job that marks
 has not been run from a Mac yet.
 
+On a flat G3, **Material Test** and **Interval Test** can frame and run.
+**Focus Test** is unavailable. These tests have only been run in simulation.
+
+During a single-source G3 job, **Planned source** on the Job card shows **Fiber** or
+**Diode** from the job prepared at Start. Editing a layer does not change
+that job. The label identifies the software selection. Beam Bench cannot
+measure which wavelength the machine emits. The positioning lights alone
+cannot tell you which source is marking. Jobs that switch sources omit the
+label. The label was checked with simulated jobs.
+
 On macOS, a G3 can also run jobs, directly over USB. This needs the machine's own values, which **Set up Gweike G3** reads
 through the software that came with the laser. That software has to be
 installed on the same Mac and must have read the laser once: connect to the G3
@@ -486,26 +498,56 @@ has not been checked. With the laser-power button on the front of that G3
 switched off, framing drew nothing. Stop during a lift step has not been run
 from a Mac.
 
+Stopping an engraving can interrupt its final move back to the center.
+The blue positioning dot may then appear off to one side. Leave the saved
+focus positions unchanged. Once the reason for stopping has been resolved
+and the G3 is idle, use **Laser → Focus → Center mirrors** with the cover
+closed. This sends one move to the center of the field without tracing an
+outline, moving the lift or resuming the job. The controller acknowledges
+the command but cannot verify the position of the dots. If the dots still
+look displaced sideways, leave the job stopped and contact the manufacturer.
+
+One G3 acknowledged **Center mirrors** over USB from a Mac. Its final
+mirror position was not independently verified. Stop itself never requests
+a new centering move.
+
+On a flat G3 with a calibrated lift, **Autofocus** and **Save focus position**
+first center the mirrors. If the controller does not acknowledge the move,
+Beam Bench stops before taking a measurement or moving the lift. A profile
+with motorized Z alone does not enable camera autofocus. The new centering
+sequence, dot check and save restrictions have been tested offline only.
+
 Autofocus runs on a Mac too. There the Beam Bench window takes each focus
 picture with the G3's own camera, so the G3's camera must be the selected
 camera, and every lift step is checked by a new picture. From a Mac, one G3
-focused both sources, and after its lift was moved 1.5 mm away it returned to
-the same position. Stop during autofocus has not been run from a Mac.
+returned to the saved heights for both sources after the lift was moved
+1.5 mm away. Stop during autofocus has not been run from a Mac.
 
 Autofocus returns the lift to a focus position you saved. Focus one source on
 your material first, with the software that came with your laser or by hand.
 Then open **Focus position** on the Focus card and use **Save focus position**
 for that source. Beam Bench takes three pictures of the focus spot and saves
-where it is, without moving the lift. Each source has its own position, and
+where it is, without moving the lift. The three readings must agree, and
+the red and blue dots must appear together in every picture. A failed dot
+check leaves the previous position intact. Each source has its own position, and
 autofocus is offered for a source once it has one. Saving needs the machine's
 height table, which **Set up Gweike G3** copies from the laser's saved
 settings. A G3 added before that has none: run setup again to add it anew.
-From a Mac, one G3 with a dark card under the lens saved positions for both
-sources that agreed within 0.12 mm with positions measured on it before, and
+With the earlier save procedure, one G3 on a Mac with a dark card under the
+lens saved positions for both sources that agreed within 0.12 mm with positions measured on it before, and
 autofocus returned the lift to within 0.1 mm of each saved position. Saving has
 not been run on Windows. Whether a position saved on one material holds on
-another has not been checked, so save again if autofocus leaves a different
-material out of focus.
+another has not been checked.
+
+The reported distance is the difference from the saved height. A small
+difference alone cannot confirm focus. Beam Bench also checks the red and
+blue dots in the last autofocus photo. If they appear apart or the photo
+is unclear, check focus manually before starting. Save a new position only
+after confirming focus for that source. The dot check never moves the lift
+or changes the saved position. It cannot verify the optical focus of the
+marking beam. Existing positions are retained. If you suspect a position
+was saved with the mirrors off center, verify focus manually before saving
+that source again.
 
 The camera work light is switched directly over USB on every system. **Camera work light** shows on the Laser panel once the G3 is
 connected, with **On** and **Off**, and can be used while the G3 is idle. The
@@ -531,8 +573,8 @@ with a flat card under the lens aligned its camera this way with the camera
 work light off and on. Squares framed afterwards showed within 0.25 mm of
 their real place in the camera view, and the runs agreed with each other
 within 0.25 mm across the bed. Stop ended a run at once and left the saved
-alignment as it was. It has not been run on Windows and is not offered on
-Linux.
+alignment as it was. Automatic alignment is available on Windows and Linux
+but has not been tested on a physical G3 on either platform.
 
 **Set up Gweike G3** adds the G3 as a named machine. It is in Device Settings,
 on the G3's row under Discovery and on the Profiles tab. The machine it adds

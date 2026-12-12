@@ -5,7 +5,7 @@ const MIN_AREA_MM: f64 = 60.0;
 
 /// Ring indices that carry a second, inner ring. The set has no rotation or
 /// mirror symmetry, so the pattern's orientation is unambiguous.
-const KEY_INDICES: [(i32, i32); 3] = [(0, 0), (1, 0), (0, 2)];
+pub(crate) const KEY_INDICES: [(i32, i32); 3] = [(0, 0), (1, 0), (0, 2)];
 
 /// Ring and key inner ring diameters as fractions of the pitch.
 const RING_FRACTION: f64 = 0.4;

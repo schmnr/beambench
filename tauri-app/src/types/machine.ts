@@ -1,5 +1,5 @@
 import type { CameraAlignment, CameraCalibration } from './camera';
-import type { CutEntry } from './project';
+import type { CutEntry, GalvoEntrySettings } from './project';
 import { defaultRasterSettings, defaultVectorSettings } from './cutEntryDefaults';
 
 /** Machine connection and job control types — mirrors beambench-common/machine.rs */
@@ -76,6 +76,8 @@ export interface JobProgress {
   continuous_frame?: { id: string; finishing: boolean };
   /** The pass a sliced depth engraving is on. Absent for every other job. */
   depth_pass?: { pass: number; total: number };
+  /** The source in the compiled job. The board does not report optical output. */
+  planned_laser_source?: 'fiber' | 'diode';
   /** How many times lost lines were sent again. Absent when none were. */
   resent_line_batches?: number;
 }
@@ -723,7 +725,15 @@ export interface PresetSuggestion {
 // ---------------------------------------------------------------------------
 
 export type FocusTestZMode = 'AbsoluteWorkCoord' | 'RelativeTemporary';
-export type MaterialTestAxisParam = 'speed' | 'power' | 'interval' | 'passes';
+export type MaterialTestAxisParam =
+  | 'speed'
+  | 'power'
+  | 'interval'
+  | 'passes'
+  /** Galvo sources only: pulse frequency in kHz. */
+  | 'frequency'
+  /** Galvo sources with a choice of pulse widths only, in nanoseconds. */
+  | 'pulse_width';
 
 export interface MaterialTestAxis {
   param: MaterialTestAxisParam;
@@ -775,6 +785,8 @@ export interface IntervalTestSettings {
   cell_w_mm: number;
   cell_h_mm: number;
   cell_spacing_mm: number;
+  /** Source, frequency and pulse width for a galvo laser. */
+  galvo?: GalvoEntrySettings | null;
 }
 
 export interface QualityTestSettings {
@@ -815,6 +827,8 @@ export type QualityTestError =
   | { kind: 'job_in_progress' }
   | { kind: 'current_position_unavailable' }
   | { kind: 'user_origin_not_set' }
+  /** The machine's own checks refused the test. The message is shown as it is. */
+  | { kind: 'refused'; message: string }
   | { kind: 'internal'; message?: string; value?: string; 0?: string };
 
 const DEFAULT_SAMPLE_ENTRY: CutEntry = {

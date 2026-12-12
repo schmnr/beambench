@@ -15,19 +15,25 @@ and where the camera sits, and tells you how accurate the result is.
 2. Select **Align Camera**, then choose **Laser a pattern** at the top.
 3. Put a flat piece of cardboard or wood on the bed. The width and height
    start at the whole work area (on a galvo, the field). Make them smaller if
-   your board is smaller. The board must be at least that size.
+   your board is smaller. The board must be at least that size. Focus the
+   laser on the board's surface before placing the pattern. Keep that focus
+   until you have photographed the rings. On a G3, adjusting the focus
+   also moves the camera.
 4. Select **Place pattern**. The pattern appears on the canvas as the
    **Camera pattern** layer, and Beam Bench takes a picture of the clean board.
    If **Start From** is not **Absolute Coords** on a gantry laser, or rotary
    is on, the dialog says so. Change that before the burn.
 5. Close the dialog. Turn off **Output** on your other layers, so only the
    pattern burns. Set the Camera pattern layer's power and speed for a light
-   mark on your material. Frame it and start it from **Laser Control**. Leave
-   the board where it is.
-6. When the burn is done, open **Align Camera** again and select **Line up**.
-   Beam Bench remembers the placed pattern, takes a new picture and measures
-   every ring it sees. This takes a few seconds.
-7. Read the result. It says how many rings were used, the typical error and
+   mark on your material. Aim for thin, closed outlines. Cutting through
+   the sheet can remove the centers of the rings. Frame the pattern and
+   start it from **Laser Control**. Leave the board where it is.
+6. After the burn, reopen **Align Camera**. The placed pattern takes you
+   straight to **Capture**. On a G3, switch off the front laser-power button
+   to clear the positioning dots and leave the work light on. Select **Line up**
+   to take a new picture. This takes a few seconds.
+7. In **Verify**, check that the dots sit inside the burned rings. The result
+   shows how many rings were used, the typical error and
    the worst error, and which kind of lens it measured. Measuring a fisheye
    lens is experimental. Outside the measured area the picture is estimated.
 8. Select **Save**, or **Line up again** to take a new picture and try once
@@ -42,6 +48,19 @@ you click the canvas.
 If something is wrong, for example too few rings are found, the dialog says
 what to do instead of showing a result. The saved alignment stays as it was.
 
+#### If the three double rings are hard to see
+
+Keep the sheet in place. Check that the entire grid is visible and evenly
+lit. **Line up again** takes a fresh picture without another burn.
+
+If Beam Bench finds enough of the grid, **Mark rings manually** opens a
+close-up of the same picture. The three double rings form an L, which may be
+turned or mirrored. Click the corner first, the double ring one space away
+second, then the one two spaces from the corner. **Undo** backs up one click.
+Select **Solve** to check the order and fit the camera using the detected
+rings. Your clicks tell Beam Bench which way the grid faces. Check the preview
+before saving.
+
 #### Thick material
 
 A pattern line-up is exact on the surface the pattern was burned on. For a box
@@ -53,6 +72,11 @@ This is an estimate: thick material can be about 1 mm off near the edges of
 the picture. The box is switched off for an alignment made another way,
 because only a pattern line-up measures where the camera sits. Saving a new
 pattern line-up sets the thickness back to 0.
+
+If the three clicks do not identify the reference rings, check the order
+and try again. If the grid center is lost, choose **Line up again** to take
+a new photo without burning another pattern. Recovery of broken double
+rings has been tested offline with saved photos.
 
 A Gweike G3 has no **Material thickness** box. Its camera moves with the
 head when the laser focuses, so the top of the material stays where the

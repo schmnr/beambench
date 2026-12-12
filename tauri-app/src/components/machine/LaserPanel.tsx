@@ -1,6 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
+import { focusCapabilities } from './focusCapabilities';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
 import { G3WorkLight } from './G3WorkLight';
@@ -188,6 +189,7 @@ function LocalLaserPanel() {
   const machineStatus = useMachineStore((s) => s.machineStatus);
   const preflightReport = useMachineStore((s) => s.preflightReport);
   const emergencyStop = useMachineStore((s) => s.emergencyStop);
+  const stopCount = useMachineStore((s) => s.emergencyStopGeneration);
   const lastJobFailure = useMachineStore((s) => s.lastJobFailure);
   const dismissJobFailure = useMachineStore((s) => s.dismissJobFailure);
   const recoverySummary = useJobRecoveryStore((s) => s.summary);
@@ -304,6 +306,7 @@ function LocalLaserPanel() {
           ? 'from-red-500 to-red-700'
           : 'from-gray-500 to-gray-700';
 
+  const focus = focusCapabilities(activeProfile);
   const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
   // A galvo has no head to move or home: its panel leaves out the controls
   // for that and shows each section as a headed card.
@@ -565,6 +568,12 @@ function LocalLaserPanel() {
           </p>
         )}
         {g3StatusOnly && bslCanStop && stopButton}
+        {isJobActive && jobProgress?.planned_laser_source && (
+          <div className="flex flex-wrap items-center justify-between gap-1" role="status">
+            <span className="text-bb-text-muted">{t('panels.machine.laser.planned_source')}</span>
+            <strong className="text-bb-text">{t(`controller_choice.galvo_source_${jobProgress.planned_laser_source}`)}</strong>
+          </div>
+        )}
         {(isConnected || bslCanStop) && !g3StatusOnly && (
           <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
             <button
@@ -601,11 +610,13 @@ function LocalLaserPanel() {
         {/* The G3 controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
         {g3Profile?.galvo && (
           <div className="flex flex-col gap-2" data-testid="g3-console">
-            {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
-              <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}`}
+            {g3Controls && focus.method === 'saved_camera_height' && (
+              <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}-${stopCount}`}
+                canCenter={focus.preparation === 'center_mirrors'}
                 sources={g3Profile.galvo.sources}
-                ready={effectiveSessionState === 'ready'} zAxisIndex={g3Profile.galvo.g3_z_axis_index}
-                liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
+                ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
+                zAxisIndex={focus.lift.axis}
+                liftHalfMmPulses={focus.lift.halfMmPulses} />
             )}
             {project && !g3Profile.rotary_enabled && (
               <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}

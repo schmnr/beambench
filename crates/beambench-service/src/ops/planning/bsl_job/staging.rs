@@ -11,7 +11,34 @@ pub struct PreparedBslRun {
     estimated_secs: f64,
 }
 
+fn single_source(
+    mut kinds: impl Iterator<Item = GalvoSourceKind>,
+) -> Option<beambench_common::machine::PlannedLaserSource> {
+    use beambench_common::machine::PlannedLaserSource;
+    let kind = kinds.next()?;
+    if kinds.any(|other| other != kind) {
+        return None;
+    }
+    match kind {
+        GalvoSourceKind::Fiber => Some(PlannedLaserSource::Fiber),
+        GalvoSourceKind::Diode => Some(PlannedLaserSource::Diode),
+        _ => None,
+    }
+}
+
+#[test]
+fn mixed_jobs_have_no_single_planned_source() {
+    use GalvoSourceKind::{Diode, Fiber};
+    assert_eq!(single_source([Fiber, Diode].into_iter()), None);
+    assert_eq!(single_source([Diode, Fiber].into_iter()), None);
+}
+
 impl PreparedBslRun {
+    /// A source can be shown throughout the run only if all groups agree.
+    pub(crate) fn planned_source(&self) -> Option<beambench_common::machine::PlannedLaserSource> {
+        single_source(self.job.groups.iter().map(|group| group.source_kind))
+    }
+
     pub fn from_execution_plan(
         plan: &beambench_planner::ExecutionPlan,
         project: &Project,

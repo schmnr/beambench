@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { FocusTestDialog } from '../FocusTestDialog';
 import { IntervalTestDialog } from '../IntervalTestDialog';
@@ -227,7 +227,7 @@ describe('MaterialTestDialog', () => {
     });
   });
 
-  it('switches interval axes to speed for vector operations with inline messaging', async () => {
+  it('switches interval axes to power when speed is in use for vector operations with inline messaging', async () => {
     seedActiveProfile(makeProfile());
     setupInvokeRouter();
     render(<MaterialTestDialog onClose={vi.fn()} />);
@@ -237,12 +237,13 @@ describe('MaterialTestDialog', () => {
     fireEvent.change(screen.getByTestId('qt-material-operation'), { target: { value: 'line' } });
     await waitFor(() => {
       expect(screen.getByTestId('qt-material-axis-message').textContent ?? '').toMatch(
-        /switched to Speed/,
+        /Power/,
       );
       expect((screen.getByTestId('qt-material-x_axis-param') as HTMLSelectElement).value).toBe(
-        'speed',
+        'power',
       );
     });
+    expect((screen.getByTestId('qt-material-y_axis-param') as HTMLSelectElement).value).toBe('speed');
   });
 
   it('hides Create on Canvas while the materialization workflow is shelved', async () => {
@@ -793,5 +794,221 @@ describe('IntervalTestDialog', () => {
       expect(req.request.kind).toBe('interval');
       expect(req.path).toBe('/tmp/quality.gcode');
     });
+  });
+});
+
+describe('Tests on a galvo laser', () => {
+  function galvoProfile(firmware_type = 'jcz'): MachineProfile {
+    return makeProfile({
+      firmware_type,
+      bed_width_mm: 110,
+      bed_height_mm: 110,
+      galvo: {
+        field_width_mm: 110,
+        field_height_mm: 110,
+        swap_xy: false,
+        flip_x: false,
+        flip_y: false,
+        sources: [
+          {
+            id: 'fiber',
+            kind: 'fiber',
+            name: 'Fiber',
+            frequency_khz_min: 20,
+            frequency_khz_max: 100,
+            default_frequency_khz: 30,
+            pulse_widths_ns: [100, 200, 350],
+          },
+          {
+            id: 'diode',
+            kind: 'diode',
+            name: 'Diode',
+            frequency_khz_min: 1,
+            frequency_khz_max: 5,
+            default_frequency_khz: 2,
+            pulse_widths_ns: [100],
+          },
+        ],
+      },
+    });
+  }
+
+  function axisOptions(axis: 'x_axis' | 'y_axis') {
+    const select = screen.getByTestId(`qt-material-${axis}-param`) as HTMLSelectElement;
+    return Array.from(select.options).map((option) => ({
+      value: option.value,
+      disabled: option.disabled,
+    }));
+  }
+
+  async function lastRequest(command: string) {
+    let request: QualityTestRequest | undefined;
+    await waitFor(() => {
+      const call = mockInvoke.mock.calls.filter((c) => c[0] === command).slice(-1)[0];
+      expect(call).toBeTruthy();
+      request = (call?.[1] as { request: QualityTestRequest }).request;
+    });
+    return request as QualityTestRequest & Record<string, never>;
+  }
+
+  it('offers Frequency and Pulse width only on a galvo laser', () => {
+    seedActiveProfile(makeProfile());
+    setupInvokeRouter();
+    const gantry = render(<MaterialTestDialog onClose={vi.fn()} />);
+    expect(axisOptions('x_axis').map((o) => o.value)).toEqual([
+      'speed',
+      'power',
+      'interval',
+      'passes',
+    ]);
+    expect(screen.queryByTestId('qt-material-galvo')).toBeNull();
+    expect(screen.getByTestId('qt-material-save')).toBeDefined();
+    gantry.unmount();
+
+    seedActiveProfile(galvoProfile());
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    expect(axisOptions('x_axis').map((o) => o.value)).toEqual([
+      'speed',
+      'power',
+      'interval',
+      'passes',
+      'frequency',
+      'pulse_width',
+    ]);
+    expect(screen.getByTestId('qt-material-galvo')).toBeDefined();
+    // A galvo takes no G-code.
+    expect(screen.queryByTestId('qt-material-save')).toBeNull();
+  });
+
+  it('starts a never-used galvo test from galvo speeds', async () => {
+    seedActiveProfile(galvoProfile());
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const request = await lastRequest('quality_test_preview');
+    expect(request.y_axis).toMatchObject({ param: 'speed', min: 30000, max: 180000 });
+    expect(request.x_axis).toMatchObject({ param: 'power', min: 10, max: 100 });
+  });
+
+  it('blocks an invalid typed frequency until the field is corrected', () => {
+    seedActiveProfile(galvoProfile());
+    setupInvokeRouter();
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    const axis = screen.getByTestId('qt-material-x_axis-param');
+    fireEvent.change(axis, { target: { value: 'frequency' } });
+    const minimum = screen.getAllByDisplayValue('20')[0] as HTMLInputElement;
+    fireEvent.change(minimum, { target: { value: '2' } });
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.blur(minimum);
+    expect(minimum.value).toBe('20');
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(false);
+    expect(axisOptions('x_axis').find((o) => o.value === 'speed')?.disabled).toBe(true);
+  });
+
+  it('sends the chosen source and a frequency side inside its range', async () => {
+    seedActiveProfile(galvoProfile());
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByTestId('qt-material-x_axis-param'), {
+      target: { value: 'frequency' },
+    });
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    let request = await lastRequest('quality_test_preview');
+    expect(request.x_axis).toMatchObject({ param: 'frequency', min: 20, max: 100 });
+
+    // The diode has its own range and no choice of pulse widths.
+    const sourceSelect = within(screen.getByTestId('qt-material-galvo')).getAllByRole(
+      'combobox',
+    )[0];
+    fireEvent.change(sourceSelect, { target: { value: 'diode' } });
+    expect(axisOptions('y_axis').find((o) => o.value === 'pulse_width')?.disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    request = await lastRequest('quality_test_preview');
+    expect(request.sample_entry.galvo).toMatchObject({ source_id: 'diode' });
+    expect(request.x_axis).toMatchObject({ param: 'frequency', min: 1, max: 5 });
+  });
+
+  it('turns a Pulse width side into Power when the new source has one width', async () => {
+    seedActiveProfile(galvoProfile());
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('qt-material-x_axis-param'), {
+      target: { value: 'pulse_width' },
+    });
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    expect((await lastRequest('quality_test_preview')).x_axis).toMatchObject({
+      param: 'pulse_width',
+      count: 3,
+      min: 100,
+      max: 350,
+    });
+    const sourceSelect = within(screen.getByTestId('qt-material-galvo')).getAllByRole(
+      'combobox',
+    )[0];
+    fireEvent.change(sourceSelect, { target: { value: 'diode' } });
+    expect((screen.getByTestId('qt-material-x_axis-param') as HTMLSelectElement).value).toBe(
+      'power',
+    );
+    expect((screen.getByTestId('qt-material-y_axis-param') as HTMLSelectElement).value).toBe('speed');
+  });
+
+  it('frames on the G3 with its positioning light until told to finish', async () => {
+    seedActiveProfile(galvoProfile('bsl'));
+    let finishFraming: () => void = () => {};
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_material_presets') return [];
+      if (cmd === 'quality_test_g3_frame') {
+        return new Promise<void>((resolve) => {
+          finishFraming = resolve;
+        });
+      }
+      return null;
+    });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('qt-material-frame'));
+    await waitFor(() => expect(screen.getByTestId('qt-material-finish-frame')).toBeDefined());
+    expect(mockInvoke.mock.calls.some((c) => c[0] === 'quality_test_frame')).toBe(false);
+    expect((screen.getByTestId('qt-material-start') as HTMLButtonElement).disabled).toBe(true);
+
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('qt-material-finish-frame'));
+    fireEvent.click(screen.getByTestId('qt-material-finish-frame'));
+    expect(mockInvoke.mock.calls.filter((c) => c[0] === 'emergency_stop')).toHaveLength(1);
+    await waitFor(() =>
+      expect(mockInvoke.mock.calls.some((c) => c[0] === 'emergency_stop')).toBe(true),
+    );
+    await act(async () => finishFraming());
+    await waitFor(() => expect(screen.getByTestId('qt-material-frame')).toBeDefined());
+  });
+
+  it('shows a refused start in the machine\'s own words', async () => {
+    seedActiveProfile(galvoProfile());
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_material_presets') return [];
+      if (cmd === 'quality_test_start') {
+        throw { kind: 'refused', message: 'Close the door before engraving.' };
+      }
+      return null;
+    });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('qt-material-start'));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toBe('Close the door before engraving.'),
+    );
+  });
+
+  it('sends the Interval Test source to a galvo laser', async () => {
+    seedActiveProfile(galvoProfile());
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<IntervalTestDialog onClose={vi.fn()} />);
+    const sourceSelect = within(screen.getByTestId('qt-interval-galvo')).getAllByRole(
+      'combobox',
+    )[0];
+    fireEvent.change(sourceSelect, { target: { value: 'diode' } });
+    fireEvent.click(screen.getByTestId('qt-interval-preview'));
+    const request = await lastRequest('quality_test_preview');
+    expect(request.galvo).toMatchObject({ source_id: 'diode' });
+    expect(request.speed_mm_min).toBe(60000);
   });
 });

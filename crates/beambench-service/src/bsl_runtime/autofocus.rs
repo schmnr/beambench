@@ -1,6 +1,8 @@
 use super::{Ordering, SessionState, WaitOwner, sdk};
 use crate::context::{PendingG3FocusFrame, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
+use crate::focus::{FocusMethod, converge};
+use crate::ops::camera::g3_height::compact::{PilotCheck, check_pilots};
 use crate::ops::{
     camera::{g3_height, g3_lens::FACTORY_CAMERA},
     machine::active_profile,
@@ -189,72 +191,13 @@ pub struct FocusResult {
     pub moves: u32,
     pub travel_mm: f64,
     pub residual_mm: f64,
-}
-
-fn converge(
-    target: f64,
-    max_step_mm: f64,
-    mut measure: impl FnMut() -> Result<f64, String>,
-    mut adjust: impl FnMut(f64) -> Result<(), String>,
-) -> Result<FocusResult, String> {
-    const TOLERANCE_MM: f64 = 0.25;
-    let mut error = target - measure()?;
-    let initial = error;
-    let mut travel = 0.;
-    let mut moves = 0;
-    loop {
-        if !error.is_finite() {
-            return Err("Invalid G3 focus measurement.".into());
-        }
-        if error.abs() <= TOLERANCE_MM {
-            let check = target - measure()?;
-            if check.abs() <= TOLERANCE_MM {
-                return Ok(FocusResult {
-                    moves,
-                    travel_mm: travel,
-                    residual_mm: check,
-                });
-            }
-            return Err("The G3 focus reading changed during final verification.".into());
-        }
-        let limit = if moves == 0 { 0.5 } else { max_step_mm };
-        let delta = error.clamp(-limit, limit);
-        if travel + delta.abs() > initial.abs() + 1.0 || moves >= 150 {
-            return Err("The lift did not converge within the measured focus correction.".into());
-        }
-        adjust(delta)?;
-        travel += delta.abs();
-        moves += 1;
-        let next = target - measure()?;
-        let projected = |residual: f64| (error - residual) * delta.signum();
-        let minimum = delta.abs() * 0.2;
-        let maximum = delta.abs() * 1.8 + 0.2;
-        let observed = projected(next);
-        // Near focus, a fraction of a camera pixel can mask a small lift step.
-        // Verify at rest before deciding. Never issue another move on weak feedback.
-        if (0.0..minimum).contains(&observed) && next.abs() <= TOLERANCE_MM {
-            let check = target - measure()?;
-            if check.abs() <= TOLERANCE_MM && (0.0..=maximum).contains(&projected(check)) {
-                return Ok(FocusResult {
-                    moves,
-                    travel_mm: travel,
-                    residual_mm: check,
-                });
-            }
-            return Err("The G3 focus reading changed during final verification.".into());
-        }
-        if !(minimum..=maximum).contains(&observed) {
-            return Err(format!(
-                "Camera feedback did not confirm a {delta:.2} mm lift step (focus error {error:.2} to {next:.2} mm)."
-            ));
-        }
-        error = next;
-    }
+    pub pilot_check: PilotCheck,
 }
 
 /// The active flat G3 profile, its lift and its camera.
 struct Setup {
     profile: MachineProfile,
+    tolerance_mm: f64,
     axis: u8,
     half_mm: i32,
     camera: String,
@@ -283,24 +226,44 @@ fn files(profile: &MachineProfile) -> ServiceResult<Files> {
     })
 }
 
-fn setup(ctx: &ServiceContext, source: &str) -> ServiceResult<Setup> {
-    let profile = active_profile(ctx)?;
-    let galvo = profile
+/// Snapshot before scheduling a blocking camera operation. A stop, reconnect,
+/// or profile change invalidates it even while it is waiting to start.
+pub struct FocusRequest {
+    generation: u64,
+    epoch: u64,
+    profile: MachineProfile,
+}
+
+impl FocusRequest {
+    pub fn capture(ctx: &ServiceContext) -> ServiceResult<Self> {
+        Ok(Self {
+            generation: ctx.emergency_stop_generation.load(Ordering::Acquire),
+            epoch: ctx.session_epoch.load(Ordering::Acquire),
+            profile: active_profile(ctx)?,
+        })
+    }
+}
+
+fn setup(ctx: &ServiceContext, source: &str, profile: MachineProfile) -> ServiceResult<Setup> {
+    let FocusMethod::SavedCameraHeight {
+        axis,
+        half_mm_pulses: half_mm,
+        tolerance_mm,
+    } = FocusMethod::for_profile(&profile)
+    else {
+        return Err(ServiceError::invalid_state(
+            "Select a flat G3 profile with a calibrated lift.",
+        ));
+    };
+    if !profile
         .galvo
         .as_ref()
-        .filter(|g| {
-            profile.firmware_type == "bsl"
-                && !profile.rotary_enabled
-                && g.sources.iter().any(|s| s.id == source)
-        })
-        .ok_or_else(|| {
-            ServiceError::invalid_state("Select a flat G3 profile and its focus source.")
-        })?;
-    let (axis, half_mm) = galvo
-        .g3_z_axis_index
-        .zip(galvo.g3_lift_half_mm_pulses)
-        .filter(|(i, p)| *i <= 1 && (1..=6400).contains(&p.unsigned_abs()))
-        .ok_or_else(|| ServiceError::invalid_state("This profile has no calibrated G3 lift."))?;
+        .is_some_and(|g| g.sources.iter().any(|s| s.id == source))
+    {
+        return Err(ServiceError::invalid_state(
+            "Select a focus source on this G3.",
+        ));
+    }
     let files = files(&profile)?;
     let camera = profile.selected_camera_id.clone().unwrap_or_default();
     // Where the window takes the image, check here that it is the camera the
@@ -315,6 +278,7 @@ fn setup(ctx: &ServiceContext, source: &str) -> ServiceResult<Setup> {
     }
     Ok(Setup {
         profile,
+        tolerance_mm,
         axis,
         half_mm,
         camera,
@@ -336,6 +300,7 @@ struct Run<'a> {
     setup: &'a Setup,
     port: String,
     generation: u64,
+    epoch: u64,
     requests: mpsc::Receiver<()>,
     stopped: Cell<bool>,
     /// Dropping this gives the G3 back.
@@ -350,7 +315,20 @@ impl<'a> Run<'a> {
         setup: &'a Setup,
         expected_port: Option<&str>,
         generation: u64,
+        epoch: u64,
     ) -> ServiceResult<Self> {
+        let grids = super::centering_grids(&setup.profile)?;
+        let grid = grids.framing()?;
+        let busy = || ServiceError::busy("The G3 must be idle to measure focus.");
+        let job = ctx.job.try_lock().map_err(|_| busy())?;
+        if job.is_some()
+            || ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+            || active_profile(ctx)? != setup.profile
+        {
+            return Err(ServiceError::invalid_state(STOPPED));
+        }
         let (cancel, requests) = mpsc::channel();
         let (release, released) = mpsc::channel();
         let mut guard = ctx
@@ -367,7 +345,12 @@ impl<'a> Run<'a> {
             // A run that just ended leaves the board state unread until the next poll.
             board.poll().map_err(ServiceError::machine)?;
         }
-        if board.state().0 != SessionState::Ready || board.marking_started {
+        if board.state().0 != SessionState::Ready
+            || board.marking_started
+            || board.wait.is_some()
+            || !board.lens_maps
+            || board.other_machine
+        {
             return Err(ServiceError::invalid_state(
                 "The G3 must be ready and idle to measure focus.",
             ));
@@ -377,6 +360,8 @@ impl<'a> Run<'a> {
                 "The saved focus position belongs to a G3 on another USB port. Save the focus position again.",
             ));
         }
+        let (_, cover) = board.cover_preflight(&setup.profile)?;
+        board.board = None;
         board.cover_trial = None;
         board.previous_inputs = None;
         board.wait = Some(WaitOwner {
@@ -385,15 +370,32 @@ impl<'a> Run<'a> {
             frame_idle: None,
             busy: Arc::new(AtomicBool::new(true)),
         });
-        Ok(Self {
+        let run = Self {
             ctx,
+            epoch,
             setup,
             port: board.port_path.clone(),
             generation,
             requests,
             stopped: Cell::new(false),
             _release: release,
+        };
+        // Reserve the same controller through centering, capture and any lift
+        // adjustments. Stop must still be able to signal the reservation.
+        drop(guard);
+        drop(job);
+        run.prepare(|run| {
+            sdk::center_mirrors_at(&run.port, grid, &cover, &|| run.cancelled()).map(|_| ())
         })
+    }
+
+    /// Return the reservation to the measurement loop only after a successful
+    /// center command and a second check for Stop, disconnect or profile edits.
+    fn prepare(self, center: impl FnOnce(&Self) -> Result<(), String>) -> ServiceResult<Self> {
+        self.check().map_err(ServiceError::machine)?;
+        center(&self).map_err(ServiceError::machine)?;
+        self.check().map_err(ServiceError::machine)?;
+        Ok(self)
     }
 
     fn cancelled(&self) -> bool {
@@ -402,6 +404,7 @@ impl<'a> Run<'a> {
         }
         self.stopped.get()
             || self.ctx.emergency_stop_generation.load(Ordering::Acquire) != self.generation
+            || self.ctx.session_epoch.load(Ordering::Acquire) != self.epoch
             || self.ctx.shutting_down.load(Ordering::Acquire)
     }
 
@@ -412,6 +415,7 @@ impl<'a> Run<'a> {
         let profile = &self.setup.profile;
         let current = active_profile(self.ctx).map_err(String::from)?;
         if current.id != profile.id
+            || current.firmware_type != profile.firmware_type
             || current.selected_camera_id != profile.selected_camera_id
             || current.galvo != profile.galvo
             || current.rotary_enabled
@@ -459,9 +463,14 @@ const NOTHING_SAVED: &str = "No focus position is saved for this G3 yet. Focus i
 pub fn autofocus_g3(
     ctx: &ServiceContext,
     source: &str,
-    generation: u64,
+    request: FocusRequest,
 ) -> ServiceResult<FocusResult> {
-    let setup = setup(ctx, source)?;
+    let FocusRequest {
+        generation,
+        epoch,
+        profile,
+    } = request;
+    let setup = setup(ctx, source, profile)?;
     let read_error = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::NotFound => ServiceError::invalid_state(NOTHING_SAVED),
         _ => {
@@ -490,9 +499,16 @@ pub fn autofocus_g3(
             )
         })?;
     let target = g3_height::lookup_height(&table, row).map_err(ServiceError::invalid_input)?;
-    let run = Run::claim(ctx, &setup, Some(&config.controller_port), generation)?;
+    let run = Run::claim(
+        ctx,
+        &setup,
+        Some(&config.controller_port),
+        generation,
+        epoch,
+    )?;
     let sampled = Cell::new(None);
     let compact_locked = Cell::new(false);
+    let mut last_frame = None;
     let measure = || {
         let (frame, axes) = run.still_frame()?;
         let compact_error = match compact {
@@ -516,6 +532,7 @@ pub fn autofocus_g3(
             }
         };
         sampled.set(Some(axes));
+        last_frame = Some(frame);
         Ok(height)
     };
     let adjust = |delta: f64| {
@@ -534,7 +551,24 @@ pub fn autofocus_g3(
         Ok(())
     };
     let max_step_mm = (3200. / f64::from(setup.half_mm.unsigned_abs())).min(2.);
-    converge(target, max_step_mm, measure, adjust).map_err(ServiceError::machine)
+    let height = converge(setup.tolerance_mm, target, max_step_mm, measure, adjust)
+        .map_err(ServiceError::machine)?;
+    let mut report = FocusResult {
+        moves: height.moves,
+        travel_mm: height.travel_mm,
+        residual_mm: height.residual_mm,
+        pilot_check: PilotCheck::Unconfirmed,
+    };
+    if let Some(frame) = last_frame {
+        let reference_row = if compact_locked.get() {
+            compact.map_or(row, |p| p.row_px)
+        } else {
+            row
+        };
+        report.pilot_check = check_pilots(&table, &frame, reference_row);
+    }
+    run.check().map_err(ServiceError::machine)?;
+    Ok(report)
 }
 
 /// The height table of the active G3: the one already beside its focus
@@ -562,6 +596,18 @@ pub fn g3_focus_reference(ctx: &ServiceContext) -> ServiceResult<FocusReferenceS
         height_table: table.is_some(),
         sources: saved.map(|saved| saved.sources()).unwrap_or_default(),
     })
+}
+
+fn require_overlap(check: PilotCheck) -> ServiceResult<()> {
+    match check {
+        PilotCheck::Together => Ok(()),
+        PilotCheck::Separated => Err(ServiceError::invalid_state(
+            "The red and blue dots are apart. Check focus manually before saving.",
+        )),
+        PilotCheck::Unconfirmed => Err(ServiceError::invalid_state(
+            "Could not confirm dot overlap. Check focus and the camera view before saving.",
+        )),
+    }
 }
 
 /// What one image taken at focus shows: the plain blue spot's row, and the
@@ -646,10 +692,15 @@ fn merged(
 pub fn save_g3_focus(
     ctx: &ServiceContext,
     source: &str,
-    generation: u64,
+    request: FocusRequest,
 ) -> ServiceResult<FocusReferenceStatus> {
     const IMAGES: usize = 3;
-    let setup = setup(ctx, source)?;
+    let FocusRequest {
+        generation,
+        epoch,
+        profile,
+    } = request;
+    let setup = setup(ctx, source, profile)?;
     let files = &setup.files;
     let setup_table = crate::ops::g3_setup::height_table_path(setup.profile.id).ok();
     let bytes = height_table(setup_table, files).ok_or_else(|| {
@@ -659,7 +710,7 @@ pub fn save_g3_focus(
     })?;
     let table_sha256 = format!("{:x}", Sha256::digest(&bytes));
     let table = checked_table(bytes.clone())?;
-    let run = Run::claim(ctx, &setup, None, generation)?;
+    let run = Run::claim(ctx, &setup, None, generation, epoch)?;
     let mut samples = Vec::with_capacity(IMAGES);
     let mut rest = None;
     for _ in 0..IMAGES {
@@ -669,13 +720,16 @@ pub fn save_g3_focus(
                 "The lift moved while saving the focus position.",
             ));
         }
-        samples.push((
-            g3_height::spot::locate_spot(&table, &frame)
-                .ok()
-                .map(|spot| spot.image_row_px),
-            g3_height::compact::CompactReference::measure(&table, &frame)
-                .map_err(ServiceError::machine)?,
-        ));
+        let row = g3_height::spot::locate_spot(&table, &frame)
+            .ok()
+            .map(|spot| spot.image_row_px);
+        let pair = g3_height::compact::CompactReference::measure(&table, &frame)
+            .map_err(ServiceError::machine)?;
+        let check = row
+            .or(pair.map(|p| p.row_px))
+            .map_or(PilotCheck::Unconfirmed, |y| check_pilots(&table, &frame, y));
+        require_overlap(check)?;
+        samples.push((row, pair));
     }
     let sample = agree(&samples).map_err(ServiceError::machine)?;
     run.check().map_err(ServiceError::machine)?;
@@ -699,6 +753,7 @@ pub fn save_g3_focus(
     if std::fs::read(&files.table).ok().as_deref() != Some(bytes.as_slice()) {
         replace(&files.table, &bytes).map_err(persistence)?;
     }
+    run.check().map_err(ServiceError::machine)?;
     replace(&files.reference, text.as_bytes()).map_err(persistence)?;
     Ok(FocusReferenceStatus {
         height_table: true,
@@ -711,11 +766,88 @@ mod tests {
     use super::*;
 
     #[test]
+    fn focus_preparation_requires_acknowledgement_and_honors_stop() {
+        let ctx = ServiceContext::new();
+        let profile = MachineProfile {
+            firmware_type: "bsl".to_owned(),
+            ..Default::default()
+        };
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.active_profile_id = Some(profile.id);
+            settings.machine_profiles = vec![profile.clone()];
+        }
+        let setup = Setup {
+            profile,
+            tolerance_mm: 0.25,
+            axis: 1,
+            half_mm: 3200,
+            camera: String::new(),
+            window_camera: false,
+            files: Files {
+                reference: PathBuf::new(),
+                table: PathBuf::new(),
+            },
+        };
+        let (_cancel, requests) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let run = Run {
+            ctx: &ctx,
+            setup: &setup,
+            port: "test".into(),
+            generation: 0,
+            epoch: ctx.session_epoch.load(Ordering::Acquire),
+            requests,
+            stopped: Cell::new(false),
+            _release: release,
+        };
+        let acked = run
+            .prepare(|_| Ok(()))
+            .unwrap_or_else(|_| panic!("expected acknowledgement"));
+        assert!(acked.prepare(|_| Err("No acknowledgement".into())).is_err());
+        assert!(matches!(
+            released.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+
+        for before in [false, true] {
+            let (_cancel, requests) = mpsc::channel();
+            let (release, _released) = mpsc::channel();
+            let run = Run {
+                ctx: &ctx,
+                setup: &setup,
+                port: "test".into(),
+                generation: 0,
+                epoch: ctx.session_epoch.load(Ordering::Acquire),
+                requests,
+                stopped: Cell::new(false),
+                _release: release,
+            };
+            assert!(
+                run.prepare(|_| {
+                    assert!(!before, "must not center after Stop");
+                    ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
+                    Ok(())
+                })
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn only_confirmed_overlap_can_replace_a_reference() {
+        assert!(require_overlap(PilotCheck::Together).is_ok());
+        assert!(require_overlap(PilotCheck::Separated).is_err());
+        assert!(require_overlap(PilotCheck::Unconfirmed).is_err());
+    }
+
+    #[test]
     fn checks_direction_then_closes_the_loop_in_both_directions() {
         for start in [53.0, 131.5] {
             let height = Cell::new(start);
             let mut steps = Vec::new();
             let report = converge(
+                0.25,
                 92.04,
                 2.,
                 || Ok(height.get()),
@@ -740,6 +872,7 @@ mod tests {
             let mut moves = 0;
             assert!(
                 converge(
+                    0.25,
                     100.,
                     2.,
                     || Ok(frames.next().unwrap()),
@@ -754,7 +887,7 @@ mod tests {
         }
         let mut frames = [Ok(130.), Err("Spot lost.".into())].into_iter();
         assert_eq!(
-            converge(100., 2., || frames.next().unwrap(), |_| Ok(())).unwrap_err(),
+            converge(0.25, 100., 2., || frames.next().unwrap(), |_| Ok(())).unwrap_err(),
             "Spot lost."
         );
     }
@@ -762,13 +895,14 @@ mod tests {
     #[test]
     fn verifies_small_final_corrections_at_rest() {
         let mut readings = [0.26, 0.23, 0.21].into_iter();
-        let result = converge(0., 1., || Ok(readings.next().unwrap()), |_| Ok(())).unwrap();
+        let result = converge(0.25, 0., 1., || Ok(readings.next().unwrap()), |_| Ok(())).unwrap();
         assert_eq!(result.moves, 1);
         assert_eq!(result.residual_mm, -0.21);
 
         let mut readings = [0.26, 0.23, 0.28].into_iter();
         let mut moves = 0;
         let failed = converge(
+            0.25,
             0.,
             1.,
             || Ok(readings.next().unwrap()),
@@ -916,13 +1050,13 @@ mod tests {
     fn requires_two_final_readings_and_handles_stop() {
         let mut frames = [91.95, 92.08].into_iter();
         assert_eq!(
-            converge(92., 2., || Ok(frames.next().unwrap()), |_| panic!())
+            converge(0.25, 92., 2., || Ok(frames.next().unwrap()), |_| panic!())
                 .unwrap()
                 .moves,
             0
         );
         let mut frames = [92., 93.].into_iter();
-        assert!(converge(92., 2., || Ok(frames.next().unwrap()), |_| panic!()).is_err());
-        assert!(converge(92., 2., || Ok(97.), |_| Err("Stopped".into())).is_err());
+        assert!(converge(0.25, 92., 2., || Ok(frames.next().unwrap()), |_| panic!()).is_err());
+        assert!(converge(0.25, 92., 2., || Ok(97.), |_| Err("Stopped".into())).is_err());
     }
 }

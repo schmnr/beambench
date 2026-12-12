@@ -12,6 +12,7 @@
 //! centre of the field.
 use super::{Controller, StatusReply, confirm_idle, list_transfers};
 use crate::bsl::{
+    cover::DoorInput,
     lens_map::LensMap,
     mirror::{MirrorCall, MirrorList},
     sdk::{BoardStatus, ListState},
@@ -144,7 +145,7 @@ fn idle(controller: &mut impl Controller) -> Result<StatusReply, String> {
     if reply.ready && reply.list_state()? == ListState::Idle {
         Ok(reply)
     } else {
-        Err("The G3 must be ready and idle to frame.".into())
+        Err("The G3 must be ready and idle to move the mirrors.".into())
     }
 }
 
@@ -153,20 +154,38 @@ fn run_batch(
     controller: &mut impl Controller,
     batch: &Batch,
     cancelled: &dyn Fn() -> bool,
+    cover: Option<&DoorInput>,
 ) -> Result<bool, String> {
+    let check = |reply: StatusReply| {
+        if cover.is_some_and(|input| !input.matches_input(reply.inputs)) {
+            return Err("G3 cover input blocked mirror centering.".to_owned());
+        }
+        Ok(reply)
+    };
     controller.stop()?;
-    let expected = idle(controller)?.mark_count.wrapping_add(1);
+    let expected = check(idle(controller)?)?.mark_count.wrapping_add(1);
     let started = controller.elapsed();
     let timeout = batch.travel * 2 + Duration::from_secs(2);
     let late = |now: Duration| {
-        (now - started >= timeout).then(|| "The G3 frame batch did not finish.".to_owned())
+        (now - started >= timeout).then(|| {
+            if cover.is_some() {
+                "The G3 did not finish centering the mirrors.".to_owned()
+            } else {
+                "The G3 frame batch did not finish.".to_owned()
+            }
+        })
     };
+    if cancelled() {
+        return Ok(false);
+    }
     controller.allow_run()?;
     for (sent, transfer) in list_transfers(&batch.records).iter().enumerate() {
         if cancelled() {
             return Ok(false);
         }
-        while sent % TRANSFERS_PER_CHECK == 0 && controller.status()?.free_4k_blocks < LOW_BLOCKS {
+        while sent % TRANSFERS_PER_CHECK == 0
+            && check(controller.status()?)?.free_4k_blocks < LOW_BLOCKS
+        {
             if cancelled() {
                 return Ok(false);
             }
@@ -175,15 +194,23 @@ fn run_batch(
             }
             controller.pause(Duration::from_millis(5));
         }
+        if cancelled() {
+            return Ok(false);
+        }
         controller.send_list(transfer)?;
     }
     loop {
         if cancelled() {
             return Ok(false);
         }
-        let reply = controller.status()?;
+        let reply = check(controller.status()?)?;
         if reply.list_state()? == ListState::Paused {
-            return Err("The G3 paused during framing.".into());
+            return Err(if cover.is_some() {
+                "The G3 paused while centering the mirrors."
+            } else {
+                "The G3 paused during framing."
+            }
+            .into());
         }
         if reply.ready && reply.mark_count == expected {
             return Ok(true);
@@ -193,6 +220,51 @@ fn run_batch(
         }
         controller.pause(Duration::from_millis(3));
     }
+}
+
+fn center_batch(map: &LensMap) -> Result<Batch, String> {
+    Ok(Batch {
+        records: vec![jump(map, 0.0, 0.0, 1, END_US)?, COMPLETION_MARK.to_vec()],
+        travel: Duration::ZERO,
+    })
+}
+
+fn park_mirrors(
+    controller: &mut impl Controller,
+    park: &Batch,
+    cancelled: &dyn Fn() -> bool,
+    cover: Option<&DoorInput>,
+) -> Result<BoardStatus, String> {
+    let result = run_batch(controller, park, cancelled, cover);
+    let off = controller
+        .stop()
+        .and_then(|()| confirm_idle(controller))
+        .map_err(|error| format!("G3 stop unconfirmed after mirror centering: {error}"))?;
+    if !result? || cancelled() {
+        return Err("G3 mirror centering interrupted.".into());
+    }
+    Ok(off)
+}
+
+/// An explicit request from an idle session. Never restart the list executor
+/// from the emergency stop handler or replay a partially sent job.
+pub(super) fn center(
+    controller: &mut impl Controller,
+    map: &LensMap,
+    cover: &DoorInput,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<BoardStatus, String> {
+    let park = center_batch(map)?;
+    if controller.fingerprint()? != cover.controller_fingerprint() {
+        return Err("The G3 controller changed before mirror centering.".into());
+    }
+    if !cover.matches_input(idle(controller)?.inputs) {
+        return Err("G3 cover input blocked mirror centering.".into());
+    }
+    if cancelled() {
+        return Err("G3 mirror centering interrupted.".into());
+    }
+    park_mirrors(controller, &park, cancelled, Some(cover))
 }
 
 /// Trace `list` until `cancelled`, then stop and send the mirrors back to the
@@ -221,17 +293,14 @@ pub(super) fn preview(
     // from the centre, every later one from the corner the last one ended on.
     let opening = batch(map, speed, None, &points)?;
     let laps = batch(map, speed, points.last().copied(), &points[1..])?;
-    let park = Batch {
-        records: vec![jump(map, 0.0, 0.0, 1, END_US)?, COMPLETION_MARK.to_vec()],
-        travel: Duration::ZERO,
-    };
+    let park = center_batch(map)?;
     if cancelled() {
         return idle(controller)?.board();
     }
     idle(controller)?;
     let run = (|| {
         let mut next = &opening;
-        while run_batch(controller, next, cancelled)? {
+        while run_batch(controller, next, cancelled, None)? {
             next = &laps;
         }
         Ok::<_, String>(())
@@ -240,20 +309,7 @@ pub(super) fn preview(
         .stop()
         .and_then(|()| confirm_idle(controller).map(drop));
     // The mirrors stand wherever Stop found them.
-    let parked = match &stopped {
-        Ok(()) => {
-            let parked = run_batch(controller, &park, &|| false).and_then(|done| {
-                done.then_some(())
-                    .ok_or_else(|| "The G3 did not return its mirrors to the centre.".to_owned())
-            });
-            let off = controller.stop().and_then(|()| confirm_idle(controller));
-            match (parked, off) {
-                (Ok(()), board) => board,
-                (Err(error), _) => Err(error),
-            }
-        }
-        Err(error) => Err(error.clone()),
-    };
+    let parked = stopped.and_then(|()| park_mirrors(controller, &park, &|| false, None));
     match (run, parked) {
         (Ok(()), Ok(board)) => Ok(board),
         (Ok(()), Err(cleanup)) => Err(format!("G3 frame cleanup failed: {cleanup}")),
@@ -359,7 +415,7 @@ mod tests {
             panic!("a frame must not change an output");
         }
         fn fingerprint(&mut self) -> Result<String, String> {
-            unreachable!()
+            Ok("a".repeat(64))
         }
         fn elapsed(&self) -> Duration {
             self.now
@@ -387,6 +443,61 @@ mod tests {
 
     fn hex(bytes: &[u8]) -> String {
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn closed_cover() -> DoorInput {
+        DoorInput::from_alarm(&"a".repeat(64), 7, false).unwrap()
+    }
+
+    #[test]
+    fn centering_sends_only_the_frame_park_and_confirms_idle() {
+        let mut board = Board::new();
+        board.mark_count = u8::MAX;
+        let status = center(&mut board, &made_up(9, 10.), &closed_cover(), &|| false).unwrap();
+        assert_eq!(status.list_state, Some(ListState::Idle));
+        assert_eq!(board.log, ["stop", "run", "stop"]);
+        assert_eq!(board.lists.len(), 1);
+        assert_eq!(board.lists[0].len(), 2);
+        assert_eq!(
+            hex(&board.lists[0][0]),
+            "024112000001006400800000800000000000"
+        );
+        assert_eq!(board.lists[0][1], COMPLETION_MARK);
+        assert_eq!(board.mark_count, 0);
+    }
+
+    #[test]
+    fn centering_refuses_a_busy_board_wrong_controller_cover_alarm_or_prior_stop() {
+        let mut board = Board::new();
+        let map = made_up(9, 10.);
+        let wrong = DoorInput::from_alarm(&"b".repeat(64), 7, false).unwrap();
+        let blocked = DoorInput::from_alarm(&"a".repeat(64), 7, true).unwrap();
+        assert!(center(&mut board, &map, &wrong, &|| false).is_err());
+        assert!(center(&mut board, &map, &blocked, &|| false).is_err());
+        assert!(center(&mut board, &map, &closed_cover(), &|| true).is_err());
+        board.busy_until = Duration::from_secs(1);
+        assert!(center(&mut board, &map, &closed_cover(), &|| false).is_err());
+        assert!(board.log.is_empty());
+    }
+
+    #[test]
+    fn another_stop_interrupts_centering_without_retrying() {
+        let mut board = Board::new();
+        let runs = board.runs.clone();
+        let result = center(&mut board, &made_up(9, 10.), &closed_cover(), &|| {
+            runs.get() > 0
+        });
+        assert!(result.unwrap_err().contains("interrupted"));
+        assert!(board.lists[0].is_empty());
+        assert_eq!(board.log, ["stop", "run", "stop"]);
+    }
+
+    #[test]
+    fn centering_requires_a_completion_acknowledgement() {
+        let mut board = Board::new();
+        board.lose_marks = true;
+        assert!(center(&mut board, &made_up(9, 10.), &closed_cover(), &|| false).is_err());
+        assert_eq!(board.log, ["stop", "run", "stop"]);
     }
 
     #[test]

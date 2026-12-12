@@ -44,6 +44,15 @@ describe('formatQualityTestError', () => {
     expect(formatQualityTestError({ kind: 'user_origin_not_set' })).toMatch(/Set Here/);
   });
 
+  it('localizes tagged refusals regardless of the error envelope', () => {
+    const message = '[remote_mode_local_control] Remote access';
+    for (const error of [message, new Error(message), { kind: 'refused', message }, { kind: 'internal', message }]) {
+      const text = formatQualityTestError(error);
+      expect(text).not.toContain('[remote_mode_local_control]');
+      expect(text.length).toBeGreaterThan(0);
+    }
+  });
+
   it('falls back for unknown error shapes', () => {
     expect(formatQualityTestError({ kind: 'future_error', detail: 'new backend shape' })).toBe(
       '{"kind":"future_error","detail":"new backend shape"}',

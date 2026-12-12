@@ -4,6 +4,7 @@
 //! boundary as `QualityTestRequest`. The transient quality-test pipeline lives in
 //! `beambench-service::ops::quality_test`.
 
+use crate::galvo::GalvoEntrySettings;
 use crate::layer::{CutEntry, CutEntryId, OperationType};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -26,6 +27,10 @@ pub enum MaterialTestAxisParam {
     Power,
     Interval,
     Passes,
+    /// Pulse frequency of a galvo source, in kHz.
+    Frequency,
+    /// Pulse width of a galvo source that offers a choice, in nanoseconds.
+    PulseWidth,
 }
 
 /// Numeric sweep definition for one Material Test axis.
@@ -225,6 +230,9 @@ pub struct IntervalTestSettings {
     pub cell_w_mm: f64,
     pub cell_h_mm: f64,
     pub cell_spacing_mm: f64,
+    /// Source, frequency and pulse width for a galvo laser.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub galvo: Option<GalvoEntrySettings>,
 }
 
 impl Default for IntervalTestSettings {
@@ -238,6 +246,7 @@ impl Default for IntervalTestSettings {
             cell_w_mm: 15.0,
             cell_h_mm: 15.0,
             cell_spacing_mm: 4.0,
+            galvo: None,
         }
     }
 }
@@ -309,6 +318,9 @@ pub enum QualityTestError {
     CurrentPositionUnavailable,
     #[error("User Origin is selected, but no user origin has been set")]
     UserOriginNotSet,
+    /// The machine's own checks refused the test, with the reason to show.
+    #[error("{message}")]
+    Refused { message: String },
     #[error("{message}")]
     Internal { message: String },
 }
@@ -326,6 +338,29 @@ pub enum QualityTestOrdering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn galvo_axes_round_trip_as_snake_case() {
+        for (param, name) in [
+            (MaterialTestAxisParam::Frequency, "\"frequency\""),
+            (MaterialTestAxisParam::PulseWidth, "\"pulse_width\""),
+        ] {
+            assert_eq!(serde_json::to_string(&param).unwrap(), name);
+            assert_eq!(
+                serde_json::from_str::<MaterialTestAxisParam>(name).unwrap(),
+                param
+            );
+        }
+    }
+
+    #[test]
+    fn interval_settings_without_galvo_still_load() {
+        let saved = r#"{"interval_min_mm":0.05,"interval_max_mm":0.3,"steps":6,
+            "cell_w_mm":15.0,"cell_h_mm":15.0,"cell_spacing_mm":4.0}"#;
+        let settings: IntervalTestSettings = serde_json::from_str(saved).unwrap();
+        assert_eq!(settings.galvo, None);
+        assert!(!serde_json::to_string(&settings).unwrap().contains("galvo"));
+    }
 
     #[test]
     fn quality_test_settings_default_roundtrips() {

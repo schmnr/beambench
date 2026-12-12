@@ -34,6 +34,8 @@ vi.mock('../../../services/machineService', () => ({
     readBslInputs: vi.fn(),
     readBslAxes: vi.fn(),
     stepBslLift: vi.fn(),
+    centerG3Mirrors: vi.fn(),
+    g3FocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
     rehearseBslFrame: vi.fn(),
     rehearseBslArtwork: vi.fn(),
     home: vi.fn().mockResolvedValue(undefined),
@@ -520,6 +522,12 @@ describe('LaserPanel', () => {
       expect(screen.getByTestId('start-button')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Frame' })).toBeTruthy();
       expect(within(focus).getByRole('button', { name: 'Raise the lift' })).toBeTruthy();
+      const center = within(focus).getByRole('button', { name: 'Center mirrors' }) as HTMLButtonElement;
+      expect(center.disabled).toBe(false);
+      await act(async () => useMachineStore.setState({ sessionState: 'running' }));
+      expect(center.disabled).toBe(true);
+      await act(async () => useMachineStore.setState({ sessionState: 'ready' }));
+      expect(machineService.centerG3Mirrors).not.toHaveBeenCalled();
       expect(within(focus).queryByRole('note')).toBeNull();
       expect(within(focus).getAllByRole('button', { name: /Autofocus/ }).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
@@ -702,6 +710,20 @@ describe('LaserPanel', () => {
     useMachineStore.setState({ capabilities: { ...grblCapabilities, can_adjust_overrides: false } });
     render(<LaserPanel />);
     expect(screen.queryByTestId('override-controls')).toBeNull();
+  });
+
+  it('shows the planned source during a G3 job and clears it when the job ends', async () => {
+    setConnectedWithProject();
+    useG3Profile();
+    const job = makeJobProgress({ state: 'running', planned_laser_source: 'fiber' });
+    useMachineStore.setState({ runtimeControllerModel: 'bsl', jobProgress: job });
+    await act(async () => { render(<LaserPanel />); });
+    const source = () => screen.getByText('Planned source').parentElement?.textContent;
+    expect(source()).toContain('Fiber');
+    act(() => useMachineStore.setState({ jobProgress: { ...job, planned_laser_source: 'diode' } }));
+    expect(source()).toContain('Diode');
+    act(() => useMachineStore.setState({ jobProgress: { ...job, state: 'cancelled' } }));
+    expect(screen.queryByText('Planned source')).toBeNull();
   });
 
   it('routes the single Stop button through the broader software reset path', async () => {

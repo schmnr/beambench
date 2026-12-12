@@ -245,7 +245,12 @@ export const machineService = {
   },
 
   async autofocusG3(source: string) {
-    return invoke<{ moves: number; travel_mm: number; residual_mm: number }>('autofocus_g3', { source });
+    return invoke<{
+      moves: number;
+      travel_mm: number;
+      residual_mm: number;
+      pilot_check?: 'together' | 'separated' | 'unconfirmed';
+    }>('autofocus_g3', { source });
   },
 
   /** Save where the focus spot is now as one source's focus position. */
@@ -273,6 +278,10 @@ export const machineService = {
 
   async failG3FocusFrame(requestId: string, error: string) {
     return invoke<void>('fail_g3_focus_frame', { requestId, error });
+  },
+
+  async centerG3Mirrors(): Promise<void> {
+    return invoke<void>('center_g3_mirrors');
   },
 
   async previewG3Frame(projectId: string, frameMode: 'rectangular' | 'rubber_band' = 'rectangular') {
