@@ -392,6 +392,7 @@ impl LihuiyuRuntimeJob {
             buckets: Vec::new(),
             continuous_frame: None,
             depth_pass: None,
+            planned_laser_source: None,
             resent_line_batches: 0,
         }
     }

@@ -704,6 +704,20 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('override-controls')).toBeNull();
   });
 
+  it('shows the planned source during a G3 job and clears it when the job ends', async () => {
+    setConnectedWithProject();
+    useG3Profile();
+    const job = makeJobProgress({ state: 'running', planned_laser_source: 'fiber' });
+    useMachineStore.setState({ runtimeControllerModel: 'bsl', jobProgress: job });
+    await act(async () => { render(<LaserPanel />); });
+    const source = () => screen.getByText('Planned source').parentElement?.textContent;
+    expect(source()).toContain('Fiber');
+    act(() => useMachineStore.setState({ jobProgress: { ...job, planned_laser_source: 'diode' } }));
+    expect(source()).toContain('Diode');
+    act(() => useMachineStore.setState({ jobProgress: { ...job, state: 'cancelled' } }));
+    expect(screen.queryByText('Planned source')).toBeNull();
+  });
+
   it('routes the single Stop button through the broader software reset path', async () => {
     setConnectedWithProject();
     useMachineStore.setState({

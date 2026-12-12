@@ -450,6 +450,12 @@ while it waits and Beam Bench reports how long the controller took to go idle.
 On one G3 from a Mac, Stop ended such a list at once. Stopping a job that marks
 has not been run from a Mac yet.
 
+During a G3 job, **Planned source** in the Job panel shows **Fiber** or
+**Diode** from the job prepared at Start. Editing a layer does not change
+that job. The label identifies the software selection. Beam Bench cannot
+measure which wavelength the machine emits. The positioning lights alone
+cannot tell you which source is marking.
+
 On macOS, a G3 can also run jobs, directly over USB. This needs the machine's own values, which **Set up Gweike G3** reads
 through the software that came with the laser. That software has to be
 installed on the same Mac and must have read the laser once: connect to the G3
@@ -504,8 +510,14 @@ From a Mac, one G3 with a dark card under the lens saved positions for both
 sources that agreed within 0.12 mm with positions measured on it before, and
 autofocus returned the lift to within 0.1 mm of each saved position. Saving has
 not been run on Windows. Whether a position saved on one material holds on
-another has not been checked, so save again if autofocus leaves a different
-material out of focus.
+another has not been checked.
+
+The reported distance is the difference from the saved height. A small
+difference alone cannot confirm focus. Beam Bench also checks the red and
+blue dots in the last autofocus photo. If they appear apart or the photo
+is unclear, check focus manually before starting. Save a new position only
+after confirming focus for that source. The dot check never moves the lift
+or changes the saved position.
 
 The camera work light is switched directly over USB on every system. **Camera work light** shows on the Laser panel once the G3 is
 connected, with **On** and **Off**, and can be used while the G3 is idle. The
