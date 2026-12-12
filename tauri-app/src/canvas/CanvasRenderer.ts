@@ -1,3 +1,4 @@
+import { applyCameraTone, isNeutralCameraTone } from './cameraTone';
 import type { Workspace, ProjectObject, Layer, Point2D } from '../types/project';
 import { worldToScreen, pxPerMm, type ViewportParams } from './ViewportTransform';
 import type { EditablePath, NodeId, NodeSelectionTarget } from '../types/vector';
@@ -467,6 +468,12 @@ export class CanvasRenderer {
   private vectorProxyCache: Map<string, VectorProxyEntry> = new Map();
   private cameraOverlayImageCache: Map<string, HTMLImageElement> = new Map();
   private cameraOverlayImageErrorCache: Map<string, string> = new Map();
+  private cameraOverlayToneCache: {
+    source: HTMLImageElement | HTMLCanvasElement;
+    exposure: number;
+    shadows: number;
+    canvas: HTMLCanvasElement | null;
+  } | null = null;
   private cameraOverlayWarpCache: Map<string, HTMLCanvasElement> = new Map();
   private vectorPathIds: WeakMap<PathCommand[], number> = new WeakMap();
   private nextVectorPathId = 1;
@@ -1102,6 +1109,8 @@ export class CanvasRenderer {
           JSON.stringify(params.cameraOverlay.imageWarp?.pinhole_lens ?? null),
           JSON.stringify(params.cameraOverlay.imageWarp?.fisheye_lens ?? null),
           params.cameraOverlay.opacity,
+          params.cameraOverlay.tone?.exposure ?? 0,
+          params.cameraOverlay.tone?.shadows ?? 0,
           params.cameraOverlay.transform.scale,
           params.cameraOverlay.transform.rotation_deg,
           params.cameraOverlay.transform.translation_x,
@@ -1241,10 +1250,11 @@ export class CanvasRenderer {
       return;
     }
 
-    const drawable = overlay.imageWarp
+    const corrected = overlay.imageWarp
       ? this.correctedCameraOverlayImage(image, overlay)
       : image;
-    if (!drawable) return;
+    if (!corrected) return;
+    const drawable = this.tonedCameraOverlayImage(corrected, overlay);
 
     const transform = cameraOverlayCanvasTransform(overlay.transform, vp);
     ctx.save();
@@ -1276,6 +1286,35 @@ export class CanvasRenderer {
     ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
     ctx.setLineDash([]);
     ctx.restore();
+  }
+
+  /** The picture with Exposure and Shadows applied, kept until either changes. */
+  private tonedCameraOverlayImage(
+    source: HTMLImageElement | HTMLCanvasElement,
+    overlay: CameraOverlayRenderParams,
+  ): HTMLImageElement | HTMLCanvasElement {
+    const tone = overlay.tone;
+    if (!tone || isNeutralCameraTone(tone)) {
+      this.cameraOverlayToneCache = null;
+      return source;
+    }
+    const cached = this.cameraOverlayToneCache;
+    if (cached && cached.source === source && cached.exposure === tone.exposure && cached.shadows === tone.shadows) {
+      return cached.canvas ?? source;
+    }
+    const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+    const height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    let toned = false;
+    if (context && width > 0 && height > 0) {
+      context.drawImage(source, 0, 0, width, height);
+      toned = applyCameraTone(context, width, height, tone);
+    }
+    this.cameraOverlayToneCache = { source, exposure: tone.exposure, shadows: tone.shadows, canvas: toned ? canvas : null };
+    return toned ? canvas : source;
   }
 
   private correctedCameraOverlayImage(

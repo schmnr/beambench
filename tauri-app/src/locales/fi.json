@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Uusin kamerakaappaus",
         "overlay": "Peittokuva",
         "opacity": "Peittävyys",
+        "exposure": "Valotus",
+        "shadows": "Varjot",
         "material_thickness": "Materiaalin paksuus",
         "material_thickness_estimate": "Arvio. Paksulla materiaalilla kuva voi poiketa noin 1 mm kuvan reunoilla.",
         "material_thickness_needs_pattern": "Vaatii kameran kohdistuksen laserilla poltetusta kuviosta.",

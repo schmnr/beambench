@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Camera: new **Exposure** and **Shadows** sliders next to Opacity brighten
+  the camera picture on the canvas, the latest capture and the live view.
+  Shadows lifts dark material without washing out light material. They
+  change the picture on screen only. Double-click a slider to put it back.
 - Galvo layers: the laser source and pulse width lists now show the value
   the layer uses, instead of a separate "Profile default" entry.
 - The Stop button in Laser Control and in the quality test now reads as a

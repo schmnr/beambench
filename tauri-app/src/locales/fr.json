@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Dernière capture de caméra",
         "overlay": "Recouvrir",
         "opacity": "Opacité",
+        "exposure": "Exposition",
+        "shadows": "Ombres",
         "material_thickness": "Épaisseur du matériau",
         "material_thickness_estimate": "Une estimation. Avec un matériau épais, l'image peut être décalée d'environ 1 mm près des bords.",
         "material_thickness_needs_pattern": "Nécessite un alignement de la caméra fait à partir d'un motif gravé au laser.",

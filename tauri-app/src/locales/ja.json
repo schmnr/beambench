@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "最新のカメラキャプチャ",
         "overlay": "かぶせる",
         "opacity": "不透明度",
+        "exposure": "露出",
+        "shadows": "シャドウ",
         "material_thickness": "材料の厚さ",
         "material_thickness_estimate": "推定値です。厚い材料では、画像の端付近で約 1 mm ずれることがあります。",
         "material_thickness_needs_pattern": "レーザーで焼いたパターンによるカメラ位置合わせが必要です。",

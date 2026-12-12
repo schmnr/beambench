@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Τελευταία λήψη κάμερας",
         "overlay": "Επικάλυμμα",
         "opacity": "Αδιαφάνεια",
+        "exposure": "Έκθεση",
+        "shadows": "Σκιές",
         "material_thickness": "Πάχος υλικού",
         "material_thickness_estimate": "Εκτίμηση. Σε παχύ υλικό η εικόνα μπορεί να αποκλίνει περίπου 1 mm κοντά στις άκρες.",
         "material_thickness_needs_pattern": "Απαιτεί ευθυγράμμιση κάμερας από μοτίβο χαραγμένο με το λέιζερ.",

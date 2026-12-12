@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Senaste kamerainspelningen",
         "overlay": "Täcka över",
         "opacity": "Opacitet",
+        "exposure": "Exponering",
+        "shadows": "Skuggor",
         "material_thickness": "Materialtjocklek",
         "material_thickness_estimate": "En uppskattning. Tjockt material kan hamna ungefär 1 mm fel nära bildens kanter.",
         "material_thickness_needs_pattern": "Kräver en kamerajustering gjord från ett laserbränt mönster.",

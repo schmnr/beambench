@@ -66,7 +66,7 @@ describe('CameraOverlayControls', () => {
     useCameraStore.setState({ overlayVisible: true, setOverlayVisible, setOverlayOpacity });
     render(<CameraOverlayControls />);
     const visibility = screen.getByRole('checkbox');
-    const opacity = screen.getByRole('slider');
+    const opacity = screen.getByRole('slider', { name: /Opacity/ });
     expect(visibility).toHaveProperty('disabled', true);
     expect(visibility).toHaveProperty('checked', false);
     expect(opacity).toHaveProperty('disabled', true);
@@ -79,5 +79,21 @@ describe('CameraOverlayControls', () => {
     fireEvent.change(opacity, { target: { value: '0.7' } });
     expect(setOverlayVisible).toHaveBeenCalledWith(false);
     expect(setOverlayOpacity).toHaveBeenCalledWith(0.7);
+  });
+
+  it('sets Exposure and Shadows, and a double click puts one back', () => {
+    window.localStorage.clear();
+    useMachineStore.setState({ activeProfileId: 'profile-1', sessionState: 'disconnected' });
+    useCameraStore.setState({ overlayTone: { exposure: 0, shadows: 0 } });
+    render(<CameraOverlayControls />);
+    const exposure = screen.getByRole('slider', { name: /Exposure/ });
+    const shadows = screen.getByRole('slider', { name: /Shadows/ });
+    fireEvent.change(exposure, { target: { value: '0.5' } });
+    fireEvent.change(shadows, { target: { value: '0.8' } });
+    expect(useCameraStore.getState().overlayTone).toEqual({ exposure: 0.5, shadows: 0.8 });
+    expect(JSON.parse(window.localStorage.getItem('bb-camera-tone') ?? 'null')).toEqual({ exposure: 0.5, shadows: 0.8 });
+    fireEvent.doubleClick(exposure);
+    expect(useCameraStore.getState().overlayTone).toEqual({ exposure: 0, shadows: 0.8 });
+    act(() => useCameraStore.setState({ overlayTone: { exposure: 0, shadows: 0 } }));
   });
 });

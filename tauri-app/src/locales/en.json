@@ -3336,6 +3336,8 @@
         "latest_camera_capture_alt": "Latest camera capture",
         "overlay": "Overlay",
         "opacity": "Opacity",
+        "exposure": "Exposure",
+        "shadows": "Shadows",
         "material_thickness": "Material thickness",
         "material_thickness_estimate": "An estimate. Thick material can be about 1 mm off near the edges of the picture.",
         "material_thickness_needs_pattern": "Needs a camera line-up made from a lasered pattern.",

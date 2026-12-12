@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Najnowsze nagranie z kamery",
         "overlay": "Narzuta",
         "opacity": "Nieprzezroczystość",
+        "exposure": "Ekspozycja",
+        "shadows": "Cienie",
         "material_thickness": "Grubość materiału",
         "material_thickness_estimate": "To szacunek. Przy grubym materiale obraz może być przesunięty o około 1 mm przy krawędziach.",
         "material_thickness_needs_pattern": "Wymaga wyrównania kamery na podstawie wzoru wypalonego laserem.",

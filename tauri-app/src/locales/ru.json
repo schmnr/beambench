@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Последний снимок камеры",
         "overlay": "Наложение",
         "opacity": "Непрозрачность",
+        "exposure": "Экспозиция",
+        "shadows": "Тени",
         "material_thickness": "Толщина материала",
         "material_thickness_estimate": "Это оценка. На толстом материале изображение у краёв может смещаться примерно на 1 мм.",
         "material_thickness_needs_pattern": "Нужно выравнивание камеры по шаблону, выжженному лазером.",
