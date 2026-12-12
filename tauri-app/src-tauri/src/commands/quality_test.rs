@@ -19,19 +19,46 @@ pub fn quality_test_export_gcode(
 ) -> Result<QualityTestExportResponse, QualityTestError> {
     beambench_service::ops::workflows::quality_test::quality_test_export_gcode(&svc, request, path)
 }
-#[tauri::command]
-pub fn quality_test_frame(
-    svc: State<'_, Arc<ServiceContext>>,
+/// Frame and Start can take a while on a galvo laser, where the job is
+/// compiled and checked first, so they run off the main thread. The job they
+/// start is ticked like any other.
+async fn run_live_test(
+    svc: Arc<ServiceContext>,
+    run: fn(&Arc<ServiceContext>, QualityTestRequest) -> Result<JobProgress, QualityTestError>,
     request: QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
-    beambench_service::ops::workflows::quality_test::quality_test_frame(&svc, request)
+    let tick_svc = svc.clone();
+    let progress = tauri::async_runtime::spawn_blocking(move || run(&svc, request))
+        .await
+        .map_err(|error| QualityTestError::Internal {
+            message: format!("Test task failed: {error}"),
+        })??;
+    beambench_service::ops::machine::spawn_job_tick_loop(tick_svc);
+    Ok(progress)
 }
 #[tauri::command]
-pub fn quality_test_start(
+pub async fn quality_test_frame(
     svc: State<'_, Arc<ServiceContext>>,
     request: QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
-    beambench_service::ops::workflows::quality_test::quality_test_start(&svc, request)
+    run_live_test(
+        svc.inner().clone(),
+        beambench_service::ops::workflows::quality_test::quality_test_frame,
+        request,
+    )
+    .await
+}
+#[tauri::command]
+pub async fn quality_test_start(
+    svc: State<'_, Arc<ServiceContext>>,
+    request: QualityTestRequest,
+) -> Result<JobProgress, QualityTestError> {
+    run_live_test(
+        svc.inner().clone(),
+        beambench_service::ops::workflows::quality_test::quality_test_start,
+        request,
+    )
+    .await
 }
 #[tauri::command]
 pub fn quality_test_create_material_on_canvas(

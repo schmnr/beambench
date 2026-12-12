@@ -693,6 +693,7 @@ fn main() {
             commands::quality_test::quality_test_export_gcode,
             commands::quality_test::quality_test_frame,
             commands::quality_test::quality_test_start,
+            commands::machine::quality_test_g3_frame,
             commands::quality_test::quality_test_create_material_on_canvas,
             commands::quality_test::export_material_test_recipes,
             commands::quality_test::import_material_test_recipes,

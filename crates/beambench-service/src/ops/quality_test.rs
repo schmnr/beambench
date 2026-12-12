@@ -1497,6 +1497,27 @@ fn build_galvo_test(
     Ok((plan, synthetic, profile))
 }
 
+/// A generated test for a profile with no project open and nothing
+/// connected, for tests of the controller output it leads to.
+#[cfg(test)]
+pub(crate) fn offline_galvo_test(
+    request: &QualityTestRequest,
+    profile: &MachineProfile,
+) -> (ExecutionPlan, Project) {
+    let proj_ctx = ProjectContext {
+        workspace: profile_workspace(profile),
+        job_origin: AnchorPoint::TopLeft,
+        user_origin: None,
+        start_from: StartFromMode::AbsoluteCoords,
+        optimization: ProjectOptimization::default(),
+        material_height_mm: None,
+        seed_entry: internal_seed_for_request(request),
+    };
+    let (synthetic, _) = build_synthetic_project(request, &proj_ctx, profile);
+    let plan = build_placed_transient_plan(&synthetic, profile, request, false).unwrap();
+    (plan, synthetic)
+}
+
 /// Frame a generated test on the G3 with its positioning light. Returns when
 /// framing is stopped.
 pub fn quality_test_g3_frame(

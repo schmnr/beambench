@@ -322,6 +322,25 @@ pub async fn preview_g3_frame(
     .map_err(String::from)
 }
 
+/// Frame a generated material or interval test on the G3 with its
+/// positioning light. Returns when framing is stopped. It lives here, next
+/// to `preview_g3_frame`, because it holds the laser until then and is not
+/// one of the short test workflows.
+#[tauri::command]
+pub async fn quality_test_g3_frame(
+    request: beambench_core::QualityTestRequest,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<(), beambench_core::QualityTestError> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        beambench_service::ops::workflows::quality_test::quality_test_g3_frame(&svc, request)
+    })
+    .await
+    .map_err(|error| beambench_core::QualityTestError::Internal {
+        message: format!("Framing task failed: {error}"),
+    })?
+}
+
 #[tauri::command]
 pub async fn check_bsl_stop(
     svc: State<'_, Arc<ServiceContext>>,

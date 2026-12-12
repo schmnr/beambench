@@ -715,6 +715,62 @@ mod tests {
         (profile, area)
     }
 
+    #[test]
+    fn a_material_test_is_one_fiber_group_with_a_setting_per_square() {
+        use beambench_core::{
+            MaterialTestAxis, MaterialTestAxisParam, MaterialTestSettings, QualityTestRequest,
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_g3(temp.path());
+        profile.galvo.as_mut().unwrap().sources[0].g3_mo_timing = Some(G3MasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: Some(0),
+        });
+        let mut settings = MaterialTestSettings {
+            x_axis: MaterialTestAxis {
+                param: MaterialTestAxisParam::Frequency,
+                count: 3,
+                min: 20.0,
+                max: 60.0,
+            },
+            y_axis: MaterialTestAxis {
+                param: MaterialTestAxisParam::Power,
+                count: 2,
+                min: 20.0,
+                max: 40.0,
+            },
+            cell_w_mm: 6.0,
+            cell_h_mm: 6.0,
+            ..MaterialTestSettings::default()
+        };
+        settings.sample_entry.speed_mm_min = 60_000.0;
+        let request = QualityTestRequest::Material(settings);
+        let (plan, project) = crate::ops::quality_test::offline_galvo_test(&request, &profile);
+
+        let (checks, prepared) =
+            check_bsl_job_instructions(&plan, &project, &profile, Some(area)).unwrap();
+        // Squares, labels and border share the source: the G3 runs one fiber group.
+        assert!(
+            checks.instructions.contains("1 G3 job group."),
+            "{}",
+            checks.instructions
+        );
+        checks.marking_sources.unwrap();
+        checks.source_selection.unwrap();
+        checks.fixed_focus.unwrap();
+        checks.calibrated_staging.unwrap().unwrap();
+        let periods: std::collections::BTreeSet<u32> = prepared.job.groups[0]
+            .operations
+            .iter()
+            .filter_map(|call| match call {
+                ListCall::NSetLaserPulses { period_us, .. } => Some((period_us * 1000.0) as u32),
+                _ => None,
+            })
+            .collect();
+        assert!(periods.len() >= 3, "{periods:?}");
+    }
+
     /// One pass of a sliced depth stack, five hatch lines, or the same lines
     /// as an ordinary image when `depth` is `None`.
     fn hatch(
