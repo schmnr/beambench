@@ -7969,6 +7969,8 @@ fn start_grbl_frame_in_work_coordinates_inner(
             "The machine connection changed while the frame was being prepared. Try again.",
         ));
     }
+    // The saved job was checked without this lock: check the laser again.
+    crate::ops::job_recovery::continue_job::recheck_at_launch(ctx, session_lock.as_ref())?;
     let Some(MachineSessionHandle::Grbl(grbl)) = session_lock.as_ref() else {
         return Err(ServiceError::invalid_state(
             "Only a GRBL-family machine can continue a stopped job.",

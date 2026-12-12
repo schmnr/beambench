@@ -1674,6 +1674,31 @@ mod tests {
     }
 
     #[test]
+    fn frame_refuses_when_the_position_was_lost_after_the_checks() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+
+        let result = frame_job_continue_remainder_with(&stopped.ctx, restart_line, &|| {
+            stopped
+                .ctx
+                .machine_coordinates_valid
+                .store(false, std::sync::atomic::Ordering::Release);
+        });
+
+        let error = result.expect_err("the frame rechecks the position");
+        assert_eq!(
+            error.details.as_ref().unwrap()["needs_home"],
+            true,
+            "{error}"
+        );
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
     fn overrides_are_restored() {
         let stopped = stopped_job();
         set_bookmark(&stopped, |b| {
