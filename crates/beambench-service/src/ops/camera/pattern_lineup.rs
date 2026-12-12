@@ -26,6 +26,8 @@ use crate::ops::project::{
 };
 
 pub const NO_PATTERN: &str = "Place the camera pattern on the canvas and burn it first.";
+const BEFORE_BURN: &str =
+    "Before burning the pattern, set Start From to Absolute Coords and turn off rotary.";
 pub const NOT_ABSOLUTE: &str =
     "Set Start From to Absolute Coords and turn off rotary, then burn the pattern again.";
 pub const PATTERN_EDITED: &str =
@@ -163,7 +165,7 @@ pub fn place_camera_pattern(
         "project.layer.added",
         json!({ "layer": crate::events::layer_summary(&added) }),
     );
-    let notice = (!burns_where_placed(&profile, &project)).then(|| NOT_ABSOLUTE.to_string());
+    let notice = (!burns_where_placed(&profile, &project)).then(|| BEFORE_BURN.to_string());
     Ok(CameraPatternPlaced {
         project,
         layer_id,
@@ -1327,7 +1329,7 @@ mod tests {
                 .start_from = mode;
             // Placed all the same, with the sentence as information.
             let placed = place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
-            assert_eq!(placed.notice.as_deref(), Some(NOT_ABSOLUTE));
+            assert_eq!(placed.notice.as_deref(), Some(BEFORE_BURN));
             assert_eq!(pattern_layer(&placed.project).id, placed.layer_id);
         }
         bench
@@ -1344,7 +1346,7 @@ mod tests {
         })
         .unwrap();
         let placed = place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
-        assert_eq!(placed.notice.as_deref(), Some(NOT_ABSOLUTE));
+        assert_eq!(placed.notice.as_deref(), Some(BEFORE_BURN));
     }
 
     #[test]
