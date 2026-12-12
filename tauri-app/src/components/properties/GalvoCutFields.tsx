@@ -69,7 +69,7 @@ export function GalvoCutFields({
           {t('panels.sub_layer_stack.galvo_pulse_width')}
           <select
             className={INPUT_CLASS}
-            value={savedWidth === null ? '' : String(savedWidth)}
+            value={String(savedWidth ?? widths[0] ?? '')}
             onChange={(event) =>
               onChange({
                 ...settings,
@@ -77,9 +77,7 @@ export function GalvoCutFields({
               })
             }
           >
-            <option value="">
-              {t('dialog.preview.source_default')}{widths.length ? ` (${widths[0]})` : ''}
-            </option>
+            {widths.length === 0 && <option value="">{t('dialog.preview.source_default')}</option>}
             {offered.map((width) => (
               <option key={width} value={width}>
                 {width}

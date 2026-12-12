@@ -24,7 +24,8 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
   const frequency = settings?.frequency_khz;
   const sourceLabel = (option: (typeof sources)[number]) =>
     `${option.name || t(sourceLabels[option.kind])}${!option.name && option.id !== option.kind ? ` (${option.id})` : ''}`;
-  // A layer with no source of its own uses the profile's first one. Say which.
+  // A layer with no source of its own uses the profile's first one, so show
+  // that one as chosen. "Profile default" is only offered when it is unknown.
   const defaultSource = profile?.sources[0];
   const labelClass = 'flex items-center justify-between gap-2 text-xs text-bb-text-muted';
   const selectClass = 'rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text';
@@ -48,11 +49,9 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
     <div className="grid gap-1" data-cut-control="advanced">
       <label className={labelClass}>
         {t('dialog.preview.galvo_source')}
-        <select className={selectClass} value={settings?.source_id ?? ''}
+        <select className={selectClass} value={settings?.source_id ?? defaultSource?.id ?? ''}
           onChange={event => selectSource(event.target.value)}>
-          <option value="">
-            {t('dialog.preview.source_default')}{defaultSource ? ` (${sourceLabel(defaultSource)})` : ''}
-          </option>
+          {!defaultSource && <option value="">{t('dialog.preview.source_default')}</option>}
           {settings?.source_id && !source && <option value={settings.source_id}>{settings.source_id}</option>}
           {sources.map(option => (
             <option key={option.id} value={option.id}>
@@ -82,9 +81,9 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
       {bsl && (Boolean(widths?.length) || width != null) && (
         <label className={labelClass}>
           {t('dialog.preview.galvo_pulse_width')}
-          <select className={selectClass} value={width ?? ''}
+          <select className={selectClass} value={width ?? widths?.[0] ?? ''}
             onChange={e => onChange({ ...settings, pulse_width_ns: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">{t('dialog.preview.source_default')}{widths?.length ? ` (${widths[0]})` : ''}</option>
+            {!widths?.length && <option value="">{t('dialog.preview.source_default')}</option>}
             {width != null && !widths?.includes(width) && <option value={width}>{width}</option>}
             {widths?.map(ns => <option key={ns} value={ns}>{ns}</option>)}
           </select>
