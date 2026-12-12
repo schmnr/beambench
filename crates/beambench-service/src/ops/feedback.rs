@@ -1841,6 +1841,42 @@ mod tests {
         // Discarding the set removes the line again.
         store::discard().unwrap();
         assert!(find(&build_bundle(&bug_input(), &ctx).unwrap()).is_none());
+
+        // Discard in the app also forgets the last check, so a later set
+        // never reports one made for another job.
+        store_tests::write_gcode();
+        store::begin(&record).unwrap();
+        crate::ops::job_recovery::continue_job::discard_job_recovery(&ctx).unwrap();
+        assert!(find(&build_bundle(&bug_input(), &ctx).unwrap()).is_none());
+        store_tests::write_gcode();
+        store::begin(&record).unwrap();
+        let message = find(&build_bundle(&bug_input(), &ctx).unwrap())
+            .unwrap()
+            .message;
+        assert!(message.ends_with("last check: none"), "{message}");
+
+        // So does starting a new job.
+        *ctx.job_recovery_last_check.lock().unwrap() = Some("check: ok".into());
+        crate::ops::job_recovery::live::discard_for_new_job(&ctx);
+        store_tests::write_gcode();
+        store::begin(&record).unwrap();
+        let message = find(&build_bundle(&bug_input(), &ctx).unwrap())
+            .unwrap()
+            .message;
+        assert!(message.ends_with("last check: none"), "{message}");
+
+        // No set, but the last job could not be recorded: why it can't
+        // continue, in the same item shape.
+        store::discard().unwrap();
+        *ctx.job_recovery_blocker.lock().unwrap() =
+            Some(crate::ops::job_recovery::ContinueBlocker::NoHomeSwitches);
+        let issue = find(&build_bundle(&bug_input(), &ctx).unwrap())
+            .expect("the reason the last job cannot continue");
+        assert_eq!(
+            issue.message,
+            "Job recovery: no set, last job cannot continue: blocker no_home_switches"
+        );
+        assert_eq!(issue.severity, "info");
     }
 
     #[test]

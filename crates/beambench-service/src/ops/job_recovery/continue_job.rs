@@ -31,8 +31,8 @@ use uuid::Uuid;
 
 use super::ContinueBlocker;
 use super::live::{
-    NewJobRecording, clear_refusal, controller_settings_snapshot, position_in_mm, refusal,
-    report_scale_mm,
+    NewJobRecording, clear_last_check, clear_refusal, controller_settings_snapshot, position_in_mm,
+    refusal, report_scale_mm,
 };
 use super::recorder::{JobRecoveryRecorder, LineMap};
 use super::store::{self, JobRecoveryRecord, LoadedRecovery};
@@ -132,8 +132,9 @@ fn note_last_check<T>(
 }
 
 /// One line for bug reports about the recovery set: the job id, the blocker,
-/// the suggested restart line, how far it got and the last check. `None`
-/// when nothing is saved. No names, paths or G-code.
+/// the suggested restart line, how far it got and the last check. With no
+/// set, why the last job cannot be continued, or `None` when there is no
+/// such reason. No names, paths or G-code.
 pub fn report_line(ctx: &ServiceContext) -> Option<String> {
     let last_check = ctx
         .job_recovery_last_check
@@ -142,7 +143,14 @@ pub fn report_line(ctx: &ServiceContext) -> Option<String> {
         .clone()
         .unwrap_or_else(|| "none".to_owned());
     let loaded = match store::load() {
-        Ok(None) => return None,
+        Ok(None) => {
+            return refusal(ctx).map(|blocker| {
+                format!(
+                    "Job recovery: no set, last job cannot continue: blocker {}",
+                    blocker_name(blocker)
+                )
+            });
+        }
         Ok(Some(loaded)) => loaded,
         Err(blocker) => {
             return Some(format!(
@@ -247,6 +255,7 @@ pub fn get_job_recovery(ctx: &ServiceContext) -> ServiceResult<Option<JobRecover
 
 pub fn discard_job_recovery(ctx: &ServiceContext) -> ServiceResult<()> {
     clear_refusal(ctx);
+    clear_last_check(ctx);
     store::discard()
 }
 

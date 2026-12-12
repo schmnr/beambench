@@ -198,6 +198,7 @@ impl Drop for NewJobRecording {
 /// job's output is built.
 pub(crate) fn discard_for_new_job(ctx: &ServiceContext) {
     clear_refusal(ctx);
+    clear_last_check(ctx);
     if let Some(recorder) = take_recorder(ctx) {
         recorder.finish();
     }
@@ -472,6 +473,14 @@ fn blocker_slot(ctx: &ServiceContext) -> MutexGuard<'_, Option<ContinueBlocker>>
 /// Forget why the last job could not be continued.
 pub(crate) fn clear_refusal(ctx: &ServiceContext) {
     *blocker_slot(ctx) = None;
+}
+
+/// Forget how the last check, start or frame of a continuation ended, so
+/// bug reports never show it for another job's set.
+pub(crate) fn clear_last_check(ctx: &ServiceContext) {
+    *ctx.job_recovery_last_check
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = None;
 }
 
 /// Why the last job, which was not recorded, cannot be continued.
