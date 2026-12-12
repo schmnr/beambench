@@ -4967,6 +4967,69 @@ mod tests {
         }
     }
 
+    /// A long engraving that stopped partway: many raster rows, then vector
+    /// paths. For every restart point, the rebuilt start followed by the rest
+    /// of the saved lines must leave the machine exactly as the original
+    /// program would, and the tail must be the original tail.
+    #[test]
+    fn continuing_a_long_engraving_rebuilds_the_same_machine_state() {
+        use crate::resume::{AirAssistOn, rebuilt_start, scan_modal_state};
+        let plan = make_plan(vec![
+            index_test_raster(60),
+            PlanSegment::Travel {
+                start: Point2D::new(25.0, 16.0),
+                end: Point2D::new(40.0, 5.0),
+            },
+            index_test_vector("entry-a", 40.0),
+            index_test_vector("entry-a", 70.0),
+            index_test_vector("entry-b", 100.0),
+        ]);
+        let (lines, index) = collect_indexed(&plan, &GcodeConfig::default());
+        assert!(
+            index.restart_points.len() >= 63,
+            "{}",
+            index.restart_points.len()
+        );
+        let original_end = scan_modal_state(lines.iter().map(String::as_str));
+        let mut chosen = vec![
+            0,
+            30,
+            index.restart_points.len() - 3,
+            index.restart_points.len() - 1,
+        ];
+        chosen.dedup();
+        for i in chosen {
+            let point = index.restart_points[i];
+            let air = point.air_assist_on.then_some(AirAssistOn {
+                gcode: "M8",
+                delay_ms: 0,
+            });
+            let preamble = rebuilt_start(&lines, point.line, air).expect("a rebuilt start");
+            let tail = &lines[point.line + 1..];
+            let continued: Vec<&str> = preamble.iter().chain(tail).map(String::as_str).collect();
+            // The preamble puts the machine where the original stood at the
+            // restart line, with the laser off and the same modes.
+            let at_restart = scan_modal_state(lines[..=point.line].iter().map(String::as_str));
+            let after_preamble = scan_modal_state(preamble.iter().map(String::as_str));
+            assert_eq!(
+                (after_preamble.x, after_preamble.y),
+                (at_restart.x, at_restart.y),
+                "restart point {i}"
+            );
+            assert_eq!(after_preamble.laser, at_restart.laser, "restart point {i}");
+            assert_eq!(after_preamble.f, at_restart.f, "restart point {i}");
+            assert!(after_preamble.absolute);
+            // Preamble then tail ends exactly where the original program ends.
+            assert_eq!(
+                scan_modal_state(continued),
+                original_end,
+                "restart point {i}"
+            );
+            // The tail is the original tail, line for line.
+            assert_eq!(&lines[point.line + 1..], tail);
+        }
+    }
+
     fn vector_restart_plan() -> ExecutionPlan {
         make_plan(vec![
             PlanSegment::Travel {

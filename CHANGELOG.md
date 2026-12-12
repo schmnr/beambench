@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- After a job stops partway (the laser reset or lost power, the cable came
+  out, Stop was pressed, or the computer went off), a laser with home
+  switches can continue where it stopped. Beam Bench homes the laser, checks
+  it is back in exactly the same place, shows the rest of the job in the
+  Preview so you can pick where to restart, and burns the rest from a little
+  before the stop. Frame shows where the rest will burn. A job that cannot
+  be continued now says why. Not yet run on a physical laser.
 - On a GRBL laser, cancelling a job while the laser is moving now means
   homing again before Beam Bench relies on the laser's position. So does an
   alarm that stops the laser mid-move, such as a limit switch, even after

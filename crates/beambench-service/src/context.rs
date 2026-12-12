@@ -165,6 +165,9 @@ pub struct ServiceContext {
     /// Why the latest job, which was not recorded, cannot be continued if it
     /// stops. Taken briefly; never held while taking `job` or `session`.
     pub job_recovery_blocker: Mutex<Option<crate::ops::job_recovery::ContinueBlocker>>,
+    /// Short note on the outcome of the latest continue check, start or frame,
+    /// for bug reports. In memory only; taken briefly.
+    pub job_recovery_last_check: Mutex<Option<String>>,
     /// True while the backend-owned job ticker is active. Jobs must keep
     /// streaming even if no frontend panel or CLI command polls progress.
     pub job_tick_loop_running: AtomicBool,
@@ -309,6 +312,7 @@ impl ServiceContext {
             job_resources: Mutex::new(Default::default()),
             job_recovery: Mutex::new(None),
             job_recovery_blocker: Mutex::new(None),
+            job_recovery_last_check: Mutex::new(None),
             job_tick_loop_running: AtomicBool::new(false),
             shutting_down: Arc::new(AtomicBool::new(false)),
             macro_running: AtomicBool::new(false),
@@ -382,6 +386,7 @@ impl ServiceContext {
             job_resources: Mutex::new(Default::default()),
             job_recovery: Mutex::new(None),
             job_recovery_blocker: Mutex::new(None),
+            job_recovery_last_check: Mutex::new(None),
             job_tick_loop_running: AtomicBool::new(false),
             shutting_down: Arc::new(AtomicBool::new(false)),
             macro_running: AtomicBool::new(false),
@@ -725,6 +730,7 @@ impl ServiceContext {
             job_resources,
             job_recovery,
             job_recovery_blocker,
+            job_recovery_last_check,
             active_laser_fire,
             controller_connection_gate,
             pending_controller_connection,

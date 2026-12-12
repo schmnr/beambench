@@ -86,6 +86,89 @@ fn needs_home() -> ServiceError {
         .with_details(json!({ "needs_home": true }))
 }
 
+/// Keep a short note of how the latest check, start or frame ended, for bug
+/// reports: ok, the blocker, needs_home, nothing_left or error. Never a path,
+/// a name or G-code.
+fn note_last_check<T>(
+    ctx: &ServiceContext,
+    what: &str,
+    result: ServiceResult<T>,
+) -> ServiceResult<T> {
+    let outcome = match &result {
+        Ok(_) => "ok".to_owned(),
+        Err(error) => {
+            let details = error.details.as_ref();
+            if let Some(blocker) = details
+                .and_then(|d| d.get("blocker"))
+                .and_then(|b| b.as_str())
+            {
+                format!("blocked ({blocker})")
+            } else if details.and_then(|d| d.get("needs_home")).is_some() {
+                "needs_home".to_owned()
+            } else if error.message == "Nothing is left to burn." {
+                "nothing_left".to_owned()
+            } else {
+                "error".to_owned()
+            }
+        }
+    };
+    *ctx.job_recovery_last_check
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(format!("{what}: {outcome}"));
+    result
+}
+
+/// One line for bug reports about the recovery set: the job id, the blocker,
+/// the suggested restart line, how far it got and the last check. `None`
+/// when nothing is saved. No names, paths or G-code.
+pub fn report_line(ctx: &ServiceContext) -> Option<String> {
+    let last_check = ctx
+        .job_recovery_last_check
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .unwrap_or_else(|| "none".to_owned());
+    let loaded = match store::load() {
+        Ok(None) => return None,
+        Ok(Some(loaded)) => loaded,
+        Err(blocker) => {
+            return Some(format!(
+                "Job recovery: set unusable, blocker {}, last check: {last_check}",
+                blocker_name(blocker)
+            ));
+        }
+    };
+    let summary = get_job_recovery(ctx).ok().flatten();
+    let blocker = summary.as_ref().and_then(|s| s.blocker).map_or_else(
+        || "can continue".to_owned(),
+        |b| format!("blocker {}", blocker_name(b)),
+    );
+    let percent = summary
+        .as_ref()
+        .and_then(|s| s.percent_done)
+        .map_or_else(|| "unknown".to_owned(), |p| format!("{p}%"));
+    let restart = choose_restart_point(
+        &loaded.record.index.restart_points,
+        loaded.bookmark.acked_line,
+        RASTER_MARGIN_ROWS,
+    )
+    .map_or_else(
+        || "none".to_owned(),
+        |index| loaded.record.index.restart_points[index].line.to_string(),
+    );
+    Some(format!(
+        "Job recovery: set present, job {}, {percent} done, {blocker}, suggested restart line {restart}, last check: {last_check}",
+        loaded.record.job_id
+    ))
+}
+
+fn blocker_name(blocker: ContinueBlocker) -> String {
+    serde_json::to_value(blocker)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
 fn refuse_loaded(blocker: ContinueBlocker) -> ServiceError {
     let message = match blocker {
         ContinueBlocker::UnsupportedVersion => {
@@ -404,7 +487,7 @@ fn restart_point_views(
 /// Check that the stopped job can be continued on this machine now, and
 /// offer where to restart. Sends nothing to the machine.
 pub fn check_job_continue(ctx: &ServiceContext) -> ServiceResult<JobContinuePlan> {
-    check_job_continue_waiting(ctx, OFFSET_WAIT)
+    note_last_check(ctx, "check", check_job_continue_waiting(ctx, OFFSET_WAIT))
 }
 
 fn check_job_continue_waiting(
@@ -432,7 +515,11 @@ fn check_job_continue_waiting(
 /// `restart_line`. The saved G-code is sent as it was; the open project is
 /// never read.
 pub fn start_job_continue(ctx: &ServiceContext, restart_line: usize) -> ServiceResult<JobProgress> {
-    start_job_continue_with(ctx, restart_line, &|| {})
+    note_last_check(
+        ctx,
+        "start",
+        start_job_continue_with(ctx, restart_line, &|| {}),
+    )
 }
 
 /// `start_job_continue`, calling `between` once everything is checked and
@@ -512,7 +599,11 @@ pub fn frame_job_continue_remainder(
     ctx: &ServiceContext,
     restart_line: usize,
 ) -> ServiceResult<JobProgress> {
-    frame_job_continue_remainder_with(ctx, restart_line, &|| {})
+    note_last_check(
+        ctx,
+        "frame",
+        frame_job_continue_remainder_with(ctx, restart_line, &|| {}),
+    )
 }
 
 /// `frame_job_continue_remainder`, calling `between` once everything is
@@ -1194,6 +1285,15 @@ mod tests {
         let error = start_job_continue(&stopped.ctx, restart_line).expect_err("home first");
 
         assert_eq!(error.details.as_ref().unwrap()["needs_home"], true);
+        assert_eq!(
+            stopped
+                .ctx
+                .job_recovery_last_check
+                .lock()
+                .unwrap()
+                .as_deref(),
+            Some("start: needs_home")
+        );
         assert_nothing_sent(&stopped.wire, mark);
         assert_set_untouched(&stopped);
     }
