@@ -9,6 +9,7 @@ import type {
   CameraDeviceInfo,
   CameraFrameHandle,
   CameraOverlayState,
+  CameraPatternPlaced,
 } from '../types/camera';
 
 export const cameraService = {
@@ -73,6 +74,32 @@ export const cameraService = {
     physicalBed = false,
   ): Promise<CameraAlignment> {
     return invoke<CameraAlignment>('solve_camera_alignment', { cameraId, points, ...(physicalBed && { physicalBed }) });
+  },
+
+  /** Place the line-up ring pattern, sized for the camera, in the middle of the work area. */
+  async placePattern(
+    widthMm: number,
+    heightMm: number,
+    cameraId?: string | null,
+  ): Promise<CameraPatternPlaced> {
+    return invoke<CameraPatternPlaced>('place_camera_pattern', {
+      widthMm,
+      heightMm,
+      cameraId: cameraId ?? null,
+    });
+  },
+
+  /** Line the camera up from the burned pattern. Returns the alignment unsaved. */
+  async solvePatternAlignment(
+    afterFrameId: string,
+    beforeFrameId?: string | null,
+    cameraId?: string | null,
+  ): Promise<CameraAlignment> {
+    return invoke<CameraAlignment>('solve_pattern_alignment', {
+      afterFrameId,
+      beforeFrameId: beforeFrameId ?? null,
+      cameraId: cameraId ?? null,
+    });
   },
 
   async updateAlignment(

@@ -1,8 +1,49 @@
 # Camera calibration
 
 Beam Bench can align a fixed overhead camera to the laser workspace and correct
-the perspective of an angled view. The recommended nine-point setup also
+the perspective of an angled view. It can line the camera up from a pattern
+the laser burns, or from points you click. The nine-point setup also
 corrects the curved edges caused by wide-angle lenses.
+
+## Line up from a lasered pattern
+
+This is the easiest way to line up the camera. The laser burns a grid of
+rings, and Beam Bench finds them in the camera picture. It works out the lens
+and where the camera sits, and tells you how accurate the result is.
+
+1. Open the **Camera** panel and select the camera.
+2. Select **Align Camera**, then choose **Laser a pattern** at the top.
+3. Put a flat piece of cardboard or wood on the bed. The width and height
+   start at the whole work area (on a galvo, the field). Make them smaller if
+   your board is smaller. The board must be at least that size.
+4. Select **Place pattern**. The pattern appears on the canvas as the
+   **Camera pattern** layer, and Beam Bench takes a picture of the clean board.
+   If **Start From** is not **Absolute Coords** on a gantry laser, or rotary
+   is on, the dialog says so. Change that before the burn.
+5. Close the dialog. Turn off **Output** on your other layers, so only the
+   pattern burns. Set the Camera pattern layer's power and speed for a light
+   mark on your material. Frame it and start it from **Laser Control**. Leave
+   the board where it is.
+6. When the burn is done, open **Align Camera** again and select **Line up**.
+   Beam Bench remembers the placed pattern, takes a new picture and measures
+   every ring it sees. This takes a few seconds.
+7. Read the result. It says how many rings were used, the typical error and
+   the worst error, and which kind of lens it measured. Measuring a fisheye
+   lens is experimental. Outside the measured area the picture is estimated.
+8. Select **Save**, or **Line up again** to take a new picture and try once
+   more. You do not need to place the pattern again: while the Camera pattern
+   layer is on the canvas, **Line up** is offered, even after a restart.
+
+When you save, Beam Bench removes the Camera pattern layer from the canvas, so
+it does not burn with your next design. **Undo** brings it back. A dashed
+outline shows the measured area on the canvas for about 15 seconds, or until
+you click the canvas.
+
+If something is wrong, for example too few rings are found, the dialog says
+what to do instead of showing a result. The saved alignment stays as it was.
+
+The point-by-point steps below still work, under **Click points**, and so
+does automatic alignment on a Gweike G3.
 
 ## Before you start
 
@@ -18,7 +59,7 @@ corrects the curved edges caused by wide-angle lenses.
 1. Open the **Camera** panel and select the camera.
 2. Select **Capture New Image** to capture a current image. Beam Bench reports
    whether it is opening, warming up, capturing, or saving the camera image.
-3. Select **Align Camera**.
+3. Select **Align Camera**, then **Click points**.
 4. Choose **Wide-angle setup (9 points, recommended)**. Use the four-point
    quick setup only when the lens has very little visible distortion.
 5. Select each numbered point. Enter the known workspace X and Y coordinates
@@ -54,7 +95,8 @@ the same machine. Otherwise it asks you to run setup again.
 3. Connect to the G3. Open the **Camera** panel and select the G3's own
    camera.
 4. Select **Capture New Image**.
-5. Select **Align Camera**, then **Align automatically**.
+5. Select **Align Camera**, choose **Align automatically** at the top, then
+   select the **Align automatically** button.
 
 Beam Bench takes a few pictures, draws an outline about 40 mm across with the
 positioning light for a few seconds, and takes a few more. Only the mirrors

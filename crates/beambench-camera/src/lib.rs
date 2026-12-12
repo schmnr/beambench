@@ -1,3 +1,9 @@
+pub mod camera_fit;
+pub mod pattern;
+pub mod pattern_alignment;
+pub mod pattern_detect;
+#[cfg(any(test, feature = "test-render"))]
+pub mod test_render;
 use std::f64::consts::PI;
 use std::fs;
 use std::path::PathBuf;
@@ -6,10 +12,11 @@ use std::sync::{Mutex, OnceLock};
 #[cfg(target_os = "macos")]
 use std::time::{Duration, Instant};
 
+use beambench_common::camera::LensModel;
 use beambench_common::{
     AlignmentPointSet, CalibrationPointSet, CalibrationSolveResult, CameraAlignment,
     CameraAlignmentSource, CameraBackendKind, CameraCalibration, CameraDeviceInfo,
-    CameraFrameHandle, CameraImageWarp, PinholeLens, SimilarityTransform,
+    CameraFrameHandle, CameraImageWarp, SimilarityTransform,
 };
 use chrono::Utc;
 use image::{ImageBuffer, Rgba, RgbaImage};
@@ -480,7 +487,7 @@ struct SimilaritySolution {
     rmse: f64,
 }
 
-fn quality_score(rmse: f64) -> f64 {
+pub(crate) fn quality_score(rmse: f64) -> f64 {
     (1.0 / (1.0 + rmse.max(0.0))).clamp(0.0, 1.0)
 }
 
@@ -796,7 +803,7 @@ pub fn solve_warped_alignment_with_lens(
     image_height_px: u32,
     workspace_width_mm: f64,
     workspace_height_mm: f64,
-    lens: Option<PinholeLens>,
+    lens: Option<LensModel>,
 ) -> Result<CameraAlignment, String> {
     if image_width_px == 0 || image_height_px == 0 {
         return Err("Camera frame dimensions must be greater than zero".to_string());
@@ -981,7 +988,14 @@ pub fn solve_warped_alignment_with_lens(
             output_height_px,
             homography: best.1,
             radial_coefficient: best.0,
-            pinhole_lens: lens,
+            pinhole_lens: match lens {
+                Some(LensModel::Pinhole(model)) => Some(model),
+                _ => None,
+            },
+            fisheye_lens: match lens {
+                Some(LensModel::Fisheye(model)) => Some(model),
+                _ => None,
+            },
         }),
         image_width_px: Some(image_width_px),
         image_height_px: Some(image_height_px),
@@ -990,6 +1004,7 @@ pub fn solve_warped_alignment_with_lens(
         solved_at: Utc::now().to_rfc3339(),
         centered_bed_mm: None,
         source: CameraAlignmentSource::SolvedPoints,
+        pattern_fit: None,
     })
 }
 
@@ -1062,6 +1077,7 @@ pub fn solve_alignment(points: &AlignmentPointSet) -> Result<CameraAlignment, St
         solved_at: Utc::now().to_rfc3339(),
         centered_bed_mm: None,
         source: CameraAlignmentSource::SolvedPoints,
+        pattern_fit: None,
     })
 }
 
@@ -1293,5 +1309,114 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(degenerate, "Destination points must span a non-zero area");
+    }
+
+    #[test]
+    fn existing_g3_alignment_solves_the_same_as_before() {
+        use beambench_common::camera::{CameraPose, PinholeLens, project_bed_point};
+        // Results recorded from the solver before it took a `LensModel`.
+        let lens = PinholeLens {
+            focal_px: [1700.0, 1620.0],
+            center_px: [1684.0, 1222.0],
+            distortion: [-0.12, 0.04, 0.0008, -0.0005, -0.005],
+        };
+        let tilt = 12.0_f64.to_radians();
+        let mut pose = CameraPose {
+            rotation: [std::f64::consts::PI + tilt, 0.0, 0.0],
+            translation_mm: [0.0; 3],
+        };
+        let r = pose.rotation_matrix();
+        let c = [150.0, 100.0, 420.0];
+        for row in 0..3 {
+            pose.translation_mm[row] = -(r[row][0] * c[0] + r[row][1] * c[1] + r[row][2] * c[2]);
+        }
+        let mut points = Vec::new();
+        for i in 0..5 {
+            for j in 0..5 {
+                let bed = (20.0 + 65.0 * i as f64, 15.0 + 42.0 * j as f64);
+                let px = project_bed_point(&LensModel::Pinhole(lens), &pose, bed).unwrap();
+                points.push(AlignmentPoint {
+                    camera_x: px.0,
+                    camera_y: px.1,
+                    workspace_x_mm: bed.0,
+                    workspace_y_mm: bed.1,
+                });
+            }
+        }
+        let set = AlignmentPointSet { points };
+        let bits = |a: &CameraAlignment| {
+            let w = a.image_warp.as_ref().unwrap();
+            (
+                [
+                    a.transform.scale.to_bits(),
+                    a.transform.rotation_deg.to_bits(),
+                    a.transform.translation_x.to_bits(),
+                    a.transform.translation_y.to_bits(),
+                ],
+                w.homography.map(f64::to_bits),
+                w.radial_coefficient.to_bits(),
+                (w.output_width_px, w.output_height_px),
+                a.rmse_mm.to_bits(),
+                a.quality_score.to_bits(),
+            )
+        };
+
+        let none = solve_warped_alignment_with_lens(&set, 3264, 2448, 300.0, 200.0, None).unwrap();
+        assert_eq!(
+            bits(&none),
+            (
+                [4591287361291650952, 0, 0, 0],
+                [
+                    4613392948350642509,
+                    4571492991471276483,
+                    13814360476527534782,
+                    13795031123693144368,
+                    13837693097487678428,
+                    13829635191266203207,
+                    4573472058151865046,
+                    13818953689384203390,
+                    4607182418800017408
+                ],
+                13814737966461610121,
+                (3264, 2176),
+                4594312458897408131,
+                4606057003639378257,
+            )
+        );
+        assert!(none.image_warp.as_ref().unwrap().pinhole_lens.is_none());
+
+        let pinhole = solve_warped_alignment_with_lens(
+            &set,
+            3264,
+            2448,
+            300.0,
+            200.0,
+            Some(LensModel::Pinhole(lens)),
+        )
+        .unwrap();
+        assert_eq!(
+            bits(&pinhole),
+            (
+                [4591287361291650952, 0, 0, 0],
+                [
+                    4613372105003363572,
+                    13676605433249005568,
+                    13814347510127576320,
+                    13701089417415032832,
+                    13837702042741292131,
+                    13829637148381894089,
+                    4473384365279674368,
+                    13818327739342879753,
+                    4607182418800017408
+                ],
+                0,
+                (3264, 2176),
+                4513359774180905691,
+                4607182413786986156,
+            )
+        );
+        let warp = pinhole.image_warp.as_ref().unwrap();
+        assert_eq!(warp.pinhole_lens, Some(lens));
+        assert!(warp.fisheye_lens.is_none());
     }
 }

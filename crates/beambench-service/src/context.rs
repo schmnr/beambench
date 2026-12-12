@@ -199,6 +199,9 @@ pub struct ServiceContext {
     pub discovery_state: Mutex<DiscoveryScanState>,
     pub camera_devices_override: Mutex<Option<Vec<CameraDeviceInfo>>>,
     pub camera_frames: Mutex<HashMap<MachineProfileId, CameraFrameHandle>>,
+    /// The last few pictures replaced by a newer one, oldest first, kept so a
+    /// line-up can compare a picture from before a burn with one after it.
+    pub camera_recent_frames: Mutex<Vec<(MachineProfileId, CameraFrameHandle)>>,
     /// Frontend/CLI-visible camera overlay display state. This is committed
     /// session state only; frontend pointer drags keep local uncommitted state
     /// and commit on pointer-up.
@@ -330,6 +333,7 @@ impl ServiceContext {
             discovery_state: Mutex::new(DiscoveryScanState::default()),
             camera_devices_override: Mutex::new(None),
             camera_frames: Mutex::new(HashMap::new()),
+            camera_recent_frames: Mutex::new(Vec::new()),
             camera_overlay_runtime: Mutex::new(HashMap::new()),
             camera_latest_capture_artifact: Mutex::new(None),
             camera_latest_render_artifact: Mutex::new(None),
@@ -404,6 +408,7 @@ impl ServiceContext {
             discovery_state: Mutex::new(DiscoveryScanState::default()),
             camera_devices_override: Mutex::new(None),
             camera_frames: Mutex::new(HashMap::new()),
+            camera_recent_frames: Mutex::new(Vec::new()),
             camera_overlay_runtime: Mutex::new(HashMap::new()),
             camera_latest_capture_artifact: Mutex::new(None),
             camera_latest_render_artifact: Mutex::new(None),
@@ -655,8 +660,13 @@ impl ServiceContext {
         let Ok(mut frames) = self.camera_frames.lock() else {
             return 0;
         };
+        let mut recent = self
+            .camera_recent_frames
+            .lock()
+            .map(|mut recent| std::mem::take(&mut *recent))
+            .unwrap_or_default();
         let mut deleted = 0usize;
-        for (_, frame) in frames.drain() {
+        for (_, frame) in frames.drain().chain(recent.drain(..)) {
             if frame.file_path.is_empty() {
                 continue;
             }

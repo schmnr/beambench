@@ -80,3 +80,7 @@ opt-level = 2
 
 [profile.test.package.beambench-planner]
 opt-level = 2
+
+# Camera pattern tests render and search full-size camera pictures.
+[profile.test.package.beambench-camera]
+opt-level = 2

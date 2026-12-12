@@ -561,9 +561,11 @@ fn contextualize_terminal_job(
     job.age_ms = age_ms;
     job.relevant_to_report = Some(relevant);
     // The website's report check refuses a whole report over one field it
-    // does not know, and it does not know the depth pass yet.
+    // does not know, and it does not know the depth pass or the resend count
+    // yet. Zero is skipped in JSON, so it leaves the field out.
     if let Some(progress) = &mut job.progress {
         progress.depth_pass = None;
+        progress.resent_line_batches = 0;
     }
     if !relevant {
         job.job_console.clear();
@@ -2880,6 +2882,36 @@ mod tests {
         );
         let json = serde_json::to_string(&bundle).unwrap();
         assert!(!json.contains("depth_pass"), "{json}");
+    }
+
+    #[test]
+    fn a_report_after_a_resend_leaves_out_the_count_the_website_does_not_know() {
+        let ctx = ServiceContext::new();
+        let mut progress = JobProgress::default();
+        progress.state = JobState::Cancelled;
+        progress.resent_line_batches = 2;
+        *ctx.last_terminal_job.lock().unwrap() = Some(DiagnosticTerminalJob {
+            captured_at: Utc::now().to_rfc3339(),
+            age_ms: None,
+            relevant_to_report: None,
+            reason: "cancelled".to_string(),
+            progress: Some(progress),
+            error: None,
+            job_tick_loop_running: false,
+            session_state: None,
+            machine_run_state: None,
+            job_console: Vec::new(),
+            session_console: Vec::new(),
+        });
+
+        let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();
+        let retained = bundle.terminal_job.as_ref().expect("terminal job included");
+        assert_eq!(
+            retained.progress.as_ref().map(|progress| progress.state),
+            Some(JobState::Cancelled)
+        );
+        let json = serde_json::to_string(&bundle).unwrap();
+        assert!(!json.contains("resent_line_batches"), "{json}");
     }
 
     #[test]

@@ -398,6 +398,13 @@ pub struct JobProgress {
     /// The pass a sliced depth engraving is on. Absent for every other job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth_pass: Option<DepthPassProgress>,
+    /// How many times lines the controller lost were cleared and sent again.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub resent_line_batches: u32,
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
 }
 
 /// Which pass of a sliced depth engraving is being marked.
@@ -768,10 +775,19 @@ mod tests {
                 finishing: true,
             }),
             depth_pass: None,
+            resent_line_batches: 2,
         };
         let json = serde_json::to_string(&progress).unwrap();
         let restored: JobProgress = serde_json::from_str(&json).unwrap();
         assert_eq!(progress, restored);
+    }
+
+    #[test]
+    fn resent_line_batches_is_omitted_when_zero_and_defaults_when_missing() {
+        let json = serde_json::to_string(&JobProgress::default()).unwrap();
+        assert!(!json.contains("resent_line_batches"), "{json}");
+        let restored: JobProgress = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.resent_line_batches, 0);
     }
 
     #[test]

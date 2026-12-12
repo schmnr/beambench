@@ -63,6 +63,7 @@ import {
   drawCorrectedCameraImage,
   cameraOverlayScreenHandleGeometry,
   cameraOverlayCanvasTransform,
+  cameraBedOffset,
   type CameraOverlayRenderParams,
 } from './cameraOverlay';
 import type {
@@ -216,6 +217,15 @@ export interface RenderParams {
   showPreview?: boolean;
   previewState?: PreviewState;
   cameraOverlay?: CameraOverlayRenderParams | null;
+  /**
+   * The area a camera pattern line-up measured, outlined while its result is
+   * shown. `areaMm` is x, y, width, height in the alignment's own frame; with
+   * `centeredBedMm` that is a field centred on the work area, as for the camera picture.
+   */
+  cameraMeasuredArea?: {
+    areaMm: [number, number, number, number];
+    centeredBedMm?: [number, number] | null;
+  } | null;
   previewManualRefreshRequired?: boolean;
   theme?: CanvasTheme;
   antialiasing?: boolean;
@@ -444,6 +454,8 @@ const VIEWPORT_CULL_MARGIN_PX = 48;
 const BASE_DIRTY_RECT_PADDING_PX = 24;
 const MEASURE_OBJECT_STROKE = '#22c55e';
 const MEASURE_SEGMENT_STROKE = '#a855f7';
+// The camera pattern line-up's measured area: unlike selection blue or measure green.
+const CAMERA_MEASURED_AREA_STROKE = '#f59e0b';
 
 export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
@@ -1088,12 +1100,17 @@ export class CanvasRenderer {
           params.cameraOverlay.imageWarp?.homography.join(',') ?? '',
           params.cameraOverlay.imageWarp?.radial_coefficient ?? '',
           JSON.stringify(params.cameraOverlay.imageWarp?.pinhole_lens ?? null),
+          JSON.stringify(params.cameraOverlay.imageWarp?.fisheye_lens ?? null),
           params.cameraOverlay.opacity,
           params.cameraOverlay.transform.scale,
           params.cameraOverlay.transform.rotation_deg,
           params.cameraOverlay.transform.translation_x,
           params.cameraOverlay.transform.translation_y,
         ].join(':')
+      : 'none';
+    const measuredArea = params.cameraMeasuredArea;
+    const measuredAreaSignature = measuredArea
+      ? [...measuredArea.areaMm, ...(measuredArea.centeredBedMm ?? [])].join(',')
       : 'none';
     const layerSignature = params.layers
       .map((layer) => [
@@ -1142,6 +1159,7 @@ export class CanvasRenderer {
       params.showPreview ? 1 : 0,
       previewRevision,
       cameraOverlaySignature,
+      measuredAreaSignature,
       [...previewedLayerIds].sort().join(','),
       params.skipObjectId ?? '',
       params.flashedLayerId ?? '',
@@ -1238,6 +1256,28 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
+  private drawCameraMeasuredArea(
+    ctx: CanvasRenderingContext2D,
+    measured: RenderParams['cameraMeasuredArea'],
+    workspace: Workspace,
+    vp: ViewportParams,
+  ): void {
+    if (!measured) return;
+    const [x, y, width, height] = measured.areaMm;
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return;
+    // The same centring the camera picture gets, so the outline sits on it.
+    const offset = cameraBedOffset(measured.centeredBedMm, workspace);
+    const a = worldToScreen({ x: x + offset.x, y: y + offset.y }, vp);
+    const b = worldToScreen({ x: x + offset.x + width, y: y + offset.y + height }, vp);
+    ctx.save();
+    ctx.strokeStyle = CAMERA_MEASURED_AREA_STROKE;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 5]);
+    ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   private correctedCameraOverlayImage(
     image: HTMLImageElement,
     overlay: CameraOverlayRenderParams,
@@ -1252,6 +1292,7 @@ export class CanvasRenderer {
       warp.output_height_px,
       warp.radial_coefficient,
       JSON.stringify(warp.pinhole_lens ?? null),
+      JSON.stringify(warp.fisheye_lens ?? null),
       ...warp.homography,
     ].join(':');
     const cached = this.cameraOverlayWarpCache.get(cacheKey);
@@ -1552,6 +1593,7 @@ export class CanvasRenderer {
       drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
     }
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);
+    this.drawCameraMeasuredArea(ctx, params.cameraMeasuredArea, workspace, vp);
     if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp);
 
     const layerMap = new Map(layers.map((l) => [l.id, l]));
@@ -1787,8 +1829,9 @@ export class CanvasRenderer {
       drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
     }
 
-    // 4. Camera overlay
+    // 4. Camera overlay, and the area a pattern line-up measured
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);
+    this.drawCameraMeasuredArea(ctx, params.cameraMeasuredArea, workspace, vp);
 
     // 5. Origin crosshair
     if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp);

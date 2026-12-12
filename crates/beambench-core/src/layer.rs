@@ -648,6 +648,17 @@ pub struct Layer {
     #[serde(default = "default_fill_opacity")]
     pub fill_opacity: f64,
     pub entries: Vec<CutEntry>,
+    /// Set on the layer that holds the camera line-up pattern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_pattern: Option<PatternLayoutTag>,
+}
+
+/// What the camera line-up needs to number the rings of a placed pattern.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PatternLayoutTag {
+    pub pitch_mm: f64,
+    pub cols: u32,
+    pub rows: u32,
 }
 
 impl Layer {
@@ -662,6 +673,7 @@ impl Layer {
             is_tool_layer: false,
             fill_opacity: default_fill_opacity(),
             entries: vec![CutEntry::new(operation)],
+            camera_pattern: None,
         }
     }
 

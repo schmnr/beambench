@@ -22,6 +22,12 @@ use crate::persist::persist_settings_to_disk;
 pub(crate) mod g3_auto_align;
 pub mod g3_height;
 pub(crate) mod g3_lens;
+pub mod pattern_lineup;
+
+/// Replaced pictures kept for a line-up that compares a picture from before
+/// a burn with one after it. A few more than the line-up's two, so a picture
+/// taken in between does not lose the first.
+const RECENT_FRAMES_KEPT: usize = 4;
 
 #[derive(Debug, Clone)]
 pub struct CameraCalibrationInput {
@@ -273,7 +279,41 @@ fn clear_frame_for_profile(
     if let Some(prev) = frames.remove(&profile_id) {
         delete_frame_file(&prev);
     }
+    drop(frames);
+    let mut recent = ctx
+        .camera_recent_frames
+        .lock()
+        .map_err(|e| lock_err("camera_recent_frames", e))?;
+    recent.retain(|(owner, frame)| {
+        let keep = *owner != profile_id;
+        if !keep {
+            delete_frame_file(frame);
+        }
+        keep
+    });
     Ok(())
+}
+
+/// A picture this profile's camera took, by its handle: the current one or
+/// one of the few it replaced.
+pub(crate) fn frame_by_id(
+    ctx: &ServiceContext,
+    profile_id: beambench_core::MachineProfileId,
+    handle_id: &str,
+) -> ServiceResult<Option<CameraFrameHandle>> {
+    if let Some(frame) =
+        current_frame_for_profile(ctx, profile_id)?.filter(|frame| frame.handle_id == handle_id)
+    {
+        return Ok(Some(frame));
+    }
+    let recent = ctx
+        .camera_recent_frames
+        .lock()
+        .map_err(|e| lock_err("camera_recent_frames", e))?;
+    Ok(recent
+        .iter()
+        .find(|(owner, frame)| *owner == profile_id && frame.handle_id == handle_id)
+        .map(|(_, frame)| frame.clone()))
 }
 
 fn frame_format(media_type: &str) -> ServiceResult<(&'static str, image::ImageFormat)> {
@@ -434,10 +474,21 @@ fn validate_camera_alignment(alignment: &CameraAlignment) -> ServiceResult<()> {
                 "Camera correction must contain finite, supported values",
             ));
         }
+        if warp.pinhole_lens.is_some() && warp.fisheye_lens.is_some() {
+            return Err(ServiceError::invalid_input(
+                "Conflicting camera lens models",
+            ));
+        }
+        let lens = warp
+            .pinhole_lens
+            .map(beambench_common::camera::LensModel::Pinhole)
+            .or(warp
+                .fisheye_lens
+                .map(beambench_common::camera::LensModel::Fisheye));
         let mut projective_sign = None;
         for x in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
             for y in [-1.0_f64, -0.5, 0.0, 0.5, 1.0] {
-                let (x, y) = if let Some(lens) = warp.pinhole_lens {
+                let (x, y) = if let Some(lens) = lens {
                     if warp.radial_coefficient != 0.0 {
                         return Err(ServiceError::invalid_input(
                             "Conflicting camera lens models",
@@ -541,10 +592,19 @@ fn store_frame_for_profile(
         .camera_frames
         .lock()
         .map_err(|e| lock_err("camera_frames", e))?;
-    // delete the previous frame's PNG file before swapping so
-    // temp files don't accumulate across captures.
+    // Keep the last few replaced pictures and delete older ones, so temp
+    // files don't accumulate across captures.
     if let Some(prev) = frames.insert(profile_id, frame.clone()) {
-        delete_frame_file(&prev);
+        drop(frames);
+        let mut recent = ctx
+            .camera_recent_frames
+            .lock()
+            .map_err(|e| lock_err("camera_recent_frames", e))?;
+        recent.push((profile_id, prev));
+        let excess = recent.len().saturating_sub(RECENT_FRAMES_KEPT);
+        for (_, old) in recent.drain(..excess) {
+            delete_frame_file(&old);
+        }
     }
     Ok(frame)
 }
@@ -1121,7 +1181,7 @@ pub fn solve_camera_alignment(
             height_px,
             workspace_width_mm,
             workspace_height_mm,
-            lens,
+            lens.map(beambench_common::camera::LensModel::Pinhole),
         )
         .map_err(ServiceError::invalid_input)?
     } else {
@@ -1466,6 +1526,7 @@ pub fn save_overlay_draft_alignment(ctx: &ServiceContext) -> ServiceResult<Camer
         solved_at: Utc::now().to_rfc3339(),
         centered_bed_mm: centered_camera_bed(&profile),
         source: CameraAlignmentSource::ManualAdjust,
+        pattern_fit: None,
     };
     save_camera_alignment(ctx, Some(camera_id), alignment)?;
     get_camera_state(ctx)
@@ -1861,6 +1922,7 @@ mod tests {
             solved_at: Utc::now().to_rfc3339(),
             centered_bed_mm: None,
             source: CameraAlignmentSource::SolvedPoints,
+            pattern_fit: None,
         }
     }
 
@@ -1939,6 +2001,32 @@ mod tests {
         let overlay = get_overlay_state(&ctx).unwrap();
         assert_eq!(overlay.selected_camera_id.as_deref(), Some("cam-a"));
         assert_eq!(overlay.frame.unwrap().handle_id, frame.handle_id);
+    }
+
+    #[test]
+    fn a_few_replaced_pictures_stay_available_by_handle() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let profile_id = active_profile(&ctx).unwrap().id;
+        // The current picture and the four it replaced.
+        let frames: Vec<CameraFrameHandle> = (0..6)
+            .map(|_| capture_camera_frame(&ctx, None).unwrap())
+            .collect();
+        let find =
+            |frame: &CameraFrameHandle| frame_by_id(&ctx, profile_id, &frame.handle_id).unwrap();
+        // The oldest was dropped and its file deleted; the rest are kept.
+        assert_eq!(find(&frames[0]), None);
+        assert!(!std::path::Path::new(&frames[0].file_path).exists());
+        for frame in &frames[1..] {
+            assert_eq!(find(frame).as_ref(), Some(frame));
+            assert!(std::path::Path::new(&frame.file_path).exists());
+        }
+        // Another camera clears them all.
+        select_camera(&ctx, Some("cam-b".to_string())).unwrap();
+        for frame in &frames {
+            assert_eq!(find(frame), None);
+            assert!(!std::path::Path::new(&frame.file_path).exists());
+        }
     }
 
     #[test]
@@ -2336,6 +2424,7 @@ mod tests {
             homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             radial_coefficient: 0.2,
             pinhole_lens: None,
+            fisheye_lens: None,
         });
         save_camera_alignment(&ctx, Some("cam-a".to_string()), alignment.clone()).unwrap();
         capture_camera_frame(&ctx, None).unwrap();
@@ -2431,6 +2520,47 @@ mod tests {
         assert_eq!(err.code, ServiceErrorCode::InvalidState);
         assert!(err.message.contains("Timed out waiting"));
         assert!(ctx.pending_camera_capture_request.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn alignment_with_both_lens_kinds_is_rejected() {
+        let mut alignment = test_alignment();
+        alignment.image_warp = Some(CameraImageWarp {
+            output_width_px: 500,
+            output_height_px: 400,
+            homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            radial_coefficient: 0.0,
+            pinhole_lens: Some(beambench_common::camera::PinholeLens {
+                focal_px: [500.0, 500.0],
+                center_px: [320.0, 240.0],
+                distortion: [0.0; 5],
+            }),
+            fisheye_lens: Some(beambench_common::camera::FisheyeLens {
+                focal_px: [500.0, 500.0],
+                center_px: [320.0, 240.0],
+                distortion: [0.0; 4],
+            }),
+        });
+        let err = validate_camera_alignment(&alignment).unwrap_err();
+        assert!(err.to_string().contains("Conflicting camera lens models"));
+    }
+
+    #[test]
+    fn alignment_with_fisheye_lens_is_accepted() {
+        let mut alignment = test_alignment();
+        alignment.image_warp = Some(CameraImageWarp {
+            output_width_px: 500,
+            output_height_px: 400,
+            homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            radial_coefficient: 0.0,
+            pinhole_lens: None,
+            fisheye_lens: Some(beambench_common::camera::FisheyeLens {
+                focal_px: [500.0, 500.0],
+                center_px: [320.0, 240.0],
+                distortion: [0.01, 0.0, 0.0, 0.0],
+            }),
+        });
+        validate_camera_alignment(&alignment).unwrap();
     }
 
     #[test]
@@ -2601,5 +2731,50 @@ mod tests {
         assert_eq!(alignment.image_width_px, Some(800));
         assert_eq!(alignment.image_height_px, Some(600));
         assert!(alignment.rmse_mm < 1e-6);
+    }
+
+    #[test]
+    fn an_alignment_made_from_a_fit_passes_validation() {
+        use beambench_camera::camera_fit::CameraFit;
+        use beambench_common::camera::{CameraPose, FisheyeLens, LensModel, PinholeLens};
+        let pinhole = LensModel::Pinhole(PinholeLens {
+            focal_px: [1700.0, 1620.0],
+            center_px: [1684.0, 1222.0],
+            distortion: [-0.12, 0.04, 0.0008, -0.0005, -0.005],
+        });
+        let fisheye = LensModel::Fisheye(FisheyeLens {
+            focal_px: [1500.0, 1500.0],
+            center_px: [1632.0, 1224.0],
+            distortion: [0.02, -0.01, 0.003, -0.001],
+        });
+        for (lens, height) in [(pinhole, 420.0), (fisheye, 110.0)] {
+            // Looking straight down from above the middle of a 300 x 200 bed.
+            let mut pose = CameraPose {
+                rotation: [std::f64::consts::PI, 0.0, 0.0],
+                translation_mm: [0.0; 3],
+            };
+            let r = pose.rotation_matrix();
+            let centre = [150.0, 100.0, height];
+            for row in 0..3 {
+                pose.translation_mm[row] =
+                    -(r[row][0] * centre[0] + r[row][1] * centre[1] + r[row][2] * centre[2]);
+            }
+            let fit = CameraFit {
+                lens,
+                pose,
+                typical_error_mm: 0.1,
+                worst_error_mm: 0.3,
+                dropped_points: 0,
+            };
+            let alignment = beambench_camera::pattern_alignment::alignment_from_fit(
+                &fit,
+                [40.0, 30.0, 220.0, 140.0],
+                81,
+                (3264, 2448),
+                (300.0, 200.0),
+            )
+            .unwrap();
+            validate_camera_alignment(&alignment).unwrap();
+        }
     }
 }

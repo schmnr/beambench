@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CameraCalibrationDialog } from '../CameraCalibrationDialog';
 import {
   CameraAlignmentDialog,
@@ -11,6 +11,9 @@ import { useMachineStore } from '../../../stores/machineStore';
 import { makeMachineProfile, makeProject } from '../../../test-utils/projectFixtures';
 import type { CameraAlignment } from '../../../types/camera';
 import { machineService } from '../../../services/machineService';
+import { cameraService } from '../../../services/cameraService';
+import { useAppStore } from '../../../stores/appStore';
+import type { AppSettings } from '../../../types/commands';
 
 vi.mock('../../../services/machineService', () => ({
   machineService: { alignG3Camera: vi.fn() },
@@ -27,6 +30,7 @@ vi.mock('../../../services/cameraFrameAsset', () => ({
 const initialCameraState = useCameraStore.getState();
 const initialMachineState = useMachineStore.getState();
 const initialProjectState = useProjectStore.getState();
+const initialAppState = useAppStore.getState();
 
 const solvedCalibration = {
   camera_id: 'cam-1',
@@ -62,7 +66,14 @@ afterEach(() => {
   useCameraStore.setState(initialCameraState, true);
   useProjectStore.setState(initialProjectState, true);
   useMachineStore.setState(initialMachineState, true);
+  useAppStore.setState(initialAppState, true);
+  vi.restoreAllMocks();
 });
+
+/** The dialog opens on "Laser a pattern"; these tests use the other modes. */
+function showMode(name: 'Click points' | 'Align automatically') {
+  fireEvent.click(screen.getByRole('radio', { name }));
+}
 
 describe('CameraCalibrationDialog', () => {
   it('solves and saves calibration through the camera store', async () => {
@@ -211,6 +222,7 @@ describe('CameraAlignmentDialog', () => {
       alignment: { ...solvedAlignment, source: 'manual_adjust', quality_score: 1, rmse_mm: 0 },
     });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
     expect(screen.getByText(/Alignment: Manual/i)).toBeTruthy();
     expect(screen.queryByText(/^Quality:|^RMSE:|^Good alignment/)).toBeNull();
     expect(screen.getByText(/^Scale:/)).toBeTruthy();
@@ -229,6 +241,7 @@ describe('CameraAlignmentDialog', () => {
     });
 
     render(<CameraAlignmentDialog onClose={onClose} />);
+    showMode('Click points');
 
     fireEvent.click(screen.getByText('Solve'));
 
@@ -264,6 +277,7 @@ describe('CameraAlignmentDialog', () => {
     });
 
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
 
     fireEvent.click(screen.getByText('Solve'));
 
@@ -293,6 +307,7 @@ describe('CameraAlignmentDialog', () => {
     const solve = vi.fn().mockResolvedValue(solvedAlignment);
     useCameraStore.setState({ alignment: null, solveAlignment: solve });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
     expect((screen.getAllByLabelText(/Workspace Y/)[0] as HTMLInputElement).value).toBe('153');
     fireEvent.click(screen.getByText('Solve'));
     await waitFor(() => expect(solve).toHaveBeenCalled());
@@ -313,6 +328,7 @@ describe('CameraAlignmentDialog', () => {
       activeProfileId: 'g3',
     });
     render(<CameraAlignmentDialog onClose={onClose} />);
+    showMode('Align automatically');
 
     fireEvent.click(screen.getByRole('button', { name: 'Align automatically' }));
 
@@ -334,6 +350,7 @@ describe('CameraAlignmentDialog', () => {
       emergencyStop,
     });
     render(<CameraAlignmentDialog onClose={onClose} />);
+    showMode('Align automatically');
 
     fireEvent.click(screen.getByRole('button', { name: 'Align automatically' }));
     expect((await screen.findByRole('status')).textContent).toBe('Aligning…');
@@ -357,6 +374,7 @@ describe('CameraAlignmentDialog', () => {
       activeProfileId: 'g3',
     });
     render(<CameraAlignmentDialog onClose={onClose} />);
+    showMode('Align automatically');
 
     fireEvent.click(screen.getByRole('button', { name: 'Align automatically' }));
 
@@ -373,6 +391,8 @@ describe('CameraAlignmentDialog', () => {
     });
     render(<CameraAlignmentDialog onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Align automatically' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Align automatically' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Click points' })).toBeTruthy();
     cleanup();
     useMachineStore.setState({
       profiles: [makeMachineProfile({ id: 'rotary', firmware_type: 'bsl', rotary_enabled: true })],
@@ -380,10 +400,12 @@ describe('CameraAlignmentDialog', () => {
     });
     render(<CameraAlignmentDialog onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Align automatically' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Align automatically' })).toBeNull();
   });
 
   it('offers quick four-point and recommended wide-angle layouts', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
 
     expect(screen.getAllByLabelText('Camera X')).toHaveLength(9);
     fireEvent.click(screen.getByText('Quick setup (4 points)'));
@@ -415,6 +437,7 @@ describe('CameraAlignmentDialog', () => {
     });
 
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
 
     const preview = screen.getByRole('button', { name: 'Point 1' });
     vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue({
@@ -459,6 +482,7 @@ describe('CameraAlignmentDialog', () => {
       },
     });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
     const toggle = screen.getByRole('checkbox', { name: 'Check bed position' });
     fireEvent.click(toggle);
     const preview = screen.getByRole('button', { name: 'Check bed position' });
@@ -486,6 +510,7 @@ describe('CameraAlignmentDialog', () => {
   it('uses Enter to advance between fields without closing the alignment dialog', () => {
     const onClose = vi.fn();
     render(<CameraAlignmentDialog onClose={onClose} />);
+    showMode('Click points');
 
     const inputs = screen.getAllByLabelText('Camera X');
     inputs[0].focus();
@@ -497,6 +522,7 @@ describe('CameraAlignmentDialog', () => {
 
   it('blocks a solve when point pairs contain duplicate camera coordinates', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
 
     const cameraXInputs = screen.getAllByLabelText('Camera X');
     const cameraYInputs = screen.getAllByLabelText('Camera Y');
@@ -520,6 +546,7 @@ describe('CameraAlignmentDialog', () => {
     });
 
     render(<CameraAlignmentDialog onClose={onClose} />);
+    showMode('Click points');
 
     fireEvent.click(screen.getByText('Solve'));
     await screen.findByText(/Quality:/);
@@ -544,6 +571,7 @@ describe('CameraAlignmentDialog', () => {
     });
 
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
 
     expect(screen.getByText(/Quality:/)).toBeDefined();
     fireEvent.click(screen.getByText('Reset Saved'));
@@ -563,6 +591,7 @@ describe('CameraAlignmentDialog', () => {
     });
 
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
 
     fireEvent.click(screen.getByText('Solve'));
     await screen.findByText(/Quality:/);
@@ -574,4 +603,389 @@ describe('CameraAlignmentDialog', () => {
     expect((screen.getByText('Save Alignment') as HTMLButtonElement).disabled).toBe(true);
   });
 
+});
+
+describe('CameraAlignmentDialog: Laser a pattern', () => {
+  const beforeFrame = { handle_id: 'frame-before', file_path: '/tmp/before.png', captured_at: '', media_type: 'image/png', width_px: 1280, height_px: 960 };
+  const afterFrame = { ...beforeFrame, handle_id: 'frame-after', file_path: '/tmp/after.png' };
+  const patternAlignment: CameraAlignment = {
+    solved_at: '2026-12-11T12:00:00Z',
+    transform: { scale: 0.3, rotation_deg: 0.5, translation_x: 2, translation_y: 3 },
+    image_width_px: 1280,
+    image_height_px: 960,
+    rmse_mm: 0.254,
+    quality_score: 0.97,
+    source: 'pattern',
+    pattern_fit: {
+      lens: { kind: 'fisheye', focal_px: [600, 600], center_px: [640, 480], distortion: [0.01, 0, 0, 0] },
+      pose: { rotation: [0, 0, 0], translation_mm: [0, 0, 300] },
+      measured_area_mm: [12, 18, 360, 250],
+      typical_error_mm: 0.254,
+      worst_error_mm: 1.27,
+      point_count: 63,
+    },
+  };
+  const oldAlignment = { ...solvedAlignment, source: 'solved_points' } as CameraAlignment;
+
+  /** A camera whose pictures come out as the before, then the after picture. */
+  function setUpCamera(overrides: Partial<ReturnType<typeof useCameraStore.getState>> = {}) {
+    const frames = [beforeFrame, afterFrame];
+    let later = 0;
+    const captureFrame = vi.fn(async () => {
+      // Every capture gives a new picture handle.
+      const frame = frames.shift() ?? { ...afterFrame, handle_id: `frame-later-${++later}` };
+      useCameraStore.setState((state) => ({
+        captureStage: 'success',
+        overlayState: { ...state.overlayState!, frame },
+      }));
+    });
+    const saveAlignment = vi.fn().mockResolvedValue(undefined);
+    useCameraStore.setState({
+      selectedCameraId: 'cam-1',
+      alignment: oldAlignment,
+      overlayState: {
+        selected_camera_id: 'cam-1', calibration: null, alignment: oldAlignment, overlay_ready: true,
+        frame: { ...beforeFrame, handle_id: 'frame-old' },
+      },
+      captureFrame,
+      saveAlignment,
+      ...overrides,
+    });
+    const applyBackendProjectUpdate = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({
+      project: makeProject({ workspace: { bed_width_mm: 400, bed_height_mm: 300, origin: 'top_left' } }),
+      applyBackendProjectUpdate,
+    });
+    const placed = { project: makeProject(), layer_id: 'pattern-layer', ring_count: 63 };
+    const placePattern = vi.spyOn(cameraService, 'placePattern').mockResolvedValue(placed);
+    const solvePattern = vi.spyOn(cameraService, 'solvePatternAlignment').mockResolvedValue(patternAlignment);
+    return { captureFrame, saveAlignment, applyBackendProjectUpdate, placePattern, solvePattern, placed };
+  }
+
+  const modeNames = () => within(screen.getByRole('radiogroup', { name: 'How to line up' }))
+    .getAllByRole('radio').map((radio) => radio.textContent);
+  const placedText = /The pattern is on the canvas as the Camera pattern layer/;
+
+  async function placeAndLineUp() {
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+  }
+
+  it('opens on Laser a pattern, listed first', () => {
+    setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    const modes = modeNames();
+    expect(modes).toEqual(['Laser a pattern', 'Click points']);
+    expect(screen.getByRole('radio', { name: 'Laser a pattern' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('Put a flat piece of cardboard or wood on the bed, at least this size.')).toBeTruthy();
+  });
+
+  it('places the pattern sized to the workspace and takes a before picture', async () => {
+    const { placePattern, captureFrame, applyBackendProjectUpdate, placed } = setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+
+    expect((screen.getByLabelText('Width (mm)') as HTMLInputElement).value).toBe('400');
+    expect((screen.getByLabelText('Height (mm)') as HTMLInputElement).value).toBe('300');
+    fireEvent.change(screen.getByLabelText('Height (mm)'), { target: { value: '250' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+
+    expect(await screen.findByText(
+      'The pattern is on the canvas as the Camera pattern layer. Turn off output on your other layers, set this layer\'s power and speed for a light mark on your material, then frame and start it from Laser Control. Leave the board where it is.',
+    )).toBeTruthy();
+    expect(placePattern).toHaveBeenCalledWith(400, 250, 'cam-1');
+    expect(applyBackendProjectUpdate).toHaveBeenCalledWith(placed.project, { selectedLayerId: 'pattern-layer' });
+    await waitFor(() => expect(captureFrame).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: 'Line up' })).toBeTruthy();
+  });
+
+  it('sizes the pattern to the field on a galvo and converts inches to mm', async () => {
+    const { placePattern } = setUpCamera();
+    useAppStore.setState({ settings: { display_unit: 'inches' } as AppSettings });
+    const g3 = makeMachineProfile({ id: 'g3', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, galvo: {} as never });
+    useMachineStore.setState({ profiles: [g3], activeProfileId: 'g3' });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+
+    expect(modeNames())
+      .toEqual(['Laser a pattern', 'Click points', 'Align automatically']);
+    expect((screen.getByLabelText('Width (in)') as HTMLInputElement).value).toBe('6.6929');
+    fireEvent.change(screen.getByLabelText('Width (in)'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    expect(placePattern.mock.calls[0][0]).toBeCloseTo(127);
+    expect(placePattern.mock.calls[0][1]).toBeCloseTo(170);
+  });
+
+  it('lines up after the burn and shows rings, typical and worst error in the user units', async () => {
+    const { solvePattern } = setUpCamera();
+    useAppStore.setState({ settings: { display_unit: 'inches' } as AppSettings });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+
+    await placeAndLineUp();
+
+    expect(solvePattern).toHaveBeenCalledWith('frame-after', 'frame-before', 'cam-1');
+    expect(screen.getByText('Lined up from 63 rings. Typical error 0.0100 in, worst 0.0500 in.')).toBeTruthy();
+    expect(screen.getByText('Outside the outlined area the picture is estimated.')).toBeTruthy();
+    expect(screen.getByText('Fisheye lens measured from the pattern (experimental)')).toBeTruthy();
+    expect(screen.queryByText(/Factory lens/)).toBeNull();
+    expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 360, 250]);
+    expect(useCameraStore.getState().measuredAreaField).toBeNull();
+  });
+
+  it('shows errors in mm with two decimals', async () => {
+    setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    expect(screen.getByText('Lined up from 63 rings. Typical error 0.25 mm, worst 1.27 mm.')).toBeTruthy();
+  });
+
+  it('keeps a centred field with the measured area', async () => {
+    const { solvePattern } = setUpCamera();
+    solvePattern.mockResolvedValue({ ...patternAlignment, centered_bed_mm: [170, 170] });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 360, 250]);
+    expect(useCameraStore.getState().measuredAreaField).toEqual([170, 170]);
+  });
+
+  it('saves the pattern alignment with the existing save call', async () => {
+    const { saveAlignment } = setUpCamera();
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    await placeAndLineUp();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(saveAlignment).toHaveBeenCalledWith(patternAlignment);
+  });
+
+  it('keeps the measured area on the canvas after Save, once the dialog is gone', async () => {
+    setUpCamera();
+    const onClose = vi.fn();
+    const { unmount } = render(<CameraAlignmentDialog onClose={onClose} />);
+    await placeAndLineUp();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    unmount();
+    expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 360, 250]);
+    expect(useCameraStore.getState().measuredAreaLingers).toBe(true);
+    useCameraStore.getState().endLingeringMeasuredArea();
+  });
+
+  it('takes the Camera pattern layer off the canvas on Save', async () => {
+    setUpCamera();
+    const layer = { ...makeProject().layers[0], id: 'pattern-layer', name: 'Camera pattern', camera_pattern: { pitch_mm: 16, cols: 13, rows: 9 } };
+    const design = { ...makeProject().layers[0], id: 'design-layer', name: 'Design' };
+    const removeLayer = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [design, layer], objects: [] }), removeLayer });
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+    expect(removeLayer).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(removeLayer).toHaveBeenCalledTimes(1);
+    expect(removeLayer).toHaveBeenCalledWith('pattern-layer');
+  });
+
+  it('keeps the Camera pattern layer when Save fails', async () => {
+    const { saveAlignment } = setUpCamera();
+    saveAlignment.mockRejectedValue(new Error('disk full'));
+    const layer = { ...makeProject().layers[0], id: 'pattern-layer', name: 'Camera pattern', camera_pattern: { pitch_mm: 16, cols: 13, rows: 9 } };
+    const removeLayer = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [layer], objects: [] }), removeLayer });
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveAlignment).toHaveBeenCalled());
+    expect(removeLayer).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('says it is lining up while the line-up runs', async () => {
+    const { solvePattern } = setUpCamera();
+    let finish!: (alignment: CameraAlignment) => void;
+    solvePattern.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Line up' }).disabled).toBe(false));
+    expect(screen.queryByText('Lining up…')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+
+    expect((await screen.findByRole('status')).textContent).toBe('Lining up…');
+    finish(patternAlignment);
+    await screen.findByText(/^Lined up from/);
+    expect(screen.queryByText('Lining up…')).toBeNull();
+  });
+
+  it('places the pattern and shows a notice to fix before the burn', async () => {
+    const { placePattern, placed } = setUpCamera();
+    const notice = 'Set Start From to Absolute Coords and turn off rotary, then burn the pattern again.';
+    placePattern.mockResolvedValue({ ...placed, notice });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    expect(screen.getByText(notice)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Line up' })).toBeTruthy();
+  });
+
+  it('shows the service message when too few rings are found and keeps the old alignment', async () => {
+    const { solvePattern, saveAlignment } = setUpCamera();
+    const message = 'Only 12 rings were found, so line up again in brighter light.';
+    solvePattern.mockRejectedValue(new Error(message));
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(screen.queryByText(/^Lined up from/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(saveAlignment).not.toHaveBeenCalled();
+    expect(useCameraStore.getState().alignment).toBe(oldAlignment);
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+  });
+
+  it('shows the service message when the pattern cannot be placed', async () => {
+    const { placePattern, captureFrame } = setUpCamera();
+    placePattern.mockRejectedValue('Enter a pattern width and height that fit on the work area.');
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('Enter a pattern width and height that fit on the work area.');
+    expect(captureFrame).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Line up' })).toBeNull();
+  });
+
+  it('clears the outlined area on Line up again, on a mode switch and on close', async () => {
+    setUpCamera();
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    await placeAndLineUp();
+    expect(useCameraStore.getState().measuredArea).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Line up again' }));
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+    expect(screen.queryByText(/^Lined up from/)).toBeNull();
+    await screen.findByText(/^Lined up from/);
+    expect(useCameraStore.getState().measuredArea).not.toBeNull();
+
+    showMode('Click points');
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Laser a pattern' }));
+    expect(screen.queryByText(/^Lined up from/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+  });
+
+  it('remembers the placed pattern and its before picture while the dialog is closed for the burn', async () => {
+    const { solvePattern, placePattern } = setUpCamera();
+    const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Width (mm)'), { target: { value: '200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Line up' }).disabled).toBe(false));
+    first.unmount();
+
+    // The user burns the pattern from Laser Control, then opens the dialog again.
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.getByText(placedText)).toBeTruthy();
+    expect((screen.getByLabelText('Width (mm)') as HTMLInputElement).value).toBe('200');
+    fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
+    await screen.findByText(/^Lined up from/);
+    expect(solvePattern).toHaveBeenCalledWith('frame-after', 'frame-before', 'cam-1');
+    expect(placePattern).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts over after a pattern alignment is saved', async () => {
+    setUpCamera();
+    const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(useCameraStore.getState().saveAlignment).toHaveBeenCalled());
+    first.unmount();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.queryByText(placedText)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Line up' })).toBeNull();
+  });
+
+  it('Line up again takes a new picture and lines up once more', async () => {
+    const { captureFrame, solvePattern } = setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    expect(captureFrame).toHaveBeenCalledTimes(2);
+    expect(solvePattern).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Line up again' }));
+
+    await waitFor(() => expect(solvePattern).toHaveBeenCalledTimes(2));
+    expect(captureFrame).toHaveBeenCalledTimes(3);
+    expect(solvePattern).toHaveBeenLastCalledWith('frame-later-1', 'frame-before', 'cam-1');
+    expect(await screen.findByText(/^Lined up from/)).toBeTruthy();
+  });
+
+  it('offers Line up for a pattern already on the canvas, after a restart, without a before picture', async () => {
+    const { solvePattern, placePattern } = setUpCamera();
+    const layer = { ...makeProject().layers[0], id: 'pattern-layer', name: 'Camera pattern', camera_pattern: { pitch_mm: 16, cols: 13, rows: 9 } };
+    useProjectStore.setState({ project: makeProject({ layers: [layer], objects: [] }) });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+
+    const lineUp = screen.getByRole('button', { name: 'Line up' });
+    expect(lineUp.className).toContain('bg-bb-accent');
+    expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');
+    fireEvent.click(lineUp);
+
+    await screen.findByText(/^Lined up from/);
+    expect(solvePattern).toHaveBeenCalledWith('frame-before', null, 'cam-1');
+    expect(placePattern).not.toHaveBeenCalled();
+  });
+
+  it('makes Line up the main button once the pattern is placed', async () => {
+    setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Place pattern' }).className).toContain('bg-bb-accent');
+    fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
+    await screen.findByText(placedText);
+    expect(screen.getByRole('button', { name: 'Line up' }).className).toContain('bg-bb-accent');
+    expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');
+  });
+
+  it('clears the outlined area when the dialog goes away', async () => {
+    setUpCamera();
+    const { unmount } = render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    unmount();
+    expect(useCameraStore.getState().measuredArea).toBeNull();
+  });
+
+  it('describes a saved pattern lens instead of calling it the factory lens', () => {
+    const saved: CameraAlignment = {
+      ...patternAlignment,
+      pattern_fit: { ...patternAlignment.pattern_fit!, lens: { kind: 'pinhole', focal_px: [600, 600], center_px: [640, 480], distortion: [0, 0, 0, 0, 0] } },
+      image_warp: {
+        output_width_px: 1280, output_height_px: 960, homography: [1, 0, 0, 0, 1, 0, 0, 0, 1], radial_coefficient: 0,
+        pinhole_lens: { focal_px: [600, 600], center_px: [640, 480], distortion: [0, 0, 0, 0, 0] },
+      },
+    };
+    useCameraStore.setState({ alignment: saved });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
+    expect(screen.getByText('Standard lens measured from the pattern')).toBeTruthy();
+    expect(screen.queryByText('Factory lens correction applied')).toBeNull();
+  });
 });

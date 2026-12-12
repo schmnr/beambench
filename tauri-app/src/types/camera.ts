@@ -1,3 +1,5 @@
+import type { Project } from './project';
+
 export type CameraBackendKind = 'mock_snapshot' | 'native';
 
 export interface CameraDeviceInfo {
@@ -55,18 +57,51 @@ export interface AlignmentPointSet {
   points: AlignmentPoint[];
 }
 
-export type CameraAlignmentSource = 'solved_points' | 'manual_adjust';
+export type CameraAlignmentSource = 'solved_points' | 'manual_adjust' | 'pattern';
+
+export interface PinholeLens {
+  focal_px: [number, number];
+  center_px: [number, number];
+  distortion: [number, number, number, number, number];
+}
+
+export interface FisheyeLens {
+  focal_px: [number, number];
+  center_px: [number, number];
+  /** Equidistant fisheye k1..k4. */
+  distortion: [number, number, number, number];
+}
+
+export type LensModel =
+  | ({ kind: 'pinhole' } & PinholeLens)
+  | ({ kind: 'fisheye' } & FisheyeLens);
+
+export interface CameraPose {
+  /** Axis-angle rotation in radians. Camera coordinates = R * bed_point + t. */
+  rotation: [number, number, number];
+  translation_mm: [number, number, number];
+}
+
+export interface PatternFit {
+  lens: LensModel;
+  pose: CameraPose;
+  /**
+   * x, y, width, height in mm: work-area mm, or on centred-field (BSL)
+   * profiles field mm (with `centered_bed_mm`), the field being centred on the work area.
+   */
+  measured_area_mm: [number, number, number, number];
+  typical_error_mm: number;
+  worst_error_mm: number;
+  point_count: number;
+}
 
 export interface CameraImageWarp {
   output_width_px: number;
   output_height_px: number;
   homography: [number, number, number, number, number, number, number, number, number];
   radial_coefficient: number;
-  pinhole_lens?: {
-    focal_px: [number, number];
-    center_px: [number, number];
-    distortion: [number, number, number, number, number];
-  } | null;
+  pinhole_lens?: PinholeLens | null;
+  fisheye_lens?: FisheyeLens | null;
 }
 
 export interface CameraAlignment {
@@ -79,6 +114,16 @@ export interface CameraAlignment {
   quality_score: number;
   solved_at: string;
   source?: CameraAlignmentSource;
+  pattern_fit?: PatternFit | null;
+}
+
+/** The ring pattern placed on the canvas for the camera line-up. */
+export interface CameraPatternPlaced {
+  project: Project;
+  layer_id: string;
+  ring_count: number;
+  /** Something to fix before the burn, shown as information. */
+  notice?: string | null;
 }
 
 export interface CameraFrameHandle {

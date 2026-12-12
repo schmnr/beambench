@@ -222,6 +222,7 @@ pub fn build_synthetic_project(
             is_tool_layer: false,
             fill_opacity: 1.0,
             entries: vec![label_entry],
+            camera_pattern: None,
         };
         layers.push(labels_layer);
         objects.extend(label_objects.into_iter().map(|mut obj| {
@@ -420,6 +421,7 @@ fn generate_material_test(
             is_tool_layer: false,
             fill_opacity: 1.0,
             entries: vec![cell.entry],
+            camera_pattern: None,
         });
         sample_objects.push(object);
     }
@@ -436,6 +438,7 @@ fn generate_material_test(
             is_tool_layer: false,
             fill_opacity: 1.0,
             entries: vec![material_border_entry(&settings.border_entry)],
+            camera_pattern: None,
         });
         sample_objects.push(make_outline_rect(
             layer_id,
@@ -640,6 +643,7 @@ fn generate_focus_test(
             is_tool_layer: false,
             fill_opacity: 1.0,
             entries: vec![entry],
+            camera_pattern: None,
         });
         sample_objects.push(make_horizontal_line(layer_id, 0.0, y, line_len, i as i32));
         label_objects.push(make_text_label(
@@ -699,6 +703,7 @@ fn generate_interval_test(
             is_tool_layer: false,
             fill_opacity: 1.0,
             entries: vec![entry],
+            camera_pattern: None,
         });
         sample_objects.push(make_filled_rect(layer_id, x, y, cw, ch, i as i32));
         label_objects.push(make_text_label(
@@ -1113,90 +1118,28 @@ fn place_synthetic_project_on_canvas(synthetic: &mut Project, request: &QualityT
     }
 }
 
-fn invalidate_plan_for_quality_test(ctx: &ServiceContext) -> Result<(), QualityTestError> {
-    let mut cache_guard = ctx
-        .plan_cache
-        .lock()
-        .map_err(|e| QualityTestError::Internal {
-            message: format!("Failed to lock plan_cache: {e}"),
-        })?;
-    *cache_guard = None;
-    Ok(())
-}
-
 fn append_synthetic_project_to_canvas(
     ctx: &ServiceContext,
-    mut synthetic: Project,
+    synthetic: Project,
     warnings: Vec<QualityTestWarning>,
 ) -> Result<CanvasMaterialTestResponse, QualityTestError> {
-    ctx.atomic_edit(|| {
-        let created_object_ids = synthetic
-            .objects
-            .iter()
-            .map(|object| object.id)
-            .collect::<Vec<_>>();
-        let created_layer_ids = synthetic
-            .layers
-            .iter()
-            .map(|layer| layer.id)
-            .collect::<Vec<_>>();
-        let mut project_guard = ctx.project.lock().map_err(|e| QualityTestError::Internal {
-            message: format!("Failed to lock project: {e}"),
-        })?;
-
-        let project = if let Some(project) = project_guard.as_mut() {
-            ctx.push_project_undo_snapshot(project)
-                .map_err(|message| QualityTestError::Internal { message })?;
-            let layer_offset = project.layers.len() as u32;
-            for (index, layer) in synthetic.layers.iter_mut().enumerate() {
-                layer.order_index = layer_offset + index as u32;
-            }
-            project.layers.extend(synthetic.layers);
-            project.objects.extend(synthetic.objects);
-            crate::ops::project::refresh_project_text_caches(project);
-            project.dirty = true;
-            project.clone()
-        } else {
-            let mut project = Project::new("Material Test");
-            project.workspace = synthetic.workspace;
-            project.machine_profile_id = synthetic.machine_profile_id;
-            project.machine_profile_snapshot = synthetic.machine_profile_snapshot;
-            project.layers = synthetic.layers;
-            project.objects = synthetic.objects;
-            project.start_from = StartFromMode::AbsoluteCoords;
-            project.job_origin = AnchorPoint::TopLeft;
-            project.user_origin = None;
-            crate::ops::project::refresh_project_text_caches(&mut project);
-            project.dirty = true;
-            *project_guard = Some(project.clone());
-            {
-                let mut path_guard =
-                    ctx.project_path
-                        .lock()
-                        .map_err(|e| QualityTestError::Internal {
-                            message: format!("Failed to lock project_path: {e}"),
-                        })?;
-                *path_guard = None;
-            }
-            ctx.clear_project_history()
-                .map_err(|message| QualityTestError::Internal { message })?;
-            drop(project_guard);
-            ctx.emit_event(
-                "project.created",
-                serde_json::json!({
-                    "project": crate::events::project_summary(&project, None),
-                }),
-            );
-            invalidate_plan_for_quality_test(ctx)?;
-            return Ok(CanvasMaterialTestResponse {
-                project,
-                warnings,
-                created_object_ids,
-                created_layer_ids,
-            });
-        };
-        drop(project_guard);
-        invalidate_plan_for_quality_test(ctx)?;
+    let created_object_ids = synthetic
+        .objects
+        .iter()
+        .map(|object| object.id)
+        .collect::<Vec<_>>();
+    let created_layer_ids = synthetic
+        .layers
+        .iter()
+        .map(|layer| layer.id)
+        .collect::<Vec<_>>();
+    let (project, created) = crate::ops::project::append_generated_to_canvas(
+        ctx,
+        synthetic,
+        "Material Test",
+        |_, _| {},
+    )?;
+    if !created {
         ctx.emit_event(
             "project.quality_test.created",
             serde_json::json!({
@@ -1205,12 +1148,12 @@ fn append_synthetic_project_to_canvas(
                 "layer_ids": created_layer_ids,
             }),
         );
-        Ok(CanvasMaterialTestResponse {
-            project,
-            warnings,
-            created_object_ids,
-            created_layer_ids,
-        })
+    }
+    Ok(CanvasMaterialTestResponse {
+        project,
+        warnings,
+        created_object_ids,
+        created_layer_ids,
     })
 }
 

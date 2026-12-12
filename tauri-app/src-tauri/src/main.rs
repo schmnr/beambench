@@ -365,6 +365,8 @@ fn main() {
             commands::camera::save_camera_frame_bytes,
             commands::camera::get_camera_alignment,
             commands::camera::solve_camera_alignment,
+            commands::camera::place_camera_pattern,
+            commands::camera::solve_pattern_alignment,
             commands::camera::update_camera_alignment,
             commands::camera::reset_camera_alignment,
             commands::camera::get_camera_overlay_state,

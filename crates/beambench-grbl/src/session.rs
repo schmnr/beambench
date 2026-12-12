@@ -34,6 +34,8 @@ pub struct GrblSession {
     saw_undecodable_data: bool,
     status_report_count: u64,
     position_report_count: u64,
+    /// Whether the most recent status report itself carried a position.
+    last_status_had_position: bool,
     last_work_coordinate_offset: Option<MachinePosition>,
     work_offset_since_homing: Option<MachinePosition>,
     machine_position_valid: bool,
@@ -62,6 +64,7 @@ impl GrblSession {
             saw_undecodable_data: false,
             status_report_count: 0,
             position_report_count: 0,
+            last_status_had_position: false,
             last_work_coordinate_offset: None,
             work_offset_since_homing: None,
             machine_position_valid: false,
@@ -91,6 +94,13 @@ impl GrblSession {
     /// Number of status reports that carried a current `MPos` or `WPos`.
     pub fn position_report_count(&self) -> u64 {
         self.position_report_count
+    }
+
+    /// Whether the most recent status report itself carried a readable
+    /// `MPos` or `WPos`. When it did not, `last_status()` still holds the
+    /// position from an earlier report, so it may be stale.
+    pub fn last_status_had_position(&self) -> bool {
+        self.last_status_had_position
     }
 
     /// Whether `last_status().work_position` is backed by a reported `WPos`
@@ -209,6 +219,7 @@ impl GrblSession {
         self.last_status = MachineStatus::default();
         self.status_report_count = 0;
         self.position_report_count = 0;
+        self.last_status_had_position = false;
         self.last_work_coordinate_offset = None;
         self.work_offset_since_homing = None;
         self.machine_position_valid = false;
@@ -292,7 +303,9 @@ impl GrblSession {
                 let mut merged = status.clone();
                 merged.machine_position = self.last_status.machine_position;
                 merged.work_position = self.last_status.work_position;
-                if positions.machine_position.is_some() || positions.work_position.is_some() {
+                self.last_status_had_position =
+                    positions.machine_position.is_some() || positions.work_position.is_some();
+                if self.last_status_had_position {
                     self.position_report_count = self.position_report_count.wrapping_add(1);
                 }
                 if let Some(machine_position) = positions.machine_position {
@@ -826,6 +839,41 @@ mod tests {
         assert_eq!(session.last_status().work_position.x, 115.0);
         assert_eq!(session.last_status().work_position.y, 220.0);
         assert_eq!(session.position_report_count(), 2);
+    }
+
+    #[test]
+    fn last_status_had_position_follows_each_report() {
+        let transport = MockSerialTransport::new("position-flag-mock");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        assert!(!session.last_status_had_position());
+
+        handle.enqueue_response("<Idle|MPos:10.000,20.000,0.000|WCO:0.000,0.000,0.000|FS:0,0>");
+        session.poll().unwrap();
+        assert!(session.last_status_had_position());
+
+        // No position, a corrupted position or only an offset: the carried
+        // position is not fresh, even though it stays valid.
+        for report in [
+            "<Idle|FS:0,0>",
+            "<Idle|MPos:10.0x0,20.000,0.000|FS:0,0>",
+            "<Idle|WCO:1.000,1.000,0.000|FS:0,0>",
+        ] {
+            handle.enqueue_response(report);
+            session.poll().unwrap();
+            assert!(!session.last_status_had_position(), "{report}");
+            assert!(session.work_position_valid(), "{report}");
+        }
+
+        handle.enqueue_response("<Idle|WPos:5.000,6.000,0.000|FS:0,0>");
+        session.poll().unwrap();
+        assert!(session.last_status_had_position());
+
+        // A reconnect forgets it.
+        session.disconnect().unwrap();
+        session.connect().unwrap();
+        assert!(!session.last_status_had_position());
     }
 
     #[test]

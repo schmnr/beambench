@@ -7,6 +7,7 @@ pub mod error;
 pub mod gcode;
 pub mod identity;
 mod identity_probe;
+pub mod modal;
 pub mod parser;
 pub mod resume;
 pub mod session;

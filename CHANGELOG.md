@@ -9,6 +9,10 @@
   Preview so you can pick where to restart, and burns the rest from a little
   before the stop. Frame shows where the rest will burn. A job that cannot
   be continued now says why. Not yet run on a physical laser.
+- Camera: line up the camera from a pattern the laser burns on cardboard or
+  wood. Beam Bench measures every ring it sees, works out the lens and camera
+  position, and shows how accurate the result is and where. Choose
+  **Laser a pattern** in Align Camera. Not yet run on a laser.
 - On a GRBL laser, cancelling a job while the laser is moving now means
   homing again before Beam Bench relies on the laser's position. So does an
   alarm that stops the laser mid-move, such as a limit switch, even after
@@ -41,6 +45,11 @@
   15000 mm/s. Before, **Set up Gweike G3** limited it to 12000 mm/min
   (200 mm/s), which also slowed every job. Machines saved with that limit
   are raised when Beam Bench starts.
+- If the connection to a GRBL laser loses a few lines during a job, Beam Bench
+  now sends them again and the job carries on, when the laser's position shows
+  none of them ran. When the job finishes, a note says it happened. Before, the job
+  stopped with "The command stream is desynchronized". Tested with a simulated
+  connection; not yet seen on a laser that drops data.
 
 ## 0.2.49
 
