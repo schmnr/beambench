@@ -4,15 +4,14 @@
 //! from the drawing.
 //!
 //! Lock rule: the session is read in short steps and dropped. The G-code
-//! file is hashed and read with no `ctx.job`, `ctx.session` or
-//! `ctx.job_recovery` held, and nothing here takes `ctx.job` or
+//! file is hashed and scanned with no `ctx.job`, `ctx.session` or
+//! `ctx.job_recovery` held, one line at a time in a single pass, so a large
+//! job is never held in memory. Nothing here takes `ctx.job` or
 //! `ctx.session` while holding `ctx.job_recovery`. Every refusal happens
 //! before anything is sent to the machine and leaves the recovery set as it
 //! was. Only "nothing left to burn" removes it.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -20,7 +19,7 @@ use beambench_common::geometry::{Bounds, Point2D};
 use beambench_common::machine::{JobProgress, MachinePosition};
 use beambench_core::MachineProfile;
 use beambench_grbl::resume::{
-    AirAssistOn, choose_restart_point, linear_move_bounds, rebuilt_start, running_line_lower_bound,
+    AirAssistOn, ResumeScan, choose_restart_point, rebuilt_start_from, scan_saved_job,
 };
 use beambench_grbl::{GcodeSpool, GrblError};
 use beambench_preview::PreviewData;
@@ -28,7 +27,6 @@ use beambench_streamer::JobController;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::ContinueBlocker;
@@ -325,28 +323,12 @@ fn offset_after_homing(
     }
 }
 
-fn file_sha256(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 64 * 1024];
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-    }
-    Ok(format!("{:x}", hasher.finalize()))
-}
-
-fn read_lines(path: &Path) -> std::io::Result<Vec<String>> {
-    BufReader::new(std::fs::File::open(path)?).lines().collect()
-}
-
 /// A set that passed every check against the machine that is connected now.
 struct Verified {
     loaded: LoadedRecovery,
-    lines: Vec<String>,
+    /// What the pass over the saved file found, including the state after
+    /// the restart line and the box still to burn when one was asked for.
+    scan: ResumeScan,
     epoch: u64,
     profile: MachineProfile,
     lower_bound: usize,
@@ -357,7 +339,13 @@ fn differs(a: f64, b: f64, tolerance: f64) -> bool {
 }
 
 /// Run every check, in order, without sending anything to the machine.
-fn verify(ctx: &ServiceContext, offset_wait: Duration) -> ServiceResult<Verified> {
+/// With `restart_line`, the same pass over the file also keeps the state
+/// after that line and the box of the moves still to burn from it.
+fn verify(
+    ctx: &ServiceContext,
+    offset_wait: Duration,
+    restart_line: Option<usize>,
+) -> ServiceResult<Verified> {
     let loaded = match store::load() {
         Ok(Some(loaded)) => loaded,
         Ok(None) => {
@@ -413,22 +401,28 @@ fn verify(ctx: &ServiceContext, offset_wait: Duration) -> ServiceResult<Verified
         ));
     }
 
-    // No lock is held while the file is read.
+    // No lock is held while the file is read, once, a line at a time.
     let damaged = || refuse_loaded(ContinueBlocker::FileDamaged);
-    match file_sha256(&loaded.gcode_path) {
-        Ok(sha) if sha.eq_ignore_ascii_case(&record.gcode_sha256) => {}
-        _ => return Err(damaged()),
-    }
-    let lines = read_lines(&loaded.gcode_path).map_err(|_| damaged())?;
-    if lines.len() != record.line_count {
-        return Err(damaged());
-    }
-
     let last_work_xy = loaded
         .bookmark
         .last_machine_xy
         .map(|[x, y]| (x - offset.x, y - offset.y));
-    let lower_bound = running_line_lower_bound(&lines, loaded.bookmark.acked_line, last_work_xy);
+    let mut scan = ResumeScan::new(loaded.bookmark.acked_line, last_work_xy);
+    if let Some(line) = restart_line {
+        scan = scan
+            .keep_state_after(line)
+            .keep_move_bounds(line + 1, record.index.body_end_line);
+    }
+    let scanned = std::fs::File::open(&loaded.gcode_path)
+        .and_then(|file| scan_saved_job(file, scan))
+        .map_err(|_| damaged())?;
+    if !scanned.sha256.eq_ignore_ascii_case(&record.gcode_sha256)
+        || scanned.line_count != record.line_count
+    {
+        return Err(damaged());
+    }
+    let scan = scanned.scan;
+    let lower_bound = scan.lower_bound();
     if lower_bound >= record.index.body_end_line {
         // Everything that burns was already done.
         if let Err(error) = store::discard_job(record.job_id) {
@@ -440,7 +434,7 @@ fn verify(ctx: &ServiceContext, offset_wait: Duration) -> ServiceResult<Verified
     Ok(Verified {
         epoch: facts.epoch,
         loaded,
-        lines,
+        scan,
         profile,
         lower_bound,
     })
@@ -509,7 +503,7 @@ fn check_job_continue_waiting(
     ctx: &ServiceContext,
     offset_wait: Duration,
 ) -> ServiceResult<JobContinuePlan> {
-    let verified = verify(ctx, offset_wait)?;
+    let verified = verify(ctx, offset_wait, None)?;
     let record = &verified.loaded.record;
     let suggested = choose_restart_point(
         &record.index.restart_points,
@@ -545,7 +539,7 @@ fn start_job_continue_with(
     between: &dyn Fn(),
 ) -> ServiceResult<JobProgress> {
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
-    let verified = verify(ctx, OFFSET_WAIT)?;
+    let verified = verify(ctx, OFFSET_WAIT, Some(restart_line))?;
     let record = &verified.loaded.record;
     let point = record
         .index
@@ -559,7 +553,10 @@ fn start_job_continue_with(
         gcode: &record.air_assist_on_gcode,
         delay_ms: record.air_assist_on_delay_ms,
     });
-    let preamble = rebuilt_start(&verified.lines, restart_line, air_assist)
+    let preamble = verified
+        .scan
+        .state_after()
+        .and_then(|state| rebuilt_start_from(state, air_assist))
         .ok_or_else(|| refuse_loaded(ContinueBlocker::FileDamaged))?;
     // Hashes the file again: it must be the one that was checked.
     let spool = GcodeSpool::open_continuation(
@@ -629,7 +626,7 @@ fn frame_job_continue_remainder_with(
     between: &dyn Fn(),
 ) -> ServiceResult<JobProgress> {
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
-    let verified = verify(ctx, OFFSET_WAIT)?;
+    let verified = verify(ctx, OFFSET_WAIT, Some(restart_line))?;
     let record = &verified.loaded.record;
     if !record
         .index
@@ -641,12 +638,10 @@ fn frame_job_continue_remainder_with(
             "That line is not a place where the job can restart.",
         ));
     }
-    let (min_x, min_y, max_x, max_y) = linear_move_bounds(
-        &verified.lines,
-        restart_line + 1,
-        record.index.body_end_line,
-    )
-    .ok_or_else(|| ServiceError::invalid_state("Nothing is left to burn."))?;
+    let (min_x, min_y, max_x, max_y) = verified
+        .scan
+        .move_bounds()
+        .ok_or_else(|| ServiceError::invalid_state("Nothing is left to burn."))?;
     let bounds = Bounds::new(Point2D::new(min_x, min_y), Point2D::new(max_x, max_y));
     between();
     machine::start_grbl_frame_in_work_coordinates(ctx, &bounds, estop_generation, verified.epoch)

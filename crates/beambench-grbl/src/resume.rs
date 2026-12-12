@@ -1,5 +1,14 @@
-//! Pure functions that pick where a stopped job restarts and build the short
-//! start that brings the machine back to that point.
+//! Pick where a stopped job restarts and build the short start that brings
+//! the machine back to that point.
+//!
+//! A saved job can be hundreds of megabytes, so everything is worked out in
+//! one pass that holds a single line at a time (`ResumeScan`,
+//! `scan_saved_job`). The slice functions are the same scan over lines
+//! already in memory.
+
+use std::io::{self, BufRead, BufReader, Read};
+
+use sha2::{Digest, Sha256};
 
 use crate::gcode::{RestartKind, RestartPoint, air_assist_on_lines, fmt_feed, split_gcode_words};
 
@@ -107,39 +116,192 @@ fn distance_to_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     ((p.0 - cx).powi(2) + (p.1 - cy).powi(2)).sqrt()
 }
 
-/// The earliest line in the window before `acked_line` whose move passes
-/// within 0.5 mm of the machine's last reported work position. Without a
-/// position, the window start. With a position that matches nothing in the
-/// window, one more window back: the position does not fit the lines, so
-/// more of them may not have run.
+fn passes_near(target: (f64, f64), before: Option<(f64, f64)>, after: Option<(f64, f64)>) -> bool {
+    match (before, after) {
+        (Some(a), Some(b)) => distance_to_segment(target, a, b) <= MATCH_DISTANCE_MM,
+        (None, Some(b)) => distance_to_segment(target, b, b) <= MATCH_DISTANCE_MM,
+        _ => false,
+    }
+}
+
+/// Grows to the X/Y box `(min_x, min_y, max_x, max_y)` of the points given.
+fn include_point(bounds: &mut Option<(f64, f64, f64, f64)>, point: Option<(f64, f64)>) {
+    if let Some((x, y)) = point {
+        *bounds = Some(match *bounds {
+            None => (x, y, x, y),
+            Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+        });
+    }
+}
+
+/// What a continuation needs from a saved job, gathered from its lines fed
+/// one at a time, in order, from the first. Holds no line.
+#[derive(Debug, Clone)]
+pub struct ResumeScan {
+    state: ModalState,
+    /// Lines fed so far, which is also the index of the next one.
+    seen: usize,
+    acked_line: usize,
+    target: Option<(f64, f64)>,
+    first_match: Option<usize>,
+    keep_after: Option<usize>,
+    state_after: Option<ModalState>,
+    bounds_lines: Option<(usize, usize)>,
+    bounds: Option<(f64, f64, f64, f64)>,
+}
+
+impl ResumeScan {
+    /// A scan that finds `running_line_lower_bound` for a job stopped with
+    /// `acked_line` acknowledged and the head last reported at
+    /// `last_work_xy`, in work coordinates.
+    pub fn new(acked_line: usize, last_work_xy: Option<(f64, f64)>) -> Self {
+        Self {
+            state: ModalState::initial(),
+            seen: 0,
+            acked_line,
+            target: last_work_xy,
+            first_match: None,
+            keep_after: None,
+            state_after: None,
+            bounds_lines: None,
+            bounds: None,
+        }
+    }
+
+    /// Also keep the machine state after executing line `line`.
+    pub fn keep_state_after(mut self, line: usize) -> Self {
+        self.keep_after = Some(line);
+        self
+    }
+
+    /// Also find `linear_move_bounds` over lines `first..end`.
+    pub fn keep_move_bounds(mut self, first: usize, end: usize) -> Self {
+        self.bounds_lines = Some((first, end));
+        self
+    }
+
+    /// Execute the next line.
+    pub fn feed(&mut self, line: &str) {
+        let index = self.seen;
+        self.seen += 1;
+        let before = self.state.xy();
+        self.state.apply(line);
+        let after = self.state.xy();
+        if let Some(target) = self.target
+            && self.first_match.is_none()
+            && (self.window_start()..self.acked_line).contains(&index)
+            && passes_near(target, before, after)
+        {
+            self.first_match = Some(index);
+        }
+        if self.keep_after == Some(index) {
+            self.state_after = Some(self.state.clone());
+        }
+        if let Some((first, end)) = self.bounds_lines
+            && (first..end).contains(&index)
+            && self.state.linear
+            && before != after
+        {
+            include_point(&mut self.bounds, before);
+            include_point(&mut self.bounds, after);
+        }
+    }
+
+    /// How many lines were fed.
+    pub fn lines_seen(&self) -> usize {
+        self.seen
+    }
+
+    fn window_start(&self) -> usize {
+        self.acked_line.saturating_sub(WINDOW_LINES)
+    }
+
+    /// The earliest line in the window before `acked_line` whose move passes
+    /// within 0.5 mm of the machine's last reported work position. Without a
+    /// position, the window start. With a position that matches nothing in
+    /// the window, one more window back: the position does not fit the
+    /// lines, so more of them may not have run.
+    pub fn lower_bound(&self) -> usize {
+        let start = self.window_start();
+        if self.target.is_none() || start >= self.acked_line.min(self.seen) {
+            return start;
+        }
+        self.first_match
+            .unwrap_or_else(|| self.acked_line.saturating_sub(2 * WINDOW_LINES))
+    }
+
+    /// The state after the line given to `keep_state_after`, once fed.
+    pub fn state_after(&self) -> Option<&ModalState> {
+        self.state_after.as_ref()
+    }
+
+    /// The box given to `keep_move_bounds`, as `linear_move_bounds` finds it.
+    pub fn move_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        self.bounds
+    }
+}
+
+/// One pass over a saved job file.
+#[derive(Debug, Clone)]
+pub struct SavedJobScan {
+    /// Lowercase hex SHA-256 over every byte read.
+    pub sha256: String,
+    pub line_count: usize,
+    pub scan: ResumeScan,
+}
+
+/// The longest line accepted from a saved job. Beam Bench saves at most 127
+/// bytes a line, newline included; anything longer is not its file.
+const MAX_SAVED_LINE_BYTES: u64 = 1024;
+
+/// Read a saved job once: hash its bytes, count its lines and feed each to
+/// `scan`. Holds one line at a time however long the file is. A line that is
+/// too long or not UTF-8 is an error, as for a file Beam Bench did not save.
+pub fn scan_saved_job(reader: impl Read, mut scan: ResumeScan) -> io::Result<SavedJobScan> {
+    let mut reader = BufReader::new(reader);
+    let mut hasher = Sha256::new();
+    let mut line = Vec::with_capacity(MAX_SAVED_LINE_BYTES as usize);
+    let mut line_count = 0;
+    loop {
+        line.clear();
+        let count = reader
+            .by_ref()
+            .take(MAX_SAVED_LINE_BYTES)
+            .read_until(b'\n', &mut line)?;
+        if count == 0 {
+            break;
+        }
+        if count as u64 == MAX_SAVED_LINE_BYTES && line.last() != Some(&b'\n') {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "a line of the saved job is too long",
+            ));
+        }
+        hasher.update(&line);
+        let text = std::str::from_utf8(&line)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let text = text.strip_suffix('\n').unwrap_or(text);
+        scan.feed(text.strip_suffix('\r').unwrap_or(text));
+        line_count += 1;
+    }
+    Ok(SavedJobScan {
+        sha256: format!("{:x}", hasher.finalize()),
+        line_count,
+        scan,
+    })
+}
+
+/// `ResumeScan::lower_bound` over lines already in memory.
 pub fn running_line_lower_bound(
     lines: &[String],
     acked_line: usize,
     last_work_xy: Option<(f64, f64)>,
 ) -> usize {
-    let start = acked_line.saturating_sub(WINDOW_LINES);
-    let Some(target) = last_work_xy else {
-        return start;
-    };
-    let end = acked_line.min(lines.len());
-    if start >= end {
-        return start;
+    let mut scan = ResumeScan::new(acked_line, last_work_xy);
+    for line in lines.iter().take(acked_line) {
+        scan.feed(line);
     }
-    let mut state = scan_modal_state(lines[..start].iter().map(String::as_str));
-    for (index, line) in lines.iter().enumerate().take(end).skip(start) {
-        let before = state.xy();
-        state.apply(line);
-        let after = state.xy();
-        let near = match (before, after) {
-            (Some(a), Some(b)) => distance_to_segment(target, a, b) <= MATCH_DISTANCE_MM,
-            (None, Some(b)) => distance_to_segment(target, b, b) <= MATCH_DISTANCE_MM,
-            _ => false,
-        };
-        if near {
-            return index;
-        }
-    }
-    acked_line.saturating_sub(2 * WINDOW_LINES)
+    scan.lower_bound()
 }
 
 /// Index into `points` of where to restart: the last point at or before
@@ -183,28 +345,11 @@ pub fn linear_move_bounds(
     first: usize,
     end: usize,
 ) -> Option<(f64, f64, f64, f64)> {
-    let end = end.min(lines.len());
-    let first = first.min(end);
-    let mut state = scan_modal_state(lines[..first].iter().map(String::as_str));
-    let mut bounds: Option<(f64, f64, f64, f64)> = None;
-    let mut include = |point: Option<(f64, f64)>| {
-        if let Some((x, y)) = point {
-            bounds = Some(match bounds {
-                None => (x, y, x, y),
-                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
-            });
-        }
-    };
-    for line in &lines[first..end] {
-        let before = state.xy();
-        state.apply(line);
-        let after = state.xy();
-        if state.linear && before != after {
-            include(before);
-            include(after);
-        }
+    let mut scan = ResumeScan::new(0, None).keep_move_bounds(first, end);
+    for line in lines.iter().take(end) {
+        scan.feed(line);
     }
-    bounds
+    scan.move_bounds()
 }
 
 /// Air-assist text as saved at job start.
@@ -223,6 +368,15 @@ pub fn rebuilt_start(
 ) -> Option<Vec<String>> {
     let end = restart_line.saturating_add(1).min(lines.len());
     let state = scan_modal_state(lines[..end].iter().map(String::as_str));
+    rebuilt_start_from(&state, air_assist)
+}
+
+/// `rebuilt_start` from the state after the restart line, as
+/// `ResumeScan::state_after` keeps it.
+pub fn rebuilt_start_from(
+    state: &ModalState,
+    air_assist: Option<AirAssistOn<'_>>,
+) -> Option<Vec<String>> {
     // Without a full position, or in relative mode (the rebuilt start forces
     // G90), the head cannot be sent to the right place: refuse.
     let (x, y) = state.xy()?;
@@ -559,5 +713,151 @@ mod tests {
     fn linear_move_bounds_is_none_without_moves() {
         let lines = s(&["G90", "G0 X1 Y2", "M5"]);
         assert_eq!(linear_move_bounds(&lines, 2, 3), None);
+    }
+
+    /// Counts the bytes each thread has allocated and not freed, and the
+    /// most it held at once, so a test can see what a scan keeps in memory.
+    mod counting_alloc {
+        use std::alloc::{GlobalAlloc, Layout, System};
+        use std::cell::Cell;
+
+        pub struct CountingAlloc;
+
+        thread_local! {
+            static LIVE: Cell<usize> = const { Cell::new(0) };
+            static PEAK: Cell<usize> = const { Cell::new(0) };
+        }
+
+        // SAFETY: every call is passed straight to the system allocator; the
+        // counters are const thread-locals with no destructor, so reading
+        // them never allocates.
+        unsafe impl GlobalAlloc for CountingAlloc {
+            unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+                // SAFETY: the caller upholds `GlobalAlloc::alloc`'s contract.
+                let ptr = unsafe { System.alloc(layout) };
+                if !ptr.is_null() {
+                    let _ = LIVE.try_with(|live| {
+                        let now = live.get() + layout.size();
+                        live.set(now);
+                        let _ = PEAK.try_with(|peak| peak.set(peak.get().max(now)));
+                    });
+                }
+                ptr
+            }
+
+            unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+                // SAFETY: the caller upholds `GlobalAlloc::dealloc`'s contract.
+                unsafe { System.dealloc(ptr, layout) };
+                let _ = LIVE.try_with(|live| live.set(live.get().saturating_sub(layout.size())));
+            }
+        }
+
+        #[global_allocator]
+        static ALLOCATOR: CountingAlloc = CountingAlloc;
+
+        /// Run `f` and return the most it held in memory at once, in bytes.
+        pub fn peak_bytes<R>(f: impl FnOnce() -> R) -> (R, usize) {
+            let base = LIVE.with(Cell::get);
+            PEAK.with(|peak| peak.set(base));
+            let result = f();
+            (result, PEAK.with(Cell::get) - base)
+        }
+    }
+
+    /// A raster-like job of `rows` rows, two lines each, ending in M5.
+    fn job_lines(rows: usize) -> impl Iterator<Item = String> {
+        ["G90".to_string(), "G21".to_string(), "M4 S0".to_string()]
+            .into_iter()
+            .chain((0..rows).flat_map(|row| {
+                let y = row as f64 * 0.1;
+                [
+                    format!("G0 X0.000 Y{y:.3}"),
+                    format!("G1 X50.000 S{} F3000", 100 + row % 800),
+                ]
+            }))
+            .chain(["M5".to_string()])
+    }
+
+    fn saved_file(lines: impl Iterator<Item = String>) -> std::fs::File {
+        use std::io::{Seek, Write};
+        let mut file = tempfile::tempfile().unwrap();
+        {
+            let mut writer = std::io::BufWriter::new(&mut file);
+            for line in lines {
+                writer.write_all(line.as_bytes()).unwrap();
+                writer.write_all(b"\n").unwrap();
+            }
+            writer.flush().unwrap();
+        }
+        file.rewind().unwrap();
+        file
+    }
+
+    #[test]
+    fn scanning_a_saved_job_holds_one_line_at_a_time() {
+        for rows in [5_000, 200_000] {
+            let mut file = saved_file(job_lines(rows));
+            let total = 3 + 2 * rows + 1;
+            let acked = total - 30;
+            let restart = total / 2;
+            let (scanned, peak) = counting_alloc::peak_bytes(|| {
+                let scan = ResumeScan::new(acked, Some((25.0, (rows - 15) as f64 * 0.1)))
+                    .keep_state_after(restart)
+                    .keep_move_bounds(restart + 1, total - 1);
+                scan_saved_job(&mut file, scan).unwrap()
+            });
+            assert_eq!(scanned.line_count, total);
+            assert!(scanned.scan.state_after().is_some());
+            assert!(scanned.scan.move_bounds().is_some());
+            // A buffer and one line, never the file: a 200 000 row job is
+            // about 9 MB as text.
+            assert!(peak < 32 * 1024, "{rows} rows held {peak} bytes");
+        }
+    }
+
+    #[test]
+    fn scanning_a_saved_job_matches_the_slice_functions() {
+        let lines: Vec<String> = job_lines(400).collect();
+        let total = lines.len();
+        let mut bytes = Vec::new();
+        for line in &lines {
+            bytes.extend_from_slice(line.as_bytes());
+            bytes.push(b'\n');
+        }
+        for (acked, target, restart) in [
+            (total - 10, Some((25.0, 39.5)), 601),
+            (total - 10, Some((900.0, 900.0)), 300),
+            (450, None, 3),
+        ] {
+            let scan = ResumeScan::new(acked, target)
+                .keep_state_after(restart)
+                .keep_move_bounds(restart + 1, total - 1);
+            let scanned = scan_saved_job(bytes.as_slice(), scan).unwrap();
+            assert_eq!(scanned.line_count, total);
+            assert_eq!(
+                scanned.sha256,
+                format!("{:x}", Sha256::digest(&bytes)),
+                "the hash covers every byte"
+            );
+            assert_eq!(
+                scanned.scan.lower_bound(),
+                running_line_lower_bound(&lines, acked, target)
+            );
+            assert_eq!(
+                rebuilt_start_from(scanned.scan.state_after().unwrap(), None),
+                rebuilt_start(&lines, restart, None)
+            );
+            assert_eq!(
+                scanned.scan.move_bounds(),
+                linear_move_bounds(&lines, restart + 1, total - 1)
+            );
+        }
+    }
+
+    #[test]
+    fn scanning_refuses_a_file_beam_bench_did_not_save() {
+        let long = format!("G1 X{}\n", "1".repeat(2000));
+        assert!(scan_saved_job(long.as_bytes(), ResumeScan::new(0, None)).is_err());
+        assert!(scan_saved_job(&b"G1 X1\n\xff\xfe\n"[..], ResumeScan::new(0, None)).is_err());
     }
 }
