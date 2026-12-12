@@ -843,7 +843,7 @@ describe('Tests on a galvo laser', () => {
   async function lastRequest(command: string) {
     let request: QualityTestRequest | undefined;
     await waitFor(() => {
-      const call = mockInvoke.mock.calls.filter((c) => c[0] === command).at(-1);
+      const call = mockInvoke.mock.calls.filter((c) => c[0] === command).slice(-1)[0];
       expect(call).toBeTruthy();
       request = (call?.[1] as { request: QualityTestRequest }).request;
     });
