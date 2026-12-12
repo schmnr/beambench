@@ -1403,7 +1403,16 @@ fn pattern_matches(pattern: &str, value: &str) -> bool {
     }
 }
 
-fn strip_gcode_comments(line: &str) -> String {
+/// Comments end at the end of their line, so text with line breaks is
+/// read a line at a time: a command after a break is never hidden.
+fn strip_gcode_comments(text: &str) -> String {
+    text.split(['\n', '\r'])
+        .map(strip_line_comments)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn strip_line_comments(line: &str) -> String {
     let mut out = String::new();
     let mut in_parens = false;
     for ch in line.chars() {
@@ -1462,6 +1471,16 @@ mod tests {
     use beambench_common::{Bounds, Point2D};
     use beambench_core::{MachineProfile, ProjectObject, ShapeKind};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn raw_gcode_detection_reads_past_a_line_break_in_a_comment() {
+        for text in ["; note\nM3 S1000", "(note\nM3 S1000", "; note\rM4 S10"] {
+            assert!(raw_gcode_requires_laser_confirmation(text), "{text:?}");
+        }
+        assert!(!raw_gcode_requires_laser_confirmation(
+            "; M3 S1000\n(M3 S1000)"
+        ));
+    }
 
     #[test]
     fn raw_gcode_detection_ignores_comments_and_off_commands() {

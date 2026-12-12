@@ -336,6 +336,38 @@ describe('Material thickness', () => {
     vi.useRealTimers();
   });
 
+  it('saves a thickness still waiting when the panel closes', async () => {
+    vi.useFakeTimers();
+    const setMaterialThickness = vi.fn().mockResolvedValue(true);
+    act(() => useCameraStore.setState({ alignment: patternAlignment() as never, setMaterialThickness }));
+    const { unmount } = render(<CameraOverlayControls />);
+    const field = screen.getByRole('spinbutton') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '12' } });
+    fireEvent.blur(field);
+    unmount();
+    expect(setMaterialThickness).toHaveBeenCalledTimes(1);
+    expect(setMaterialThickness).toHaveBeenCalledWith(12);
+    await act(async () => { vi.advanceTimersByTime(300); });
+    expect(setMaterialThickness).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('drops a thickness still waiting when another camera is selected', async () => {
+    vi.useFakeTimers();
+    const setMaterialThickness = vi.fn().mockResolvedValue(true);
+    act(() => useCameraStore.setState({
+      alignment: patternAlignment() as never, setMaterialThickness, selectedCameraId: 'camera-a',
+    }));
+    render(<CameraOverlayControls />);
+    const field = screen.getByRole('spinbutton') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '12' } });
+    fireEvent.blur(field);
+    act(() => useCameraStore.setState({ selectedCameraId: 'camera-b' }));
+    await act(async () => { vi.advanceTimersByTime(300); });
+    expect(setMaterialThickness).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it('is left out for a laser whose camera moves with its focus', () => {
     act(() => useCameraStore.setState({
       alignment: { ...patternAlignment(), centered_bed_mm: [110, 110] } as never,

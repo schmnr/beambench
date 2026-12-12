@@ -48,6 +48,12 @@ const localMachineCommands = new Set([
   'frame_job_continue_remainder',
   'quality_test_frame',
   'quality_test_start',
+  'step_bsl_lift',
+  'autofocus_g3',
+  'align_g3_camera',
+  'preview_g3_frame',
+  'return_to_homed_xy',
+  'set_g3_work_light',
 ]);
 
 const failures: { command: string; message: string; at: number }[] = [];

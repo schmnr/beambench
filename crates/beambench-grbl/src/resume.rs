@@ -408,7 +408,13 @@ pub fn rebuilt_start_from(
         return None;
     }
     let mut out: Vec<String> = ["G90", "G21", "M5"].map(String::from).into();
-    out.extend(custom_start_lines(start_gcode));
+    let custom = custom_start_lines(start_gcode);
+    if !custom.is_empty() {
+        out.extend(custom);
+        // The block may have switched the laser on; the travel to the
+        // restart point must be dark.
+        out.push("M5".into());
+    }
     if let Some(air) = air_assist {
         out.extend(air_assist_on_lines(air.gcode, air.delay_ms));
     }
@@ -545,10 +551,20 @@ mod tests {
     fn rebuilt_start_sends_the_custom_start_block_again() {
         let start = rebuilt_start(&fixture_107(), 7, "M8\n\n  G91  \nM106 S255", None).unwrap();
         assert_eq!(
-            &start[..8],
-            &s(&["G90", "G21", "M5", "M8", "G91", "M106 S255", "G90", "G21"])[..]
+            &start[..9],
+            &s(&[
+                "G90",
+                "G21",
+                "M5",
+                "M8",
+                "G91",
+                "M106 S255",
+                "G90",
+                "G21",
+                "M5"
+            ])[..]
         );
-        assert!(start[8].starts_with("G0 X"));
+        assert!(start[9].starts_with("G0 X"));
     }
 
     #[test]

@@ -209,16 +209,32 @@ export function CameraOverlayControls() {
 function MaterialThicknessField() {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const alignment = useCameraStore((s) => s.overlayState?.alignment ?? s.alignment);
+  const alignment = useCameraStore((s) => s.alignment ?? s.overlayState?.alignment ?? null);
+  // The camera and machine profile the saved thickness belongs to.
+  const owner = useCameraStore((s) => s.selectedCameraId) + ':'
+    + useMachineStore((s) => s.activeProfileId);
   const setMaterialThickness = useCameraStore((s) => s.setMaterialThickness);
   const savedMm = alignment?.pattern_fit?.surface_height_mm ?? 0;
   // The value being typed or stepped, until its save has landed. The stepper
   // arrows repeat quickly, so only the value they stop on is saved.
   const [pendingMm, setPendingMm] = useState<number | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waitingMm = useRef<number | null>(null);
+  // The panel closing saves a value still waiting, so the edit is kept.
+  // Declared first: on closing, cleanups run in this order.
+  useEffect(() => () => {
+    const mm = waitingMm.current;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (mm !== null) void setMaterialThickness(mm);
+  }, [setMaterialThickness]);
+  // Another camera or profile: a value still waiting belonged to the old
+  // one, so it must not be saved onto the new one.
   useEffect(() => () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-  }, []);
+    saveTimer.current = null;
+    waitingMm.current = null;
+    setPendingMm(null);
+  }, [owner]);
 
   // A laser that focuses by moving its head carries the camera with it, so
   // the top of the material stays where the pattern was. Nothing to type.
@@ -230,12 +246,15 @@ function MaterialThicknessField() {
     const mm = displayToMm(value, displayUnit);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     if (Math.abs(mm - savedMm) <= 1e-6) {
+      waitingMm.current = null;
       setPendingMm(null);
       return;
     }
     setPendingMm(mm);
+    waitingMm.current = mm;
     saveTimer.current = setTimeout(() => {
       saveTimer.current = null;
+      waitingMm.current = null;
       void setMaterialThickness(mm).finally(() => {
         // A newer value typed meanwhile stays until its own save lands.
         setPendingMm((current) => (current === mm ? null : current));

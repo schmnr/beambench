@@ -264,14 +264,15 @@ describe('machineStore frame-selected toggle', () => {
 
   it('says which pass a sliced job reached when Stop ends it on a remote host', async () => {
     mockedMachine.emergencyStop.mockResolvedValue(undefined);
-    useRemoteHostStore.setState({ enabled: true });
-    useMachineStore.setState({
-      jobProgress: makeJobProgress({ state: 'running', depth_pass: { pass: 3, total: 5 } }),
+    const progress = makeJobProgress({ state: 'running', depth_pass: { pass: 3, total: 5 } });
+    useRemoteHostStore.setState({
+      enabled: true,
+      snapshot: { progress } as NonNullable<ReturnType<typeof useRemoteHostStore.getState>['snapshot']>,
     });
     try {
       await useMachineStore.getState().emergencyStop();
     } finally {
-      useRemoteHostStore.setState({ enabled: false });
+      useRemoteHostStore.setState({ enabled: false, snapshot: null });
     }
     const messages = useNotificationStore.getState().notifications.map((n) => n.message);
     expect(messages).toContain(

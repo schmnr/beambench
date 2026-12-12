@@ -127,7 +127,10 @@ async fn frame_job(
     if !body.confirm_motion {
         return Err(confirmation_required(&["confirm_motion"]));
     }
-    if body.laser_on_override.unwrap_or(false) && !body.confirm_laser_on {
+    // The machine profile can turn the laser on for framing too.
+    let fires = machine::framing_fires_laser(&ctx, body.laser_on_override.unwrap_or(false))
+        .unwrap_or(false);
+    if fires && !body.confirm_laser_on {
         return Err(confirmation_required(&["confirm_laser_on"]));
     }
     let frame_mode = body.frame_mode.unwrap_or_else(|| "rectangular".to_string());
@@ -267,6 +270,37 @@ mod tests {
             .unwrap();
 
         assert_ne!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn framing_needs_laser_confirmation_when_the_profile_frames_with_the_laser_on() {
+        let profile = beambench_core::MachineProfile {
+            laser_on_when_framing: true,
+            ..beambench_core::MachineProfile::default()
+        };
+        let ctx = Arc::new(ServiceContext::with_settings(beambench_core::AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..beambench_core::AppSettings::default()
+        }));
+        let app = crate::routes::build_router(ctx);
+
+        let response = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/jobs/frame")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(r#"{"confirm_motion":true}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::PRECONDITION_REQUIRED);
+        let body = collect_body(response).await;
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["missing"][0], "confirm_laser_on");
     }
 
     #[tokio::test]

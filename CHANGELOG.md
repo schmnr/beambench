@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Safety: framing through the local API or command line now needs the
+  laser-on confirmation when the machine profile frames with the laser on,
+  and framing a quality test follows that profile setting too. Raw G-code
+  with a line break in it is refused. In remote mode the G3 lift, autofocus,
+  camera align, frame preview, work light and return-to-home commands no
+  longer act on the laser connected to this computer.
+- Camera: a Material thickness still being typed is kept when the panel
+  closes and is not saved onto another camera or profile.
+- Stopping a 3D Sliced job on a remote host now names the pass it reached.
 - After a job stops partway (the laser reset or lost power, the cable came
   out, Stop was pressed, or the computer went off), a laser with home
   switches can continue where it stopped. Beam Bench homes the laser, checks
