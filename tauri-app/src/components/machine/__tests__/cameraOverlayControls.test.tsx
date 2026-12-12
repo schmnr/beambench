@@ -313,7 +313,8 @@ describe('Material thickness', () => {
     expect(screen.getByText('Needs a camera line-up made from a lasered pattern.')).toBeTruthy();
   });
 
-  it('saves the typed thickness in millimetres when the field is left', () => {
+  it('saves the typed thickness in millimetres when the field is left', async () => {
+    vi.useFakeTimers();
     const setMaterialThickness = vi.fn().mockResolvedValue(true);
     act(() => useCameraStore.setState({ alignment: patternAlignment() as never, setMaterialThickness }));
     render(<CameraOverlayControls />);
@@ -325,8 +326,22 @@ describe('Material thickness', () => {
     fireEvent.change(field, { target: { value: '20' } });
     expect(setMaterialThickness).not.toHaveBeenCalled();
     fireEvent.blur(field);
+    // Changes that follow quickly, as from a held arrow, are saved once.
+    fireEvent.change(field, { target: { value: '25' } });
+    fireEvent.blur(field);
+    expect(setMaterialThickness).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(300); });
     expect(setMaterialThickness).toHaveBeenCalledTimes(1);
-    expect(setMaterialThickness).toHaveBeenCalledWith(20);
+    expect(setMaterialThickness).toHaveBeenCalledWith(25);
+    vi.useRealTimers();
+  });
+
+  it('is left out for a laser whose camera moves with its focus', () => {
+    act(() => useCameraStore.setState({
+      alignment: { ...patternAlignment(), centered_bed_mm: [110, 110] } as never,
+    }));
+    render(<CameraOverlayControls />);
+    expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
   it('shows the saved thickness and says it is an estimate', () => {

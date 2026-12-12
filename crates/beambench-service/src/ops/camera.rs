@@ -1307,7 +1307,8 @@ pub fn set_camera_material_thickness(
         .filter(|alignment| alignment.pattern_fit.is_some())
         .ok_or_else(|| ServiceError::invalid_state(THICKNESS_NEEDS_PATTERN))?;
     // The line-up was solved in the field on a centred-field laser, and in
-    // the work area on any other.
+    // the work area on any other. A drawing opened since may be smaller than
+    // the area the pattern covered, so never solve in less than that.
     let workspace = match saved.centered_bed_mm {
         Some([width, height]) => (width, height),
         None => ctx
@@ -1323,6 +1324,13 @@ pub fn set_camera_material_thickness(
             })
             .unwrap_or((profile.bed_width_mm, profile.bed_height_mm)),
     };
+    let workspace = saved
+        .pattern_fit
+        .as_ref()
+        .map(|fit| fit.measured_area_mm)
+        .map_or(workspace, |[x, y, width, height]| {
+            (workspace.0.max(x + width), workspace.1.max(y + height))
+        });
     let alignment =
         camera_backend::pattern_alignment::alignment_at_height(saved, thickness_mm, workspace)
             .map_err(|reason| {
@@ -1575,7 +1583,9 @@ pub fn save_overlay_draft_alignment(ctx: &ServiceContext) -> ServiceResult<Camer
         solved_at: Utc::now().to_rfc3339(),
         centered_bed_mm: centered_camera_bed(&profile),
         source: CameraAlignmentSource::ManualAdjust,
-        pattern_fit: None,
+        // The picture correction kept above still comes from the measured
+        // camera, so the material thickness can still be changed or cleared.
+        pattern_fit: saved_alignment.and_then(|alignment| alignment.pattern_fit.clone()),
     };
     save_camera_alignment(ctx, Some(camera_id), alignment)?;
     get_camera_state(ctx)
@@ -2193,6 +2203,30 @@ mod tests {
         assert!((a.scale - b.scale).abs() < 1e-9);
         assert!((a.translation_x - b.translation_x).abs() < 1e-6);
         assert!((a.translation_y - b.translation_y).abs() < 1e-6);
+    }
+
+    #[test]
+    fn material_thickness_can_still_be_cleared_after_the_overlay_is_nudged() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        capture_camera_frame(&ctx, None).unwrap();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), pattern_alignment(&ctx)).unwrap();
+        let raised = set_camera_material_thickness(&ctx, 40.0).unwrap();
+
+        let mut nudged = raised.transform.clone();
+        nudged.translation_x += 0.5;
+        let profile = active_profile(&ctx).unwrap();
+        mutate_runtime_for_profile(&ctx, profile.id, |runtime| {
+            runtime.draft_overlay_transform = Some(nudged.clone());
+        })
+        .unwrap();
+        save_overlay_draft_alignment(&ctx).unwrap();
+        let saved = get_camera_alignment(&ctx).unwrap().unwrap();
+        assert_eq!(saved.source, CameraAlignmentSource::ManualAdjust);
+        assert_eq!(saved.pattern_fit, raised.pattern_fit);
+
+        let back = set_camera_material_thickness(&ctx, 0.0).unwrap();
+        assert_eq!(back.pattern_fit.as_ref().unwrap().surface_height_mm, 0.0);
     }
 
     #[test]

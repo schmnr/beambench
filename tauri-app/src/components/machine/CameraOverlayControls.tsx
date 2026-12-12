@@ -211,23 +211,48 @@ function MaterialThicknessField() {
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   const alignment = useCameraStore((s) => s.overlayState?.alignment ?? s.alignment);
   const setMaterialThickness = useCameraStore((s) => s.setMaterialThickness);
-  if (!alignment) return null;
+  const savedMm = alignment?.pattern_fit?.surface_height_mm ?? 0;
+  // The value being typed or stepped, until its save has landed. The stepper
+  // arrows repeat quickly, so only the value they stop on is saved.
+  const [pendingMm, setPendingMm] = useState<number | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+  }, []);
+
+  // A laser that focuses by moving its head carries the camera with it, so
+  // the top of the material stays where the pattern was. Nothing to type.
+  if (!alignment || alignment.centered_bed_mm) return null;
   const usable = Boolean(alignment.pattern_fit);
-  const savedMm = alignment.pattern_fit?.surface_height_mm ?? 0;
+  const shownMm = pendingMm ?? savedMm;
+
+  const change = (value: number) => {
+    const mm = displayToMm(value, displayUnit);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (Math.abs(mm - savedMm) <= 1e-6) {
+      setPendingMm(null);
+      return;
+    }
+    setPendingMm(mm);
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      void setMaterialThickness(mm).finally(() => {
+        // A newer value typed meanwhile stays until its own save lands.
+        setPendingMm((current) => (current === mm ? null : current));
+      });
+    }, MATERIAL_THICKNESS_SAVE_DELAY_MS);
+  };
 
   return (
     <div className="space-y-1">
       <NumberInput
         label={labelWithUnit(t('panels.machine.camera.material_thickness'), lengthUnitLabel(displayUnit))}
-        value={roundDisplayLength(mmToDisplay(savedMm, displayUnit), displayUnit)}
+        value={roundDisplayLength(mmToDisplay(shownMm, displayUnit), displayUnit)}
         min={0}
         step={lengthStep(displayUnit)}
         disabled={!usable}
         commit="blur"
-        onChange={(value) => {
-          const mm = displayToMm(value, displayUnit);
-          if (Math.abs(mm - savedMm) > 1e-6) void setMaterialThickness(mm);
-        }}
+        onChange={change}
       />
       {!usable && (
         <p className="text-bb-text-muted">{t('panels.machine.camera.material_thickness_needs_pattern')}</p>
@@ -238,6 +263,8 @@ function MaterialThicknessField() {
     </div>
   );
 }
+
+const MATERIAL_THICKNESS_SAVE_DELAY_MS = 300;
 
 export function CameraOverlayStatus() {
   const { t } = useTranslation();

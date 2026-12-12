@@ -54,8 +54,9 @@ the picture. The box is switched off for an alignment made another way,
 because only a pattern line-up measures where the camera sits. Saving a new
 pattern line-up sets the thickness back to 0.
 
-On a laser that keeps the top of the material at the same distance from the
-camera when it focuses, leave the thickness at 0.
+A Gweike G3 has no **Material thickness** box. Its camera moves with the
+head when the laser focuses, so the top of the material stays where the
+pattern was.
 
 The point-by-point steps below still work, under **Click points**, and so
 does automatic alignment on a Gweike G3.
