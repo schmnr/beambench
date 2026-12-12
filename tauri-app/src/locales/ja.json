@@ -583,6 +583,7 @@
       "mode_pattern": "パターンをレーザーで描く",
       "mode_points": "ポイントをクリック",
       "pattern_size_help": "少なくともこの大きさの平らな段ボールか木の板を作業台に置いてください。",
+      "pattern_focus": "パターンを配置する前に、レーザーの焦点を素材の表面に合わせてください。リングを撮影するまで焦点を変えないでください。",
       "pattern_width": "幅",
       "pattern_height": "高さ",
       "pattern_place": "パターンを配置",

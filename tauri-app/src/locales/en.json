@@ -712,6 +712,7 @@
       "mode_pattern": "Laser a pattern",
       "mode_points": "Click points",
       "pattern_size_help": "Put a flat piece of cardboard or wood on the bed, at least this size.",
+      "pattern_focus": "Focus the laser on the surface of the material before placing the pattern. Keep that focus until you’ve photographed the rings.",
       "pattern_width": "Width",
       "pattern_height": "Height",
       "pattern_place": "Place pattern",

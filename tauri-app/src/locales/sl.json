@@ -583,6 +583,7 @@
       "mode_pattern": "Lasersko vžgi vzorec",
       "mode_points": "Klikni točke",
       "pattern_size_help": "Na delovno površino položite raven kos kartona ali lesa, vsaj te velikosti.",
+      "pattern_focus": "Preden postavite vzorec, izostrite laserski žarek na površini materiala. Ostrine ne spreminjajte, dokler ne fotografirate krogov.",
       "pattern_width": "Širina",
       "pattern_height": "Višina",
       "pattern_place": "Postavi vzorec",

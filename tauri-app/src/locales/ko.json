@@ -583,6 +583,7 @@
       "mode_pattern": "패턴을 레이저로 새기기",
       "mode_points": "포인트 클릭",
       "pattern_size_help": "작업대 위에 최소 이 크기의 평평한 골판지나 나무판을 놓으세요.",
+      "pattern_focus": "패턴을 배치하기 전에 레이저 초점을 소재 표면에 맞추세요. 원을 촬영할 때까지 초점을 그대로 유지하세요.",
       "pattern_width": "너비",
       "pattern_height": "높이",
       "pattern_place": "패턴 배치",

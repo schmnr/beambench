@@ -583,6 +583,7 @@
       "mode_pattern": "Wypal wzór laserem",
       "mode_points": "Klikaj punkty",
       "pattern_size_help": "Połóż na stole roboczym płaski kawałek tektury lub drewna, co najmniej tej wielkości.",
+      "pattern_focus": "Przed umieszczeniem wzoru ustaw ostrość lasera na powierzchni materiału. Nie zmieniaj ostrości do czasu zrobienia zdjęcia okręgów.",
       "pattern_width": "Szerokość",
       "pattern_height": "Wysokość",
       "pattern_place": "Umieść wzór",

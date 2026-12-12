@@ -583,6 +583,7 @@
       "mode_pattern": "Muster lasern",
       "mode_points": "Punkte anklicken",
       "pattern_size_help": "Lege ein flaches Stück Karton oder Holz auf die Arbeitsfläche, mindestens so groß.",
+      "pattern_focus": "Fokussiere den Laser auf die Materialoberfläche, bevor du das Muster platzierst. Behalte den Fokus bei, bis du die Ringe fotografiert hast.",
       "pattern_width": "Breite",
       "pattern_height": "Höhe",
       "pattern_place": "Muster platzieren",

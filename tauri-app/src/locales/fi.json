@@ -583,6 +583,7 @@
       "mode_pattern": "Laseroi kuvio",
       "mode_points": "Napsauta pisteitä",
       "pattern_size_help": "Aseta työtasolle tasainen pala pahvia tai puuta, vähintään tämän kokoinen.",
+      "pattern_focus": "Tarkenna laser materiaalin pintaan ennen kuvion sijoittamista. Pidä tarkennus samana, kunnes olet kuvannut renkaat.",
       "pattern_width": "Leveys",
       "pattern_height": "Korkeus",
       "pattern_place": "Sijoita kuvio",

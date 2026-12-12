@@ -583,6 +583,7 @@
       "mode_pattern": "Vypálit vzor",
       "mode_points": "Klikat na body",
       "pattern_size_help": "Položte na pracovní plochu plochý kus kartonu nebo dřeva, alespoň této velikosti.",
+      "pattern_focus": "Před umístěním vzoru zaostřete laser na povrch materiálu. Zaostření neměňte, dokud kroužky nevyfotíte.",
       "pattern_width": "Šířka",
       "pattern_height": "Výška",
       "pattern_place": "Umístit vzor",

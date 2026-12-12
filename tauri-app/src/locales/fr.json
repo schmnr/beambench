@@ -583,6 +583,7 @@
       "mode_pattern": "Graver un motif au laser",
       "mode_points": "Cliquer sur des points",
       "pattern_size_help": "Posez sur le plateau un morceau plat de carton ou de bois, au moins de cette taille.",
+      "pattern_focus": "Faites la mise au point du laser sur la surface du matériau avant de placer le motif. Conservez ce réglage jusqu’à ce que vous ayez photographié les cercles.",
       "pattern_width": "Largeur",
       "pattern_height": "Hauteur",
       "pattern_place": "Placer le motif",

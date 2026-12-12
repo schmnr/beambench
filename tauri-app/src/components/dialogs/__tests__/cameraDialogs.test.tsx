@@ -740,6 +740,8 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
     expect(screen.getByText(/Prepare$/).getAttribute('aria-current')).toBe('step');
+    const focusReminder = screen.getByText(/Focus the laser on the surface of the material before placing the pattern/);
+    expect(focusReminder.closest('details')?.open).toBe(true);
     click('Place pattern');
     await screen.findByText(placedText);
     expect(screen.getByText(/Burn$/).getAttribute('aria-current')).toBe('step');

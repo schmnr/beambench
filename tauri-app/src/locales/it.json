@@ -583,6 +583,7 @@
       "mode_pattern": "Incidi un motivo al laser",
       "mode_points": "Fai clic sui punti",
       "pattern_size_help": "Metti sul piano di lavoro un pezzo piatto di cartone o di legno, almeno di queste dimensioni.",
+      "pattern_focus": "Metti a fuoco il laser sulla superficie del materiale prima di posizionare il motivo. Mantieni la stessa messa a fuoco finché non hai fotografato i cerchi.",
       "pattern_width": "Larghezza",
       "pattern_height": "Altezza",
       "pattern_place": "Posiziona il motivo",
