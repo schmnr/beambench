@@ -1015,7 +1015,7 @@
       "pausing": "Pozastavení...",
       "pause": "Pauza",
       "stopping": "Zastavování...",
-      "stop": "Přestaň",
+      "stop": "Zastavit",
       "resuming": "Obnovování...",
       "resume": "Pokračovat",
       "starting": "Spouštění...",
@@ -2335,7 +2335,7 @@
           "current_position": "Počátek úlohy ukotvuje výstup vzhledem k aktuální poloze hlavy.",
           "user_origin": "Počátek úlohy ukotvuje výstup vzhledem k uloženému původu uživatele."
         },
-        "stop": "Přestaň",
+        "stop": "Zastavit",
         "tolerance_mm": "Tolerance",
         "travel": "Cestování",
         "unlock": "Odemknout",

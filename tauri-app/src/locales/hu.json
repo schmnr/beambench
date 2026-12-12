@@ -1015,7 +1015,7 @@
       "pausing": "Szünet...",
       "pause": "Szünet",
       "stopping": "Leállítás...",
-      "stop": "Állj",
+      "stop": "Leállítás",
       "resuming": "Folytatás...",
       "resume": "Folytatás",
       "starting": "Indítás...",
@@ -2335,7 +2335,7 @@
           "current_position": "A Job Origin a kimenetet az aktuális fejpozícióhoz viszonyítva rögzíti.",
           "user_origin": "A Job Origin a kimenetet a tárolt felhasználói eredethez viszonyítva rögzíti."
         },
-        "stop": "Állj",
+        "stop": "Leállítás",
         "tolerance_mm": "Tűrés",
         "travel": "Utazás",
         "unlock": "Oldja fel",

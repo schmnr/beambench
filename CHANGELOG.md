@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Stop button in Laser Control and in the quality test now reads as a
+  plain button label in Czech, Greek, Finnish, Hungarian, Italian, Polish,
+  Brazilian Portuguese and Swedish. Before, it read like an order to a
+  person rather than a button.
+
 ## 0.2.50
 
 - Linux: when the system refuses a laser's USB port (Gweike G3, JCZ and
