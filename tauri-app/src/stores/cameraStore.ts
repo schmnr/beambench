@@ -689,7 +689,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       await get().refreshOverlayState();
       return true;
     } catch (e) {
-      if (isCurrent()) notifyError(String(e));
+      if (isCurrent() && mine === thicknessRequest) notifyError(String(e));
       return false;
     }
   },
