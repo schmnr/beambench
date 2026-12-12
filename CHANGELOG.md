@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Camera: new **Exposure** and **Shadows** sliders next to Opacity brighten
+  the camera picture on the canvas, the latest capture and the live view.
+  Shadows lifts dark material without washing out light material. They
+  change the picture on screen only. Double-click a slider to put it back.
 - Stop now cancels quality tests even while Beam Bench is preparing the
   pattern. Changing the connection or machine settings also cancels pending
   tests. Galvo tests require a matching flat-bed profile.
