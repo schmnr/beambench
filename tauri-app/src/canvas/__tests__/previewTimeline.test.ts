@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTimeline, polylineLength, timeAtSequence } from '../previewTimeline';
+import { buildTimeline, polylineLength, restartTimesFor, timeAtSequence } from '../previewTimeline';
 import type { AnimationSegment } from '../previewTimeline';
 import type { PreviewData } from '../../types/preview';
 
@@ -578,3 +578,60 @@ describe('timeAtSequence', () => {
     expect(timeAtSequence(twoVectors(), 99, 0.5)).toBe(0);
   });
 });
+
+describe('restartTimesFor', () => {
+  function vectors(count: number) {
+    return buildTimeline(makePreviewData({
+      layers: [{
+        layer_id: 'L1',
+        vector_paths: Array.from({ length: count }, (_, i) => makeVectorPreview({ sequence: i + 1 })),
+        raster_regions: [],
+      }],
+      stats: {
+        total_distance_mm: 10 * count,
+        travel_distance_mm: 0,
+        burn_distance_mm: 10 * count,
+        estimated_duration_secs: count,
+        segment_count: count,
+        raster_line_count: 0,
+      },
+    }), ['#ff0000']);
+  }
+
+  it('restartTimesFor_matches_timeAtSequence', () => {
+    const tl = vectors(4);
+    const points = [
+      { sequence: 1, fraction: 0 },
+      { sequence: 3, fraction: 0.25 },
+      { sequence: 4, fraction: 1 },
+      { sequence: 99, fraction: 0.5 },
+    ];
+    expect(restartTimesFor(tl, points)).toEqual(
+      points.map((p) => timeAtSequence(tl, p.sequence, p.fraction)),
+    );
+  });
+
+  it('restartTimesFor_reads_each_segment_once_however_many_points', () => {
+    const count = 2000;
+    const tl = vectors(count);
+    let reads = 0;
+    const counted = {
+      ...tl,
+      segments: new Proxy(tl.segments, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && /^\d+$/.test(key)) reads += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      }),
+    };
+    const points = Array.from({ length: count }, (_, i) => ({ sequence: i + 1, fraction: 0.5 }));
+
+    const times = restartTimesFor(counted, points);
+
+    expect(times).toHaveLength(count);
+    expect(times[count - 1]).toBeCloseTo(timeAtSequence(tl, count, 0.5));
+    // One pass over the segments, not one search per point.
+    expect(reads).toBeLessThanOrEqual(2 * tl.segments.length);
+  });
+});
+

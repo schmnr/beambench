@@ -103,6 +103,28 @@ export interface AnimationTimeline {
  */
 export function timeAtSequence(timeline: AnimationTimeline, sequence: number, fraction: number): number {
   const segment = timeline.segments.find((seg) => seg.type !== 'frame' && seg.sequence === sequence);
+  return timeInSegment(segment, fraction);
+}
+
+/**
+ * `timeAtSequence` for many points at once. The segments are indexed once,
+ * so a job with many paths and as many restart points stays fast.
+ */
+export function restartTimesFor(
+  timeline: AnimationTimeline,
+  points: ReadonlyArray<{ sequence: number; fraction: number }>,
+): number[] {
+  const bySequence = new Map<number, AnimationSegment>();
+  for (const segment of timeline.segments) {
+    // The first segment with a sequence wins, as in `timeAtSequence`.
+    if (segment.type !== 'frame' && segment.sequence !== undefined && !bySequence.has(segment.sequence)) {
+      bySequence.set(segment.sequence, segment);
+    }
+  }
+  return points.map((point) => timeInSegment(bySequence.get(point.sequence), point.fraction));
+}
+
+function timeInSegment(segment: AnimationSegment | undefined, fraction: number): number {
   if (!segment) return 0;
   return segment.startTime + fraction * (segment.endTime - segment.startTime);
 }

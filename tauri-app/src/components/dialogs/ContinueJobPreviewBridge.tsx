@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { buildTimeline, DEFAULT_RAPID_SPEED_MM_MIN, timeAtSequence } from '../../canvas/previewTimeline';
+import { buildTimeline, DEFAULT_RAPID_SPEED_MM_MIN, restartTimesFor } from '../../canvas/previewTimeline';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -34,7 +34,7 @@ export function ContinueJobPreviewBridge() {
   const restartTimes = useMemo(() => {
     if (!plan) return [];
     const timeline = buildTimeline(plan.preview, [], DEFAULT_RAPID_SPEED_MM_MIN, false);
-    return plan.restart_points.map((point) => timeAtSequence(timeline, point.sequence, point.fraction));
+    return restartTimesFor(timeline, plan.restart_points);
   }, [plan]);
 
   if (!plan || (phase !== 'choosing' && phase !== 'starting')) return null;
