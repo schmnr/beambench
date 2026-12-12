@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.50
+
 - Linux: when the system refuses a laser's USB port (Gweike G3, JCZ and
   Lihuiyu boards), Beam Bench now says so and offers **Allow USB access**,
   which installs the needed rule after the desktop's password prompt.
