@@ -637,6 +637,9 @@ function LocalLaserPanel() {
 
         {(recoverySummary || recoveryError === 'nothing_left') && !hasJob && (() => {
           const reason = recoveryError ?? recoverySummary?.blocker ?? null;
+          // Only the saved set's own blocker ends it. A refused check, start
+          // or frame shows its line, and Continue stays to try again.
+          const blocked = recoverySummary?.blocker != null || recoveryError === 'nothing_left';
           // A set with no name or progress carries only the reason it cannot continue.
           const named = recoverySummary?.project_name != null && recoverySummary.percent_done != null;
           const busy = recoveryPhase !== 'idle' && recoveryPhase !== 'choosing';
@@ -661,7 +664,7 @@ function LocalLaserPanel() {
                 <span>{t('panels.machine.continue_job.notice')}</span>
               )}
               <div className="flex items-center gap-2">
-                {!reason && recoveryPhase === 'choosing' && (
+                {!blocked && recoveryPhase === 'choosing' && (
                   <button
                     type="button"
                     className="px-2 py-1 rounded border bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover"
@@ -670,7 +673,7 @@ function LocalLaserPanel() {
                     {t('panels.machine.continue_job.start_here')}
                   </button>
                 )}
-                {!reason && recoveryPhase !== 'choosing' && named && isConnected && (
+                {!blocked && recoveryPhase !== 'choosing' && named && isConnected && (
                   <button
                     type="button"
                     className="px-2 py-1 rounded border bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-50 disabled:cursor-not-allowed"
@@ -682,7 +685,7 @@ function LocalLaserPanel() {
                       : t('panels.machine.continue_job.continue')}
                   </button>
                 )}
-                {!reason && recoveryPhase !== 'choosing' && named && !isConnected && (
+                {!blocked && recoveryPhase !== 'choosing' && named && !isConnected && (
                   <span>{t('panels.machine.continue_job.connect_first')}</span>
                 )}
                 <button

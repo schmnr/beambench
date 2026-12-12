@@ -4,6 +4,7 @@ import { useNotificationStore } from '../notificationStore';
 import { useMachineStore } from '../machineStore';
 import { jobRecoveryService } from '../../services/jobRecoveryService';
 import type { JobContinuePlan, JobRecoverySummary } from '../../types/jobRecovery';
+import type { MachineRunState, MachineStatus } from '../../types/machine';
 
 vi.mock('../../services/jobRecoveryService', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../services/jobRecoveryService')>();
@@ -36,6 +37,47 @@ const PLAN = {
   ],
   suggested: 1,
 } as unknown as JobContinuePlan;
+
+const STATUS: MachineStatus = {
+  run_state: 'idle',
+  machine_position: { x: 0, y: 0, z: 0 },
+  work_position: { x: 0, y: 0, z: 0 },
+  feed_rate: 0,
+  spindle_speed: 0,
+  feed_override: 100,
+  spindle_override: 100,
+  rapid_override: 100,
+  pin_states: '',
+};
+
+/** What polling shows: the controller's run state, and the session state the machine store derives from it. */
+function report(runState: MachineRunState) {
+  const sessionState = runState === 'alarm'
+    ? 'alarm'
+    : useMachineStore.getState().sessionState === 'alarm' && runState === 'idle'
+      ? 'ready'
+      : useMachineStore.getState().sessionState;
+  useMachineStore.setState({ machineStatus: { ...STATUS, run_state: runState }, sessionState });
+}
+
+/** Locked in alarm, as after Stop, Cancel mid-motion or a controller reset. */
+function machineInAlarm() {
+  useMachineStore.setState({ sessionState: 'alarm', machineStatus: { ...STATUS, run_state: 'alarm' } });
+}
+
+/** `home()` as the machine store runs it: status refreshes while the controller starts homing. */
+function homeThatStartsHoming() {
+  return vi.fn(async () => {
+    report('alarm');
+    report('home');
+  });
+}
+
+/** The controller reports idle and the backend reports `machine.homed`. */
+function finishHoming() {
+  report('idle');
+  useJobRecoveryStore.getState().notifyHomed();
+}
 
 const initialRecovery = useJobRecoveryStore.getState();
 const initialMachine = useMachineStore.getState();
@@ -239,5 +281,190 @@ describe('jobRecoveryStore', () => {
     finish({ state: 'running' });
     await run;
     expect(useJobRecoveryStore.getState().phase).toBe('idle');
+  });
+  describe('homing from alarm', () => {
+    beforeEach(() => {
+      machineInAlarm();
+      useMachineStore.setState({ home: homeThatStartsHoming() });
+      vi.mocked(jobRecoveryService.check).mockResolvedValue(PLAN);
+    });
+
+    it('beginContinue_from_alarm_homes_once_then_checks', async () => {
+      useJobRecoveryStore.setState({ summary: SUMMARY });
+      const run = useJobRecoveryStore.getState().beginContinue();
+      await flush();
+      expect(useJobRecoveryStore.getState().phase).toBe('homing');
+      finishHoming();
+      await run;
+      expect(useMachineStore.getState().home).toHaveBeenCalledTimes(1);
+      expect(jobRecoveryService.check).toHaveBeenCalledTimes(1);
+      expect(useJobRecoveryStore.getState().phase).toBe('choosing');
+    });
+
+    it('beginContinue_gives_up_on_a_new_alarm_during_homing', async () => {
+      useJobRecoveryStore.setState({ summary: SUMMARY });
+      const run = useJobRecoveryStore.getState().beginContinue();
+      await flush();
+      // Homing failed: the controller went from homing back into alarm.
+      report('alarm');
+      await run;
+      useJobRecoveryStore.getState().notifyHomed();
+      await flush();
+      expect(jobRecoveryService.check).not.toHaveBeenCalled();
+      expect(useJobRecoveryStore.getState().phase).toBe('idle');
+    });
+
+    it('beginContinue_gives_up_when_the_laser_disconnects_during_homing', async () => {
+      useJobRecoveryStore.setState({ summary: SUMMARY });
+      const run = useJobRecoveryStore.getState().beginContinue();
+      await flush();
+      useMachineStore.setState({ sessionState: 'disconnected', machineStatus: null });
+      await run;
+      expect(jobRecoveryService.check).not.toHaveBeenCalled();
+      expect(useJobRecoveryStore.getState().phase).toBe('idle');
+    });
+
+    it('beginContinue_gives_up_after_the_homing_timeout', async () => {
+      vi.useFakeTimers();
+      try {
+        useJobRecoveryStore.setState({ summary: SUMMARY });
+        const run = useJobRecoveryStore.getState().beginContinue();
+        await vi.advanceTimersByTimeAsync(119_000);
+        expect(useJobRecoveryStore.getState().phase).toBe('homing');
+        await vi.advanceTimersByTimeAsync(1_000);
+        await run;
+        expect(jobRecoveryService.check).not.toHaveBeenCalled();
+        expect(useJobRecoveryStore.getState().phase).toBe('idle');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    for (const action of ['startHere', 'frameRemaining'] as const) {
+      const refuseNeedingHome = () => {
+        const refusal = { details: { needs_home: true } };
+        if (action === 'startHere') {
+          vi.mocked(jobRecoveryService.start).mockRejectedValueOnce(refusal);
+        } else {
+          vi.mocked(jobRecoveryService.frame).mockRejectedValueOnce(refusal);
+        }
+      };
+
+      it(`${action}_rehomes_from_alarm_once_then_checks`, async () => {
+        refuseNeedingHome();
+        useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 2 });
+        const run = useJobRecoveryStore.getState()[action]();
+        await flush();
+        expect(useJobRecoveryStore.getState().phase).toBe('homing');
+        finishHoming();
+        await run;
+        expect(useMachineStore.getState().home).toHaveBeenCalledTimes(1);
+        expect(jobRecoveryService.check).toHaveBeenCalledTimes(1);
+        const state = useJobRecoveryStore.getState();
+        expect(state.phase).toBe('choosing');
+        expect(state.selected).toBe(2);
+      });
+
+      it(`${action}_rehome_gives_up_on_a_new_alarm`, async () => {
+        refuseNeedingHome();
+        useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 2 });
+        const run = useJobRecoveryStore.getState()[action]();
+        await flush();
+        report('alarm');
+        await run;
+        expect(jobRecoveryService.check).not.toHaveBeenCalled();
+        expect(useJobRecoveryStore.getState().phase).toBe('idle');
+      });
+
+      it(`${action}_rehome_gives_up_after_the_homing_timeout`, async () => {
+        vi.useFakeTimers();
+        try {
+          refuseNeedingHome();
+          useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 2 });
+          const run = useJobRecoveryStore.getState()[action]();
+          await vi.advanceTimersByTimeAsync(119_000);
+          expect(useJobRecoveryStore.getState().phase).toBe('homing');
+          await vi.advanceTimersByTimeAsync(1_000);
+          await run;
+          expect(jobRecoveryService.check).not.toHaveBeenCalled();
+          expect(useJobRecoveryStore.getState().phase).toBe('idle');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    }
+  });
+
+  describe('a refusal can be tried again', () => {
+    it('a_check_refusal_keeps_continue_and_pressing_it_again_clears_the_line', async () => {
+      vi.mocked(jobRecoveryService.check)
+        .mockRejectedValueOnce({ details: { blocker: 'position_mismatch' } })
+        .mockResolvedValueOnce(PLAN);
+      useJobRecoveryStore.setState({ summary: SUMMARY });
+      const first = useJobRecoveryStore.getState().beginContinue();
+      await flush();
+      useJobRecoveryStore.getState().notifyHomed();
+      await first;
+      expect(useJobRecoveryStore.getState().error).toBe('position_mismatch');
+      expect(useJobRecoveryStore.getState().summary?.blocker).toBeNull();
+
+      const second = useJobRecoveryStore.getState().beginContinue();
+      await flush();
+      expect(useJobRecoveryStore.getState().error).toBeNull();
+      expect(useJobRecoveryStore.getState().phase).toBe('homing');
+      useJobRecoveryStore.getState().notifyHomed();
+      await second;
+      expect(useMachineStore.getState().home).toHaveBeenCalledTimes(2);
+      expect(useJobRecoveryStore.getState().phase).toBe('choosing');
+    });
+
+    it('a_start_refusal_shows_its_line_and_allows_continue_again', async () => {
+      vi.mocked(jobRecoveryService.start).mockRejectedValueOnce({ details: { blocker: 'offset_changed' } });
+      useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 1 });
+      await useJobRecoveryStore.getState().startHere();
+      const state = useJobRecoveryStore.getState();
+      expect(state.error).toBe('offset_changed');
+      expect(state.phase).toBe('idle');
+      expect(state.summary).toEqual(SUMMARY);
+    });
+
+    it('a_frame_refusal_shows_its_line_and_allows_continue_again', async () => {
+      vi.mocked(jobRecoveryService.frame).mockRejectedValueOnce({ details: { blocker: 'settings_changed' } });
+      useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 1 });
+      await useJobRecoveryStore.getState().frameRemaining();
+      const state = useJobRecoveryStore.getState();
+      expect(state.error).toBe('settings_changed');
+      expect(state.phase).toBe('idle');
+      expect(state.summary).toEqual(SUMMARY);
+    });
+  });
+
+  it('a_failed_discard_while_homing_returns_to_idle', async () => {
+    vi.mocked(jobRecoveryService.discard).mockRejectedValueOnce(new Error('disk full'));
+    vi.mocked(jobRecoveryService.get).mockResolvedValue(SUMMARY);
+    useJobRecoveryStore.setState({ summary: SUMMARY });
+    const run = useJobRecoveryStore.getState().beginContinue();
+    await flush();
+    expect(useJobRecoveryStore.getState().phase).toBe('homing');
+
+    await useJobRecoveryStore.getState().discard();
+    await run;
+
+    const state = useJobRecoveryStore.getState();
+    expect(state.phase).toBe('idle');
+    expect(state.plan).toBeNull();
+    expect(state.summary).toEqual(SUMMARY);
+  });
+
+  it('a_failed_discard_while_choosing_returns_to_idle', async () => {
+    vi.mocked(jobRecoveryService.discard).mockRejectedValueOnce(new Error('disk full'));
+    vi.mocked(jobRecoveryService.get).mockResolvedValue(SUMMARY);
+    useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 1 });
+
+    await useJobRecoveryStore.getState().discard();
+
+    const state = useJobRecoveryStore.getState();
+    expect(state.phase).toBe('idle');
+    expect(state.plan).toBeNull();
   });
 });

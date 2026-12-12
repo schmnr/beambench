@@ -1357,6 +1357,27 @@ describe('LaserPanel continue a stopped job', () => {
     expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
   });
 
+  it('a_refused_check_shows_its_line_and_keeps_continue', () => {
+    setConnectedWithProject();
+    useJobRecoveryStore.setState({ summary, error: 'position_mismatch' });
+    render(<LaserPanel />);
+    const card = screen.getByTestId('continue-job-card');
+    expect(card.textContent).toContain('Sign stopped 40% of the way through.');
+    expect(card.textContent).toContain("After homing, the laser isn't where it was");
+    expect(screen.getByRole('button', { name: 'Continue where it stopped' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+  });
+
+  it('a_blocker_in_the_summary_hides_continue_even_with_a_refusal_line', () => {
+    setConnectedWithProject();
+    useJobRecoveryStore.setState({
+      summary: { ...summary, blocker: 'different_machine' },
+      error: 'position_mismatch',
+    });
+    render(<LaserPanel />);
+    expect(screen.queryByRole('button', { name: 'Continue where it stopped' })).toBeNull();
+  });
+
   it('shows_only_the_blocker_for_an_unreadable_set', () => {
     setConnectedWithProject();
     useJobRecoveryStore.setState({

@@ -45,7 +45,21 @@ function resolveHomeWaiter(homed: boolean) {
   waiter?.(homed);
 }
 
-/** Resolves true when the laser reports it is homed, false on timeout, alarm or disconnect. */
+type MachineSnapshot = ReturnType<typeof useMachineStore.getState>;
+
+/** The controller reports an alarm. The session state alone stays 'alarm' while it homes. */
+function inAlarm(state: MachineSnapshot): boolean {
+  return state.machineStatus
+    ? state.machineStatus.run_state === 'alarm'
+    : state.sessionState === 'alarm';
+}
+
+/**
+ * Resolves true when the laser reports it is homed, false on timeout,
+ * disconnect, or an alarm that starts after the wait began. Homing usually
+ * starts from an alarm (a stopped laser is locked until it homes), so only
+ * a change into alarm counts: homing failed.
+ */
 function waitForHomed(): Promise<boolean> {
   resolveHomeWaiter(false);
   return new Promise<boolean>((resolve) => {
@@ -56,10 +70,17 @@ function waitForHomed(): Promise<boolean> {
       unsubscribe();
       resolve(homed);
     };
+    let alarmed = inAlarm(useMachineStore.getState());
     unsubscribe = useMachineStore.subscribe((state) => {
-      if (state.sessionState === 'alarm' || state.sessionState === 'disconnected') {
+      if (state.sessionState === 'disconnected') {
+        resolveHomeWaiter(false);
+        return;
+      }
+      const alarm = inAlarm(state);
+      if (alarm && !alarmed) {
         resolveHomeWaiter(false);
       }
+      alarmed = alarm;
     });
   });
 }
@@ -148,6 +169,8 @@ export const useJobRecoveryStore = create<JobRecoveryState>((set, get) => ({
     try {
       await jobRecoveryService.discard();
     } catch {
+      // The flow above was abandoned, so nothing else leaves its phase.
+      set({ phase: 'idle', plan: null });
       // Show what is really still saved.
       await get().refresh();
       return;
