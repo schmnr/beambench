@@ -204,10 +204,10 @@ export function wrapBackendError(detail: string): string {
     return asInstruction(i18n.t('errors.depth_map_too_large'));
   }
   if (normalized.includes(CAMERA_THICKNESS_NEEDS_PATTERN)) {
-    return i18n.t('errors.camera_thickness_needs_pattern');
+    return asInstruction(i18n.t('errors.camera_thickness_needs_pattern'));
   }
   if (normalized.includes(CAMERA_THICKNESS_TOO_THICK)) {
-    return i18n.t('errors.camera_thickness_too_thick');
+    return asInstruction(i18n.t('errors.camera_thickness_too_thick'));
   }
   if (normalized.startsWith(JOB_PREPARATION_STOPPED)) {
     return i18n.t('errors.job_preparation_stopped');

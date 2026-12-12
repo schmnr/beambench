@@ -238,7 +238,7 @@ fn snapshot(
     let progress = ctx
         .job
         .lock()
-        .unwrap()
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .map(|j| j.progress())
         .or_else(|| {
@@ -250,14 +250,14 @@ fn snapshot(
         .or_else(|| {
             ctx.last_terminal_job
                 .lock()
-                .unwrap()
+                .unwrap_or_else(PoisonError::into_inner)
                 .as_ref()
                 .and_then(|job| job.progress.clone())
         });
     let project_name = ctx
         .project
         .lock()
-        .unwrap()
+        .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .map(|p| p.metadata.project_name.clone());
     Ok(Json(

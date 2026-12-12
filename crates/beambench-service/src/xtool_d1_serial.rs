@@ -120,8 +120,13 @@ impl D1SerialWorker {
                 if generation > worker_stop.handled.load(Ordering::Acquire) {
                     let result = runtime.stop();
                     fault = result.as_ref().err().cloned();
-                    *worker_stop.result.lock().unwrap() = result;
-                    *worker_snapshot.lock().unwrap() = runtime.snapshot();
+                    *worker_stop
+                        .result
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = result;
+                    *worker_snapshot
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = runtime.snapshot();
                     worker_stop.handled.store(generation, Ordering::Release);
                 }
                 if worker_shutdown.load(Ordering::Acquire) {
@@ -144,7 +149,9 @@ impl D1SerialWorker {
                     if result.is_err() && runtime.has_pending_job() {
                         worker_stop.interrupt();
                     }
-                    *worker_snapshot.lock().unwrap() = runtime.snapshot();
+                    *worker_snapshot
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = runtime.snapshot();
                     let _ = request.reply.try_send(result);
                 }
                 if worker_stop.requested.load(Ordering::Acquire)
@@ -174,7 +181,9 @@ impl D1SerialWorker {
                     state.phase = D1RuntimePhase::RecoveryRequired;
                     state.error = Some(error.clone());
                 }
-                *worker_snapshot.lock().unwrap() = state;
+                *worker_snapshot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = state;
                 std::thread::sleep(Duration::from_millis(2));
             }
         });
@@ -191,7 +200,10 @@ impl D1SerialWorker {
         &self.identity
     }
     pub fn snapshot(&self) -> D1SerialSnapshot {
-        self.snapshot.lock().unwrap().clone()
+        self.snapshot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
     pub fn stop_handle(&self) -> D1SerialStop {
         self.stop.clone()
