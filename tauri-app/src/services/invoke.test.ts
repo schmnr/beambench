@@ -78,6 +78,8 @@ describe('remote mode', () => {
     vi.mocked(tauriInvoke).mockReset();
     useRemoteHostStore.setState({ enabled: true });
     await expect(invoke('center_g3_mirrors')).rejects.toThrow('[remote_mode_local_control]');
+    await expect(invoke('g3_focus_reference')).rejects.toThrow('[remote_mode_local_control]');
+    await expect(invoke('save_g3_focus')).rejects.toThrow('[remote_mode_local_control]');
     expect(tauriInvoke).not.toHaveBeenCalled();
   });
 

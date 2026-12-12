@@ -15,6 +15,7 @@ use beambench_core::{
     QualityTestWarning,
 };
 use beambench_preview::PreviewData;
+pub use quality_test::QualityTestLaunch;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
@@ -101,25 +102,39 @@ pub fn quality_test_frame(
     svc: &Arc<ServiceContext>,
     request: QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
-    quality_test::quality_test_frame(svc, &request)
+    quality_test_frame_with_launch(svc, request, QualityTestLaunch::capture(svc))
+}
+
+pub fn quality_test_frame_with_launch(
+    svc: &Arc<ServiceContext>,
+    request: QualityTestRequest,
+    launch: QualityTestLaunch,
+) -> Result<JobProgress, QualityTestError> {
+    quality_test::quality_test_frame(svc, &request, launch)
 }
 
 /// Frame a test on the G3 with its positioning light, until framing is stopped.
 pub fn quality_test_g3_frame(
     svc: &Arc<ServiceContext>,
     request: QualityTestRequest,
+    launch: QualityTestLaunch,
 ) -> Result<(), QualityTestError> {
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    quality_test::quality_test_g3_frame(svc, &request, generation)
+    quality_test::quality_test_g3_frame(svc, &request, launch)
 }
 
 pub fn quality_test_start(
     svc: &Arc<ServiceContext>,
     request: QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
-    quality_test::quality_test_start(svc, &request)
+    quality_test_start_with_launch(svc, request, QualityTestLaunch::capture(svc))
+}
+
+pub fn quality_test_start_with_launch(
+    svc: &Arc<ServiceContext>,
+    request: QualityTestRequest,
+    launch: QualityTestLaunch,
+) -> Result<JobProgress, QualityTestError> {
+    quality_test::quality_test_start(svc, &request, launch)
 }
 
 pub fn quality_test_create_material_on_canvas(

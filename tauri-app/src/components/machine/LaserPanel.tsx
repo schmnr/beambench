@@ -1,6 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
+import { focusCapabilities } from './focusCapabilities';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
 import { G3WorkLight } from './G3WorkLight';
@@ -305,6 +306,7 @@ function LocalLaserPanel() {
           ? 'from-red-500 to-red-700'
           : 'from-gray-500 to-gray-700';
 
+  const focus = focusCapabilities(activeProfile);
   const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
   // A galvo has no head to move or home: its panel leaves out the controls
   // for that and shows each section as a headed card.
@@ -608,13 +610,13 @@ function LocalLaserPanel() {
         {/* The G3 controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
         {g3Profile?.galvo && (
           <div className="flex flex-col gap-2" data-testid="g3-console">
-            {g3Controls && g3Profile.galvo.g3_z_axis_index != null && !g3Profile.rotary_enabled && (
+            {g3Controls && focus.method === 'saved_camera_height' && (
               <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}-${stopCount}`}
-                canCenter={!g3Profile.galvo.other_bsl_machine}
+                canCenter={focus.preparation === 'center_mirrors'}
                 sources={g3Profile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
-                zAxisIndex={g3Profile.galvo.g3_z_axis_index}
-                liftHalfMmPulses={g3Profile.galvo.g3_lift_half_mm_pulses} />
+                zAxisIndex={focus.lift.axis}
+                liftHalfMmPulses={focus.lift.halfMmPulses} />
             )}
             {project && !g3Profile.rotary_enabled && (
               <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}

@@ -51,6 +51,8 @@ const localMachineCommands = new Set([
   'quality_test_g3_frame',
   'step_bsl_lift',
   'autofocus_g3',
+  'save_g3_focus',
+  'g3_focus_reference',
   'align_g3_camera',
   'center_g3_mirrors',
   'preview_g3_frame',

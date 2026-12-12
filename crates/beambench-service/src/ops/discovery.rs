@@ -1,5 +1,5 @@
 pub use crate::bsl_runtime::autofocus::{
-    FocusReferenceStatus, FocusResult, autofocus_g3,
+    FocusReferenceStatus, FocusRequest, FocusResult, autofocus_g3,
     complete_focus_frame as complete_g3_focus_frame, g3_focus_reference, save_g3_focus,
 };
 pub use crate::bsl_runtime::camera_align::align_g3_camera;

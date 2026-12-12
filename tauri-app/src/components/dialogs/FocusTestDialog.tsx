@@ -1,3 +1,4 @@
+import { focusCapabilities } from '../machine/focusCapabilities';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -105,7 +106,8 @@ export function FocusTestDialog({ onClose }: FocusTestDialogProps) {
   const liveActionsGateReason = (): string | null => {
     const outputGate = outputActionsGateReason();
     if (outputGate !== null) return outputGate;
-    if (!activeProfile?.supports_z_moves) {
+    const focus = focusCapabilities(activeProfile);
+    if (!focus.zMoves || activeProfile?.galvo) {
       return t('dialog.focus_test.gate_no_z_support');
     }
     return null;

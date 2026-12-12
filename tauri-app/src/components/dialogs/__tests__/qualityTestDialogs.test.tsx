@@ -227,7 +227,7 @@ describe('MaterialTestDialog', () => {
     });
   });
 
-  it('switches interval axes to speed for vector operations with inline messaging', async () => {
+  it('switches interval axes to power when speed is in use for vector operations with inline messaging', async () => {
     seedActiveProfile(makeProfile());
     setupInvokeRouter();
     render(<MaterialTestDialog onClose={vi.fn()} />);
@@ -237,12 +237,13 @@ describe('MaterialTestDialog', () => {
     fireEvent.change(screen.getByTestId('qt-material-operation'), { target: { value: 'line' } });
     await waitFor(() => {
       expect(screen.getByTestId('qt-material-axis-message').textContent ?? '').toMatch(
-        /switched to Speed/,
+        /Power/,
       );
       expect((screen.getByTestId('qt-material-x_axis-param') as HTMLSelectElement).value).toBe(
-        'speed',
+        'power',
       );
     });
+    expect((screen.getByTestId('qt-material-y_axis-param') as HTMLSelectElement).value).toBe('speed');
   });
 
   it('hides Create on Canvas while the materialization workflow is shelved', async () => {
@@ -825,7 +826,7 @@ describe('Tests on a galvo laser', () => {
             frequency_khz_min: 1,
             frequency_khz_max: 5,
             default_frequency_khz: 2,
-            pulse_widths_ns: [],
+            pulse_widths_ns: [100],
           },
         ],
       },
@@ -889,6 +890,21 @@ describe('Tests on a galvo laser', () => {
     expect(request.x_axis).toMatchObject({ param: 'power', min: 10, max: 100 });
   });
 
+  it('blocks an invalid typed frequency until the field is corrected', () => {
+    seedActiveProfile(galvoProfile());
+    setupInvokeRouter();
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    const axis = screen.getByTestId('qt-material-x_axis-param');
+    fireEvent.change(axis, { target: { value: 'frequency' } });
+    const minimum = screen.getAllByDisplayValue('20')[0] as HTMLInputElement;
+    fireEvent.change(minimum, { target: { value: '2' } });
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.blur(minimum);
+    expect(minimum.value).toBe('20');
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(false);
+    expect(axisOptions('x_axis').find((o) => o.value === 'speed')?.disabled).toBe(true);
+  });
+
   it('sends the chosen source and a frequency side inside its range', async () => {
     seedActiveProfile(galvoProfile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
@@ -913,7 +929,7 @@ describe('Tests on a galvo laser', () => {
     expect(request.x_axis).toMatchObject({ param: 'frequency', min: 1, max: 5 });
   });
 
-  it('turns a Pulse width side into Speed when the new source has one width', async () => {
+  it('turns a Pulse width side into Power when the new source has one width', async () => {
     seedActiveProfile(galvoProfile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<MaterialTestDialog onClose={vi.fn()} />);
@@ -923,6 +939,7 @@ describe('Tests on a galvo laser', () => {
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     expect((await lastRequest('quality_test_preview')).x_axis).toMatchObject({
       param: 'pulse_width',
+      count: 3,
       min: 100,
       max: 350,
     });
@@ -931,8 +948,9 @@ describe('Tests on a galvo laser', () => {
     )[0];
     fireEvent.change(sourceSelect, { target: { value: 'diode' } });
     expect((screen.getByTestId('qt-material-x_axis-param') as HTMLSelectElement).value).toBe(
-      'speed',
+      'power',
     );
+    expect((screen.getByTestId('qt-material-y_axis-param') as HTMLSelectElement).value).toBe('speed');
   });
 
   it('frames on the G3 with its positioning light until told to finish', async () => {
@@ -953,7 +971,10 @@ describe('Tests on a galvo laser', () => {
     expect(mockInvoke.mock.calls.some((c) => c[0] === 'quality_test_frame')).toBe(false);
     expect((screen.getByTestId('qt-material-start') as HTMLButtonElement).disabled).toBe(true);
 
+    expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId('qt-material-finish-frame'));
+    fireEvent.click(screen.getByTestId('qt-material-finish-frame'));
+    expect(mockInvoke.mock.calls.filter((c) => c[0] === 'emergency_stop')).toHaveLength(1);
     await waitFor(() =>
       expect(mockInvoke.mock.calls.some((c) => c[0] === 'emergency_stop')).toBe(true),
     );

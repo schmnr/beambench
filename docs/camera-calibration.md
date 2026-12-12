@@ -73,6 +73,11 @@ the picture. The box is switched off for an alignment made another way,
 because only a pattern line-up measures where the camera sits. Saving a new
 pattern line-up sets the thickness back to 0.
 
+If the three clicks do not identify the reference rings, check the order
+and try again. If the grid center is lost, choose **Line up again** to take
+a new photo without burning another pattern. Recovery of broken double
+rings has been tested offline with saved photos.
+
 A Gweike G3 has no **Material thickness** box. Its camera moves with the
 head when the laser focuses, so the top of the material stays where the
 pattern was.

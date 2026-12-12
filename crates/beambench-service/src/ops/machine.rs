@@ -5935,7 +5935,14 @@ pub fn start_job_at_generation(
         }
     }
 
-    launch_preflighted_job(ctx, gate, session_epoch, preflight_plan, estop_generation)
+    launch_preflighted_job(
+        ctx,
+        gate,
+        session_epoch,
+        preflight_plan,
+        estop_generation,
+        None,
+    )
 }
 
 /// Start a job from a plan that was built elsewhere, through the same checks
@@ -5945,10 +5952,13 @@ pub fn start_job_at_generation(
 pub(super) fn start_prepared_job(
     ctx: &ServiceContext,
     snapshot: JobSnapshot,
+    launch: &super::quality_test::QualityTestLaunch,
 ) -> ServiceResult<JobProgress> {
-    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    launch.check(ctx)?;
+    let estop_generation = launch.generation;
     let gate = begin_job_launch(ctx, estop_generation)?;
-    let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let session_epoch = launch.epoch;
+    launch.check(ctx)?;
     let (preflight, preflight_plan) = run_preflight_for_snapshot(ctx, snapshot)?;
     if preflight.outcome == PreflightOutcome::Fail {
         let reasons: Vec<&str> = preflight
@@ -5960,7 +5970,14 @@ pub(super) fn start_prepared_job(
         return Err(ServiceError::invalid_state(reasons.join(" "))
             .with_details(json!({ "preflight": preflight })));
     }
-    launch_preflighted_job(ctx, gate, session_epoch, preflight_plan, estop_generation)
+    launch_preflighted_job(
+        ctx,
+        gate,
+        session_epoch,
+        preflight_plan,
+        estop_generation,
+        Some(launch),
+    )
 }
 
 /// Build the controller output for a plan that passed its checks and start
@@ -5971,6 +5988,7 @@ fn launch_preflighted_job(
     session_epoch: u64,
     preflight_plan: Option<PreflightPlan>,
     estop_generation: u64,
+    test: Option<&super::quality_test::QualityTestLaunch>,
 ) -> ServiceResult<JobProgress> {
     *ctx.pending_relative_frame_confirmation
         .lock()
@@ -5996,6 +6014,9 @@ fn launch_preflighted_job(
     let (output_plan, session_inputs) = {
         let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
+        if let Some(test) = test {
+            test.check(ctx)?;
+        }
         let session = session_lock
             .as_ref()
             .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
@@ -6141,6 +6162,9 @@ fn launch_preflighted_job(
         return Err(ServiceError::invalid_state(
             "The machine connection changed while the job was being prepared. Start the job again.",
         ));
+    }
+    if let Some(test) = test {
+        test.check(ctx)?;
     }
     // Everything that can fail happens before the first byte is sent, so a
     // started job is always tracked.
@@ -8066,12 +8090,14 @@ fn start_grbl_frame_in_work_coordinates_inner(
 pub(super) fn start_jcz_frame_of_bounds(
     ctx: &ServiceContext,
     bounds: &Bounds,
+    launch: &super::quality_test::QualityTestLaunch,
 ) -> ServiceResult<JobProgress> {
-    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    launch.check(ctx)?;
+    let estop_generation = launch.generation;
     let JobLaunchGate { sleep, job_lock } = begin_job_launch(ctx, estop_generation)?;
     let frame_plan = build_frame_plan(bounds, 0.0, DEFAULT_MOVE_FEED_RATE_MM_MIN);
     let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    launch.check(ctx)?;
     let Some(MachineSessionHandle::Jcz(session)) = session_lock.as_ref() else {
         return Err(ServiceError::invalid_state(
             "Connect the galvo laser before framing.",
@@ -8081,6 +8107,7 @@ pub(super) fn start_jcz_frame_of_bounds(
         build_jcz_frame_job(&session.job_inputs(), &frame_plan)
             .map_err(ServiceError::invalid_state)?,
     ));
+    launch.check(ctx)?;
     finish_frame_start(
         ctx,
         prepared,

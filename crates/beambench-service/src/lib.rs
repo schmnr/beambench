@@ -7,6 +7,7 @@ mod bsl_runtime;
 pub mod context;
 pub mod error;
 pub mod events;
+mod focus;
 pub mod history;
 mod jcz_runtime;
 mod job_lifecycle;

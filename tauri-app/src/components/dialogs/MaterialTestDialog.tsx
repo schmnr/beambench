@@ -27,6 +27,9 @@ import { GalvoEntryControls } from '../properties/GalvoEntryControls';
 import {
   axisParamAvailable,
   axisRangeFor,
+  fitPulseAxis,
+  pulseWidths,
+  usesRaster,
   fitMaterialSettingsToMachine,
   galvoTestSource,
 } from './galvoTestDefaults';
@@ -55,9 +58,6 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function usesRaster(operation: OperationType): boolean {
-  return operation === 'fill' || operation === 'image' || operation === 'offset_fill';
-}
 
 function usesVector(operation: OperationType): boolean {
   return (
@@ -161,6 +161,8 @@ function AxisNumberField({
   min,
   max,
   step,
+  choices,
+  clampOnBlur,
 }: {
   label: string;
   value: number;
@@ -168,21 +170,35 @@ function AxisNumberField({
   min?: number;
   max?: number;
   step?: number;
+  choices?: number[];
+  clampOnBlur?: boolean;
 }) {
   return (
     <label className="min-w-0 space-y-1 text-xs">
       <span className="block truncate text-bb-text-muted" title={label}>
         {label}
       </span>
-      <NumberStepper
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        min={min}
-        max={max}
-        step={step}
-        containerClassName="w-full"
-        className="w-full min-w-0 rounded border border-bb-border bg-bb-input px-1.5 py-0.5 text-right text-xs text-bb-text focus:outline-none focus:border-bb-accent"
-      />
+      {choices ? (
+        <select value={value} onChange={(e) => onChange(Number(e.target.value))}
+          className="w-full rounded border border-bb-border bg-bb-bg px-1 py-0.5">
+          {choices.map((width) => <option key={width} value={width}>{width}</option>)}
+        </select>
+      ) : (
+        <NumberStepper
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          onBlur={() => {
+            if (clampOnBlur && min !== undefined && max !== undefined) {
+              onChange(Math.max(min, Math.min(max, value)));
+            }
+          }}
+          min={min}
+          max={max}
+          step={step}
+          containerClassName="w-full"
+          className="w-full min-w-0 rounded border border-bb-border bg-bb-input px-1.5 py-0.5 text-right text-xs text-bb-text focus:outline-none focus:border-bb-accent"
+        />
+      )}
     </label>
   );
 }
@@ -261,21 +277,21 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   const updateAxis = (axisKey: 'x_axis' | 'y_axis', patch: Partial<MaterialTestAxis>) => {
     setSettings((s) => ({
       ...s,
-      [axisKey]: {
+      [axisKey]: fitPulseAxis({
         ...s[axisKey],
         ...patch,
         count:
           patch.count === undefined
             ? s[axisKey].count
             : Math.max(1, Math.min(10, Math.round(patch.count))),
-      },
+      }, galvoTestSource(galvo, s.sample_entry.galvo)),
     }));
   };
 
   const source = galvoTestSource(galvo, settings.sample_entry.galvo);
 
   // Another source has its own frequency range and pulse widths: a side that
-  // varies one of them follows the new source, or becomes Speed.
+  // varies one of them follows the new source when available.
   const setSampleGalvo = (next: GalvoEntrySettings) => {
     setSettings((s) =>
       fitMaterialSettingsToMachine(
@@ -309,21 +325,14 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   };
 
   const setOperation = (operation: OperationType) => {
-    setSettings((s) => {
-      const normalizedEntry = normalizeEntryForOperation(s.sample_entry, operation);
-      const intervalInvalid = !usesRaster(operation);
-      const xInvalid = intervalInvalid && s.x_axis.param === 'interval';
-      const yInvalid = intervalInvalid && s.y_axis.param === 'interval';
-      if (xInvalid || yInvalid) {
-        setAxisMessage(t('dialog.material_test.interval_axis_disabled'));
-      }
-      return {
-        ...s,
-        sample_entry: normalizedEntry,
-        x_axis: xInvalid ? { ...s.x_axis, param: 'speed' } : s.x_axis,
-        y_axis: yInvalid ? { ...s.y_axis, param: 'speed' } : s.y_axis,
-      };
-    });
+    const next = fitMaterialSettingsToMachine({
+      ...settings,
+      sample_entry: normalizeEntryForOperation(settings.sample_entry, operation),
+    }, galvo);
+    const changed = (['x_axis', 'y_axis'] as const).find((key) => next[key].param !== settings[key].param);
+    const label = changed && axisOptions.find((option) => option.value === next[changed].param)?.label;
+    setAxisMessage(label ? t('dialog.material_test.interval_axis_disabled', { axis: label }) : null);
+    setSettings(next);
   };
 
   const persistQualityTestSettings = async (
@@ -432,7 +441,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
           : axis.param === 'passes'
             ? 1
             : axis.param === 'frequency'
-              ? (source?.frequency_khz_min ?? 0.1)
+              ? (source?.frequency_khz_min ?? 20)
               : axis.param === 'pulse_width'
                 ? 1
                 : 0;
@@ -440,7 +449,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
       axis.param === 'power'
         ? 100
         : axis.param === 'frequency'
-          ? source?.frequency_khz_max
+          ? (source?.frequency_khz_max ?? 100)
           : undefined;
     const step =
       axis.param === 'speed'
@@ -470,6 +479,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
                 key={option.value}
                 value={option.value}
                 disabled={
+                  option.value === settings[axisKey === 'x_axis' ? 'y_axis' : 'x_axis'].param ||
                   (option.value === 'interval' && intervalDisabled) ||
                   !axisParamAvailable(option.value, source)
                 }
@@ -496,6 +506,8 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
                 min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
               })
             }
+            choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+            clampOnBlur={axis.param === 'frequency'}
             min={min}
             max={max}
             step={step}
@@ -508,6 +520,8 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
                 max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
               })
             }
+            choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+            clampOnBlur={axis.param === 'frequency'}
             min={min}
             max={max}
             step={step}
@@ -527,6 +541,14 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     <QualityTestShell
       title={t('dialog.material_test.title')}
       toolKind="material"
+      outputActionsGateReason={() => {
+        if (!source) return null;
+        const { frequency_khz_min: min = 20, frequency_khz_max: max = 100 } = source;
+        return [settings.x_axis, settings.y_axis].some((axis) => axis.param === 'frequency' &&
+          [axis.min, axis.max].some((v) => !(min <= v && v <= max)))
+          ? [galvoAxisOptions[0].label, [min, max].join('–')].join(' ')
+          : null;
+      }}
       buildRequest={buildRequest}
       onClose={onClose}
     >
