@@ -420,7 +420,7 @@ fn verify(
     if let Some(line) = restart_line {
         scan = scan
             .keep_state_after(line)
-            .keep_move_bounds(line + 1, record.index.body_end_line);
+            .keep_move_bounds(line.saturating_add(1), record.index.body_end_line);
     }
     let scanned = std::fs::File::open(&loaded.gcode_path)
         .and_then(|file| scan_saved_job(file, scan))
