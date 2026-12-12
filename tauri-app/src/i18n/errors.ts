@@ -11,6 +11,10 @@ const LIHUIYU_INCOMPATIBLE_WINDOWS_DRIVER = '[lihuiyu_incompatible_windows_drive
 const GALVO_FIRST_USE_ACKNOWLEDGEMENT_REQUIRED = '[galvo_first_use_acknowledgement_required]';
 const GALVO_OUTPUT_MAY_BE_ACTIVE = '[galvo_output_may_be_active]';
 const JCZ_BOARD_NEEDS_FIRMWARE = '[jcz_board_needs_firmware]';
+/** Linux refused the laser's USB port. A toast for it offers to allow it. */
+export const USB_ACCESS_REFUSED = '[usb_access_refused]';
+const USB_ACCESS_NOT_ALLOWED = '[usb_access_not_allowed]';
+const USB_ACCESS_NO_PROMPT = '[usb_access_no_prompt]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
 const RUIDA_PROBE_INCONCLUSIVE = '[ruida_probe_inconclusive]';
 const RASTER_PLAN_TOO_COMPLEX = '[raster_plan_too_complex]';
@@ -187,6 +191,15 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GALVO_OUTPUT_MAY_BE_ACTIVE)) {
     return i18n.t('errors.galvo_output_may_be_active');
+  }
+  if (normalized.includes(USB_ACCESS_REFUSED)) {
+    return asInstruction(i18n.t('errors.usb_access_refused'));
+  }
+  if (normalized.includes(USB_ACCESS_NOT_ALLOWED)) {
+    return asInstruction(i18n.t('errors.usb_access_not_allowed'));
+  }
+  if (normalized.includes(USB_ACCESS_NO_PROMPT)) {
+    return asInstruction(i18n.t('errors.usb_access_no_prompt'));
   }
   if (normalized.includes(JCZ_BOARD_NEEDS_FIRMWARE)) {
     return i18n.t('controller_choice.galvo_needs_firmware');

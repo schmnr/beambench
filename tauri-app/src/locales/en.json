@@ -1256,7 +1256,6 @@
       "bsl_sdk_status_only": "Live G3 board status is available on this PC.",
       "bsl_status_read_only": "Live G3 board status is available on this computer. Jobs cannot be run from it yet.",
       "g3_needs_own_settings": "Status and Stop only. Framing, focus and jobs need this laser's own settings. Read them with {setup}.",
-      "g3_autofocus_not_here": "Autofocus does not work on this computer yet.",
       "g3_setup": "Set up Gweike G3",
       "g3_setup_looking": "Looking on this computer...",
       "g3_setup_reading": "Reading your laser's settings...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "{detail}",
     "camera_thickness_needs_pattern": "Material thickness needs a camera line-up made with Laser a pattern.",
     "camera_thickness_too_thick": "That is too thick for this camera line-up.",
+    "usb_access_refused": "Linux did not let Beam Bench use the laser's USB port. Choose Allow USB access, then connect again.",
+    "usb_access_allow": "Allow USB access",
+    "usb_access_allowed": "USB access is allowed. Connect again. If it is still refused, unplug the laser's USB cable and plug it back in.",
+    "usb_access_not_allowed": "USB access was not changed. The password prompt was closed or the password was not accepted.",
+    "usb_access_no_prompt": "This desktop could not ask for the administrator password. The Beam Bench documentation shows how to allow USB access by hand.",
     "depth_map_too_large": "This 3D Sliced image is too large to prepare. Use fewer passes, a wider line interval or a smaller size."
   },
   "import": {

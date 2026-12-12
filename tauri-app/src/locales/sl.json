@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "V tem računalniku je mogoče spremljati stanje krmilnika G3.",
       "bsl_status_read_only": "V tem računalniku je mogoče spremljati stanje krmilnika G3. Opravil iz njega še ni mogoče zagnati.",
       "g3_needs_own_settings": "Samo stanje in Stop. Okvirjanje, ostrenje in opravila potrebujejo lastne nastavitve tega laserja. Preberite jih z {setup}.",
-      "g3_autofocus_not_here": "Samodejno ostrenje na tem računalniku še ne deluje.",
       "g3_setup": "Nastavi Gweike G3",
       "g3_setup_looking": "Iskanje na tem računalniku...",
       "g3_setup_reading": "Branje nastavitev vašega laserja...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "Povezava z laserjem je bila prekinjena. Preverite kabel in napajanje ter se znova povežite. Podrobnosti: {detail}",
     "camera_thickness_needs_pattern": "Debelina materiala potrebuje poravnavo kamere, narejeno z lasersko vžganim vzorcem.",
     "camera_thickness_too_thick": "To je predebelo za to poravnavo kamere.",
+    "usb_access_refused": "Linux programu Beam Bench ni dovolil uporabe laserjevih vrat USB. Izberite Dovoli dostop do USB in se nato znova povežite.",
+    "usb_access_allow": "Dovoli dostop do USB",
+    "usb_access_allowed": "Dostop do USB je dovoljen. Povežite se znova. Če je še vedno zavrnjen, izključite laserjev kabel USB in ga znova priključite.",
+    "usb_access_not_allowed": "Dostop do USB ni bil spremenjen. Okno za geslo je bilo zaprto ali geslo ni bilo sprejeto.",
+    "usb_access_no_prompt": "To namizje ni moglo zahtevati skrbniškega gesla. Dokumentacija Beam Bench prikazuje, kako ročno dovoliti dostop do USB.",
     "depth_map_too_large": "Ta slika 3D po plasteh je prevelika za pripravo. Uporabite manj prehodov, večji interval črt ali manjšo velikost."
   },
   "import": {

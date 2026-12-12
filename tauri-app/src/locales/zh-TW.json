@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "此電腦可讀取 G3 控制器的即時狀態。",
       "bsl_status_read_only": "此電腦可讀取 G3 控制器的即時狀態。目前還不能從此電腦執行工作。",
       "g3_needs_own_settings": "僅可查看狀態和停止。邊框預覽、對焦和工作需要此雷射自己的設定。請用 {setup} 讀取。",
-      "g3_autofocus_not_here": "自動對焦在此電腦上尚不可用。",
       "g3_setup": "設定 Gweike G3",
       "g3_setup_looking": "正在此電腦上尋找...",
       "g3_setup_reading": "正在讀取雷射的設定...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "與雷射機的連線已中斷。請檢查線材和電源，然後重新連線。詳細資訊：{detail}",
     "camera_thickness_needs_pattern": "材料厚度需要用雷射燒出的圖案完成的相機對齊。",
     "camera_thickness_too_thick": "對於此相機對齊來說太厚了。",
+    "usb_access_refused": "Linux 不允許 Beam Bench 使用雷射的 USB 連接埠。請選擇「允許 USB 存取」，然後重新連線。",
+    "usb_access_allow": "允許 USB 存取",
+    "usb_access_allowed": "已允許 USB 存取。請重新連線。如果仍被拒絕，請拔下雷射的 USB 線再重新插上。",
+    "usb_access_not_allowed": "USB 存取未變更。密碼提示已關閉，或密碼未被接受。",
+    "usb_access_no_prompt": "此桌面無法詢問管理員密碼。Beam Bench 文件說明了如何手動允許 USB 存取。",
     "depth_map_too_large": "此 3D 分層影像過大，無法準備。請減少通過次數、加大線間距或縮小尺寸。"
   },
   "import": {

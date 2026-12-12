@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "Deze pc kan de status van de G3-controller live uitlezen.",
       "bsl_status_read_only": "Deze computer kan de status van de G3-controller live uitlezen. Opdrachten kunnen hiervandaan nog niet worden uitgevoerd.",
       "g3_needs_own_settings": "Alleen status en Stop. Kaderen, focus en taken hebben de eigen instellingen van deze laser nodig. Lees ze in met {setup}.",
-      "g3_autofocus_not_here": "Automatisch scherpstellen werkt nog niet op deze computer.",
       "g3_setup": "Gweike G3 instellen",
       "g3_setup_looking": "Zoeken op deze computer...",
       "g3_setup_reading": "Instellingen van uw laser lezen...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "De verbinding met de laser is verbroken. Controleer de kabel en de stroomvoorziening en maak daarna opnieuw verbinding. Details: {detail}",
     "camera_thickness_needs_pattern": "Materiaaldikte heeft een camera-uitlijning nodig die met een gelaserd patroon is gemaakt.",
     "camera_thickness_too_thick": "Dat is te dik voor deze camera-uitlijning.",
+    "usb_access_refused": "Linux liet Beam Bench de USB-poort van de laser niet gebruiken. Kies USB-toegang toestaan en maak daarna opnieuw verbinding.",
+    "usb_access_allow": "USB-toegang toestaan",
+    "usb_access_allowed": "USB-toegang is toegestaan. Maak opnieuw verbinding. Wordt die nog steeds geweigerd, trek dan de USB-kabel van de laser los en sluit hem weer aan.",
+    "usb_access_not_allowed": "De USB-toegang is niet gewijzigd. Het wachtwoordvenster is gesloten of het wachtwoord is niet geaccepteerd.",
+    "usb_access_no_prompt": "Dit bureaublad kon niet om het beheerderswachtwoord vragen. De documentatie van Beam Bench laat zien hoe je USB-toegang met de hand toestaat.",
     "depth_map_too_large": "Deze afbeelding voor 3D in lagen is te groot om voor te bereiden. Gebruik minder passages, een groter lijninterval of een kleiner formaat."
   },
   "import": {

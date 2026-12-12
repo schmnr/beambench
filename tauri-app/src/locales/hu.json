@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "A G3 vezérlő aktuális állapota ezen a számítógépen olvasható.",
       "bsl_status_read_only": "A G3 vezérlő aktuális állapota ezen a számítógépen olvasható. Feladatok még nem futtathatók róla.",
       "g3_needs_own_settings": "Csak az állapot és a Leállítás érhető el. A keretezéshez, a fókuszhoz és a munkákhoz a lézer saját beállításai kellenek. Olvassa be őket ezzel: {setup}.",
-      "g3_autofocus_not_here": "Az autofókusz ezen a számítógépen még nem működik.",
       "g3_setup": "Gweike G3 beállítása",
       "g3_setup_looking": "Keresés ezen a számítógépen...",
       "g3_setup_reading": "A lézer beállításainak beolvasása...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "Megszakadt a kapcsolat a lézerrel. Ellenőrizze a kábelt és a tápellátást, majd csatlakozzon újra. Részletek: {detail}",
     "camera_thickness_needs_pattern": "Az anyagvastagsághoz lézerrel égetett mintával készült kameraigazítás kell.",
     "camera_thickness_too_thick": "Ez túl vastag ehhez a kameraigazításhoz.",
+    "usb_access_refused": "A Linux nem engedte, hogy a Beam Bench használja a lézer USB-portját. Válaszd az USB-hozzáférés engedélyezése lehetőséget, majd csatlakozz újra.",
+    "usb_access_allow": "USB-hozzáférés engedélyezése",
+    "usb_access_allowed": "Az USB-hozzáférés engedélyezve van. Csatlakozz újra. Ha továbbra is elutasítja, húzd ki a lézer USB-kábelét, majd dugd vissza.",
+    "usb_access_not_allowed": "Az USB-hozzáférés nem változott. A jelszókérő ablak bezárult, vagy a jelszót nem fogadta el.",
+    "usb_access_no_prompt": "Ez az asztali környezet nem tudta bekérni a rendszergazdai jelszót. A Beam Bench dokumentációja megmutatja, hogyan engedélyezhető kézzel az USB-hozzáférés.",
     "depth_map_too_large": "Ez a 3D rétegenként kép túl nagy az előkészítéshez. Használjon kevesebb menetet, nagyobb vonalközt vagy kisebb méretet."
   },
   "import": {

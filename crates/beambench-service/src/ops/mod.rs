@@ -21,6 +21,7 @@ pub mod profiles;
 pub mod project;
 pub mod quality_test;
 mod system_diagnostics;
+pub mod usb_access;
 mod usb_identity_diagnostics;
 pub mod vector;
 

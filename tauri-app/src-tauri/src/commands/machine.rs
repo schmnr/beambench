@@ -249,6 +249,16 @@ pub fn g3_work_light_configured() -> bool {
     discovery::g3_work_light_configured()
 }
 
+/// Linux: install the rule that lets this user open laser controllers over
+/// USB. The desktop asks for the administrator password.
+#[tauri::command]
+pub async fn allow_usb_access() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(beambench_service::ops::usb_access::allow_usb_access)
+        .await
+        .map_err(|e| format!("USB access task failed: {e}"))?
+        .map_err(String::from)
+}
+
 #[tauri::command]
 pub async fn set_g3_work_light(
     svc: State<'_, Arc<ServiceContext>>,

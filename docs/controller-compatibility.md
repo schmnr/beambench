@@ -244,8 +244,7 @@ can prevent the maker's software from using the controller until
 its original driver is restored. Beam Bench does not replace Windows drivers
 automatically.
 
-If the controller is listed but cannot be opened on Linux, check USB permissions,
-then reconnect the controller and refresh the USB list.
+If the controller is listed but cannot be opened on Linux, see [USB access on Linux](#usb-access-on-linux).
 
 ### JCZ Galvo Notes
 
@@ -327,7 +326,7 @@ watch the first jobs through to the end.
 
 The USB backend uses IOKit on macOS, usbfs on Linux, and WinUSB on Windows.
 Beam Bench does not install or replace USB drivers. If the board is listed
-but cannot be opened on Linux, check USB permissions.
+but cannot be opened on Linux, see [USB access on Linux](#usb-access-on-linux).
 
 To report a result, use **Help > Report a Bug...** and say which machine,
 board and source you have and what each step did. Reports from owners are
@@ -435,7 +434,8 @@ panel then shows its state and marks the connection as status and Stop only.
 **Read G3 board status**, **Read G3 inputs** and **Read axis counters** work,
 and so do `machine read-bsl-board-status` and `machine read-bsl-ports` on the
 command line. This has been run on one G3 from a Mac and from Windows. It has
-not been run on Linux, where USB access may also need a permission rule.
+not been run on Linux, where USB access must be allowed first: see
+[USB access on Linux](#usb-access-on-linux).
 
 **Stop** works there too. It sends the controller's stop command, which also
 switches laser output off, then waits up to a second for the controller to
@@ -516,8 +516,9 @@ switched its light on and off through the panel and from the command line,
 checked each time with a picture from its own camera. A job after switching
 the light has not been run from a Mac.
 
-Autofocus does not work on Linux yet. Framing, the lift and the work light
-have not been run on Linux.
+On Linux, autofocus takes its focus pictures straight from the G3's own
+camera, as on Windows. Autofocus, framing, the lift and the work light have
+not been run on Linux.
 
 The camera can be aligned without clicking marks. **Align automatically**, in
 the camera alignment dialog, draws a small outline with the positioning light,
@@ -660,3 +661,29 @@ Detailed interoperability and licensing boundaries are recorded in the
 [Lihuiyu feasibility decision](lihuiyu-feasibility.md). The cross-controller
 research and reporting requirements are recorded in the
 [controller detection matrix](controller-detection-matrix.md).
+
+## USB access on Linux
+
+Linux lets a program use a USB device only when a system rule allows it.
+Controllers that Beam Bench talks to directly over USB (the Gweike G3, JCZ LMC
+galvo boards and Lihuiyu boards) are not covered by the rules a desktop ships
+with, so the first connection is refused. Serial lasers such as GRBL machines
+are not affected.
+
+When that happens, Beam Bench says so and offers **Allow USB access**. The
+desktop asks for the administrator password once, and Beam Bench installs one
+rule, `/etc/udev/rules.d/70-beambench-usb.rules`. It gives the person logged
+in at the computer access to those controllers and nothing else. Connect
+again afterwards. If the connection is still refused, unplug the laser's USB
+cable and plug it back in.
+
+On a desktop that cannot show a password prompt, create that file as the
+administrator with one line per controller, then unplug the laser and plug it
+back in. For the G3 the line is:
+
+```
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="1004", TAG+="uaccess"
+```
+
+Deleting the file undoes it. This has been checked without a laser; it has
+not been run with a G3 plugged into a Linux computer.

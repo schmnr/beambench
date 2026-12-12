@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa.",
       "bsl_status_read_only": "Tämä tietokone voi lukea G3-ohjaimen tilan reaaliajassa. Töitä ei voi vielä ajaa tältä tietokoneelta.",
       "g3_needs_own_settings": "Vain tila ja Pysäytä. Kehystys, tarkennus ja työt tarvitsevat tämän laserin omat asetukset. Lue ne toiminnolla {setup}.",
-      "g3_autofocus_not_here": "Automaattitarkennus ei vielä toimi tällä tietokoneella.",
       "g3_setup": "Määritä Gweike G3",
       "g3_setup_looking": "Etsitään tältä tietokoneelta...",
       "g3_setup_reading": "Luetaan laserisi asetuksia...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "Yhteys laseriin katkesi. Tarkista kaapeli ja virta ja yhdistä sitten uudelleen. Lisätiedot: {detail}",
     "camera_thickness_needs_pattern": "Materiaalin paksuus vaatii kameran kohdistuksen, joka on tehty laserilla poltetulla kuviolla.",
     "camera_thickness_too_thick": "Se on liian paksu tälle kameran kohdistukselle.",
+    "usb_access_refused": "Linux ei antanut Beam Benchin käyttää laserin USB-porttia. Valitse Salli USB-käyttö ja yhdistä sitten uudelleen.",
+    "usb_access_allow": "Salli USB-käyttö",
+    "usb_access_allowed": "USB-käyttö on sallittu. Yhdistä uudelleen. Jos se estetään edelleen, irrota laserin USB-kaapeli ja kytke se takaisin.",
+    "usb_access_not_allowed": "USB-käyttöä ei muutettu. Salasanakysely suljettiin tai salasanaa ei hyväksytty.",
+    "usb_access_no_prompt": "Tämä työpöytä ei voinut kysyä pääkäyttäjän salasanaa. Beam Benchin dokumentaatio näyttää, miten USB-käyttö sallitaan käsin.",
     "depth_map_too_large": "Tämä 3D kerroksittain -kuva on liian suuri valmisteltavaksi. Käytä vähemmän ajoja, suurempaa viivaväliä tai pienempää kokoa."
   },
   "import": {

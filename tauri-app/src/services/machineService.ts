@@ -205,6 +205,11 @@ export const machineService = {
     return invoke<void>('set_g3_work_light', { level });
   },
 
+  /** Linux: let this user open laser controllers over USB. Asks for the password. */
+  async allowUsbAccess(): Promise<void> {
+    return invoke<void>('allow_usb_access');
+  },
+
   async checkBslStop() {
     return invoke<
       | { outcome: 'finished'; job: { finished_ms: number } }

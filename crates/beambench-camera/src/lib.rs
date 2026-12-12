@@ -202,8 +202,8 @@ fn native_devices() -> Vec<CameraDeviceInfo> {
         .into_iter()
         .enumerate()
         .map(|(idx, info)| {
-            let human_name = info.human_name();
-            let display_name = if human_name.trim().is_empty() {
+            let human_name = camera_display_name(&info.human_name());
+            let display_name = if human_name.is_empty() {
                 format!("Camera {}", idx + 1)
             } else {
                 human_name
@@ -442,22 +442,82 @@ pub fn capture_frame(camera_id: &str) -> Result<CameraFrameHandle, String> {
     capture_frame_for_device(&camera)
 }
 
+/// The G3's own camera, and the sensor mode its height table was made in.
+#[cfg(any(windows, target_os = "linux"))]
+const G3_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
+#[cfg(any(windows, target_os = "linux"))]
+const G3_FOCUS_SIZE: (u32, u32) = (3264, 2448);
+
+/// The name a camera is listed under. Linux reports many USB cameras as
+/// "Name: Name", with the second copy cut short. Show the name once, so a
+/// camera has the same name on every system.
+pub fn camera_display_name(reported: &str) -> String {
+    let reported = reported.trim();
+    if let Some((name, repeat)) = reported.split_once(": ") {
+        let repeat = repeat.trim();
+        if !repeat.is_empty() && name.starts_with(repeat) {
+            return name.to_owned();
+        }
+    }
+    reported.to_owned()
+}
+
 /// Acquire a fresh image in the G3 height table's native sensor mode.
 /// Opening a new stream keeps a buffered pre-movement frame out of autofocus.
 pub fn capture_g3_focus_image(camera_id: &str) -> Result<image::RgbImage, String> {
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = camera_id;
-        Err("G3 focus capture currently requires Windows.".into())
+        Err("G3 focus capture is taken by the app window on this system.".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use nokhwa::utils::CameraIndex;
+        use v4l::io::traits::CaptureStream;
+        use v4l::video::Capture;
+        let info = native_camera_info_for_id(camera_id)?;
+        if camera_display_name(&info.human_name()) != G3_FOCUS_CAMERA {
+            return Err("Select the G3 factory camera to autofocus.".into());
+        }
+        let device = match info.index().clone() {
+            CameraIndex::Index(index) => v4l::Device::new(index as usize),
+            CameraIndex::String(path) => v4l::Device::with_path(path),
+        }
+        .map_err(|error| format!("Cannot open the G3 focus camera: {error}"))?;
+        let (width, height) = G3_FOCUS_SIZE;
+        let fourcc = v4l::FourCC::new(b"MJPG");
+        let configured = device
+            .set_format(&v4l::Format::new(width, height, fourcc))
+            .map_err(|error| format!("Cannot set up the G3 focus camera: {error}"))?;
+        if (configured.width, configured.height, configured.fourcc) != (width, height, fourcc) {
+            return Err("The camera did not provide the G3 calibration mode.".into());
+        }
+        // A new stream each time keeps a picture from before the lift moved
+        // out, and the time limit keeps a silent camera from hanging autofocus.
+        let mut stream =
+            v4l::io::mmap::Stream::with_buffers(&device, v4l::buffer::Type::VideoCapture, 4)
+                .map_err(|error| format!("Cannot start the G3 focus camera: {error}"))?;
+        stream.set_timeout(std::time::Duration::from_secs(8));
+        for _ in 0..7 {
+            stream.next().map_err(|e| e.to_string())?;
+        }
+        let (bytes, _) = stream.next().map_err(|e| e.to_string())?;
+        image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
+            .map(|im| im.into_rgb8())
+            .map_err(|e| format!("Invalid G3 camera frame: {e}"))
     }
     #[cfg(windows)]
     {
         use nokhwa::utils::{ApiBackend, CameraFormat, FrameFormat, Resolution};
         let info = native_camera_info_for_id(camera_id)?;
-        if info.human_name() != "LP-OCM-G160U2C-J" {
+        if info.human_name() != G3_FOCUS_CAMERA {
             return Err("Select the G3 factory camera to autofocus.".into());
         }
-        let mode = CameraFormat::new(Resolution::new(3264, 2448), FrameFormat::MJPEG, 15);
+        let mode = CameraFormat::new(
+            Resolution::new(G3_FOCUS_SIZE.0, G3_FOCUS_SIZE.1),
+            FrameFormat::MJPEG,
+            15,
+        );
         let requested = RequestedFormat::new::<RgbFormat>(RequestedFormatType::Exact(mode));
         let mut camera =
             Camera::with_backend(info.index().clone(), requested, ApiBackend::MediaFoundation)
@@ -1085,6 +1145,19 @@ pub fn solve_alignment(points: &AlignmentPointSet) -> Result<CameraAlignment, St
 mod tests {
     use super::*;
     use beambench_common::{AlignmentPoint, CalibrationPoint};
+
+    #[test]
+    fn a_camera_linux_names_twice_is_listed_once() {
+        for (reported, shown) in [
+            ("LP-OCM-G160U2C-J: LP-OCM-G160U2", "LP-OCM-G160U2C-J"),
+            ("Integrated Camera: Integrated C", "Integrated Camera"),
+            ("LP-OCM-G160U2C-J", "LP-OCM-G160U2C-J"),
+            ("Scope: left eye", "Scope: left eye"),
+            ("  ", ""),
+        ] {
+            assert_eq!(camera_display_name(reported), shown);
+        }
+    }
 
     #[test]
     fn list_cameras_returns_devices() {

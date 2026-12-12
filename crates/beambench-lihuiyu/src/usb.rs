@@ -481,6 +481,18 @@ fn windows_driver_name_compatible(driver: Option<&str>) -> bool {
     })
 }
 
+impl LihuiyuUsbError {
+    /// Whether Linux refused this program the board. A system rule fixes that.
+    pub fn access_refused(&self) -> bool {
+        cfg!(target_os = "linux")
+            && matches!(
+                self,
+                Self::Open { source, .. } | Self::ClaimInterface { source, .. }
+                    if source.kind() == nusb::ErrorKind::PermissionDenied
+            )
+    }
+}
+
 fn map_claim_interface_error(
     selector: &LihuiyuUsbSelector,
     info: &DeviceInfo,

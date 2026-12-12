@@ -589,6 +589,7 @@ fn main() {
             commands::machine::bsl_status_available,
             commands::machine::g3_work_light_configured,
             commands::machine::set_g3_work_light,
+            commands::machine::allow_usb_access,
             commands::machine::check_bsl_stop,
             commands::machine::read_bsl_board_status,
             commands::machine::read_bsl_inputs,

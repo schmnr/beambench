@@ -4001,6 +4001,9 @@ fn begin_jcz_usb_connection(
                 JczUsbError::IncompatibleWindowsDriver { .. } => {
                     Some("jcz_incompatible_windows_driver".to_owned())
                 }
+                error if error.access_refused() => {
+                    Some(crate::ops::usb_access::ACCESS_REFUSED_CODE.to_owned())
+                }
                 _ => None,
             };
             let detail = match &error_code {
@@ -4100,12 +4103,15 @@ pub fn begin_usb_controller_connection(
                     Some("lihuiyu_incompatible_windows_driver".to_owned()),
                     Some(driver.clone()),
                 ),
+                error if error.access_refused() => (
+                    Some(crate::ops::usb_access::ACCESS_REFUSED_CODE.to_owned()),
+                    None,
+                ),
                 _ => (None, None),
             };
-            let detail = if error_code.is_some() {
-                format!("[lihuiyu_incompatible_windows_driver] {error}")
-            } else {
-                format!("Lihuiyu USB transport failed: {error}")
+            let detail = match &error_code {
+                Some(code) => format!("[{code}] {error}"),
+                None => format!("Lihuiyu USB transport failed: {error}"),
             };
             ctx.push_usb_connection_event(
                 "open_failed",

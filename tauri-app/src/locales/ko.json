@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "이 PC에서 G3 컨트롤러의 실시간 상태를 읽을 수 있습니다.",
       "bsl_status_read_only": "이 컴퓨터에서 G3 컨트롤러의 실시간 상태를 읽을 수 있습니다. 아직 작업은 실행할 수 없습니다.",
       "g3_needs_own_settings": "상태 확인과 정지만 할 수 있습니다. 프레이밍, 초점, 작업에는 이 레이저 고유의 설정이 필요합니다. {setup}에서 읽어 오세요.",
-      "g3_autofocus_not_here": "이 컴퓨터에서는 자동 초점이 아직 작동하지 않습니다.",
       "g3_setup": "Gweike G3 설정",
       "g3_setup_looking": "이 컴퓨터에서 찾는 중...",
       "g3_setup_reading": "레이저 설정을 읽는 중...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "레이저와의 연결이 끊어졌습니다. 케이블과 전원을 확인한 후 다시 연결하세요. 세부 정보: {detail}",
     "camera_thickness_needs_pattern": "재료 두께를 쓰려면 레이저로 새긴 패턴으로 만든 카메라 정렬이 필요합니다.",
     "camera_thickness_too_thick": "이 카메라 정렬에는 너무 두껍습니다.",
+    "usb_access_refused": "Linux가 Beam Bench의 레이저 USB 포트 사용을 허용하지 않았습니다. USB 접근 허용을 선택한 다음 다시 연결하세요.",
+    "usb_access_allow": "USB 접근 허용",
+    "usb_access_allowed": "USB 접근이 허용되었습니다. 다시 연결하세요. 계속 거부되면 레이저의 USB 케이블을 뽑았다가 다시 꽂으세요.",
+    "usb_access_not_allowed": "USB 접근이 변경되지 않았습니다. 암호 입력 창이 닫혔거나 암호가 승인되지 않았습니다.",
+    "usb_access_no_prompt": "이 데스크톱에서 관리자 암호를 요청할 수 없었습니다. Beam Bench 문서에 USB 접근을 직접 허용하는 방법이 나와 있습니다.",
     "depth_map_too_large": "이 3D 슬라이스 이미지는 준비하기에 너무 큽니다. 패스 수를 줄이거나 라인 간격을 넓히거나 크기를 줄이세요."
   },
   "import": {

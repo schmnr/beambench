@@ -1169,7 +1169,6 @@
       "bsl_sdk_status_only": "Den här datorn kan läsa G3-styrenhetens status i realtid.",
       "bsl_status_read_only": "Den här datorn kan läsa G3-styrenhetens status i realtid. Jobb kan inte köras härifrån ännu.",
       "g3_needs_own_settings": "Endast status och Stopp. Inramning, fokus och jobb behöver laserns egna inställningar. Läs in dem med {setup}.",
-      "g3_autofocus_not_here": "Autofokus fungerar inte på den här datorn ännu.",
       "g3_setup": "Ställ in Gweike G3",
       "g3_setup_looking": "Söker på den här datorn...",
       "g3_setup_reading": "Läser din lasers inställningar...",
@@ -3694,6 +3693,11 @@
     "controller_connection_lost": "Anslutningen till lasern bröts. Kontrollera kabeln och strömmen och anslut sedan igen. Detaljer: {detail}",
     "camera_thickness_needs_pattern": "Materialtjocklek kräver en kamerajustering gjord med ett laserbränt mönster.",
     "camera_thickness_too_thick": "Det är för tjockt för den här kamerajusteringen.",
+    "usb_access_refused": "Linux lät inte Beam Bench använda laserns USB-port. Välj Tillåt USB-åtkomst och anslut sedan igen.",
+    "usb_access_allow": "Tillåt USB-åtkomst",
+    "usb_access_allowed": "USB-åtkomst är tillåten. Anslut igen. Om den fortfarande nekas, dra ur laserns USB-kabel och sätt i den igen.",
+    "usb_access_not_allowed": "USB-åtkomsten ändrades inte. Lösenordsrutan stängdes eller lösenordet godtogs inte.",
+    "usb_access_no_prompt": "Det här skrivbordet kunde inte fråga efter administratörslösenordet. Beam Bench-dokumentationen visar hur du tillåter USB-åtkomst för hand.",
     "depth_map_too_large": "Den här bilden för 3D i lager är för stor att förbereda. Använd färre pass, större linjeintervall eller mindre storlek."
   },
   "import": {
