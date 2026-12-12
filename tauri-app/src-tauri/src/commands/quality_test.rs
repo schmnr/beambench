@@ -24,11 +24,16 @@ pub fn quality_test_export_gcode(
 /// start is ticked like any other.
 async fn run_live_test(
     svc: Arc<ServiceContext>,
-    run: fn(&Arc<ServiceContext>, QualityTestRequest) -> Result<JobProgress, QualityTestError>,
+    run: fn(
+        &Arc<ServiceContext>,
+        QualityTestRequest,
+        QualityTestLaunch,
+    ) -> Result<JobProgress, QualityTestError>,
     request: QualityTestRequest,
 ) -> Result<JobProgress, QualityTestError> {
+    let launch = QualityTestLaunch::capture(&svc);
     let tick_svc = svc.clone();
-    let progress = tauri::async_runtime::spawn_blocking(move || run(&svc, request))
+    let progress = tauri::async_runtime::spawn_blocking(move || run(&svc, request, launch))
         .await
         .map_err(|error| QualityTestError::Internal {
             message: format!("Test task failed: {error}"),
@@ -43,7 +48,7 @@ pub async fn quality_test_frame(
 ) -> Result<JobProgress, QualityTestError> {
     run_live_test(
         svc.inner().clone(),
-        beambench_service::ops::workflows::quality_test::quality_test_frame,
+        beambench_service::ops::workflows::quality_test::quality_test_frame_with_launch,
         request,
     )
     .await
@@ -55,7 +60,7 @@ pub async fn quality_test_start(
 ) -> Result<JobProgress, QualityTestError> {
     run_live_test(
         svc.inner().clone(),
-        beambench_service::ops::workflows::quality_test::quality_test_start,
+        beambench_service::ops::workflows::quality_test::quality_test_start_with_launch,
         request,
     )
     .await

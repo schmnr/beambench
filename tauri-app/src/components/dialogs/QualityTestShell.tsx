@@ -183,10 +183,10 @@ export function QualityTestShell({
   const [g3Framing, setG3Framing] = useState(false);
   // Closing the window must not leave the G3 framing with no button to end it.
   const g3FramingRef = useRef(false);
-  g3FramingRef.current = g3Framing;
+  const stoppingFrame = useRef(false);
   useEffect(
     () => () => {
-      if (g3FramingRef.current) void emergencyStop().catch(() => {});
+      if (g3FramingRef.current && !stoppingFrame.current) void emergencyStop().catch(() => {});
     },
     [emergencyStop],
   );
@@ -219,7 +219,10 @@ export function QualityTestShell({
         : machineStatus?.run_state !== 'idle'
           ? t('dialog.quality_test.gate_not_idle')
           : null;
-  const liveGate = machineGate ?? liveActionsGateReason?.() ?? outputGate;
+  const rotaryGate = isGalvo && activeProfile?.rotary_enabled
+    ? t('dialog.quality_test.gate_rotary')
+    : null;
+  const liveGate = machineGate ?? rotaryGate ?? liveActionsGateReason?.() ?? outputGate;
   const boundsBlock = previewResp?.warnings.find((w) => w.kind === 'bounds_exceeded');
   const isRunning = jobProgress?.state === 'running';
   const isPaused = jobProgress?.state === 'paused';
@@ -228,7 +231,7 @@ export function QualityTestShell({
   // already be executing) but not yet pausable.
   const isPreparing = jobProgress?.state === 'preparing';
   const isJobActive = isRunning || isPaused || isPreparing;
-  const outputDisabled = outputGate !== null || busy !== null;
+  const outputDisabled = outputGate !== null || busy !== null || g3Framing;
   const liveDisabled =
     liveGate !== null || boundsBlock !== undefined || busy !== null || isJobActive || g3Framing;
   const frameSize =
@@ -273,14 +276,21 @@ export function QualityTestShell({
     } catch (e) {
       setErrorText(formatQualityTestError(e));
     } finally {
+      g3FramingRef.current = false;
       setG3Framing(false);
     }
   };
 
-  const finishG3Frame = () => {
-    void emergencyStop(t('panels.machine.laser.framing_stopped')).catch((e) =>
-      setErrorText(wrapBackendError(String(e))),
-    );
+  const finishG3Frame = async () => {
+    if (!g3FramingRef.current || stoppingFrame.current) return;
+    stoppingFrame.current = true;
+    try {
+      await emergencyStop(t('panels.machine.laser.framing_stopped'));
+    } catch (e) {
+      setErrorText(wrapBackendError(String(e)));
+    } finally {
+      stoppingFrame.current = false;
+    }
   };
 
   const runStart = async () => {
@@ -413,7 +423,7 @@ export function QualityTestShell({
                 icon={<Layers3 size={13} />}
                 data-testid={`qt-${toolKind}-create-canvas`}
                 onClick={() => void runCreateOnCanvas()}
-                disabled={busy !== null}
+                disabled={busy !== null || g3Framing}
               >
                 {busy === 'canvas' ? t('dialog.quality_test.creating') : t('dialog.quality_test.create_on_canvas')}
               </DialogButton>

@@ -6,14 +6,14 @@ import { machineService } from '../../../services/machineService';
 vi.mock('../../../services/machineService', () => ({
   machineService: { centerG3Mirrors: vi.fn(), autofocusG3: vi.fn(), saveG3Focus: vi.fn(), g3FocusReference: vi.fn() },
 }));
-// Unless a test says otherwise, which positions are saved is not known.
-beforeEach(() => { vi.mocked(machineService.g3FocusReference).mockRejectedValue('not known'); });
+beforeEach(() => { vi.mocked(machineService.g3FocusReference).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'] }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it('runs the chosen source once and reports the measured residual', async () => {
   vi.mocked(machineService.autofocusG3).mockResolvedValue({ moves: 2, travel_mm: 1, residual_mm: -0.12, pilot_check: 'together' });
   render(<G3Autofocus sources={[{ id: 'fiber' }, { id: 'diode', name: 'Blue diode' }]} ready />);
   const button = screen.getByRole('button', { name: 'Autofocus · Blue diode' });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(button);
   fireEvent.click(button);
   expect(machineService.autofocusG3).toHaveBeenCalledTimes(1);
@@ -24,6 +24,7 @@ it('runs the chosen source once and reports the measured residual', async () => 
 it.each(['separated', 'unconfirmed', undefined] as const)('warns on a height match with pilot check %s', async (pilot_check) => {
   vi.mocked(machineService.autofocusG3).mockResolvedValue({ moves: 1, travel_mm: 1, residual_mm: 0.09, pilot_check });
   render(<G3Autofocus sources={both} ready />);
+  await waitFor(() => expect(autofocusButton('Fiber').disabled).toBe(false));
   fireEvent.click(autofocusButton('Fiber'));
   const warning = (await screen.findByRole('alert')).textContent;
   expect(warning).toContain('Fiber is within 0.09 mm of the saved height.');
@@ -86,12 +87,12 @@ it('shows why a save failed and keeps what was saved before', async () => {
   expect(autofocusButton('Fiber').disabled).toBe(false);
 });
 
-it('keeps every button usable while the saved positions are not known', async () => {
+it('explains an unreadable calibration and keeps focus and saving disabled', async () => {
   vi.mocked(machineService.g3FocusReference).mockRejectedValue('Select the G3 camera first.');
   render(<G3Autofocus sources={both} ready />);
-  await waitFor(() => expect(machineService.g3FocusReference).toHaveBeenCalled());
-  expect(autofocusButton('Fiber').disabled).toBe(false);
-  expect(saveButton('Fiber').disabled).toBe(false);
+  expect(await screen.findByText('Select the G3 camera first.')).toBeDefined();
+  expect(autofocusButton('Fiber').disabled).toBe(true);
+  expect(saveButton('Fiber').disabled).toBe(true);
 });
 
 it('centers only on request after idle and excludes focus and save during the move', async () => {

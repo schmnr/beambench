@@ -35,6 +35,7 @@ vi.mock('../../../services/machineService', () => ({
     readBslAxes: vi.fn(),
     stepBslLift: vi.fn(),
     centerG3Mirrors: vi.fn(),
+    g3FocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
     rehearseBslFrame: vi.fn(),
     rehearseBslArtwork: vi.fn(),
     home: vi.fn().mockResolvedValue(undefined),

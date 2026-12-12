@@ -36,6 +36,17 @@ pub struct InputReading {
     pub previous_mask: Option<u32>,
 }
 
+fn centering_grids(
+    profile: &beambench_core::MachineProfile,
+) -> ServiceResult<crate::ops::bsl_calibration::SourceGrids> {
+    let area = profile
+        .galvo
+        .as_ref()
+        .and_then(|g| g.g3_area_profile.as_deref())
+        .ok_or_else(|| ServiceError::invalid_state("The G3 needs its lens settings."))?;
+    crate::ops::bsl_calibration::read_source_grids(std::path::Path::new(area))
+}
+
 /// Recovery is a separate operator request. Stop itself must never start a
 /// new list after interrupting a marking job.
 pub fn center_g3_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResult<()> {
@@ -57,12 +68,7 @@ pub fn center_g3_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResult
             "Select a flat G3 profile to center the mirrors.",
         ));
     }
-    let area = profile
-        .galvo
-        .as_ref()
-        .and_then(|g| g.g3_area_profile.as_deref())
-        .ok_or_else(|| ServiceError::invalid_state("The G3 needs its lens settings."))?;
-    let grids = crate::ops::bsl_calibration::read_source_grids(std::path::Path::new(area))?;
+    let grids = centering_grids(&profile)?;
     let grid = grids.framing()?;
     let mut session = ctx.session.try_lock().map_err(|_| busy())?;
     let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
@@ -97,6 +103,7 @@ pub(crate) fn preview_frame(
     generation: u64,
     list: &beambench_galvo::bsl::mirror::MirrorList,
     grid: &beambench_galvo::bsl::calibration::GridCorrection,
+    test: Option<&crate::ops::quality_test::QualityTestLaunch>,
 ) -> ServiceResult<()> {
     let (cancel, requests) = mpsc::channel();
     let (release, released) = mpsc::channel();
@@ -116,6 +123,9 @@ pub(crate) fn preview_frame(
             return Err(ServiceError::invalid_state(
                 "The G3 must be idle to frame artwork.",
             ));
+        }
+        if let Some(test) = test {
+            test.check(ctx)?;
         }
         board.wait = Some(WaitOwner {
             cancel,

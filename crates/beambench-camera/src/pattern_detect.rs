@@ -187,7 +187,13 @@ pub fn detect_with_marks(
         found: found.min((layout.cols * layout.rows) as usize),
         centre: middle
             .and_then(|(cell, _)| predict(&grid, &rings, cell))
-            .map(|((x, y), _)| (x.round() as u32, y.round() as u32)),
+            .filter(|((x, y), _)| x.is_finite() && y.is_finite())
+            .map(|((x, y), _)| {
+                (
+                    (x.round() as u32).min(w.saturating_sub(1) as u32),
+                    (y.round() as u32).min(h.saturating_sub(1) as u32),
+                )
+            }),
     };
     let orientation = if marks.is_none() {
         orient(&grid, &rings, layout)

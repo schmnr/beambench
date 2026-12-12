@@ -96,7 +96,7 @@ export const cameraService = {
     afterFrameId: string,
     beforeFrameId?: string | null,
     cameraId?: string | null,
-    marks?: PatternPixel[],
+    marks?: [PatternPixel, PatternPixel, PatternPixel],
   ): Promise<PatternSolution> {
     return invoke<PatternSolution>('solve_pattern_alignment', {
       afterFrameId,

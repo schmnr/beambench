@@ -344,8 +344,11 @@ pub async fn quality_test_g3_frame(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), beambench_core::QualityTestError> {
     let svc = Arc::clone(svc.inner());
+    let launch = beambench_service::ops::quality_test::QualityTestLaunch::capture(&svc);
     tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::workflows::quality_test::quality_test_g3_frame(&svc, request)
+        beambench_service::ops::workflows::quality_test::quality_test_g3_frame(
+            &svc, request, launch,
+        )
     })
     .await
     .map_err(|error| beambench_core::QualityTestError::Internal {
@@ -384,10 +387,8 @@ pub async fn autofocus_g3(
     source: String,
 ) -> Result<discovery::FocusResult, String> {
     let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_g3(&svc, &source, generation))
+    let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
+    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_g3(&svc, &source, request))
         .await
         .map_err(|e| format!("G3 autofocus failed: {e}"))?
         .map_err(String::from)
@@ -400,15 +401,11 @@ pub async fn save_g3_focus(
     source: String,
 ) -> Result<discovery::FocusReferenceStatus, String> {
     let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || {
-        discovery::save_g3_focus(&svc, &source, generation)
-    })
-    .await
-    .map_err(|e| format!("Saving the G3 focus position failed: {e}"))?
-    .map_err(String::from)
+    let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
+    tauri::async_runtime::spawn_blocking(move || discovery::save_g3_focus(&svc, &source, request))
+        .await
+        .map_err(|e| format!("Saving the G3 focus position failed: {e}"))?
+        .map_err(String::from)
 }
 
 /// Place the G3 camera picture on the bed by framing one outline and

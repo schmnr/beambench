@@ -34,8 +34,8 @@ export function axisParamAvailable(
   param: MaterialTestAxisParam,
   source: GalvoProfileSource | undefined,
 ): boolean {
-  if (param === 'frequency') return !!source;
-  if (param === 'pulse_width') return (source?.pulse_widths_ns?.length ?? 0) > 0;
+  if (param === 'frequency') return !!source && (source.frequency_khz_min ?? 20) < (source.frequency_khz_max ?? 100);
+  if (param === 'pulse_width') return new Set(source?.pulse_widths_ns).size > 1;
   return true;
 }
 
@@ -72,11 +72,24 @@ function isGantryDefaultAxes(settings: MaterialTestSettings): boolean {
   return same(settings.x_axis, x) && same(settings.y_axis, y) && !settings.sample_entry.galvo;
 }
 
-/**
- * Fit saved Material Test settings to the active machine. A galvo profile
- * whose test was never set up starts from galvo speeds. A side the machine
- * cannot vary becomes Speed.
- */
+export function usesRaster(operation: MaterialTestSettings['sample_entry']['operation']): boolean {
+  return operation === 'fill' || operation === 'image' || operation === 'offset_fill';
+}
+
+export function pulseWidths(source?: GalvoProfileSource): number[] {
+  return [...new Set(source?.pulse_widths_ns)].sort((a, b) => a - b);
+}
+
+export function fitPulseAxis(axis: MaterialTestAxis, source?: GalvoProfileSource): MaterialTestAxis {
+  if (axis.param !== 'pulse_width') return axis;
+  const widths = pulseWidths(source);
+  const min = widths.includes(axis.min) ? axis.min : widths[0];
+  const max = widths.includes(axis.max) ? axis.max : widths[widths.length - 1];
+  const steps = Math.abs(widths.indexOf(min) - widths.indexOf(max)) + 1;
+  return { ...axis, min, max, count: Math.min(steps, axis.count) };
+}
+
+/** Preserve supported axes and give every replacement a range in its own units. */
 export function fitMaterialSettingsToMachine(
   settings: MaterialTestSettings,
   galvo: GalvoProfileSettings | null | undefined,
@@ -100,13 +113,26 @@ export function fitMaterialSettingsToMachine(
     };
   }
   const source = galvoTestSource(galvo, next.sample_entry.galvo);
-  const fit = (axis: MaterialTestAxis): MaterialTestAxis =>
-    axisParamAvailable(axis.param, source)
-      ? axis
-      : { ...axis, param: 'speed', ...axisRangeFor('speed', !!galvo, source) };
-  const x_axis = fit(next.x_axis);
-  const y_axis = fit(next.y_axis);
-  return x_axis === next.x_axis && y_axis === next.y_axis ? next : { ...next, x_axis, y_axis };
+  const fit = (axis: MaterialTestAxis, other: MaterialTestAxisParam): MaterialTestAxis => {
+    if (axis.param === other || !axisParamAvailable(axis.param, source) ||
+        (axis.param === 'interval' && !usesRaster(next.sample_entry.operation))) {
+      const param = other === 'speed' ? 'power' : 'speed';
+      return { ...axis, param, ...axisRangeFor(param, !!galvo, source) };
+    }
+    if (axis.param === 'frequency' && source) {
+      const clamp = (v: number) => Math.min(source.frequency_khz_max ?? 100, Math.max(source.frequency_khz_min ?? 20, v));
+      return { ...axis, min: clamp(axis.min), max: clamp(axis.max) };
+    }
+    return fitPulseAxis(axis, source);
+  };
+  // Older recipes could store an interval as the second speed range.
+  // Reset both ranges when we cannot tell which one had the original units.
+  if (next.x_axis.param === 'speed' && next.y_axis.param === 'speed') {
+    next = { ...next, y_axis: { ...next.y_axis, ...axisRangeFor('speed', !!galvo, source) } };
+  }
+  const x_axis = fit(next.x_axis, next.y_axis.param);
+  const y_axis = fit(next.y_axis, x_axis.param);
+  return { ...next, x_axis, y_axis };
 }
 
 /** A galvo profile whose Interval Test was never set up starts from galvo speeds. */
