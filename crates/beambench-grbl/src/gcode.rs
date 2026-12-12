@@ -4990,6 +4990,11 @@ mod tests {
             "{}",
             index.restart_points.len()
         );
+        // The job as it is saved for a later continuation.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("job.gcode");
+        let (_, saved) =
+            crate::GcodeSpool::generate_recoverable(&plan, &GcodeConfig::default(), &path).unwrap();
         let original_end = scan_modal_state(lines.iter().map(String::as_str));
         let mut chosen = vec![
             0,
@@ -5021,12 +5026,26 @@ mod tests {
             assert!(after_preamble.absolute);
             // Preamble then tail ends exactly where the original program ends.
             assert_eq!(
-                scan_modal_state(continued),
+                scan_modal_state(continued.iter().copied()),
                 original_end,
                 "restart point {i}"
             );
-            // The tail is the original tail, line for line.
-            assert_eq!(&lines[point.line + 1..], tail);
+            // The continuation streams the preamble, then the saved file's
+            // tail line for line.
+            let mut spool = crate::GcodeSpool::open_continuation(
+                &path,
+                &saved.sha256,
+                &preamble,
+                point.line + 1,
+            )
+            .unwrap();
+            let mut streamed = Vec::new();
+            while let Some(line) = spool.next_line().unwrap() {
+                streamed.push(line);
+            }
+            let mut expected = preamble.clone();
+            expected.extend_from_slice(&lines[point.line + 1..]);
+            assert_eq!(streamed, expected, "restart point {i}");
         }
     }
 
