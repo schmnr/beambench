@@ -601,6 +601,7 @@ fn main() {
             commands::machine::g3_focus_reference,
             commands::machine::align_g3_camera,
             commands::machine::rehearse_bsl_frame,
+            commands::machine::center_g3_mirrors,
             commands::machine::preview_g3_frame,
             commands::machine::rehearse_bsl_artwork,
             commands::machine::set_galvo_source_limits,

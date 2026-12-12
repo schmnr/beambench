@@ -612,10 +612,10 @@ mod windows_driver {
 }
 
 pub use usb::{
-    begin_session, end_session, fiber_shutdown_pending, poll_session, preview_outline_session,
-    read_axes, read_board_files, read_port_levels, read_session_cover, read_session_ports,
-    read_status, run_job_session, run_wait_once, run_wait_session, set_work_light,
-    step_lift_session, stop_session,
+    begin_session, center_mirrors_session, end_session, fiber_shutdown_pending, poll_session,
+    preview_outline_session, read_axes, read_board_files, read_port_levels, read_session_cover,
+    read_session_ports, read_status, run_job_session, run_wait_once, run_wait_session,
+    set_work_light, step_lift_session, stop_session,
 };
 
 mod usb {
@@ -1284,6 +1284,20 @@ mod usb {
     ) -> Result<AxisReadback, String> {
         let mut controller = wait_lock()?;
         lift::step(&mut held(&mut controller, port)?, index, pulses, cancelled)
+    }
+
+    pub fn center_mirrors_session(
+        port: &str,
+        grid: &crate::bsl::calibration::GridCorrection,
+        cover: &DoorInput,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<BoardStatus, String> {
+        let map = grid
+            .lens_map()
+            .ok_or("The G3 needs its lens map to center the mirrors.")?;
+        let mut controller = wait_lock()?;
+        crate::bsl::sdk::check_fiber_shutdown(cover.controller_fingerprint())?;
+        frame::center(&mut held(&mut controller, port)?, map, cover, cancelled)
     }
 
     /// Trace a job's outline on the desktop's connection until `cancelled`.

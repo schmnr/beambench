@@ -52,6 +52,7 @@ const localMachineCommands = new Set([
   'step_bsl_lift',
   'autofocus_g3',
   'align_g3_camera',
+  'center_g3_mirrors',
   'preview_g3_frame',
   'return_to_homed_xy',
   'set_g3_work_light',

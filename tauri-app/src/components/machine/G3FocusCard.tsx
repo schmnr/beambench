@@ -11,8 +11,9 @@ import { G3_CARD, G3_CARD_TITLE, G3_ICON_BTN, G3_READOUT } from './g3Ui';
  * counter turned into millimetres with the profile's measured lift step, and
  * it is only read when asked: on a click, after a lift step or after autofocus.
  */
-export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses }: {
+export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, canCenter }: {
   sources: { id: string; name?: string }[]; ready: boolean;
+  canCenter?: boolean;
   zAxisIndex: number; liftHalfMmPulses?: number | null;
 }) {
   const { t, i18n } = useTranslation();
@@ -68,7 +69,7 @@ export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses }: {
       {t('dialog.device_settings.g3_lift_step', { step: (0.5).toLocaleString(i18n.language) })}
     </p>}
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-    <G3Autofocus sources={sources} ready={ready && !pending}
+    <G3Autofocus canCenter={canCenter} sources={sources} ready={ready && !pending}
       onMoved={liftHalfMmPulses ? () => void read() : undefined} />
   </section>;
 }

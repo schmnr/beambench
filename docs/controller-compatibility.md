@@ -492,6 +492,15 @@ has not been checked. With the laser-power button on the front of that G3
 switched off, framing drew nothing. Stop during a lift step has not been run
 from a Mac.
 
+Stopping an engraving can interrupt its final move back to the center.
+The blue positioning dot may then appear off to one side. Leave the saved
+focus positions unchanged. Once the reason for stopping has been resolved
+and the G3 is idle, use **Laser → Focus → Center mirrors** with the cover
+closed. This sends one move to the center of the field without tracing an
+outline, moving the lift or resuming the job. The controller acknowledges
+the command but cannot verify the position of the dots. If the dots still
+look displaced sideways, leave the job stopped and contact the manufacturer.
+
 Autofocus runs on a Mac too. There the Beam Bench window takes each focus
 picture with the G3's own camera, so the G3's camera must be the selected
 camera, and every lift step is checked by a new picture. From a Mac, one G3
