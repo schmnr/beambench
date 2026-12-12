@@ -58,11 +58,12 @@ pub fn job_recovery_eligibility(
     if config.rotary.is_some() {
         return Err(ContinueBlocker::Rotary);
     }
-    // Every cut entry is listed with its offset, nearly always zero.
+    // Every cut entry is listed with its offset, nearly always zero. Anything
+    // but zero blocks, including an offset that is not a number.
     let has_z_offset = config
         .z_offset_cut_entry_ids
         .iter()
-        .any(|(_, offset)| offset.abs() > f64::EPSILON);
+        .any(|(_, offset)| *offset != 0.0);
     if config.z_moves_enabled || has_z_offset {
         return Err(ContinueBlocker::ZMoves);
     }
@@ -271,6 +272,26 @@ mod tests {
             check(&profile(), &offsets, &facts()),
             Err(ContinueBlocker::ZMoves)
         );
+    }
+
+    #[test]
+    fn a_z_offset_that_is_not_a_number_blocks() {
+        for offset in [f64::NAN, f64::INFINITY, 1e-12] {
+            let config = GcodeConfig {
+                z_offset_cut_entry_ids: vec![("cut".to_string(), offset)],
+                ..GcodeConfig::default()
+            };
+            assert_eq!(
+                check(&profile(), &config, &facts()),
+                Err(ContinueBlocker::ZMoves),
+                "offset {offset}"
+            );
+        }
+        let negative_zero = GcodeConfig {
+            z_offset_cut_entry_ids: vec![("cut".to_string(), -0.0)],
+            ..GcodeConfig::default()
+        };
+        assert_eq!(check(&profile(), &negative_zero, &facts()), Ok(()));
     }
 
     #[test]

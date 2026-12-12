@@ -180,6 +180,9 @@ impl GcodeSpool {
         } = writer
             .into_inner()
             .map_err(|e| spool_error(e.into_error()))?;
+        // On disk before it is named, so a power cut cannot leave a job file
+        // under the final name that is shorter than its record says.
+        temp.as_file().sync_all().map_err(spool_error)?;
         temp.persist(path).map_err(|e| spool_error(e.error))?;
         let file = File::open(path).map_err(spool_error)?;
         let recoverable = RecoverableGcode {
