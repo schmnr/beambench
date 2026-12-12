@@ -1004,6 +1004,46 @@ fn sync_active_profile_from_grbl_settings(
     Ok(Some(sync))
 }
 
+/// Give a connected GRBL laser an active profile again after the user
+/// deleted or switched off the one it had.
+///
+/// With no active profile every check falls back to a 200 x 200 mm
+/// placeholder, which refuses artwork that fits the real machine. Connecting
+/// already builds a profile from the controller's own settings, so do the
+/// same here instead of waiting for the next reconnect.
+pub(crate) fn restore_active_profile_from_connected_grbl(ctx: &ServiceContext) {
+    let has_active_profile = ctx.settings.lock().is_ok_and(|settings| {
+        settings.active_profile_id.is_some_and(|id| {
+            settings
+                .machine_profiles
+                .iter()
+                .any(|profile| profile.id == id)
+        })
+    });
+    if has_active_profile {
+        return;
+    }
+    // Copy the controller settings out, then release the connection before
+    // touching the profile list.
+    let grbl_settings = {
+        let Ok(session) = ctx.session.lock() else {
+            return;
+        };
+        match session.as_ref() {
+            Some(MachineSessionHandle::Grbl(grbl)) if !grbl.experimental_mode() => {
+                grbl.settings().clone()
+            }
+            _ => return,
+        }
+    };
+    if let Err(error) = sync_active_profile_from_grbl_settings(ctx, &grbl_settings, None) {
+        tracing::warn!(
+            target: "beambench::profile",
+            "Could not rebuild the machine profile from the connected controller: {error}"
+        );
+    }
+}
+
 fn remember_job_progress(ctx: &ServiceContext, progress: Option<JobProgress>) -> ServiceResult<()> {
     let mut guard = ctx
         .last_job_progress
@@ -17018,6 +17058,85 @@ pub(crate) mod tests {
         assert_eq!(active.name, "GRBL Auto-Detected");
         assert_eq!(active.bed_width_mm, 400.0);
         assert_eq!(active.bed_height_mm, 410.0);
+    }
+
+    /// A connected GRBL laser that has reported 390 x 410 mm of travel.
+    fn connected_grbl_with_reported_travel(
+        profile: MachineProfile,
+    ) -> (Arc<ServiceContext>, Arc<Mutex<RecordingTransportState>>) {
+        let (ctx, transport) = ready_grbl_context(profile);
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["$130=390", "$131=410", "ok"].map(String::from));
+        machine_status(&ctx).unwrap();
+        (ctx, transport)
+    }
+
+    fn active_bed_size(ctx: &ServiceContext) -> Option<(String, f64, f64)> {
+        let settings = ctx.settings.lock().unwrap();
+        let id = settings.active_profile_id?;
+        settings
+            .machine_profiles
+            .iter()
+            .find(|profile| profile.id == id)
+            .map(|profile| {
+                (
+                    profile.name.clone(),
+                    profile.bed_width_mm,
+                    profile.bed_height_mm,
+                )
+            })
+    }
+
+    #[test]
+    fn deleting_the_active_profile_while_connected_keeps_the_reported_bed_size() {
+        let _guard = PersistTestGuard::new();
+        let profile = MachineProfile::default();
+        let profile_id = profile.id;
+        let (ctx, _transport) = connected_grbl_with_reported_travel(profile);
+
+        crate::ops::profiles::delete_profile(&ctx, profile_id).unwrap();
+
+        // Without a profile the bounds check would fall back to a 200 x 200 mm
+        // placeholder and refuse artwork that fits the real machine.
+        assert_eq!(
+            active_bed_size(&ctx),
+            Some(("GRBL Auto-Detected".to_string(), 390.0, 410.0))
+        );
+        let checked = active_profile(&ctx).unwrap();
+        assert_eq!(checked.workspace_dimensions_mm(), (390.0, 410.0));
+    }
+
+    #[test]
+    fn deactivating_the_profile_while_connected_keeps_the_reported_bed_size() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, _transport) = connected_grbl_with_reported_travel(MachineProfile::default());
+
+        crate::ops::profiles::set_active_profile(&ctx, None).unwrap();
+
+        assert_eq!(
+            active_bed_size(&ctx),
+            Some(("GRBL Auto-Detected".to_string(), 390.0, 410.0))
+        );
+    }
+
+    #[test]
+    fn deleting_the_active_profile_without_a_connection_leaves_none_active() {
+        let _guard = PersistTestGuard::new();
+        let profile = MachineProfile::default();
+        let profile_id = profile.id;
+        let settings = AppSettings {
+            active_profile_id: Some(profile_id),
+            machine_profiles: vec![profile],
+            ..AppSettings::default()
+        };
+        let ctx = ServiceContext::with_settings(settings);
+
+        crate::ops::profiles::delete_profile(&ctx, profile_id).unwrap();
+
+        assert_eq!(active_bed_size(&ctx), None);
     }
 
     #[test]

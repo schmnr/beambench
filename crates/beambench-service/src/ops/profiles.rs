@@ -3589,6 +3589,9 @@ pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> Ser
             "profile_id": profile_id,
         }),
     );
+    if should_invalidate {
+        super::machine::restore_active_profile_from_connected_grbl(ctx);
+    }
     Ok(())
 }
 
@@ -6770,7 +6773,10 @@ pub fn set_active_profile(
                 "profile_id": profile_id,
             }),
         ),
-        None => ctx.emit_event("profile.deactivated", json!({})),
+        None => {
+            ctx.emit_event("profile.deactivated", json!({}));
+            super::machine::restore_active_profile_from_connected_grbl(ctx);
+        }
     }
     Ok(())
 }

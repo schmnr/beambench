@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Deleting or switching off the active machine profile while a GRBL laser
+  is connected no longer leaves the app checking jobs against a 200 × 200 mm
+  placeholder. A profile is rebuilt from the size the laser reports, so
+  framing and jobs that fit the real machine are no longer refused.
 - G3 autofocus now checks the red and blue dots in its final photo. It
   warns you if they appear separate or it cannot confirm overlap, even
   when the measured height matches the saved position.
