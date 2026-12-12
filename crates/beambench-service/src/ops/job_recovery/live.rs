@@ -280,6 +280,7 @@ fn prepare_recorded(
         line_count: saved.line_count,
         index: saved.index,
         estimated_duration_secs: job.output_plan.estimated_duration_secs,
+        gcode_prefix: job.config.gcode_prefix.clone(),
         air_assist_on_gcode: job.config.air_assist_on_gcode.clone(),
         air_assist_on_delay_ms: job.config.air_assist_on_delay_ms,
         segment_preview_sequence: beambench_preview::segment_preview_sequences(&preview_plan),

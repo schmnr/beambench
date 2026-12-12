@@ -197,6 +197,8 @@ export const useJobRecoveryStore = create<JobRecoveryState>((set, get) => ({
     set({ phase: 'starting', error: null });
     try {
       await jobRecoveryService.start(point.line);
+      // The job is running again: the note about its earlier stop is stale.
+      useMachineStore.getState().dismissJobFailure();
       if (mine !== flow) return;
       set({ phase: 'idle', plan: null, summary: null });
     } catch (e) {

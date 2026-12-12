@@ -174,6 +174,15 @@ describe('jobRecoveryStore', () => {
     expect(state.selected).toBe(2);
   });
 
+  it('startHere_clears_the_note_about_the_earlier_stop', async () => {
+    vi.mocked(jobRecoveryService.start).mockResolvedValueOnce(undefined as never);
+    useJobRecoveryStore.setState({ summary: SUMMARY, phase: 'choosing', plan: PLAN, selected: 2 });
+    useMachineStore.setState({ lastJobFailure: 'boom' });
+    await useJobRecoveryStore.getState().startHere();
+    expect(useJobRecoveryStore.getState().summary).toBeNull();
+    expect(useMachineStore.getState().lastJobFailure).toBeNull();
+  });
+
   it('discard_clears_summary', async () => {
     useJobRecoveryStore.setState({ summary: SUMMARY, error: 'position_mismatch' });
     useMachineStore.setState({ lastJobFailure: 'boom' });

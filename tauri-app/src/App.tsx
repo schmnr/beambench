@@ -132,6 +132,9 @@ const RECOVERY_REFRESH_EVENT_TYPES = new Set([
   'job.failed',
   'job.cancelled',
   'job.tick_failed',
+  // Stop keeps the saved job and, while the laser stays connected, sends
+  // only this event.
+  'machine.emergency_stop',
   'machine.connected',
   'machine.disconnected',
 ]);

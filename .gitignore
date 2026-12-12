@@ -42,3 +42,9 @@ docs/reviews/
 # Python packaging checks
 __pycache__/
 *.pyc
+
+# Legacy training/production tree (local only, ~95 GB of media archived off-machine).
+# Course content, production tooling and planning belong in the private
+# beambench-site repository and must never enter this public repo.
+# Was hidden only by .git/info/exclude, which clones do not inherit.
+/training/

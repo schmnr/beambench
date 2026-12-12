@@ -7,8 +7,10 @@
   switches can continue where it stopped. Beam Bench homes the laser, checks
   it is back in exactly the same place, shows the rest of the job in the
   Preview so you can pick where to restart, and burns the rest from a little
-  before the stop. Frame shows where the rest will burn. A job that cannot
-  be continued now says why. Not yet run on a physical laser.
+  before the stop. Frame shows where the rest will burn. Custom start
+  G-code is sent again first, so air or an exhaust it switches on is back
+  on. A job that cannot be continued now says why. Not yet run on a
+  physical laser.
 - Camera: line up the camera from a pattern the laser burns on cardboard or
   wood. Beam Bench measures every ring it sees, works out the lens and camera
   position, and shows how accurate the result is and where. Choose

@@ -604,7 +604,29 @@ fn push_custom_gcode(lines: &mut LineSink<'_>, block: &str) {
 /// relative distances (G91) or inches (G20) for its own commands; switch
 /// back afterwards so the job's coordinates keep their meaning.
 fn restore_generated_modes_after(lines: &mut LineSink<'_>, block: &str) {
-    let changes_modes = block.lines().any(|line| {
+    if custom_block_changes_modes(block) {
+        lines.push("G90".into());
+        lines.push("G21".into());
+    }
+}
+
+/// The lines a job's custom start block puts at the top of the job: the
+/// block's own lines, then absolute millimetres again if it left them.
+pub(crate) fn custom_start_lines(block: &str) -> Vec<String> {
+    let mut out: Vec<String> = block
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(String::from)
+        .collect();
+    if custom_block_changes_modes(block) {
+        out.extend(["G90", "G21"].map(String::from));
+    }
+    out
+}
+
+fn custom_block_changes_modes(block: &str) -> bool {
+    block.lines().any(|line| {
         let code = line.split([';', '(']).next().unwrap_or("");
         code.split_whitespace()
             .flat_map(split_gcode_words)
@@ -612,11 +634,7 @@ fn restore_generated_modes_after(lines: &mut LineSink<'_>, block: &str) {
                 let word = word.to_ascii_uppercase();
                 matches!(word.as_str(), "G91" | "G20" | "G91.0" | "G20.0")
             })
-    });
-    if changes_modes {
-        lines.push("G90".into());
-        lines.push("G21".into());
-    }
+    })
 }
 
 /// Split "G91G0X5" style run-together words into "G91", "G0", "X5".
@@ -5009,7 +5027,7 @@ mod tests {
                 gcode: "M8",
                 delay_ms: 0,
             });
-            let preamble = rebuilt_start(&lines, point.line, air).expect("a rebuilt start");
+            let preamble = rebuilt_start(&lines, point.line, "", air).expect("a rebuilt start");
             let tail = &lines[point.line + 1..];
             let continued: Vec<&str> = preamble.iter().chain(tail).map(String::as_str).collect();
             // The preamble puts the machine where the original stood at the
