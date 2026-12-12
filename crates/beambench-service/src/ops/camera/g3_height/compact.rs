@@ -16,6 +16,76 @@ struct Pilots {
     blue_from_red_px: [f64; 2],
 }
 
+/// A visual cross-check only. Never use the distance between dots to drive the lift.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PilotCheck {
+    Together,
+    Separated,
+    Unconfirmed,
+}
+
+const MAX_PAIR_SPAN_PX: f64 = 24.;
+
+/// Check the same native frame that supplied the final height reading.
+/// A matching blue spot alone cannot confirm the red pilot's position.
+pub(crate) fn check_pilots(table: &str, img: &RgbImage, row_px: f64) -> PilotCheck {
+    let Some(row) = inspect_text(table, Some(row_px))
+        .ok()
+        .and_then(|t| t.row_lookup)
+    else {
+        return PilotCheck::Unconfirmed;
+    };
+    let x = row.reference_x_px.round() as i32;
+    let y = row_px.round() as i32;
+    if img.dimensions() != (3264, 2448) || !(100..3164).contains(&x) || !(100..2348).contains(&y) {
+        return PilotCheck::Unconfirmed;
+    }
+    if let Ok(blue) = super::spot::locate_spot(table, img)
+        && (blue.image_row_px - row_px).abs() <= 8.
+        && separate_red_core(img, blue.image_x_px, blue.image_row_px)
+    {
+        return PilotCheck::Separated;
+    }
+    match pilots_near(table, img, x, y) {
+        Ok(Some(pair)) if (pair.row.image_row_px - row_px).abs() <= 8. => PilotCheck::Together,
+        _ => PilotCheck::Unconfirmed,
+    }
+}
+
+/// Look for a second bright core with a red fringe outside the compact pair.
+/// A bare patch of red or blue material is insufficient.
+fn separate_red_core(img: &RgbImage, x: f64, y: f64) -> bool {
+    let mut hits = 0;
+    let (cx, cy) = (x.round() as i32, y.round() as i32);
+    for j in (cy - 96).max(5)..=(cy + 96).min(img.height() as i32 - 6) {
+        for i in (cx - 96).max(5)..=(cx + 96).min(img.width() as i32 - 6) {
+            let [r, g, b] = img.get_pixel(i as u32, j as u32).0;
+            if r < 190
+                || g < 150
+                || b < 150
+                || (i as f64 - x).hypot(j as f64 - y) <= MAX_PAIR_SPAN_PX
+            {
+                continue;
+            }
+            let red = |dx: i32, dy: i32| {
+                let [r, g, b] = img
+                    .get_pixel((i + dx) as u32, (j + dy) as u32)
+                    .0
+                    .map(i16::from);
+                r > 165 && r - g > 60 && r - b > 35
+            };
+            if red(5, 0) || red(-5, 0) || red(0, 5) || red(0, -5) {
+                hits += 1;
+                if hits >= 8 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// A compact reflection can contain two touching white cores. Measure their
 /// combined center near (`x`, `y`) only if both colored lobes are visible on a
 /// dark surround.
@@ -101,7 +171,7 @@ fn pilots_near(table: &str, img: &RgbImage, x: i32, y: i32) -> Result<Option<Pil
     }
     let sx = blue[1] / blue[0] - red[1] / red[0];
     let sy = blue[2] / blue[0] - red[2] / red[0];
-    if !(3.0..=24.0).contains(&sx.hypot(sy)) {
+    if !(3.0..=MAX_PAIR_SPAN_PX).contains(&sx.hypot(sy)) {
         return Ok(None);
     }
     Ok(Some(Pilots {
@@ -213,6 +283,35 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_blue_row_does_not_prove_the_pilots_overlap() {
+        let table = "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0";
+        let mut img = RgbImage::from_pixel(3264, 2448, Rgb([30, 40, 140]));
+        for j in -10i32..=10 {
+            for i in -10i32..=10 {
+                let color = if i * i + j * j < 25 {
+                    [255; 3]
+                } else {
+                    [30, 65, 240]
+                };
+                img.put_pixel((1000 + i) as u32, (900 + j) as u32, Rgb(color));
+            }
+        }
+        assert_eq!(check_pilots(table, &img, 900.), PilotCheck::Unconfirmed);
+        for j in -8i32..=8 {
+            for i in -8i32..=8 {
+                let color = if i * i + j * j < 16 {
+                    [255; 3]
+                } else {
+                    [235, 35, 60]
+                };
+                img.put_pixel((1022 + i) as u32, (879 + j) as u32, Rgb(color));
+            }
+        }
+        assert_eq!(check_pilots(table, &img, 900.), PilotCheck::Separated);
+        assert_eq!(check_pilots(table, &img, 700.), PilotCheck::Unconfirmed);
+    }
+
+    #[test]
     fn compact_pair_tracks_height_and_rejects_single_pilot_or_duplicate() {
         let table = "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0";
         let reference = CompactReference {
@@ -223,6 +322,7 @@ mod tests {
         pair(&mut img, 908, false);
         assert!(reference.height_error(table, &img).unwrap().is_none());
         pair(&mut img, 908, true);
+        assert_eq!(check_pilots(table, &img, 908.), PilotCheck::Together);
         assert_eq!(reference.height_error(table, &img).unwrap(), Some(8.));
         pair(&mut img, 870, true);
         assert!(reference.height_error(table, &img).unwrap().is_none());

@@ -757,6 +757,10 @@ mod tests {
             checks.instructions
         );
         checks.marking_sources.unwrap();
+        assert_eq!(
+            prepared.planned_source(),
+            Some(beambench_common::machine::PlannedLaserSource::Fiber)
+        );
         checks.source_selection.unwrap();
         checks.fixed_focus.unwrap();
         checks.calibrated_staging.unwrap().unwrap();

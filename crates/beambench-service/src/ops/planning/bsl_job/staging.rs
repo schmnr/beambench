@@ -12,6 +12,25 @@ pub struct PreparedBslRun {
 }
 
 impl PreparedBslRun {
+    /// A source can be shown throughout the run only if all groups agree.
+    pub(crate) fn planned_source(&self) -> Option<beambench_common::machine::PlannedLaserSource> {
+        use beambench_common::machine::PlannedLaserSource;
+        let kind = self.job.groups.first()?.source_kind;
+        if self
+            .job
+            .groups
+            .iter()
+            .any(|group| group.source_kind != kind)
+        {
+            return None;
+        }
+        match kind {
+            GalvoSourceKind::Fiber => Some(PlannedLaserSource::Fiber),
+            GalvoSourceKind::Diode => Some(PlannedLaserSource::Diode),
+            _ => None,
+        }
+    }
+
     pub fn from_execution_plan(
         plan: &beambench_planner::ExecutionPlan,
         project: &Project,

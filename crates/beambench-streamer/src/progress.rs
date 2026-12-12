@@ -136,6 +136,7 @@ impl ProgressTracker {
             buckets: self.buckets.clone(),
             continuous_frame: None,
             depth_pass: None,
+            planned_laser_source: None,
             resent_line_batches: self.resent_line_batches,
         }
     }

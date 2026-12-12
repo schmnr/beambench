@@ -11,14 +11,25 @@ beforeEach(() => { vi.mocked(machineService.g3FocusReference).mockRejectedValue(
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it('runs the chosen source once and reports the measured residual', async () => {
-  vi.mocked(machineService.autofocusG3).mockResolvedValue({ moves: 2, travel_mm: 1, residual_mm: -0.12 });
+  vi.mocked(machineService.autofocusG3).mockResolvedValue({ moves: 2, travel_mm: 1, residual_mm: -0.12, pilot_check: 'together' });
   render(<G3Autofocus sources={[{ id: 'fiber' }, { id: 'diode', name: 'Blue diode' }]} ready />);
   const button = screen.getByRole('button', { name: 'Autofocus · Blue diode' });
   fireEvent.click(button);
   fireEvent.click(button);
   expect(machineService.autofocusG3).toHaveBeenCalledTimes(1);
   expect(machineService.autofocusG3).toHaveBeenCalledWith('diode');
-  expect(await screen.findByText('Focus verified within 0.12 mm of the reference.')).toBeDefined();
+  expect(await screen.findByText('Blue diode is within 0.12 mm of the saved height. The dots appear to overlap.')).toBeDefined();
+});
+
+it.each(['separated', 'unconfirmed', undefined] as const)('warns on a height match with pilot check %s', async (pilot_check) => {
+  vi.mocked(machineService.autofocusG3).mockResolvedValue({ moves: 1, travel_mm: 1, residual_mm: 0.09, pilot_check });
+  render(<G3Autofocus sources={both} ready />);
+  fireEvent.click(autofocusButton('Fiber'));
+  const warning = (await screen.findByRole('alert')).textContent;
+  expect(warning).toContain('Fiber is within 0.09 mm of the saved height.');
+  expect(warning).toContain(pilot_check === 'separated' ? 'The red and blue dots are apart.' : 'Could not confirm dot overlap.');
+  expect(warning).toContain('Check focus manually before starting.');
+  expect(machineService.saveG3Focus).not.toHaveBeenCalled();
 });
 
 it('keeps movement disabled when the controller is busy', () => {

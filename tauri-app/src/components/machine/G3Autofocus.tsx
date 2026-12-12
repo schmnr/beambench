@@ -46,14 +46,19 @@ export function G3Autofocus({ sources, ready, onMoved }: {
   const name = (source: { id: string; name?: string }) => source.name || source.id;
   const saved = (id: string) => reference === null || reference.sources.includes(id);
 
-  async function focus(source: string) {
+  async function focus(source: { id: string; name?: string }) {
     if (!ready || pending) return;
     setPending('focus');
     setResult(null);
     try {
-      const report = await withFocusCamera(() => machineService.autofocusG3(source));
+      const report = await withFocusCamera(() => machineService.autofocusG3(source.id));
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
-      setResult({ text: t('panels.machine.camera.focus_verified', { error }), failed: false });
+      const check = report.pilot_check ?? 'unconfirmed';
+      const reference = t('panels.machine.camera.focus_reference_result', { source: name(source), error });
+      setResult({
+        text: `${reference} ${t(`panels.machine.camera.focus_${check}`)}`,
+        failed: check !== 'together',
+      });
     } catch (e) {
       setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
     } finally {
@@ -65,6 +70,7 @@ export function G3Autofocus({ sources, ready, onMoved }: {
   async function save(source: { id: string; name?: string }) {
     if (!ready || pending) return;
     setPending('save');
+    setResult(null);
     setSaveResult(null);
     try {
       const now = await withFocusCamera(() => machineService.saveG3Focus(source.id));
@@ -89,12 +95,12 @@ export function G3Autofocus({ sources, ready, onMoved }: {
         disabled={!ready || pending !== null || !saved(source.id)}
         aria-label={`${label} · ${name(source)}`}
         title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}
-        className={`${G3_BTN} flex-1`} onClick={() => void focus(source.id)}>
+          className={`${G3_BTN} flex-1`} onClick={() => void focus(source)}>
         <Focus size={14} aria-hidden />
         {name(source)}
       </button>)}
     </div>
-    <p role="status" className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
+    <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>
     <details className="space-y-1.5" open={open || noneSaved}
