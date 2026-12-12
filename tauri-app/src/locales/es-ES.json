@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Última captura de cámara",
         "overlay": "Cubrir",
         "opacity": "Opacidad",
+        "exposure": "Exposición",
+        "shadows": "Sombras",
         "material_thickness": "Grosor del material",
         "material_thickness_estimate": "Es una estimación. Con material grueso, la imagen puede desviarse cerca de 1 mm en los bordes.",
         "material_thickness_needs_pattern": "Requiere una alineación de cámara hecha con un patrón grabado con el láser.",

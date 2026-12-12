@@ -1,3 +1,4 @@
+import type { CameraTone } from './cameraTone';
 import type {
   CameraAlignment,
   CameraCalibration,
@@ -40,6 +41,8 @@ export interface CameraOverlayRenderParams {
   imageWarp?: CameraImageWarp | null;
   transform: SimilarityTransform;
   opacity: number;
+  /** Exposure and Shadows for the picture. Left out, it is drawn as taken. */
+  tone?: CameraTone;
 }
 
 export interface CameraOverlayCanvasTransform {

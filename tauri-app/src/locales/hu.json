@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "A legújabb kamerafelvétel",
         "overlay": "Fedvény",
         "opacity": "Átlátszatlanság",
+        "exposure": "Expozíció",
+        "shadows": "Árnyékok",
         "material_thickness": "Anyagvastagság",
         "material_thickness_estimate": "Becslés. Vastag anyagnál a kép a szélek közelében körülbelül 1 mm-rel eltérhet.",
         "material_thickness_needs_pattern": "Lézerrel égetett mintából készült kamerabeállítás szükséges hozzá.",

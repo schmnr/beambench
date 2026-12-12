@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "最新相機捕捉",
         "overlay": "覆蓋",
         "opacity": "不透明度",
+        "exposure": "曝光",
+        "shadows": "陰影",
         "material_thickness": "材料厚度",
         "material_thickness_estimate": "此為估算值。材料較厚時，畫面邊緣附近可能偏差約 1 mm。",
         "material_thickness_needs_pattern": "需要使用雷射燒刻圖案完成的相機對齊。",

@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Neueste Kameraaufnahme",
         "overlay": "Überlagerung",
         "opacity": "Opazität",
+        "exposure": "Belichtung",
+        "shadows": "Schatten",
         "material_thickness": "Materialstärke",
         "material_thickness_estimate": "Ein Schätzwert. Bei dickem Material kann das Bild an den Rändern etwa 1 mm abweichen.",
         "material_thickness_needs_pattern": "Erfordert eine Kameraausrichtung anhand eines gelaserten Musters.",

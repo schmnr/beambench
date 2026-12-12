@@ -12,6 +12,7 @@ import type {
 } from '../types/camera';
 import type { Workspace } from '../types/project';
 import { fitCameraOverlayToWorkspace } from '../canvas/cameraOverlay';
+import { clampCameraTone, loadCameraTone, saveCameraTone, type CameraTone } from '../canvas/cameraTone';
 import {
   captureBrowserCameraFrame,
   disposeBrowserCameraSession,
@@ -78,6 +79,8 @@ interface CameraStoreState {
   overlayState: CameraOverlayState | null;
   overlayVisible: boolean;
   overlayOpacity: number;
+  /** Exposure and Shadows of the camera picture on screen. Kept on this computer. */
+  overlayTone: CameraTone;
   draftOverlayTransform: SimilarityTransform | null;
   draftOverlayBaseTransform: SimilarityTransform | null;
   overlayAdjustMode: boolean;
@@ -114,6 +117,7 @@ interface CameraStoreState {
   setOverlayVisible: (visible: boolean) => void;
   toggleOverlayVisible: () => void;
   setOverlayOpacity: (opacity: number) => void;
+  setOverlayTone: (tone: Partial<CameraTone>) => void;
   refreshCalibration: () => Promise<void>;
   refreshAlignment: () => Promise<void>;
   captureFrame: (workspace?: Workspace | null) => Promise<void>;
@@ -206,6 +210,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   // even when there is nothing available to render.
   overlayVisible: false,
   overlayOpacity: 0.4,
+  overlayTone: loadCameraTone(),
   draftOverlayTransform: null,
   draftOverlayBaseTransform: null,
   overlayAdjustMode: false,
@@ -320,6 +325,12 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   toggleOverlayVisible: () => {
     const overlayVisible = !get().overlayVisible;
     get().setOverlayVisible(overlayVisible);
+  },
+
+  setOverlayTone: (tone) => {
+    const overlayTone = clampCameraTone({ ...get().overlayTone, ...tone });
+    set({ overlayTone });
+    saveCameraTone(overlayTone);
   },
 
   setOverlayOpacity: (opacity) => {

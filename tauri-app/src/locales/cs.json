@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Nejnovější záznam z fotoaparátu",
         "overlay": "Překryvná vrstva",
         "opacity": "Neprůhlednost",
+        "exposure": "Expozice",
+        "shadows": "Stíny",
         "material_thickness": "Tloušťka materiálu",
         "material_thickness_estimate": "Jde o odhad. U silného materiálu může být obraz u okrajů posunutý asi o 1 mm.",
         "material_thickness_needs_pattern": "Vyžaduje zarovnání kamery podle vypáleného vzoru.",

@@ -253,6 +253,7 @@ export function Canvas() {
   const cameraOverlayState = useCameraStore((s) => s.overlayState);
   const cameraOverlayVisible = useCameraStore((s) => s.overlayVisible);
   const cameraOverlayOpacity = useCameraStore((s) => s.overlayOpacity);
+  const cameraOverlayTone = useCameraStore((s) => s.overlayTone);
   const cameraCalibration = useCameraStore((s) => s.calibration);
   const cameraAlignment = useCameraStore((s) => s.alignment);
   const cameraDraftOverlayTransform = useCameraStore((s) => s.draftOverlayTransform);
@@ -399,12 +400,14 @@ export function Canvas() {
       imageWarp: cameraImageWarp,
       transform: cameraOverlayTransform,
       opacity: cameraOverlayOpacity,
+      tone: cameraOverlayTone,
     };
   }, [
     cameraFrame,
     cameraImageWarp,
     cameraOverlayHeightPx,
     cameraOverlayOpacity,
+    cameraOverlayTone,
     cameraOverlayTransform,
     cameraOverlayVisible,
     cameraOverlayWidthPx,

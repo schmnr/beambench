@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Laatste camera-opname",
         "overlay": "Overlay",
         "opacity": "Dekking",
+        "exposure": "Belichting",
+        "shadows": "Schaduwen",
         "material_thickness": "Materiaaldikte",
         "material_thickness_estimate": "Een schatting. Bij dik materiaal kan het beeld bij de randen ongeveer 1 mm afwijken.",
         "material_thickness_needs_pattern": "Vereist een camera-uitlijning op basis van een gelaserd patroon.",

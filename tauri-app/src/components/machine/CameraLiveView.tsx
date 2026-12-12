@@ -6,6 +6,7 @@ import { useCameraStore } from '../../stores/cameraStore';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { drawCameraWorkArea, drawCorrectedCameraImage } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
+import { useCameraToneFilter } from './CameraToneFilter';
 
 /** Widest corrected picture drawn per frame. The panel shows it smaller. */
 const CORRECTED_VIEW_MAX_WIDTH_PX = 1280;
@@ -34,6 +35,7 @@ function frameCounter(player: HTMLVideoElement, signal: AbortSignal): () => numb
 
 export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; devices: CameraDeviceInfo[] }) {
   const { t } = useTranslation();
+  const tone = useCameraToneFilter();
   const video = useRef<HTMLVideoElement>(null);
   const corrected = useRef<HTMLCanvasElement>(null);
   const [showCorrected, setShowCorrected] = useState(false);
@@ -158,6 +160,7 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
   }
 
   return <div className="relative space-y-1">
+    {tone.defs}
     <div className="flex items-center gap-2">
       <button type="button" className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-60"
         disabled={!watching && busy} onClick={() => watching ? owner.current?.abort() : void start()}>
@@ -169,11 +172,11 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
       </span>}
     </div>
     {/* Kept on the page while corrected, so the webview keeps playing it. */}
-    <video ref={video} hidden={!watching} autoPlay muted playsInline
+    <video ref={video} hidden={!watching} autoPlay muted playsInline style={tone.style}
       aria-label={showCorrected ? undefined : device.display_name} aria-hidden={showCorrected || undefined}
       className={showCorrected ? 'pointer-events-none absolute h-px w-px opacity-0'
         : 'max-h-64 w-full rounded bg-bb-bg object-contain'} />
-    <canvas ref={corrected} hidden={!showCorrected} role="img"
+    <canvas ref={corrected} hidden={!showCorrected} role="img" style={tone.style}
       aria-label={showCorrected ? device.display_name : undefined}
       className="max-h-64 w-full rounded bg-bb-bg object-contain" />
     {error && <p role="alert">{error}</p>}

@@ -8,6 +8,7 @@ import type { CameraFrameHandle } from '../../types/camera';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { drawCameraWorkArea } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
+import { useCameraToneFilter } from './CameraToneFilter';
 import { rangeTrackBackground } from '../shared/RangeInput';
 import { NumberInput } from '../shared/NumberInput';
 import { useAppStore } from '../../stores/appStore';
@@ -96,6 +97,7 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
   }, [frame]);
   // Drawn the way the canvas shows it, where the camera has a saved placement.
   const placement = useCameraWorkArea();
+  const tone = useCameraToneFilter();
   const image = useRef<HTMLImageElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [onWorkArea, setOnWorkArea] = useState(false);
@@ -141,8 +143,10 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
         )}
       </div>
       <div className="h-32 rounded border border-bb-border bg-bb-bg overflow-hidden">
+        {tone.defs}
         <img
           ref={image}
+          style={tone.style}
           src={src}
           alt={t('panels.machine.camera.latest_camera_capture_alt')}
           hidden={onWorkArea}
@@ -151,6 +155,7 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
         />
         <canvas
           ref={canvas}
+          style={tone.style}
           hidden={!onWorkArea}
           role="img"
           aria-label={onWorkArea ? t('panels.machine.camera.latest_camera_capture_alt') : undefined}
@@ -168,6 +173,8 @@ export function CameraOverlayControls() {
   const overlayOpacity = useCameraStore((s) => s.overlayOpacity);
   const setOverlayVisible = useCameraStore((s) => s.setOverlayVisible);
   const setOverlayOpacity = useCameraStore((s) => s.setOverlayOpacity);
+  const overlayTone = useCameraStore((s) => s.overlayTone);
+  const setOverlayTone = useCameraStore((s) => s.setOverlayTone);
 
   return (
     <div className="space-y-2">
@@ -195,6 +202,38 @@ export function CameraOverlayControls() {
           style={{ background: rangeTrackBackground(overlayOpacity, 0, 1) }}
         />
         <span className="w-8 text-right">{Math.round(overlayOpacity * 100)}%</span>
+      </label>
+      <label className="flex items-center gap-2 text-bb-text-muted">
+        <span className="shrink-0">{t('panels.machine.camera.exposure')}</span>
+        <input
+          type="range"
+          min={-1}
+          max={1}
+          step={0.05}
+          disabled={!hasActiveProfile}
+          value={overlayTone.exposure}
+          onChange={(event) => setOverlayTone({ exposure: Number(event.currentTarget.value) })}
+          onDoubleClick={() => setOverlayTone({ exposure: 0 })}
+          className="bb-range min-w-0 flex-1"
+          style={{ background: rangeTrackBackground(overlayTone.exposure, -1, 1) }}
+        />
+        <span className="w-8 text-right">{Math.round(overlayTone.exposure * 100)}</span>
+      </label>
+      <label className="flex items-center gap-2 text-bb-text-muted">
+        <span className="shrink-0">{t('panels.machine.camera.shadows')}</span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          disabled={!hasActiveProfile}
+          value={overlayTone.shadows}
+          onChange={(event) => setOverlayTone({ shadows: Number(event.currentTarget.value) })}
+          onDoubleClick={() => setOverlayTone({ shadows: 0 })}
+          className="bb-range min-w-0 flex-1"
+          style={{ background: rangeTrackBackground(overlayTone.shadows, 0, 1) }}
+        />
+        <span className="w-8 text-right">{Math.round(overlayTone.shadows * 100)}</span>
       </label>
       <MaterialThicknessField />
     </div>

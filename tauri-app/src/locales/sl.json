@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Najnovejši posnetek s kamero",
         "overlay": "Prekrivanje",
         "opacity": "Motnost",
+        "exposure": "Osvetlitev",
+        "shadows": "Sence",
         "material_thickness": "Debelina materiala",
         "material_thickness_estimate": "Ocena. Pri debelem materialu lahko slika ob robovih odstopa za približno 1 mm.",
         "material_thickness_needs_pattern": "Potrebna je poravnava kamere z vzorcem, vžganim z laserjem.",

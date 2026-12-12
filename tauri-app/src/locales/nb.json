@@ -3184,6 +3184,8 @@
         "latest_camera_capture_alt": "Siste kameraopptak",
         "overlay": "Overlegg",
         "opacity": "Opasitet",
+        "exposure": "Eksponering",
+        "shadows": "Skygger",
         "material_thickness": "Materialtykkelse",
         "material_thickness_estimate": "Et anslag. Tykt materiale kan ligge omtrent 1 mm feil nær kantene av bildet.",
         "material_thickness_needs_pattern": "Krever en kamerajustering laget fra et laserbrent mønster.",
