@@ -24,10 +24,12 @@ and where the camera sits, and tells you how accurate the result is.
    pattern burns. Set the Camera pattern layer's power and speed for a light
    mark on your material. Frame it and start it from **Laser Control**. Leave
    the board where it is.
-6. When the burn is done, open **Align Camera** again and select **Line up**.
-   Beam Bench remembers the placed pattern, takes a new picture and measures
-   every ring it sees. This takes a few seconds.
-7. Read the result. It says how many rings were used, the typical error and
+6. After the burn, reopen **Align Camera**. The placed pattern takes you
+   straight to **Capture**. On a G3, switch off the front laser-power button
+   to clear the positioning dots and leave the work light on. Select **Line up**
+   to take a new picture. This takes a few seconds.
+7. In **Verify**, check that the dots sit inside the burned rings. The result
+   shows how many rings were used, the typical error and
    the worst error, and which kind of lens it measured. Measuring a fisheye
    lens is experimental. Outside the measured area the picture is estimated.
 8. Select **Save**, or **Line up again** to take a new picture and try once
@@ -41,6 +43,19 @@ you click the canvas.
 
 If something is wrong, for example too few rings are found, the dialog says
 what to do instead of showing a result. The saved alignment stays as it was.
+
+#### If the three double rings are hard to see
+
+Keep the sheet in place. Check that the entire grid is visible and evenly
+lit. **Line up again** takes a fresh picture without another burn.
+
+If Beam Bench finds enough of the grid, **Mark rings manually** opens a
+close-up of the same picture. The three double rings form an L, which may be
+turned or mirrored. Click the corner first, the double ring one space away
+second, then the one two spaces from the corner. **Undo** backs up one click.
+Select **Solve** to check the order and fit the camera using the detected
+rings. Your clicks tell Beam Bench which way the grid faces. Check the preview
+before saving.
 
 #### Thick material
 

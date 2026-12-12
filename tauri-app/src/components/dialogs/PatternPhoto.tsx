@@ -1,0 +1,84 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
+import type { CameraFrameHandle, PatternPixel } from '../../types/camera';
+
+interface Props {
+  frame: CameraFrameHandle;
+  pixels: PatternPixel[];
+  centre?: PatternPixel;
+  busy?: boolean;
+  onPick?: (pixel: PatternPixel) => void;
+}
+
+/** The short and long arms distinguish the marks even in a mirrored picture. */
+function ReferenceDiagram({ next }: { next: number }) {
+  return (
+    <svg aria-hidden="true" className="w-28 shrink-0" viewBox="0 0 100 100">
+      {Array.from({ length: 9 }, (_, i) => {
+        const number = [0, 1, 6].indexOf(i) + 1;
+        return (
+          <g key={i} transform={`translate(${18 + i % 3 * 32} ${18 + Math.floor(i / 3) * 32})`}
+            className={number === next ? 'text-bb-accent' : number ? 'text-bb-text' : 'text-bb-control-border'}>
+            <circle r="13" stroke="currentColor" fill="none" strokeWidth="1.5" />
+            {number > 0 && <>
+              <circle r="9" fill="currentColor" />
+              <text textAnchor="middle" y="4" className="fill-bb-panel font-semibold">{number}</text>
+            </>}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Keep clicks and overlays in original camera pixels, independent of the saved warp. */
+export function PatternPhoto({ frame, pixels, centre, busy, onPick }: Props) {
+  const { t } = useTranslation();
+  const [detail, setDetail] = useState(true);
+  const { width_px: w, height_px: h } = frame;
+  const scale = centre && detail ? 4 : 1;
+  const width = w / scale;
+  const height = h / scale;
+  const left = Math.max(0, Math.min(w - width, (centre?.[0] ?? 0) - width / 2));
+  const top = Math.max(0, Math.min(h - height, (centre?.[1] ?? 0) - height / 2));
+  const next = Math.min(3, pixels.length + 1);
+  const photo = (
+    <svg viewBox={[left, top, width, height].join(' ')} className="block w-full rounded" aria-hidden="true">
+      <image href={cameraFrameAssetUrl(frame.file_path, frame.handle_id)} width={w} height={h} />
+      {pixels.map(([x, y], i) => (
+        <g key={i} transform={`translate(${x} ${y}) scale(${width / 500})`}>
+          <circle r={onPick ? 5 : 1.7} className="fill-bb-accent stroke-black" strokeWidth="0.8" />
+          {onPick && <text y="-9" textAnchor="middle" stroke="black" strokeWidth="3" paintOrder="stroke"
+            className="fill-white font-semibold">{i + 1}</text>}
+        </g>
+      ))}
+    </svg>
+  );
+  const style = { width: `min(100%, ${38 * w / h}vh)` };
+  if (!onPick) return <div style={style} className="mx-auto">{photo}</div>;
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <button type="button" className="cursor-crosshair p-0" style={style}
+        aria-label={t('dialog.camera_alignment.point', { index: next })}
+        disabled={busy || pixels.length === 3}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          if (!box.width || !box.height) return;
+          const x = (event.clientX - box.left) / box.width;
+          const y = (event.clientY - box.top) / box.height;
+          if (x >= 0 && x <= 1 && y >= 0 && y <= 1) onPick([left + x * width, top + y * height]);
+        }}>
+        {photo}
+      </button>
+      <div className="flex-1 min-w-40 space-y-2 text-bb-text">
+        <ReferenceDiagram next={pixels.length + 1} />
+        <p>{t('dialog.camera_alignment.mark_order')}</p>
+        <p aria-live="polite" className="text-bb-accent">{t('dialog.camera_alignment.picked_progress', { picked: pixels.length, total: 3 })}</p>
+        <button type="button" className="rounded bg-bb-hover px-3 py-1.5" onClick={() => setDetail(!detail)}>
+          {t(detail ? 'status.zoom_out' : 'status.zoom_in')}
+        </button>
+      </div>
+    </div>
+  );
+}

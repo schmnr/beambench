@@ -5,7 +5,8 @@ import { useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
-import type { AlignmentPoint, CameraAlignment } from '../../types/camera';
+import { PatternPhoto } from './PatternPhoto';
+import type { AlignmentPoint, CameraAlignment, CameraFrameHandle, PatternSolution, PatternPixel } from '../../types/camera';
 import type { Point2D, Workspace } from '../../types/project';
 import { mapCameraPixelThroughWarp, mapCameraPixelToWorkspace } from '../../canvas/cameraOverlay';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
@@ -150,7 +151,13 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const patternOnCanvas = useProjectStore((s) => s.project?.layers.some((layer) => layer.camera_pattern) ?? false);
   const lineUpReady = patternPlaced || patternOnCanvas;
   const [beforeFrameId, setBeforeFrameId] = useState<string | null>(savedPattern?.beforeFrameId ?? null);
-  const [patternResult, setPatternResult] = useState<CameraAlignment | null>(null);
+  const [review, setReview] = useState<{ frame: CameraFrameHandle; solution: PatternSolution } | null>(null);
+  const patternResult = review && 'alignment' in review.solution ? review.solution.alignment : null;
+  const recovery = review && 'found' in review.solution ? review.solution : null;
+  const [marks, setMarks] = useState<PatternPixel[] | null>(null);
+  const [justPlaced, setJustPlaced] = useState(false);
+  const phases = ['prepare', 'burn', 'capture', 'verify'];
+  const step = patternResult ? 3 : !lineUpReady ? 0 : justPlaced ? 1 : 2;
   const [patternError, setPatternError] = useState<string | null>(null);
   // Bumped whenever a shown result is put away, so a line-up still running then is dropped.
   const patternRun = useRef(0);
@@ -353,7 +360,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const canAutoAlign = physicalBed;
   // The mirrors are moving while it runs, so the dialog stays until it ends.
   const close = () => {
-    if (autoAligning) return;
+    if (autoAligning || patternSaving.current) return;
     clearPatternResult();
     onClose();
   };
@@ -378,29 +385,31 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   /** Hide a pattern result and its outline on the canvas. */
   const clearPatternResult = () => {
     patternRun.current += 1;
-    setPatternResult(null);
+    setReview(null);
+    setMarks(null);
     setPatternError(null);
     showMeasuredArea(null);
   };
   // A result still shown goes with the dialog; the outline left after Save stays a while.
   useEffect(() => () => {
+    patternRun.current += 1;
     const camera = useCameraStore.getState();
     if (!camera.measuredAreaLingers) camera.showMeasuredArea(null);
   }, []);
 
   const chooseMode = (next: LineUpMode) => {
-    if (next === mode || autoAligning) return;
+    if (next === mode || autoAligning || patternSaving.current) return;
     clearPatternResult();
     setMode(next);
   };
 
-  /** Take a camera picture through the usual capture; its handle, or null if none was taken. */
+  /** Take a camera picture through the usual capture; or null if none was taken. */
   const takePicture = async () => {
     const camera = useCameraStore.getState();
     const previous = camera.overlayState?.frame?.handle_id ?? null;
     await camera.captureFrame(projectWorkspace);
     const frame = useCameraStore.getState().overlayState?.frame;
-    return frame && frame.handle_id !== previous ? frame.handle_id : null;
+    return frame && frame.handle_id !== previous ? frame : null;
   };
 
   const handlePlacePattern = async () => {
@@ -419,10 +428,11 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
       const progress: PatternProgress = { ...patternSize, beforeFrameId: null };
       patternProgress.set(patternKey, progress);
       setPatternPlaced(true);
+      setJustPlaced(true);
       setPatternNotice(placed.notice ?? null);
       setBeforeFrameId(null);
       // The "before" picture, of the board before anything is burned on it.
-      progress.beforeFrameId = await takePicture();
+      progress.beforeFrameId = (await takePicture())?.handle_id ?? null;
       setBeforeFrameId(progress.beforeFrameId);
     } catch (error) {
       if (run === patternRun.current) setPatternError(localizeBackendMessage(backendErrorMessage(error)));
@@ -431,27 +441,34 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     }
   };
 
-  const handlePatternLineUp = async () => {
-    if (patternBusy) return;
-    clearPatternResult();
+  const handlePatternLineUp = async (picks?: PatternPixel[]) => {
+    if (patternBusy || patternSaving.current) return;
+    if (!picks) clearPatternResult();
+    setJustPlaced(false);
+    setPatternError(null);
     const run = patternRun.current;
     setPatternBusy(true);
     setPatternLiningUp(true);
     try {
-      const after = await takePicture();
+      const after = picks ? review?.frame : await takePicture();
+      if (run !== patternRun.current) return;
       if (!after) {
         const captureError = useCameraStore.getState().error;
-        if (captureError && run === patternRun.current) setPatternError(localizeBackendMessage(captureError));
+        if (captureError) setPatternError(localizeBackendMessage(captureError));
         return;
       }
-      const result = await cameraService.solvePatternAlignment(
-        after,
-        beforeFrameId,
-        useCameraStore.getState().selectedCameraId,
+      const solution = await cameraService.solvePatternAlignment(
+        after.handle_id, beforeFrameId, selectedCameraId, ...(picks ? [picks] : []),
       );
       if (run !== patternRun.current) return;
-      setPatternResult(result);
-      showMeasuredArea(result);
+      setReview({ frame: after, solution });
+      if ('alignment' in solution) {
+        setMarks(null);
+        showMeasuredArea(solution.alignment);
+      } else if (picks) {
+        setMarks([]);
+        setPatternError(t('dialog.camera_alignment.mark_mismatch'));
+      }
     } catch (error) {
       if (run === patternRun.current) setPatternError(localizeBackendMessage(backendErrorMessage(error)));
     } finally {
@@ -525,7 +542,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
       <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 w-[min(920px,calc(100vw-2rem))] max-h-[88vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-3">
           <h2 id="dialog-title" className="text-sm font-semibold text-bb-text">{t('dialog.camera_alignment.title')}</h2>
-          <button className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={autoAligning} onClick={close}>
+          <button className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={autoAligning || patternSavingNow} onClick={close}>
             {t('common.close')}
           </button>
         </div>
@@ -541,7 +558,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               type="button"
               role="radio"
               aria-checked={mode === value}
-              disabled={autoAligning}
+              disabled={autoAligning || patternSavingNow}
               className={`rounded px-3 py-1 disabled:opacity-60 ${mode === value ? 'bg-bb-accent text-bb-on-accent' : 'text-bb-text hover:bg-bb-hover'}`}
               onClick={() => chooseMode(value)}
             >
@@ -552,51 +569,103 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
 
         {mode === 'pattern' && (
           <div className="space-y-3 text-xs">
-            <p className="text-bb-text-muted">{t('dialog.camera_alignment.pattern_size_help')}</p>
-            <div className="flex flex-wrap items-end gap-3">
-              <NumberInput
-                label={labelWithUnit(t('dialog.camera_alignment.pattern_width'), lengthUnitLabel(displayUnit))}
-                value={roundDisplayLength(mmToDisplay(patternSize.width, displayUnit), displayUnit)}
-                onChange={(value) => setPatternSize((size) => ({ ...size, width: displayToMm(value, displayUnit) }))}
-                min={0}
-                step={lengthStep(displayUnit, 10, 0.5)}
-                disabled={patternBusy}
-              />
-              <NumberInput
-                label={labelWithUnit(t('dialog.camera_alignment.pattern_height'), lengthUnitLabel(displayUnit))}
-                value={roundDisplayLength(mmToDisplay(patternSize.height, displayUnit), displayUnit)}
-                onChange={(value) => setPatternSize((size) => ({ ...size, height: displayToMm(value, displayUnit) }))}
-                min={0}
-                step={lengthStep(displayUnit, 10, 0.5)}
-                disabled={patternBusy}
-              />
-              <button
-                type="button"
-                className={`px-3 py-1.5 rounded disabled:opacity-60 ${lineUpReady ? 'bg-bb-hover text-bb-text hover:bg-bb-border' : 'bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover'}`}
-                disabled={patternBusy}
-                onClick={() => void handlePlacePattern()}
-              >
-                {t('dialog.camera_alignment.pattern_place')}
-              </button>
-            </div>
-            {lineUpReady && (
+            <ol className="grid grid-cols-4 gap-1">
+              {phases.map((phase, index) => (
+                <li key={phase} aria-current={index === step ? 'step' : undefined}
+                  className={`border-b-2 pb-2 ${index === step ? 'border-bb-accent font-semibold text-bb-accent' : 'border-bb-border text-bb-text-muted'}`}>
+                  {index + 1}. {t(`dialog.camera_alignment.step_${phase}`)}
+                </li>
+              ))}
+            </ol>
+            {!review && !patternLiningUp && (
+              <details key={String(lineUpReady)} open={!lineUpReady} className="space-y-2 text-bb-text-muted">
+                <summary className={lineUpReady ? 'cursor-pointer' : 'hidden'}>{t('dialog.camera_alignment.pattern_place')}</summary>
+                <p className="text-bb-text-muted">{t('dialog.camera_alignment.pattern_size_help')}</p>
+                <div className="flex flex-wrap items-end gap-3">
+                  <NumberInput
+                    label={labelWithUnit(t('dialog.camera_alignment.pattern_width'), lengthUnitLabel(displayUnit))}
+                    value={roundDisplayLength(mmToDisplay(patternSize.width, displayUnit), displayUnit)}
+                    onChange={(value) => setPatternSize((size) => ({ ...size, width: displayToMm(value, displayUnit) }))}
+                    min={0}
+                    step={lengthStep(displayUnit, 10, 0.5)}
+                    disabled={patternBusy}
+                  />
+                  <NumberInput
+                    label={labelWithUnit(t('dialog.camera_alignment.pattern_height'), lengthUnitLabel(displayUnit))}
+                    value={roundDisplayLength(mmToDisplay(patternSize.height, displayUnit), displayUnit)}
+                    onChange={(value) => setPatternSize((size) => ({ ...size, height: displayToMm(value, displayUnit) }))}
+                    min={0}
+                    step={lengthStep(displayUnit, 10, 0.5)}
+                    disabled={patternBusy}
+                  />
+                  <button
+                    type="button"
+                    className={`px-3 py-1.5 rounded disabled:opacity-60 ${lineUpReady ? 'bg-bb-hover text-bb-text hover:bg-bb-border' : 'bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover'}`}
+                    disabled={patternBusy}
+                    onClick={() => void handlePlacePattern()}
+                  >
+                    {t('dialog.camera_alignment.pattern_place')}
+                  </button>
+                </div>
+              </details>
+            )}
+            {lineUpReady && !review && !patternLiningUp && (
               <>
-                <p className="text-bb-text">{t('dialog.camera_alignment.pattern_placed')}</p>
+                {justPlaced && <p className="text-bb-text">{t('dialog.camera_alignment.pattern_placed')}</p>}
                 {patternNotice && (
                   <p className="rounded border border-bb-info-border bg-bb-info-bg px-3 py-2 text-bb-info-fg">
                     {patternNotice}
                   </p>
                 )}
-                {!patternResult && (
-                  <button
-                    type="button"
-                    className="px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
-                    disabled={patternBusy}
-                    onClick={() => void handlePatternLineUp()}
-                  >
-                    {t('dialog.camera_alignment.pattern_line_up')}
-                  </button>
+                <p className="text-bb-text">{t(justPlaced ? 'dialog.camera_alignment.after_burn' : 'dialog.camera_alignment.pattern_ready')}</p>
+              </>
+            )}
+            {lineUpReady && !patternResult && !patternLiningUp && !marks && (
+              <>
+                {recovery && (
+                  <p role="alert" className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-bb-warning-fg">
+                    {t('dialog.camera_alignment.mark_missing', { found: recovery.found, total: recovery.total })}
+                  </p>
                 )}
+                {canAutoAlign && !justPlaced && <p className="text-bb-text">{t('dialog.camera_alignment.pattern_g3')}</p>}
+                <div className="flex flex-wrap gap-2">
+                  {justPlaced && (
+                    <button type="button" disabled={patternBusy} onClick={close}
+                      className="px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60">
+                      {t('common.close')}
+                    </button>
+                  )}
+                  <button type="button" disabled={patternBusy} onClick={() => void handlePatternLineUp()}
+                    className={`px-3 py-1.5 rounded disabled:opacity-60 ${justPlaced ? 'bg-bb-hover text-bb-text' : 'bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover'}`}>
+                    {t(recovery ? 'dialog.camera_alignment.pattern_again' : 'dialog.camera_alignment.pattern_line_up')}
+                  </button>
+                  {recovery?.centre && (
+                    <button type="button" className="px-3 py-1.5 rounded bg-bb-hover text-bb-text"
+                      onClick={() => { setMarks([]); setPatternError(null); }}>
+                      {t('dialog.camera_alignment.mark_manually')}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+            {review && recovery?.centre && marks && (
+              <>
+                <PatternPhoto frame={review.frame} pixels={marks} centre={recovery.centre} busy={patternBusy}
+                  onPick={(p) => { setMarks([...marks, p]); setPatternError(null); }} />
+                <div className="flex flex-wrap gap-2 text-bb-text">
+                  <button type="button" className="rounded bg-bb-accent text-bb-on-accent px-3 py-1.5 disabled:opacity-50"
+                    disabled={patternBusy || marks.length !== 3} onClick={() => void handlePatternLineUp(marks)}>
+                    {t('dialog.camera_alignment.solve')}
+                  </button>
+                  <button type="button" className="rounded bg-bb-hover px-3 py-1.5 disabled:opacity-50"
+                    disabled={patternBusy || !marks.length} onClick={() => setMarks(marks.slice(0, -1))}>
+                    {t('menus.edit.undo')}
+                  </button>
+                  <button type="button" className="rounded bg-bb-hover px-3 py-1.5"
+                    disabled={patternBusy} onClick={() => { setMarks(null); setPatternError(null); }}>
+                    {t('common.cancel')}
+                  </button>
+                </div>
               </>
             )}
             {patternLiningUp && (
@@ -606,6 +675,12 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               <p role="alert" className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-bb-warning-fg">
                 {patternError}
               </p>
+            )}
+            {review && 'pixels' in review.solution && (
+              <div className="space-y-2 text-bb-text">
+                <p>{t('dialog.camera_alignment.pattern_verify')}</p>
+                <PatternPhoto frame={review.frame} pixels={review.solution.pixels} />
+              </div>
             )}
             {patternResult?.pattern_fit && (
               <div className="rounded border border-bb-success-border bg-bb-success-bg p-3 text-bb-success-fg space-y-1">
