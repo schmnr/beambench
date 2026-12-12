@@ -109,7 +109,9 @@ fn distance_to_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
 
 /// The earliest line in the window before `acked_line` whose move passes
 /// within 0.5 mm of the machine's last reported work position. Without a
-/// position, or without a match, the window start.
+/// position, the window start. With a position that matches nothing in the
+/// window, one more window back: the position does not fit the lines, so
+/// more of them may not have run.
 pub fn running_line_lower_bound(
     lines: &[String],
     acked_line: usize,
@@ -137,7 +139,7 @@ pub fn running_line_lower_bound(
             return index;
         }
     }
-    start
+    acked_line.saturating_sub(2 * WINDOW_LINES)
 }
 
 /// Index into `points` of where to restart: the last point at or before
@@ -344,11 +346,44 @@ mod tests {
     }
 
     #[test]
-    fn lower_bound_without_match_is_window_start() {
+    fn lower_bound_without_match_falls_back_one_more_window() {
         let lines: Vec<String> = (0..600).map(|_| "G0 X1 Y1".to_string()).collect();
+        // The position does not fit the window: assume more may not have run.
         assert_eq!(
             running_line_lower_bound(&lines, 500, Some((50.0, 50.0))),
-            300
+            100
+        );
+        assert_eq!(running_line_lower_bound(&lines, 300, Some((50.0, 50.0))), 0);
+    }
+
+    #[test]
+    fn lower_bound_earliest_match_within_half_a_millimetre_wins() {
+        let lines = s(&[
+            "G90",
+            "G0 X0 Y0.6",
+            "G1 X10 Y0.6",
+            "G0 X10 Y20",
+            "G0 X0 Y0.4",
+            "G1 X10 Y0.4",
+            "G0 X0 Y0",
+            "G1 X10 Y0",
+        ]);
+        // Line 2 passes 0.6 mm away: too far. Lines 5, 6 and 7 all pass
+        // within 0.5 mm; the earliest wins, not the closest.
+        assert_eq!(running_line_lower_bound(&lines, 8, Some((5.0, 0.0))), 5);
+    }
+
+    #[test]
+    fn lower_bound_searches_only_the_window_and_counts_from_the_file_start() {
+        let mut lines = s(&["G90", "G0 X0 Y5", "G1 X100"]);
+        lines.extend((3..850).map(|_| "G0 X200".to_string()));
+        // Y is carried from line 1, before the window.
+        lines.push("G1 X0".to_string());
+        lines.extend((851..1000).map(|_| "G0 X300".to_string()));
+        // Line 2 matches too, but lies before the window (800..1000).
+        assert_eq!(
+            running_line_lower_bound(&lines, 1000, Some((50.0, 5.0))),
+            850
         );
     }
 
