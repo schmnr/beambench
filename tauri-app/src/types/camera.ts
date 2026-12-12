@@ -93,6 +93,8 @@ export interface PatternFit {
   typical_error_mm: number;
   worst_error_mm: number;
   point_count: number;
+  /** Material thickness the saved picture correction was solved for. Left out when 0. */
+  surface_height_mm?: number;
 }
 
 export interface CameraImageWarp {

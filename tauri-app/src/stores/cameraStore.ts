@@ -129,6 +129,11 @@ interface CameraStoreState {
   resetCalibration: () => Promise<boolean>;
   solveAlignment: (points: AlignmentPointSet, physicalBed?: boolean) => Promise<CameraAlignment>;
   saveAlignment: (alignment: CameraAlignment) => Promise<void>;
+  /**
+   * Redraw the saved pattern line-up for material this thick (mm). Resolves
+   * false, after showing the reason, when it was refused.
+   */
+  setMaterialThickness: (thicknessMm: number) => Promise<boolean>;
   /** Take over an alignment the backend measured and saved by itself. */
   adoptSavedAlignment: (alignment: CameraAlignment) => Promise<void>;
   resetAlignment: () => Promise<boolean>;
@@ -659,6 +664,27 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       set({ error: msg });
       notifyError(msg);
       throw e;
+    }
+  },
+
+  setMaterialThickness: async (thicknessMm) => {
+    const isCurrent = captureCameraSelection();
+    try {
+      const saved = await cameraService.setMaterialThickness(thicknessMm);
+      if (!isCurrent()) return true;
+      set({
+        alignment: saved,
+        draftOverlayTransform: null,
+        draftOverlayBaseTransform: null,
+        overlayAdjustMode: false,
+        overlayDraftDirty: false,
+        error: null,
+      });
+      await get().refreshOverlayState();
+      return true;
+    } catch (e) {
+      if (isCurrent()) notifyError(String(e));
+      return false;
     }
   },
 

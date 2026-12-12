@@ -42,6 +42,21 @@ you click the canvas.
 If something is wrong, for example too few rings are found, the dialog says
 what to do instead of showing a result. The saved alignment stays as it was.
 
+#### Thick material
+
+A pattern line-up is exact on the surface the pattern was burned on. For a box
+or a thick board, type its thickness in **Material thickness** in the Camera
+panel. Beam Bench redraws the picture for the top of the material, with no new
+burn. Set it back to 0 when the material comes off.
+
+This is an estimate: thick material can be about 1 mm off near the edges of
+the picture. The box is switched off for an alignment made another way,
+because only a pattern line-up measures where the camera sits. Saving a new
+pattern line-up sets the thickness back to 0.
+
+On a laser that keeps the top of the material at the same distance from the
+camera when it focuses, leave the thickness at 0.
+
 The point-by-point steps below still work, under **Click points**, and so
 does automatic alignment on a Gweike G3.
 

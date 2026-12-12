@@ -9,6 +9,11 @@ import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { drawCameraWorkArea } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { rangeTrackBackground } from '../shared/RangeInput';
+import { NumberInput } from '../shared/NumberInput';
+import { useAppStore } from '../../stores/appStore';
+import {
+  displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength,
+} from '../../utils/lengthUnits';
 
 interface CameraCaptureActionsProps {
   controlsEnabled: boolean;
@@ -191,6 +196,45 @@ export function CameraOverlayControls() {
         />
         <span className="w-8 text-right">{Math.round(overlayOpacity * 100)}%</span>
       </label>
+      <MaterialThicknessField />
+    </div>
+  );
+}
+
+/**
+ * How thick the material on the bed is. A camera lined up from a lasered
+ * pattern redraws its picture for the top of the material, so the overlay
+ * stays right on a box or a thick board without a new line-up.
+ */
+function MaterialThicknessField() {
+  const { t } = useTranslation();
+  const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
+  const alignment = useCameraStore((s) => s.overlayState?.alignment ?? s.alignment);
+  const setMaterialThickness = useCameraStore((s) => s.setMaterialThickness);
+  if (!alignment) return null;
+  const usable = Boolean(alignment.pattern_fit);
+  const savedMm = alignment.pattern_fit?.surface_height_mm ?? 0;
+
+  return (
+    <div className="space-y-1">
+      <NumberInput
+        label={labelWithUnit(t('panels.machine.camera.material_thickness'), lengthUnitLabel(displayUnit))}
+        value={roundDisplayLength(mmToDisplay(savedMm, displayUnit), displayUnit)}
+        min={0}
+        step={lengthStep(displayUnit)}
+        disabled={!usable}
+        commit="blur"
+        onChange={(value) => {
+          const mm = displayToMm(value, displayUnit);
+          if (Math.abs(mm - savedMm) > 1e-6) void setMaterialThickness(mm);
+        }}
+      />
+      {!usable && (
+        <p className="text-bb-text-muted">{t('panels.machine.camera.material_thickness_needs_pattern')}</p>
+      )}
+      {usable && savedMm > 0 && (
+        <p className="text-bb-text-muted">{t('panels.machine.camera.material_thickness_estimate')}</p>
+      )}
     </div>
   );
 }

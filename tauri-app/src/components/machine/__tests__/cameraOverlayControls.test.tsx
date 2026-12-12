@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import {
   CameraCaptureActions,
+  CameraOverlayControls,
   CameraOverlaySetupControls,
   CameraOverlayStatus,
   CameraStillPreview,
@@ -284,6 +285,59 @@ describe('CameraOverlayControls', () => {
     rerender(<CameraOverlaySetupControls controlsEnabled />);
 
     expect(screen.queryByText('Discard Preview')).toBeNull();
+  });
+});
+
+describe('Material thickness', () => {
+  const patternAlignment = (surface_height_mm?: number) => ({
+    ...manualAlignment,
+    source: 'pattern' as const,
+    pattern_fit: {
+      lens: { kind: 'pinhole' as const, focal_px: [500, 500], center_px: [50, 25], distortion: [0, 0, 0, 0, 0] },
+      pose: { rotation: [Math.PI, 0, 0], translation_mm: [-50, 25, 400] },
+      measured_area_mm: [10, 10, 80, 30],
+      typical_error_mm: 0.1,
+      worst_error_mm: 0.3,
+      point_count: 81,
+      ...(surface_height_mm === undefined ? {} : { surface_height_mm }),
+    },
+  });
+
+  it('is left out with no alignment and switched off for one not made from a pattern', () => {
+    const { rerender } = render(<CameraOverlayControls />);
+    expect(screen.queryByText(/Material thickness/)).toBeNull();
+
+    act(() => useCameraStore.setState({ alignment: manualAlignment as never }));
+    rerender(<CameraOverlayControls />);
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText('Needs a camera line-up made from a lasered pattern.')).toBeTruthy();
+  });
+
+  it('saves the typed thickness in millimetres when the field is left', () => {
+    const setMaterialThickness = vi.fn().mockResolvedValue(true);
+    act(() => useCameraStore.setState({ alignment: patternAlignment() as never, setMaterialThickness }));
+    render(<CameraOverlayControls />);
+    const field = screen.getByRole('spinbutton') as HTMLInputElement;
+    expect(field.disabled).toBe(false);
+    expect(field.value).toBe('0');
+    expect(screen.queryByText(/An estimate/)).toBeNull();
+
+    fireEvent.change(field, { target: { value: '20' } });
+    expect(setMaterialThickness).not.toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(setMaterialThickness).toHaveBeenCalledTimes(1);
+    expect(setMaterialThickness).toHaveBeenCalledWith(20);
+  });
+
+  it('shows the saved thickness and says it is an estimate', () => {
+    const setMaterialThickness = vi.fn().mockResolvedValue(true);
+    act(() => useCameraStore.setState({ alignment: patternAlignment(12.5) as never, setMaterialThickness }));
+    render(<CameraOverlayControls />);
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('12.5');
+    expect(screen.getByText(/^An estimate\./)).toBeTruthy();
+    // Leaving the field unchanged saves nothing.
+    fireEvent.blur(screen.getByRole('spinbutton'));
+    expect(setMaterialThickness).not.toHaveBeenCalled();
   });
 });
 

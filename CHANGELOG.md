@@ -13,6 +13,11 @@
   wood. Beam Bench measures every ring it sees, works out the lens and camera
   position, and shows how accurate the result is and where. Choose
   **Laser a pattern** in Align Camera. Not yet run on a laser.
+- Camera: after a pattern line-up, type a **Material thickness** in the Camera
+  panel and the camera picture is redrawn for the top of the material. A box
+  or a thick board then lines up without burning a new pattern. It is an
+  estimate: thick material can be about 1 mm off near the edges of the
+  picture. Not yet run on a laser.
 - On a GRBL laser, cancelling a job while the laser is moving now means
   homing again before Beam Bench relies on the laser's position. So does an
   alarm that stops the laser mid-move, such as a limit switch, even after
