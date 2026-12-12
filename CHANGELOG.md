@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Prepare step in camera alignment now reminds you to focus the laser
+  on the material before placing the pattern and keep that focus through
+  the final photo.
+- Camera pattern setup now tells gantry users when to switch to Absolute
+  Coords and turn off rotary without asking for a second burn up front.
 - Camera alignment now guides you through burning, photographing and checking
   the ring pattern. It can recognize broken double rings and lets you mark
   three of them on the same photo when it needs help. Check the detected

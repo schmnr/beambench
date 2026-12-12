@@ -583,6 +583,7 @@
       "mode_pattern": "Gravar um padrão a laser",
       "mode_points": "Clicar em pontos",
       "pattern_size_help": "Coloque na mesa de trabalho um pedaço plano de papelão ou madeira, de pelo menos este tamanho.",
+      "pattern_focus": "Ajuste o foco do laser na superfície do material antes de posicionar o padrão. Mantenha o mesmo foco até fotografar os círculos.",
       "pattern_width": "Largura",
       "pattern_height": "Altura",
       "pattern_place": "Posicionar padrão",

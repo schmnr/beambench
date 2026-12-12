@@ -583,6 +583,7 @@
       "mode_pattern": "用激光刻一个图案",
       "mode_points": "点击点位",
       "pattern_size_help": "在工作台上放一块平整的纸板或木板，至少要这么大。",
+      "pattern_focus": "放置图案前，请将激光对焦到材料表面。拍完圆环照片前，请保持焦点不变。",
       "pattern_width": "宽度",
       "pattern_height": "高度",
       "pattern_place": "放置图案",

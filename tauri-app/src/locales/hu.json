@@ -583,6 +583,7 @@
       "mode_pattern": "Minta lézerezése",
       "mode_points": "Pontok kattintása",
       "pattern_size_help": "Tegyen a munkaterületre egy lapos kartont vagy falapot, legalább ekkorát.",
+      "pattern_focus": "A minta elhelyezése előtt fókuszálja a lézert az anyag felületére. A gyűrűk lefényképezéséig ne változtasson a fókuszon.",
       "pattern_width": "Szélesség",
       "pattern_height": "Magasság",
       "pattern_place": "Minta elhelyezése",

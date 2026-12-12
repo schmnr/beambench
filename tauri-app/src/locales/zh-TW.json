@@ -583,6 +583,7 @@
       "mode_pattern": "用雷射刻一個圖案",
       "mode_points": "點選點位",
       "pattern_size_help": "在工作台上放一塊平整的紙板或木板，至少要這麼大。",
+      "pattern_focus": "放置圖案前，請將雷射對焦到材料表面。拍完圓環照片前，請保持焦點不變。",
       "pattern_width": "寬度",
       "pattern_height": "高度",
       "pattern_place": "放置圖案",

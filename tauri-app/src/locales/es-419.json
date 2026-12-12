@@ -583,6 +583,7 @@
       "mode_pattern": "Grabar un patrón con láser",
       "mode_points": "Hacer clic en puntos",
       "pattern_size_help": "Coloca sobre la superficie de trabajo un trozo plano de cartón o madera, de al menos este tamaño.",
+      "pattern_focus": "Enfoca el láser en la superficie del material antes de colocar el patrón. Mantén el mismo enfoque hasta que hayas fotografiado los círculos.",
       "pattern_width": "Ancho",
       "pattern_height": "Alto",
       "pattern_place": "Colocar patrón",

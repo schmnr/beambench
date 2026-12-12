@@ -583,6 +583,7 @@
       "mode_pattern": "Lasra ett mönster",
       "mode_points": "Klicka på punkter",
       "pattern_size_help": "Lägg en plan bit kartong eller trä på arbetsytan, minst så här stor.",
+      "pattern_focus": "Fokusera lasern på materialets yta innan du placerar mönstret. Behåll samma fokus tills du har fotograferat ringarna.",
       "pattern_width": "Bredd",
       "pattern_height": "Höjd",
       "pattern_place": "Placera mönster",

@@ -583,6 +583,7 @@
       "mode_pattern": "Lazerle desen işle",
       "mode_points": "Noktalara tıkla",
       "pattern_size_help": "Çalışma yüzeyine en az bu boyutta düz bir karton ya da ahşap parçası koyun.",
+      "pattern_focus": "Deseni yerleştirmeden önce lazeri malzemenin yüzeyine odaklayın. Halkaların fotoğrafını çekene kadar odağı değiştirmeyin.",
       "pattern_width": "Genişlik",
       "pattern_height": "Yükseklik",
       "pattern_place": "Deseni yerleştir",

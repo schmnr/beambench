@@ -740,6 +740,8 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
     expect(screen.getByText(/Prepare$/).getAttribute('aria-current')).toBe('step');
+    const focusReminder = screen.getByText(/Focus the laser on the surface of the material before placing the pattern/);
+    expect(focusReminder.closest('details')?.open).toBe(true);
     click('Place pattern');
     await screen.findByText(placedText);
     expect(screen.getByText(/Burn$/).getAttribute('aria-current')).toBe('step');
@@ -912,7 +914,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
   it('places the pattern and shows a notice to fix before the burn', async () => {
     const { placePattern, placed } = setUpCamera();
-    const notice = 'Set Start From to Absolute Coords and turn off rotary, then burn the pattern again.';
+    const notice = 'Before burning the pattern, set Start From to Absolute Coords and turn off rotary.';
     placePattern.mockResolvedValue({ ...placed, notice });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
@@ -976,9 +978,12 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(useCameraStore.getState().measuredArea).toBeNull();
   });
 
-  it('remembers the placed pattern and its before picture while the dialog is closed for the burn', async () => {
+  it('guides a GRBL user from focus to capture and remembers the before picture across the burn', async () => {
     const { solvePattern, placePattern } = setUpCamera();
+    const gantry = makeMachineProfile({ id: 'gantry', firmware_type: 'grbl' });
+    useMachineStore.setState({ profiles: [gantry], activeProfileId: gantry.id });
     const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.getByText(/Focus the laser on the surface/).closest('details')?.open).toBe(true);
     fireEvent.change(screen.getByLabelText('Width (mm)'), { target: { value: '200' } });
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
     await screen.findByText(placedText);
@@ -987,6 +992,8 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
     // The user burns the pattern from Laser Control, then opens the dialog again.
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    expect(screen.getByText(/Capture$/).getAttribute('aria-current')).toBe('step');
+    expect(screen.queryByText(/clear the positioning dots/)).toBeNull();
     expect(screen.queryByText(placedText)).toBeNull();
     expect((screen.getByLabelText('Width (mm)') as HTMLInputElement).value).toBe('200');
     fireEvent.click(screen.getByRole('button', { name: 'Line up' }));

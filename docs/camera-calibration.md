@@ -15,7 +15,10 @@ and where the camera sits, and tells you how accurate the result is.
 2. Select **Align Camera**, then choose **Laser a pattern** at the top.
 3. Put a flat piece of cardboard or wood on the bed. The width and height
    start at the whole work area (on a galvo, the field). Make them smaller if
-   your board is smaller. The board must be at least that size.
+   your board is smaller. The board must be at least that size. Focus the
+   laser on the board's surface before placing the pattern. Keep that focus
+   until you have photographed the rings. On a G3, adjusting the focus
+   also moves the camera.
 4. Select **Place pattern**. The pattern appears on the canvas as the
    **Camera pattern** layer, and Beam Bench takes a picture of the clean board.
    If **Start From** is not **Absolute Coords** on a gantry laser, or rotary

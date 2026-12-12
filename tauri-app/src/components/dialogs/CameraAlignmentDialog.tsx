@@ -581,6 +581,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               <details key={String(lineUpReady)} open={!lineUpReady} className="space-y-2 text-bb-text-muted">
                 <summary className={lineUpReady ? 'cursor-pointer' : 'hidden'}>{t('dialog.camera_alignment.pattern_place')}</summary>
                 <p className="text-bb-text-muted">{t('dialog.camera_alignment.pattern_size_help')}</p>
+                <p className="text-bb-text">{t('dialog.camera_alignment.pattern_focus')}</p>
                 <div className="flex flex-wrap items-end gap-3">
                   <NumberInput
                     label={labelWithUnit(t('dialog.camera_alignment.pattern_width'), lengthUnitLabel(displayUnit))}

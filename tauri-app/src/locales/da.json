@@ -583,6 +583,7 @@
       "mode_pattern": "Lasér et mønster",
       "mode_points": "Klik på punkter",
       "pattern_size_help": "Læg et fladt stykke pap eller træ på arbejdsfladen, mindst i denne størrelse.",
+      "pattern_focus": "Fokusér laseren på materialets overflade, før du placerer mønstret. Behold samme fokus, indtil du har fotograferet ringene.",
       "pattern_width": "Bredde",
       "pattern_height": "Højde",
       "pattern_place": "Placér mønster",
