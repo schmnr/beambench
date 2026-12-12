@@ -22,8 +22,9 @@ and where the camera sits, and tells you how accurate the result is.
    is on, the dialog says so. Change that before the burn.
 5. Close the dialog. Turn off **Output** on your other layers, so only the
    pattern burns. Set the Camera pattern layer's power and speed for a light
-   mark on your material. Frame it and start it from **Laser Control**. Leave
-   the board where it is.
+   mark on your material. Aim for thin, closed outlines. Cutting through
+   the sheet can remove the centers of the rings. Frame the pattern and
+   start it from **Laser Control**. Leave the board where it is.
 6. After the burn, reopen **Align Camera**. The placed pattern takes you
    straight to **Capture**. On a G3, switch off the front laser-power button
    to clear the positioning dots and leave the work light on. Select **Line up**
