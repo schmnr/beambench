@@ -112,6 +112,8 @@ pub(crate) struct NewGrblJob<'a> {
 pub(crate) struct NewJobRecording {
     recorder: Option<JobRecoveryRecorder>,
     discard_on_drop: bool,
+    /// The job continues the saved set from a restart point.
+    continuation: bool,
     /// Why a job that is not recorded cannot be continued.
     refused: Option<ContinueBlocker>,
 }
@@ -121,6 +123,7 @@ impl NewJobRecording {
         Self {
             recorder: None,
             discard_on_drop: false,
+            continuation: false,
             refused: None,
         }
     }
@@ -130,6 +133,7 @@ impl NewJobRecording {
         Self {
             recorder: None,
             discard_on_drop: false,
+            continuation: false,
             refused: Some(blocker).filter(|b| *b != ContinueBlocker::NotGrbl),
         }
     }
@@ -138,6 +142,7 @@ impl NewJobRecording {
         Self {
             recorder: Some(recorder),
             discard_on_drop: true,
+            continuation: false,
             refused: None,
         }
     }
@@ -148,8 +153,15 @@ impl NewJobRecording {
         Self {
             recorder: Some(recorder),
             discard_on_drop: false,
+            continuation: true,
             refused: None,
         }
+    }
+
+    /// The job continues a stopped job, so the launch checks the machine
+    /// again right before anything is sent.
+    pub(crate) fn is_continuation(&self) -> bool {
+        self.continuation
     }
 
     /// The job is in the job slot: keep its set and record its ticks. Call

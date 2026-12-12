@@ -38,14 +38,13 @@ impl LineMap {
     }
 }
 
-/// True when the job itself made the controller stop it: a line the
-/// controller refused, or a soft limit (the job left the bed). Continuing
-/// such a job would only stop it again.
+/// True when the job itself made the controller stop it: a soft limit, so
+/// the job leaves the bed and continuing would only stop it again. A line
+/// the controller refused does not count: a garbled serial line gives the
+/// same error, and sending it again is likely to work. At worst the job
+/// stops again at the same line.
 pub fn stop_caused_by_job_content(progress: &JobProgress) -> bool {
-    progress
-        .error_message
-        .as_deref()
-        .is_some_and(|message| message.starts_with("GRBL error") || message == "GRBL alarm 2")
+    progress.error_message.as_deref() == Some("GRBL alarm 2")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -445,12 +444,18 @@ mod tests {
             error_message: Some(message.to_string()),
             ..JobProgress::default()
         };
-        assert!(stop_caused_by_job_content(&stopped(
+        // A refused line may be one the serial link garbled: sending it
+        // again can work, so it does not block Continue.
+        assert!(!stop_caused_by_job_content(&stopped(
             "GRBL error 20: Unsupported command at G-code line 4: M7"
         )));
-        assert!(stop_caused_by_job_content(&stopped(
+        assert!(!stop_caused_by_job_content(&stopped(
             "GRBL error: Bad number format at G-code line 9: G1 X"
         )));
+        assert!(!stop_caused_by_job_content(&stopped(
+            "GRBL error 9: G-code locked out during alarm or jog state at G-code line 1: G90"
+        )));
+        // A soft limit: the job leaves the bed, and would again.
         assert!(stop_caused_by_job_content(&stopped("GRBL alarm 2")));
         assert!(!stop_caused_by_job_content(&stopped(
             "The laser's motion sensor stopped the job because it felt the machine move or shake, and the laser restarted itself."

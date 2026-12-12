@@ -6210,6 +6210,9 @@ pub(crate) fn launch_grbl_job(
             "The machine connection changed while the job was being prepared. Start the job again.",
         ));
     }
+    if recording.is_continuation() {
+        crate::ops::job_recovery::continue_job::recheck_at_launch(ctx, session_lock.as_ref())?;
+    }
     clear_retained_terminal_job(ctx)?;
     install_job_resources(ctx, sleep, None, estop_generation, false)?;
     let session = match session_lock.as_mut() {
@@ -18305,10 +18308,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn job_refused_by_the_controller_is_marked_as_stopped_by_its_content() {
+    fn job_refused_by_the_controller_can_still_be_continued() {
         let _guard = PersistTestGuard::new();
         let (ctx, wire) = homed_grbl_context(true);
         start_job(&ctx).unwrap();
+        // A garbled line gives the same error; sending it again may work.
         wire.lock()
             .unwrap()
             .rx
@@ -18320,9 +18324,29 @@ pub(crate) mod tests {
         let saved = recovery_store::load()
             .unwrap()
             .expect("a failed job keeps its set");
-        assert!(saved.bookmark.stopped_by_job_content);
+        assert!(!saved.bookmark.stopped_by_job_content);
         assert_eq!(saved.bookmark.acked_line, 1);
         assert!(ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn soft_limit_alarm_marks_the_job_as_stopped_by_its_content() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(true);
+        start_job(&ctx).unwrap();
+        wire.lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "ALARM:2"].map(String::from));
+
+        let failed = tick_job(&ctx).unwrap().unwrap();
+
+        assert_eq!(failed.state, JobState::Failed);
+        assert_eq!(failed.error_message.as_deref(), Some("GRBL alarm 2"));
+        let saved = recovery_store::load()
+            .unwrap()
+            .expect("a failed job keeps its set");
+        assert!(saved.bookmark.stopped_by_job_content);
     }
 
     #[test]

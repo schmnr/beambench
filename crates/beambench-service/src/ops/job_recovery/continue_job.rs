@@ -86,6 +86,21 @@ fn needs_home() -> ServiceError {
         .with_details(json!({ "needs_home": true }))
 }
 
+/// Right before a continuation sends anything, with the session lock held:
+/// the position must still be trusted and the controller idle, by the
+/// status the session already holds. Checking the saved file takes seconds,
+/// and an alarm in that time would otherwise reach the job's first line.
+pub(crate) fn recheck_at_launch(
+    ctx: &ServiceContext,
+    session: Option<&MachineSessionHandle>,
+) -> ServiceResult<()> {
+    let session = session.ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+        return Err(needs_home());
+    }
+    machine::require_idle_ready_for_motion(session, "Continue")
+}
+
 /// Keep a short note of how the latest check, start or frame ended, for bug
 /// reports: ok, the blocker, needs_home, nothing_left or error. Never a path,
 /// a name or G-code.
@@ -1517,6 +1532,65 @@ mod tests {
         });
 
         assert!(result.is_err());
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn launch_refuses_when_the_position_was_lost_after_the_checks() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+
+        // An alarm after the checks passed untrusts the position.
+        let result = start_job_continue_with(&stopped.ctx, restart_line, &|| {
+            stopped
+                .ctx
+                .machine_coordinates_valid
+                .store(false, std::sync::atomic::Ordering::Release);
+        });
+
+        let error = result.expect_err("the launch rechecks the position");
+        assert_eq!(
+            error.details.as_ref().unwrap()["needs_home"],
+            true,
+            "{error}"
+        );
+        assert_nothing_sent(&stopped.wire, mark);
+        assert_set_untouched(&stopped);
+        assert!(stopped.ctx.job.lock().unwrap().is_none());
+        assert!(stopped.ctx.job_recovery.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn launch_refuses_when_the_controller_is_no_longer_idle() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mark = wire_mark(&stopped.wire);
+
+        // The controller reports an alarm after the checks passed.
+        let result = start_job_continue_with(&stopped.ctx, restart_line, &|| {
+            let mut lock = stopped.ctx.session.lock().unwrap();
+            let Some(MachineSessionHandle::Grbl(session)) = lock.as_mut() else {
+                panic!("a connected GRBL session");
+            };
+            stopped
+                .wire
+                .lock()
+                .unwrap()
+                .rx
+                .push_back("<Alarm|MPos:0.000,0.000,0.000|FS:0,0>".into());
+            session.poll().unwrap();
+        });
+
+        assert!(
+            result.is_err(),
+            "the launch rechecks that the machine is idle"
+        );
         assert_nothing_sent(&stopped.wire, mark);
         assert_set_untouched(&stopped);
         assert!(stopped.ctx.job.lock().unwrap().is_none());
