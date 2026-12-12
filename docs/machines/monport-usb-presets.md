@@ -73,18 +73,18 @@ and is not used for travel or origin defaults.
   not be offered as GRBL or Ruida presets.
 - **Larger Ruida CO₂ machines:** Beam Bench has experimental Ethernet Ruida
   support, but a Monport-wide preset would require an exact controller,
-  revision, travel, origin and tested connection configuration. A LightBurn
-  or RDWorks compatibility claim alone is insufficient.
+  revision, travel, origin and tested connection configuration. A software
+  compatibility claim alone is insufficient.
 - **6W desktop diode:** the
   [manufacturer manual](https://cdn.shopify.com/s/files/1/0591/5128/6471/files/user_manual20240819_OCR.pdf)
   describes a 100 x 100 mm desktop module and imports vendor profiles.
   Its model-specific command and coordinate setup are not established
   sufficiently to add a preset.
 - **MEGAS, Effi, fiber/MOPA and UV models:** no compatibility is inferred
-  from the brand, laser source or a LightBurn compatibility claim.
+  from the brand, laser source or a software compatibility claim.
 - **Stock Nano K40:** the older
   [40W manual](https://cdn.shopify.com/s/files/1/0591/5128/6471/files/Monport_40w_plus_CO2_Machine_User_Manual.pdf?v=1654511983)
-  uses LaserDRW and a board/device ID. Beam Bench's experimental Lihuiyu
+  uses the maker's software and a board/device ID. Beam Bench's experimental Lihuiyu
   USB path is separate from GRBL serial; these presets do not convert
   or upgrade that controller.
 

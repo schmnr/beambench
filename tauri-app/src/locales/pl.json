@@ -40,7 +40,7 @@
     "usb_serial_hint": "Jeśli laser GRBL jest podłączony przez USB, wybierz {serial}, a następnie jego port.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "Zmiana sterownika USB może uniemożliwić oprogramowaniu dołączonemu do lasera korzystanie z tego kontrolera do czasu przywrócenia pierwotnego sterownika.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
-            "advisory": "USB: 460800 bodów. 800 x 800 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Przed obrysowaniem ustaw ostrość za pomocą elementów sterujących maszyny. Kamera, przystawka obrotowa i podajnik wymagają osobnej konfiguracji. Wybierz tryb mocy w AtomStack Studio i zamknij ten program przed połączeniem Beam Bench."
+            "advisory": "USB: 460800 bodów. 800 x 800 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Przed obrysowaniem ustaw ostrość za pomocą elementów sterujących maszyny. Kamera, przystawka obrotowa i podajnik wymagają osobnej konfiguracji. Wybierz tryb mocy w oprogramowaniu dołączonym do lasera i zamknij ten program przed połączeniem Beam Bench."
           },
           "atomstack_glacier_120w": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
-            "advisory": "USB: 460800 bodów. 800 x 800 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Przed obrysowaniem ustaw ostrość za pomocą elementów sterujących maszyny. Kamera, przystawka obrotowa i podajnik wymagają osobnej konfiguracji. Wybierz tryb mocy w AtomStack Studio i zamknij ten program przed połączeniem Beam Bench."
+            "advisory": "USB: 460800 bodów. 800 x 800 mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. Inne oprogramowanie układowe i rozszerzenia wymagają osobnej konfiguracji. Przed obrysowaniem ustaw ostrość za pomocą elementów sterujących maszyny. Kamera, przystawka obrotowa i podajnik wymagają osobnej konfiguracji. Wybierz tryb mocy w oprogramowaniu dołączonym do lasera i zamknij ten program przed połączeniem Beam Bench."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Duplikat",
         "edit": "Edytuj",
         "delete": "Usuń",
-        "clb_review": "Sprawdź import LightBurn",
+        "clb_review": "Sprawdź import CLB",
         "clb_summary": "{count} ustawień do importu; pominięto: {skipped}",
         "clb_notice": "Importowane są tylko obsługiwane ustawienia. Pozostałe pozostają w notatkach i wymagają ręcznego sprawdzenia. Podwarstwy pozostają razem w jednym zestawie ustawień. Przed użyciem sprawdź ustawienia swojego lasera."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Nie skonfigurowano jeszcze żadnej maszyny. Najpierw dodaj lub wybierz profil maszyny.",
     "emergency_stop_unconfirmed": "Beam Bench nie mógł potwierdzić, że maszyna się zatrzymała. Natychmiast użyj fizycznego wyłącznika awaryjnego maszyny lub odłącz zasilanie lasera. Szczegóły: {detail}",
     "controller_connection_lost": "Utracono połączenie z laserem. Sprawdź kabel i zasilanie, a następnie połącz się ponownie. Szczegóły: {detail}",
+    "camera_thickness_needs_pattern": "Grubość materiału wymaga wyrównania kamery wykonanego za pomocą wypalonego wzoru.",
+    "camera_thickness_too_thick": "To jest za grube dla tego wyrównania kamery.",
     "depth_map_too_large": "Ten obraz 3D warstwami jest zbyt duży, aby go przygotować. Użyj mniejszej liczby przebiegów, większego interwału linii lub mniejszego rozmiaru."
   },
   "import": {

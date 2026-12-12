@@ -10,7 +10,7 @@
 ## Sources and defaults
 
 Creality's [A1 product page](https://www.crealityfalcon.com/products/falcon-a1-10w-enclosed-laser-engraver-and-cutter-all-in-one-kit)
-links its [LightBurn device profile](https://www.crealityfalcon.com/cdn/shop/files/Creality_Falcon_A1_LightBurn_Device_File.lbdev?v=7882378004817155979).
+links its [device profile for other laser software](https://www.crealityfalcon.com/cdn/shop/files/Creality_Falcon_A1_LightBurn_Device_File.lbdev?v=7882378004817155979).
 The downloaded profile's SHA-256 is
 `4a0602f340da64e645269fa34b8ecc659d7ccaa43bac9fb27cc7648e57a2e770`.
 Only factual settings are extracted; the vendor file and camera matrices are
@@ -23,13 +23,13 @@ distinguishes USB-only A1 from Wi-Fi-equipped A1 Pro/A1C models.
 | Controller/transport | GRBL, USB serial, 115200 baud | Device profile `Name=GRBL`, `Type=Serial`, `BaudRate=115200`. No Wi-Fi endpoint is inferred. |
 | Origin | Bottom left | Positive workspace, no X/Y mirrors or axis swap in the profile; existing GRBL laser convention. Physical orientation needs confirmation. |
 | Power scale | S1000 initially | Profile `S_Scale=1000`. The connected controller's actual `$30` remains authoritative. Optical 10W is not the S scale. |
-| Power mode | Dynamic M4 | Manufacturer selects LightBurn's GRBL driver, not GRBL-M3. LightBurn's [GRBL configuration guide](https://docs.lightburnsoftware.com/2.0/Guides/GRBLConfiguration/) identifies that driver with GRBL 1.1f+ variable power. Verify firmware and `$32` on connection. |
+| Power mode | Dynamic M4 | The manufacturer's profile selects the variable-power GRBL driver, not GRBL-M3. That program's [GRBL configuration guide](https://docs.lightburnsoftware.com/2.0/Guides/GRBLConfiguration/) identifies that driver with GRBL 1.1f+ variable power. Verify firmware and `$32` on connection. |
 | Homing | Off; no automatic home | Profile `HomeOnStartup=false`; conservative Beam Bench capability default. Applying a preset neither writes `$22` nor runs `$H`. |
 | Automatic air | None | `AirAssistM7=false` does not establish that the pump accepts M8. Unknown commands remain disabled. |
 | Profile maximum speed | 6000 mm/min | Conservative Beam Bench starting value, not the manufacturer's maximum. Simulation speed/acceleration fields are not imported as physical limits. |
 | Transfer and output | Buffered; no custom header/footer; no forced S on every G1; feed moves for overscan | Existing GRBL adapter and profile `TransferMode=0`, empty start/end G-code, `ForceSValueOutput=false`, `UseG0ForOverscan=false`. |
 
-The vendor file has `EnableGrblJCommand=false`. LightBurn documents this as its
+The vendor file has `EnableGrblJCommand=false`. The program that reads the file documents this as its
 [continuous-jog option](https://docs.lightburnsoftware.com/2.1/Reference/DeviceSettings/BasicSettings/),
 not a declaration of firmware command support. Beam Bench retains its GRBL
 1.1 `$J` adapter; physical jog/cancel behavior is unverified. This preset does

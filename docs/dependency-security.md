@@ -1,6 +1,6 @@
 # Dependency security
 
-## Unreleased
+## 0.2.47
 
 Four open advisories are cleared. Three are in development tooling only and
 none reaches the packaged application.

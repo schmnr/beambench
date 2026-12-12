@@ -7,6 +7,5 @@ repository.workspace = true
 
 [dependencies]
 beambench-common = { path = "../beambench-common" }
-beambench-serial = { path = "../beambench-serial" }
 serde = { workspace = true }
 chrono = { workspace = true }

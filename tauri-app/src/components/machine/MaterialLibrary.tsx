@@ -274,7 +274,7 @@ export function MaterialLibrary() {
     setImportBusy(true);
     try {
       const selected = await open({
-        filters: [{ name: 'JSON / LightBurn', extensions: ['json', 'clb'] }],
+        filters: [{ name: 'JSON / CLB', extensions: ['json', 'clb'] }],
         multiple: false,
       });
       if (selected === null || Array.isArray(selected)) return;

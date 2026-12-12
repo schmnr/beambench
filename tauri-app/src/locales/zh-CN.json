@@ -40,7 +40,7 @@
     "usb_serial_hint": "如果 GRBL 激光机通过 USB 连接，请选择“{serial}”，然后选择激光机的端口。",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "更换 USB 驱动程序后，激光机随附的软件可能无法使用此控制器，直到恢复原始驱动程序。",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
-            "advisory": "USB：460800 波特。 800 x 800 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。 框选预览前，请使用机器控制面板调整焦距。摄像头、旋转装置和传送带需要单独设置。 在 AtomStack Studio 中选择功率模式，然后关闭该软件，再连接 Beam Bench。"
+            "advisory": "USB：460800 波特。 800 x 800 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。 框选预览前，请使用机器控制面板调整焦距。摄像头、旋转装置和传送带需要单独设置。 在激光机随附的软件中选择功率模式，然后关闭该软件，再连接 Beam Bench。"
           },
           "atomstack_glacier_120w": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
-            "advisory": "USB：460800 波特。 800 x 800 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。 框选预览前，请使用机器控制面板调整焦距。摄像头、旋转装置和传送带需要单独设置。 在 AtomStack Studio 中选择功率模式，然后关闭该软件，再连接 Beam Bench。"
+            "advisory": "USB：460800 波特。 800 x 800 mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。其他固件和扩展框架需要单独设置。 框选预览前，请使用机器控制面板调整焦距。摄像头、旋转装置和传送带需要单独设置。 在激光机随附的软件中选择功率模式，然后关闭该软件，再连接 Beam Bench。"
           },
           "algolaser_alpha_mk2_20w": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
@@ -3118,7 +3118,7 @@
         "duplicate": "重复",
         "edit": "编辑",
         "delete": "删除",
-        "clb_review": "检查 LightBurn 导入",
+        "clb_review": "检查 CLB 导入",
         "clb_summary": "待导入预设：{count}；已跳过：{skipped}",
         "clb_notice": "仅导入受支持的设置。其他设置保留在备注中，需要手动检查。子图层保留在同一个预设中。使用前请检查您的激光设备设置。"
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "尚未设置任何机器。请先添加或选择一个机器配置文件。",
     "emergency_stop_unconfirmed": "Beam Bench 无法确认机器已停止。请立即使用机器的物理急停按钮或断开激光器电源。详细信息：{detail}",
     "controller_connection_lost": "与激光器的连接已断开。请检查线缆和电源，然后重新连接。详细信息：{detail}",
+    "camera_thickness_needs_pattern": "材料厚度需要用激光烧出的图案完成的相机对齐。",
+    "camera_thickness_too_thick": "对于此相机对齐来说太厚了。",
     "depth_map_too_large": "此 3D 分层图像过大，无法准备。请减少通过次数、加大线间距或缩小尺寸。"
   },
   "import": {

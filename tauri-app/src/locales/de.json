@@ -40,7 +40,7 @@
     "usb_serial_hint": "Wenn dein GRBL-Laser per USB angeschlossen ist, wähle {serial} und dann seinen Anschluss.",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "Ein Wechsel des USB-Treibers kann verhindern, dass die mit dem Laser gelieferte Software diesen Controller verwendet, bis der ursprüngliche Treiber wiederhergestellt ist.",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
-            "advisory": "USB: 460800 Baud. 800 x 800 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Vor dem Rahmenlauf mit den Bedienelementen der Maschine fokussieren. Kamera, Drehvorrichtung und Förderband müssen separat eingerichtet werden. Den Leistungsmodus in AtomStack Studio wählen und das Programm schließen, bevor Beam Bench verbunden wird."
+            "advisory": "USB: 460800 Baud. 800 x 800 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Vor dem Rahmenlauf mit den Bedienelementen der Maschine fokussieren. Kamera, Drehvorrichtung und Förderband müssen separat eingerichtet werden. Den Leistungsmodus in der mit dem Laser gelieferten Software wählen und das Programm schließen, bevor Beam Bench verbunden wird."
           },
           "atomstack_glacier_120w": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
-            "advisory": "USB: 460800 Baud. 800 x 800 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Vor dem Rahmenlauf mit den Bedienelementen der Maschine fokussieren. Kamera, Drehvorrichtung und Förderband müssen separat eingerichtet werden. Den Leistungsmodus in AtomStack Studio wählen und das Programm schließen, bevor Beam Bench verbunden wird."
+            "advisory": "USB: 460800 Baud. 800 x 800 mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Andere Firmware und Erweiterungen müssen separat eingerichtet werden. Vor dem Rahmenlauf mit den Bedienelementen der Maschine fokussieren. Kamera, Drehvorrichtung und Förderband müssen separat eingerichtet werden. Den Leistungsmodus in der mit dem Laser gelieferten Software wählen und das Programm schließen, bevor Beam Bench verbunden wird."
           },
           "algolaser_alpha_mk2_20w": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
@@ -3118,7 +3118,7 @@
         "duplicate": "Duplizieren",
         "edit": "Bearbeiten",
         "delete": "Löschen",
-        "clb_review": "LightBurn-Import prüfen",
+        "clb_review": "CLB-Import prüfen",
         "clb_summary": "{count} Vorlagen zum Importieren; {skipped} übersprungen",
         "clb_notice": "Nur unterstützte Einstellungen werden importiert. Andere bleiben in den Notizen und müssen manuell geprüft werden. Unterebenen bleiben in einer gemeinsamen Vorlage. Prüfen Sie die Einstellungen für Ihren Laser vor der Verwendung."
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "Es ist noch keine Maschine eingerichtet. Fügen Sie zuerst ein Maschinenprofil hinzu oder wählen Sie eines aus.",
     "emergency_stop_unconfirmed": "Beam Bench konnte nicht bestätigen, dass die Maschine angehalten hat. Verwenden Sie sofort den physischen Not-Aus der Maschine oder trennen Sie die Stromversorgung des Lasers. Details: {detail}",
     "controller_connection_lost": "Die Verbindung zum Laser wurde unterbrochen. Prüfen Sie Kabel und Stromversorgung und verbinden Sie sich dann erneut. Details: {detail}",
+    "camera_thickness_needs_pattern": "Die Materialstärke braucht eine Kameraausrichtung, die mit einem gelaserten Muster erstellt wurde.",
+    "camera_thickness_too_thick": "Das ist für diese Kameraausrichtung zu dick.",
     "depth_map_too_large": "Dieses Bild für 3D in Schichten ist zu groß für die Vorbereitung. Verwenden Sie weniger Durchgänge, einen größeren Linienabstand oder eine kleinere Größe."
   },
   "import": {

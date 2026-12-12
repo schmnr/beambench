@@ -56,8 +56,8 @@ cannot confirm idle, use the physical stop and reconnect before further work.
 
 ## Legacy USB research
 
-xTool's older LightBurn GRBL profiles describe a compatibility layer. The
-[current LightBurn setup guide](https://docs.lightburnsoftware.com/2.2/Reference/DeviceTypes/xTool/)
+xTool's older GRBL profiles for other laser software describe a compatibility
+layer. A [current third-party setup guide](https://docs.lightburnsoftware.com/2.2/Reference/DeviceTypes/xTool/)
 uses a dedicated xTool device type for D1/D1 Pro USB. Beam Bench independently
 implements native serial communication from the public sources above.
 The legacy facts below remain research records, not native USB defaults.

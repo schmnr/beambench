@@ -1359,7 +1359,7 @@ fn write_operation(
                 } => {
                     let requested = (min_power_percent.to_bits(), max_power_percent.to_bits());
                     if requested != active_raster_power {
-                        // MeerK40t's observed Ruida raster path changes channel-one
+                        // The reference implementation's Ruida raster path changes channel-one
                         // max then min power immediately before the affected cut.
                         push_power(builder, MAX_POWER_1, max_power_percent)?;
                         push_power(builder, MIN_POWER_1, min_power_percent)?;

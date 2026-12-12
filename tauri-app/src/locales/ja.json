@@ -40,7 +40,7 @@
     "usb_serial_hint": "GRBL レーザーを USB で接続する場合は「{serial}」を選び、レーザーのポートを指定してください。",
     "refresh_usb_devices": "Refresh USB devices",
     "lihuiyu_windows_driver_incompatible": "This controller is using the Windows USB driver {driver}. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list.",
-    "lihuiyu_windows_driver_tradeoff": "Changing the USB driver may prevent LaserDRW or other vendor software from using this controller until its original driver is restored.",
+    "lihuiyu_windows_driver_tradeoff": "USBドライバーを変更すると、元のドライバーに戻すまで、レーザーに付属のソフトウェアからこのコントローラーを使用できなくなる場合があります。",
     "network_host": "Host",
     "tcp_port": "TCP port",
     "udp_port": "UDP port",
@@ -2982,11 +2982,11 @@
           },
           "atomstack_glacier_90w": {
             "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
-            "advisory": "USB: 460800ボー。 800 x 800 mm、原点は左手前、S1000。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。他のファームウェアや拡張フレームは個別の設定が必要です。 枠取りの前に機械の操作部で焦点を合わせてください。カメラ、回転装置、コンベアは個別の設定が必要です。 AtomStack Studioで出力モードを選択し、Beam Benchを接続する前にAtomStack Studioを終了してください。"
+            "advisory": "USB: 460800ボー。 800 x 800 mm、原点は左手前、S1000。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。他のファームウェアや拡張フレームは個別の設定が必要です。 枠取りの前に機械の操作部で焦点を合わせてください。カメラ、回転装置、コンベアは個別の設定が必要です。 レーザーに付属のソフトウェアで出力モードを選択し、Beam Benchを接続する前にそのソフトウェアを終了してください。"
           },
           "atomstack_glacier_120w": {
             "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
-            "advisory": "USB: 460800ボー。 800 x 800 mm、原点は左手前、S1000。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。他のファームウェアや拡張フレームは個別の設定が必要です。 枠取りの前に機械の操作部で焦点を合わせてください。カメラ、回転装置、コンベアは個別の設定が必要です。 AtomStack Studioで出力モードを選択し、Beam Benchを接続する前にAtomStack Studioを終了してください。"
+            "advisory": "USB: 460800ボー。 800 x 800 mm、原点は左手前、S1000。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。他のファームウェアや拡張フレームは個別の設定が必要です。 枠取りの前に機械の操作部で焦点を合わせてください。カメラ、回転装置、コンベアは個別の設定が必要です。 レーザーに付属のソフトウェアで出力モードを選択し、Beam Benchを接続する前にそのソフトウェアを終了してください。"
           },
           "algolaser_alpha_mk2_20w": {
             "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
@@ -3118,7 +3118,7 @@
         "duplicate": "重複",
         "edit": "編集",
         "delete": "削除",
-        "clb_review": "LightBurnのインポートを確認",
+        "clb_review": "CLBのインポートを確認",
         "clb_summary": "インポート対象: {count}件、スキップ: {skipped}件",
         "clb_notice": "対応する設定のみがインポートされます。その他の設定はメモに保存され、手動での確認が必要です。サブレイヤーは1つのプリセットにまとめて保存されます。使用前にお使いのレーザーの設定を確認してください。"
       },
@@ -3692,6 +3692,8 @@
     "no_active_machine_profile": "マシンがまだ設定されていません。先にマシンプロファイルを追加または選択してください。",
     "emergency_stop_unconfirmed": "Beam Bench はマシンが停止したことを確認できませんでした。今すぐマシンの物理的な非常停止を使用するか、レーザーの電源を切ってください。詳細: {detail}",
     "controller_connection_lost": "レーザーとの接続が切断されました。ケーブルと電源を確認してから、再接続してください。詳細: {detail}",
+    "camera_thickness_needs_pattern": "素材の厚さを使うには、レーザーで焼いたパターンによるカメラ位置合わせが必要です。",
+    "camera_thickness_too_thick": "このカメラ位置合わせには厚すぎます。",
     "depth_map_too_large": "この 3D スライス画像は大きすぎて準備できません。パス数を減らすか、ライン間隔を広げるか、サイズを小さくしてください。"
   },
   "import": {

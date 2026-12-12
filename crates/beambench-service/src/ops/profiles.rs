@@ -1473,7 +1473,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "AtomStack Glacier 90W",
                 800.0,
                 800.0,
-                "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in AtomStack Studio and close it before connecting Beam Bench. Select the power mode in AtomStack Studio and close it before connecting Beam Bench.",
+                "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in the software that came with the laser and close it before connecting Beam Bench.",
             )
         },
         MachineProfilePreset {
@@ -1483,7 +1483,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "AtomStack Glacier 120W",
                 800.0,
                 800.0,
-                "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in AtomStack Studio and close it before connecting Beam Bench. Select the power mode in AtomStack Studio and close it before connecting Beam Bench.",
+                "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in the software that came with the laser and close it before connecting Beam Bench.",
             )
         },
         documented_grbl_usb_preset(

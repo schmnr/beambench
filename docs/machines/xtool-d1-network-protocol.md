@@ -116,7 +116,7 @@ rewritten. Apply the matching top-left preset and use a top-left project.
 Generic GRBL file export is unavailable for these profiles; Frame and Start
 prepare the native program. Custom G-code, dwell/perforation, Z moves, rotary output and automatic air
 commands fail before transfer. Raster scanning can use a user's separately
-measured calibration; legacy LightBurn tables are not copied because their
+measured calibration; legacy tables from other laser software are not copied because their
 units and displacement convention need validation.
 
 ## Validation still needed

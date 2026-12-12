@@ -1,4 +1,4 @@
-//! LightBurn material-library XML import. No machine or library state is changed here.
+//! CLB material-library XML import. No machine or library state is changed here.
 
 use crate::{CutEntry, CutEntryTemplate, MaterialPreset, OperationType};
 use beambench_common::RasterMode;
@@ -32,10 +32,10 @@ pub fn parse_clb_library(xml: &str) -> Result<ClbImportReport, String> {
             nodes_limit: 500_000,
         },
     )
-    .map_err(|e| format!("Invalid LightBurn material library: {e}"))?;
+    .map_err(|e| format!("Invalid CLB material library: {e}"))?;
     let root = doc.root_element();
     if !root.has_tag_name("LightBurnLibrary") {
-        return Err("Expected a LightBurn .clb material library (LightBurnLibrary root)".into());
+        return Err("This file is not a CLB material library".into());
     }
     let mut report = ClbImportReport {
         presets: Vec::new(),
@@ -93,7 +93,7 @@ pub fn parse_clb_library(xml: &str) -> Result<ClbImportReport, String> {
                         preset.entries.extend(sublayer.entries);
                     }
                     preset.notes = format!(
-                        "Imported from LightBurn .clb. Speed converted from mm/s to mm/min.\nThis preset restores the complete sub-layer stack. Machine-specific settings without an equivalent still need manual review. Enabled percentage overscan uses Beam Bench's default distance (2.5 mm); adjust it for your machine. Original entry follows:\n{}",
+                        "Imported from a CLB file. Speed converted from mm/s to mm/min.\nThis preset restores the complete sub-layer stack. Machine-specific settings without an equivalent still need manual review. Enabled percentage overscan uses Beam Bench's default distance (2.5 mm); adjust it for your machine. Original entry follows:\n{}",
                         &doc.input_text()[entry.range()]
                     );
                     report.presets.push(preset);
@@ -103,7 +103,7 @@ pub fn parse_clb_library(xml: &str) -> Result<ClbImportReport, String> {
         }
     }
     if report.presets.is_empty() && report.skipped.is_empty() {
-        return Err("LightBurn material library contains no material entries".into());
+        return Err("This CLB file contains no material entries".into());
     }
     Ok(report)
 }
@@ -158,7 +158,7 @@ fn parse_preset(
         "Image" => OperationType::Image,
         other => return Err(format!("Unsupported operation: {other}")),
     };
-    // LightBurn omits values equal to its defaults when writing XML.
+    // CLB files omit values equal to the format's defaults.
     let speed = number(setting, "speed", 100.0)? * 60.0;
     let power = number(setting, "maxPower", 20.0)?;
     let passes = number(setting, "numPasses", 1.0)?;
@@ -268,7 +268,7 @@ fn parse_preset(
     if let Some(vs) = cut.vector_settings.as_mut() {
         vs.passes = passes as u32;
         vs.kerf_offset_mm = number(setting, "kerf", 0.0)?;
-        // LightBurn stores cut/skip distances; Beam Bench stores dwell times.
+        // CLB stores cut/skip distances; Beam Bench stores dwell times.
         // At the imported constant feed, distance / speed gives milliseconds.
         vs.perforation_enabled = boolean(setting, "perforate", false)?;
         if vs.perforation_enabled {
@@ -313,7 +313,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_fill_and_lightburn_defaults() {
+    fn maps_fill_and_format_defaults() {
         let report = parse_clb_library(&library(r#"<CutSetting type="Scan"><interval Value="0.08"/><angle Value="45"/><crossHatch Value="1"/><biDirectional Value="0"/><floodFill Value="1"/><overscan Value="0"/></CutSetting>"#)).unwrap();
         let p = &report.presets[0];
         assert_eq!(

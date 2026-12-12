@@ -118,6 +118,9 @@ pub fn alignment_at_height(
     let mut alignment = saved.clone();
     alignment.transform = solved.transform;
     alignment.image_warp = solved.image_warp;
+    // The correction is the pattern's again: a nudge made by hand was for
+    // the old height and does not carry over.
+    alignment.source = CameraAlignmentSource::Pattern;
     if let Some(fit) = alignment.pattern_fit.as_mut() {
         fit.surface_height_mm = height_mm;
     }

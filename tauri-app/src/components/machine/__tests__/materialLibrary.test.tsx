@@ -141,7 +141,7 @@ describe('MaterialLibrary', () => {
     render(<MaterialLibrary />);
     fireEvent.click(screen.getByTestId('import-presets'));
     const dialog = await screen.findByTestId('clb-import-review');
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({ filters: [{ name: 'JSON / LightBurn', extensions: ['json', 'clb'] }] }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ filters: [{ name: 'JSON / CLB', extensions: ['json', 'clb'] }] }));
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith('preview_clb_material_library', { path: '/materials.CLB' });
     expect(within(dialog).getByText('1 preset to import; 1 skipped')).toBeDefined();

@@ -64,8 +64,8 @@ controller settings or changes a device's own boot behavior. Some Ortur firmware
 homes the hardware at power-on independently of Beam Bench.
 
 S30 5W and S30 Ultra have documented M8/M9 pump control, used only on cuts with
-air assist enabled. Other pump commands are left blank. A LightBurn M7/M8 radio
-button alone does not establish an installed, automatic pump interface.
+air assist enabled. Other pump commands are left blank. An M7/M8 radio
+button in a software setup guide alone does not establish an installed, automatic pump interface.
 
 ## Ortur and Aufero
 
@@ -103,8 +103,8 @@ macros, automatic pump, rotary or network workflow is assumed.
 separate manuals for
 [A10/A20 Pro V2](https://cdn.shopify.com/s/files/1/0790/2586/4977/files/A5_10_A20_PRO_V2_C_20240508_1_2__compressed.pdf?v=1728975233)
 and [A40 Pro V2](https://cdn.shopify.com/s/files/1/0790/2586/4977/files/F03-0262-0AA1_A40_PRO_V2_20240426.pdf?v=1728966709).
-They establish USB PC control with LightBurn/LaserGRBL. The manufacturer's
-[LightBurn guide](https://cdn.shopify.com/s/files/1/0790/2586/4977/files/LightBurn_Software_User_Manual.pdf?v=1715150625),
+They establish USB PC control with GRBL laser software. The manufacturer's
+[software setup guide](https://cdn.shopify.com/s/files/1/0790/2586/4977/files/LightBurn_Software_User_Manual.pdf?v=1715150625),
 PDF pages 5–6, selects GRBL, Serial/USB and front-left, and shows S1000,
 115200 baud and buffered transfer. M4 uses the stated GRBL 1.1f-or-newer scope.
 
@@ -136,7 +136,7 @@ that travel and accessories match V2.
 
 [Creality's Falcon2 manual](https://cdn.shopifycdn.net/s/files/1/0799/8714/7049/files/Creality_Falcon2_User_Manual.pdf?v=1718179969),
 PDF page 8, gives 400 x 415 mm for all three 12W/22W/40W columns. PDF page 15
-establishes USB PC operation with LightBurn and LaserGRBL. The
+establishes USB PC operation with GRBL laser software. The
 [manufacturer wiki](https://wiki.creality.com/en/laser-engraver/falcon2) groups
 these three standard models, separately from Falcon2 Pro and Pro S.
 
@@ -231,7 +231,7 @@ third-party profiles are not redistributed.
   [Two Trees model guide](https://twotrees3d.com/blogs/twotrees-blog/the-complete-guide-to-twotrees-laser-engravers-2025-update)
   and [TS1 connection instructions](https://wiki.twotrees3d.com/en/LaserEngravingMachine/TS1/Software-connection-tutorial).
 - The standard TS2 40W has 450 x 410 mm of travel. The two factory Max models
-  have 450 x 900 mm of travel. All three specify USB, LaserGRBL and 6000 mm/min.
+  have 450 x 900 mm of travel. All three specify USB, GRBL software control and 6000 mm/min.
   The presets use the TS2 family's starting serial and power settings.
   [TS2 40W](https://eu.twotrees3d.com/products/twotrees-ts2-40w-laser-engraver),
   [TS2 20W Max](https://twotrees3d.com/products/twotrees-ts2-20w-max-laser-engraver)

@@ -82,7 +82,7 @@ Manual case inventory in this suite:
 | `FSW-010` | Barcode generation | `NL-052` | Mapped |
 | `FSW-011` | Image/bitmap workflows | `NL-060`, `NL-061` | Mapped |
 | `FSW-012` | Import: SVG/image/files | `NL-025`, `NL-026`, `NL-062` | Mapped |
-| `FSW-013` | Import: DXF/PDF/AI/EPS and Lbrn `.lbrn`/`.lbrn2` projects | `NL-062` | Mapped |
+| `FSW-013` | Import: DXF/PDF/AI/EPS and LBRN project files (`.lbrn`, `.lbrn2`) | `NL-062` | Mapped |
 | `FSW-014` | Export: SVG/DXF/PDF/GCode/EPS/AI | `NL-062`, `HW-024` | Mapped |
 | `FSW-015` | Planning/preview/output | `NL-063`, `NL-064`, `HW-025`, `HW-026` | Mapped |
 | `FSW-016` | Materials library | `NL-065`, `NL-066` | Mapped |

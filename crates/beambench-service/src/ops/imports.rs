@@ -683,8 +683,8 @@ fn with_import_file_index(mut error: ServiceError, file_index: usize) -> Service
     error
 }
 
-/// Largest vector document (SVG, DXF, EPS, AI, LightBurn) parsed in memory.
-/// SVG and LightBurn files can embed full-resolution photos as base64, so
+/// Largest vector document (SVG, DXF, EPS, AI, LBRN) parsed in memory.
+/// SVG and LBRN files can embed full-resolution photos as base64, so
 /// this guards against runaway files rather than ordinary large designs.
 const VECTOR_IMPORT_BYTE_LIMIT: usize = 256 * 1024 * 1024;
 /// Most objects one import may add. Matches what a saved project can reopen.
@@ -924,9 +924,9 @@ fn linear_object_transform(transform: Transform2D) -> Transform2D {
     }
 }
 
-/// Convert LightBurn's Y-up project coordinates into Beam Bench's Y-down
+/// Convert an LBRN project's Y-up coordinates into Beam Bench's Y-down
 /// canvas coordinates. Root mirror flags describe axis mirroring in the
-/// LightBurn project and are applied before the coordinate-system conversion.
+/// LBRN project and are applied before the coordinate-system conversion.
 fn lbrn_world_to_canvas_transform(
     project: &beambench_core::Project,
     mirror_x: bool,
@@ -936,7 +936,7 @@ fn lbrn_world_to_canvas_transform(
         a: if mirror_x { -1.0 } else { 1.0 },
         b: 0.0,
         c: 0.0,
-        // LightBurn geometry is Y-up. A mirrored LightBurn Y axis already
+        // LBRN geometry is Y-up. A mirrored LBRN Y axis already
         // points down, so it does not need the usual canvas-axis inversion.
         d: if mirror_y { 1.0 } else { -1.0 },
         tx: if mirror_x {
@@ -955,7 +955,7 @@ fn lbrn_world_to_canvas_transform(
 /// Rectangles, ellipses, and text are reconstructed from native Beam
 /// Bench primitives whose local coordinates are already Y-down. Conjugating
 /// the source transform with a local Y flip converts rotation/shear without
-/// turning text upside down. Bitmaps use LightBurn's row coordinates directly.
+/// turning text upside down. Bitmaps use the LBRN row coordinates directly.
 fn lbrn_semantic_object_transform(
     world_to_canvas: Transform2D,
     source: Transform2D,
@@ -1199,7 +1199,7 @@ fn import_lbrn_shape(
             data,
             adjustments,
         } => {
-            // LightBurn maps embedded bitmap row zero to local negative Y.
+            // LBRN maps embedded bitmap row zero to local negative Y.
             // Applying the semantic-shape Y correction here inverts its pixels.
             let transform = world_to_canvas.compose(&transform);
             let layer_id = *layer_ids
@@ -3977,7 +3977,7 @@ mod tests {
         .unwrap();
         let data = base64::engine::general_purpose::STANDARD.encode(png);
 
-        // MGL columns, then native LightBurn 1.6.03 reference cases with
+        // MGL columns, then native LBRN reference cases with
         // nonzero minimum power. In grayscale mode, 50% scales 20..80 to 20..50.
         for (mode, min, max, scales, expected) in [
             (

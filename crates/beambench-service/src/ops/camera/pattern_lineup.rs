@@ -239,12 +239,7 @@ fn camera_mm_per_px(
             // A saved line-up covers the work area only, so its scale can
             // come out finer than the camera's real pixels. Never size the
             // rings smaller than a camera with no line-up would get.
-            let unaligned = camera_dimensions_mm_per_px(
-                super::camera_dimensions_for_profile(ctx, profile, camera)
-                    .ok()
-                    .flatten(),
-                workspace,
-            );
+            let unaligned = camera_dimensions_mm_per_px(now, workspace);
             return Some(unaligned.map_or(per_px, |floor| per_px.max(floor)));
         }
     }

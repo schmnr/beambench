@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Camera: Material thickness messages are translated, a thickness typed
+  after a hand nudge of the overlay replaces that nudge, and Save and Line
+  up again wait while a pattern line-up is saving.
+- Switching machine profile reads the new profile's camera before its
+  calibration and alignment.
+- An air-assist test through the local API runs for at most 30 seconds.
+- The unused shell permission is removed from the desktop app.
 - Safety: framing through the local API or command line now needs the
   laser-on confirmation when the machine profile frames with the laser on,
   and framing a quality test follows that profile setting too. Raw G-code
@@ -853,7 +860,7 @@
 
 ## 0.2.30
 
-- Import LightBurn `.clb` material libraries and save complete, ordered material
+- Import CLB material library files (`.clb`) and save complete, ordered material
   recipes, including all sub-layers and their advanced settings.
 - Apply kerf compensation to closed Line cuts in preview and machine output,
   including opposite offsets for nested holes. Preserve tab source information.
@@ -1119,7 +1126,7 @@
 - Clear interrupted canvas drags and panning when pointer capture is lost or
   the window loses focus. Prevent delayed node loading from reviving a released
   drag.
-- Correct vertically inverted bitmaps imported from LightBurn projects and
+- Correct vertically inverted bitmaps imported from LBRN project files and
   preserve per-image power scales used by MGL calibration grids. Re-import the
   original `.lbrn` or `.lbrn2` to repair earlier imports. Saved Beam Bench projects
   are not automatically flipped, since they may contain manual corrections.
@@ -1193,7 +1200,7 @@
 - Home is available when a homing-capable GRBL controller starts in Alarm.
   Delayed Idle replies no longer end the homing state prematurely. Active
   jobs, rotary mode, and unsupported controllers still prevent homing.
-- LightBurn imports preserve curve handles on smooth nodes in `.lbrn2` files,
+- LBRN project imports preserve curve handles on smooth nodes in `.lbrn2` files,
   preventing distorted outlines and fills when a coordinate ends with the
   smooth-node marker.
 
@@ -1222,7 +1229,7 @@
 
 ## 0.2.19
 
-- LightBurn imports preserve shared curved paths and closed outlines. The
+- LBRN project imports preserve shared curved paths and closed outlines. The
   selected object reference point now stays consistent during the editing
   session, including after another import.
 - Framing, previews, and output preserve transformed groups, clones, masked
@@ -1498,9 +1505,9 @@
   connecting, explains the WinUSB requirement and vendor-software tradeoff, and
   records USB-specific driver, VID/PID, transport, and failure diagnostics in
   feedback reports.
-- LightBurn imports now convert bottom-left coordinates and root transforms
+- LBRN project imports now convert bottom-left coordinates and root transforms
   correctly, so artwork is no longer mirrored or moved to the top-left.
-- LightBurn imports now preserve inherited layer assignments, including tool
+- LBRN project imports now preserve inherited layer assignments, including tool
   layers such as T2, instead of collapsing the project onto one listed layer.
 - SVG imports now discard non-drawable paint artifacts and legacy empty vector
   containers before planning, preventing repeated "Failed to normalize object"
@@ -1643,12 +1650,12 @@
   The choice defaults to disabled instead of guessing a machine's wiring.
   Exact Z/U command bytes, bounded runtime behavior, and simulated table
   positions are covered by the Ruida protocol and virtual-controller tests.
-- Added direct import for modern Lbrn `.lbrn2` projects and legacy `.lbrn`
-  files. Beam Bench recreates Lbrn color layers and their cut/image
+- Added direct import for LBRN project files (modern `.lbrn2` and legacy `.lbrn`).
+  Beam Bench recreates their color layers and their cut/image
   settings, preserves paths, rectangles, ellipses, editable text, groups,
   embedded bitmaps, project notes, material height, placement, rotation, scale,
   and shear, and supports older projects that reuse shared path or bitmap data.
-  Lbrn projects work through the normal file picker, batch importer,
+  LBRN projects work through the normal file picker, batch importer,
   drag-and-drop flow, Local API, and CLI import paths.
 - Added a dedicated Experimental LaserPecker controller choice over serial and
   network connections. Built-in official-profile presets cover LX1, LX1 Max,
@@ -1659,7 +1666,7 @@
   Ready only after a fresh idle/output-off GRBL status response, and is covered
   by official-profile fixtures plus a loopback network replay. The LP1 family,
   LP2 / LP2 Safeguard, and LP3 are not claimed because LaserPecker does not
-  publish a compatible desktop GRBL/Lbrn control path for them.
+  publish a compatible desktop GRBL control path for them.
 
 ## 0.1.9
 
@@ -1737,7 +1744,7 @@
 - Added Ruida XY homing and bounded-speed step jogging for the exact RDC6442S target. The observed native commands use the controller's explicit no-output rapid option, accept only finite non-zero distances and speeds representable on the wire, distinguish manual motion from laser-job execution, and require recovery after ambiguous or partially delivered multi-axis movement. Exact command bytes, output-inactive behavior, home/jog state transitions, and partial X/Y delivery run against the virtual controller. Work-origin mutation remains deferred because its controller contract is not yet sufficiently identified.
 - Added the Ruida execution lifecycle for the exact RDC6442S Ethernet target. Observed native commands now select, start, pause, resume, and stop a verified uploaded file, while bounded machine-status polling distinguishes unowned activity, queued work, running, paused, requested stop, natural part-end, and confirmed completion. The runtime never equates a command acknowledgement with motion or completion, never retries an ambiguously delivered control command, and enters explicit recovery on unknown status bits, status loss, unexpected activity, unexpected idle, or confirmation timeout. The complete lifecycle and stop-versus-completion races run against the virtual controller.
 - Completed the Ruida upload and scoped-storage layer for the exact RDC6442S Ethernet target. The bounded UDP client verifies card identity, packet checksums, ACK/NAK behavior, 1470-byte chunking, upload progress, randomized Beam Bench controller filenames, controller file listing, receipt inspection, and uniquely scoped deletion. A deterministic one-millimetre sentinel encodes zero power on both laser channels; multi-packet, explicit-NAK retry, duplicate-name, storage-reset, invalid-job, and ambiguous-timeout recovery cases run against the virtual controller. ACK timeouts are never blindly resent because the observed protocol has no sequence number, and any ambiguous partial upload requires an external controller reset before more I/O.
-- Completed the Ruida native-job compiler for vector, perforated vector, frame, and binary or grayscale raster geometry. Native output preserves scan direction, horizontal or vertical work modes, arbitrary-angle coordinate rotation, overscan motion, grayscale power transitions, threshold ramps, perforation phase across vertices, layer order, and motion-inclusive bounds; independent MeerK40t golden files cover both vector and raster `.rd` streams. Unresolved offset-fill sentinels still fail closed because valid planner output resolves them to vector rings before compilation.
+- Completed the Ruida native-job compiler for vector, perforated vector, frame, and binary or grayscale raster geometry. Native output preserves scan direction, horizontal or vertical work modes, arbitrary-angle coordinate rotation, overscan motion, grayscale power transitions, threshold ramps, perforation phase across vertices, layer order, and motion-inclusive bounds; independent golden files from the pinned reference implementation cover both vector and raster `.rd` streams. Unresolved offset-fill sentinels still fail closed because valid planner output resolves them to vector rings before compilation.
 - Began the Experimental Ruida backend with a dedicated transport-neutral packet/value codec, deterministic RDC6442S Ethernet/UDP fixtures, read-only card identity and machine-status commands, checksum rejection, and a virtual controller. The implementation route and third-party license notice are recorded; the later bullets describe the mutation and execution layers built on this foundation.
 - Added Experimental FluidNC and grblHAL network connections over bounded TCP/Telnet streams. Both connection surfaces accept a host and TCP port, default to port 23, and offer Auto-detect or an explicit named controller. Bannerless connections require a fresh read-only GRBL status response before exact `$I`/`$I+` identity probing; runtime state and diagnostics preserve the actual TCP endpoint, and loopback tests exercise both families through Ready state.
 - Added Smoothieware as an Experimental serial controller choice. Exact `M115` identity plus the effective enabled laser configuration activate a dedicated runtime; Auto-detect tries it after GRBL and Marlin. Vector, raster, perforation, framing, and quality-test jobs use Smoothieware's native motion-block `S` semantics, the controller-reported maximum power scale, explicit speed-proportional or constant-power selection, and `S0` on every non-burning feed move. Jobs stream one command per acknowledgement and complete on terminal `M400`; cancellation sends `M112` and requires reconnect.

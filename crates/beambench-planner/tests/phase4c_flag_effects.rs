@@ -1104,7 +1104,7 @@ fn nested_islands_keep_their_own_power() {
     }
 }
 
-// LightBurn 1.6.03 preserves these separate nested outlines in individual mode.
+// The reference LBRN project preserves these separate nested outlines in individual mode.
 #[test]
 fn individual_offset_fill_preserves_separate_nested_circles() {
     for reverse in [false, true] {

@@ -8,7 +8,7 @@ Shared fixtures:
 - `Standard vector fixture`: rectangle, ellipse, polygon, star, open path, closed path, grouped objects, locked object, hidden object
 - `Text fixture`: plain text, path text candidate, barcode target layer, variable text object
 - `Raster fixture`: transparent PNG, grayscale image, large image
-- `Import fixture set`: SVG, DXF, PDF, AI/EPS, bitmap image, Lbrn `.lbrn2` and legacy `.lbrn`, invalid file
+- `Import fixture set`: SVG, DXF, PDF, AI/EPS, bitmap image, LBRN project files (`.lbrn2` and legacy `.lbrn`), invalid file
 
 ## Startup, Recovery, Autosave
 
@@ -823,9 +823,9 @@ Shared fixtures:
 - Feature / Function: Supported import/export formats
 - Hardware Requirement: None
 - Prerequisites: Existing project and import fixture set
-- Setup / Fixture: A three-color SVG with editable labels, DXF, a three-color vector PDF and PDF-compatible AI file, EPS, image, Lbrn `.lbrn2` and legacy `.lbrn`; export destination path
-- Steps: Import each supported file type and export each supported project format from menu flows. Import the colored SVG and PDF once through **File > Import** and once by dragging each onto the workspace; preconfigure one matching color layer with a non-default operation before one import. Import Lbrn projects containing paths, primitive shapes, editable text, groups, multiple cut layers, and an embedded bitmap.
-- Expected Result: Supported formats complete successfully or cancel cleanly; exported files are created and reopenable where applicable. SVG/PDF/AI paint colors remain separated, an existing matching color layer retains all configured operations and speed/power settings, new colors create ordinary Line layers, and File Import and drag/drop produce equivalent results. SVG labels retain their colors, multicolor labels and reused text keep their outlines, embedded images stay on Image layers, and importing again reuses the same layers. Export and reimport the SVG to confirm its layer colors survive. Image and tool operations do not match vector colors, and color routing leaves no unused fallback layer. Artwork with more than 16 colors retains the existing fallback instead of creating excessive layers. Lbrn artwork keeps its size and position, groups remain selectable, text remains editable, embedded bitmaps render, and Lbrn layer colors plus speed/power settings are recreated.
+- Setup / Fixture: A three-color SVG with editable labels, DXF, a three-color vector PDF and PDF-compatible AI file, EPS, image, LBRN project files (`.lbrn2` and legacy `.lbrn`); export destination path
+- Steps: Import each supported file type and export each supported project format from menu flows. Import the colored SVG and PDF once through **File > Import** and once by dragging each onto the workspace; preconfigure one matching color layer with a non-default operation before one import. Import LBRN projects containing paths, primitive shapes, editable text, groups, multiple cut layers, and an embedded bitmap.
+- Expected Result: Supported formats complete successfully or cancel cleanly; exported files are created and reopenable where applicable. SVG/PDF/AI paint colors remain separated, an existing matching color layer retains all configured operations and speed/power settings, new colors create ordinary Line layers, and File Import and drag/drop produce equivalent results. SVG labels retain their colors, multicolor labels and reused text keep their outlines, embedded images stay on Image layers, and importing again reuses the same layers. Export and reimport the SVG to confirm its layer colors survive. Image and tool operations do not match vector colors, and color routing leaves no unused fallback layer. Artwork with more than 16 colors retains the existing fallback instead of creating excessive layers. LBRN artwork keeps its size and position, groups remain selectable, text remains editable, embedded bitmaps render, and LBRN layer colors plus speed/power settings are recreated.
 - Edge / Negative Cases: Unsupported formats are tracked in `GAP-010`, not treated as executable passes here.
 - Persistence / Reopen Check: Reopen exported/imported project artifacts where meaningful.
 - Undo / Redo Expectation: Import is undoable; export is non-mutating.
@@ -995,7 +995,7 @@ Shared fixtures:
 - Setup / Fixture: A saved serial profile at 115200 with a remembered port, plus a network profile
 - Steps: Select Swift 7W, preview and apply its preset, save, close and reopen Device Settings. Repeat with another 460800 model and an original 115200 model. Inspect the M3 original A5 entries, M7 original 40 Pro/Max entries, M8 A70 entries, and separate Pro V2 workspaces. Check representative guidance in English and one other locale. Preview a preset on the network profile.
 - Expected Result: Swift has a 300 x 300 mm workspace and both default and remembered USB baud become 460800. Reopening retains the port and selected baud. Switching to a 115200 preset updates both rates. The model-specific dimensions, power mode and pump commands match the evidence record. Network host/port remain unchanged. No connection or motion occurs from preset application.
-- Edge / Negative Cases: Canceling the preset preview leaves settings intact; existing owner home-on-connect preference is preserved; Glacier guidance requires power-mode selection in AtomStack Studio before Beam Bench connects.
+- Edge / Negative Cases: Canceling the preset preview leaves settings intact; existing owner home-on-connect preference is preserved; Glacier guidance requires power-mode selection in the maker's software before Beam Bench connects.
 - Persistence / Reopen Check: Reopen the saved profile and Device Settings and verify both serial baud settings agree with the applied preset.
 - Undo / Redo Expectation: Profile settings are app-data mutations; preset preview remains available before application.
 - Status: Active

@@ -13,7 +13,7 @@
 ## Sources and defaults
 
 [LONGER's RAY5 10W guide](https://wiki.longer3d.com/en/ray5-10w-20w), sections
-1.2.2 and 1.2.3, provides the serial and LightBurn setup. Section 4.1.1 gives the
+1.2.2 and 1.2.3, provides the serial and software setup. Section 4.1.1 gives the
 power scale. The [manufacturer download page](https://www.longer.net/pages/download-ray5-10w)
 lists distinct firmware and limit-switch upgrades, so those features cannot be
 assumed from the model name alone. The guide's URL also mentions 20W, but its
@@ -21,9 +21,9 @@ page title and the setup instructions cited here identify the RAY5 10W.
 
 | Setting | Default | Basis |
 | --- | --- | --- |
-| Workspace | X 400 mm, Y 400 mm | LONGER's LightBurn setup instructions |
+| Workspace | X 400 mm, Y 400 mm | LONGER's software setup instructions |
 | Connection | GRBL, USB serial, 115200 baud | LONGER's serial setup instructions |
-| Origin | Bottom left, front left on the frame | LONGER's LightBurn setup instructions |
+| Origin | Bottom left, front left on the frame | LONGER's software setup instructions |
 | Power scale | S1000 represents 100% initially | LONGER's power troubleshooting instructions. The connected controller's valid `$30` takes precedence. |
 | Power mode | Dynamic M4 | The requested GRBL 1.1h configuration and standard [GRBL 1.1 laser mode](https://github.com/gnea/grbl/wiki/Grbl-v1.1-Laser-Mode). Verify `$32=1` on the controller. |
 | Homing | Off initially, no home on connect | LONGER disables automatic homing in its setup instructions. Switch upgrades need their own verified configuration. |

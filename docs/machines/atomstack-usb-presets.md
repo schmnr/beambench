@@ -83,7 +83,7 @@ profiles require explicit preset application; upgrades do not silently rewrite
 them.
 
 Native discovery already supports 460800 and first probes at the selected baud
-without resetting the board. Manufacturer LightBurn options such as
+without resetting the board. Manufacturer device-profile options such as
 `EnableGrblJCommand=false` express that application's policy; they are not proof
 that a firmware lacks GRBL jogging. No new protocol or jog fallback is claimed
 from those options. Hardware connection, jogging and long jobs need owner tests.
@@ -142,7 +142,7 @@ names all three models on its cover. PDF pages 10 and 16 give 365 x 305 mm,
 [A24 Pro product specification](https://atomstack.com/products/atomstack-a24-pro)
 also lists the smaller 360 x 280 mm, which is the selected A24 starting frame.
 The [X12 Pro specification](https://atomstack.com/products/atomstack-x12-pro)
-establishes its own 365 x 305 mm workspace and USB LightBurn/LaserGRBL support;
+establishes its own 365 x 305 mm workspace and USB support for other laser software;
 115200 and S1000 follow the manufacturer's GRBL setup guide.
 
 ### Original A20/A30 and A/X/S40 Pro/Max
@@ -181,7 +181,7 @@ Its generic 410 x 410 screenshot is not used for the model's workspace. The
 pump's physical switch must also be on for software control.
 
 The [X70 Max specification](https://atomstack.com/products/atomstack-x70-max-360w-laser-engraver)
-independently documents 850 x 800 mm and USB LightBurn/LaserGRBL support. The
+independently documents 850 x 800 mm and USB support for other laser software. The
 manufacturer's general GRBL guide supplies 115200/S1000. Automatic air is blank
 because the A70 pump document alone does not establish X70 wiring. Focus and
 select any hardware power mode using the machine's controls first.
@@ -234,7 +234,7 @@ shows S1000, front-left and buffered transfer; it reuses a smaller device's
 workspace, so Glacier travel comes from its own specifications instead.
 
 The [usage guide](https://wiki.atomstack.com/en/Glacier/usage) requires software
-power-mode selection. Select the desired optical power mode in AtomStack Studio
+power-mode selection. Select the desired optical power mode in the maker's software
 and close it before connecting Beam Bench. Both preset advisories state this
 precondition. No vendor mode-switching commands are added to jobs. Use the
 machine controls to focus first. Camera, chiller management, Z, conveyor and

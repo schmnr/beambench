@@ -157,6 +157,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const patternRun = useRef(0);
   // A second click on Save while the first is still saving does nothing.
   const patternSaving = useRef(false);
+  // Shown on the buttons: nothing else starts while the save is under way.
+  const [patternSavingNow, setPatternSavingNow] = useState(false);
   const showMeasuredArea = useCameraStore((s) => s.showMeasuredArea);
   const manualAlignment = solvedAlignment?.source === 'manual_adjust';
   const imageViewport = useRef<HTMLDivElement>(null);
@@ -464,6 +466,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     if (!patternResult || patternSaving.current) return;
     const saved = patternResult;
     patternSaving.current = true;
+    setPatternSavingNow(true);
     try {
       try {
         await saveAlignment(saved);
@@ -484,6 +487,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
       onClose();
     } finally {
       patternSaving.current = false;
+      setPatternSavingNow(false);
     }
   };
 
@@ -619,7 +623,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                 <div className="flex gap-2 pt-1">
                   <button
                     type="button"
-                    className="px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover"
+                    className="px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
+                    disabled={patternSavingNow}
                     onClick={() => void handleSavePattern()}
                   >
                     {t('common.save')}
@@ -627,7 +632,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   <button
                     type="button"
                     className="px-3 py-1.5 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60"
-                    disabled={patternBusy}
+                    disabled={patternBusy || patternSavingNow}
                     onClick={() => void handlePatternLineUp()}
                   >
                     {t('dialog.camera_alignment.pattern_again')}

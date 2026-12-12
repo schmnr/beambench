@@ -11,17 +11,17 @@ Sources checked November 7, 2026.
 | Setting | Preset | Evidence |
 | --- | --- | --- |
 | Workspace | X 400 mm, Y 415 mm | Creality's [shared 5W, 7.5W and 10W manual](https://wiki.creality.com/en/laser-engraver/cr-laser-falcon/user-manual) specifies the same area for all three modules. The [10W product specification](https://www.creality.com/products/cr-laser-falcon-laser-engraver-10w) and the CR-Laser Falcon device configuration agree. |
-| Controller and baud | GRBL over USB serial at 115200 | The manual covers USB-C and LightBurn/LaserGRBL. The [manufacturer's CR firmware package](https://cdn.shopify.com/s/files/1/0799/8714/7049/files/CR-Laser_Falcon_User_CV-30-Firmware_V3.0.24.zip?v=1704954781) contains a GRBL ESP32 build that identifies itself as `Grbl 1.3a`. A [public CR-Laser Falcon LightBurn configuration](https://gist.github.com/marcdurham/4168878f2a5f7b0a0b5ea121fa01094f) specifies GRBL, Serial and 115200 baud. That configuration is user-posted. |
-| Origin | Front left | The LightBurn configuration uses no axis mirrors. Front left follows [LightBurn's documented GRBL convention](https://docs.lightburnsoftware.com/2.0/GetStarted/CoordinatesOriginBeginner/). Physical axis directions and zero position still need confirmation. |
-| Power | S1000 initially, dynamic M4 | The CR-Laser Falcon configuration uses S1000 and LightBurn's variable-power GRBL driver. A [10W owner's controller readout](https://forum.lightburnsoftware.com/t/cant-correct-home-position/82293) independently reports `$30=1000` and `$32=1`. The connected controller's valid `$30` takes precedence. |
+| Controller and baud | GRBL over USB serial at 115200 | The manual covers USB-C and GRBL laser software. The [manufacturer's CR firmware package](https://cdn.shopify.com/s/files/1/0799/8714/7049/files/CR-Laser_Falcon_User_CV-30-Firmware_V3.0.24.zip?v=1704954781) contains a GRBL ESP32 build that identifies itself as `Grbl 1.3a`. A [public CR-Laser Falcon device configuration](https://gist.github.com/marcdurham/4168878f2a5f7b0a0b5ea121fa01094f) specifies GRBL, Serial and 115200 baud. That configuration is user-posted. |
+| Origin | Front left | That configuration uses no axis mirrors. Front left follows [its program's documented GRBL convention](https://docs.lightburnsoftware.com/2.0/GetStarted/CoordinatesOriginBeginner/). Physical axis directions and zero position still need confirmation. |
+| Power | S1000 initially, dynamic M4 | The CR-Laser Falcon configuration uses S1000 and the variable-power GRBL driver. A [10W owner's controller readout](https://forum.lightburnsoftware.com/t/cant-correct-home-position/82293) independently reports `$30=1000` and `$32=1`. The connected controller's valid `$30` takes precedence. |
 | Homing and air assist | Homing capability starts off. New profiles have automatic homing off. No automatic air commands. | The owner's readout shows that stock firmware can have `$22=1`, and that owner reported a homing fault. The preset sends no homing command or settings write. Verify the switches and controller before enabling homing. Creality lists a [separate air assist accessory](https://eu.crealityfalcon.com/products/cr-laser-falcon-air-assist) without establishing a stock software-controlled pump. |
-| Transfer and speed | Buffered USB, no custom job commands, feed moves for overscan, initial profile limit of 6000 mm/min | The published LightBurn configuration uses buffered transfer, empty start/end code and no rapid overscan. 6000 mm/min is a Beam Bench starting limit. The live controller's axis settings can update it. |
+| Transfer and speed | Buffered USB, no custom job commands, feed moves for overscan, initial profile limit of 6000 mm/min | The published device configuration uses buffered transfer, empty start/end code and no rapid overscan. 6000 mm/min is a Beam Bench starting limit. The live controller's axis settings can update it. |
 
 Creality lists a CV-30 firmware package for the CR series and publishes the
 same workspace and USB software setup across the three original models.
 The initial S scale and serial settings use the shared CR configuration.
 The controller readout above is for the 10W only. No vendor firmware or
-LightBurn profile is included in Beam Bench. Extension frames, replacement
+device profile is included in Beam Bench. Extension frames, replacement
 controllers, rotary attachments, offline TF-card operation and vendor
 accessory controls are outside the scope of these presets.
 
