@@ -55,6 +55,8 @@ export default tseslint.config(
               'aria-controls', 'aria-describedby', 'aria-labelledby', 'aria-haspopup',
               'data-active-tab', 'data-mode', 'data-state',
               'direction', 'zone',
+              // Technical props of the shared parts; none carries user-visible text.
+              'tone', 'size', 'weight', 'bottomSection', 'inputWidthClassName',
             ],
           },
           'jsx-components': {

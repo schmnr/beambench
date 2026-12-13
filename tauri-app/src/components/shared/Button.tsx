@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-export type ButtonTone = 'default' | 'primary' | 'tint' | 'quiet' | 'danger';
+export type ButtonTone = 'default' | 'primary' | 'tint' | 'quiet' | 'danger' | 'caution';
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> {
   tone?: ButtonTone;
@@ -24,6 +24,9 @@ const TONES: Record<ButtonTone, string> = {
   quiet: 'bg-transparent text-bb-text-soft hover:bg-bb-hover hover:text-bb-text',
   danger:
     'bg-bb-surface-2 text-bb-error-fg shadow-[inset_0_0_0_1px_rgb(var(--bb-error)/0.55)] hover:bg-bb-error/10',
+  /** Amber: held or cautionary actions such as Hold to Fire and Resume. */
+  caution:
+    'bg-bb-surface-2 text-bb-warning shadow-[inset_0_0_0_1px_rgb(var(--bb-warning)/0.55)] hover:bg-bb-warning/10',
 };
 
 export function Button({

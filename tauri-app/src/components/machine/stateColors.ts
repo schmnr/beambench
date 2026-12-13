@@ -1,3 +1,4 @@
+import { useMachineStore } from '../../stores/machineStore';
 import type { JobState, MachineRunState, SessionState } from '../../types/machine';
 
 // One state grammar for every machine indicator (top bar pill, status
@@ -80,3 +81,10 @@ export const RUN_STATE_TEXT_CLASSES: Record<MachineRunState, string> = mapValues
 export const JOB_STATE_TEXT_CLASSES: Record<JobState, string> = mapValues(JOB_STATE_TONES, STATE_TONE_TEXT_CLASS);
 
 export const SESSION_STATE_DOT_CLASSES: Record<SessionState, string> = mapValues(SESSION_TONES, STATE_TONE_DOT_CLASS);
+
+/** Colour role of the machine in the machine store (session and run state). */
+export function useMachineTone(): StateTone {
+  const sessionState = useMachineStore((s) => s.sessionState);
+  const runState = useMachineStore((s) => s.machineStatus?.run_state ?? null);
+  return stateTone(sessionState, runState);
+}

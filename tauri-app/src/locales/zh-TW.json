@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "操作失敗：{detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "返回歸零後的XY位置",
@@ -2176,12 +2173,15 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "停止點動",
       "position_not_homed": "位置尚未回原點。開機後，0,0 可能是啟動位置。配有限位開關的機器請執行回原點。",
-      "return_homed_xy_help": "將X/Y返回到歸零後回報的位置。Z保持不變。"
+      "return_homed_xy_help": "將X/Y返回到歸零後回報的位置。Z保持不變。",
+      "banner_disconnected_title": "未連接雷射。",
+      "banner_disconnected_hint": "請開啟「裝置」進行連接。",
+      "banner_alarm_title": "警報。",
+      "banner_alarm_hint": "請先解鎖，然後讓機器回原點。",
+      "banner_alarm_hint_no_home": "請解鎖以繼續。"
     },
     "machine": {
       "status": {
-        "status_label": "狀態：",
-        "work_position": "工作位置：",
         "feed_label": "進給：",
         "spindle_label": "Laser S:",
         "overrides_label": "倍率：",
@@ -2201,10 +2201,7 @@
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "按機器上的實體按鈕開始或繼續。",

@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "Falha na operação: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "Voltar à posição XY de referência",
@@ -2176,35 +2173,35 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Parar deslocamento",
       "position_not_homed": "Posição não referenciada. Ao ligar, 0,0 pode ser a posição inicial. Referencie máquinas com fins de curso.",
-      "return_homed_xy_help": "Retorna X/Y à posição informada após o homing. Z permanece inalterado."
+      "return_homed_xy_help": "Retorna X/Y à posição informada após o homing. Z permanece inalterado.",
+      "banner_disconnected_title": "Nenhum laser conectado.",
+      "banner_disconnected_hint": "Abra Dispositivos para conectar.",
+      "banner_alarm_title": "Alarme.",
+      "banner_alarm_hint": "Desbloqueie e depois faça o homing da máquina.",
+      "banner_alarm_hint_no_home": "Desbloqueie para continuar."
     },
     "machine": {
       "status": {
-        "status_label": "Status:",
-        "work_position": "Posição de trabalho:",
         "feed_label": "Avanço:",
         "spindle_label": "Laser S:",
         "overrides_label": "Overrides:",
         "run_state": {
-          "idle": "OCIOSO",
-          "run": "EXECUTANDO",
-          "hold": "PAUSA",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "ALARME",
-          "door": "PORTA",
-          "sleep": "SONO",
-          "check": "VERIF.",
-          "unknown": "DESCONHECIDO"
+          "idle": "Ocioso",
+          "run": "Executando",
+          "hold": "Pausa",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Alarme",
+          "door": "Porta",
+          "sleep": "Sono",
+          "check": "Verif.",
+          "unknown": "Desconhecido"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Pressione o botão físico da máquina para iniciar ou retomar.",

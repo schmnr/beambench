@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "Handlingen mislykkedes: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "Tilbage til XY-referenceposition",
@@ -2176,35 +2173,35 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Stop jog",
       "position_not_homed": "Positionen er ikke refereret. Efter opstart kan 0,0 være startpositionen. Brug referencekørsel på maskiner med endestop.",
-      "return_homed_xy_help": "Returnerer X/Y til positionen rapporteret efter homing. Z forbliver uændret."
+      "return_homed_xy_help": "Returnerer X/Y til positionen rapporteret efter homing. Z forbliver uændret.",
+      "banner_disconnected_title": "Ingen laser forbundet.",
+      "banner_disconnected_hint": "Åbn Enheder for at oprette forbindelse.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Lås op, og homing derefter maskinen.",
+      "banner_alarm_hint_no_home": "Lås op for at fortsætte."
     },
     "machine": {
       "status": {
-        "status_label": "Status:",
-        "work_position": "Arbejdsposition:",
         "feed_label": "Fremføring:",
         "spindle_label": "Laser S:",
         "overrides_label": "Overrides:",
         "run_state": {
-          "idle": "TOMGANG",
-          "run": "KØR",
-          "hold": "HOLD",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "ALARM",
-          "door": "DØR",
-          "sleep": "SØVN",
-          "check": "TJEK",
-          "unknown": "UKENDT"
+          "idle": "Tomgang",
+          "run": "Kør",
+          "hold": "Hold",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Alarm",
+          "door": "Dør",
+          "sleep": "Søvn",
+          "check": "Tjek",
+          "unknown": "Ukendt"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Tryk på maskinens fysiske knap for at starte eller fortsætte.",

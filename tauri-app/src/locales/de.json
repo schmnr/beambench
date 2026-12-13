@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "Vorgang fehlgeschlagen: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "Zurück zur XY-Referenzposition",
@@ -2176,35 +2173,35 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Jog stoppen",
       "position_not_homed": "Position nicht referenziert. Nach dem Einschalten kann 0,0 die Startposition sein. Führen Sie bei Maschinen mit Endschaltern eine Referenzfahrt aus.",
-      "return_homed_xy_help": "Fährt X/Y zur nach der Referenzfahrt gemeldeten Position zurück. Z bleibt unverändert."
+      "return_homed_xy_help": "Fährt X/Y zur nach der Referenzfahrt gemeldeten Position zurück. Z bleibt unverändert.",
+      "banner_disconnected_title": "Kein Laser verbunden.",
+      "banner_disconnected_hint": "Öffnen Sie Geräte, um ihn zu verbinden.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Entsperren Sie die Maschine und referenzieren Sie sie dann.",
+      "banner_alarm_hint_no_home": "Zum Fortfahren entsperren."
     },
     "machine": {
       "status": {
-        "status_label": "Status:",
-        "work_position": "Arbeitsposition:",
         "feed_label": "Vorschub:",
         "spindle_label": "Laser S:",
         "overrides_label": "Overrides:",
         "run_state": {
-          "idle": "LEERLAUF",
-          "run": "LAUF",
-          "hold": "HALT",
-          "jog": "JOG",
-          "home": "REFERENZ",
-          "alarm": "ALARM",
-          "door": "TÜR",
-          "sleep": "RUHE",
-          "check": "PRÜFEN",
-          "unknown": "UNBEKANNT"
+          "idle": "Leerlauf",
+          "run": "Lauf",
+          "hold": "Halt",
+          "jog": "Jog",
+          "home": "Referenz",
+          "alarm": "Alarm",
+          "door": "Tür",
+          "sleep": "Ruhe",
+          "check": "Prüfen",
+          "unknown": "Unbekannt"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Drücken Sie die physische Taste am Gerät, um zu starten oder fortzusetzen.",

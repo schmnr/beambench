@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "Операция не удалась: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "Вернуться к позиции базирования XY",
@@ -2176,35 +2173,35 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Остановить перемещение",
       "position_not_homed": "Положение не привязано к нулю. После включения 0,0 может быть начальной позицией. На станках с концевиками выполните поиск нуля.",
-      "return_homed_xy_help": "Возвращает X/Y в позицию, полученную после базирования. Z не меняется."
+      "return_homed_xy_help": "Возвращает X/Y в позицию, полученную после базирования. Z не меняется.",
+      "banner_disconnected_title": "Лазер не подключён.",
+      "banner_disconnected_hint": "Откройте «Устройства», чтобы подключить его.",
+      "banner_alarm_title": "Тревога.",
+      "banner_alarm_hint": "Разблокируйте станок, затем выполните возврат в начало координат.",
+      "banner_alarm_hint_no_home": "Разблокируйте, чтобы продолжить."
     },
     "machine": {
       "status": {
-        "status_label": "Статус:",
-        "work_position": "Рабочая позиция:",
         "feed_label": "Подача:",
         "spindle_label": "Laser S:",
         "overrides_label": "Коррекции:",
         "run_state": {
-          "idle": "ОЖИДАНИЕ",
-          "run": "РАБОТА",
-          "hold": "УДЕРЖАНИЕ",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "АВАРИЯ",
-          "door": "ДВЕРЬ",
-          "sleep": "СОН",
-          "check": "ПРОВЕРКА",
-          "unknown": "НЕИЗВЕСТНО"
+          "idle": "Ожидание",
+          "run": "Работа",
+          "hold": "Удержание",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Авария",
+          "door": "Дверь",
+          "sleep": "Сон",
+          "check": "Проверка",
+          "unknown": "Неизвестно"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Нажмите физическую кнопку станка, чтобы запустить или продолжить работу.",

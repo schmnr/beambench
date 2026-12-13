@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "Operacja nie powiodła się: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "Wróć do pozycji bazowej XY",
@@ -2176,35 +2173,35 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Zatrzymaj jog",
       "position_not_homed": "Pozycja niezbazowana. Po włączeniu 0,0 może oznaczać pozycję początkową. Użyj bazowania w maszynach z krańcówkami.",
-      "return_homed_xy_help": "Przywraca X/Y do pozycji zgłoszonej po bazowaniu. Z pozostaje bez zmian."
+      "return_homed_xy_help": "Przywraca X/Y do pozycji zgłoszonej po bazowaniu. Z pozostaje bez zmian.",
+      "banner_disconnected_title": "Brak podłączonego lasera.",
+      "banner_disconnected_hint": "Otwórz Urządzenia, aby połączyć.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Odblokuj, a następnie wykonaj bazowanie maszyny.",
+      "banner_alarm_hint_no_home": "Odblokuj, aby kontynuować."
     },
     "machine": {
       "status": {
-        "status_label": "Status:",
-        "work_position": "Pozycja robocza:",
         "feed_label": "Posuw:",
         "spindle_label": "Laser S:",
         "overrides_label": "Nadpisania:",
         "run_state": {
-          "idle": "BEZCZYNNE",
-          "run": "PRACA",
-          "hold": "WSTRZYM.",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "ALARM",
-          "door": "DRZWI",
-          "sleep": "UŚPIENIE",
-          "check": "SPRAWDŹ",
-          "unknown": "NIEZNANY"
+          "idle": "Bezczynne",
+          "run": "Praca",
+          "hold": "Wstrzym.",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Alarm",
+          "door": "Drzwi",
+          "sleep": "Uśpienie",
+          "check": "Sprawdź",
+          "unknown": "Nieznany"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Naciśnij fizyczny przycisk urządzenia, aby rozpocząć lub wznowić.",

@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MovePanel } from '../MovePanel';
@@ -137,8 +138,7 @@ describe('MovePanel', () => {
     await waitFor(() => {
       expect(machineService.getSavedPositions).toHaveBeenCalled();
     });
-    expect(screen.getByText('Machine Positioning')).toBeDefined();
-    expect(screen.getByText('Machine disconnected')).toBeDefined();
+    expect(screen.getByTestId('move-machine-state').textContent).toBe('Machine disconnected');
     expect(screen.queryByRole('button', { name: 'TL' })).toBeNull();
   });
 
@@ -149,7 +149,8 @@ describe('MovePanel', () => {
 
     await waitFor(() => {
       expect(useMachineStore.getState().connectionPreview).toBe(true);
-      expect(screen.getByText('Machine connected')).toBeDefined();
+      expect(screen.getByTestId('move-machine-state').textContent).toBe('Idle');
+      expect(screen.queryByTestId('move-banner-disconnected')).toBeNull();
     });
     expect((screen.getByTestId('goto-button') as HTMLButtonElement).disabled).toBe(false);
   });
@@ -261,15 +262,17 @@ describe('MovePanel', () => {
     useUiStore.setState({ moveWindowJogFeedRateMmMin: 1500 });
 
     render(<MovePanel />);
+    // The help moved from a native title to the app tooltip.
+    fireEvent.focus(screen.getByRole('button', { name: 'Return to Homed XY' }));
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      'Returns X/Y to the position reported after homing. Leaves Z unchanged.',
+    );
     fireEvent.click(screen.getByTestId('goto-machine-zero-button'));
 
     await waitFor(() => {
       expect(machineService.returnToHomedXY).toHaveBeenCalledWith(1500);
     });
     expect(machineService.moveLaserToMachine).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Return to Homed XY' }).title).toBe(
-      'Returns X/Y to the position reported after homing. Leaves Z unchanged.',
-    );
   });
 
   it('shows a rejected return without a moving notification', async () => {
@@ -386,7 +389,7 @@ describe('MovePanel', () => {
   it('keeps a held continuous jog running while the machine reports Jog', async () => {
     connectMachine();
     render(<MovePanel />);
-    const up = await screen.findByTitle('Jog Up');
+    const up = await screen.findByRole('button', { name: 'Jog Up' });
     fireEvent.pointerDown(up, { pointerId: 1 });
     await waitFor(() => {
       expect(machineService.jog).toHaveBeenCalledWith(0, expect.any(Number), expect.any(Number), null, true);
@@ -402,6 +405,28 @@ describe('MovePanel', () => {
     await waitFor(() => {
       expect(machineService.jogCancel).toHaveBeenCalled();
     });
+  });
+
+  it('selects a step size on the dial and jogs that distance on a tap', async () => {
+    connectMachine();
+    useUiStore.setState({ moveWindowJogDistanceMm: 10, moveWindowJogFeedRateMmMin: 1500 });
+    render(<MovePanel />);
+    const stepOne = screen.getByRole('radio', { name: '1' });
+    expect(stepOne.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('radio', { name: '10' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(stepOne);
+    expect(useUiStore.getState().moveWindowJogDistanceMm).toBe(1);
+    expect(screen.getByRole('radio', { name: '1' }).getAttribute('aria-checked')).toBe('true');
+
+    const up = screen.getByRole('button', { name: 'Jog Up' });
+    fireEvent.pointerDown(up, { pointerId: 1 });
+    fireEvent.pointerUp(up, { pointerId: 1 });
+    await waitFor(() => {
+      expect(machineService.jog).toHaveBeenCalledWith(0, 1, 1500, null);
+    });
+    expect(machineService.jog).toHaveBeenCalledTimes(1);
+    // Let the post-jog status recheck finish so it does not leak into later tests.
+    await waitFor(() => expect((up as HTMLButtonElement).disabled).toBe(false));
   });
 
   it('shows a Stop Jog button while jogging that cancels the jog', async () => {
@@ -444,7 +469,7 @@ describe('MovePanel', () => {
       .mockResolvedValue(makeMachineStatus({ run_state: 'idle' }));
 
     render(<MovePanel />);
-    const jogUp = screen.getByTitle('Jog Up');
+    const jogUp = screen.getByRole('button', { name: 'Jog Up' });
     fireEvent.pointerDown(jogUp, { pointerId: 1 });
     fireEvent.pointerUp(jogUp, { pointerId: 1 });
     fireEvent.pointerDown(jogUp, { pointerId: 2 });
@@ -612,11 +637,9 @@ describe('MovePanel', () => {
     });
     render(<MovePanel />);
     await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
-    expect(screen.getByText('IDLE')).toBeDefined();
+    expect(screen.getByTestId('move-machine-state').textContent).toBe('Idle');
     expect((screen.getByRole('button', { name: 'Get Position' }) as HTMLButtonElement).disabled).toBe(true);
-    for (const label of ['Work Position:', 'Feed:', 'Laser S:', 'Overrides:']) {
-      expect(screen.queryByText(label, { exact: false })).toBeNull();
-    }
+    expect(screen.queryByTestId('move-status-telemetry')).toBeNull();
   });
 
   it('offers Lihuiyu only capability-backed controls instead of erroring buttons', async () => {
@@ -687,7 +710,7 @@ describe('MovePanel', () => {
     // The backend rejects home/jog for these controllers; the buttons must
     // not present as live controls that always error.
     expect((screen.getByRole('button', { name: 'Home' }) as HTMLButtonElement).disabled).toBe(true);
-    const jogUp = screen.getByTitle('Jog Up');
+    const jogUp = screen.getByRole('button', { name: 'Jog Up' });
     expect((jogUp as HTMLButtonElement).disabled).toBe(true);
     expect(
       (screen.getByTestId('auxiliary-axis-jog-positive') as HTMLButtonElement).disabled,
@@ -746,7 +769,6 @@ describe('MovePanel', () => {
       (screen.getByRole('button', { name: 'Laser to Selection' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.queryByRole('button', { name: 'Hold to Fire' })).toBeNull();
-    expect(screen.queryByText('Hold a direction to jog continuously.')).toBeNull();
   });
 });
 
@@ -766,7 +788,7 @@ describe('cancelling a jog press', () => {
   it.each(['blur', 'pointercancel', 'unmount'])('%s before release never starts a jog', async (end) => {
     connectMachine();
     const { unmount } = render(<MovePanel />);
-    const up = await screen.findByTitle('Jog Up');
+    const up = await screen.findByRole('button', { name: 'Jog Up' });
     vi.mocked(machineService.jog).mockClear();
     fireEvent.pointerDown(up, { pointerId: 1 });
     expect(machineService.jog).not.toHaveBeenCalled();
@@ -774,5 +796,180 @@ describe('cancelling a jog press', () => {
     else fireEvent(window, new Event(end));
     await act(async () => {});
     expect(machineService.jog).not.toHaveBeenCalled();
+  });
+});
+
+describe('Move panel: go to, saved positions and fire', () => {
+  const SAVED_OPEN_KEY = 'beambench.movePanel.savedPositionsOpen';
+  const TWO_POSITIONS = [
+    { id: 'a', name: 'Spot A', x: 10, y: 20, z: null },
+    { id: 'b', name: 'Spot B', x: 30, y: 40, z: null },
+  ];
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    vi.mocked(machineService.getSavedPositions).mockResolvedValue([]);
+  });
+
+  async function renderConnected() {
+    render(<MovePanel />);
+    await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+  }
+
+  function savedToggle() {
+    return screen.getByRole('button', { name: /^Saved positions \(\d+\)$/ });
+  }
+
+  it('Go is the tinted machine-move button, never solid accent', async () => {
+    connectMachine();
+    await renderConnected();
+    const go = screen.getByTestId('goto-button');
+    expect(go.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
+    expect(go.className).toContain('text-bb-accent');
+    expect(go.textContent).toBe('Go');
+  });
+
+  it('shows the Return to Homed XY help as a tooltip on focus', async () => {
+    connectMachine();
+    useMachineStore.setState({ machineCoordinatesValid: true });
+    await renderConnected();
+    const back = screen.getByRole('button', { name: 'Return to Homed XY' });
+    expect(back.getAttribute('title')).toBeNull();
+    fireEvent.focus(back);
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      'Returns X/Y to the position reported after homing. Leaves Z unchanged.',
+    );
+  });
+
+  it('keeps the Return to Homed XY help as a native title while it is disabled', async () => {
+    connectMachine();
+    await renderConnected();
+    const back = screen.getByRole('button', { name: 'Return to Homed XY' }) as HTMLButtonElement;
+    expect(back.disabled).toBe(true);
+    expect(back.title).toBe('Returns X/Y to the position reported after homing. Leaves Z unchanged.');
+  });
+
+  it('collapses Saved positions when none are saved', async () => {
+    connectMachine();
+    await renderConnected();
+    const toggle = savedToggle();
+    expect(toggle.textContent).toContain('Saved positions');
+    expect(toggle.textContent).toContain('(0)');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('No saved positions')).toBeNull();
+    // Save Current and Manage stay outside the fold.
+    expect(screen.getByRole('button', { name: '+ Save Current' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('No saved positions')).toBeInTheDocument();
+    expect(localStorage.getItem(SAVED_OPEN_KEY)).toBe('1');
+  });
+
+  it('expands Saved positions with two saved, and remembers a collapse', async () => {
+    connectMachine();
+    vi.mocked(machineService.getSavedPositions).mockResolvedValue(TWO_POSITIONS);
+    await renderConnected();
+    expect(await screen.findByText('Spot A (10, 20)')).toBeInTheDocument();
+    const toggle = savedToggle();
+    expect(toggle.textContent).toContain('(2)');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('Spot A (10, 20)')).toBeNull();
+    expect(localStorage.getItem(SAVED_OPEN_KEY)).toBe('0');
+
+    cleanup();
+    vi.mocked(machineService.getSavedPositions).mockClear();
+    await renderConnected();
+    await waitFor(() => expect(savedToggle().textContent).toContain('(2)'));
+    expect(savedToggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('gives each saved row Go its own accessible name', async () => {
+    connectMachine();
+    useUiStore.setState({ moveWindowJogFeedRateMmMin: 1500 });
+    vi.mocked(machineService.getSavedPositions).mockResolvedValue(TWO_POSITIONS);
+    await renderConnected();
+    const goA = await screen.findByRole('button', { name: 'Go Spot A' });
+    const goB = screen.getByRole('button', { name: 'Go Spot B' });
+    expect(goA.textContent).toBe('Go');
+    expect(goB.textContent).toBe('Go');
+    expect(goA.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
+    expect(screen.getAllByRole('button', { name: 'Go' })).toHaveLength(1);
+    fireEvent.click(goB);
+    await waitFor(() => expect(machineService.moveLaserTo).toHaveBeenCalledWith(30, 40, 1500, null));
+  });
+
+  it('opens the Save Position form inside the expanded section and saves', async () => {
+    connectMachine();
+    vi.mocked(machineService.savePosition).mockResolvedValueOnce([TWO_POSITIONS[0]!]);
+    await renderConnected();
+    expect(savedToggle().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: '+ Save Current' }));
+    expect(savedToggle().getAttribute('aria-expanded')).toBe('true');
+    const name = screen.getByRole('textbox', { name: 'Position name' });
+    expect(name.closest('[data-bottom-section="saved"]')).not.toBeNull();
+    fireEvent.change(name, { target: { value: 'Spot A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(machineService.savePosition).toHaveBeenCalledWith('Spot A', 12, 34, null));
+    expect(await screen.findByText('Spot A (10, 20)')).toBeInTheDocument();
+  });
+
+  it('manages positions inline with labelled delete buttons', async () => {
+    connectMachine();
+    vi.mocked(machineService.getSavedPositions).mockResolvedValue(TWO_POSITIONS);
+    await renderConnected();
+    await screen.findByText('Spot A (10, 20)');
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    expect(screen.getByText('Manage Positions').closest('[data-bottom-section="saved"]')).not.toBeNull();
+    const deletes = screen.getAllByRole('button', { name: 'Delete position' });
+    expect(deletes).toHaveLength(2);
+    fireEvent.click(deletes[1]!);
+    await waitFor(() => expect(machineService.deleteSavedPosition).toHaveBeenCalledWith('b'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!);
+    expect(screen.queryByText('Manage Positions')).toBeNull();
+  });
+
+  it('offers inch step sizes and sets the matching distance', async () => {
+    connectMachine();
+    useAppStore.setState({ settings: { display_unit: 'inches', speed_time_unit: 'minutes' } as never });
+    await renderConnected();
+    const steps = screen.getByRole('radiogroup', { name: 'Step Size (in)' });
+    const radios = Array.from(steps.querySelectorAll('[role="radio"]')).map((r) => r.textContent);
+    expect(radios).toEqual(['0.005', '0.05', '0.5', '2']);
+    fireEvent.click(screen.getByRole('radio', { name: '0.5' }));
+    expect(useUiStore.getState().moveWindowJogDistanceMm).toBeCloseTo(12.7);
+    fireEvent.click(screen.getByRole('radio', { name: '0.005' }));
+    expect(useUiStore.getState().moveWindowJogDistanceMm).toBeCloseTo(0.127);
+    expect(screen.getByRole('radio', { name: '0.005' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('Hold to Fire is amber, fills solid while held and stops on release', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ enable_laser_fire_button: true, default_fire_power_percent: 2 })],
+    });
+    await renderConnected();
+    const fire = screen.getByRole('button', { name: 'Hold to Fire' });
+    expect(fire.className).not.toMatch(/red|bb-error/);
+    expect(fire.className).toContain('text-bb-warning');
+    expect(fire.className).not.toContain('animate-pulse');
+    expect(fire.closest('[data-bottom-section="safety"]')!.className).not.toMatch(/red|bg-bb-error/);
+    expect(screen.getByText('Power: 2%').className).toContain('text-hint');
+    await act(async () => {
+      fireEvent.pointerDown(fire, { pointerId: 1 });
+    });
+    await waitFor(() => expect(machineService.laserFireStart).toHaveBeenCalledWith(2));
+    expect(fire.className).toContain('!bg-bb-warning');
+    expect(fire.className).toContain('!text-bb-on-warning');
+    expect(fire.className).toContain('animate-pulse');
+    expect(fire.className).toContain('motion-reduce:animate-none');
+    await act(async () => {
+      fireEvent.pointerUp(fire, { pointerId: 1 });
+    });
+    await waitFor(() => expect(machineService.laserFireStop).toHaveBeenCalledWith('fire-token'));
+    expect(fire.className).not.toContain('animate-pulse');
   });
 });

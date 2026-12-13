@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "操作に失敗しました: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "原点復帰後のXY位置に戻る",
@@ -2176,12 +2173,15 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "ジョグ停止",
       "position_not_homed": "原点復帰していません。電源投入後の0,0は起動時の位置の場合があります。リミットスイッチのある機械では原点復帰を実行してください。",
-      "return_homed_xy_help": "原点復帰後に報告された位置へX/Yを戻します。Zは変更しません。"
+      "return_homed_xy_help": "原点復帰後に報告された位置へX/Yを戻します。Zは変更しません。",
+      "banner_disconnected_title": "レーザーが接続されていません。",
+      "banner_disconnected_hint": "「デバイス」を開いて接続してください。",
+      "banner_alarm_title": "アラーム。",
+      "banner_alarm_hint": "ロックを解除してから、マシンを原点復帰してください。",
+      "banner_alarm_hint_no_home": "続行するにはロックを解除してください。"
     },
     "machine": {
       "status": {
-        "status_label": "ステータス:",
-        "work_position": "作業位置:",
         "feed_label": "送り:",
         "spindle_label": "Laser S:",
         "overrides_label": "オーバーライド:",
@@ -2201,10 +2201,7 @@
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "開始または再開するには、本体の物理ボタンを押してください。",

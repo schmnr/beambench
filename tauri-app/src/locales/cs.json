@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "Operace selhala: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "Zpět do referenční polohy XY",
@@ -2176,35 +2173,35 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Zastavit pohyb",
       "position_not_homed": "Poloha není referovaná. Po zapnutí může 0,0 označovat výchozí polohu. U strojů s koncovými spínači proveďte referování.",
-      "return_homed_xy_help": "Vrátí X/Y do polohy hlášené po referenční jízdě. Z zůstane beze změny."
+      "return_homed_xy_help": "Vrátí X/Y do polohy hlášené po referenční jízdě. Z zůstane beze změny.",
+      "banner_disconnected_title": "Žádný laser není připojen.",
+      "banner_disconnected_hint": "Otevřete Zařízení a připojte jej.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Odemkněte a poté proveďte homing stroje.",
+      "banner_alarm_hint_no_home": "Pro pokračování odemkněte."
     },
     "machine": {
       "status": {
-        "status_label": "Stav:",
-        "work_position": "Pracovní poloha:",
         "feed_label": "Posuv:",
         "spindle_label": "Laser S:",
         "overrides_label": "Přepisy:",
         "run_state": {
-          "idle": "NEČINNÉ",
-          "run": "BĚH",
-          "hold": "DRŽENÍ",
-          "jog": "JOG",
-          "home": "DOMŮ",
-          "alarm": "ALARM",
-          "door": "DVEŘE",
-          "sleep": "SPÁNEK",
-          "check": "KONTROLA",
-          "unknown": "NEZNÁMÉ"
+          "idle": "Nečinné",
+          "run": "Běh",
+          "hold": "Držení",
+          "jog": "Jog",
+          "home": "Domů",
+          "alarm": "Alarm",
+          "door": "Dveře",
+          "sleep": "Spánek",
+          "check": "Kontrola",
+          "unknown": "Neznámé"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Spusťte nebo obnovte úlohu stisknutím fyzického tlačítka stroje.",

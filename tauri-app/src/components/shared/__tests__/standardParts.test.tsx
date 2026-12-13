@@ -14,6 +14,16 @@ describe('standard parts', () => {
     expect(screen.getByRole('button', { name: 'Start' }).className).toContain('bg-bb-accent');
     expect(screen.getByRole('button', { name: 'Go' }).className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
   });
+  it('Button: caution is amber text with an amber edge on the raised background', () => {
+    render(<><Button tone="caution">Hold to Fire</Button><Button>Plain</Button></>);
+    const cls = screen.getByRole('button', { name: 'Hold to Fire' }).className;
+    expect(cls).toContain('bg-bb-surface-2');
+    expect(cls).toContain('text-bb-warning');
+    expect(cls).toContain('shadow-[inset_0_0_0_1px_rgb(var(--bb-warning)/0.55)]');
+    expect(cls).toContain('hover:bg-bb-warning/10');
+    expect(cls).not.toMatch(/bb-error|bb-accent/);
+    expect(screen.getByRole('button', { name: 'Plain' }).className).not.toContain('bb-warning');
+  });
   it('Button: busy disables and announces', () => {
     const onClick = vi.fn();
     render(<Button busy onClick={onClick}>Save</Button>);
@@ -37,6 +47,13 @@ describe('standard parts', () => {
     expect(b).toHaveAttribute('type', 'button');
     fireEvent.click(b);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+  it('Section: bottomSection and hint render, and are absent by default', () => {
+    const { container, rerender } = render(<Section title="Jog"><p>x</p></Section>);
+    expect(container.querySelector('[data-bottom-section]')).toBeNull();
+    rerender(<Section title="Jog" bottomSection="jog" hint="Hold to repeat"><p>x</p></Section>);
+    expect(container.querySelector('[data-bottom-section="jog"]')).not.toBeNull();
+    expect(screen.getByText('Hold to repeat')).toBeInTheDocument();
   });
   it('Section: heading is sentence case, not transformed', () => {
     render(<Section title="Go to position"><p>x</p></Section>);

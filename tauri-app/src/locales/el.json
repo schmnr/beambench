@@ -2146,11 +2146,8 @@
       "errors": {
         "operation_failed": "Η λειτουργία απέτυχε: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "Επιστροφή στη θέση αναφοράς XY",
@@ -2176,35 +2173,35 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Διακοπή μετακίνησης",
       "position_not_homed": "Η θέση δεν έχει αναφορά. Μετά την εκκίνηση, το 0,0 μπορεί να είναι η αρχική θέση. Εκτελέστε αναφορά σε μηχανήματα με τερματικούς διακόπτες.",
-      "return_homed_xy_help": "Επιστρέφει τους X/Y στη θέση που αναφέρθηκε μετά την αναζήτηση αρχικής θέσης. Το Z δεν αλλάζει."
+      "return_homed_xy_help": "Επιστρέφει τους X/Y στη θέση που αναφέρθηκε μετά την αναζήτηση αρχικής θέσης. Το Z δεν αλλάζει.",
+      "banner_disconnected_title": "Δεν υπάρχει συνδεδεμένο λέιζερ.",
+      "banner_disconnected_hint": "Ανοίξτε τις Συσκευές για να τον συνδέσετε.",
+      "banner_alarm_title": "Συναγερμός.",
+      "banner_alarm_hint": "Ξεκλειδώστε και μετά κάντε homing στη μηχανή.",
+      "banner_alarm_hint_no_home": "Ξεκλειδώστε για να συνεχίσετε."
     },
     "machine": {
       "status": {
-        "status_label": "Κατάσταση:",
-        "work_position": "Θέση εργασίας:",
         "feed_label": "Πρόωση:",
         "spindle_label": "Laser S:",
         "overrides_label": "Υπερβάσεις:",
         "run_state": {
-          "idle": "ΑΔΡΑΝΕΙΑ",
-          "run": "ΕΚΤΕΛΕΣΗ",
-          "hold": "ΚΡΑΤΗΣΗ",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "ΣΥΝΑΓΕΡΜΟΣ",
-          "door": "ΠΟΡΤΑ",
-          "sleep": "ΥΠΝΟΣ",
-          "check": "ΕΛΕΓΧΟΣ",
-          "unknown": "ΑΓΝΩΣΤΟ"
+          "idle": "Αδράνεια",
+          "run": "Εκτέλεση",
+          "hold": "Κράτηση",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Συναγερμός",
+          "door": "Πόρτα",
+          "sleep": "Ύπνος",
+          "check": "Έλεγχος",
+          "unknown": "Άγνωστο"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Πατήστε το φυσικό κουμπί του μηχανήματος για έναρξη ή συνέχιση.",
