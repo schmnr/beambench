@@ -21,6 +21,7 @@ import { Tooltip } from '../shared/Tooltip';
 import { JobOriginPicker } from './JobOriginPicker';
 import { MachineStateBanner, MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
 import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, useMachineTone } from './stateColors';
+import { CONNECTION_LABEL_KEYS } from './connectionLabels';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
 import { supportsPause } from '../../utils/machineCapabilities';
@@ -29,7 +30,7 @@ import { focusCapabilities } from './focusCapabilities';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
 import { G3WorkLight } from './G3WorkLight';
-import { G3_BTN, G3_CARD, G3_CARD_TITLE } from './g3Ui';
+import { G3_CARD, G3_CARD_TITLE } from './g3Ui';
 import { G3FramePreview } from './G3FramePreview';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
@@ -57,6 +58,7 @@ import { NumberStepper } from '../shared/NumberStepper';
 import { NumberInput } from '../shared/NumberInput';
 import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DialogButton, DialogFooter, dialogControlClassName } from '../shared/DialogPrimitives';
 import { JobProgressBar } from './JobProgressBar';
 import { OverrideControls } from './OverrideControls';
 import { PreflightDialog } from './PreflightDialog';
@@ -95,19 +97,6 @@ const START_FROM_STATUS_KEYS: Record<StartFromMode, string> = {
   user_origin: 'panels.machine.laser.start_from_status.user_origin',
 };
 
-const CONNECTION_LABEL_KEYS: Record<string, string> = {
-  disconnected: 'panels.machine.laser.connection.disconnected',
-  connecting: 'panels.machine.laser.connection.connecting',
-  transport_open: 'panels.machine.laser.connection.transport_open',
-  waiting_for_banner: 'panels.machine.laser.connection.waiting_for_banner',
-  validating: 'panels.machine.laser.connection.validating',
-  ready: 'panels.machine.laser.connection.connected',
-  running: 'panels.machine.laser.connection.running',
-  paused: 'panels.machine.laser.connection.paused',
-  alarm: 'panels.machine.laser.connection.alarm',
-  error: 'panels.machine.laser.connection.error',
-};
-
 const ANCHOR_TITLE_KEYS: Record<AnchorPoint, string> = {
   top_left: 'panels.machine.laser.anchor.top_left',
   top_center: 'panels.machine.laser.anchor.top_center',
@@ -138,7 +127,7 @@ function positioningHelpUrl(language?: string): string {
   return `https://beambench.com/${locale}/docs/explainers/job-origin-vs-workspace-origin`;
 }
 
-/** Thin label+checkbox row used throughout the optimization popover. */
+/** Label + checkbox row used throughout the optimization dialog. */
 function CheckboxRow(props: {
   testId: string;
   label: string;
@@ -147,25 +136,33 @@ function CheckboxRow(props: {
   disabled?: boolean;
 }) {
   return (
-    <label
-      className={`flex items-center gap-1.5 text-xs ${
-        props.disabled
-          ? 'text-bb-text-muted opacity-60 cursor-not-allowed'
-          : 'text-bb-text cursor-pointer'
-      }`}
-    >
-      <input
-        type="checkbox"
-        data-testid={props.testId}
-        checked={props.checked}
-        onChange={(e) => props.onChange(e.target.checked)}
-        disabled={props.disabled}
-        className="accent-bb-accent"
-      />
-      {props.label}
-    </label>
+    <Toggle
+      testId={props.testId}
+      label={props.label}
+      checked={props.checked}
+      onChange={props.onChange}
+      disabled={props.disabled}
+    />
   );
 }
+
+const DIRECTION_ORDER_OPTIONS: { value: DirectionOrder; key: string }[] = [
+  { value: 'none', key: 'panels.machine.laser.direction_none' },
+  { value: 'top_down', key: 'panels.machine.laser.direction_top_down' },
+  { value: 'bottom_up', key: 'panels.machine.laser.direction_bottom_up' },
+  { value: 'left_right', key: 'panels.machine.laser.direction_left_right' },
+  { value: 'right_left', key: 'panels.machine.laser.direction_right_left' },
+];
+const FINISH_POSITION_OPTIONS: { value: FinishPosition; key: string }[] = [
+  { value: 'origin', key: 'panels.machine.laser.finish_return_to_origin' },
+  { value: 'dont_move', key: 'panels.machine.laser.finish_dont_move' },
+  { value: 'custom_xy', key: 'panels.machine.laser.finish_custom_xy' },
+];
+
+/** Group heading inside the optimization dialog. */
+const OPTIMIZATION_LEGEND = 'mb-1 text-label font-medium text-bb-text-muted';
+/** A number field inside the optimization dialog. */
+const OPTIMIZATION_NUMBER = `${dialogControlClassName} w-24`;
 
 /** A galvo/G3 card with a heading, or nothing around the children when off. */
 function GalvoCard({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
@@ -602,7 +599,7 @@ function LocalLaserPanel() {
         {/* 3. Progress, then Start or Resume, then Pause and Stop (when connected) */}
         <GalvoCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {g3StatusOnly && isConnected && (
-          <p role="note" className={G3_CARD} data-testid="g3-status-only">
+          <p role="note" className="rounded-bb-control bg-bb-track px-2.5 py-2 text-label text-bb-text-soft" data-testid="g3-status-only">
             {t('dialog.device_settings.g3_needs_own_settings', { setup: t('dialog.device_settings.g3_setup') })}
           </p>
         )}
@@ -678,11 +675,10 @@ function LocalLaserPanel() {
                 {g3Controls && <G3FramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
                 {bslSession && effectiveSessionState === 'ready' && (
-                  <button type="button" disabled={loading || !isIdleState || isJobActive}
-                    className={`${G3_BTN} flex-1`} onClick={() => void checkG3Job()}>
-                    <ShieldCheck size={14} aria-hidden />
+                  <Button fill wrap disabled={loading || !isIdleState || isJobActive}
+                    icon={<ShieldCheck size={14} aria-hidden />} onClick={() => void checkG3Job()}>
                     {t('dialog.device_settings.g3_check_job')}
-                  </button>
+                  </Button>
                 )}
               </G3LensField>
             )}
@@ -944,22 +940,17 @@ function LocalLaserPanel() {
             onRequestClose={handleOptimizationCancel}
             closeOnBackdropClick
             footer={
-              <div className="flex justify-end gap-2 px-3 py-3">
-                <button
-                  className="rounded border border-bb-border bg-bb-bg px-3 py-1 text-xs text-bb-text hover:bg-bb-hover"
-                  onClick={handleOptimizationCancel}
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  className="rounded bg-bb-accent px-3 py-1 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover"
+              <DialogFooter>
+                <DialogButton onClick={handleOptimizationCancel}>{t('common.cancel')}</DialogButton>
+                <DialogButton
+                  tone="primary"
                   onClick={() => {
                     void handleOptimizationOk();
                   }}
                 >
                   {t('common.ok')}
-                </button>
-              </div>
+                </DialogButton>
+              </DialogFooter>
             }
           >
             <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-3">
@@ -973,7 +964,7 @@ function LocalLaserPanel() {
               </div>
               {/* Group: Order by */}
               <fieldset className="space-y-1">
-                <legend className="text-bb-text-muted text-xs mb-1">
+                <legend className={OPTIMIZATION_LEGEND}>
                   {t('panels.machine.laser.optimization_order_by')}
                 </legend>
                 <CheckboxRow
@@ -998,7 +989,7 @@ function LocalLaserPanel() {
 
               {/* Group: Within each */}
               <fieldset className="space-y-1">
-                <legend className="text-bb-text-muted text-xs mb-1">
+                <legend className={OPTIMIZATION_LEGEND}>
                   {t('panels.machine.laser.optimization_within_each')}
                 </legend>
                 <CheckboxRow
@@ -1007,29 +998,15 @@ function LocalLaserPanel() {
                   checked={optimizationDraft.inner_first}
                   onChange={(v) => updateOptimizationDraft({ inner_first: v })}
                 />
-                <label className="flex items-center gap-1.5 text-xs text-bb-text">
-                  <span className="min-w-[5.5rem]">{t('panels.machine.laser.direction')}</span>
-                  <select
-                    data-testid="direction-order-select"
-                    value={optimizationDraft.direction_order}
-                    onChange={(e) =>
-                      updateOptimizationDraft({ direction_order: e.target.value as DirectionOrder })
-                    }
-                    className="flex-1 bg-bb-surface-elevated text-bb-text border border-bb-border rounded px-2 py-0.5 text-xs"
-                  >
-                    <option value="none">{t('panels.machine.laser.direction_none')}</option>
-                    <option value="top_down">{t('panels.machine.laser.direction_top_down')}</option>
-                    <option value="bottom_up">
-                      {t('panels.machine.laser.direction_bottom_up')}
-                    </option>
-                    <option value="left_right">
-                      {t('panels.machine.laser.direction_left_right')}
-                    </option>
-                    <option value="right_left">
-                      {t('panels.machine.laser.direction_right_left')}
-                    </option>
-                  </select>
-                </label>
+                <Select
+                  testId="direction-order-select"
+                  label={t('panels.machine.laser.direction')}
+                  value={optimizationDraft.direction_order}
+                  onChange={(value) =>
+                    updateOptimizationDraft({ direction_order: value as DirectionOrder })
+                  }
+                  options={DIRECTION_ORDER_OPTIONS.map(({ value, key }) => ({ value, label: t(key) }))}
+                />
                 <CheckboxRow
                   testId="choose-best-start"
                   label={t('panels.machine.laser.choose_best_starting_point')}
@@ -1053,7 +1030,7 @@ function LocalLaserPanel() {
 
               {/* Group: Travel */}
               <fieldset className="space-y-1">
-                <legend className="text-bb-text-muted text-xs mb-1">
+                <legend className={OPTIMIZATION_LEGEND}>
                   {t('panels.machine.laser.travel')}
                 </legend>
                 <CheckboxRow
@@ -1078,7 +1055,7 @@ function LocalLaserPanel() {
 
               {/* Group: Cleanup */}
               <fieldset className="space-y-1">
-                <legend className="text-bb-text-muted text-xs mb-1">
+                <legend className={OPTIMIZATION_LEGEND}>
                   {t('panels.machine.laser.cleanup')}
                 </legend>
                 <CheckboxRow
@@ -1088,8 +1065,8 @@ function LocalLaserPanel() {
                   onChange={(v) => updateOptimizationDraft({ remove_overlapping: v })}
                 />
                 {optimizationDraft.remove_overlapping && (
-                  <label className="flex items-center gap-1.5 text-xs text-bb-text ml-5">
-                    <span>
+                  <label className="flex min-h-8 items-center justify-between gap-3 pl-5 text-label">
+                    <span className="text-bb-text-muted">
                       {labelWithUnit(
                         t('panels.machine.laser.tolerance_mm'),
                         lengthUnitLabel(displayUnit),
@@ -1128,7 +1105,7 @@ function LocalLaserPanel() {
                       }}
                       step={lengthStep(displayUnit, 0.01, 0.001)}
                       min={0}
-                      className="w-20 px-1 py-0.5 bg-bb-surface-elevated text-bb-text border border-bb-border rounded text-xs"
+                      className={OPTIMIZATION_NUMBER}
                     />
                   </label>
                 )}
@@ -1136,32 +1113,28 @@ function LocalLaserPanel() {
 
               {/* Group: Output positioning (unchanged surface, rewired path) */}
               <fieldset className="space-y-1">
-                <legend className="text-bb-text-muted text-xs mb-1">
+                <legend className={OPTIMIZATION_LEGEND}>
                   {t('panels.machine.laser.output')}
                 </legend>
                 <div>
-                  <label className="flex items-center gap-1.5 text-xs text-bb-text cursor-pointer">
-                    <input
-                      type="checkbox"
-                      data-testid="start-point-checkbox"
-                      checked={
-                        optimizationDraft.start_point_x != null &&
-                        optimizationDraft.start_point_y != null
+                  <Toggle
+                    testId="start-point-checkbox"
+                    label={t('panels.machine.laser.custom_start_point')}
+                    checked={
+                      optimizationDraft.start_point_x != null &&
+                      optimizationDraft.start_point_y != null
+                    }
+                    onChange={(checked) => {
+                      if (checked) {
+                        updateOptimizationDraft({ start_point_x: 0, start_point_y: 0 });
+                      } else {
+                        updateOptimizationDraft({ start_point_x: null, start_point_y: null });
                       }
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          updateOptimizationDraft({ start_point_x: 0, start_point_y: 0 });
-                        } else {
-                          updateOptimizationDraft({ start_point_x: null, start_point_y: null });
-                        }
-                      }}
-                      className="accent-bb-accent"
-                    />
-                    {t('panels.machine.laser.custom_start_point')}
-                  </label>
+                    }}
+                  />
                   {optimizationDraft.start_point_x != null &&
                     optimizationDraft.start_point_y != null && (
-                      <div className="flex items-center gap-1 mt-1 ml-5">
+                      <div className="mt-1 flex items-center gap-1.5 pl-5">
                         <NumberStepper
                           data-testid="start-point-x"
                           value={roundDisplayLength(
@@ -1174,7 +1147,7 @@ function LocalLaserPanel() {
                             })
                           }
                           step={lengthStep(displayUnit, 1, 0.05)}
-                          className="flex-1 px-1 py-0.5 bg-bb-surface-elevated text-bb-text border border-bb-border rounded text-xs"
+                          className={OPTIMIZATION_NUMBER}
                           placeholder={labelWithUnit('X', lengthUnitLabel(displayUnit))}
                         />
                         <NumberStepper
@@ -1189,24 +1162,22 @@ function LocalLaserPanel() {
                             })
                           }
                           step={lengthStep(displayUnit, 1, 0.05)}
-                          className="flex-1 px-1 py-0.5 bg-bb-surface-elevated text-bb-text border border-bb-border rounded text-xs"
+                          className={OPTIMIZATION_NUMBER}
                           placeholder={labelWithUnit('Y', lengthUnitLabel(displayUnit))}
                         />
-                        <span className="text-xs text-bb-text-muted shrink-0">
+                        <span className="shrink-0 text-label text-bb-text-muted">
                           {lengthUnitLabel(displayUnit)}
                         </span>
                       </div>
                     )}
                 </div>
                 {!isGalvo && <div>
-                  <label className="block text-bb-text-muted text-xs mb-1">
-                    {t('panels.machine.laser.finish_position')}
-                  </label>
-                  <select
-                    data-testid="finish-position-select"
+                  <Select
+                    testId="finish-position-select"
+                    label={t('panels.machine.laser.finish_position')}
                     value={optimizationDraft.finish_position}
-                    onChange={(e) => {
-                      const val = e.target.value as FinishPosition;
+                    onChange={(value) => {
+                      const val = value as FinishPosition;
                       if (val === 'custom_xy') {
                         updateOptimizationDraft({ finish_position: val, finish_x: 0, finish_y: 0 });
                       } else {
@@ -1217,16 +1188,10 @@ function LocalLaserPanel() {
                         });
                       }
                     }}
-                    className="w-full bg-bb-surface-elevated text-bb-text border border-bb-border rounded px-2 py-1 text-xs"
-                  >
-                    <option value="origin">
-                      {t('panels.machine.laser.finish_return_to_origin')}
-                    </option>
-                    <option value="dont_move">{t('panels.machine.laser.finish_dont_move')}</option>
-                    <option value="custom_xy">{t('panels.machine.laser.finish_custom_xy')}</option>
-                  </select>
+                    options={FINISH_POSITION_OPTIONS.map(({ value, key }) => ({ value, label: t(key) }))}
+                  />
                   {optimizationDraft.finish_position === 'custom_xy' && (
-                    <div className="flex items-center gap-1 mt-1">
+                    <div className="mt-1 flex items-center gap-1.5">
                       <NumberStepper
                         data-testid="finish-x"
                         value={roundDisplayLength(
@@ -1239,7 +1204,7 @@ function LocalLaserPanel() {
                           })
                         }
                         step={lengthStep(displayUnit, 1, 0.05)}
-                        className="flex-1 px-1 py-0.5 bg-bb-surface-elevated text-bb-text border border-bb-border rounded text-xs"
+                        className={OPTIMIZATION_NUMBER}
                         placeholder={labelWithUnit('X', lengthUnitLabel(displayUnit))}
                       />
                       <NumberStepper
@@ -1254,10 +1219,10 @@ function LocalLaserPanel() {
                           })
                         }
                         step={lengthStep(displayUnit, 1, 0.05)}
-                        className="flex-1 px-1 py-0.5 bg-bb-surface-elevated text-bb-text border border-bb-border rounded text-xs"
+                        className={OPTIMIZATION_NUMBER}
                         placeholder={labelWithUnit('Y', lengthUnitLabel(displayUnit))}
                       />
-                      <span className="text-xs text-bb-text-muted shrink-0">
+                      <span className="shrink-0 text-label text-bb-text-muted">
                         {lengthUnitLabel(displayUnit)}
                       </span>
                     </div>
@@ -1435,9 +1400,16 @@ export function LaserPanel() {
   const { t } = useTranslation();
   const enabled = useRemoteHostStore((s) => s.enabled);
   const localSession = useMachineStore((s) => s.sessionState);
+  const { orientation } = usePanelHost();
+  const isGalvo = useActiveMachineIsGalvo();
+  // Line up with the panel below: tall sections are inset 14px (a galvo's cards 12px);
+  // the wide layout's regions sit in its 8px bar padding.
+  const inset = orientation === 'wide' ? 'px-2' : !enabled && isGalvo ? 'px-3' : 'px-3.5';
   return <div className="flex min-w-0 flex-col gap-3">
-    <LaserConnectionMode />
-    {!enabled && localSession !== 'disconnected' && <p className="text-hint text-bb-text-muted">{t('remote_host.disconnect_local')}</p>}
-    {enabled ? <RemoteHostPanel /> : <LocalLaserPanel />}
+    <div className={`flex flex-col gap-1 pt-2.5 ${inset}`} data-testid="laser-connection-block">
+      <LaserConnectionMode />
+      {!enabled && localSession !== 'disconnected' && <p className="text-hint text-bb-text-muted">{t('remote_host.disconnect_local')}</p>}
+    </div>
+    {enabled ? <div className={`pb-3 ${inset}`}><RemoteHostPanel /></div> : <LocalLaserPanel />}
   </div>;
 }

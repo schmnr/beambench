@@ -55,6 +55,18 @@ describe('standard parts', () => {
     expect(cls).toContain('min-w-max');
     expect(cls).not.toContain('truncate');
   });
+  it('Button: wrap lets a long label take more lines instead of overflowing a narrow card', () => {
+    render(<><Button fill wrap>Проверить остановку во время 12-секундной паузы</Button><Button>Plain</Button></>);
+    const wrapped = screen.getByRole('button', { name: /Проверить/ }).className;
+    expect(wrapped).toContain('whitespace-normal');
+    expect(wrapped).toContain('min-h-bb-control');
+    expect(wrapped).not.toContain('whitespace-nowrap');
+    expect(wrapped).not.toContain('min-w-max');
+    expect(wrapped).not.toMatch(/(^|\s)h-bb-control(\s|$)/);
+    const plain = screen.getByRole('button', { name: 'Plain' }).className;
+    expect(plain).toContain('whitespace-nowrap');
+    expect(plain).toMatch(/(^|\s)h-bb-control(\s|$)/);
+  });
   it('Button: defaults to type=button and fires onClick', () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Go</Button>);

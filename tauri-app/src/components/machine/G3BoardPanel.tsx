@@ -11,11 +11,14 @@ import { speedMmMinToDisplay, speedUnitLabel } from '../../utils/speedUnits';
 import { G3InputCheck } from './G3InputCheck';
 import { BslUsbInspection } from './BslUsbInspection';
 import { G3Result } from './G3Result';
-import { G3_BTN, G3_CARD_TITLE, G3ResultsSlot, useG3Access } from './g3Ui';
+import { Button } from '../shared/Button';
+import { G3_CARD_TITLE, G3ResultsSlot, useG3Access } from './g3Ui';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 
 type FrameAction = 'frame' | 'artwork';
+const FRAME_ACTION: FrameAction = 'frame';
+const ARTWORK_ACTION: FrameAction = 'artwork';
 
 /** Remembers whether the owner left the Service tools open. */
 export const G3_TOOLS_OPEN_KEY = 'beambench.g3ServiceToolsOpen';
@@ -52,9 +55,9 @@ function G3StopCheck({ ready }: { ready: boolean }) {
     }
   }
   return <>
-    <button type="button" disabled={!ready || pending} onClick={() => void check()} className={G3_BTN}>
+    <Button wrap disabled={!ready || pending} onClick={() => void check()}>
       {t('dialog.device_settings.g3_wait_check')}
-    </button>
+    </Button>
     {(pending || message) && <G3Result title={t('dialog.device_settings.g3_tools_stop')}>
       <p role="status">{pending ? t('dialog.device_settings.g3_wait_pending') : message}</p>
     </G3Result>}
@@ -79,9 +82,9 @@ function G3AxisReadback() {
     }
   }
   return <>
-    <button type="button" disabled={pending} onClick={() => void read()} className={G3_BTN}>
+    <Button wrap disabled={pending} onClick={() => void read()}>
       {t('dialog.device_settings.g3_read_axes')}
-    </button>
+    </Button>
     {(reading || error) && <G3Result title={t('dialog.device_settings.g3_read_axes')}>
       {reading && <div role="status">
         {reading.report.axes.map((axis, index) => <p key={index}>{t('dialog.device_settings.g3_axis_counter', {
@@ -155,13 +158,13 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
   const practiceTitle = t('dialog.device_settings.g3_tools_practice');
   const toolGroup = 'space-y-1.5 border-t border-bb-border pt-2';
   const toolRow = 'flex flex-wrap items-start gap-1.5';
-  return <section className="rounded-md border border-bb-control-border/45 bg-bb-surface text-xs" aria-label={t('dialog.device_settings.g3_service_tools')}>
+  return <section className="rounded-bb-panel bg-bb-panel text-label shadow-bb-panel" aria-label={t('dialog.device_settings.g3_service_tools')}>
     <button type="button" aria-expanded={open} onClick={toggle}
-      className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-bb-hover">
+      className="flex w-full items-center gap-2 rounded-bb-panel px-2.5 py-2 text-left hover:bg-bb-hover">
       <Wrench size={14} aria-hidden className="shrink-0 text-bb-text-muted" />
       <span className="min-w-0 flex-1">
-        <span className="block font-medium">{t('dialog.device_settings.g3_service_tools')}</span>
-        <span className="block text-bb-text-muted">{t('dialog.device_settings.g3_service_tools_hint')}</span>
+        <span className="block font-medium text-bb-text">{t('dialog.device_settings.g3_service_tools')}</span>
+        <span className="block text-hint text-bb-text-muted">{t('dialog.device_settings.g3_service_tools_hint')}</span>
       </span>
       <ChevronRight size={14} aria-hidden className={`shrink-0 text-bb-text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
     </button>
@@ -178,12 +181,12 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
         {project && <div className={toolGroup}>
           <h4 className={G3_CARD_TITLE}>{practiceTitle}</h4>
           <div className={toolRow}>
-            <button type="button" disabled={!!pending} onClick={() => void run('frame')} className={G3_BTN}>
+            <Button wrap disabled={!!pending} onClick={() => void run(FRAME_ACTION)}>
               {t('dialog.device_settings.g3_rehearse_frame')}
-            </button>
-            <button type="button" disabled={!!pending} onClick={() => void run('artwork')} className={G3_BTN}>
+            </Button>
+            <Button wrap disabled={!!pending} onClick={() => void run(ARTWORK_ACTION)}>
               {t('dialog.device_settings.g3_rehearse_artwork')}
-            </button>
+            </Button>
           </div>
         </div>}
         {stopCheck && <div className={toolGroup}>

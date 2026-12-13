@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Crosshair, Focus, Save } from '../../icons';
+import { ChevronRight, Crosshair, Focus, Save } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import type { G3FocusReference } from '../../types/machine';
 import { focusCalibration } from './focusCapabilities';
-import { G3_BTN, withFocusCamera } from './g3Ui';
+import { Button } from '../shared/Button';
+import { G3_SUMMARY, G3_SUMMARY_CARET, withFocusCamera } from './g3Ui';
 
 type Result = { text: string; failed: boolean } | null;
 
@@ -123,11 +124,10 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
   const noneSaved = reference !== null && savedNames.length === 0;
   return <div className="space-y-1.5">
     {canCenter && <>
-      <button type="button" disabled={!ready || pending !== null} className={`${G3_BTN} w-full`}
-        onClick={() => void center()}>
-        <Crosshair size={14} aria-hidden />
+      <Button wrap disabled={!ready || pending !== null} className="w-full"
+        icon={<Crosshair size={14} aria-hidden />} onClick={() => void center()}>
         {t('panels.machine.camera.center_mirrors')}
-      </button>
+      </Button>
       <p className="text-bb-text-muted">{t('panels.machine.camera.center_help')}</p>
     </>}
     <p className="text-bb-text-muted">{t('panels.machine.camera.focus_prepare')}</p>
@@ -139,21 +139,21 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
       </p>}
     <p className="text-bb-text-muted">{label}</p>
     <div className="flex flex-wrap gap-1.5">
-      {sources.map(source => <button key={source.id} type="button"
+      {sources.map(source => <Button key={source.id} tone="primary" fill wrap
         disabled={!ready || pending !== null || !saved(source.id)}
         aria-label={`${label} · ${name(source)}`}
         title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}
-          className={`${G3_BTN} flex-1`} onClick={() => void focus(source)}>
-        <Focus size={14} aria-hidden />
+        icon={<Focus size={14} aria-hidden />} onClick={() => void focus(source)}>
         {name(source)}
-      </button>)}
+      </Button>)}
     </div>
     <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>
-    <details className="space-y-1.5" open={open || noneSaved}
+    <details className="group space-y-1.5" open={open || noneSaved}
       onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer select-none text-bb-text-muted hover:text-bb-text">
+      <summary className={G3_SUMMARY}>
+        <ChevronRight size={12} aria-hidden className={G3_SUMMARY_CARET} />
         {t('panels.machine.camera.focus_position')}
       </summary>
       <p className="text-bb-text-muted">{t('panels.machine.camera.focus_position_help')}</p>
@@ -167,12 +167,11 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
         : <>
           <p className="text-bb-text-muted">{saveLabel}</p>
           <div className="flex flex-wrap gap-1.5">
-            {sources.map(source => <button key={source.id} type="button" disabled={!ready || pending !== null || !reference?.height_table}
+            {sources.map(source => <Button key={source.id} fill wrap disabled={!ready || pending !== null || !reference?.height_table}
               aria-label={`${saveLabel} · ${name(source)}`}
-              className={`${G3_BTN} flex-1`} onClick={() => void save(source)}>
-              <Save size={14} aria-hidden />
+              icon={<Save size={14} aria-hidden />} onClick={() => void save(source)}>
               {name(source)}
-            </button>)}
+            </Button>)}
           </div>
         </>}
       <p role="status" className={saveResult?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>

@@ -822,4 +822,86 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(screen.getByTestId('job-buttons').compareDocumentPosition(overrides) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(overrides.compareDocumentPosition(screen.getByRole('heading', { name: 'Placement' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('3.9 optimization dialog: shared Select, Toggle and dialog buttons with their test ids, OK saves', async () => {
+    await renderLaser(connectedIdle);
+    fireEvent.click(screen.getByTestId('optimization-settings-button'));
+    const dialog = screen.getByTestId('optimization-modal');
+    expect(within(dialog).getByTestId('direction-order-select')).toHaveAttribute('role', 'combobox');
+    expect(within(dialog).getByTestId('finish-position-select')).toHaveAttribute('role', 'combobox');
+    expect(within(dialog).getByTestId('optimization-enabled')).toHaveAttribute('type', 'checkbox');
+    expect(within(dialog).getByTestId('choose-corners')).toBeDisabled();
+    fireEvent.click(within(dialog).getByTestId('choose-best-start'));
+    expect(within(dialog).getByTestId('choose-corners')).toBeEnabled();
+    await chooseOptionByValue('Direction', 'left_right');
+    expect(selectedOptionLabel('Direction')).toBe('Left → Right');
+    await chooseOptionByValue('Finish position', 'custom_xy');
+    expect(within(dialog).getByTestId('finish-x')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByTestId('start-point-checkbox'));
+    expect(within(dialog).getByTestId('start-point-x')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'OK' }).className).toContain('bg-bb-accent');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    });
+    expect(screen.queryByTestId('optimization-modal')).toBeNull();
+  });
+
+  it('the connection select block lines up with the sections below it', async () => {
+    await renderLaser(connectedIdle);
+    expect(screen.getByTestId('laser-connection-block').className).toContain('px-3.5');
+    cleanup();
+    await renderLaser(galvoG3);
+    expect(screen.getByTestId('laser-connection-block').className).toContain('px-3');
+  });
+
+  it('galvoG3: lift buttons keep their names, Frame is the card\'s primary action, no native titles', async () => {
+    await renderLaser(galvoG3);
+    const focus = screen.getByRole('region', { name: 'Focus' });
+    for (const name of ['Read lift position', 'Raise the lift', 'Lower the lift']) {
+      expect(within(focus).getByRole('button', { name })).not.toHaveAttribute('title');
+    }
+    const frameCard = screen.getByRole('region', { name: 'Frame' });
+    expect(within(frameCard).getByRole('button', { name: 'Frame' }).className).toContain('bg-bb-accent');
+    expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).toHaveAttribute('aria-pressed', 'false');
+    expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).not.toHaveAttribute('title');
+    expect(within(frameCard).getByRole('button', { name: 'Check job' })).toBeInTheDocument();
+    const tools = screen.getByRole('region', { name: 'Service tools' });
+    expect(within(tools).getByRole('button', { name: /Service tools/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('remoteHost with a host snapshot: every host control, and the host state row shows an alarm', async () => {
+    const profile = makeMachineProfile();
+    await renderLaser(() => {
+      remoteHost();
+      useRemoteHostStore.setState({
+        configured: true,
+        online: true,
+        url: 'http://host:5900',
+        snapshot: {
+          protocol_version: 1, boot_id: 'b', owned: true, transfer_id: 't1', consumed: false, busy: false,
+          project_name: 'Host copy', machine: { session_state: 'alarm' } as never, progress: null,
+          profiles: [profile], active_profile_id: profile.id,
+        },
+      });
+    });
+    const panel = screen.getByTestId('remote-host-panel');
+    const stateRow = within(panel).getByTestId('remote-connection-state');
+    expect(within(stateRow).getByText('Alarm').className).toContain(STATE_TONE_TEXT_CLASS.alarm);
+    const stop = within(panel).getByRole('button', { name: 'Stop host laser' });
+    expect(stateRow.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stop.className).toContain('bg-bb-error');
+    for (const name of [
+      'Connection settings', 'Connect to host', 'Refresh ports', 'Connect host laser', 'Home host laser',
+      'Unlock host laser', 'Transfer and check project', 'Refresh host review', 'Frame on host (laser off)',
+      'Start on host', 'Pause on host', 'Resume on host', 'Release host controls',
+    ]) {
+      expect(within(panel).getByRole('button', { name }), name).toBeInTheDocument();
+    }
+    for (const name of ['Host machine profile', 'Host USB port', 'Start From', 'Job Origin']) {
+      expect(within(panel).getByRole('combobox', { name }), name).toBeInTheDocument();
+    }
+    expect(within(panel).getByRole('spinbutton', { name: 'Baud rate' })).toBeInTheDocument();
+    expect(within(panel).getAllByRole('checkbox')).toHaveLength(2);
+    expect(within(panel).getByRole('button', { name: 'Start on host' }).className).toContain('bg-bb-accent');
+  });
 });

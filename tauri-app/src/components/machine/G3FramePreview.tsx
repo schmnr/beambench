@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Scan, Square } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import { G3_BTN, G3_PRIMARY_BTN } from './g3Ui';
+import { Button } from '../shared/Button';
+import { Tooltip } from '../shared/Tooltip';
 
 interface G3FramePreviewProps {
   projectId: string;
@@ -36,17 +37,18 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
     }
   }
   return <>
-    <button type="button" disabled={!ready && !framing} className={`${G3_PRIMARY_BTN} flex-1`}
+    <Button tone="primary" fill wrap disabled={!ready && !framing}
+      icon={framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
       onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else void preview(); }}>
-      {framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
       {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
-    </button>
-    <button type="button" data-testid="g3-frame-mode-toggle" disabled={framing} aria-pressed={mode === 'rubber_band'}
-      className={mode === 'rubber_band' ? `${G3_BTN} border-bb-accent bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover` : G3_BTN}
-      title={t(mode === 'rectangular' ? 'panels.machine.laser.rectangular_frame' : 'panels.machine.laser.rubber_band_frame')}
-      onClick={() => setMode(mode === 'rectangular' ? 'rubber_band' : 'rectangular')}>
-      {t(mode === 'rectangular' ? 'panels.machine.laser.frame_mode_rect' : 'panels.machine.laser.frame_mode_hull')}
-    </button>
+    </Button>
+    <Tooltip label={t(mode === 'rectangular' ? 'panels.machine.laser.rectangular_frame' : 'panels.machine.laser.rubber_band_frame')}>
+      <Button data-testid="g3-frame-mode-toggle" tone={mode === 'rubber_band' ? 'tint' : 'default'} disabled={framing}
+        aria-pressed={mode === 'rubber_band'}
+        onClick={() => setMode(mode === 'rectangular' ? 'rubber_band' : 'rectangular')}>
+        {t(mode === 'rectangular' ? 'panels.machine.laser.frame_mode_rect' : 'panels.machine.laser.frame_mode_hull')}
+      </Button>
+    </Tooltip>
     {error && <p role="alert" className="order-last basis-full text-bb-warning-fg">{error}</p>}
   </>;
 }

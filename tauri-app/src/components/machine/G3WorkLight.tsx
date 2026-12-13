@@ -44,11 +44,12 @@ export function G3WorkLight({ connected, ready }: { connected: boolean; ready: b
   return <div className="space-y-1">
     <fieldset disabled={pending || !ready} className="flow-root">
       {/* Floats, because a fieldset does not lay its legend out as a flex item in every webview. */}
-      <legend className="float-left py-1 font-medium">{t('dialog.device_settings.g3_work_light')}</legend>
-      <span className="float-right inline-flex overflow-hidden rounded border border-bb-border">
+      <legend className="float-left py-1 font-medium text-bb-text">{t('dialog.device_settings.g3_work_light')}</legend>
+      {/* Drawn like a segmented control; either button can be unpressed, as the machine does not report the light. */}
+      <span className="float-right inline-flex h-bb-control rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
         {levels.map(level => <button key={level} type="button" aria-pressed={light === level}
           onClick={() => void change(level)}
-          className="px-2.5 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-50 aria-pressed:bg-bb-accent aria-pressed:text-bb-on-accent">
+          className="rounded-[5px] px-2.5 text-label text-bb-text-muted transition-colors hover:bg-bb-raised/50 hover:text-bb-text disabled:cursor-not-allowed disabled:text-bb-text-disabled aria-pressed:bg-bb-raised aria-pressed:font-semibold aria-pressed:text-bb-text aria-pressed:shadow-bb-raised">
           {t(level === 'on' ? 'common.on' : 'common.off')}
         </button>)}
       </span>

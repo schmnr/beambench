@@ -11,6 +11,11 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   busy?: boolean;
   /** Grows to share a row; never shrinks below its text. */
   fill?: boolean;
+  /**
+   * Lets a long label wrap onto more lines and the button grow taller, for
+   * labels that can be wider than a narrow card. A short label looks the same.
+   */
+  wrap?: boolean;
   className?: string;
 }
 
@@ -38,6 +43,7 @@ export function Button({
   icon,
   busy = false,
   fill = false,
+  wrap = false,
   className,
   children,
   disabled,
@@ -47,15 +53,17 @@ export function Button({
   const sizeClass =
     size === 'hero'
       ? 'h-[38px] px-4 text-[14px] gap-2 rounded-[9px] font-semibold'
-      : 'h-bb-control px-2.5 text-label gap-1.5 rounded-bb-control';
+      : wrap
+        ? 'min-h-bb-control py-1 px-2.5 text-label gap-1.5 rounded-bb-control'
+        : 'h-bb-control px-2.5 text-label gap-1.5 rounded-bb-control';
   const classes = [
-    'inline-flex items-center justify-center whitespace-nowrap font-medium select-none',
+    `inline-flex items-center justify-center ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
     'transition-colors active:translate-y-[0.5px] active:brightness-95',
     'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none disabled:active:translate-y-0 disabled:active:brightness-100',
     busy ? 'cursor-progress disabled:cursor-progress' : 'disabled:cursor-not-allowed',
     sizeClass,
     TONES[tone],
-    fill ? 'flex-auto min-w-max' : 'shrink-0',
+    fill ? (wrap ? 'flex-auto min-w-0' : 'flex-auto min-w-max') : wrap ? 'min-w-0' : 'shrink-0',
     className ?? '',
   ]
     .filter(Boolean)

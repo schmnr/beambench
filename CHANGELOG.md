@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In remote host mode, the Laser panel now shows the host machine's state,
+  so an alarm on the host is visible without opening the host computer.
+
 - The Move panel in Run mode has a new layout: a large position readout, a
   round jog dial, and a clear banner when no laser is connected or the machine
   is in an alarm. Speed and power overrides during a job now appear once, in

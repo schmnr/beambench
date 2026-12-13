@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { G3Result } from './G3Result';
-import { G3_BTN } from './g3Ui';
+import { ChevronRight } from '../../icons';
+import { Button } from '../shared/Button';
+import { G3_SUMMARY, G3_SUMMARY_CARET } from './g3Ui';
 
 const coverSteps = [
   'dialog.device_settings.g3_read_cover_closed',
@@ -11,7 +13,6 @@ const coverSteps = [
   'dialog.device_settings.g3_read_cover_reclosed',
 ] as const;
 const positions = ['closed', 'open', 'reclosed'] as const;
-const buttonClass = G3_BTN;
 
 const level = (mask: number, bit: number) => (mask >>> bit) & 1;
 const hex = (mask: number) => '0x' + mask.toString(16).padStart(8, '0');
@@ -77,9 +78,9 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
   const bits = complete && closed === reclosed ? changedInputBits(closed, open) : [];
   const configured = coverInputBit != null && Number.isInteger(coverInputBit) && coverInputBit >= 0 && coverInputBit < 32;
   return <>
-    <button type="button" disabled={pending} onClick={() => void read(false)} className={buttonClass}>
+    <Button wrap disabled={pending} onClick={() => void read(false)}>
       {t('dialog.device_settings.g3_read_inputs')}
-    </button>
+    </Button>
     {(reading || error) && <G3Result title={t('dialog.device_settings.g3_read_inputs')}>
       {reading && <div role="status">
       <p className="font-mono">{hex(reading.mask)}</p>
@@ -92,23 +93,26 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
       </div>}
       {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
     </G3Result>}
-    <details className="basis-full space-y-1.5">
-      <summary className="cursor-pointer">{t('dialog.device_settings.g3_compare_cover')}</summary>
+    <details className="group basis-full space-y-1.5">
+      <summary className={G3_SUMMARY}>
+        <ChevronRight size={12} aria-hidden className={G3_SUMMARY_CARET} />
+        {t('dialog.device_settings.g3_compare_cover')}
+      </summary>
       {configured && <p>{t('dialog.device_settings.g3_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
         {coverMasks.length > 0 && <span className="ml-2 font-mono">{coverMasks.map(mask => level(mask, coverInputBit)).join(' → ')}</span>}
       </p>}
       <ol className="space-y-1">
         {coverSteps.map((step, index) => <li key={step} className="flex items-center gap-2">
-          <button type="button" disabled={pending || index !== coverMasks.length}
-            onClick={() => void read(true)} className={buttonClass}>{t(step)}</button>
+          <Button wrap disabled={pending || index !== coverMasks.length}
+            onClick={() => void read(true)}>{t(step)}</Button>
           {index < coverMasks.length && <span className="font-mono">{hex(coverMasks[index])}</span>}
         </li>)}
       </ol>
       {complete && <p role="status">{bits.length === 1 && (!configured || bits[0] === coverInputBit)
         ? t('dialog.device_settings.g3_cover_bit', { bit: bits[0], closed: level(closed, bits[0]), open: level(open, bits[0]) })
         : t(configured ? 'dialog.device_settings.g3_cover_input_inconclusive' : 'dialog.device_settings.g3_cover_inconclusive')}</p>}
-      {coverMasks.length > 0 && <button type="button" disabled={pending} className={buttonClass}
-        onClick={() => { setCoverMasks([]); setError(''); }}>{t('dialog.device_settings.clear')}</button>}
+      {coverMasks.length > 0 && <Button tone="danger" wrap disabled={pending}
+        onClick={() => { setCoverMasks([]); setError(''); }}>{t('dialog.device_settings.clear')}</Button>}
     </details>
   </>;
 }
