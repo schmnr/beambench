@@ -8,7 +8,7 @@ import type {
   G3ImportRecord, G3SetupCandidates, G3SetupDraft,
 } from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
-import { G3_BTN, G3_CARD, G3_PRIMARY_BTN } from './g3Ui';
+import { G3_BTN, G3_CARD, G3_CARD_TITLE, G3_PRIMARY_BTN } from './g3Ui';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 const DEFAULT_NAME = 'Gweike G3';
@@ -172,7 +172,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   }
 
   return <section ref={card} role="group" aria-labelledby={titleId} className={G3_CARD} data-testid="g3-setup">
-    <h3 id={titleId} className="text-sm font-semibold text-bb-text">{t('dialog.device_settings.g3_setup')}</h3>
+    <h3 id={titleId} className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_setup')}</h3>
     {busy === 'look' && <p role="status">{t(k('looking'))}</p>}
     {busy === 'read' && <p role="status">{t(k('reading'))}</p>}
 
@@ -191,7 +191,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
         {roots.length > 1 && <p>{t(k('choose_settings'))}</p>}
         <ul className="space-y-1">
           {roots.map((root) => <li key={root.dir}>
-            <button type="button" className="flex w-full flex-col items-start rounded border border-bb-border bg-bb-surface-2 px-2 py-1.5 text-left text-xs text-bb-text hover:bg-bb-hover"
+            <button type="button" className="flex w-full flex-col items-start rounded-bb-control bg-bb-surface-2 px-2.5 py-1.5 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3"
               onClick={() => void read(root.dir)}>
               <span className="break-all">{root.dir}</span>
               {root.modified && <time dateTime={root.modified} className="text-bb-text-muted">
@@ -238,7 +238,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
       <span className="text-bb-text-muted">{t(k('name'))}</span>
       <input id={nameId} type="text" value={name} maxLength={80}
         onChange={(event) => setName(event.currentTarget.value)}
-        className="min-w-0 flex-1 rounded border border-bb-border bg-bb-surface-2 px-1.5 py-1 text-bb-text" />
+        className="h-bb-control min-w-0 flex-1 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-label text-bb-text transition-colors hover:border-bb-text-muted" />
     </label>}
 
     {error && <p role="alert" className="text-bb-error-fg">{error}</p>}
@@ -254,7 +254,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
 export function G3ImportedValues({ record }: { record: G3ImportRecord }) {
   const { t } = useTranslation();
   const k = (key: string) => `dialog.device_settings.g3_setup_${key}`;
-  return <details className="text-xs" data-testid="g3-imported-values">
+  return <details className="text-label" data-testid="g3-imported-values">
     <summary className="cursor-pointer text-bb-text-muted">{t(k('imported_values'))}</summary>
     <ul className="mt-1 space-y-1">
       {record.provenance.map((entry) => <li key={`${entry.field}/${entry.key}`}>

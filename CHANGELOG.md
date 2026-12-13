@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Devices dialog has the refreshed look: sections sit directly on the
+  dialog, Connect is one full-width button, and every control keeps its place.
+
 - In remote host mode, the Laser panel now shows the host machine's state,
   so an alarm on the host is visible without opening the host computer.
 

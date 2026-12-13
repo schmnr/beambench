@@ -756,7 +756,7 @@ describe('MachineProfileDialog', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('machine-preset-select')).toBeDefined();
-      expect(screen.getByRole('option', { name })).toBeDefined();
+      expect(selectedOptionLabel('Machine preset')).toBe(name);
     });
 
     if (presetId === 'sculpfun_s9') {

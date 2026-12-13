@@ -39,6 +39,9 @@ import { GalvoSourceLimits } from '../machine/GalvoSourceLimits';
 import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { STATE_TONE_DOT_CLASS, useMachineTone } from '../machine/stateColors';
+import { DeviceSection } from '../machine/DeviceSection';
+import { IconButton } from '../shared/IconButton';
+import { EmptyState } from '../shared/EmptyState';
 import {
   ACTIVE_CONNECTION_STATES,
   GCODE_DEFAULT_PORT,
@@ -86,7 +89,7 @@ import {
   lihuiyuUsbHasIncompatibleWindowsDriver,
 } from '../../utils/lihuiyuUsb';
 import { wrapBackendError } from '../../i18n/errors';
-import { Cable, Cpu, HardDrive, Radar, Settings2, SlidersHorizontal } from '../../icons';
+import { Cable, Cpu, HardDrive, Radar, RefreshCw, Settings2, SlidersHorizontal, X } from '../../icons';
 import {
   DialogButton,
   DialogFooter,
@@ -94,6 +97,7 @@ import {
   DialogSectionHeader,
   DialogTabs,
   DIALOG_TONE,
+  dialogControlClassName,
 } from '../shared/DialogPrimitives';
 
 interface DeviceSettingsDialogProps {
@@ -120,7 +124,10 @@ type CloseGuard = {
   discard: () => void;
 };
 
-const REFRESH_SYMBOL = '↻';
+/** Connection rows: a consistent minimum width that grows to the longest option, up to the row. */
+const CONNECTION_SELECT_CLASS = 'min-w-[12rem]';
+const WARNING_BOX_CLASS =
+  'rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2.5 py-1.5 text-label text-bb-warning-fg';
 
 function formatErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -255,15 +262,16 @@ export function DeviceSettingsDialog({
         <DialogTabs tabs={tabs.filter(tab => showGrbl || tab.id !== 'grbl')} activeTab={activeTab} onChange={setActiveTab} />
 
         <div
-          className="scrollbar-safe-edge min-h-0 flex-1 overflow-y-auto bg-bb-panel p-4"
+          className="scrollbar-safe-edge min-h-0 flex-1 overflow-y-auto bg-bb-panel px-4 py-3"
           data-testid="device-settings-scroll-region"
         >
-          <div className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-bb-border bg-bb-panel">
+          {/* Sections sit directly on the dialog surface, one column. */}
+          <div className="mx-auto max-w-3xl">
             <DialogSectionHeader
               icon={tabs.find((tab) => tab.id === activeTab)?.icon}
               title={tabs.find((tab) => tab.id === activeTab)?.label}
             />
-            <div className="p-4">
+            <div className="pb-2 pt-3">
               <ConnectionTab active={activeTab === 'connection'} />
               <MachineTab
                 active={activeTab === 'machine'}
@@ -643,7 +651,7 @@ function ConnectionTab({ active }: { active: boolean }) {
   }
   if (remoteEnabled) {
     return (
-      <div data-testid="connection-tab" className="flex flex-col gap-3">
+      <div data-testid="connection-tab" className="flex flex-col gap-3 px-3">
         <LaserConnectionMode />
         <DialogNotice>{t('remote_host.remote_controls')}</DialogNotice>
       </div>
@@ -657,29 +665,29 @@ function ConnectionTab({ active }: { active: boolean }) {
       options={profileOptions}
       onChange={(v) => setActiveProfile(v || null)}
       disabled={isConnected || loading || connectionPending || (profiles ?? []).length === 0}
+      selectClassName={CONNECTION_SELECT_CLASS}
     />
   );
   if (activeProfile?.firmware_type.toLowerCase() === 'bsl') {
     return (
-      <div className="space-y-3" data-testid="connection-tab">
+      <div className="space-y-2 px-3" data-testid="connection-tab">
         <LaserConnectionMode />
         {profileControl}
         {activeProfile.galvo?.g3_import && <G3ImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (
           <>
-            <p className="text-xs text-bb-text-muted">{stateLabels[sessionState]}</p>
-            <button type="button" disabled={loading} onClick={() => void disconnect()}
-              className="w-full rounded bg-bb-accent px-3 py-1.5 text-xs text-bb-on-accent">
+            <p className="text-label text-bb-text-muted">{stateLabels[sessionState]}</p>
+            <DialogButton disabled={loading} onClick={() => void disconnect()} className="w-full">
               {t('dialog.device_settings.disconnect')}
-            </button>
+            </DialogButton>
           </>
         ) : <DiscoveryTab bslProfile />}
-        {error && <p role="alert" className="text-xs text-bb-error-fg">{wrapBackendError(error)}</p>}
+        {error && <p role="alert" className="text-label text-bb-error-fg">{wrapBackendError(error)}</p>}
       </div>
     );
   }
   return (
-    <div className="space-y-3" data-testid="connection-tab">
+    <div className="space-y-2 px-3" data-testid="connection-tab">
       <LaserConnectionMode />
       <Select
         label={t('controller_choice.transport')}
@@ -691,39 +699,37 @@ function ConnectionTab({ active }: { active: boolean }) {
         ]}
         onChange={(value) => setTransportKind(value as ConnectionTransportKind)}
         disabled={isConnected || connectionPending}
+        selectClassName={CONNECTION_SELECT_CLASS}
       />
 
       {transportKind === SERIAL_TRANSPORT ? (
         <>
-          <div className="flex items-center gap-2">
-            <Select
-              label={t('dialog.device_settings.port')}
-              value={selectedPort}
-              options={portOptions}
-              onChange={setSelectedPort}
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <Select
+                label={t('dialog.device_settings.port')}
+                value={selectedPort}
+                options={portOptions}
+                onChange={setSelectedPort}
+                disabled={isConnected || connectionPending}
+                selectClassName={CONNECTION_SELECT_CLASS}
+              />
+            </div>
+            <IconButton
+              size="xs"
+              icon={<RefreshCw size={14} />}
+              label={t('dialog.device_settings.refresh_ports')}
+              onClick={() => void refreshPorts()}
               disabled={isConnected || connectionPending}
-              selectClassName="w-36"
             />
-            <button
-              onClick={refreshPorts}
-              disabled={isConnected || connectionPending}
-              className="px-2 py-1 text-xs bg-bb-bg border border-bb-border rounded hover:bg-bb-accent-hover hover:text-bb-on-accent disabled:opacity-60 text-bb-text"
-              title={t('dialog.device_settings.refresh_ports')}
-            >
-              {REFRESH_SYMBOL}
-            </button>
           </div>
           {hiddenPortCount > 0 && (
-            <label className="flex items-center justify-between gap-2 text-xs text-bb-text-muted">
-              <span>{t('dialog.device_settings.show_all_ports', { count: hiddenPortCount })}</span>
-              <input
-                type="checkbox"
-                checked={showAllPorts}
-                disabled={isConnected || connectionPending}
-                onChange={(event) => setShowAllPorts(event.target.checked)}
-                className="h-3.5 w-3.5 accent-bb-accent disabled:opacity-60"
-              />
-            </label>
+            <Toggle
+              label={t('dialog.device_settings.show_all_ports', { count: hiddenPortCount })}
+              checked={showAllPorts}
+              disabled={isConnected || connectionPending}
+              onChange={setShowAllPorts}
+            />
           )}
 
           <Select
@@ -732,12 +738,13 @@ function ConnectionTab({ active }: { active: boolean }) {
             options={SERIAL_BAUD_RATE_OPTIONS}
             onChange={(v) => setBaudRate(Number(v))}
             disabled={isConnected || connectionPending}
+            selectClassName={CONNECTION_SELECT_CLASS}
           />
         </>
       ) : transportKind === NETWORK_TRANSPORT ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2 text-xs">
-          <label className="flex min-w-0 flex-col gap-1 text-bb-text">
-            <span>{t('controller_choice.network_host')}</span>
+        <>
+          <label className="flex min-h-8 items-center justify-between gap-3 text-label">
+            <span className="shrink-0 text-bb-text-muted">{t('controller_choice.network_host')}</span>
             <input
               type="text"
               value={networkHost}
@@ -752,12 +759,12 @@ function ConnectionTab({ active }: { active: boolean }) {
                       ? xtoolM1Host
                       : xtoolD1Selected ? '192.168.1.100' : GCODE_HOST_PLACEHOLDER
               }
-              className="min-w-0 rounded border border-bb-border bg-bb-bg px-2 py-1 text-bb-text disabled:opacity-60"
+              className={`${dialogControlClassName} min-w-[12rem]`}
               data-testid="device-settings-network-host"
             />
           </label>
-          <label className="flex flex-col gap-1 text-bb-text">
-            <span>
+          <label className="flex min-h-8 items-center justify-between gap-3 text-label">
+            <span className="shrink-0 text-bb-text-muted">
               {t(ruidaSelected ? 'controller_choice.udp_port' : 'controller_choice.tcp_port')}
             </span>
             <NumberStepper
@@ -767,55 +774,50 @@ function ConnectionTab({ active }: { active: boolean }) {
               value={networkPort}
               onChange={(event) => setNetworkPort(Number(event.target.value))}
               disabled={isConnected || connectionPending}
-              containerClassName="min-w-0 w-full"
-              className="w-full min-w-0 rounded border border-bb-border bg-bb-bg px-2 py-1 text-bb-text disabled:opacity-60"
+              className={`${dialogControlClassName} w-24 text-right tabular-nums`}
               data-testid="device-settings-network-port"
             />
           </label>
-        </div>
+        </>
       ) : (
         <>
-          <div className="flex items-center gap-2 text-xs">
-            <Select
-              label={t('controller_choice.usb_device')}
-              value={selectedUsbDeviceId}
-              options={usbDeviceOptions}
-              onChange={setSelectedUsbDeviceId}
-              disabled={isConnected || connectionPending}
-              selectClassName="min-w-0 flex-1"
-            />
-            <button
-              type="button"
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <Select
+                label={t('controller_choice.usb_device')}
+                value={selectedUsbDeviceId}
+                options={usbDeviceOptions}
+                onChange={setSelectedUsbDeviceId}
+                disabled={isConnected || connectionPending}
+                selectClassName={CONNECTION_SELECT_CLASS}
+              />
+            </div>
+            <IconButton
+              size="xs"
+              icon={<RefreshCw size={14} />}
+              label={t('controller_choice.refresh_usb_devices')}
               onClick={() =>
                 void (galvoSelected ? refreshJczUsbDevices() : refreshLihuiyuUsbDevices())
               }
               disabled={isConnected || connectionPending || loading}
-              className="mt-4 px-2 py-1 text-xs bg-bb-bg border border-bb-border rounded hover:bg-bb-accent-hover hover:text-bb-on-accent disabled:opacity-60 text-bb-text"
-              title={t('controller_choice.refresh_usb_devices')}
-            >
-              {REFRESH_SYMBOL}
-            </button>
+            />
           </div>
           {!loading && !galvoSelected && availableLihuiyuUsbDevices.length === 0 && (
-            <p className="text-xs text-bb-text-muted">
+            <p className="text-hint text-bb-text-muted">
               {t('controller_choice.usb_serial_hint', {
                 serial: t('controller_choice.transport_serial'),
               })}
             </p>
           )}
           {incompatibleUsbDriver && (
-            <div
-              role="alert"
-              data-testid="lihuiyu-windows-driver-warning"
-              className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg"
-            >
+            <DialogNotice tone={DIALOG_TONE.warning} role="alert" testId="lihuiyu-windows-driver-warning">
               <p>
                 {t('controller_choice.lihuiyu_windows_driver_incompatible', {
                   driver: selectedUsbDevice?.driver || t('common.unknown'),
                 })}
               </p>
               <p className="mt-1">{t('controller_choice.lihuiyu_windows_driver_tradeoff')}</p>
-            </div>
+            </DialogNotice>
           )}
         </>
       )}
@@ -836,27 +838,26 @@ function ConnectionTab({ active }: { active: boolean }) {
 
       {profileControl}
 
-      <button
-        onClick={handleConnect}
-        disabled={!isConnected && isConnectDisabled}
-        className="w-full px-3 py-1.5 text-xs bg-bb-accent hover:bg-bb-accent-hover rounded text-bb-on-accent disabled:opacity-60 disabled:cursor-not-allowed"
-      >
-        {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
-      </button>
+      <div className="pt-1">
+        <DialogButton
+          tone={isConnected ? DIALOG_TONE.secondary : DIALOG_TONE.primary}
+          onClick={handleConnect}
+          disabled={!isConnected && isConnectDisabled}
+          className="w-full"
+        >
+          {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
+        </DialogButton>
+      </div>
 
-      <div className="flex items-center gap-2 text-xs">
-        <div className={`w-2 h-2 rounded-full ${STATE_TONE_DOT_CLASS[connectionTone]}`} data-testid="device-settings-connection-dot" />
+      <div className="flex items-center gap-2 text-label">
+        <div className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[connectionTone]}`} data-testid="device-settings-connection-dot" />
         <span className="text-bb-text-muted">{stateLabels[sessionState]}</span>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          data-testid="device-settings-connection-error"
-          className="rounded border border-bb-error/40 bg-bb-error/10 px-3 py-2 text-xs text-bb-error-fg"
-        >
+        <DialogNotice tone={DIALOG_TONE.error} role="alert" testId="device-settings-connection-error">
           {wrapBackendError(error)}
-        </div>
+        </DialogNotice>
       )}
 
       {transportKind === SERIAL_TRANSPORT && !isConnected && (
@@ -991,141 +992,117 @@ function MachineTab({
   const features = machineCapabilities(editProfile, model, runtime);
   if (!editProfile) {
     return (
-      <div className="text-xs text-bb-text-muted text-center mt-8" data-testid="machine-tab">
-        {t('dialog.device_settings.no_active_profile')}
+      <div className="px-3 pt-5" data-testid="machine-tab">
+        <EmptyState title={t('dialog.device_settings.no_active_profile')} />
       </div>
     );
   }
 
   return (
-    <div className="space-y-2" data-testid="machine-tab">
-      <NumberInput
-        label={labelWithUnit(t('dialog.device_settings.bed_width'), lengthUnitLabel(displayUnit))}
-        value={roundDisplayLength(mmToDisplay(editProfile.bed_width_mm, displayUnit), displayUnit)}
-        onChange={(v) => updateField('bed_width_mm', displayToMm(v, displayUnit))}
-        min={mmToDisplay(1, displayUnit)}
-        max={mmToDisplay(2000, displayUnit)}
-        step={lengthStep(displayUnit, 1, 0.05)}
-      />
-      <NumberInput
-        label={labelWithUnit(t('dialog.device_settings.bed_height'), lengthUnitLabel(displayUnit))}
-        value={roundDisplayLength(mmToDisplay(editProfile.bed_height_mm, displayUnit), displayUnit)}
-        onChange={(v) => updateField('bed_height_mm', displayToMm(v, displayUnit))}
-        min={mmToDisplay(1, displayUnit)}
-        max={mmToDisplay(2000, displayUnit)}
-        step={lengthStep(displayUnit, 1, 0.05)}
-      />
-      <MachineSpeedUnit value={editProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />
-      <NumberInput
-        label={labelWithUnit(
-          t('dialog.device_settings.max_speed'),
-          speedUnitLabel(displayUnit, speedTimeUnit),
-        )}
-        value={speedInputValue(editProfile.max_speed_mm_min, displayUnit, speedTimeUnit)}
-        onChange={(v) =>
-          updateField('max_speed_mm_min', displaySpeedToMmMin(v, displayUnit, speedTimeUnit))
-        }
-        min={speedInputValue(100, displayUnit, speedTimeUnit)}
-        max={editProfile.galvo ? undefined : speedInputValue(50000, displayUnit, speedTimeUnit)}
-        step={speedStepForUnit(displayUnit, speedTimeUnit)}
-      />
-      <NumberInput
-        label={t('dialog.device_settings.max_power')}
-        value={editProfile.max_power_percent}
-        onChange={(v) => updateField('max_power_percent', v)}
-        min={1}
-        max={100}
-      />
-      {!features.galvo && (<>
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-bb-text-muted shrink-0">{t('dialog.device_settings.homing')}</span>
-        <Toggle
-          checked={editProfile.homing_enabled}
-          onChange={(v) => updateField('homing_enabled', v)}
+    <div data-testid="machine-tab">
+      <div className="space-y-1 px-3">
+        <NumberInput
+          label={labelWithUnit(t('dialog.device_settings.bed_width'), lengthUnitLabel(displayUnit))}
+          value={roundDisplayLength(mmToDisplay(editProfile.bed_width_mm, displayUnit), displayUnit)}
+          onChange={(v) => updateField('bed_width_mm', displayToMm(v, displayUnit))}
+          min={mmToDisplay(1, displayUnit)}
+          max={mmToDisplay(2000, displayUnit)}
+          step={lengthStep(displayUnit, 1, 0.05)}
         />
-      </div>
-              <HomeOnConnectSetting value={editProfile.home_on_connect ?? false} onChange={(v) => updateField('home_on_connect', v)} />
-      <Select
-        label={t('dialog.device_settings.origin')}
-        value={editProfile.origin ?? 'bottom_left'}
-        options={originOptions}
-        onChange={(v) => updateField('origin', v as MachineProfile['origin'])}
-      />
-      </>)}
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-bb-text-muted shrink-0">
-          {t('dialog.device_settings.job_checklist')}
-        </span>
+        <NumberInput
+          label={labelWithUnit(t('dialog.device_settings.bed_height'), lengthUnitLabel(displayUnit))}
+          value={roundDisplayLength(mmToDisplay(editProfile.bed_height_mm, displayUnit), displayUnit)}
+          onChange={(v) => updateField('bed_height_mm', displayToMm(v, displayUnit))}
+          min={mmToDisplay(1, displayUnit)}
+          max={mmToDisplay(2000, displayUnit)}
+          step={lengthStep(displayUnit, 1, 0.05)}
+        />
+        <MachineSpeedUnit value={editProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />
+        <NumberInput
+          label={labelWithUnit(
+            t('dialog.device_settings.max_speed'),
+            speedUnitLabel(displayUnit, speedTimeUnit),
+          )}
+          value={speedInputValue(editProfile.max_speed_mm_min, displayUnit, speedTimeUnit)}
+          onChange={(v) =>
+            updateField('max_speed_mm_min', displaySpeedToMmMin(v, displayUnit, speedTimeUnit))
+          }
+          min={speedInputValue(100, displayUnit, speedTimeUnit)}
+          max={editProfile.galvo ? undefined : speedInputValue(50000, displayUnit, speedTimeUnit)}
+          step={speedStepForUnit(displayUnit, speedTimeUnit)}
+        />
+        <NumberInput
+          label={t('dialog.device_settings.max_power')}
+          value={editProfile.max_power_percent}
+          onChange={(v) => updateField('max_power_percent', v)}
+          min={1}
+          max={100}
+        />
+        {!features.galvo && (<>
+          <Toggle
+            label={t('dialog.device_settings.homing')}
+            checked={editProfile.homing_enabled}
+            onChange={(v) => updateField('homing_enabled', v)}
+          />
+          <HomeOnConnectSetting value={editProfile.home_on_connect ?? false} onChange={(v) => updateField('home_on_connect', v)} />
+          <Select
+            label={t('dialog.device_settings.origin')}
+            value={editProfile.origin ?? 'bottom_left'}
+            options={originOptions}
+            onChange={(v) => updateField('origin', v as MachineProfile['origin'])}
+          />
+        </>)}
         <Toggle
+          label={t('dialog.device_settings.job_checklist')}
           checked={editProfile.job_checklist ?? false}
           onChange={(v) => updateField('job_checklist', v)}
         />
-      </div>
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-bb-text-muted shrink-0">
-          {t('dialog.device_settings.frame_continuously')}
-        </span>
         <Toggle
+          label={t('dialog.device_settings.frame_continuously')}
           checked={editProfile.frame_continuously ?? false}
           onChange={(v) => updateField('frame_continuously', v)}
         />
+        {!features.galvo && (<>
+          <Toggle
+            label={t('dialog.device_settings.laser_on_framing')}
+            checked={editProfile.laser_on_when_framing ?? false}
+            onChange={(v) => updateField('laser_on_when_framing', v)}
+          />
+          <Toggle
+            label={t('dialog.device_settings.enable_laser_fire_button')}
+            checked={editProfile.enable_laser_fire_button ?? false}
+            onChange={(v) => updateField('enable_laser_fire_button', v)}
+          />
+          {(editProfile.enable_laser_fire_button ?? false) && (
+            <NumberInput
+              label={t('dialog.device_settings.default_fire_power_percent')}
+              value={editProfile.default_fire_power_percent ?? 1}
+              onChange={(v) =>
+                updateField('default_fire_power_percent', Math.min(100, Math.max(0.1, v)))
+              }
+              min={0.1}
+              max={100}
+              step={0.1}
+            />
+          )}
+          <NumberInput
+            label={t('dialog.device_settings.tab_pulse_width')}
+            value={editProfile.tab_pulse_width_ms ?? 0}
+            onChange={(v) => updateField('tab_pulse_width_ms', v)}
+            min={0}
+            max={10000}
+            step={1}
+          />
+          <Toggle
+            label={t('dialog.device_settings.cnc_machine')}
+            checked={editProfile.cnc_machine ?? false}
+            onChange={(v) => updateField('cnc_machine', v)}
+          />
+        </>)}
       </div>
-      {!features.galvo && (<>
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-bb-text-muted shrink-0">
-          {t('dialog.device_settings.laser_on_framing')}
-        </span>
-        <Toggle
-          checked={editProfile.laser_on_when_framing ?? false}
-          onChange={(v) => updateField('laser_on_when_framing', v)}
-        />
-      </div>
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-bb-text-muted shrink-0">
-          {t('dialog.device_settings.enable_laser_fire_button')}
-        </span>
-        <Toggle
-          checked={editProfile.enable_laser_fire_button ?? false}
-          onChange={(v) => updateField('enable_laser_fire_button', v)}
-        />
-      </div>
-      {(editProfile.enable_laser_fire_button ?? false) && (
-        <NumberInput
-          label={t('dialog.device_settings.default_fire_power_percent')}
-          value={editProfile.default_fire_power_percent ?? 1}
-          onChange={(v) =>
-            updateField('default_fire_power_percent', Math.min(100, Math.max(0.1, v)))
-          }
-          min={0.1}
-          max={100}
-          step={0.1}
-        />
-      )}
-      <NumberInput
-        label={t('dialog.device_settings.tab_pulse_width')}
-        value={editProfile.tab_pulse_width_ms ?? 0}
-        onChange={(v) => updateField('tab_pulse_width_ms', v)}
-        min={0}
-        max={10000}
-        step={1}
-      />
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-bb-text-muted shrink-0">
-          {t('dialog.device_settings.cnc_machine')}
-        </span>
-        <Toggle
-          checked={editProfile.cnc_machine ?? false}
-          onChange={(v) => updateField('cnc_machine', v)}
-        />
-      </div>
-      </>)}
 
-      {(features.rotary || editProfile.rotary_enabled) && (<>
-      <div className="border-t border-bb-border pt-2 mt-3" data-testid="rotary-settings">
-        <div className="text-xs font-semibold text-bb-text mb-2">
-          {t('dialog.device_settings.rotary_attachment')}
-        </div>
-        <div className="space-y-2">
+      {(features.rotary || editProfile.rotary_enabled) && (
+        <DeviceSection testId="rotary-settings" title={t('dialog.device_settings.rotary_attachment')}>
           <Toggle
             label={t('dialog.device_settings.enable_rotary')}
             checked={editProfile.rotary_enabled ?? false}
@@ -1135,7 +1112,7 @@ function MachineTab({
           />
           {features.rotary && editProfile.rotary_enabled && (
             <>
-              <div className="rounded border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-xs text-bb-warning-fg">
+              <div className={WARNING_BOX_CLASS}>
                 {t('dialog.device_settings.rotary_safety')}
               </div>
               <Select
@@ -1208,7 +1185,7 @@ function MachineTab({
                 min={mmToDisplay(0.001, displayUnit)}
                 step={lengthStep(displayUnit, 0.1, 0.005)}
               />
-              <div className="text-xs text-bb-text-muted">
+              <div className="text-hint text-bb-text-muted">
                 {t('dialog.device_settings.rotary_circumference', {
                   value: roundDisplayLength(
                     mmToDisplay(
@@ -1228,64 +1205,45 @@ function MachineTab({
                 labelFirst
               />
               {(editProfile.rotary_axis ?? ROTARY_AXIS_Y) === ROTARY_AXIS_Z && (
-                <div className="text-xs text-bb-text-muted">
+                <div className="text-hint text-bb-text-muted">
                   {t('dialog.device_settings.rotary_z_note')}
                 </div>
               )}
             </>
           )}
-        </div>
-      </div>
-      </>)}
+        </DeviceSection>
+      )}
 
-      <div className="border-t border-bb-border pt-2 mt-3">
-        <div className="text-xs font-semibold text-bb-text mb-2">
-          {t('dialog.device_settings.camera_metadata')}
-        </div>
-        <div className="space-y-2">
-          <TextInput
-            label={t('dialog.device_settings.selected_camera')}
-            value={editProfile.selected_camera_id ?? ''}
-            onChange={(v) => updateField('selected_camera_id', v.trim() ? v.trim() : null)}
-          />
-          <CameraMetadataRow
-            label={t('dialog.device_settings.calibration')}
-            present={editProfile.camera_calibration !== null}
-            onClear={() => updateField('camera_calibration', null)}
-          />
-          <CameraMetadataRow
-            label={t('dialog.device_settings.alignment')}
-            present={editProfile.camera_alignment !== null}
-            onClear={() => updateField('camera_alignment', null)}
-          />
-        </div>
-      </div>
+      <DeviceSection title={t('dialog.device_settings.camera_metadata')}>
+        <TextInput
+          label={t('dialog.device_settings.selected_camera')}
+          value={editProfile.selected_camera_id ?? ''}
+          onChange={(v) => updateField('selected_camera_id', v.trim() ? v.trim() : null)}
+        />
+        <CameraMetadataRow
+          label={t('dialog.device_settings.calibration')}
+          present={editProfile.camera_calibration !== null}
+          onClear={() => updateField('camera_calibration', null)}
+        />
+        <CameraMetadataRow
+          label={t('dialog.device_settings.alignment')}
+          present={editProfile.camera_alignment !== null}
+          onClear={() => updateField('camera_alignment', null)}
+        />
+      </DeviceSection>
 
-      {!features.galvo && (<>
-      {/* Output Policy */}
-      <div className="border-t border-bb-border pt-2 mt-3">
-        <div className="text-xs font-semibold text-bb-text mb-2">
-          {t('dialog.device_settings.output_policy')}
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted shrink-0">
-              {t('dialog.device_settings.constant_power')}
-            </span>
-            <Toggle
-              checked={editProfile.use_constant_power ?? false}
-              onChange={(v) => updateField('use_constant_power', v)}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted shrink-0">
-              {t('dialog.device_settings.emit_s_every_g1')}
-            </span>
-            <Toggle
-              checked={editProfile.emit_s_every_g1 ?? false}
-              onChange={(v) => updateField('emit_s_every_g1', v)}
-            />
-          </div>
+      {!features.galvo && (
+        <DeviceSection title={t('dialog.device_settings.output_policy')}>
+          <Toggle
+            label={t('dialog.device_settings.constant_power')}
+            checked={editProfile.use_constant_power ?? false}
+            onChange={(v) => updateField('use_constant_power', v)}
+          />
+          <Toggle
+            label={t('dialog.device_settings.emit_s_every_g1')}
+            checked={editProfile.emit_s_every_g1 ?? false}
+            onChange={(v) => updateField('emit_s_every_g1', v)}
+          />
           <NumberInput
             label={t('dialog.device_settings.s_value_max')}
             value={editProfile.s_value_max ?? 1000}
@@ -1293,58 +1251,44 @@ function MachineTab({
             min={1}
             step={1}
           />
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted shrink-0">
-              {t('dialog.device_settings.use_g0_for_overscan')}
-            </span>
-            <Toggle
-              checked={editProfile.use_g0_for_overscan ?? true}
-              onChange={(v) => updateField('use_g0_for_overscan', v)}
-            />
-          </div>
-        </div>
-      </div>
-      </>)}
-
-      {/* Calibration */}
-      <div className="border-t border-bb-border pt-2 mt-3">
-        <div className="text-xs font-semibold text-bb-text mb-2">
-          {t('dialog.device_settings.calibration')}
-        </div>
-        <div className="space-y-2">
           <Toggle
-            label={t('dialog.device_settings.enable_dot_width')}
-            checked={editProfile.enable_dot_width ?? false}
-            onChange={(v) => updateField('enable_dot_width', v)}
-            className="w-full"
-            labelFirst
+            label={t('dialog.device_settings.use_g0_for_overscan')}
+            checked={editProfile.use_g0_for_overscan ?? true}
+            onChange={(v) => updateField('use_g0_for_overscan', v)}
           />
-          {(editProfile.enable_dot_width ?? false) && (
-            <NumberInput
-              label={labelWithUnit(
-                t('dialog.device_settings.dot_width'),
-                lengthUnitLabel(displayUnit),
-              )}
-              value={roundDisplayLength(
-                mmToDisplay(editProfile.dot_width_mm ?? 0, displayUnit),
-                displayUnit,
-              )}
-              onChange={(v) => updateField('dot_width_mm', displayToMm(v, displayUnit))}
-              min={mmToDisplay(0, displayUnit)}
-              max={mmToDisplay(1, displayUnit)}
-              step={lengthStep(displayUnit, 0.01, 0.0005)}
-            />
-          )}
-          {!features.galvo && (<>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted shrink-0">
-              {t('dialog.device_settings.enable_scanning_offset')}
-            </span>
-            <Toggle
-              checked={editProfile.enable_scanning_offset ?? false}
-              onChange={(v) => updateField('enable_scanning_offset', v)}
-            />
-          </div>
+        </DeviceSection>
+      )}
+
+      <DeviceSection title={t('dialog.device_settings.calibration')}>
+        <Toggle
+          label={t('dialog.device_settings.enable_dot_width')}
+          checked={editProfile.enable_dot_width ?? false}
+          onChange={(v) => updateField('enable_dot_width', v)}
+          className="w-full"
+          labelFirst
+        />
+        {(editProfile.enable_dot_width ?? false) && (
+          <NumberInput
+            label={labelWithUnit(
+              t('dialog.device_settings.dot_width'),
+              lengthUnitLabel(displayUnit),
+            )}
+            value={roundDisplayLength(
+              mmToDisplay(editProfile.dot_width_mm ?? 0, displayUnit),
+              displayUnit,
+            )}
+            onChange={(v) => updateField('dot_width_mm', displayToMm(v, displayUnit))}
+            min={mmToDisplay(0, displayUnit)}
+            max={mmToDisplay(1, displayUnit)}
+            step={lengthStep(displayUnit, 0.01, 0.0005)}
+          />
+        )}
+        {!features.galvo && (<>
+          <Toggle
+            label={t('dialog.device_settings.enable_scanning_offset')}
+            checked={editProfile.enable_scanning_offset ?? false}
+            onChange={(v) => updateField('enable_scanning_offset', v)}
+          />
           {(editProfile.enable_scanning_offset ?? false) && (
             <ScanningOffsetTable
               speedTimeUnit={speedTimeUnit}
@@ -1352,20 +1296,19 @@ function MachineTab({
               onChange={(entries) => updateField('scanning_offsets', entries)}
             />
           )}
-          </>)}
-        </div>
-      </div>
+        </>)}
+      </DeviceSection>
 
       {activeProfile?.galvo && <GalvoSourceLimits profile={activeProfile} />}
 
-      <div className="flex justify-end mt-3">
-        <button
+      <div className="flex justify-end px-3 pt-4">
+        <DialogButton
+          tone={DIALOG_TONE.primary}
           data-testid="machine-save-btn"
           onClick={() => void handleSave()}
-          className="px-3 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent transition-colors"
         >
           {t('common.save')}
-        </button>
+        </DialogButton>
       </div>
     </div>
   );
@@ -1396,8 +1339,8 @@ function ScanningOffsetTable({
   };
 
   return (
-    <div className="space-y-1" data-testid="scanning-offset-table">
-      <div className="flex gap-2 text-xs text-bb-text-muted font-medium">
+    <div className="space-y-1 pb-1" data-testid="scanning-offset-table">
+      <div className="flex gap-2 text-hint font-medium text-bb-text-muted">
         <span className="flex-1">
           {labelWithUnit(
             t('dialog.device_settings.speed'),
@@ -1407,10 +1350,10 @@ function ScanningOffsetTable({
         <span className="flex-1">
           {labelWithUnit(t('dialog.device_settings.offset'), lengthUnitLabel(displayUnit))}
         </span>
-        <span className="w-8" />
+        <span className="w-7" />
       </div>
       {entries.map((entry, i) => (
-        <div key={i} className="flex gap-2 items-center">
+        <div key={i} className="flex items-center gap-2">
           <NumberStepper
             value={speedInputValue(entry.speed_mm_min, displayUnit, speedTimeUnit)}
             onChange={(e) =>
@@ -1420,7 +1363,8 @@ function ScanningOffsetTable({
                 displaySpeedToMmMin(parseFloat(e.target.value) || 0, displayUnit, speedTimeUnit),
               )
             }
-            className="flex-1 px-1.5 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text focus:outline-none focus:border-bb-accent w-0"
+            containerClassName="min-w-0 flex-1"
+            className={`${dialogControlClassName} w-full text-right tabular-nums`}
             min={0}
             step={speedStepForUnit(displayUnit, speedTimeUnit)}
           />
@@ -1433,24 +1377,19 @@ function ScanningOffsetTable({
                 displayToMm(parseFloat(e.target.value) || 0, displayUnit),
               )
             }
-            className="flex-1 px-1.5 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text focus:outline-none focus:border-bb-accent w-0"
+            containerClassName="min-w-0 flex-1"
+            className={`${dialogControlClassName} w-full text-right tabular-nums`}
             step={lengthStep(displayUnit, 0.01, 0.0005)}
           />
-          <button
+          <IconButton
+            size="xs"
+            icon={<X size={14} />}
+            label={t('dialog.device_settings.remove_entry')}
             onClick={() => handleRemove(i)}
-            className="w-8 text-xs text-bb-error-fg hover:text-bb-error"
-            title={t('dialog.device_settings.remove_entry')}
-          >
-            ×
-          </button>
+          />
         </div>
       ))}
-      <button
-        onClick={handleAdd}
-        className="px-2 py-0.5 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
-      >
-        {t('dialog.device_settings.add_entry')}
-      </button>
+      <DialogButton onClick={handleAdd}>{t('dialog.device_settings.add_entry')}</DialogButton>
     </div>
   );
 }
@@ -1466,19 +1405,16 @@ function CameraMetadataRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between gap-2 text-xs">
-      <span className="text-bb-text-muted shrink-0">{label}</span>
+    <div className="flex min-h-8 items-center justify-between gap-3 text-label">
+      <span className="shrink-0 text-bb-text-muted">{label}</span>
       <div className="flex items-center gap-2">
         <span className={present ? 'text-bb-text' : 'text-bb-text-muted'}>
           {present ? t('dialog.device_settings.saved') : t('dialog.device_settings.none')}
         </span>
         {present && (
-          <button
-            className="rounded border border-bb-border px-2 py-0.5 text-bb-text hover:bg-bb-hover"
-            onClick={onClear}
-          >
+          <DialogButton tone={DIALOG_TONE.quiet} onClick={onClear}>
             {t('dialog.device_settings.clear')}
-          </button>
+          </DialogButton>
         )}
       </div>
     </div>
@@ -1603,70 +1539,71 @@ function GrblTab() {
   );
 
   return (
-    <div data-testid="grbl-tab">
+    <div className="px-3" data-testid="grbl-tab">
       {loading ? (
-        <div className="text-xs text-bb-text-muted text-center mt-4">
+        <div className="pt-4 text-center text-label text-bb-text-muted">
           {t('dialog.device_settings.loading_grbl')}
         </div>
       ) : loadError ? (
-        <div className="text-xs text-bb-error-fg text-center mt-4" data-testid="grbl-error">
+        <div className="pt-4 text-center text-label text-bb-error-fg" data-testid="grbl-error">
           {loadError}
         </div>
       ) : entries.length === 0 ? (
-        <div className="text-xs text-bb-text-muted text-center mt-4">
-          {t('dialog.device_settings.no_grbl_settings')}
+        <div className="pt-2">
+          <EmptyState title={t('dialog.device_settings.no_grbl_settings')} />
         </div>
       ) : (
-        <div className="space-y-1">
+        <div className="space-y-2">
           {saveError && (
-            <div className="text-xs text-bb-error-fg" data-testid="grbl-save-error">
+            <div className="text-label text-bb-error-fg" data-testid="grbl-save-error">
               {saveError}
             </div>
           )}
-          <div className="rounded border border-bb-border bg-bb-bg/50 p-2 text-xs text-bb-text-muted">
-            <div className="mb-2">{t('dialog.device_settings.apply_live_grbl_help')}</div>
-            <button
-              className="rounded bg-bb-accent px-2 py-1 font-medium text-bb-on-accent hover:bg-bb-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          <div className="space-y-2 rounded-bb-control bg-bb-surface p-2.5 text-label text-bb-text-muted shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
+            <div>{t('dialog.device_settings.apply_live_grbl_help')}</div>
+            <DialogButton
+              tone={DIALOG_TONE.primary}
               disabled={!canApplyToProfile || profileApplyBusy}
               onClick={() => void handleApplyToProfile()}
             >
               {t('dialog.device_settings.apply_to_active_profile')}
-            </button>
+            </DialogButton>
           </div>
-          {entries.map(([key, value]) => (
-            <div key={key} className="flex items-center justify-between gap-2 text-xs py-0.5">
-              <span className="text-bb-text-muted font-mono">{key}</span>
-              {editKey === key ? (
-                <div className="flex gap-1 items-center">
-                  <input
-                    type="text"
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    className="w-20 px-1.5 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text focus:outline-none focus:border-bb-accent"
-                  />
-                  <button
-                    onClick={handleSaveSetting}
-                    className="px-1.5 py-0.5 text-xs rounded bg-bb-accent text-bb-on-accent"
+          <div className="divide-y divide-bb-border">
+            {entries.map(([key, value]) => (
+              <div
+                key={key}
+                data-testid="grbl-setting-row"
+                data-key={key}
+                className="flex min-h-8 items-center justify-between gap-2 py-0.5 text-label"
+              >
+                <span className="font-mono text-bb-text-muted">{key}</span>
+                {editKey === key ? (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      className={`${dialogControlClassName} w-24 font-mono`}
+                    />
+                    <DialogButton tone={DIALOG_TONE.primary} onClick={handleSaveSetting}>
+                      {t('common.ok')}
+                    </DialogButton>
+                    <DialogButton onClick={handleCancelEdit}>
+                      {t('common.cancel')}
+                    </DialogButton>
+                  </div>
+                ) : (
+                  <span
+                    onClick={() => handleEdit(key, value)}
+                    className="cursor-pointer font-mono text-bb-text hover:text-bb-accent"
                   >
-                    {t('common.ok')}
-                  </button>
-                  <button
-                    onClick={handleCancelEdit}
-                    className="px-1.5 py-0.5 text-xs rounded bg-bb-bg text-bb-text"
-                  >
-                    {t('common.cancel')}
-                  </button>
-                </div>
-              ) : (
-                <span
-                  onClick={() => handleEdit(key, value)}
-                  className="text-bb-text cursor-pointer hover:text-bb-accent font-mono"
-                >
-                  {value}
-                </span>
-              )}
-            </div>
-          ))}
+                    {value}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -1706,25 +1643,25 @@ function ControllerTab() {
   const entries = Object.entries(info).sort(([a], [b]) => a.localeCompare(b));
 
   return (
-    <div data-testid="controller-tab">
+    <div className="px-3" data-testid="controller-tab">
       {loading ? (
-        <div className="text-xs text-bb-text-muted text-center mt-4">
+        <div className="pt-4 text-center text-label text-bb-text-muted">
           {t('dialog.device_settings.loading_controller_info')}
         </div>
       ) : error ? (
-        <div className="text-xs text-bb-error-fg text-center mt-4" data-testid="controller-error">
+        <div className="pt-4 text-center text-label text-bb-error-fg" data-testid="controller-error">
           {error}
         </div>
       ) : entries.length === 0 ? (
-        <div className="text-xs text-bb-text-muted text-center mt-4">
-          {t('dialog.device_settings.no_controller_info')}
+        <div className="pt-2">
+          <EmptyState title={t('dialog.device_settings.no_controller_info')} />
         </div>
       ) : (
-        <div className="space-y-1">
+        <div className="divide-y divide-bb-border">
           {entries.map(([key, value]) => (
-            <div key={key} className="flex items-center justify-between gap-2 text-xs py-0.5">
+            <div key={key} className="flex min-h-8 items-center justify-between gap-2 py-0.5 text-label">
               <span className="text-bb-text-muted">{key}</span>
-              <span className="text-bb-text font-mono">{value}</span>
+              <span className="font-mono text-bb-text">{value}</span>
             </div>
           ))}
         </div>
@@ -1796,40 +1733,34 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
   };
 
   return (
-    <div data-testid="discovery-tab">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div>
-          <div className="text-xs font-semibold text-bb-text">
-            {t('dialog.device_settings.device_discovery')}
-          </div>
-          {!bslProfile && <div className="text-xs text-bb-text-muted">{discoveryState.status_text}</div>}
-        </div>
-        <div className="flex gap-1">
-          <button
-            className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
-            onClick={() => void refreshDiscoveryState()}
-          >
-            {t('dialog.device_settings.refresh')}
-          </button>
-          <button
-            className="px-2 py-1 text-xs rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
-            disabled={loading}
-            onClick={() => void startDiscovery()}
-          >
-            {t('dialog.device_settings.scan')}
-          </button>
-          {discoveryState.phase === 'scanning' && (
-            <button
-              className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
-              onClick={() => void cancelDiscovery()}
+    // Embedded in the Connection tab for a BSL profile, the header spans the row like a section.
+    <div data-testid="discovery-tab" className={bslProfile ? '-mx-3' : undefined}>
+      <DialogSectionHeader
+        title={t('dialog.device_settings.device_discovery')}
+        description={bslProfile ? undefined : discoveryState.status_text}
+        actions={
+          <>
+            <DialogButton onClick={() => void refreshDiscoveryState()}>
+              {t('dialog.device_settings.refresh')}
+            </DialogButton>
+            <DialogButton
+              tone={DIALOG_TONE.primary}
+              disabled={loading}
+              onClick={() => void startDiscovery()}
             >
-              {t('common.cancel')}
-            </button>
-          )}
-        </div>
-      </div>
+              {t('dialog.device_settings.scan')}
+            </DialogButton>
+            {discoveryState.phase === 'scanning' && (
+              <DialogButton onClick={() => void cancelDiscovery()}>
+                {t('common.cancel')}
+              </DialogButton>
+            )}
+          </>
+        }
+      />
 
-      {!bslProfile && <div className="text-xs text-bb-text-muted mb-3">
+      <div className="space-y-2 px-3 pt-2">
+      {!bslProfile && <div className="text-hint text-bb-text-muted">
         {t('dialog.device_settings.discovery_counts', {
           serial: discoveryState.scanned_serial_count,
           tcp: discoveryState.scanned_tcp_count,
@@ -1838,16 +1769,17 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
       </div>}
 
       {candidates.length === 0 ? (
-        <div className="text-xs text-bb-text-muted text-center mt-4">
-          {t(bslProfile && discoveryState.phase === 'completed'
+        <EmptyState
+          title={t(bslProfile && discoveryState.phase === 'completed'
             ? 'controller_choice.no_usb_devices'
             : 'dialog.device_settings.no_discovery_candidates')}
-        </div>
+        />
       ) : (
         <div className="space-y-2">
           {hasBslCandidate && !bslProfile && (
             <BslUsbInspection key={discoveryState.completed_at} hasSdk={hasBslStatus} />
           )}
+          <div className="divide-y divide-bb-border">
           {candidates.map((candidate) => {
             // The backend words this entry in English. Use the catalog so the
             // name and the reason follow the app language.
@@ -1860,51 +1792,41 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
               ? t(bslNoControlLabel)
               : candidate.unsupported_reason;
             return (
-            <div key={candidate.id} className="rounded border border-bb-border p-2">
+            <div key={candidate.id} data-testid="discovery-candidate" className="space-y-1.5 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-medium text-bb-text truncate">
+                  <div className="truncate text-label font-medium text-bb-text">
                     {displayName}
                   </div>
                   {!bslProfile && <>
-                    <div className="text-xs text-bb-text-muted">
+                    <div className="text-hint text-bb-text-muted">
                       {candidate.controller_family} / {candidate.controller_model} /{' '}
                       {candidate.transport_kind}
                     </div>
-                    <div className="text-xs text-bb-text-muted">{candidate.status_text}</div>
+                    <div className="text-hint text-bb-text-muted">{candidate.status_text}</div>
                   </>}
                   {bslProfile && candidates.length > 1 && (
-                    <div className="text-xs text-bb-text-muted">{candidate.identity.usb_path}</div>
+                    <div className="text-hint text-bb-text-muted">{candidate.identity.usb_path}</div>
                   )}
                   {bslStatusConnection && (
-                    <div className="text-xs text-bb-text-muted">{t('dialog.device_settings.bsl_sdk_status_only')}</div>
-                  )}
-                  {unsupportedReason && (
-                    <div
-                      id={`discovery-unsupported-${candidate.id}`}
-                      className="text-xs text-bb-warning-fg"
-                    >
-                      {unsupportedReason}
-                    </div>
+                    <div className="text-hint text-bb-text-muted">{t('dialog.device_settings.bsl_sdk_status_only')}</div>
                   )}
                 </div>
                 {!bslProfile && candidate.controller_model !== 'unknown' && (
-                  <div className="text-xs text-bb-text-muted whitespace-nowrap">
+                  <div className="whitespace-nowrap text-hint tabular-nums text-bb-text-muted">
                     {(candidate.confidence * 100).toFixed(0)}%
                   </div>
                 )}
               </div>
-              <div className="flex gap-1 mt-2">
+              <div className="flex flex-wrap gap-1.5">
                 {/* A G3 needs more than a bare profile, so it gets its own setup. */}
-                {!bslProfile && isBsl && <button
-                  className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60 disabled:cursor-not-allowed"
+                {!bslProfile && isBsl && <DialogButton
                   disabled={g3SetupOpen}
                   onClick={() => setG3SetupOpen(true)}
                 >
                   {t('dialog.device_settings.g3_setup')}
-                </button>}
-                {!bslProfile && !isBsl && <button
-                  className="px-2 py-1 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
+                </DialogButton>}
+                {!bslProfile && !isBsl && <DialogButton
                   disabled={loading || pendingCandidateId === candidate.id}
                   onClick={() =>
                     void runCandidateAction(candidate.id, () =>
@@ -1913,9 +1835,9 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
                   }
                 >
                   {t('dialog.device_settings.bootstrap_profile')}
-                </button>}
-                <button
-                  className="px-2 py-1 text-xs rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60 disabled:cursor-not-allowed"
+                </DialogButton>}
+                <DialogButton
+                  tone={DIALOG_TONE.primary}
                   disabled={
                     loading ||
                     pendingCandidateId !== null ||
@@ -1928,23 +1850,33 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
                       ? `discovery-unsupported-${candidate.id}`
                       : undefined
                   }
-                  title={unsupportedReason ?? undefined}
                   onClick={() =>
                     void runCandidateAction(candidate.id, () => connectCandidate(candidate.id))
                   }
                 >
                   {t('dialog.device_settings.connect')}
-                </button>
+                </DialogButton>
               </div>
+              {/* Why Connect is unavailable, readable while the button is disabled. */}
+              {unsupportedReason && (
+                <div
+                  id={`discovery-unsupported-${candidate.id}`}
+                  className="text-hint text-bb-warning-fg"
+                >
+                  {unsupportedReason}
+                </div>
+              )}
               {/* Opens on the row that was clicked, so it cannot land out of view. */}
-              {isBsl && g3SetupOpen && <div className="mt-2">
+              {isBsl && g3SetupOpen && <div className="pt-1">
                 <G3Setup onClose={() => setG3SetupOpen(false)} onAdded={onG3Added} />
               </div>}
             </div>
             );
           })}
+          </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -2199,84 +2131,79 @@ function ProfilesTab() {
   ];
 
   return (
-    <div data-testid="profiles-tab">
-      {g3SetupOpen && <div className="mb-3"><G3Setup onClose={() => setG3SetupOpen(false)} /></div>}
+    <div className="px-3" data-testid="profiles-tab">
+      {g3SetupOpen && <div className="pb-3"><G3Setup onClose={() => setG3SetupOpen(false)} /></div>}
       {pendingDiscardAction && (
-        <div className="mb-3 rounded border border-bb-warning-border bg-bb-warning-bg p-3 text-xs text-bb-text">
-          <div className="mb-2 text-bb-warning-fg">
+        <div className="pb-3">
+          <DialogNotice
+            tone={DIALOG_TONE.warning}
+            actions={
+              <>
+                <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setPendingDiscardAction(null)}>
+                  {t('dialog.device_settings.keep_editing')}
+                </DialogButton>
+                <DialogButton tone={DIALOG_TONE.danger} onClick={handleConfirmDiscard}>
+                  {t('dialog.device_settings.discard')}
+                </DialogButton>
+              </>
+            }
+          >
             {t('dialog.device_settings.discard_unsaved')}
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              className="rounded border border-bb-border px-2 py-1 text-bb-text-muted hover:bg-bb-hover"
-              onClick={() => setPendingDiscardAction(null)}
-            >
-              {t('dialog.device_settings.keep_editing')}
-            </button>
-            <button
-              className="rounded bg-bb-warning px-2 py-1 font-medium text-bb-on-warning hover:bg-bb-warning-hover"
-              onClick={handleConfirmDiscard}
-            >
-              {t('dialog.device_settings.discard')}
-            </button>
-          </div>
+          </DialogNotice>
         </div>
       )}
-      <div className="flex gap-3 min-h-[250px]">
+      <div className="flex min-h-[250px] gap-3">
         {/* Left column: Profile list */}
-        <div className="w-40 border-r border-bb-border pr-3 flex flex-col gap-2">
-          <div className="overflow-y-auto flex-1 space-y-1">
-            {profiles.map((profile) => (
-              <div
-                key={profile.id}
-                onClick={() => handleSelectProfile(profile)}
-                className={`px-2 py-1 text-xs cursor-pointer rounded ${
-                  editingProfile?.id === profile.id
-                    ? 'bg-bb-accent text-bb-on-accent'
-                    : 'text-bb-text-muted hover:bg-bb-hover'
-                }`}
-              >
-                {profile.name}
-                {profile.id === activeProfileId && (
-                  <span className="ml-1 text-xs">{t('dialog.device_settings.active_marker')}</span>
-                )}
-              </div>
-            ))}
-          </div>
-          <button
-            onClick={handleNewProfile}
-            className="px-2 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent transition-colors"
-          >
+        <div className="flex w-44 shrink-0 flex-col gap-1.5 border-r border-bb-border pr-3">
+          <ul className="flex-1 space-y-0.5 overflow-y-auto">
+            {profiles.map((profile) => {
+              const selected = editingProfile?.id === profile.id;
+              return (
+                <li key={profile.id}>
+                  <button
+                    type="button"
+                    aria-current={selected ? 'true' : undefined}
+                    onClick={() => handleSelectProfile(profile)}
+                    className={`w-full rounded-bb-control px-2 py-1.5 text-left text-label transition-colors ${
+                      selected
+                        ? 'bg-bb-accent/[0.14] font-medium text-bb-accent'
+                        : 'text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
+                    }`}
+                  >
+                    {profile.name}
+                    {profile.id === activeProfileId && (
+                      <span className="ml-1 text-hint text-bb-text-muted">{t('dialog.device_settings.active_marker')}</span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <DialogButton tone={DIALOG_TONE.primary} onClick={handleNewProfile}>
             {t('dialog.device_settings.new')}
-          </button>
-          <button
-            onClick={() => setG3SetupOpen(true)}
-            disabled={g3SetupOpen}
-            className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs font-medium text-bb-text transition-colors hover:bg-bb-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
+          </DialogButton>
+          <DialogButton onClick={() => setG3SetupOpen(true)} disabled={g3SetupOpen}>
             {t('dialog.device_settings.g3_setup')}
-          </button>
+          </DialogButton>
           <div className="flex gap-1">
-            <button
-              onClick={() => void handleImport()}
-              className="flex-1 rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs font-medium text-bb-text transition-colors hover:bg-bb-hover"
-            >
+            <DialogButton onClick={() => void handleImport()} className="min-w-0 flex-1">
               {t('menus.file.import')}
-            </button>
-            <button
+            </DialogButton>
+            <DialogButton
               onClick={() => void handleExport()}
               disabled={!editingProfileExists || isDirty}
-              className="flex-1 rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs font-medium text-bb-text transition-colors hover:bg-bb-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-w-0 flex-1"
             >
               {t('menus.file.export')}
-            </button>
+            </DialogButton>
           </div>
         </div>
 
         {/* Right column: Edit form */}
-        <div className="flex-1 pl-3 overflow-y-auto">
+        <div className="min-w-0 flex-1 overflow-y-auto">
           {editingProfile ? (
-            <div className="space-y-2">
+            <div>
+              <div className="space-y-1 px-3">
               <TextInput
                 label={t('dialog.device_settings.name')}
                 value={editingProfile.name}
@@ -2335,15 +2262,11 @@ function ProfilesTab() {
                 max={100}
               />
               {!profileFeatures.galvo && (<>
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-bb-text-muted shrink-0">
-                  {t('dialog.device_settings.homing')}
-                </span>
-                <Toggle
-                  checked={editingProfile.homing_enabled}
-                  onChange={(v) => updateField('homing_enabled', v)}
-                />
-              </div>
+              <Toggle
+                label={t('dialog.device_settings.homing')}
+                checked={editingProfile.homing_enabled}
+                onChange={(v) => updateField('homing_enabled', v)}
+              />
               <HomeOnConnectSetting value={editingProfile.home_on_connect ?? false} onChange={(v) => updateField('home_on_connect', v)} />
               <Select
                 label={t('dialog.device_settings.baud_rate')}
@@ -2370,17 +2293,16 @@ function ProfilesTab() {
                 value={editingProfile.notes}
                 onChange={(v) => updateField('notes', v)}
               />
-              <MachinePresetPanel
-                profile={editingProfile}
-                profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
-                dirty={isDirty}
-                onApplied={handlePresetApplied}
-              />
-              <div className="border-t border-bb-border pt-2 mt-3">
-                <div className="text-xs font-semibold text-bb-text mb-2">
-                  {t('dialog.device_settings.camera_metadata')}
-                </div>
-                <div className="space-y-2">
+              <div className="pt-3">
+                <MachinePresetPanel
+                  profile={editingProfile}
+                  profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
+                  dirty={isDirty}
+                  onApplied={handlePresetApplied}
+                />
+              </div>
+              </div>
+              <DeviceSection title={t('dialog.device_settings.camera_metadata')}>
                   <TextInput
                     label={t('dialog.device_settings.selected_camera')}
                     value={editingProfile.selected_camera_id ?? ''}
@@ -2396,41 +2318,24 @@ function ProfilesTab() {
                     present={editingProfile.camera_alignment !== null}
                     onClear={() => updateField('camera_alignment', null)}
                   />
-                </div>
-              </div>
+              </DeviceSection>
               {!profileFeatures.galvo && (<>
-              <div className="border-t border-bb-border pt-2 mt-3">
-                <div className="text-xs font-semibold text-bb-text mb-2">
-                  {t('dialog.device_settings.output_policy')}
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-bb-text-muted shrink-0">
-                      {t('dialog.device_settings.constant_power')}
-                    </span>
-                    <Toggle
-                      checked={editingProfile.use_constant_power ?? false}
-                      onChange={(v) => updateField('use_constant_power', v)}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-bb-text-muted shrink-0">
-                      {t('dialog.device_settings.laser_on_framing')}
-                    </span>
-                    <Toggle
-                      checked={editingProfile.laser_on_when_framing ?? false}
-                      onChange={(v) => updateField('laser_on_when_framing', v)}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-bb-text-muted shrink-0">
-                      {t('dialog.device_settings.enable_laser_fire_button')}
-                    </span>
-                    <Toggle
-                      checked={editingProfile.enable_laser_fire_button ?? false}
-                      onChange={(v) => updateField('enable_laser_fire_button', v)}
-                    />
-                  </div>
+              <DeviceSection title={t('dialog.device_settings.output_policy')}>
+                  <Toggle
+                    label={t('dialog.device_settings.constant_power')}
+                    checked={editingProfile.use_constant_power ?? false}
+                    onChange={(v) => updateField('use_constant_power', v)}
+                  />
+                  <Toggle
+                    label={t('dialog.device_settings.laser_on_framing')}
+                    checked={editingProfile.laser_on_when_framing ?? false}
+                    onChange={(v) => updateField('laser_on_when_framing', v)}
+                  />
+                  <Toggle
+                    label={t('dialog.device_settings.enable_laser_fire_button')}
+                    checked={editingProfile.enable_laser_fire_button ?? false}
+                    onChange={(v) => updateField('enable_laser_fire_button', v)}
+                  />
                   {(editingProfile.enable_laser_fire_button ?? false) && (
                     <NumberInput
                       label={t('dialog.device_settings.default_fire_power_percent')}
@@ -2443,15 +2348,11 @@ function ProfilesTab() {
                       step={0.1}
                     />
                   )}
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-bb-text-muted shrink-0">
-                      {t('dialog.device_settings.emit_s_every_g1')}
-                    </span>
-                    <Toggle
-                      checked={editingProfile.emit_s_every_g1 ?? false}
-                      onChange={(v) => updateField('emit_s_every_g1', v)}
-                    />
-                  </div>
+                  <Toggle
+                    label={t('dialog.device_settings.emit_s_every_g1')}
+                    checked={editingProfile.emit_s_every_g1 ?? false}
+                    onChange={(v) => updateField('emit_s_every_g1', v)}
+                  />
                   <NumberInput
                     label={t('dialog.device_settings.s_value_max')}
                     value={editingProfile.s_value_max ?? 1000}
@@ -2459,15 +2360,11 @@ function ProfilesTab() {
                     min={1}
                     step={1}
                   />
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-bb-text-muted shrink-0">
-                      {t('dialog.device_settings.use_g0_for_overscan')}
-                    </span>
-                    <Toggle
-                      checked={editingProfile.use_g0_for_overscan ?? true}
-                      onChange={(v) => updateField('use_g0_for_overscan', v)}
-                    />
-                  </div>
+                  <Toggle
+                    label={t('dialog.device_settings.use_g0_for_overscan')}
+                    checked={editingProfile.use_g0_for_overscan ?? true}
+                    onChange={(v) => updateField('use_g0_for_overscan', v)}
+                  />
                   {airAssistMode(editingProfile) === 'gcode' && (
                     <>
                       <Select
@@ -2519,7 +2416,7 @@ function ProfilesTab() {
                     monospace
                     describedBy={START_END_GCODE_HELP_ID}
                   />
-                  <div id={START_END_GCODE_HELP_ID} className="text-[11px] text-bb-text-muted">
+                  <div id={START_END_GCODE_HELP_ID} className="text-hint text-bb-text-muted">
                     {t('dialog.device_settings.header_footer_help')}
                   </div>
                   <Select
@@ -2531,18 +2428,13 @@ function ProfilesTab() {
                     }
                   />
                   {(editingProfile.transfer_mode ?? 'buffered') === 'synchronous' && (
-                    <div className="text-[11px] text-bb-warning-fg">
+                    <div className="text-hint text-bb-warning-fg">
                       {t('dialog.device_settings.synchronous_warning')}
                     </div>
                   )}
-                </div>
-              </div>
+              </DeviceSection>
               </>)}
-              <div className="border-t border-bb-border pt-2 mt-3">
-                <div className="text-xs font-semibold text-bb-text mb-2">
-                  {t('dialog.device_settings.calibration')}
-                </div>
-                <div className="space-y-2">
+              <DeviceSection title={t('dialog.device_settings.calibration')}>
                   <Toggle
                     label={t('dialog.device_settings.enable_dot_width')}
                     checked={editingProfile.enable_dot_width ?? false}
@@ -2567,15 +2459,11 @@ function ProfilesTab() {
                     />
                   )}
                   {!profileFeatures.galvo && (<>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-bb-text-muted shrink-0">
-                      {t('dialog.device_settings.enable_scanning_offset')}
-                    </span>
-                    <Toggle
-                      checked={editingProfile.enable_scanning_offset ?? false}
-                      onChange={(v) => updateField('enable_scanning_offset', v)}
-                    />
-                  </div>
+                  <Toggle
+                    label={t('dialog.device_settings.enable_scanning_offset')}
+                    checked={editingProfile.enable_scanning_offset ?? false}
+                    onChange={(v) => updateField('enable_scanning_offset', v)}
+                  />
                   {(editingProfile.enable_scanning_offset ?? false) && (
                     <ScanningOffsetTable
                       speedTimeUnit={speedTimeUnit}
@@ -2584,12 +2472,11 @@ function ProfilesTab() {
                     />
                   )}
                   </>)}
-                </div>
-              </div>
+              </DeviceSection>
             </div>
           ) : (
-            <div className="text-xs text-bb-text-muted text-center mt-8">
-              {t('dialog.device_settings.select_profile')}
+            <div className="px-3 pt-5">
+              <EmptyState title={t('dialog.device_settings.select_profile')} />
             </div>
           )}
         </div>
@@ -2597,27 +2484,23 @@ function ProfilesTab() {
 
       {/* Action buttons */}
       {editingProfile && (
-        <div className="flex gap-2 justify-end mt-3">
-          <button
-            onClick={() => void handleSave()}
-            className="px-3 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent transition-colors"
-          >
+        <div className="flex flex-wrap justify-end gap-2 pt-4">
+          <DialogButton tone={DIALOG_TONE.primary} onClick={() => void handleSave()}>
             {t('common.save')}
-          </button>
-          <button
+          </DialogButton>
+          <DialogButton
+            tone={DIALOG_TONE.danger}
             onClick={handleDelete}
             disabled={!editingProfileExists || editingProfile.id === activeProfileId}
-            className="px-3 py-1 text-xs font-medium rounded bg-bb-error hover:bg-bb-error-hover text-bb-on-error transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {t('dialog.device_settings.delete')}
-          </button>
-          <button
+          </DialogButton>
+          <DialogButton
             onClick={handleSetActive}
             disabled={editingProfile.id === activeProfileId}
-            className="px-3 py-1 text-xs font-medium rounded bg-bb-success hover:bg-bb-success-hover text-bb-on-success transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {t('dialog.device_settings.set_active')}
-          </button>
+          </DialogButton>
         </div>
       )}
     </div>

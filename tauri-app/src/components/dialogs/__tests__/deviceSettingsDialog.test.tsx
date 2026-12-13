@@ -328,9 +328,9 @@ describe('DeviceSettingsDialog', () => {
     useMachineStore.setState({ profiles: [makeProfile()], activeProfileId: 'prof-1' });
     render(<DeviceSettingsDialog onClose={onClose} />);
     fireEvent.click(screen.getByTestId('tab-machine'));
-    const select = await screen.findByRole('combobox', { name: 'Speed Time Unit' });
-    fireEvent.change(select, { target: { value: 'seconds' } });
-    fireEvent.change(select, { target: { value: '' } });
+    await screen.findByRole('combobox', { name: 'Speed Time Unit' });
+    await chooseOptionByValue('Speed Time Unit', 'seconds');
+    await chooseOptionByValue('Speed Time Unit', '');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(screen.queryByText('Save machine profile changes before closing?')).toBeNull();
@@ -389,7 +389,7 @@ describe('DeviceSettingsDialog', () => {
     fireEvent.click(screen.getByTestId('tab-machine'));
 
     await waitFor(() => {
-      expect(screen.getByText('Output Policy')).toBeDefined();
+      expect(screen.getByText('Output policy')).toBeDefined();
     });
 
     expect(screen.getByText('Constant Power (M3)')).toBeDefined();
@@ -410,7 +410,7 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
 
     await waitFor(() => {
-      expect(screen.getByText('Rotary Attachment')).toBeDefined();
+      expect(screen.getByText('Rotary attachment')).toBeDefined();
     });
     expect(screen.queryByLabelText('Travel per Rotation (mm)')).toBeNull();
 
@@ -611,7 +611,7 @@ describe('DeviceSettingsDialog', () => {
     fireEvent.click(screen.getByText('Saved Profile'));
 
     await waitFor(() => {
-      expect(screen.getByText('Output Policy')).toBeDefined();
+      expect(screen.getByText('Output policy')).toBeDefined();
     });
 
     expect(screen.getByText('Constant Power (M3)')).toBeDefined();
@@ -619,7 +619,7 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.getByText('S-value Max')).toBeDefined();
     expect(screen.getByText('Use G0 for Overscan')).toBeDefined();
     expect(screen.getByText('Origin')).toBeDefined();
-    expect(screen.getByText('Camera Metadata')).toBeDefined();
+    expect(screen.getByText('Camera metadata')).toBeDefined();
     expect(screen.getAllByText('Calibration').length).toBeGreaterThan(0);
     expect(screen.getByRole('checkbox', { name: 'Enable Dot Width Correction' })).toBeDefined();
     expect(screen.getByText('Enable Scanning Offset')).toBeDefined();
@@ -909,14 +909,14 @@ describe('DeviceSettingsDialog', () => {
 
     await waitFor(() => {
       // Should now have a remove button for the new entry
-      expect(screen.getByTitle('Remove entry')).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Remove entry' })).toBeDefined();
     });
 
     // Remove it
-    fireEvent.click(screen.getByTitle('Remove entry'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove entry' }));
 
     await waitFor(() => {
-      expect(screen.queryByTitle('Remove entry')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Remove entry' })).toBeNull();
     });
   });
 
@@ -1679,8 +1679,8 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('tab-grbl'));
 
-    const key = await screen.findByText('$65535');
-    const row = key.parentElement;
+    await screen.findByText('$65535');
+    const row = screen.getAllByTestId('grbl-setting-row').find((r) => r.dataset.key === '$65535');
     expect(row).not.toBeNull();
     fireEvent.click(within(row as HTMLElement).getByText('1'));
     fireEvent.change(screen.getByDisplayValue('1'), { target: { value: '2' } });
@@ -1705,8 +1705,8 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('tab-grbl'));
 
-    const key = await screen.findByText('$376');
-    const row = key.parentElement;
+    await screen.findByText('$376');
+    const row = screen.getAllByTestId('grbl-setting-row').find((r) => r.dataset.key === '$376');
     expect(row).not.toBeNull();
     fireEvent.click(within(row as HTMLElement).getByText('1'));
     fireEvent.change(screen.getByDisplayValue('1'), { target: { value: '2junk' } });
@@ -1896,7 +1896,10 @@ describe('DeviceSettingsDialog', () => {
       expect(screen.getByText('BSL-family USB device (04b4:1004)')).toBeTruthy();
       expect(screen.queryByText('name from the backend')).toBeNull();
       expect(screen.queryByText('reason from the backend')).toBeNull();
-      expect(connectButton.title).toBe('USB identification only. Live BSL control is not available.');
+      // The reason is a line under the row, readable while Connect is disabled.
+      const describedBy = connectButton.getAttribute('aria-describedby');
+      expect(document.getElementById(describedBy ?? '')?.textContent).toBe('USB identification only. Live BSL control is not available.');
+      expect(connectButton.title).toBe('');
     }
 
     expect(connectButton.disabled).toBe(true);
@@ -1926,7 +1929,7 @@ describe('DeviceSettingsDialog', () => {
       const add = await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' });
       expect(bootstrapProfileFromCandidate).not.toHaveBeenCalled();
       // It opens on the laser's own row, where the click was.
-      const row = screen.getByText('BSL-family USB device (04b4:1004)').closest('.rounded');
+      const row = screen.getByText('BSL-family USB device (04b4:1004)').closest('[data-testid="discovery-candidate"]');
       expect(row?.contains(screen.getByTestId('g3-setup'))).toBe(true);
       expect(bootstrapButton.disabled).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

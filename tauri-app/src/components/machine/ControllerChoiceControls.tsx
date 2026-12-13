@@ -9,6 +9,9 @@ import type {
   TransportKind,
 } from '../../types/machine';
 import { Select } from '../shared/Select';
+import { DialogButton } from '../shared/DialogPrimitives';
+
+const CANCEL_DECISION: ControllerMismatchDecision = 'cancel';
 
 type ControllerSelectionValue =
   | 'auto_detect'
@@ -204,21 +207,22 @@ export function ControllerChoiceControls({
         options={options}
         onChange={(value) => setSelection(controllerSelectionFromValue(value))}
         disabled={disabled || loading}
+        selectClassName="min-w-[12rem]"
       />
       {challenge && resolution && (
         <div
-          className="space-y-2 rounded border border-bb-warning-border bg-bb-warning-bg p-2"
+          className="space-y-2 rounded-bb-control border border-bb-warning-border bg-bb-warning-bg p-2.5"
           data-testid="controller-choice-challenge"
         >
           {detectedIdentity && (
-            <div className="text-xs font-medium text-bb-text">
+            <div className="text-label font-medium text-bb-text">
               {t('controller_choice.detected', {
                 controller: detectedLabel,
                 version: detectedVersion ? ` ${detectedVersion}` : '',
               })}
             </div>
           )}
-          <div className="text-xs text-bb-warning-fg">
+          <div className="text-label text-bb-warning-fg">
             {resolution.outcome === 'selection_required'
               ? t('controller_choice.selection_required')
               : resolution.outcome === 'mismatch_decision_required'
@@ -227,39 +231,34 @@ export function ControllerChoiceControls({
                   ? resolution.message
                   : t('controller_choice.choose_next_step')}
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {(resolution.outcome === 'selection_required' ||
               resolution.outcome === 'blocked' ||
               selectionChanged) && (
-              <button
-                type="button"
-                className="rounded bg-bb-accent px-2 py-1 text-xs text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
+              <DialogButton
+                tone="primary"
                 disabled={loading}
                 onClick={() => void continueConnection()}
               >
                 {t('controller_choice.try_selection')}
-              </button>
+              </DialogButton>
             )}
             {decisions.map((decision) => (
-              <button
+              <DialogButton
                 key={decision}
-                type="button"
-                className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-60"
                 disabled={loading}
                 onClick={() => void continueConnection(decision)}
               >
                 {decisionLabel(decision, detectedLabel, t)}
-              </button>
+              </DialogButton>
             ))}
             {decisions.length === 0 && resolution.outcome !== 'cancelled' && (
-              <button
-                type="button"
-                className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-60"
+              <DialogButton
                 disabled={loading}
-                onClick={() => void continueConnection('cancel')}
+                onClick={() => void continueConnection(CANCEL_DECISION)}
               >
                 {t('common.cancel')}
-              </button>
+              </DialogButton>
             )}
           </div>
         </div>

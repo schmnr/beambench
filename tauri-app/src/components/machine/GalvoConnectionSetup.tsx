@@ -4,6 +4,8 @@ import { useAppStore } from '../../stores/appStore';
 import type { GalvoConnectionOptions, GalvoSourceKind } from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { Select } from '../shared/Select';
+import { Toggle } from '../shared/Toggle';
+import { DialogButton } from '../shared/DialogPrimitives';
 
 const SOURCE_FIBER: GalvoSourceKind = 'fiber';
 const SOURCE_CO2: GalvoSourceKind = 'co2';
@@ -53,23 +55,20 @@ export function GalvoConnectionSetup({
   };
 
   const checkbox = (key: OrientationKey, label: string) => (
-    <label className="flex items-center gap-2 text-xs text-bb-text">
-      <input
-        type="checkbox"
-        checked={options[key]}
-        disabled={disabled}
-        onChange={(event) => onChange({ ...options, [key]: event.target.checked })}
-        data-testid={`galvo-setup-${key}`}
-      />
-      <span>{label}</span>
-    </label>
+    <Toggle
+      label={label}
+      checked={options[key]}
+      disabled={disabled}
+      onChange={(checked) => onChange({ ...options, [key]: checked })}
+      testId={`galvo-setup-${key}`}
+    />
   );
 
   return (
     <div className="space-y-2" data-testid="galvo-connection-setup">
       <p
         role="note"
-        className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg"
+        className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-label text-bb-warning-fg"
       >
         {t('controller_choice.galvo_untested_notice')}
       </p>
@@ -77,7 +76,7 @@ export function GalvoConnectionSetup({
         <p
           role="alert"
           data-testid="galvo-needs-firmware"
-          className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg"
+          className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-label text-bb-warning-fg"
         >
           {t('controller_choice.galvo_needs_firmware')}
         </p>
@@ -94,43 +93,38 @@ export function GalvoConnectionSetup({
           onChange({ ...options, source_kind: value === '' ? null : (value as GalvoSourceKind) })
         }
         disabled={disabled}
+        selectClassName="min-w-[12rem]"
       />
-      <p className="text-xs text-bb-text-muted">
+      <p className="text-hint text-bb-text-muted">
         {t('controller_choice.galvo_field_size', {
           width: roundDisplayLength(mmToDisplay(fieldWidthMm, displayUnit), displayUnit),
           height: roundDisplayLength(mmToDisplay(fieldHeightMm, displayUnit), displayUnit),
           unit: lengthUnitLabel(displayUnit),
         })}
       </p>
-      <div className="space-y-1">
+      <div>
         {checkbox(SWAP_XY, t('controller_choice.galvo_swap_xy'))}
         {checkbox(FLIP_X, t('controller_choice.galvo_flip_x'))}
         {checkbox(FLIP_Y, t('controller_choice.galvo_flip_y'))}
-        <p className="text-xs text-bb-text-muted">{t('controller_choice.galvo_orientation_hint')}</p>
+        <p className="text-hint text-bb-text-muted">{t('controller_choice.galvo_orientation_hint')}</p>
       </div>
-      <div className="space-y-1 text-xs">
-        <div className="text-bb-text">{t('controller_choice.galvo_correction_file')}</div>
-        <div className="break-all text-bb-text-muted" data-testid="galvo-correction-file">
+      <div className="space-y-1 text-label">
+        <div className="text-bb-text-muted">{t('controller_choice.galvo_correction_file')}</div>
+        <div className="break-all text-hint text-bb-text-muted" data-testid="galvo-correction-file">
           {options.correction_file ?? t('controller_choice.galvo_correction_none')}
         </div>
-        <div className="flex gap-1">
-          <button
-            type="button"
-            className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-60"
-            disabled={disabled}
-            onClick={() => void chooseCorrectionFile()}
-          >
+        <div className="flex flex-wrap gap-1.5">
+          <DialogButton disabled={disabled} onClick={() => void chooseCorrectionFile()}>
             {t('controller_choice.galvo_correction_choose')}
-          </button>
+          </DialogButton>
           {options.correction_file && (
-            <button
-              type="button"
-              className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-60"
+            <DialogButton
+              tone="quiet"
               disabled={disabled}
               onClick={() => onChange({ ...options, correction_file: null })}
             >
               {t('controller_choice.galvo_correction_clear')}
-            </button>
+            </DialogButton>
           )}
         </div>
       </div>

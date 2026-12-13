@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
+import { DialogButton } from '../shared/DialogPrimitives';
 
 /**
  * The one notice for an Experimental galvo driver. Shown once per board,
@@ -20,31 +21,25 @@ export function GalvoFirstUseWarning() {
       aria-labelledby="galvo-first-use-title"
       aria-describedby="galvo-first-use-body"
       data-testid="galvo-first-use-warning"
-      className="space-y-2 rounded border border-bb-warning-border bg-bb-warning-bg p-3 text-xs text-bb-warning-fg"
+      className="space-y-2 rounded-bb-control border border-bb-warning-border bg-bb-warning-bg p-3 text-label text-bb-warning-fg"
     >
-      <div id="galvo-first-use-title" className="text-sm font-semibold">
+      <div id="galvo-first-use-title" className="text-title">
         {t('galvo_first_use.title')}
       </div>
       <p id="galvo-first-use-body">{t('galvo_first_use.notice')}</p>
       <p>{t('galvo_first_use.once')}</p>
       <div className="flex flex-wrap gap-1">
-        <button
-          type="button"
-          className="rounded bg-bb-accent px-2 py-1 text-xs text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
+        <DialogButton
+          tone="primary"
           disabled={loading}
           onClick={() => void accept()}
           data-testid="galvo-first-use-accept"
         >
           {t('galvo_first_use.accept')}
-        </button>
-        <button
-          type="button"
-          className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-60"
-          disabled={loading}
-          onClick={dismiss}
-        >
+        </DialogButton>
+        <DialogButton disabled={loading} onClick={dismiss}>
           {t('common.cancel')}
-        </button>
+        </DialogButton>
       </div>
     </div>
   );

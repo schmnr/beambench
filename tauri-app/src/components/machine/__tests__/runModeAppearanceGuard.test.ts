@@ -25,6 +25,17 @@ import cameraOverlayControls from '../CameraOverlayControls.tsx?raw';
 import cameraLiveView from '../CameraLiveView.tsx?raw';
 import macrosWindow from '../MacrosWindow.tsx?raw';
 import consoleWindow from '../ConsoleWindow.tsx?raw';
+import deviceSettingsDialog from '../../dialogs/DeviceSettingsDialog.tsx?raw';
+import deviceSection from '../DeviceSection.tsx?raw';
+import manualSerialConnection from '../ManualSerialConnection.tsx?raw';
+import controllerChoiceControls from '../ControllerChoiceControls.tsx?raw';
+import galvoConnectionSetup from '../GalvoConnectionSetup.tsx?raw';
+import galvoFirstUseWarning from '../GalvoFirstUseWarning.tsx?raw';
+import galvoSourceLimits from '../GalvoSourceLimits.tsx?raw';
+import machinePresetPanel from '../MachinePresetPanel.tsx?raw';
+import machineSpeedUnit from '../MachineSpeedUnit.tsx?raw';
+import homeOnConnectSetting from '../HomeOnConnectSetting.tsx?raw';
+import g3Setup from '../G3Setup.tsx?raw';
 
 /**
  * Run mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -60,6 +71,18 @@ const FILES: Record<string, string> = {
   'CameraLiveView.tsx': cameraLiveView,
   'MacrosWindow.tsx': macrosWindow,
   'ConsoleWindow.tsx': consoleWindow,
+  // The Devices dialog and the parts its tabs render.
+  'DeviceSettingsDialog.tsx': deviceSettingsDialog,
+  'DeviceSection.tsx': deviceSection,
+  'ManualSerialConnection.tsx': manualSerialConnection,
+  'ControllerChoiceControls.tsx': controllerChoiceControls,
+  'GalvoConnectionSetup.tsx': galvoConnectionSetup,
+  'GalvoFirstUseWarning.tsx': galvoFirstUseWarning,
+  'GalvoSourceLimits.tsx': galvoSourceLimits,
+  'MachinePresetPanel.tsx': machinePresetPanel,
+  'MachineSpeedUnit.tsx': machineSpeedUnit,
+  'HomeOnConnectSetting.tsx': homeOnConnectSetting,
+  'G3Setup.tsx': g3Setup,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -94,6 +117,7 @@ const RULES: { name: string; pattern: RegExp }[] = [
 const HEADING_TITLE_TAGS = new Set([
   'Section', 'SectionCard', 'PlainSection', 'GalvoCard', 'G3Result', 'MachineStateBanner',
   'MovableResizableDialogFrame', 'PreviewWindow', 'DialogSectionHeader', 'EmptyState',
+  'DeviceSection',
 ]);
 
 /** The tag whose attributes contain `index`, found by walking back over balanced braces. */

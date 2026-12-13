@@ -195,7 +195,13 @@ describe('Devices dialog parity: Connection tab', () => {
     expect(button('Connect manually')).toBeDisabled();
   });
 
-  it.todo('names the port and USB refresh buttons by their old titles');
+  it('names the port and USB refresh buttons by their old titles', async () => {
+    setStore(makeProfile());
+    await renderDialog();
+    expect(button('Refresh ports')).toBeEnabled();
+    await chooseOptionByValue('Connection', 'usb_packet');
+    expect(button('Refresh USB devices')).toBeEnabled();
+  });
 
   it('shows the connection error and Disconnect while connected', async () => {
     setStore(makeProfile(), { error: 'Port busy' });
@@ -346,9 +352,26 @@ describe('Devices dialog parity: Machine tab', () => {
     expect(screen.queryByTestId('galvo-source-limits')).toBeNull();
   });
 
-  it.todo('names every Machine tab checkbox');
+  it('names every Machine tab checkbox', async () => {
+    setStore(makeProfile());
+    await renderDialog('machine');
+    for (const name of ['Homing', 'Job Checklist', 'Frame Continuously', 'Laser-On Framing',
+      'Enable Fire button', 'CNC Machine', 'Constant Power (M3)', 'Emit S on Every G1',
+      'Use G0 for Overscan', 'Enable Scanning Offset']) {
+      expect(checkbox(name)).toBeInTheDocument();
+    }
+    expect(checkbox('Homing')).toBeChecked();
+    expect(checkbox('Use G0 for Overscan')).toBeChecked();
+    expect(checkbox('Enable Scanning Offset')).toBeChecked();
+  });
 
-  it.todo('names the scanning offset Remove entry button');
+  it('names the scanning offset Remove entry button', async () => {
+    setStore(makeProfile());
+    await renderDialog('machine');
+    const table = screen.getByTestId('scanning-offset-table');
+    fireEvent.click(within(table).getByRole('button', { name: 'Remove entry' }));
+    expect(within(table).queryByRole('button', { name: 'Remove entry' })).toBeNull();
+  });
 
   it('keeps the camera metadata Clear buttons when data is saved', async () => {
     setStore(makeProfile({ camera_calibration: {} as never, camera_alignment: {} as never }));
@@ -404,7 +427,14 @@ describe('Devices dialog parity: GRBL and Controller tabs', () => {
     expect(button('Cancel')).toBeInTheDocument();
   });
 
-  it.todo('marks each GRBL setting row with grbl-setting-row and its key');
+  it('marks each GRBL setting row with grbl-setting-row and its key', async () => {
+    setStore(makeProfile());
+    await renderDialog('grbl');
+    await screen.findByText('$30');
+    const rows = screen.getAllByTestId('grbl-setting-row');
+    expect(rows.map((row) => row.dataset.key)).toEqual(['$30', '$110']);
+    expect(within(rows[1]).getByText('6000')).toBeInTheDocument();
+  });
 
   it('keeps the controller info rows', async () => {
     setStore(makeProfile());
@@ -457,7 +487,26 @@ describe('Devices dialog parity: Discovery tab', () => {
     expect(screen.getByText('Not a laser')).toBeVisible();
   });
 
-  it.todo('marks each candidate row with discovery-candidate');
+  it('marks each candidate row with discovery-candidate', async () => {
+    setStore(makeProfile(), {
+      discoveryState: {
+        phase: 'completed', status_text: 'Done', scanned_serial_count: 1, scanned_tcp_count: 0,
+        scanned_usb_count: 0, started_at: null, completed_at: null,
+        candidates: [
+          candidate(),
+          candidate({ id: 'cand-2', identity: { display_name: 'Odd Device' }, product_tier: 'unavailable', unsupported_reason: 'Not a laser' }),
+        ],
+      },
+    });
+    await renderDialog('discovery');
+    const rows = screen.getAllByTestId('discovery-candidate');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByRole('button', { name: 'Connect' })).toBeEnabled();
+    const odd = within(rows[1]).getByRole('button', { name: 'Connect' });
+    expect(odd).toBeDisabled();
+    expect(odd).not.toHaveAttribute('title');
+    expect(within(rows[1]).getByText('Not a laser')).toBeInTheDocument();
+  });
 });
 
 describe('Devices dialog parity: Profiles tab', () => {
@@ -530,5 +579,16 @@ describe('Devices dialog parity: Profiles tab', () => {
     expect(within(setup).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
-  it.todo('lists profiles as buttons and marks the one being edited');
+  it('lists profiles as buttons and marks the one being edited', async () => {
+    const second = makeProfile({ id: 'prof-2', name: 'Second Machine' });
+    setStore(makeProfile());
+    act(() => useMachineStore.setState({ profiles: [makeProfile(), second] }));
+    await renderDialog('profiles');
+    const first = button(/^Test Machine/);
+    expect(first).toHaveTextContent('Test Machine(active)');
+    expect(first).not.toHaveAttribute('aria-current');
+    await act(async () => { fireEvent.click(first); });
+    expect(first).toHaveAttribute('aria-current', 'true');
+    expect(button('Second Machine')).not.toHaveAttribute('aria-current');
+  });
 });

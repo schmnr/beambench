@@ -7,10 +7,10 @@ export function HomeOnConnectSetting({ value, onChange }: {
 }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-1.5 text-xs">
+    <div className="space-y-1">
       <Toggle label={t('dialog.device_settings.home_on_connect')} checked={value} onChange={onChange} />
-      <p className="text-bb-text-muted">{t('dialog.device_settings.home_on_connect_help')}</p>
-      <p className="text-bb-text-muted">{t('dialog.device_settings.homing_firmware_help')}</p>
+      <p className="text-hint text-bb-text-muted">{t('dialog.device_settings.home_on_connect_help')}</p>
+      <p className="text-hint text-bb-text-muted">{t('dialog.device_settings.homing_firmware_help')}</p>
     </div>
   );
 }
