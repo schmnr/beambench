@@ -10,6 +10,7 @@ import type { MachineProfile } from '../../../types/machine';
 import { xtoolM1DefaultHost } from '../../../utils/controllerConnection';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
 import { makeAppSettings } from '../../../test-utils/projectFixtures';
+import { chooseOption, chooseOptionByValue, optionLabels, selectedOptionValue } from '../../../test-utils/selectHelpers';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
 const mockOpen = vi.fn().mockResolvedValue(null);
@@ -334,10 +335,10 @@ describe('DeviceSettingsDialog', () => {
       expect(screen.getByTestId('machine-save-btn')).toBeDefined();
     });
 
-    fireEvent.change(screen.getByLabelText('Origin'), { target: { value: 'bottom_left' } });
+    await chooseOptionByValue('Origin', 'bottom_left');
 
     await waitFor(() => {
-      expect((screen.getByLabelText('Origin') as HTMLSelectElement).value).toBe('bottom_left');
+      expect(selectedOptionValue('Origin')).toBe('bottom_left');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -397,8 +398,8 @@ describe('DeviceSettingsDialog', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Enable Rotary Mode' }));
 
     expect(screen.getByLabelText('Travel per Rotation (mm)')).toBeDefined();
-    fireEvent.change(screen.getByLabelText('Rotary Type'), { target: { value: 'chuck' } });
-    fireEvent.change(screen.getByLabelText('Rotary Axis'), { target: { value: 'z' } });
+    await chooseOptionByValue('Rotary Type', 'chuck');
+    await chooseOptionByValue('Rotary Axis', 'z');
     fireEvent.change(screen.getByLabelText('Object Diameter (mm)'), { target: { value: '80' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Reverse Rotary Direction' }));
     fireEvent.click(screen.getByTestId('machine-save-btn'));
@@ -682,7 +683,7 @@ describe('DeviceSettingsDialog', () => {
     fireEvent.change(screen.getByLabelText('Bed Width (mm)'), { target: { value: '450' } });
 
     fireEvent.click(screen.getByTestId('tab-connection'));
-    fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'prof-2' } });
+    await chooseOptionByValue('Profile', 'prof-2');
 
     await waitFor(() => {
       expect(setActiveProfile).toHaveBeenCalledWith('prof-2');
@@ -695,7 +696,7 @@ describe('DeviceSettingsDialog', () => {
     });
 
     fireEvent.click(screen.getByTestId('tab-connection'));
-    fireEvent.change(screen.getByLabelText('Profile'), { target: { value: 'prof-1' } });
+    await chooseOptionByValue('Profile', 'prof-1');
     fireEvent.click(screen.getByTestId('tab-machine'));
 
     await waitFor(() => {
@@ -798,7 +799,7 @@ describe('DeviceSettingsDialog', () => {
     fireEvent.click(screen.getByText('New'));
 
     await waitFor(() => {
-      expect((screen.getByLabelText('Origin') as HTMLSelectElement).value).toBe('bottom_left');
+      expect(selectedOptionValue('Origin')).toBe('bottom_left');
     });
     expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(
       true,
@@ -1105,7 +1106,7 @@ describe('DeviceSettingsDialog', () => {
     expect(connect).not.toHaveBeenCalled();
 
     act(() => useMachineStore.setState({ availablePorts: [port('COM1'), port('COM3')] }));
-    expect((screen.getByLabelText('Port') as HTMLSelectElement).value).toBe('COM3');
+    expect(selectedOptionValue('Port')).toBe('COM3');
     expect(connectButton.disabled).toBe(false);
     fireEvent.click(connectButton);
     expect(connect).toHaveBeenCalledExactlyOnceWith('COM3', 115200);
@@ -1147,11 +1148,11 @@ describe('DeviceSettingsDialog', () => {
         connect, refreshPorts: vi.fn().mockResolvedValue(undefined),
       });
       const first = render(<DeviceSettingsDialog onClose={vi.fn()} />);
-      await waitFor(() => expect((screen.getByLabelText('Baud Rate') as HTMLSelectElement).value).toBe('460800'));
+      await waitFor(() => expect(selectedOptionValue('Baud Rate')).toBe('460800'));
       first.unmount();
       render(<DeviceSettingsDialog onClose={vi.fn()} />);
-      await waitFor(() => expect((screen.getByLabelText('Port') as HTMLSelectElement).value).toBe('COM3'));
-      expect((screen.getByLabelText('Baud Rate') as HTMLSelectElement).value).toBe('460800');
+      await waitFor(() => expect(selectedOptionValue('Port')).toBe('COM3'));
+      expect(selectedOptionValue('Baud Rate')).toBe('460800');
       fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
       expect(connect).toHaveBeenCalledExactlyOnceWith('COM3', 460800);
     },
@@ -1177,7 +1178,7 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '/dev/ttyUSB0' } });
+    await chooseOptionByValue('Port', '/dev/ttyUSB0');
     fireEvent.click(screen.getByText('Connect'));
 
     await waitFor(() => {
@@ -1195,10 +1196,10 @@ describe('DeviceSettingsDialog', () => {
     });
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     await waitFor(() => {
-      expect((screen.getByLabelText('Controller') as HTMLSelectElement).value).toBe('xtool_d1');
-      expect((screen.getByLabelText('Connection') as HTMLSelectElement).value).toBe(transport === 'usb' ? 'serial' : 'tcp');
+      expect(selectedOptionValue('Controller')).toBe('xtool_d1');
+      expect(selectedOptionValue('Connection')).toBe(transport === 'usb' ? 'serial' : 'tcp');
     });
-    if (transport === 'usb') expect((screen.getByLabelText('Baud Rate') as HTMLSelectElement).value).toBe('230400');
+    if (transport === 'usb') expect(selectedOptionValue('Baud Rate')).toBe('230400');
   });
 
   it.each(['xtool_f1_455nm', 'xtool_f1_ultra_1064nm'])(
@@ -1214,8 +1215,8 @@ describe('DeviceSettingsDialog', () => {
     });
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     await waitFor(() => {
-      expect((screen.getByLabelText('Controller') as HTMLSelectElement).value).toBe('grbl');
-      expect((screen.getByLabelText('Connection') as HTMLSelectElement).value).toBe('tcp');
+      expect(selectedOptionValue('Controller')).toBe('grbl');
+      expect(selectedOptionValue('Connection')).toBe('tcp');
       expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8780');
     });
     // The address survives the clean-up that removes another machine's default.
@@ -1247,10 +1248,10 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'tcp' } });
-    expect(screen.getByRole('option', { name: 'Network (Wi-Fi / Ethernet)' })).toBeDefined();
-    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: controller } });
-    expect((screen.getByLabelText('Controller') as HTMLSelectElement).value).toBe(controller);
+    await chooseOptionByValue('Connection', 'tcp');
+    expect(optionLabels('Connection')).toContain('Network (Wi-Fi / Ethernet)');
+    await chooseOptionByValue('Controller', controller);
+    expect(selectedOptionValue('Controller')).toBe(controller);
     fireEvent.change(screen.getByLabelText('Host'), { target: { value: 'grblhal.local' } });
     const portInput = screen.getByLabelText('TCP port') as HTMLInputElement;
     fireEvent.change(portInput, { target: { value: '' } });
@@ -1286,7 +1287,7 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'tcp' } });
+    await chooseOptionByValue('Connection', 'tcp');
     fireEvent.change(screen.getByLabelText('Host'), {
       target: { value: '10.0.1.155:8080' },
     });
@@ -1330,10 +1331,10 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect((screen.getByLabelText('Connection') as HTMLSelectElement).value).toBe('tcp');
+      expect(selectedOptionValue('Connection')).toBe('tcp');
       expect((screen.getByLabelText('Host') as HTMLInputElement).value).toBe('10.0.1.155');
       expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8080');
-      expect((screen.getByLabelText('Controller') as HTMLSelectElement).value).toBe(controller);
+      expect(selectedOptionValue('Controller')).toBe(controller);
     });
     expect(connectNetwork).not.toHaveBeenCalled();
   });
@@ -1359,21 +1360,18 @@ describe('DeviceSettingsDialog', () => {
     });
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
-    const transport = screen.getByLabelText('Connection');
-    expect(within(transport).getByRole('option', { name: 'Serial (USB / COM port)' })).toBeDefined();
-    const direct = within(transport).getByRole('option', { name: 'Direct USB' });
-    fireEvent.change(transport, { target: { value: (direct as HTMLOptionElement).value } });
+    expect(optionLabels('Connection')).toEqual(expect.arrayContaining(['Serial (USB / COM port)', 'Direct USB']));
+    await chooseOption('Connection', 'Direct USB');
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('list_lihuiyu_usb_devices'));
-    expect(screen.getByRole('option', { name: 'No Lihuiyu controllers found' })).toBeDefined();
+    expect(optionLabels('USB device')).toContain('No Lihuiyu controllers found');
     expect(screen.getByText('If your GRBL laser plugs in by USB, choose Serial (USB / COM port), then select its port.')).toBeDefined();
     expect((screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.change(transport, { target: { value: 'serial' } });
+    await chooseOptionByValue('Connection', 'serial');
     expect(screen.queryByText(/If your GRBL laser plugs in/)).toBeNull();
-    const ports = screen.getByLabelText('Port');
-    await within(ports).findByRole('option', { name: /COM4/ });
-    fireEvent.change(ports, { target: { value: port.port_name } });
-    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: 'grbl' } });
+    await waitFor(() => expect(optionLabels('Port').some((label) => /COM4/.test(label))).toBe(true));
+    await chooseOptionByValue('Port', port.port_name);
+    await chooseOptionByValue('Controller', 'grbl');
 
     for (let attempt = 1; attempt <= 2; attempt++) {
       fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
@@ -1428,7 +1426,7 @@ describe('DeviceSettingsDialog', () => {
     });
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'usb_packet' } });
+    await chooseOptionByValue('Connection', 'usb_packet');
 
     const warning = await screen.findByTestId('lihuiyu-windows-driver-warning');
     expect(warning.textContent).toContain('CH341PAR');
@@ -1462,8 +1460,8 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'tcp' } });
-    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: 'ruida' } });
+    await chooseOptionByValue('Connection', 'tcp');
+    await chooseOptionByValue('Controller', 'ruida');
     await waitFor(() => {
       expect((screen.getByLabelText('UDP port') as HTMLInputElement).value).toBe('50200');
     });
@@ -1493,8 +1491,8 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'tcp' } });
-    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: 'laser_pecker' } });
+    await chooseOptionByValue('Connection', 'tcp');
+    await chooseOptionByValue('Controller', 'laser_pecker');
     await waitFor(() => {
       expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8888');
     });
@@ -1526,8 +1524,8 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'tcp' } });
-    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: 'xtool_m1' } });
+    await chooseOptionByValue('Connection', 'tcp');
+    await chooseOptionByValue('Controller', 'xtool_m1');
     await waitFor(() => {
       expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('8080');
     });
@@ -1578,26 +1576,19 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
-    const portSelect = screen.getByLabelText('Port');
     await waitFor(() => {
-      expect(
-        within(portSelect).getByRole('option', {
-          name: /\/dev\/cu\.usbmodem1101/,
-        }),
-      ).toBeDefined();
+      expect(optionLabels('Port').some((label) => /\/dev\/cu\.usbmodem1101/.test(label))).toBe(true);
     });
 
-    expect(within(portSelect).queryByRole('option', { name: /debug-console/ })).toBeNull();
-    expect(
-      within(portSelect).queryByRole('option', { name: /Bluetooth-Incoming-Port/ }),
-    ).toBeNull();
+    const hidden = optionLabels('Port').join('\n');
+    expect(hidden).not.toMatch(/debug-console/);
+    expect(hidden).not.toMatch(/Bluetooth-Incoming-Port/);
 
     fireEvent.click(screen.getByLabelText('Show all ports (2 hidden)'));
 
-    expect(within(portSelect).getByRole('option', { name: /debug-console/ })).toBeDefined();
-    expect(
-      within(portSelect).getByRole('option', { name: /Bluetooth-Incoming-Port/ }),
-    ).toBeDefined();
+    const shown = optionLabels('Port').join('\n');
+    expect(shown).toMatch(/debug-console/);
+    expect(shown).toMatch(/Bluetooth-Incoming-Port/);
   });
 
   it('renders the connected port from machineStore in the dialog connection tab', async () => {
@@ -1620,7 +1611,7 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect((screen.getByLabelText('Port') as HTMLSelectElement).value).toBe('/dev/ttyUSB0');
+      expect(selectedOptionValue('Port')).toBe('/dev/ttyUSB0');
     });
   });
 
@@ -2087,22 +2078,22 @@ describe('DeviceSettingsDialog', () => {
     });
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'usb_packet' } });
-    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: 'jcz_galvo' } });
+    await chooseOptionByValue('Connection', 'usb_packet');
+    await chooseOptionByValue('Controller', 'jcz_galvo');
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('list_jcz_usb_devices'));
-    await screen.findByRole('option', { name: /USBLMCV4/ });
+    await waitFor(() => expect(optionLabels('USB device').some((label) => /USBLMCV4/.test(label))).toBe(true));
     expect(screen.getByTestId('galvo-connection-setup').textContent).toContain(
       'never been run on a physical machine',
     );
 
     // No laser source chosen yet: connecting is not possible.
     const connect = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement;
-    await waitFor(() => expect((screen.getByLabelText('USB device') as HTMLSelectElement).value).not.toBe(''));
+    await waitFor(() => expect(selectedOptionValue('USB device')).not.toBe(''));
     expect(connect.disabled).toBe(true);
     fireEvent.click(connect);
     expect(usbRequests).toHaveLength(0);
 
-    fireEvent.change(screen.getByLabelText('Laser source'), { target: { value: 'fiber' } });
+    await chooseOptionByValue('Laser source', 'fiber');
     fireEvent.click(screen.getByTestId('galvo-setup-flip_y'));
     await waitFor(() => expect(connect.disabled).toBe(false));
     fireEvent.click(connect);

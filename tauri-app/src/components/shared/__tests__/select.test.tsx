@@ -1,0 +1,247 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Select } from '../Select';
+import { MovableResizableDialogFrame } from '../MovableResizableDialogFrame';
+import { chooseOption } from '../../../test-utils/selectHelpers';
+
+const opts = [
+  { value: 'a', label: 'Alpha' },
+  { value: 'b', label: 'Beta' },
+  { value: 'c', label: 'Bravo' },
+  { value: 'd', label: 'Delta' },
+];
+
+const shown = (el: HTMLElement) => el.querySelector("span > span")!.textContent;
+
+function setup(props: Partial<React.ComponentProps<typeof Select>> = {}) {
+  const onChange = vi.fn();
+  render(<Select label="Port" value="a" options={opts} onChange={onChange} {...props} />);
+  return { onChange, trigger: screen.getByRole('combobox', { name: 'Port' }) };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('Select', () => {
+  it('renders a combobox named by the label showing the selected label', () => {
+    const { trigger } = setup({ value: 'b' });
+    expect(trigger.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(shown(trigger)).toBe('Beta');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('opens on click into a portal on document.body and marks the selected option', () => {
+    const { trigger } = setup({ value: 'b' });
+    fireEvent.click(trigger);
+    const list = screen.getByRole('listbox');
+    expect(list.parentElement).toBe(document.body);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('option', { name: 'Beta' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('option', { name: 'Alpha' }).getAttribute('aria-selected')).toBe('false');
+  });
+
+  it.each(['Enter', ' ', 'ArrowDown', 'ArrowUp'])('opens on %j', (key) => {
+    const { trigger } = setup();
+    fireEvent.keyDown(trigger, { key });
+    expect(screen.getByRole('listbox')).not.toBeNull();
+  });
+
+  it('moves the active option with arrows without choosing', () => {
+    const { trigger, onChange } = setup();
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Alpha' }).id);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Beta' }).id);
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Alpha' }).id);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('jumps with Home and End', () => {
+    const { trigger } = setup({ value: 'b' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'End' });
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Delta' }).id);
+    fireEvent.keyDown(trigger, { key: 'Home' });
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Alpha' }).id);
+  });
+
+  it('chooses with Enter', () => {
+    const { trigger, onChange } = setup();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('b');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('chooses with Space', () => {
+    const { trigger, onChange } = setup();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'End' });
+    fireEvent.keyDown(trigger, { key: ' ' });
+    expect(onChange).toHaveBeenCalledWith('d');
+  });
+
+  it('closes on Escape without choosing and returns focus to the trigger', () => {
+    const { trigger, onChange } = setup();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes on Tab without choosing', () => {
+    const { trigger, onChange } = setup();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(trigger, { key: 'Tab' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('typing letters jumps to the next option starting with them, buffer resets after 500ms', () => {
+    vi.useFakeTimers();
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'b' });
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Beta' }).id);
+    fireEvent.keyDown(trigger, { key: 'r' });
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Bravo' }).id);
+    act(() => { vi.advanceTimersByTime(600); });
+    fireEvent.keyDown(trigger, { key: 'd' });
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Delta' }).id);
+  });
+
+  it('closes when clicking outside', () => {
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('keeps the list open on pointer interaction inside it and makes the hovered option active', () => {
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    const delta = screen.getByRole('option', { name: 'Delta' });
+    fireEvent.mouseDown(delta);
+    expect(screen.getByRole('listbox')).not.toBeNull();
+    fireEvent.mouseMove(delta);
+    expect(trigger.getAttribute('aria-activedescendant')).toBe(delta.id);
+  });
+
+  it('chooses an option on click', () => {
+    const { trigger, onChange } = setup();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('option', { name: 'Delta' }));
+    expect(onChange).toHaveBeenCalledWith('d');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('closes on window resize and on ancestor scroll', () => {
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent(window, new Event('resize'));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.scroll(document.body);
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('does not close on scroll inside its own list', () => {
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    fireEvent.scroll(screen.getByRole('listbox'));
+    expect(screen.getByRole('listbox')).not.toBeNull();
+  });
+
+  it('opens upward when there is no room below', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 740, bottom: 768, left: 100, right: 260, width: 160, height: 28, x: 100, y: 740, toJSON() {},
+    });
+    Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
+    render(<Select label="Port2" value="a" options={opts} onChange={() => {}} />);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Port2' }));
+    expect(parseFloat(screen.getByRole('listbox').style.bottom)).toBeGreaterThan(0);
+  });
+
+  it('opens downward with room below', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 100, bottom: 128, left: 100, right: 260, width: 160, height: 28, x: 100, y: 100, toJSON() {},
+    });
+    Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('listbox').style.top).not.toBe('');
+  });
+
+  it('caps the list height at 280px so it scrolls internally', () => {
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('listbox').style.maxHeight).toBe('280px');
+  });
+
+  it('does nothing when disabled', () => {
+    const { trigger } = setup({ disabled: true });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect((trigger as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows the raw value when it is not in options', () => {
+    const { trigger } = setup({ value: 'zzz' });
+    expect(shown(trigger)).toBe('zzz');
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole('option')).toHaveLength(4);
+  });
+
+  it('survives an empty options list', () => {
+    const { trigger, onChange } = setup({ options: [] });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('listbox')).not.toBeNull();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('chooseOption helper picks by name', async () => {
+    const onChange = vi.fn();
+    render(<Select label="Port" value="a" options={opts} onChange={onChange} />);
+    await chooseOption('Port', 'Bravo');
+    expect(onChange).toHaveBeenCalledWith('c');
+  });
+
+  it('Escape closes only the list inside a dialog, not the dialog', () => {
+    const onRequestClose = vi.fn();
+    render(
+      <MovableResizableDialogFrame title="Dlg" titleId="dlg-title" initialWidth={400} initialHeight={300} minWidth={200} minHeight={150} footer={null} onRequestClose={onRequestClose}>
+        <Select label="Port" value="a" options={opts} onChange={() => {}} />
+      </MovableResizableDialogFrame>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Port' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onRequestClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('clicking an option inside a dialog does not close the dialog', () => {
+    const onRequestClose = vi.fn();
+    render(
+      <MovableResizableDialogFrame title="Dlg" titleId="dlg-title" initialWidth={400} initialHeight={300} minWidth={200} minHeight={150} footer={null} onRequestClose={onRequestClose} closeOnBackdropClick>
+        <Select label="Port" value="a" options={opts} onChange={() => {}} />
+      </MovableResizableDialogFrame>,
+    );
+    fireEvent.click(screen.getByRole('combobox', { name: 'Port' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Beta' }));
+    expect(onRequestClose).not.toHaveBeenCalled();
+  });
+});

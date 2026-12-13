@@ -1,3 +1,8 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown } from '../../icons';
+
 interface SelectProps {
   label: string;
   value: string;
@@ -7,22 +12,227 @@ interface SelectProps {
   selectClassName?: string;
 }
 
+const ROW_HEIGHT = 28;
+const LIST_PADDING = 8;
+const MAX_LIST_HEIGHT = 280;
+const VIEWPORT_MARGIN = 8;
+const GAP = 4;
+const TYPEAHEAD_MS = 500;
+
+function computePosition(trigger: HTMLElement, optionCount: number): CSSProperties {
+  const rect = trigger.getBoundingClientRect();
+  const wanted = Math.min(MAX_LIST_HEIGHT, Math.max(1, optionCount) * ROW_HEIGHT + LIST_PADDING);
+  const below = window.innerHeight - rect.bottom - GAP - VIEWPORT_MARGIN;
+  const above = rect.top - GAP - VIEWPORT_MARGIN;
+  const up = below < wanted && above > below;
+  const room = Math.max(ROW_HEIGHT, up ? above : below);
+  const maxHeight = Math.min(MAX_LIST_HEIGHT, room);
+  const minWidth = Math.max(rect.width, 96);
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - minWidth - VIEWPORT_MARGIN));
+  const base: CSSProperties = { position: 'fixed', left, minWidth, maxHeight };
+  return up
+    ? { ...base, bottom: window.innerHeight - rect.top + GAP }
+    : { ...base, top: rect.bottom + GAP };
+}
+
 export function Select({ label, value, options, onChange, disabled, selectClassName }: SelectProps) {
+  const baseId = useId();
+  const labelId = `${baseId}-label`;
+  const listId = `${baseId}-list`;
+  const optionId = (index: number) => `${baseId}-opt-${index}`;
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const typed = useRef({ text: '', timer: 0 as unknown as ReturnType<typeof setTimeout> });
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [position, setPosition] = useState<CSSProperties>({});
+
+  const selectedIndex = options.findIndex((o) => o.value === value);
+  const shownLabel = selectedIndex >= 0 ? options[selectedIndex].label : value;
+
+  const close = useCallback((refocus: boolean) => {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus();
+  }, []);
+
+  const openList = useCallback(() => {
+    if (disabled || !triggerRef.current) return;
+    setPosition(computePosition(triggerRef.current, options.length));
+    setActive(selectedIndex >= 0 ? selectedIndex : 0);
+    setOpen(true);
+  }, [disabled, options.length, selectedIndex]);
+
+  const choose = useCallback(
+    (index: number) => {
+      const option = options[index];
+      if (option) onChange(option.value);
+      close(true);
+    },
+    [close, onChange, options],
+  );
+
+  // Close on outside press, window resize, or scrolling of anything but the list.
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (target && (triggerRef.current?.contains(target) || listRef.current?.contains(target))) return;
+      setOpen(false);
+    };
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && listRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    const onResize = () => setOpen(false);
+    document.addEventListener('mousedown', onPress);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onPress);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
+
+  useEffect(() => () => clearTimeout(typed.current.timer), []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    document.getElementById(optionId(active))?.scrollIntoView?.({ block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, active]);
+
+  const typeAhead = (char: string) => {
+    const state = typed.current;
+    clearTimeout(state.timer);
+    state.text += char.toLowerCase();
+    state.timer = setTimeout(() => {
+      state.text = '';
+    }, TYPEAHEAD_MS);
+    const start = state.text.length === 1 ? active + 1 : active;
+    for (let step = 0; step < options.length; step += 1) {
+      const index = (start + step) % options.length;
+      if (options[index].label.toLowerCase().startsWith(state.text)) {
+        setActive(index);
+        return;
+      }
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (!open) {
+      if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+        e.preventDefault();
+        openList();
+      }
+      return;
+    }
+    const last = options.length - 1;
+    switch (e.key) {
+      case 'ArrowDown':
+        e.preventDefault();
+        setActive((i) => Math.min(last, i + 1));
+        break;
+      case 'ArrowUp':
+        e.preventDefault();
+        setActive((i) => Math.max(0, i - 1));
+        break;
+      case 'Home':
+        e.preventDefault();
+        setActive(0);
+        break;
+      case 'End':
+        e.preventDefault();
+        setActive(Math.max(0, last));
+        break;
+      case 'Enter':
+      case ' ':
+        e.preventDefault();
+        choose(active);
+        break;
+      case 'Escape':
+        // Only the list closes; a surrounding dialog keeps its own Escape.
+        e.preventDefault();
+        e.stopPropagation();
+        close(true);
+        break;
+      case 'Tab':
+        close(false);
+        break;
+      default:
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          typeAhead(e.key);
+        }
+    }
+  };
+
+  const activeId = open && options[active] ? optionId(active) : undefined;
+
   return (
-    <label className="flex min-h-8 items-center justify-between gap-3 text-xs">
-      <span className="text-bb-text-muted shrink-0">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+    <div className="flex min-h-8 items-center justify-between gap-3 text-xs">
+      <span id={labelId} className="shrink-0 text-bb-text-muted" onClick={() => triggerRef.current?.focus()}>
+        {label}
+      </span>
+      <button
+        ref={triggerRef}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-labelledby={labelId}
+        data-value={value}
+        aria-activedescendant={activeId}
         disabled={disabled}
-        className={`${selectClassName ?? 'w-24'} h-8 rounded-lg border border-bb-control-border bg-bb-input px-2 text-xs text-bb-text transition-colors focus:border-bb-accent focus:outline-none focus:ring-1 focus:ring-bb-accent/25 disabled:cursor-not-allowed disabled:opacity-50`}
+        onClick={() => (open ? close(false) : openList())}
+        onKeyDown={onKeyDown}
+        style={selectClassName ? undefined : { minWidth: '6rem' }}
+        className={`${selectClassName ?? ''} inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
       >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+        {/* Every label is stacked in one cell so the trigger is as wide as the longest and never clips. */}
+        <span className="grid min-w-0 flex-1">
+          <span className="col-start-1 row-start-1 truncate">{shownLabel}</span>
+          {options.map((o) => (
+            <span key={o.value} aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden whitespace-nowrap">
+              {o.label}
+            </span>
+          ))}
+        </span>
+        <ChevronDown size={12} className="shrink-0 text-bb-text-muted" aria-hidden />
+      </button>
+      {open &&
+        createPortal(
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-labelledby={labelId}
+            style={position}
+            className="z-[9900] m-0 list-none overflow-y-auto rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {options.map((o, index) => (
+              <li
+                key={o.value}
+                id={optionId(index)}
+                role="option"
+                data-value={o.value}
+                aria-selected={index === selectedIndex}
+                onMouseMove={() => setActive(index)}
+                onClick={() => choose(index)}
+                className={`flex h-7 cursor-pointer items-center gap-2 whitespace-nowrap rounded-bb-control pl-2 pr-2 text-label text-bb-text ${
+                  index === active ? 'bg-bb-hover' : ''
+                }`}
+              >
+                <span className="min-w-0 flex-1">{o.label}</span>
+                {index === selectedIndex && <Check size={12} className="shrink-0 text-bb-accent" aria-hidden />}
+              </li>
+            ))}
+          </ul>,
+          document.body,
+        )}
+    </div>
   );
 }

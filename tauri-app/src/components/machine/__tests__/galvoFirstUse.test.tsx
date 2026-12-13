@@ -10,6 +10,7 @@ import type {
 } from '../../../types/machine';
 import { EMPTY_GALVO_CONNECTION_OPTIONS, GalvoConnectionSetup } from '../GalvoConnectionSetup';
 import { GalvoFirstUseWarning } from '../GalvoFirstUseWarning';
+import { chooseOption, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 
@@ -123,7 +124,7 @@ describe('galvo experimental notice', () => {
 });
 
 describe('galvo connection setup', () => {
-  it('never preselects a laser source', () => {
+  it('never preselects a laser source', async () => {
     const onChange = vi.fn();
     render(
       <GalvoConnectionSetup
@@ -134,9 +135,8 @@ describe('galvo connection setup', () => {
         needsFirmware={false}
       />,
     );
-    const select = screen.getByLabelText('Laser source') as HTMLSelectElement;
-    expect(select.value).toBe('');
-    fireEvent.change(select, { target: { value: 'co2' } });
+    expect(selectedOptionLabel('Laser source')).toBe('Choose the laser source');
+    await chooseOption('Laser source', 'CO2');
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ source_kind: 'co2' }));
     expect(screen.getByTestId('galvo-connection-setup').textContent).toContain('110 x 110 mm');
     expect(screen.queryByTestId('galvo-needs-firmware')).toBeNull();
