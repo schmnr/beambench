@@ -772,13 +772,27 @@ fn lower_galvo_artwork(
 pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceResult<GalvoDryRun> {
     use beambench_galvo::{GalvoCompileError, VirtualGalvoBoard, compile_galvo_program};
     let (settings, plan) = offline_galvo_plan(&mut project, profile)?;
-    let program = lower_galvo_artwork(
+    let mut program = lower_galvo_artwork(
         &plan,
         &project,
         settings,
         profile.firmware_type.eq_ignore_ascii_case("bsl"),
     )?;
-    let warnings = plan.warnings;
+    let mut warnings = plan.warnings;
+    if profile.firmware_type.eq_ignore_ascii_case("bsl") {
+        bsl_artwork::prepare_power(
+            &mut program,
+            settings,
+            profile.max_power_percent,
+            &mut warnings,
+        )?;
+        program.strokes.retain(|stroke| match stroke.kind {
+            beambench_planner::GalvoStrokeKind::Mark { params_index } => {
+                program.params[params_index].power_percent > 0.
+            }
+            beambench_planner::GalvoStrokeKind::Trace => true,
+        });
+    }
     let mut board = VirtualGalvoBoard::new(settings.sources.len());
     match compile_galvo_program(&program, settings, &Default::default()) {
         Ok(list) => {

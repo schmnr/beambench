@@ -390,6 +390,7 @@ pub fn prepare_bsl_job_for_profile(
 #[derive(Debug)]
 pub(in crate::ops) struct BslJobPreflight {
     pub instructions: String,
+    pub power_notice: Option<String>,
     pub fixed_focus: ServiceResult<String>,
     pub source_selection: ServiceResult<String>,
     pub calibrated_staging: Option<ServiceResult<String>>,
@@ -489,6 +490,11 @@ pub(in crate::ops) fn check_bsl_job_instructions(
     Ok((
         BslJobPreflight {
             instructions: message,
+            power_notice: job
+                .warnings
+                .iter()
+                .find(|w| w.message == super::bsl_artwork::POWER_NOTICE)
+                .map(|w| w.message.clone()),
             fixed_focus: prepared.fixed_focus(),
             source_selection,
             calibrated_staging,
@@ -500,17 +506,8 @@ pub(in crate::ops) fn check_bsl_job_instructions(
 
 fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResult<BslJobPlan> {
     use BslJobStep::*;
-    for p in &paths.params {
-        if !profile.max_power_percent.is_finite() || p.power_percent > profile.max_power_percent {
-            return Err(ServiceError::invalid_input(format!(
-                "The requested {}% power exceeds the machine profile limit of {}%.",
-                p.power_percent, profile.max_power_percent
-            )));
-        }
-    }
     let mut groups = Vec::new();
     let mut warnings = paths.warnings;
-    let mut fractional_power_sources = std::collections::HashSet::new();
     let mut short_pwm_sources = std::collections::HashSet::new();
     let mut zero_power_sources = std::collections::HashSet::new();
     let mut unmatched_pwm_sources = std::collections::HashSet::new();
@@ -611,19 +608,6 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
                         "Source {} requests a PWM high time below the G3 SDK minimum of 0.021 µs under the saved power map. The simulation retains the requested power.",
                         g.source_id
                     ) });
-                }
-                if matches!(
-                    &lcs2,
-                    SourceSignal::Fiber {
-                        power_percent_u8: None,
-                        ..
-                    }
-                ) && fractional_power_sources.insert(p.source_index)
-                {
-                    warnings.push(PlanWarning { message: format!(
-                        "Source {} requests fractional power. The G3 SDK fiber-power command accepts whole percentages. The simulation preserves the requested values.",
-                        g.source_id
-                    )});
                 }
                 let range = || {
                     ServiceError::invalid_input(
@@ -1015,7 +999,7 @@ mod tests {
     }
 
     #[test]
-    fn preflight_compiles_the_selected_plan_even_when_an_unselected_layer_cannot_be_encoded() {
+    fn preflight_rounds_fiber_power_only_for_selected_artwork() {
         use crate::ops::planning::{
             SessionJobOptions, apply_session_job_options, offline_galvo_plan,
         };
@@ -1078,19 +1062,15 @@ mod tests {
             let (_, plan) = offline_galvo_plan(&mut effective, &profile).unwrap();
             check_bsl_job_instructions(&plan, &project, &profile, Some(area.clone()))
         };
-        assert!(
-            preflight(SessionJobOptions::default())
-                .err()
-                .unwrap()
-                .message
-                .contains("whole percentages")
-        );
+        let (both, _) = preflight(SessionJobOptions::default()).unwrap();
+        assert!(both.power_notice.is_some());
         let (single, _) = preflight(SessionJobOptions {
             cut_selected_graphics: true,
             selected_object_ids: vec![project.objects[0].id.to_string()],
             ..Default::default()
         })
         .unwrap();
+        assert!(single.power_notice.is_none());
         assert!(single.instructions.contains("1 G3 job group."));
         assert!(
             single

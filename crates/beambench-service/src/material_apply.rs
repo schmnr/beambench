@@ -45,6 +45,7 @@ pub fn apply_material_to_entry(
         } else {
             // A quality-test tool deliberately chooses its own operation. Use
             // the recipe's primary settings without changing that tool's mode.
+            entry.galvo = source.galvo.clone();
             entry.speed_mm_min = source.speed_mm_min;
             entry.power_percent = source.power_percent;
             entry.power_min_percent = source.power_min_percent;
@@ -189,6 +190,12 @@ mod tests {
     fn quality_test_uses_the_primary_recipe_entry_without_changing_its_tool_mode() {
         let mut source = CutEntry::new(OperationType::Fill);
         source.power_min_percent = 8.0;
+        source.galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+            source_id: Some("fiber".into()),
+            frequency_khz: Some(30.),
+            pulse_width_ns: Some(100),
+            ..Default::default()
+        });
         source.air_assist = true;
         source.z_offset_mm = -0.75;
         source.raster_settings.as_mut().unwrap().passes = 4;
@@ -201,6 +208,7 @@ mod tests {
         assert_eq!(updated.id, seed.id);
         assert_eq!(updated.operation, OperationType::Line);
         assert_eq!(updated.power_min_percent, 8.0);
+        assert_eq!(updated.galvo, source.galvo);
         assert!(updated.air_assist);
         assert_eq!(updated.z_offset_mm, -0.75);
         assert_eq!(updated.vector_settings.unwrap().passes, 4);

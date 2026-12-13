@@ -1,6 +1,8 @@
 import { ShieldCheck } from 'lucide-react';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
+import { supportsPause } from '../../utils/machineCapabilities';
+import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { focusCapabilities } from './focusCapabilities';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
@@ -310,7 +312,8 @@ function LocalLaserPanel() {
   const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
   // A galvo has no head to move or home: its panel leaves out the controls
   // for that and shows each section as a headed card.
-  const isGalvo = !!activeProfile?.galvo;
+  const isGalvo = useActiveMachineIsGalvo();
+  const pauseAvailable = useMachineStore(supportsPause);
   const galvoTall = isGalvo && orientation !== 'wide';
   const profileLaserOnFraming = !laserOffFrameOnly && (activeProfile?.laser_on_when_framing ?? false);
   const laserOnFramingArmed = !laserOffFrameOnly && (frameConfirm
@@ -347,7 +350,7 @@ function LocalLaserPanel() {
   const showFrameControls = isConnected && !isJobActive && (!bslSession || capabilities?.can_frame === true);
   const canFrame = canConfigureFrame && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
-  const canResume = jobProgress?.state === 'paused';
+  const canResume = pauseAvailable && jobProgress?.state === 'paused';
   // A G3 can still report idle while the desktop writes a list.
   // A G3 frames, focuses and runs jobs once the machine's profile has its
   // lens maps. Without them it can only be read, and Stop still works.
@@ -575,15 +578,15 @@ function LocalLaserPanel() {
           </div>
         )}
         {(isConnected || bslCanStop) && !g3StatusOnly && (
-          <div className="grid grid-cols-3 gap-1" data-testid="job-buttons">
-            <button
+          <div className={pauseAvailable ? 'grid grid-cols-3 gap-1' : 'grid grid-cols-2 gap-1'} data-testid="job-buttons">
+            {pauseAvailable && <button
               data-testid="pause-button"
               className="py-2.5 text-sm font-medium rounded bg-bb-warning text-bb-on-warning disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-warning-hover"
               disabled={!canPause}
               onClick={pauseJob}
             >
               {PAUSE_ICON} {t('panels.machine.laser.pause')}
-            </button>
+            </button>}
             {stopButton}
             {canResume ? (
               <button
@@ -1122,7 +1125,7 @@ function LocalLaserPanel() {
                       </div>
                     )}
                 </div>
-                <div>
+                {!isGalvo && <div>
                   <label className="block text-bb-text-muted text-xs mb-1">
                     {t('panels.machine.laser.finish_position')}
                   </label>
@@ -1186,7 +1189,7 @@ function LocalLaserPanel() {
                       </span>
                     </div>
                   )}
-                </div>
+                </div>}
               </fieldset>
             </div>
           </MovableResizableDialogFrame>

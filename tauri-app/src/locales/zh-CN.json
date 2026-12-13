@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "此设备不支持",
     "apply": "应用",
     "cancel": "取消",
     "close": "关闭",

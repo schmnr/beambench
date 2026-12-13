@@ -26,6 +26,7 @@ import {
 } from '../../utils/speedUnits';
 import type { DisplayUnit } from '../../utils/lengthUnits';
 import { GalvoEntryControls } from '../properties/GalvoEntryControls';
+import type { CutEntry } from '../../types/project';
 import { fitIntervalSettingsToMachine } from './galvoTestDefaults';
 import {
   DEFAULT_INTERVAL_TEST_SETTINGS,
@@ -119,14 +120,11 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
     setSettings((s) => ({ ...s, [key]: value }));
 
   /** Center the interval sweep around the preset's line interval. */
-  const onPresetApplied = (entry: {
-    speed_mm_min: number;
-    power_percent: number;
-    raster_settings: { line_interval_mm: number } | null;
-  }) => {
+  const onPresetApplied = (entry: CutEntry) => {
     const interval = entry.raster_settings?.line_interval_mm;
     setSettings((s) => ({
       ...s,
+      ...(galvo && entry.galvo ? { galvo: entry.galvo } : {}),
       speed_mm_min: Math.max(1, entry.speed_mm_min),
       power_percent: Math.max(0, Math.min(100, entry.power_percent)),
       ...(interval == null || !(interval > 0)

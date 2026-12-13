@@ -71,11 +71,29 @@ describe('3D Sliced in the layer settings', () => {
     expect(imageModeOptions()).toContain('depth_map');
   });
 
-  it('hides pass and overscan controls in 3D Sliced mode', () => {
+  it('offers grayscale on BSL and preserves a conflicting JCZ mode for repair', () => {
+    useGalvoProfile();
+    const update = showImageLayer('grayscale');
+    expect((screen.getByRole('option', { name: /Grayscale.*Unsupported/ }) as HTMLOptionElement).disabled).toBe(true);
+    expect(update).not.toHaveBeenCalled();
+    cleanup();
+    showImageLayer('floyd_steinberg');
+    expect(imageModeOptions()).not.toContain('grayscale');
+    cleanup();
+    useMachineStore.setState({ runtimeControllerModel: 'bsl' });
+    showImageLayer('floyd_steinberg');
+    expect(imageModeOptions()).toContain('grayscale');
+    expect(screen.queryByLabelText('Overscan (mm)')).toBeNull();
+  });
+
+  it('hides gantry overscan on galvos and ordinary passes in 3D Sliced mode', () => {
+    showImageLayer('floyd_steinberg');
+    expect(screen.getByLabelText('Overscan (mm)')).toBeDefined();
+    cleanup();
     useGalvoProfile();
     showImageLayer('floyd_steinberg');
     expect(screen.getByTestId('sub-layer-passes-slider-entry-1')).toBeDefined();
-    expect(screen.getByLabelText('Overscan (mm)')).toBeDefined();
+    expect(screen.queryByLabelText('Overscan (mm)')).toBeNull();
     expect(screen.queryByLabelText('Number of Passes')).toBeNull();
     cleanup();
 

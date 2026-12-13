@@ -1,3 +1,4 @@
+import { activeCapabilities } from './machineCapabilities';
 import { useMachineStore } from '../stores/machineStore';
 import { getPanelTypeId, PANEL_REGISTRY } from '../panels/panelRegistry';
 
@@ -11,7 +12,7 @@ type MachineState = ReturnType<typeof useMachineStore.getState>;
 const GALVO_UNUSED_PANEL_TYPES: ReadonlySet<string> = new Set(['move', 'console', 'macros']);
 
 export function activeMachineIsGalvo(state: MachineState = useMachineStore.getState()): boolean {
-  return !!state.profiles?.find((profile) => profile.id === state.activeProfileId)?.galvo;
+  return activeCapabilities(state).galvo;
 }
 
 export function useActiveMachineIsGalvo(): boolean {

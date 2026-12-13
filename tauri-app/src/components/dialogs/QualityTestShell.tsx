@@ -3,6 +3,7 @@ import { wrapBackendError } from '../../i18n/errors';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { activeCapabilities, supportsPause } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -158,7 +159,7 @@ export function QualityTestShell({
   const resumeJob = useMachineStore((s) => s.resumeJob);
   const cancelJob = useMachineStore((s) => s.cancelJob);
   const emergencyStop = useMachineStore((s) => s.emergencyStop);
-  const canPause = useMachineStore((s) => s.capabilities?.can_pause_resume ?? true);
+  const canPause = useMachineStore(supportsPause);
   const applyBackendProjectUpdate = useProjectStore((s) => s.applyBackendProjectUpdate);
   const push = useNotificationStore((s) => s.push);
 
@@ -178,7 +179,7 @@ export function QualityTestShell({
   const [errorText, setErrorText] = useState<string | null>(null);
   // A galvo takes no G-code. The G3 frames with its positioning light until
   // told to finish, as in the Laser panel.
-  const isGalvo = !!activeProfile?.galvo;
+  const isGalvo = useMachineStore(s => activeCapabilities(s).galvo);
   const isG3 = isGalvo && activeProfile?.firmware_type?.toLowerCase() === 'bsl';
   const [g3Framing, setG3Framing] = useState(false);
   // Closing the window must not leave the G3 framing with no button to end it.
@@ -470,7 +471,7 @@ export function QualityTestShell({
               </>
             ) : isPaused ? (
               <>
-                <DialogButton
+                {canPause && <DialogButton
                   tone={DIALOG_TONE.primary}
                   icon={<Play size={13} />}
                   data-testid={`qt-${toolKind}-resume`}
@@ -478,7 +479,7 @@ export function QualityTestShell({
                   disabled={busy !== null}
                 >
                   {busy === 'resume' ? t('dialog.quality_test.resuming') : t('dialog.quality_test.resume')}
-                </DialogButton>
+                </DialogButton>}
                 <DialogButton
                   tone={DIALOG_TONE.danger}
                   icon={<Square size={12} />}
@@ -602,6 +603,7 @@ interface MaterialPresetPickerProps {
 export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPresetPickerProps) {
   const { t } = useTranslation();
   const push = useNotificationStore((s) => s.push);
+  const profileId = useMachineStore(s => s.activeProfileId);
   const [presets, setPresets] = useState<MaterialPreset[]>([]);
   const [selected, setSelected] = useState<string>('');
   const [warnings, setWarnings] = useState<MaterialApplyWarning[]>([]);
@@ -625,9 +627,23 @@ export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPrese
         presetId,
         seed,
       );
+      const machine = useMachineStore.getState();
+      if (machine.activeProfileId !== profileId) {
+        setSelected('');
+        return;
+      }
+      const features = activeCapabilities(machine);
+      if (!features.acceptsRecipe(entry.galvo)) {
+        setSelected('');
+        push(t('dialog.quality_test.apply_preset_failed', {
+          detail: [entry.galvo?.source_id, t('common.machine_unsupported')].filter(Boolean).join(' · '),
+        }), 'warning');
+        return;
+      }
       setWarnings(ws);
       onApplied(entry);
     } catch (e) {
+      setSelected('');
       push(t('dialog.quality_test.apply_preset_failed', { detail: String(e) }), 'warning');
     } finally {
       setLoading(false);
@@ -650,7 +666,7 @@ export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPrese
           <option value="">{t('dialog.quality_test.custom_no_preset')}</option>
           {presets.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.material} · {p.name}
+              {p.material} · {p.name}{p.entries?.[0]?.galvo?.source_id && ` · ${p.entries[0].galvo.source_id}`}
             </option>
           ))}
         </select>

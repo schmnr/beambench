@@ -1,3 +1,5 @@
+import { useMachineStore } from '../../stores/machineStore';
+import { activeCapabilities } from '../../utils/machineCapabilities';
 import {
   useCallback,
   useEffect,
@@ -181,7 +183,9 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
   const [enhanceAmount, setEnhanceAmount] = useState(adjustments.enhance_amount ?? 0);
   const [enhanceDenoise, setEnhanceDenoise] = useState(adjustments.enhance_denoise ?? 0);
 
-  const [mode, setMode] = useState<RasterMode>(rasterSettings?.mode ?? 'grayscale');
+  const grayscale = useMachineStore(s => activeCapabilities(s).grayscale);
+  const defaultMode = grayscale ? 'grayscale' : 'floyd_steinberg';
+  const [mode, setMode] = useState<RasterMode>(rasterSettings?.mode ?? defaultMode);
   const [negative, setNegative] = useState(rasterSettings?.invert ?? false);
   const [lineInterval, setLineInterval] = useState(effectiveLineIntervalMm(rasterSettings));
   const [halftoneCpi, setHalftoneCpi] = useState(
@@ -461,7 +465,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
     setEnhanceRadius(0);
     setEnhanceAmount(0);
     setEnhanceDenoise(0);
-    setMode('grayscale');
+    setMode(defaultMode);
     setNegative(false);
     setLineInterval(0.1);
     setHalftoneCpi(10);
@@ -617,7 +621,9 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
   const busy = applying || autoAdjusting || presetSaving || presetDeleting;
   const numberInputWidthClassName = 'w-24';
   const rasterModeOptions: Array<{ value: RasterMode; label: string }> = [
-    { value: 'grayscale', label: t('dialog.adjust_image.mode_grayscale') },
+    ...(grayscale || mode === 'grayscale'
+      ? [{ value: 'grayscale' as const, label: t('dialog.adjust_image.mode_grayscale') }]
+      : []),
     { value: 'threshold', label: t('dialog.adjust_image.mode_threshold') },
     { value: 'floyd_steinberg', label: t('dialog.adjust_image.mode_floyd_steinberg') },
     { value: 'ordered_dither', label: t('dialog.adjust_image.mode_ordered_dither') },
@@ -1033,8 +1039,8 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                     className="h-8 w-40 rounded-lg border border-bb-control-border bg-bb-input px-2 text-xs text-bb-text focus:border-bb-accent focus:outline-none disabled:opacity-50"
                   >
                     {rasterModeOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
+                      <option key={option.value} value={option.value} disabled={!grayscale && option.value === 'grayscale'}>
+                        {option.label}{!grayscale && option.value === 'grayscale' && ` · ${t('common.machine_unsupported')}`}
                       </option>
                     ))}
                   </select>

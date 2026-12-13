@@ -159,6 +159,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   useMachineStore.setState({
     profiles: [],
+    capabilities: null,
     activeProfileId: null,
     jobProgress: null,
     sessionState: 'disconnected',
@@ -599,6 +600,7 @@ describe('Material Test recipes and job controls', () => {
 
   it('renders idle/running/paused controls and calls Start/Pause/Resume/Stop services', async () => {
     seedActiveProfile(makeProfile());
+    useMachineStore.setState({ capabilities: { can_pause_resume: true } as never });
     setupInvokeRouter({
       quality_test_start: {
         state: 'running',
@@ -850,6 +852,46 @@ describe('Tests on a galvo laser', () => {
     });
     return request as QualityTestRequest & Record<string, never>;
   }
+
+  it.each(['material', 'interval'])('uses the full preset source for the %s test', async (tool) => {
+    seedActiveProfile(galvoProfile('bsl'));
+    const galvo = { source_id: 'diode', frequency_khz: 4, pulse_width_ns: 100 };
+    setupInvokeRouter({
+      get_material_presets: [{ id: 'p1', name: 'Blue', material: 'Card' }],
+      apply_material_preset_to_seed: [{ galvo, speed_mm_min: 60000, power_percent: 30 }, []],
+      quality_test_preview: makePreviewResponse(),
+    });
+    const Dialog = tool === 'material' ? MaterialTestDialog : IntervalTestDialog;
+    render(<Dialog onClose={vi.fn()} />);
+    const picker = await screen.findByTestId('qt-preset-picker');
+    fireEvent.change(picker, { target: { value: 'p1' } });
+    const source = within(screen.getByTestId(`qt-${tool}-galvo`)).getAllByRole('combobox')[0];
+    await waitFor(() => expect((source as HTMLSelectElement).value).toBe('diode'));
+    fireEvent.click(screen.getByTestId(`qt-${tool}-preview`));
+    const request = await lastRequest('quality_test_preview');
+    expect(tool === 'material' ? request.sample_entry.galvo : request.galvo).toEqual(galvo);
+  });
+
+  it('rejects an incompatible test preset without applying even part of it', async () => {
+    seedActiveProfile(galvoProfile('bsl'));
+    setupInvokeRouter({
+      get_material_presets: [{ id: 'p1', name: 'Blue', material: 'Card' }],
+      apply_material_preset_to_seed: [{
+        galvo: { source_id: 'diode', frequency_khz: 2, pulse_width_ns: 350 },
+        speed_mm_min: 12345, power_percent: 9,
+      }, []],
+      quality_test_preview: makePreviewResponse(),
+    });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    const picker = await screen.findByTestId('qt-preset-picker') as HTMLSelectElement;
+    fireEvent.change(picker, { target: { value: 'p1' } });
+    await waitFor(() => expect(picker.value).toBe(''));
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const { sample_entry: entry } = await lastRequest('quality_test_preview');
+    expect(entry.galvo?.source_id).not.toBe('diode');
+    expect(entry.speed_mm_min).not.toBe(12345);
+    expect(entry.power_percent).not.toBe(9);
+  });
 
   it('offers Frequency and Pulse width only on a galvo laser', () => {
     seedActiveProfile(makeProfile());

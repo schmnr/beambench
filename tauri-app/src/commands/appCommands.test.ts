@@ -203,6 +203,10 @@ describe('app command bridge', () => {
     const enabled = (id: string) => [...getAppCommandState().items].reverse().find((item) => item.id === id)?.enabled;
 
     expect(enabled(APP_COMMANDS.TOOLS_POSITION_LASER)).toBe(false);
+    expect(enabled(APP_COMMANDS.FILE_SAVE_MACHINE_FILES)).toBe(false);
+    const openFocusTest = vi.fn();
+    await executeAppCommand(APP_COMMANDS.LASER_FOCUS_TEST, { openFocusTest });
+    expect(openFocusTest).not.toHaveBeenCalled();
     expect(enabled(APP_COMMANDS.WINDOW_PANEL_MOVE)).toBe(false);
     expect(enabled(APP_COMMANDS.WINDOW_PANEL_CONSOLE)).toBe(false);
     expect(enabled(APP_COMMANDS.WINDOW_PANEL_MACROS)).toBe(false);

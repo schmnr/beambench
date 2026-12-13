@@ -5730,6 +5730,15 @@ fn run_preflight_for_snapshot(
                         message
                     }),
                 );
+                if let Some(message) = job.power_notice {
+                    report.advisories.push(PreflightAdvisory {
+                        code: "fiber_power_precision".into(),
+                        description: "Fiber power uses whole percentages".into(),
+                        message,
+                        recommended_overscan_mm: None,
+                        recommended_speed_mm_min: None,
+                    });
+                }
                 add_check("G3 Run supports the selected sources", job.marking_sources);
                 add_check("G3 marking list instructions", Ok(job.instructions));
                 add_check("G3 job uses a single focus height", job.fixed_focus);
@@ -5758,10 +5767,11 @@ fn run_preflight_for_snapshot(
     if !plan.warnings.is_empty() {
         for w in &plan.warnings {
             if w.message.starts_with("Raster overscan is ") {
-                if report
-                    .advisories
-                    .iter()
-                    .all(|item| item.code != "raster_overscan")
+                if profile.galvo.is_none()
+                    && report
+                        .advisories
+                        .iter()
+                        .all(|item| item.code != "raster_overscan")
                     && let Some(advisory) = raster_overscan_advisory(&plan, &profile)
                 {
                     report.advisories.push(advisory);

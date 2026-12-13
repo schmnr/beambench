@@ -1,4 +1,4 @@
-import { projectUsesGalvoSettings } from '../../canvas/previewSources';
+import { projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
 import { GalvoEntryControls } from './GalvoEntryControls';
 import { useMemo, useState } from 'react';
 import { DepthMapFields } from './DepthMapFields';
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
 import { usePanelHost } from '../../panels';
 import { useProjectStore } from '../../stores/projectStore';
+import { machineCapabilities } from '../../utils/machineCapabilities';
 import { layerAirAssist } from '../../utils/airAssist';
 import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
@@ -264,6 +265,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const activeProfile = useMachineStore((s) =>
     (s.profiles ?? []).find((profile) => profile.id === s.activeProfileId) ?? null,
   );
+  const runtimeModel = useMachineStore(s => s.connectionPreview ? null : s.runtimeControllerModel);
+  const features = machineCapabilities(activeProfile, runtimeModel);
   // Laser sources belong to galvo machines. Other users see the selector only
   // in a project that already carries galvo settings.
   const showGalvoSource = useProjectStore((s) =>
@@ -319,6 +322,10 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   }
 
   const entries = layer.entries;
+  const sourceName = (entry: typeof entries[number]) => {
+    const source = features.source(entry.galvo);
+    return source ? source.name || t(sourceLabels[source.kind]) : entry.galvo?.source_id || t('common.unknown');
+  };
   return (
     <div className="flex flex-col gap-2">
       {entries.length > 1 && (
@@ -339,6 +346,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
             data-testid={`sub-layer-tab-${index}`}
           >
             {index + 1}. {modeLabel(entry.operation, t)}
+            {features.galvo && ` · ${sourceName(entry)}`}
           </button>
         ))}
       </div>
@@ -359,13 +367,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         const canVector = isLineSurface || entry.operation === OPERATION_OFFSET_FILL;
         const showMinPower =
           profileUsesDspMinPower(activeProfile) ||
-          (entry.operation === OPERATION_IMAGE && entry.raster_settings?.mode === RASTER_MODE_GRAYSCALE);
-        const entrySource = entry.galvo?.source_id
-          ? activeProfile?.galvo?.sources.find(candidate => candidate.id === entry.galvo?.source_id)
-          : activeProfile?.galvo?.sources[0];
-        const isBslGalvo = activeProfile?.firmware_type?.toLowerCase() === 'bsl' && !!activeProfile.galvo;
+          (features.grayscale && entry.operation === OPERATION_IMAGE && entry.raster_settings?.mode === RASTER_MODE_GRAYSCALE);
+        const entrySource = features.source(entry.galvo);
+        const isBslGalvo = features.bsl;
         const numberCommit = isBslGalvo ? commitOnBlur : commitOnChange;
-        const showZOffset = activeProfile?.supports_z_moves === true || isBslGalvo;
+        const showZOffset = features.zOffset;
         const groupingMode = entry.vector_settings?.offset_fill_grouping_mode ?? GROUP_ALL_SHAPES;
 
         return (
@@ -523,7 +529,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     onChange={(power_percent) => void updateCutEntry(layer.id, entry.id, { power_percent })}
                     min={0}
                     max={100}
-                    step={isBslGalvo && entrySource?.kind !== 'fiber' ? 0.01 : 1}
+                    step={features.powerStep(entry.galvo)}
                     numberCommit={numberCommit}
                     testId={`sub-layer-power-slider-${entry.id}`}
                   />
@@ -609,7 +615,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                             })
                           }
                         >
-                          <option value={RASTER_MODE_GRAYSCALE}>{t('panels.sub_layer_stack.raster_mode_grayscale')}</option>
+                          {(features.grayscale || entry.raster_settings?.mode === RASTER_MODE_GRAYSCALE) && (
+                            <option disabled={!features.grayscale} value={RASTER_MODE_GRAYSCALE}>
+                              {t('panels.sub_layer_stack.raster_mode_grayscale')}{!features.grayscale && ` · ${t('common.machine_unsupported')}`}
+                            </option>
+                          )}
                           <option value={RASTER_MODE_THRESHOLD}>{t('panels.sub_layer_stack.raster_mode_threshold')}</option>
                           <option value={RASTER_MODE_FLOYD_STEINBERG}>{t('panels.sub_layer_stack.raster_mode_floyd_steinberg')}</option>
                           <option value={RASTER_MODE_ORDERED_DITHER}>{t('panels.sub_layer_stack.raster_mode_ordered_dither')}</option>
@@ -620,8 +630,10 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                           <option value={RASTER_MODE_HALFTONE}>{t('panels.sub_layer_stack.raster_mode_halftone')}</option>
                           <option value={RASTER_MODE_NEWSPRINT}>{t('panels.sub_layer_stack.raster_mode_newsprint')}</option>
                           <option value={RASTER_MODE_SKETCH}>{t('panels.sub_layer_stack.raster_mode_sketch')}</option>
-                          {(showGalvoSource || isDepthMap) && (
-                            <option value={RASTER_MODE_DEPTH_MAP}>{t('panels.sub_layer_stack.raster_mode_depth_map')}</option>
+                          {(features.depthMap || isDepthMap) && (
+                            <option disabled={!features.depthMap} value={RASTER_MODE_DEPTH_MAP}>
+                              {t('panels.sub_layer_stack.raster_mode_depth_map')}{!features.depthMap && ` · ${t('common.machine_unsupported')}`}
+                            </option>
                           )}
                         </select>
                       </div>
@@ -669,7 +681,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       max={360}
                       step={1}
                     />
-                    {!isDepthMap && (
+                    {features.overscan && !isDepthMap && (
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.overscan_mm'), lengthUnitLabel(displayUnit))}
                       value={roundDisplayLength(mmToDisplay(entry.raster_settings?.overscan_mm ?? 0, displayUnit), displayUnit)}
@@ -804,7 +816,15 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
 
                 {canVector && (
                   <div className="flex flex-col gap-2 rounded border border-bb-border/70 p-2" data-cut-control="vector">
-                    {isLineSurface && (
+                    {isLineSurface && !features.perforation && entry.vector_settings?.perforation_enabled && (
+                      <button type="button" className="text-left text-xs text-bb-warning-fg"
+                        onClick={() => void updateCutEntry(layer.id, entry.id, {
+                          vector_settings: { ...defaultVectorSettings(), ...entry.vector_settings, perforation_enabled: false },
+                        })}>
+                        {t('common.disable')} {t('panels.sub_layer_stack.perforation')} · {t('common.machine_unsupported')}
+                      </button>
+                    )}
+                    {isLineSurface && features.perforation && (
                       <>
                         <Toggle
                           label={t('panels.sub_layer_stack.perforation')}
