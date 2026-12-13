@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Move panel in Run mode has a new layout: a large position readout, a
+  round jog dial, and a clear banner when no laser is connected or the machine
+  is in an alarm. Speed and power overrides during a job now appear once, in
+  the Laser panel. Hold to Fire is amber so that red means stop or alarm only.
+
 - The top bar, status bar, menus, layer tabs, dialogs and shared controls have
   the refreshed look. The connection indicator now uses one set of colors for
   machine state: green for ready, teal for running, amber for paused and red
