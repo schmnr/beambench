@@ -1,7 +1,7 @@
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Send, Save, RefreshCw } from 'lucide-react';
+import { Send, Save, RefreshCw } from '../../icons';
 import { feedbackService } from '../../services/feedbackService';
 import type { ConnectionDiagnosticsSnapshot } from '../../types/feedback';
 import { openFeedbackReport } from '../../feedbackEvents';

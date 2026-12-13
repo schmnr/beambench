@@ -10,7 +10,7 @@ import { NumberStepper } from '../shared/NumberStepper';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { AppSettings, ArtworkDisplayMode, UiTheme } from '../../types/commands';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { Download, FileInput, FolderOpen, History, Keyboard, Monitor, RotateCcw, Ruler, Save, Settings2, Upload, UserRound } from 'lucide-react';
+import { Download, FileInput, FolderOpen, History, Keyboard, Monitor, RotateCcw, Ruler, Save, Settings2, Upload, UserRound } from '../../icons';
 import { CraftgineerPanel } from '../panels/CraftgineerPanel';
 import type { CustomHotkeys } from '../../commands/commandRegistry';
 import { HotkeySettingsPanel } from './HotkeySettingsPanel';

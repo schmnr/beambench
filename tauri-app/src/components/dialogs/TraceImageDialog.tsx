@@ -13,7 +13,7 @@ import {
   RotateCcw,
   ScanLine,
   X,
-} from 'lucide-react';
+} from '../../icons';
 import { importService, type TraceBoundaryPx } from '../../services/importService';
 import { useProjectStore } from '../../stores/projectStore';
 import { useNotificationStore } from '../../stores/notificationStore';

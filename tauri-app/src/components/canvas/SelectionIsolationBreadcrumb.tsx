@@ -1,4 +1,4 @@
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight, X } from '../../icons';
 import { useTranslation } from 'react-i18next';
 import type { ProjectObject } from '../../types/project';
 

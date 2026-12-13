@@ -8,7 +8,7 @@ import {
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
   ChevronRight,
-} from 'lucide-react';
+} from '../../icons';
 import { appService } from '../../services/appService';
 import { useAppStore } from '../../stores/appStore';
 import type {

@@ -7,7 +7,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { vectorService } from '../../services/vectorService';
 import type { Bounds, ProjectObject } from '../../types/project';
 import type { BooleanAssistantOperation, BooleanAssistantPreview } from '../../types/vector';
-import { Combine } from 'lucide-react';
+import { Combine } from '../../icons';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogSectionHeader } from '../shared/DialogPrimitives';
 

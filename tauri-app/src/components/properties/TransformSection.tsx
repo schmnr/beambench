@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { bumpSettingsMutationSeq, useAppStore } from '../../stores/appStore';
 import { appService } from '../../services/appService';
-import { Focus, Link2, Lock, Move, Search, Unlink2, Unlock } from 'lucide-react';
+import { Focus, Link2, Lock, Move, Search, Unlink2, Unlock } from '../../icons';
 import { NumberStepper } from '../shared/NumberStepper';
 import type { AnchorPoint, TransformLocks } from '../../types/project';
 import { useNotificationStore } from '../../stores/notificationStore';

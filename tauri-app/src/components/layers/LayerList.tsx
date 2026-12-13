@@ -5,7 +5,7 @@ import { layerAirAssist } from '../../utils/airAssist';
 import { useProjectStore } from '../../stores/projectStore';
 import { projectService } from '../../services/projectService';
 import { SubLayerModeControl, SubLayerStack } from '../properties/SubLayerStack';
-import { CheckSquare, Eye, EyeOff, Layers3, Lock, ClipboardCopy, ClipboardPaste, Trash2, Wind, Zap, ZapOff } from 'lucide-react';
+import { CheckSquare, Eye, EyeOff, Layers3, Lock, ClipboardCopy, ClipboardPaste, Trash2, Wind, Zap, ZapOff } from '../../icons';
 import { useUiStore } from '../../stores/uiStore';
 import { TextInput } from '../shared/TextInput';
 import { RangeInput } from '../shared/RangeInput';

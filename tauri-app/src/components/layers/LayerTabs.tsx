@@ -4,7 +4,7 @@ import { sourceLabels } from '../../canvas/previewSources';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eye, EyeOff, Plus } from 'lucide-react';
+import { Eye, EyeOff, Plus } from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
 import { projectService } from '../../services/projectService';

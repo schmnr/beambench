@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Circle, Group, Image, PenTool, Shapes, Square, Type } from 'lucide-react';
+import { Circle, Group, Image, PenTool, Shapes, Square, Type } from '../../icons';
 import { useTranslation } from 'react-i18next';
 import type { ProjectObject, Layer } from '../../types/project';
 

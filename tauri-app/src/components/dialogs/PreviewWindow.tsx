@@ -16,7 +16,7 @@ import {
   StepBack,
   StepForward,
   X,
-} from 'lucide-react';
+} from '../../icons';
 import type { PreviewData } from '../../types/preview';
 import type { Layer, Workspace } from '../../types/project';
 import { pxPerMm } from '../../canvas/ViewportTransform';

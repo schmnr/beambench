@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useUpdateStore } from '../../stores/updateStore';
 import { getUpdateInstallBlocker } from '../../services/updateService';
-import { Download } from 'lucide-react';
+import { Download } from '../../icons';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
 

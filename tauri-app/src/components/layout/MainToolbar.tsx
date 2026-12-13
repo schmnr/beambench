@@ -36,7 +36,7 @@ import {
   FlipHorizontal2, FlipVertical2,
   Play,
   PenLine, Zap, MapPin,
-} from 'lucide-react';
+} from '../../icons';
 import {
   MirrorAcrossLineIcon,
   DockToEdgeIcon,

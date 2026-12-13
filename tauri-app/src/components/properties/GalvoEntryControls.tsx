@@ -1,6 +1,6 @@
 import { jobSource } from '../../utils/galvoSource';
 import { useTranslation } from 'react-i18next';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw } from '../../icons';
 import { offlineSources, sourceLabels } from '../../canvas/previewSources';
 import type { GalvoProfileSettings } from '../../types/machine';
 import type { GalvoEntrySettings } from '../../types/project';

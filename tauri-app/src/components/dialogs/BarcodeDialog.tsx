@@ -9,7 +9,7 @@ import { TextInput } from '../shared/TextInput';
 import { NumberInput } from '../shared/NumberInput';
 import { Select } from '../shared/Select';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
-import { QrCode } from 'lucide-react';
+import { QrCode } from '../../icons';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogSection } from '../shared/DialogPrimitives';
 

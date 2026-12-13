@@ -1,7 +1,7 @@
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Wrench } from 'lucide-react';
+import { ChevronRight, Wrench } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { useProjectStore } from '../../stores/projectStore';

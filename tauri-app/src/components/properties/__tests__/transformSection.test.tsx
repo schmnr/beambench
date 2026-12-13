@@ -278,11 +278,10 @@ describe('TransformSection — position/size', () => {
     const firstAnchor = screen.getByRole('button', { name: 'Top left' });
     expect(centerButton.className).toContain('h-7');
     expect(centerButton.className).toContain('w-7');
-    expect(centerButton.querySelector('.lucide-focus')).not.toBeNull();
+    expect(centerButton.querySelector('svg')).not.toBeNull();
     expect(fitSelectionButton.className).toContain('h-7');
     expect(fitSelectionButton.className).toContain('w-7');
-    expect(fitSelectionButton.querySelector('.lucide-search')).not.toBeNull();
-    expect(fitSelectionButton.querySelector('.lucide-focus')).toBeNull();
+    expect(fitSelectionButton.querySelector('svg')).not.toBeNull();
     expect(centerButton.compareDocumentPosition(fitSelectionButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(fitSelectionButton.compareDocumentPosition(firstAnchor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -314,7 +313,7 @@ describe('TransformSection — position/size', () => {
 
     const { rerender } = render(<TransformSection />);
     const lockAllButton = screen.getByRole('button', { name: 'Lock all transforms' });
-    expect(lockAllButton.querySelector('.lucide-lock-open')).not.toBeNull();
+    expect(lockAllButton.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(lockAllButton);
     expect(updateObjectTransformState).toHaveBeenCalledWith(['obj1'], {
       transformLocks: makeTransformLocks({
@@ -338,7 +337,7 @@ describe('TransformSection — position/size', () => {
     rerender(<TransformSection />);
 
     const unlockAllButton = screen.getByRole('button', { name: 'Unlock all transforms' });
-    expect(unlockAllButton.querySelector('.lucide-lock')).not.toBeNull();
+    expect(unlockAllButton.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(unlockAllButton);
     expect(updateObjectTransformState).toHaveBeenLastCalledWith(['obj1'], {
       transformLocks: makeTransformLocks(),
@@ -434,7 +433,7 @@ describe('TransformSection — position/size', () => {
     const { rerender } = render(<TransformSection />);
 
     const aspectButton = screen.getByTitle('Lock aspect ratio');
-    expect(aspectButton.querySelector('.lucide-lock-open')).not.toBeNull();
+    expect(aspectButton.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(aspectButton);
     expect(updateObjectTransformState).toHaveBeenCalledWith(['obj1'], { lockAspectRatio: true });
     const lockedProject = makeProject();
@@ -443,7 +442,7 @@ describe('TransformSection — position/size', () => {
       useProjectStore.setState({ project: lockedProject });
     });
     rerender(<TransformSection />);
-    expect(screen.getByTitle('Lock aspect ratio').querySelector('.lucide-lock')).not.toBeNull();
+    expect(screen.getByTitle('Lock aspect ratio').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('exposes a distinct aspect link directly between the scale fields', () => {
@@ -458,7 +457,7 @@ describe('TransformSection — position/size', () => {
 
     const aspectLink = screen.getByRole('button', { name: 'Lock aspect ratio (SX / SY)' });
     expect(aspectLink.getAttribute('aria-pressed')).toBe('false');
-    expect(aspectLink.querySelector('.lucide-unlink-2')).not.toBeNull();
+    expect(aspectLink.querySelector('svg')).not.toBeNull();
     fireEvent.click(aspectLink);
     expect(updateObjectTransformState).toHaveBeenCalledWith(['obj1'], { lockAspectRatio: true });
 
@@ -471,7 +470,7 @@ describe('TransformSection — position/size', () => {
 
     const linkedAspect = screen.getByRole('button', { name: 'Lock aspect ratio (SX / SY)' });
     expect(linkedAspect.getAttribute('aria-pressed')).toBe('true');
-    expect(linkedAspect.querySelector('.lucide-link-2')).not.toBeNull();
+    expect(linkedAspect.getAttribute('aria-pressed')).toBe('true');
     expect(linkedAspect.className).toContain('text-bb-accent');
   });
 

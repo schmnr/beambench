@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, CircleDot, Ruler, TriangleRight, X } from 'lucide-react';
+import { ArrowLeftRight, CircleDot, Ruler, TriangleRight, X } from '../../icons';
 import { useTranslation } from 'react-i18next';
 import type { MeasurementMode } from '../../canvas/measurement';
 import { useAppStore } from '../../stores/appStore';

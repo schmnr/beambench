@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Crosshair, Focus, Save } from 'lucide-react';
+import { Crosshair, Focus, Save } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import type { G3FocusReference } from '../../types/machine';

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Scan, Square } from 'lucide-react';
+import { Scan, Square } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { G3_BTN, G3_PRIMARY_BTN } from './g3Ui';

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { MousePointer2, Type } from 'lucide-react';
+import { MousePointer2, Type } from '../../icons';
 import { useUiStore } from '../../stores/uiStore';
 import { TextControls, type TextControlValue } from './TextControls';
 import { patchForTextShape } from './textShapeMode';

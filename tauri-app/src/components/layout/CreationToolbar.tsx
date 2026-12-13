@@ -11,7 +11,7 @@ import {
   Pentagon, Star, Type, ScissorsLineDashed,
   Ruler, PenTool as PenToolIcon,
   Triangle, Hexagon, Octagon,
-} from 'lucide-react';
+} from '../../icons';
 
 import type { PolygonTool } from '../../canvas/tools/PolygonTool';
 import type { StarTool } from '../../canvas/tools/StarTool';

@@ -2,7 +2,7 @@ import { APP_COMMANDS } from '../../commands/appCommandIds';
 import { executeAppCommand } from '../../commands/appCommands';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Type } from 'lucide-react';
+import { Type } from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useNotificationStore } from '../../stores/notificationStore';

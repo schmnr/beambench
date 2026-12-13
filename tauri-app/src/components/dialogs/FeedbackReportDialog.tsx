@@ -1,7 +1,7 @@
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { wrapBackendError } from '../../i18n/errors';
-import { Copy, Eye, EyeOff, FolderOpen, Save, Send, X } from 'lucide-react';
+import { Copy, Eye, EyeOff, FolderOpen, Save, Send, X } from '../../icons';
 import { useTranslation } from 'react-i18next';
 import { feedbackService } from '../../services/feedbackService';
 import { appService } from '../../services/appService';

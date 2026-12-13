@@ -24,7 +24,7 @@ import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLab
 import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
 import { useAppStore } from '../../stores/appStore';
 import { SERIAL_BAUD_RATE_OPTIONS } from '../../constants/serial';
-import { Download, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Download, Plus, Save, Trash2, Upload } from '../../icons';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
 
 interface MachineProfileDialogProps {

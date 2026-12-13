@@ -29,7 +29,7 @@ import type { Layer, Workspace } from '../../types/project';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { TestCellPicker } from './TestCellPicker';
 import { PreviewWindow } from './PreviewWindow';
-import { Eye, FileDown, Frame, Layers3, Pause, Play, Square, TriangleAlert } from 'lucide-react';
+import { Eye, FileDown, Frame, Layers3, Pause, Play, Square, TriangleAlert } from '../../icons';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
 
 const QT_LAYER_PALETTE = ['#ff6b6b', '#4dabf7', '#69db7c', '#ffd43b', '#9775fa', '#f783ac'];

@@ -9,7 +9,7 @@ import {
   notifyObjectLocked,
 } from '../../utils/transformLocks';
 import { IconButton } from '../shared/IconButton';
-import { LayoutGrid } from 'lucide-react';
+import { LayoutGrid } from '../../icons';
 
 const RadiusIcon = ({ size = 24 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
