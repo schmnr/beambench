@@ -1,14 +1,18 @@
 //! Turn a prepared marking list into the controller's own list records.
 //!
-//! This is what the Windows controller library does when its list calls are
-//! made. Every rule here was compared with what that library sent for the same
-//! calls on one Gweike G3 Ultra, for a fiber job, a diode job and a set of
-//! short lists that each changed one setting.
+//! Based on Windows controller library recordings from one G3 Ultra. The
+//! fiber repetition rate and ordering across setting changes were checked
+//! offline. The recorded Windows lists omitted the repetition rate.
 //!
 //! A record is a two-byte kind, a two-byte length and its values. Positions
 //! are controller coordinates from the machine's lens map. Times are whole
 //! microseconds.
-use crate::bsl::{lens_map::LensMap, mark_list::ListCall, staging::BslDelayMode};
+use crate::bsl::{
+    lens_map::LensMap,
+    mark_list::ListCall,
+    pulses::{MAX_PULSE_US, MIN_PULSE_US},
+    staging::BslDelayMode,
+};
 
 /// The library sends a mark longer than this as several records, each with
 /// its own corrected end point. Seen at 100, 200 and 400 mm/s on 20 mm.
@@ -42,6 +46,24 @@ pub(super) fn oscillator_off() -> Vec<Vec<u8>> {
 /// a list is confirmed.
 fn completion_mark() -> Vec<u8> {
     vec![0x02, 0x05, 4, 0]
+}
+
+/// Mode 3 carries the repetition period separately from the empty PWM record.
+fn fiber_repetition_rate(period_us: f64) -> Result<Vec<u8>, String> {
+    if !(MIN_PULSE_US..=MAX_PULSE_US).contains(&period_us) {
+        return Err("Invalid G3 source pulse timing.".into());
+    }
+    // The controller software rounds the frequency to single precision
+    // before converting to 48 MHz ticks. This matters near half ticks.
+    let frequency_khz = (1000.0 / period_us) as f32;
+    let ticks = (48_000.0 / f64::from(frequency_khz)).round() as u32;
+    // Both the 16-bit and 24-bit fields fit throughout the supported range.
+    let short = u16::try_from(ticks).map_err(|_| "Invalid G3 fiber repetition period.")?;
+    let mut record = vec![0x02, 0x13, 12, 0];
+    record.extend(short.to_be_bytes());
+    record.extend(&ticks.to_be_bytes()[1..]);
+    record.extend([0; 3]);
+    Ok(record)
 }
 
 fn two_bytes(value: i64, what: &str) -> Result<[u8; 2], String> {
@@ -115,8 +137,12 @@ impl Encoder<'_> {
                 pulse_length_us,
                 mopa_width_ns,
             } => {
+                // The planner emits the next layer's settings before its jump.
+                // Finish the preceding stroke with its own settings and delay.
+                self.release_mark(true)?;
                 let mut pulses = vec![0x02, 0x18, 30, 0];
                 if self.setup.mode == 3 {
+                    self.records.push(fiber_repetition_rate(period_us)?);
                     let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
                     width.extend(mopa_width_ns.to_be_bytes());
                     self.records.push(width);
@@ -137,6 +163,7 @@ impl Encoder<'_> {
                 self.records.push(pulses);
             }
             ListCall::NSetLaserPower { percent } => {
+                self.release_mark(true)?;
                 if percent > 100 {
                     return Err("Invalid G3 laser power.".into());
                 }
@@ -152,6 +179,7 @@ impl Encoder<'_> {
                 self.mark_speed = Some(speed(mm_per_second)?);
             }
             ListCall::NSetLaserDelays { on_us, off_us } => {
+                self.release_mark(true)?;
                 let mut delays = vec![0x02, 0x08, 8, 0, 0, 0];
                 delays.extend(two_bytes(on_us.into(), "laser-on delay")?);
                 self.records.push(delays);
@@ -447,8 +475,8 @@ mod tests {
                 "02050400"
             ]
         );
-        // The fiber: the pulse width, an empty pulse record, power as a
-        // fraction of 65535, and the oscillator ahead of everything.
+        // The fiber: oscillator, repetition rate, pulse width, empty PWM
+        // record and power as a fraction of 65535.
         assert_eq!(
             encode_with(
                 3,
@@ -457,6 +485,7 @@ mod tests {
             ),
             [
                 "0210080001001f40",
+                "02130c000640000640000000",
                 "02160800a5010064",
                 "02181e000000000000000000000000000000000000000000000000000000",
                 "02140a0023d601000014",
@@ -468,6 +497,89 @@ mod tests {
             "02140a0011eb01000014"
         );
         assert_eq!(hex(&oscillator_off()), ["0210080000000000", "02050400"]);
+    }
+
+    #[test]
+    fn fiber_repetition_rate_uses_the_requested_frequency() {
+        for (khz, expected) in [
+            (1.0, "02130c00bb8000bb80000000"),
+            (51.2, "02130c0003a90003a9000000"),
+            (100.0, "02130c0001e00001e0000000"),
+            (256.0, "02130c0000bc0000bc000000"),
+            (4000.0, "02130c00000c00000c000000"),
+        ] {
+            let record = fiber_repetition_rate(1000.0 / khz).unwrap();
+            assert_eq!(hex(&[record]), [expected], "{khz} kHz");
+        }
+        for period in [0.0, -1.0, 0.01, 1366.0, f64::NAN, f64::INFINITY] {
+            assert!(fiber_repetition_rate(period).is_err());
+        }
+    }
+
+    #[test]
+    fn new_layer_settings_follow_the_last_mark_of_the_previous_stroke() {
+        let mut body = vec![];
+        for (khz, power, width, off_us, y) in [(30.0, 14, 100, 250, 0.0), (100.0, 7, 50, 100, 1.0)]
+        {
+            body.extend([
+                ListCall::NSetLaserPulses {
+                    period_us: 1000.0 / khz,
+                    pulse_length_us: 1.0,
+                    mopa_width_ns: width,
+                },
+                ListCall::NSetLaserPower { percent: power },
+                ListCall::NSetJumpSpeed {
+                    mm_per_second: 2000.0,
+                },
+                ListCall::NSetMarkSpeed {
+                    mm_per_second: 200.0,
+                },
+                ListCall::NSetLaserDelays { on_us: 40, off_us },
+                ListCall::NJumpAbs {
+                    x_mm: -10.0,
+                    y_mm: y,
+                },
+                ListCall::NMarkAbs {
+                    x_mm: -9.0,
+                    y_mm: y,
+                },
+            ]);
+        }
+        let records = encode_with(3, Some(8000), &body);
+        assert_eq!(records[1], "02130c000640000640000000");
+        assert_eq!(records[7], step("0245", 5000, 250, 30068, 32768));
+        assert_eq!(records[8], "02130c0001e00001e0000000");
+        assert_eq!(records[9], "02160800a5010032");
+        assert_eq!(records[11], "02140a0011eb01000014");
+        assert_eq!(records[14], step("0245", 5000, 100, 30064, 32486));
+    }
+
+    #[test]
+    fn diode_pulses_and_standalone_power_or_delay_changes_finish_the_stroke() {
+        let diode = ListCall::NSetLaserPulses {
+            period_us: 25.0,
+            pulse_length_us: 5.0,
+            mopa_width_ns: 0,
+        };
+        for (mode, change, opcode) in [
+            (0, diode, "0218"),
+            (3, ListCall::NSetLaserPower { percent: 7 }, "0214"),
+            (
+                3,
+                ListCall::NSetLaserDelays {
+                    on_us: 10,
+                    off_us: 120,
+                },
+                "0208",
+            ),
+        ] {
+            // Stop immediately after the first mark, before a jump would flush it.
+            let mut body = STROKE[..7].to_vec();
+            body.push(change);
+            let records = encode_with(mode, None, &body);
+            assert_eq!(records[3], step("0245", 5000, 250, 30068, 32768));
+            assert!(records[4].starts_with(opcode));
+        }
     }
 
     #[test]
