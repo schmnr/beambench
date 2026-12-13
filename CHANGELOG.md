@@ -5,6 +5,11 @@
 - The app has a refreshed look: a new typeface, a new icon set and calmer
   colors in both the dark and light themes. Layouts are unchanged.
 
+- The Resume button on the Laser panel, job controls and quality tests no
+  longer reads as a CV or résumé in German, Greek, Spanish, French, Korean,
+  Brazilian Portuguese, Russian and Chinese. The Preview toolbar button now
+  reads naturally in Spanish and Polish, and Frame is capitalized in Spanish.
+
 ## 0.2.52
 
 - When Preview or Frame finds artwork outside the workspace, Show artwork

@@ -1057,7 +1057,7 @@
       "stopping": "Stoppen...",
       "stop": "Stopp",
       "resuming": "Fortsetzung...",
-      "resume": "Lebenslauf",
+      "resume": "Fortsetzen",
       "starting": "Beginnt...",
       "start": "Starten",
       "save_gcode": "G-Code speichern",
@@ -2276,7 +2276,7 @@
       "job_control": {
         "cancel": "Abbrechen",
         "pause": "Pause",
-        "resume": "Lebenslauf",
+        "resume": "Fortsetzen",
         "start": "Starten"
       },
       "laser": {
@@ -2360,7 +2360,7 @@
         "reduce_direction_changes": "Richtungsänderungen reduzieren",
         "reduce_travel_moves": "Reisebewegungen reduzieren",
         "remove_overlapping_lines": "Überlappende Linien entfernen",
-        "resume": "Lebenslauf",
+        "resume": "Fortsetzen",
         "rubber_band_frame": "Gummibandrahmen",
         "save_gcode": "GCode speichern",
         "set_user_origin": "Legen Sie den Benutzerursprung fest",

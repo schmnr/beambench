@@ -1051,13 +1051,13 @@
       "preview": "Vista previa",
       "creating": "Creando...",
       "create_on_canvas": "Crear en lienzo",
-      "frame": "marco",
+      "frame": "Marco",
       "pausing": "Pausando...",
       "pause": "Pausa",
       "stopping": "Parando...",
       "stop": "Detener",
       "resuming": "Reanudando...",
-      "resume": "Currículum",
+      "resume": "Reanudar",
       "starting": "Empezando...",
       "start": "Empezar",
       "save_gcode": "Guardar código G",
@@ -1498,7 +1498,7 @@
       "fit_selection": "Selección de ajuste",
       "grid": "Red",
       "snap": "Quebrar",
-      "preview": "Avance",
+      "preview": "Vista previa",
       "camera_overlay": "Superposición de cámara",
       "device_settings": "Configuración del dispositivo",
       "group": "Grupo",
@@ -2276,7 +2276,7 @@
       "job_control": {
         "cancel": "Cancelar",
         "pause": "Pausa",
-        "resume": "Currículum",
+        "resume": "Reanudar",
         "start": "Empezar"
       },
       "laser": {
@@ -2325,7 +2325,7 @@
         "finish_dont_move": "no te muevas",
         "finish_position": "Posición final",
         "finish_return_to_origin": "Regreso al origen",
-        "frame": "marco",
+        "frame": "Marco",
         "frame_speed": "Velocidad de encuadre",
         "frame_laser_on": "Marco: Láser encendido",
         "frame_mode_hull": "Outline",
@@ -2360,7 +2360,7 @@
         "reduce_direction_changes": "Reducir los cambios de dirección",
         "reduce_travel_moves": "Reducir los movimientos de viaje",
         "remove_overlapping_lines": "Eliminar líneas superpuestas",
-        "resume": "Currículum",
+        "resume": "Reanudar",
         "rubber_band_frame": "Marco de banda de goma",
         "save_gcode": "Guardar código G",
         "set_user_origin": "Establecer origen de usuario",
@@ -2452,7 +2452,7 @@
         "confirm_laser_frame": "Confirmar marco láser",
         "confirm_frame": "Confirmar marco",
         "frame_laser_on": "Marco: Láser encendido",
-        "frame": "marco",
+        "frame": "Marco",
         "profiles": "Perfiles"
       },
       "preset": {
@@ -3177,7 +3177,7 @@
         },
         "alignment": {
           "manual": "Manual",
-          "preview": "Avance",
+          "preview": "Vista previa",
           "none": "ninguno"
         },
         "choose_camera": "Elige cámara",
