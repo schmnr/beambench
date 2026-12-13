@@ -10,6 +10,7 @@ import { FEEDBACK_REPORT_OPEN_EVENT } from '../../../feedbackEvents';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
 import { artilumePresetCases } from '../../../test-utils/artilumePresets';
 import { monportPresetCases } from '../../../test-utils/monportPresets';
+import { chooseOption, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 import { longerNanoDuoPresetCases, longerNanoPresetCases } from '../../../test-utils/longerNanoPresets';
 import {
   machineSelectedSourcePresetCases,
@@ -102,7 +103,7 @@ describe('MachineProfileDialog', () => {
 
     render(<MachineProfileDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByText('Dialog Profile'));
-    fireEvent.change(screen.getByLabelText('Ruida lift table axis'), { target: { value: 'u' } });
+    await chooseOption('Ruida lift table axis', 'U');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
@@ -501,7 +502,7 @@ describe('MachineProfileDialog', () => {
     fireEvent.click(screen.getByText('New'));
 
     await waitFor(() => {
-      expect((screen.getByLabelText('Origin') as HTMLSelectElement).value).toBe('bottom_left');
+      expect(selectedOptionLabel('Origin')).toBe('Bottom Left');
     });
     expect((screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(
       true,
@@ -818,7 +819,7 @@ describe('MachineProfileDialog', () => {
       expect((screen.getByLabelText('Air On G-code') as HTMLInputElement).value).toBe(airOn);
       expect((screen.getByLabelText('Width (mm)') as HTMLInputElement).value).toBe(String(width));
       expect((screen.getByLabelText('Height (mm)') as HTMLInputElement).value).toBe(String(height));
-      expect((screen.getByLabelText('Origin') as HTMLSelectElement).value).toBe(origin);
+      expect(selectedOptionLabel('Origin')).toBe(origin === 'top_left' ? 'Top Left' : 'Bottom Left');
       expect((screen.getByText('Constant Power (M3)', { exact: true }).parentElement?.querySelector('input') as HTMLInputElement).checked).toBe(constantPower);
       expect(loadProfiles).toHaveBeenCalled();
     });

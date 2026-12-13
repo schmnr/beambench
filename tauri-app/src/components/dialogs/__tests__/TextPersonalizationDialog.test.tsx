@@ -9,6 +9,7 @@ import { beginNewDocument } from '../../../stores/documentGeneration';
 import { usePreviewStore } from '../../../stores/previewStore';
 import { useUndoStore } from '../../../stores/undoStore';
 import { makeProject, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
+import { chooseOption } from '../../../test-utils/selectHelpers';
 import { defaultVariableTextConfig } from '../../../utils/variableText';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
@@ -66,7 +67,7 @@ describe('desktop text personalization', () => {
     useProjectStore.setState({ updateObjectData: update });
     render(<TextPersonalizationDialog objectId="label" onClose={close} />);
     await screen.findByText('Preview 1');
-    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'normal' } });
+    await chooseOption('Mode', 'Normal');
     await waitFor(() => expect(variableTextService.generateBatchPreview).toHaveBeenLastCalledWith('label', expect.objectContaining({ mode: 'normal', template: 'Preview 1' })));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Apply' })).toHaveProperty('disabled', false));
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
@@ -76,8 +77,8 @@ describe('desktop text personalization', () => {
   it('previews a chosen date format', async () => {
     vi.mocked(variableTextService.generateBatchPreview).mockResolvedValue(['05/11/2026']);
     render(<TextPersonalizationDialog objectId="label" onClose={close} />);
-    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'date_time' } });
-    fireEvent.change(screen.getByLabelText('Date format'), { target: { value: 'DD/MM/YYYY' } });
+    await chooseOption('Mode', 'Date/Time');
+    await chooseOption('Date format', 'DD/MM/YYYY');
     await screen.findByText('05/11/2026');
     expect(variableTextService.generateBatchPreview).toHaveBeenLastCalledWith('label', expect.objectContaining({ template: '{Date:DD/MM/YYYY}', mode: 'date_time' }));
   });
@@ -88,7 +89,7 @@ describe('desktop text personalization', () => {
     vi.mocked(open).mockResolvedValue('/tmp/names.csv');
     vi.mocked(variableTextService.loadCsvFile).mockResolvedValue({ headers: ['Name', 'Code'], rows: [['Zoë', 'A1'], ['Jo', 'A2']] });
     render(<TextPersonalizationDialog objectId="label" onClose={close} />);
-    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'merge_csv' } });
+    await chooseOption('Mode', 'Merge/CSV');
     fireEvent.click(screen.getByRole('button', { name: 'Load CSV...' }));
     await screen.findByRole('button', { name: 'Name' });
     expect(screen.getByLabelText('Template')).toHaveProperty('value', '{CSV:Name}');
@@ -127,7 +128,7 @@ describe('desktop text personalization', () => {
     vi.mocked(open).mockResolvedValue('/tmp/bad.csv');
     vi.mocked(variableTextService.loadCsvFile).mockRejectedValue(new Error('Unclosed quoted CSV field'));
     render(<TextPersonalizationDialog objectId="label" onClose={close} />);
-    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'merge_csv' } });
+    await chooseOption('Mode', 'Merge/CSV');
     fireEvent.click(screen.getByRole('button', { name: 'Load CSV...' }));
     await waitFor(() => expect(variableTextService.loadCsvFile).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Load CSV...' })).toHaveProperty('disabled', false));

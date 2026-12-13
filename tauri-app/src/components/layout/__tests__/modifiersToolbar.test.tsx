@@ -34,46 +34,46 @@ afterEach(() => {
 describe('ModifiersToolbar', () => {
   it('renders all modifier buttons', () => {
     render(<ModifiersToolbar />);
-    expect(screen.getByTitle('Offset')).toBeDefined();
-    expect(screen.getByTitle('Grid Array')).toBeDefined();
-    expect(screen.getByTitle('Circular Array')).toBeDefined();
-    expect(screen.getByTitle('Set Start Point')).toBeDefined();
-    expect(screen.getByTitle('Radius Tool')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Offset' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Grid Array' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Circular Array' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Set Start Point' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Radius Tool' })).toBeDefined();
   });
 
   it('does not duplicate Boolean operations from the Properties panel', () => {
     render(<ModifiersToolbar />);
-    expect(screen.queryByTitle('Weld')).toBeNull();
-    expect(screen.queryByTitle('Union')).toBeNull();
-    expect(screen.queryByTitle('Subtract')).toBeNull();
-    expect(screen.queryByTitle('Intersect')).toBeNull();
-    expect(screen.queryByTitle('Exclude')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Weld' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Union' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Subtract' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Intersect' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Exclude' })).toBeNull();
   });
 
   it('all buttons disabled when selected objects are locked', () => {
     useProjectStore.setState({ project: makeProject(true), selectedObjectIds: ['a', 'b'] });
     render(<ModifiersToolbar />);
-    expect(screen.getByTitle('Offset').closest('button')?.disabled).toBe(true);
-    expect(screen.getByTitle('Grid Array').closest('button')?.disabled).toBe(true);
-    expect(screen.getByTitle('Circular Array').closest('button')?.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Offset' }).closest('button')?.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Grid Array' }).closest('button')?.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Circular Array' }).closest('button')?.disabled).toBe(true);
   });
 
   it('Grid Array button opens a contextual Properties session instead of a dialog', () => {
     useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['a', 'b'] });
     render(<ModifiersToolbar />);
-    fireEvent.click(screen.getByTitle('Grid Array'));
+    fireEvent.click(screen.getByRole('button', { name: 'Grid Array' }));
     expect(useUiStore.getState().modifierPropertiesSession).toEqual({
       kind: 'grid_array',
       objectIds: ['a', 'b'],
     });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByTitle('Grid Array').closest('button')?.className).toContain('bg-bb-accent/15');
+    expect(screen.getByRole('button', { name: 'Grid Array' }).closest('button')?.className).toContain('bg-bb-accent/15');
   });
 
   it('Circular Array button opens a contextual Properties session instead of a dialog', () => {
     useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['a', 'b'] });
     render(<ModifiersToolbar />);
-    fireEvent.click(screen.getByTitle('Circular Array'));
+    fireEvent.click(screen.getByRole('button', { name: 'Circular Array' }));
     expect(useUiStore.getState().modifierPropertiesSession).toEqual({
       kind: 'circular_array',
       objectIds: ['a', 'b'],
@@ -94,7 +94,7 @@ describe('ModifiersToolbar', () => {
     updatePendingContent('Hello edited');
 
     render(<ModifiersToolbar />);
-    fireEvent.click(screen.getByTitle('Offset'));
+    fireEvent.click(screen.getByRole('button', { name: 'Offset' }));
     expect(useUiStore.getState().modifierPropertiesSession).toBeNull();
 
     finishCommit(true);
@@ -111,7 +111,7 @@ describe('ModifiersToolbar', () => {
     useUiStore.setState({ modifierPropertiesSession: { kind: 'offset', objectIds: ['a', 'b'] } });
     render(<ModifiersToolbar />);
 
-    fireEvent.click(screen.getByTitle('Offset'));
+    fireEvent.click(screen.getByRole('button', { name: 'Offset' }));
 
     expect(useUiStore.getState().modifierPropertiesSession).toBeNull();
   });
@@ -120,7 +120,7 @@ describe('ModifiersToolbar', () => {
     const gridArray = vi.fn().mockResolvedValue(undefined);
     useProjectStore.setState({ project: makeProject(true), selectedObjectIds: ['a', 'b'], gridArray });
     render(<ModifiersToolbar />);
-    fireEvent.click(screen.getByTitle('Grid Array'));
+    fireEvent.click(screen.getByRole('button', { name: 'Grid Array' }));
     expect(useUiStore.getState().modifierPropertiesSession).toBeNull();
     expect(gridArray).not.toHaveBeenCalled();
   });

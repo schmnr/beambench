@@ -8,6 +8,7 @@ import { useAppStore } from '../../../stores/appStore';
 import type { ObjectData } from '../../../types/project';
 import { setAppCommandDialogActions } from '../../../commands/appCommands';
 import { makeProject, makeProjectObject, makeAppSettings } from '../../../test-utils/projectFixtures';
+import { chooseOption } from '../../../test-utils/selectHelpers';
 import {
   clearPendingEdit,
   setPendingEdit,
@@ -206,10 +207,10 @@ describe('TextDefaultsSection', () => {
     expect(Number(sizeInput.getAttribute('min'))).toBeCloseTo(0.1 / 25.4);
   });
 
-  it('makes Bend visible immediately and exposes its direction and baseline offset', () => {
+  it('makes Bend visible immediately and exposes its direction and baseline offset', async () => {
     render(<TextDefaultsSection />);
 
-    fireEvent.change(screen.getByLabelText('Shape'), { target: { value: 'bend' } });
+    await chooseOption('Shape', 'Bend');
 
     expect(useUiStore.getState().textDefaults).toMatchObject({
       layout_mode: 'bend',
@@ -223,9 +224,9 @@ describe('TextDefaultsSection', () => {
     expect(screen.getByLabelText('Distort')).toHaveProperty('disabled', false);
   });
 
-  it('offers all circle placements and updates the selected placement', () => {
+  it('offers all circle placements and updates the selected placement', async () => {
     render(<TextDefaultsSection />);
-    fireEvent.change(screen.getByLabelText('Shape'), { target: { value: 'circle' } });
+    await chooseOption('Shape', 'Circle');
 
     expect(screen.getByLabelText('Arc Span')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Bottom' }));
@@ -239,9 +240,9 @@ describe('TextDefaultsSection', () => {
     });
   });
 
-  it('hides controls that do not affect mapped envelope shapes', () => {
+  it('hides controls that do not affect mapped envelope shapes', async () => {
     render(<TextDefaultsSection />);
-    fireEvent.change(screen.getByLabelText('Shape'), { target: { value: 'wave' } });
+    await chooseOption('Shape', 'Wave');
 
     expect(screen.queryByLabelText('Align')).toBeNull();
     expect(screen.queryByLabelText('V Align')).toBeNull();

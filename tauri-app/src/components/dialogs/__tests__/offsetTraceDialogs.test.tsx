@@ -10,6 +10,7 @@ import { importService } from '../../../services/importService';
 import { vectorService } from '../../../services/vectorService';
 import type { OffsetPreview } from '../../../types/vector';
 import { makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
+import { chooseOption, optionLabels, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
@@ -79,9 +80,7 @@ describe('OffsetDialog', () => {
     render(<OffsetDialog objectIds={['obj-1']} onClose={vi.fn()} />);
 
     // Find corner style select by its label
-    const cornerLabel = screen.getByText('Corner Style');
-    const cornerSelect = cornerLabel.closest('label')!.querySelector('select')!;
-    fireEvent.change(cornerSelect, { target: { value: 'round' } });
+    await chooseOption('Corner Style', 'Round');
 
     fireEvent.click(screen.getByTestId('offset-submit'));
 
@@ -93,11 +92,8 @@ describe('OffsetDialog', () => {
 
   it('corner style dropdown default option shows "Miter" label', () => {
     render(<OffsetDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-    const cornerLabel = screen.getByText('Corner Style');
-    const cornerSelect = cornerLabel.closest('label')!.querySelector('select')!;
     // The selected option text should be "Miter", not "Corner"
-    const selectedOption = cornerSelect.options[cornerSelect.selectedIndex];
-    expect(selectedOption.text).toBe('Miter');
+    expect(selectedOptionLabel('Corner Style')).toBe('Miter');
   });
 
   it('submits multi-object offset in a single call', async () => {
@@ -201,14 +197,13 @@ describe('OffsetDialog', () => {
     await waitFor(() => {
       expect(screen.getByText('Side')).toBeDefined();
     });
-    const sideSelect = screen.getByText('Side').closest('label')!.querySelector('select')!;
-    expect(Array.from(sideSelect.options).map((o) => o.text)).toEqual([
+    expect(optionLabels('Side')).toEqual([
       'Side A',
       'Side B',
       'Both sides',
     ]);
     // Default applied once for the open selection.
-    await waitFor(() => expect(sideSelect.value).toBe('both'));
+    await waitFor(() => expect(selectedOptionLabel('Side')).toBe('Both sides'));
     spy.mockRestore();
   });
 
@@ -320,8 +315,7 @@ describe('OffsetDialog', () => {
     await waitFor(() => expect(resolvers.length).toBe(1));
     await act(async () => { resolvers[0]({ paths: oneSided, source_all_open: true }); });
 
-    const sideSelect = screen.getByText('Side').closest('label')!.querySelector('select')!;
-    expect(sideSelect.value).toBe('both');
+    expect(selectedOptionLabel('Side')).toBe('Both sides');
     expect(useUiStore.getState().offsetPreview).toBeNull();
 
     await act(async () => { await new Promise((r) => setTimeout(r, 160)); });
@@ -341,19 +335,15 @@ describe('OffsetDialog', () => {
     });
     render(<OffsetDialog objectIds={['line-1']} onClose={vi.fn()} />);
 
-    const sideSelect = await waitFor(() => {
-      const s = screen.getByText('Side').closest('label')!.querySelector('select')!;
-      expect(s.value).toBe('both');
-      return s;
-    });
+    await waitFor(() => expect(selectedOptionLabel('Side')).toBe('Both sides'));
     // User switches to Side B; a later preview run must not snap back to both.
-    fireEvent.change(sideSelect, { target: { value: 'inward' } });
-    expect(sideSelect.value).toBe('inward');
+    await chooseOption('Side', 'Side B');
+    expect(selectedOptionLabel('Side')).toBe('Side B');
     const distance = screen.getByText('Distance (mm)').closest('label')!.querySelector('input')!;
     fireEvent.change(distance, { target: { value: '3' } });
     // Let the debounced preview run (past the 120ms debounce) inside act.
     await act(async () => { await new Promise((r) => setTimeout(r, 160)); });
-    expect(sideSelect.value).toBe('inward');
+    expect(selectedOptionLabel('Side')).toBe('Side B');
     spy.mockRestore();
   });
 
@@ -367,8 +357,7 @@ describe('OffsetDialog', () => {
     await waitFor(() => expect(resolvers.length).toBe(1));
     // User-picked sides publish immediately, so this isolates stale-response handling
     // from the open-selection auto-default to Both sides.
-    const direction = screen.getByText('Direction').closest('label')!.querySelector('select')!;
-    fireEvent.change(direction, { target: { value: 'inward' } });
+    await chooseOption('Direction', 'Inward');
     await act(async () => { await new Promise((r) => setTimeout(r, 160)); });
     await waitFor(() => expect(resolvers.length).toBe(2));
 

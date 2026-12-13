@@ -6,6 +6,7 @@ import { useUiStore } from '../../../stores/uiStore';
 import { useMeasurementStore } from '../../../stores/measurementStore';
 import { importService } from '../../../services/importService';
 import { projectService } from '../../../services/projectService';
+import { chooseOption } from '../../../test-utils/selectHelpers';
 import { makeLayer, makeProject as makeProjectFixture, makeProjectObject, makeStarObjectData, makeTextObjectData } from '../../../test-utils/projectFixtures';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -503,9 +504,7 @@ describe('PropertiesPanel', () => {
     useUiStore.setState({ pendingGuidePathTextId: null });
 
     render(<PropertiesPanel />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Shape' }), {
-      target: { value: 'path' },
-    });
+    await chooseOption('Shape', 'Path');
 
     await waitFor(() => {
       expect(updateObjectData).toHaveBeenCalledWith(
