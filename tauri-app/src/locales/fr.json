@@ -2330,6 +2330,7 @@
         "section_job": "Tâche",
         "section_light_door": "Éclairage et porte",
         "section_placement": "Placement",
+        "frame_mode": "Forme du cadrage",
         "frame_mode_rect": "Rectangle",
         "frame_warning": "Le cadre déplacera la tête laser autour des limites du projet avec le laser éteint. Assurez-vous que la zone de travail est dégagée.",
         "go_to_user_origin": "Aller à l'origine de l'utilisateur",

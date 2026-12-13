@@ -2330,6 +2330,7 @@
         "section_job": "작업",
         "section_light_door": "조명 및 도어",
         "section_placement": "배치",
+        "frame_mode": "프레임 모양",
         "frame_mode_rect": "Box",
         "frame_warning": "프레임은 레이저가 꺼진 상태에서 프로젝트 경계 주위로 레이저 헤드를 이동합니다. 작업 공간이 깨끗한지 확인하세요.",
         "go_to_user_origin": "사용자 출처로 이동",

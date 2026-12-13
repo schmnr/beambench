@@ -2330,6 +2330,7 @@
         "section_job": "Jobb",
         "section_light_door": "Lys og dør",
         "section_placement": "Plassering",
+        "frame_mode": "Rammeform",
         "frame_mode_rect": "Box",
         "frame_warning": "Rammen vil flytte laserhodet rundt prosjektgrensene med laseren av. Sørg for at arbeidsområdet er klart.",
         "go_to_user_origin": "Gå til brukeropprinnelse",

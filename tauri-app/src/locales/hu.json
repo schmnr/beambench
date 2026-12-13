@@ -2330,6 +2330,7 @@
         "section_job": "Munka",
         "section_light_door": "Világítás és ajtó",
         "section_placement": "Elhelyezés",
+        "frame_mode": "Keret alakja",
         "frame_mode_rect": "Box",
         "frame_warning": "A keret a lézerfejet a projekt határain mozgatja kikapcsolt lézer mellett. Győződjön meg arról, hogy a munkaterület tiszta.",
         "go_to_user_origin": "Lépjen a Felhasználói eredetre",

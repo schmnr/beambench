@@ -2330,6 +2330,7 @@
         "section_job": "ジョブ",
         "section_light_door": "ライトとドア",
         "section_placement": "配置",
+        "frame_mode": "フレームの形状",
         "frame_mode_rect": "Box",
         "frame_warning": "フレームは、レーザーをオフにして、プロジェクト境界の周りでレーザー ヘッドを移動します。作業エリアに何もないことを確認してください。",
         "go_to_user_origin": "ユーザーオリジンに移動",

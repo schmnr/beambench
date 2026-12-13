@@ -2330,6 +2330,7 @@
         "section_job": "Lavoro",
         "section_light_door": "Luce e sportello",
         "section_placement": "Posizionamento",
+        "frame_mode": "Forma della cornice",
         "frame_mode_rect": "Box",
         "frame_warning": "Il telaio sposterà la testa del laser attorno ai limiti del progetto con il laser spento. Assicurarsi che l'area di lavoro sia libera.",
         "go_to_user_origin": "Vai a Origine utente",

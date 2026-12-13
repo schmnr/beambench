@@ -34,7 +34,7 @@ import { G3FramePreview } from './G3FramePreview';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { LaserConnectionMode } from './LaserConnectionMode';
-import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -204,6 +204,7 @@ function LocalLaserPanel() {
   const frameSpeed = useUiStore((s) => s.moveWindowJogFeedRateMmMin);
   const setFrameSpeed = useUiStore((s) => s.setMoveWindowJogFeedRateMmMin);
   const startInFlightRef = useRef(false);
+  const laserFrameWarningId = useId();
   const project = useProjectStore((s) => s.project);
   const setStartFrom = useProjectStore((s) => s.setStartFrom);
   const setJobOrigin = useProjectStore((s) => s.setJobOrigin);
@@ -818,7 +819,7 @@ function LocalLaserPanel() {
               </Button>
               <div data-testid="frame-mode-toggle" className="min-w-[124px] shrink-0">
                 <SegmentedControl
-                  label={t('panels.machine.laser.frame')}
+                  label={t('panels.machine.laser.frame_mode')}
                   value={frameMode}
                   onChange={setFrameMode}
                   disabled={!canFrame}
@@ -855,9 +856,15 @@ function LocalLaserPanel() {
             />
             <Tooltip label={t('panels.machine.laser.laser_on_frame_warning')}>
               <div>
+                <span id={laserFrameWarningId} className="sr-only">
+                  {t('panels.machine.laser.laser_on_frame_warning')}
+                </span>
                 <Toggle
                   label={t('panels.machine.laser.frame_laser_on')}
                   testId="laser-frame-toggle"
+                  describedBy={laserFrameWarningId}
+                  // Red label while framing will fire the laser, as the old row was.
+                  className={laserOnFramingArmed ? '[&>span:first-child]:text-bb-error-fg' : ''}
                   checked={!laserOffFrameOnly && (profileLaserOnFraming || laserFrameRequested)}
                   disabled={laserOffFrameOnly || !canConfigureFrame || frameConfirm || profileLaserOnFraming}
                   onChange={setLaserFrameRequested}
@@ -870,6 +877,7 @@ function LocalLaserPanel() {
         {showFrameControls && frameConfirm && (
           <MachineStateBanner
             tone={frameLaserOnConfirm ? 'alarm' : 'paused'}
+            testId="frame-warning"
             icon={<TriangleAlert size={16} />}
             title={
               frameLaserOnConfirm

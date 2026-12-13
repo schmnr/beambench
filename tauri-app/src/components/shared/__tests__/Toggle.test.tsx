@@ -35,4 +35,18 @@ describe('Toggle', () => {
     expect(input).toBe(screen.getByRole('checkbox', { name: 'Laser' }));
     expect((input as HTMLInputElement).checked).toBe(true);
   });
+
+  it('uses the label type size and passes a description to the checkbox', () => {
+    render(
+      <>
+        <Toggle label="Armed" checked={false} onChange={vi.fn()} describedBy="armed-help" />
+        <span id="armed-help">Fires the laser</span>
+      </>,
+    );
+    const input = screen.getByRole('checkbox', { name: 'Armed' });
+    expect(input.getAttribute('aria-describedby')).toBe('armed-help');
+    const label = input.closest('label')!;
+    expect(label.className).toContain('text-label');
+    expect(label.className).not.toContain('text-xs');
+  });
 });

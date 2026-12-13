@@ -8,6 +8,8 @@ interface ToggleProps {
   labelFirst?: boolean;
   /** Test id for the checkbox input. */
   testId?: string;
+  /** Id of the element that describes the checkbox (aria-describedby). */
+  describedBy?: string;
 }
 
 /**
@@ -22,10 +24,11 @@ export function Toggle({
   disabled,
   className = '',
   testId,
+  describedBy,
 }: ToggleProps) {
   return (
     <label
-      className={`flex min-h-8 items-center justify-between gap-3 text-xs ${
+      className={`flex min-h-8 items-center justify-between gap-3 text-label ${
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       } ${className}`}
     >
@@ -35,6 +38,7 @@ export function Toggle({
         <input
           type="checkbox"
           data-testid={testId}
+          aria-describedby={describedBy}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           disabled={disabled}

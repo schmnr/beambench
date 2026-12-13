@@ -381,7 +381,7 @@ describe('Laser panel parity: connected and idle', () => {
   it('3.7 Frame section heading and Box / Outline segmented control', async () => {
     await renderLaser(connectedIdle);
     expect(screen.getByRole('heading', { name: 'Frame' })).toBeInTheDocument();
-    const mode = within(screen.getByTestId('frame-mode-toggle')).getByRole('radiogroup');
+    const mode = within(screen.getByTestId('frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
     const box = within(mode).getByRole('radio', { name: 'Box' });
     const outline = within(mode).getByRole('radio', { name: 'Outline' });
     expect(box).toHaveAttribute('aria-checked', 'true');
@@ -628,7 +628,8 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(frame().textContent).toBe('Confirm Frame');
     expect(frame().className).toContain('text-bb-warning');
     expect(frame().className).toContain('rgb(var(--bb-warning)/0.55)');
-    const banner = screen.getByText(/Frame will move laser head around project bounds/).closest('[role]') as HTMLElement;
+    const banner = screen.getByTestId('frame-warning');
+    expect(banner).toHaveTextContent(/Frame will move laser head around project bounds/);
     expect(banner).toHaveAttribute('role', 'status');
     expect(banner.className).toContain('bg-bb-warning-bg');
   });
@@ -643,7 +644,8 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     fireEvent.click(frame(), { shiftKey: true });
     expect(frame().textContent).toBe('Confirm Laser Frame');
     expect(frame().className).toContain('text-bb-error-fg');
-    const banner = screen.getByText(/Laser-on frame will fire at low power/).closest('[role]') as HTMLElement;
+    const banner = screen.getByTestId('frame-warning');
+    expect(banner).toHaveTextContent(/Laser-on frame will fire at low power/);
     expect(banner).toHaveAttribute('role', 'alert');
     expect(banner.className).toContain('bg-bb-error-bg');
     fireEvent.click(frame());
@@ -656,8 +658,12 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     const toggle = screen.getByTestId('laser-frame-toggle') as HTMLInputElement;
     act(() => toggle.focus());
     expect(screen.getByRole('tooltip')).toHaveTextContent(/Laser-on frame will fire at low power/);
+    expect(toggle).toHaveAccessibleDescription(/Laser-on frame will fire at low power/);
+    const label = screen.getByText('Frame: Laser On', { selector: 'span' });
+    expect(label.closest('label')!.className).not.toContain('text-bb-error-fg');
     fireEvent.click(toggle);
     expect(toggle.checked).toBe(true);
+    expect(label.closest('label')!.className).toContain('text-bb-error-fg');
     expect(frame().textContent).toBe('Frame: Laser On');
     expect(frame().className).toContain('text-bb-error-fg');
   });
@@ -689,35 +695,53 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(machineService.finishFraming).toHaveBeenCalledWith('f1');
   });
 
-  it('overrides: Reset all in the heading row, and the middle buttons show the percentage in tint and reset to 100%', async () => {
-    await renderLaser(() => {
-      running();
-      useMachineStore.setState({
-        machineStatus: makeMachineStatus({ run_state: 'run', feed_override: 120, spindle_override: 90 }),
-      });
+  const overridesAt = () => {
+    running();
+    useMachineStore.setState({
+      machineStatus: makeMachineStatus({ run_state: 'run', feed_override: 120, spindle_override: 90 }),
     });
+  };
+
+  it('overrides: Reset all in the heading row, and the middle buttons show the percentage in tint and reset to 100%', async () => {
+    await renderLaser(overridesAt);
     const resetAll = button('Reset All Overrides');
     expect(resetAll.className).toContain('bg-transparent');
-    const [feedReset, powerReset] = screen.getAllByRole('button', { name: 'Reset to 100%' });
+    const feedReset = within(screen.getByRole('group', { name: 'Feed' })).getByRole('button', { name: /120%/ });
+    const powerReset = within(screen.getByRole('group', { name: 'Power' })).getByRole('button', { name: /90%/ });
+    expect(feedReset).toHaveAccessibleName('120% Reset to 100%');
+    expect(powerReset).toHaveAccessibleName('90% Reset to 100%');
     expect(feedReset.textContent).toBe('120%');
     expect(powerReset.textContent).toBe('90%');
     expect(feedReset.className).toContain('text-bb-accent');
     expect(feedReset.className).toContain('!h-6');
     act(() => feedReset.focus());
     expect(screen.getByRole('tooltip')).toHaveTextContent('Reset to 100%');
-    fireEvent.click(feedReset);
-    fireEvent.click(powerReset);
     fireEvent.click(resetAll);
     await act(async () => {});
-    expect(machineService.setFeedOverride).toHaveBeenCalledWith('reset');
-    expect(machineService.setSpindleOverride).toHaveBeenCalledWith('reset');
     expect(machineService.resetAllOverrides).toHaveBeenCalled();
-    const feed = screen.getByRole('group', { name: 'Feed' });
-    expect(within(feed).getAllByRole('button').map((b) => b.textContent)).toEqual(['-10%', '-1%', '120%', '+1%', '+10%']);
-    fireEvent.click(within(feed).getByRole('button', { name: '+10%' }));
+    expect(within(screen.getByRole('group', { name: 'Feed' })).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['-10%', '-1%', '120%', '+1%', '+10%']);
+  });
+
+  it.each([
+    ['Feed', 0, 'setFeedOverride', 'decrease_10'],
+    ['Feed', 1, 'setFeedOverride', 'decrease_1'],
+    ['Feed', 2, 'setFeedOverride', 'reset'],
+    ['Feed', 3, 'setFeedOverride', 'increase_1'],
+    ['Feed', 4, 'setFeedOverride', 'increase_10'],
+    ['Power', 0, 'setSpindleOverride', 'decrease_10'],
+    ['Power', 1, 'setSpindleOverride', 'decrease_1'],
+    ['Power', 2, 'setSpindleOverride', 'reset'],
+    ['Power', 3, 'setSpindleOverride', 'increase_1'],
+    ['Power', 4, 'setSpindleOverride', 'increase_10'],
+  ] as const)('overrides: %s button %i sends %s(%s)', async (row, index, method, action) => {
+    await renderLaser(overridesAt);
+    fireEvent.click(within(screen.getByRole('group', { name: row })).getAllByRole('button')[index]);
     await act(async () => {});
-    expect(machineService.setFeedOverride).toHaveBeenCalledWith('increase_10');
-    expect(screen.getByRole('group', { name: 'Power' })).toBeInTheDocument();
+    expect(machineService[method]).toHaveBeenCalledTimes(1);
+    expect(machineService[method]).toHaveBeenCalledWith(action);
+    const other = method === 'setFeedOverride' ? 'setSpindleOverride' : 'setFeedOverride';
+    expect(machineService[other]).not.toHaveBeenCalled();
   });
 
   it('placement: profile select explains why it is locked while connected, and can be chosen when disconnected', async () => {

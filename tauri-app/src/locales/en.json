@@ -2482,6 +2482,7 @@
         "section_job": "Job",
         "section_light_door": "Light and door",
         "section_placement": "Placement",
+        "frame_mode": "Frame shape",
         "frame_mode_rect": "Box",
         "frame_warning": "Frame will move laser head around project bounds with the laser off. Ensure work area is clear.",
         "go_to_user_origin": "Go to User Origin",

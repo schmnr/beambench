@@ -48,7 +48,7 @@ function OverrideRow({
         <Button
           tone="tint"
           className={`${STEP_BUTTON_CLASS} tabular-nums`}
-          aria-label={resetLabel}
+          aria-label={`${percent}% ${resetLabel}`}
           onClick={() => onAction(RESET_ACTION)}
         >
           {percent}%
