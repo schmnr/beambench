@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Temizleme geçişini etkinleştir",
       "depth_cleanup_every": "Şu kadar geçişten sonra temizle",
       "depth_cleanup_whole_image": "Tüm resmi temizle",
+      "depth_cleanup_background": "Temizleme, beyaz alanları ve içe aktarmadan önce saydam olan arka planları da kapsar.",
       "depth_cleanup_speed": "Temizleme hızı",
       "depth_cleanup_power": "Temizleme gücü (%)",
       "depth_cleanup_frequency": "Temizleme frekansı (kHz)",

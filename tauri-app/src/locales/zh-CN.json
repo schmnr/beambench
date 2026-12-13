@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "启用清理通过",
       "depth_cleanup_every": "每隔多少次通过清理",
       "depth_cleanup_whole_image": "清理整幅图像",
+      "depth_cleanup_background": "清理范围包括白色区域和导入前透明的背景。",
       "depth_cleanup_speed": "清理速度",
       "depth_cleanup_power": "清理功率 (%)",
       "depth_cleanup_frequency": "清理频率 (kHz)",

@@ -84,7 +84,8 @@ describe('CutSettingsEditor', () => {
       field_width_mm: 170, field_height_mm: 170, swap_xy: false, flip_x: false, flip_y: false,
       sources: [
         { id: 'fiber', kind: 'fiber', name: 'MOPA fiber', default_frequency_khz: 30,
-          frequency_khz_min: 1, frequency_khz_max: 4000, pulse_widths_ns: [100, 180] },
+          frequency_khz_min: 1, frequency_khz_max: 4000, pulse_widths_ns: [100, 180],
+          g3_pen_pulses: { pulse_width_us: 1, mopa_width_ns: 10 } },
         { id: 'diode', kind: 'diode', name: 'Blue diode', default_frequency_khz: 30,
           frequency_khz_min: 30, frequency_khz_max: 200, pulse_widths_ns: [] },
       ],
@@ -97,6 +98,7 @@ describe('CutSettingsEditor', () => {
     const change = (patch: object) => expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id,
       layer.entries[0].id, { galvo: { ...layer.entries[0].galvo, ...patch } });
     const freq = screen.getByRole('spinbutton', { name: 'Frequency (kHz)' });
+    expect(freq.getAttribute('max')).toBe('1000');
     fireEvent.change(freq, { target: { value: '45.5' } });
     fireEvent.blur(freq);
     change({ frequency_khz: 45.5 });

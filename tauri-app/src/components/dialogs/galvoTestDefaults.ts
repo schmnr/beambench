@@ -1,3 +1,4 @@
+import { jobSource } from '../../utils/galvoSource';
 import {
   DEFAULT_INTERVAL_TEST_SETTINGS,
   DEFAULT_MATERIAL_TEST_SETTINGS,
@@ -24,9 +25,9 @@ export function galvoTestSource(
   settings: GalvoEntrySettings | null | undefined,
 ): GalvoProfileSource | undefined {
   if (!galvo) return undefined;
-  return settings?.source_id
+  return jobSource(settings?.source_id
     ? galvo.sources.find((source) => source.id === settings.source_id)
-    : galvo.sources[0];
+    : galvo.sources[0]);
 }
 
 /** Whether a side of the grid can vary this setting on the chosen source. */

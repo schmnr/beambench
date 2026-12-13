@@ -70,6 +70,20 @@ pub struct GalvoSource {
     pub g3_mo_timing: Option<G3MasterOscillatorTiming>,
 }
 
+impl GalvoSource {
+    /// Keep the imported range intact. Native G3 lists also require the
+    /// saved fiber pen duration to fit in one repetition period.
+    pub fn max_job_frequency_khz(&self) -> f64 {
+        if self.kind == GalvoSourceKind::Fiber
+            && let Some(pen) = self.g3_pen_pulses
+        {
+            self.frequency_khz_max.min(1000.0 / pen.pulse_width_us)
+        } else {
+            self.frequency_khz_max
+        }
+    }
+}
+
 impl Default for GalvoSource {
     fn default() -> Self {
         Self {

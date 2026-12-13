@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Aktivera rengöringspass",
       "depth_cleanup_every": "Rengör efter antal pass",
       "depth_cleanup_whole_image": "Rengör hela bilden",
+      "depth_cleanup_background": "Rengöringen omfattar även vita områden och bakgrunder som var genomskinliga före importen.",
       "depth_cleanup_speed": "Rengöringshastighet",
       "depth_cleanup_power": "Rengöringseffekt (%)",
       "depth_cleanup_frequency": "Rengöringsfrekvens (kHz)",

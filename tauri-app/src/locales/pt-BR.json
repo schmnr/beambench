@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Ativar passada de limpeza",
       "depth_cleanup_every": "Limpar após n.º de passadas",
       "depth_cleanup_whole_image": "Limpar a imagem inteira",
+      "depth_cleanup_background": "A limpeza inclui as áreas brancas e os fundos que eram transparentes antes da importação.",
       "depth_cleanup_speed": "Velocidade de limpeza",
       "depth_cleanup_power": "Potência de limpeza (%)",
       "depth_cleanup_frequency": "Frequência de limpeza (kHz)",

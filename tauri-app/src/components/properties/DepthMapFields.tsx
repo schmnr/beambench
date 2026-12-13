@@ -1,3 +1,4 @@
+import { jobSource } from '../../utils/galvoSource';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AppSettings } from '../../types/commands';
@@ -12,7 +13,7 @@ import {
   speedStepForUnit,
   speedUnitLabel,
 } from '../../utils/speedUnits';
-import { displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, mmToDisplay } from '../../utils/lengthUnits';
+import { displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, displayLineInterval } from '../../utils/lengthUnits';
 
 // SYNC WITH RUST: `DEPTH_LAYERS_MAX` and `DepthCleanup::default()` in
 // crates/beambench-core/src/layer.rs.
@@ -34,12 +35,6 @@ export function defaultDepthCleanup(): DepthCleanup {
 
 const FIELD_CLASS = 'flex min-h-8 items-center justify-between gap-3 text-xs';
 const INPUT_CLASS = 'rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text';
-
-/** Galvo line intervals are finer than the two decimals other lengths show. */
-function fineLength(mm: number, unit: AppSettings['display_unit']): number {
-  const places = unit === 'inches' ? 5 : 3;
-  return Number(mmToDisplay(mm, unit).toFixed(places));
-}
 
 /**
  * The settings of a sliced depth engraving: how many passes the picture is
@@ -130,6 +125,11 @@ export function DepthMapFields({
             checked={cleanup.whole_image}
             onChange={(whole_image) => setCleanup({ whole_image })}
           />
+          {cleanup.whole_image && (
+            <p role="status" className="text-xs text-bb-warning-fg">
+              {t('panels.sub_layer_stack.depth_cleanup_background')}
+            </p>
+          )}
           <NumberInput
             commit="blur"
             label={labelWithUnit(
@@ -160,7 +160,7 @@ export function DepthMapFields({
           />
           <CleanupFrequency
             saved={cleanup.frequency_khz ?? null}
-            source={source}
+            source={jobSource(source)}
             onChange={(frequency_khz) => setCleanup({ frequency_khz })}
           />
           <CleanupPulseWidth
@@ -174,10 +174,10 @@ export function DepthMapFields({
               t('panels.sub_layer_stack.depth_cleanup_line_interval'),
               lengthUnitLabel(displayUnit),
             )}
-            value={fineLength(cleanup.line_interval_mm, displayUnit)}
+            value={displayLineInterval(cleanup.line_interval_mm, displayUnit)}
             onChange={(value) => setCleanup({ line_interval_mm: displayToMm(value, displayUnit) })}
-            min={fineLength(0.005, displayUnit)}
-            max={fineLength(1, displayUnit)}
+            min={displayLineInterval(0.005, displayUnit)}
+            max={displayLineInterval(1, displayUnit)}
             step={lengthStep(displayUnit, 0.005, 0.0002)}
           />
         </>

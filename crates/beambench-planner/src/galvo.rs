@@ -587,13 +587,15 @@ fn mark_params(
         .and_then(|cleanup| cleanup.frequency_khz)
         .or(entry_settings.frequency_khz)
         .unwrap_or(source.default_frequency_khz);
-    if !(frequency_khz >= source.frequency_khz_min && frequency_khz <= source.frequency_khz_max) {
+    if !(frequency_khz >= source.frequency_khz_min
+        && frequency_khz <= source.max_job_frequency_khz())
+    {
         return Err(GalvoPlanError::FrequencyOutOfRange {
             layer_id: layer_id.to_owned(),
             source_id: source.id.clone(),
             requested_khz: frequency_khz,
             min_khz: source.frequency_khz_min,
-            max_khz: source.frequency_khz_max,
+            max_khz: source.max_job_frequency_khz(),
         });
     }
 
@@ -1608,6 +1610,49 @@ mod tests {
         .unwrap();
         assert_eq!(program.params[0].frequency_khz, 50.0);
         assert_eq!(program.params[0].pulse_width_ns, Some(100));
+    }
+
+    #[test]
+    fn saved_g3_fiber_timing_limits_main_and_cleanup_frequencies() {
+        let mut settings = settings();
+        settings.sources[0].frequency_khz_max = 4000.0;
+        let pen = beambench_core::galvo::G3PenPulseDefaults {
+            pulse_width_us: 1.0,
+            mopa_width_ns: 10,
+        };
+        settings.sources[0].g3_pen_pulses = Some(pen);
+        for cleanup in [false, true] {
+            for frequency in [1000., 1001.] {
+                let mut layer = depth_layer(Some(beambench_core::DepthCleanup {
+                    frequency_khz: Some(frequency),
+                    ..Default::default()
+                }));
+                if !cleanup {
+                    layer
+                        .primary_entry_mut()
+                        .galvo
+                        .as_mut()
+                        .unwrap()
+                        .frequency_khz = Some(frequency);
+                }
+                let result = lower_plan_to_galvo(
+                    &plan(vec![depth_pass(&layer, 1, 1, cleanup, 1)]),
+                    &[layer],
+                    &settings,
+                );
+                if frequency == 1000. {
+                    result.unwrap();
+                } else {
+                    assert!(matches!(
+                        result,
+                        Err(GalvoPlanError::FrequencyOutOfRange { max_khz: 1000., .. })
+                    ));
+                }
+            }
+        }
+        settings.sources[1].g3_pen_pulses = Some(pen);
+        settings.sources[1].frequency_khz_max = 4000.;
+        assert_eq!(settings.sources[1].max_job_frequency_khz(), 4000.);
     }
 
     #[test]

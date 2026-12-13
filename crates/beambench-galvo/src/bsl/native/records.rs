@@ -79,9 +79,9 @@ struct Move {
     y_mm: f64,
 }
 
-struct Encoder<'a> {
+struct Encoder<'a, F> {
     setup: &'a ListSetup<'a>,
-    records: Vec<Vec<u8>>,
+    emit: F,
     position: (f64, f64),
     jump_speed: Option<f64>,
     mark_speed: Option<f64>,
@@ -94,7 +94,7 @@ struct Encoder<'a> {
     held_mark: Option<Move>,
 }
 
-impl Encoder<'_> {
+impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
     fn push_move(&mut self, step: Move, delay: [u8; 2]) -> Result<(), String> {
         let (x, y) = self
             .setup
@@ -107,7 +107,7 @@ impl Encoder<'_> {
         record.extend(&x.to_be_bytes()[1..]);
         record.extend(&y.to_be_bytes()[1..]);
         record.extend([0; 4]);
-        self.records.push(record);
+        (self.emit)(record);
         Ok(())
     }
 
@@ -142,10 +142,10 @@ impl Encoder<'_> {
                 self.release_mark(true)?;
                 let mut pulses = vec![0x02, 0x18, 30, 0];
                 if self.setup.mode == 3 {
-                    self.records.push(fiber_repetition_rate(period_us)?);
+                    (self.emit)(fiber_repetition_rate(period_us)?);
                     let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
                     width.extend(mopa_width_ns.to_be_bytes());
-                    self.records.push(width);
+                    (self.emit)(width);
                     pulses.resize(30, 0);
                 } else {
                     let counts = |us: f64| {
@@ -160,7 +160,7 @@ impl Encoder<'_> {
                     pulses.extend(counts(pulse_length_us)?);
                     pulses.resize(30, 0);
                 }
-                self.records.push(pulses);
+                (self.emit)(pulses);
             }
             ListCall::NSetLaserPower { percent } => {
                 self.release_mark(true)?;
@@ -170,7 +170,7 @@ impl Encoder<'_> {
                 let mut power = vec![0x02, 0x14, 10, 0];
                 power.extend((u32::from(percent) * 65_535 / 100).to_be_bytes()[2..].iter());
                 power.extend([1, 0, 0, 0x14]);
-                self.records.push(power);
+                (self.emit)(power);
             }
             ListCall::NSetJumpSpeed { mm_per_second } => {
                 self.jump_speed = Some(speed(mm_per_second)?);
@@ -182,7 +182,7 @@ impl Encoder<'_> {
                 self.release_mark(true)?;
                 let mut delays = vec![0x02, 0x08, 8, 0, 0, 0];
                 delays.extend(two_bytes(on_us.into(), "laser-on delay")?);
-                self.records.push(delays);
+                (self.emit)(delays);
                 self.laser_off_us = two_bytes(off_us.into(), "laser-off delay")?;
             }
             ListCall::NSetScannerDelays { polygon_us, .. } => {
@@ -192,7 +192,7 @@ impl Encoder<'_> {
                 // In the order a list ends: the stroke before, then the mark.
                 self.release_mark(true)?;
                 self.release_jump()?;
-                self.records.push(completion_mark());
+                (self.emit)(completion_mark());
             }
             ListCall::NLongDelay { microseconds } => {
                 self.release_mark(true)?;
@@ -201,7 +201,7 @@ impl Encoder<'_> {
                     .ok_or("The G3 cannot take this wait.")?;
                 let mut wait = vec![0x0a, 0, 8, 0];
                 wait.extend(ticks.to_be_bytes());
-                self.records.push(wait);
+                (self.emit)(wait);
             }
             ListCall::NJumpAbs { x_mm, y_mm } => {
                 self.release_mark(true)?;
@@ -225,20 +225,12 @@ impl Encoder<'_> {
                 self.release_mark(false)?;
                 let speed = self.mark_speed.ok_or("The G3 mark has no marking speed.")?;
                 let distance = self.distance_to(x_mm, y_mm)?;
-                // Short enough pieces that each one's time fits its two bytes,
-                // so a slow mark is never sent as a faster one.
-                let pieces = (distance / MARK_PIECE_MM)
-                    .max(distance / speed * 1e6 / MAX_MOVE_US)
-                    .ceil()
-                    .max(1.0);
-                if pieces > 100_000.0 {
-                    return Err("A G3 mark is too slow for its length.".into());
-                }
-                let microseconds = (distance / pieces / speed * 1e6) as u16;
+                let pieces = mark_pieces(distance, speed)?;
+                let microseconds = (distance / f64::from(pieces) / speed * 1e6) as u16;
                 let (from_x, from_y) = self.position;
-                for piece in 1..=pieces as u32 {
+                for piece in 1..=pieces {
                     self.release_mark(false)?;
-                    let part = f64::from(piece) / pieces;
+                    let part = f64::from(piece) / f64::from(pieces);
                     self.held_mark = Some(Move {
                         kind: MARK,
                         microseconds,
@@ -270,6 +262,19 @@ impl Encoder<'_> {
     }
 }
 
+/// A long or slow move needs intermediate records. Each intermediate
+/// endpoint also incurs the polygon delay in the duration estimate.
+pub fn mark_pieces(distance: f64, speed: f64) -> Result<u32, String> {
+    let pieces = (distance / MARK_PIECE_MM)
+        .max(distance / speed * 1e6 / MAX_MOVE_US)
+        .ceil()
+        .max(1.0);
+    if pieces > 100_000.0 {
+        return Err("A G3 mark is too slow for its length.".into());
+    }
+    Ok(pieces as u32)
+}
+
 fn speed(mm_per_second: f64) -> Result<f64, String> {
     if mm_per_second.is_finite() && mm_per_second > 0.0 {
         Ok(mm_per_second)
@@ -280,7 +285,11 @@ fn speed(mm_per_second: f64) -> Result<f64, String> {
 
 /// The records of one marking list, in the order the controller runs them.
 /// The mirrors are taken to start at the centre of the field.
-pub(super) fn encode(calls: &[ListCall], setup: &ListSetup<'_>) -> Result<Vec<Vec<u8>>, String> {
+pub(super) fn encode_into(
+    calls: &[ListCall],
+    setup: &ListSetup<'_>,
+    emit: impl FnMut(Vec<u8>),
+) -> Result<(), String> {
     let [
         ListCall::NSetStartList { .. },
         body @ ..,
@@ -302,7 +311,7 @@ pub(super) fn encode(calls: &[ListCall], setup: &ListSetup<'_>) -> Result<Vec<Ve
     }
     let mut encoder = Encoder {
         setup,
-        records: Vec::new(),
+        emit,
         position: (0.0, 0.0),
         jump_speed: None,
         mark_speed: None,
@@ -315,22 +324,28 @@ pub(super) fn encode(calls: &[ListCall], setup: &ListSetup<'_>) -> Result<Vec<Ve
     if let Some(start_us) = setup.oscillator_start_us {
         let mut on = vec![0x02, 0x10, 8, 0, 1, 0];
         on.extend(start_us.to_be_bytes());
-        encoder.records.push(on);
+        (encoder.emit)(on);
     }
     for call in body {
         encoder.call(call)?;
     }
     encoder.release_mark(true)?;
-    encoder.records.push(completion_mark());
+    (encoder.emit)(completion_mark());
     // The library sends a closing jump after the mark that ends the list.
     encoder.release_jump()?;
-    Ok(encoder.records)
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bsl::lens_map::tests::made_up;
+
+    fn encode(calls: &[ListCall], setup: &ListSetup<'_>) -> Result<Vec<Vec<u8>>, String> {
+        let mut records = Vec::new();
+        encode_into(calls, setup, |record| records.push(record))?;
+        Ok(records)
+    }
 
     fn hex(records: &[Vec<u8>]) -> Vec<String> {
         records

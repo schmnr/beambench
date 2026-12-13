@@ -33,7 +33,7 @@ import {
   speedStepForUnit,
   speedUnitLabel,
 } from '../../utils/speedUnits';
-import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
+import { displayLineInterval, mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 
 const OPERATION_TOOL = 'tool' as const;
 const OPERATION_IMAGE = 'image' as const;
@@ -523,7 +523,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     onChange={(power_percent) => void updateCutEntry(layer.id, entry.id, { power_percent })}
                     min={0}
                     max={100}
-                    step={isBslGalvo ? 0.01 : 1}
+                    step={isBslGalvo && entrySource?.kind !== 'fiber' ? 0.01 : 1}
                     numberCommit={numberCommit}
                     testId={`sub-layer-power-slider-${entry.id}`}
                   />
@@ -639,7 +639,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     )}
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.line_interval_mm'), lengthUnitLabel(displayUnit))}
-                      value={roundDisplayLength(mmToDisplay(lineInterval, displayUnit), displayUnit)}
+                      value={displayLineInterval(lineInterval, displayUnit)}
                       onChange={(v) => {
                         const line_interval_mm = displayToMm(v, displayUnit);
                         void updateCutEntry(layer.id, entry.id, {
@@ -652,7 +652,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       }}
                       min={mmToDisplay(0.01, displayUnit)}
                       max={mmToDisplay(10, displayUnit)}
-                      step={lengthStep(displayUnit, 0.001, 0.001)}
+                      step={lengthStep(displayUnit, 0.001, 0.00004)}
                     />
                     <NumberInput commit="blur"
                       label={t('panels.sub_layer_stack.scan_angle_degrees_symbol')}
@@ -715,7 +715,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       <div className="flex min-w-0 flex-1 flex-col gap-2">
                         <NumberInput commit="blur"
                           label={labelWithUnit(t('panels.sub_layer_stack.line_interval_mm'), lengthUnitLabel(displayUnit))}
-                          value={roundDisplayLength(mmToDisplay(lineInterval, displayUnit), displayUnit)}
+                          value={displayLineInterval(lineInterval, displayUnit)}
                           onChange={(v) =>
                             void updateCutEntry(
                               layer.id,
@@ -725,7 +725,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                           }
                           min={mmToDisplay(0.01, displayUnit)}
                           max={mmToDisplay(10, displayUnit)}
-                          step={lengthStep(displayUnit, 0.001, 0.001)}
+                          step={lengthStep(displayUnit, 0.001, 0.00004)}
                         />
                         <NumberInput commit="blur"
                           label={t('panels.sub_layer_stack.lines_per_inch')}

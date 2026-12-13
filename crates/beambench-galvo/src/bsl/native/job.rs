@@ -39,8 +39,7 @@ pub enum JobRun {
 }
 
 pub(super) struct Job<'a> {
-    pub groups: &'a [CalibratedList<'a>],
-    pub fiber_start_us: Option<u16>,
+    pub encoded: &'a EncodedJob,
     pub cover: &'a DoorInput,
     pub group_timeout: Duration,
     pub cancelled: &'a dyn Fn() -> bool,
@@ -51,13 +50,32 @@ pub(super) struct Job<'a> {
     pub on_pass: &'a dyn Fn(usize),
 }
 
-/// The transfers of every group, encoded before anything is sent.
+/// Immutable output of validation and encoding. Keep the selector, startup
+/// mode and progress counts together with the exact transfers they describe.
+pub struct EncodedJob {
+    groups: Vec<EncodedGroup>,
+    fiber: bool,
+}
+
+impl EncodedJob {
+    pub(super) fn is_fiber(&self) -> bool {
+        self.fiber
+    }
+}
+
+struct EncodedGroup {
+    source: crate::bsl::source::SourceSetup,
+    passes: usize,
+    instructions: usize,
+    transfers: Vec<Vec<u8>>,
+}
+
 pub(super) fn encode(
     groups: &[CalibratedList<'_>],
     fiber_start_us: Option<u16>,
-) -> Result<Vec<Vec<Vec<u8>>>, String> {
+) -> Result<EncodedJob, String> {
     validate_marking_job(groups, fiber_start_us)?;
-    groups
+    let groups = groups
         .iter()
         .enumerate()
         .map(|(index, group)| {
@@ -70,11 +88,21 @@ pub(super) fn encode(
                 delay: group.delay,
                 oscillator_start_us: fiber_start_us,
             };
-            records::encode(group.calls, &setup)
-                .map(list_transfers)
-                .map_err(|error| format!("G3 group {}: {error}", index + 1))
+            let mut transfers = super::ListTransfers::default();
+            records::encode_into(group.calls, &setup, |record| transfers.push(&record))
+                .map_err(|error| format!("G3 group {}: {error}", index + 1))?;
+            Ok(EncodedGroup {
+                source: group.source,
+                passes: pass_starts(group),
+                instructions: group.calls.len(),
+                transfers: transfers.finish(),
+            })
         })
-        .collect()
+        .collect::<Result<_, String>>()?;
+    Ok(EncodedJob {
+        groups,
+        fiber: fiber_start_us.is_some(),
+    })
 }
 
 fn idle(controller: &mut impl Controller) -> Result<StatusReply, String> {
@@ -145,8 +173,7 @@ pub(super) fn oscillator_shutdown(controller: &mut impl Controller) -> Result<()
 /// lists of the job held.
 fn run_group(
     controller: &mut impl Controller,
-    group: &CalibratedList<'_>,
-    transfers: &[Vec<u8>],
+    group: &EncodedGroup,
     job: &Job<'_>,
     passes_before: usize,
 ) -> Result<Option<()>, String> {
@@ -171,7 +198,7 @@ fn run_group(
     // The controller counts the mark that ends the list and the one at the
     // start of every depth pass. Its counter is one byte, so the marks are
     // summed from each reading to the next.
-    let passes = pass_starts(group);
+    let passes = group.passes;
     let needed = passes + 1;
     let expected = selected.mark_count.wrapping_add(needed as u8);
     let mut last_count = selected.mark_count;
@@ -216,7 +243,7 @@ fn run_group(
                 .then(|| "G3 list completion was unconfirmed within its time limit.".to_owned())
         };
         controller.allow_run()?;
-        for (sent, transfer) in transfers.iter().enumerate() {
+        for (sent, transfer) in group.transfers.iter().enumerate() {
             if sent % TRANSFERS_PER_CHECK == 0 {
                 loop {
                     if (job.cancelled)() {
@@ -271,11 +298,12 @@ fn run_group(
     let run = run();
     // Every ending switches output off and waits for idle.
     let stopped = stop(controller);
-    let fiber_off = match job.fiber_start_us {
-        Some(_) => same_board(controller, job.cover)
+    let fiber_off = if job.encoded.fiber {
+        same_board(controller, job.cover)
             .and_then(|()| oscillator_shutdown(controller))
-            .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}")),
-        None => Ok(()),
+            .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))
+    } else {
+        Ok(())
     };
     let finished = match (run, stopped, fiber_off) {
         (Ok(finished), Ok(()), Ok(())) => finished,
@@ -322,31 +350,30 @@ pub(super) fn run_job(controller: &mut impl Controller, job: &Job<'_>) -> Result
     if job.group_timeout.is_zero() {
         return Err("A G3 job requires a positive time limit.".into());
     }
-    let lists = encode(job.groups, job.fiber_start_us)?;
     if (job.cancelled)() {
         return Ok(JobRun::Stopped(
             "G3 job cancelled before anything was sent.".into(),
         ));
     }
-    let total = job.groups.len();
+    let total = job.encoded.groups.len();
     let mut completed = 0;
     let mut passes_before = 0;
     let mut stopped = None;
     let result: Result<(), String> =
-        job.groups
+        job.encoded
+            .groups
             .iter()
-            .zip(&lists)
             .enumerate()
-            .try_for_each(|(index, (group, transfers))| {
+            .try_for_each(|(index, group)| {
                 if stopped.is_some() {
                     return Ok(());
                 }
-                match run_group(controller, group, transfers, job, passes_before)
+                match run_group(controller, group, job, passes_before)
                     .map_err(|error| format!("G3 group {}: {error}", index + 1))?
                 {
                     Some(()) => {
-                        (job.on_group)(group.calls.len());
-                        passes_before += pass_starts(group);
+                        (job.on_group)(group.instructions);
+                        passes_before += group.passes;
                         completed += 1;
                         if (job.cancelled)() && completed < total {
                             stopped = Some("G3 job cancelled after list completion.");
@@ -390,6 +417,8 @@ mod tests {
         inputs: u32,
         outputs: u32,
         free_blocks: u8,
+        stall_after: Option<usize>,
+        numbers: Vec<u8>,
         name: char,
         log: Vec<String>,
         /// The first record of every transfer, as its two kind bytes.
@@ -411,6 +440,8 @@ mod tests {
                 inputs: u32::MAX,
                 outputs: 1,
                 free_blocks: 255,
+                stall_after: None,
+                numbers: Vec::new(),
                 name: 'a',
                 log: Vec::new(),
                 kinds: Vec::new(),
@@ -464,6 +495,11 @@ mod tests {
         fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
             assert!(self.run_allowed, "a list was sent before lists may run");
             let mut body = &transfer[6..transfer.len() - 2];
+            assert!(self.free_blocks >= LOW_BLOCKS);
+            self.numbers.push(transfer[4]);
+            if self.stall_after == Some(self.numbers.len()) {
+                self.free_blocks = LOW_BLOCKS - 1;
+            }
             self.kinds.push([body[0], body[1]]);
             self.log.push("list".into());
             let mut end = self.busy_until.max(self.now);
@@ -495,6 +531,10 @@ mod tests {
         }
         fn pause(&mut self, time: Duration) {
             self.now += time;
+            if self.stall_after == Some(self.numbers.len()) {
+                self.stall_after = None;
+                self.free_blocks = LOW_BLOCKS;
+            }
         }
     }
 
@@ -641,19 +681,20 @@ mod tests {
         let busy = Cell::new(0);
         let instructions = RefCell::new(Vec::new());
         let passes = RefCell::new(Vec::new());
-        let result = run_job(
-            board,
-            &Job {
-                groups: &groups,
-                fiber_start_us: fiber.then_some(8000),
-                cover,
-                group_timeout: Duration::from_secs(5),
-                cancelled,
-                on_busy: &|| busy.set(busy.get() + 1),
-                on_group: &|count| instructions.borrow_mut().push(count),
-                on_pass: &|count| passes.borrow_mut().push(count),
-            },
-        );
+        let result = encode(&groups, fiber.then_some(8000)).and_then(|encoded| {
+            run_job(
+                board,
+                &Job {
+                    encoded: &encoded,
+                    cover,
+                    group_timeout: Duration::from_secs(5),
+                    cancelled,
+                    on_busy: &|| busy.set(busy.get() + 1),
+                    on_group: &|count| instructions.borrow_mut().push(count),
+                    on_pass: &|count| passes.borrow_mut().push(count),
+                },
+            )
+        });
         Run {
             result,
             busy: busy.get(),
@@ -894,7 +935,7 @@ mod tests {
             delay: BslDelayMode::default(),
             calls: &calls,
         };
-        let error = encode(&[group], None).unwrap_err();
+        let error = encode(&[group], None).err().unwrap();
         assert!(error.contains("has no lens map yet"), "{error}");
     }
 
@@ -930,6 +971,27 @@ mod tests {
             "{error}"
         );
         assert_eq!(board.log(), ["stop", "outputs 0x10/0x10"]);
+    }
+
+    #[test]
+    fn a_depth_job_resumes_after_a_full_buffer_and_wraps_transfer_numbers() {
+        let mut board = Board::new();
+        board.stall_after = Some(TRANSFERS_PER_CHECK);
+        let done = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &depth_list(300, 0.1),
+            1,
+            &door_on_input_8(),
+            &|| false,
+        );
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert_eq!(board.stall_after, None);
+        assert!(board.numbers.len() > 15);
+        for (i, number) in board.numbers.iter().enumerate() {
+            assert_eq!(usize::from(*number), i % 15 + 1);
+        }
+        assert_eq!(done.passes.last(), Some(&300));
     }
 
     #[test]

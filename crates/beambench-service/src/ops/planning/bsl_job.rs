@@ -60,6 +60,11 @@ impl BslJobPlan {
             let (mut on, mut off, mut mark_end, mut polygon) = (0.0, 0.0, 0.0, 0.0);
             let mut marking = false;
             for op in &group.operations {
+                // A new pen or pass finishes the held mark using its old delays.
+                if marking && matches!(op, RequireSourceSettings { .. } | PassStart { .. }) {
+                    micros += off + mark_end;
+                    marking = false;
+                }
                 match *op {
                     SetJumpSpeed { mm_per_second } => jump_speed = mm_per_second,
                     SetMarkSpeed { mm_per_second } => mark_speed = mm_per_second,
@@ -87,6 +92,12 @@ impl BslJobPlan {
                         micros += if marking { polygon } else { on };
                         marking = true;
                         let to = Point2D::new(x_mm, y_mm);
+                        if let Ok(pieces) = beambench_galvo::bsl::native::mark_pieces(
+                            at.distance_to(&to),
+                            mark_speed,
+                        ) {
+                            micros += f64::from(pieces - 1) * polygon;
+                        }
                         micros += travel(at, to, mark_speed);
                         at = to;
                     }
@@ -282,9 +293,37 @@ pub enum BslJobStep {
     EndList,
 }
 
+/// Preview the same command list that Start will build. Only a configured
+/// G3 has the local calibration needed for this additional check.
+pub(super) fn depth_preview_seconds(
+    plan: &beambench_planner::ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> ServiceResult<Option<f64>> {
+    if !profile.firmware_type.eq_ignore_ascii_case("bsl")
+        || !plan.failed_entries.is_empty()
+        || !plan.segments.iter().any(|s| {
+            matches!(
+                s,
+                beambench_planner::PlanSegment::Raster {
+                    depth_pass: Some(_),
+                    ..
+                }
+            )
+        })
+    {
+        return Ok(None);
+    }
+    let Ok(area) = artwork_area(None, profile) else {
+        return Ok(None);
+    };
+    let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, Some(area))?;
+    Ok(Some(prepared.estimated_secs()))
+}
+
 fn charge_commands(remaining: &mut usize, count: usize) -> ServiceResult<()> {
     *remaining = remaining.checked_sub(count).ok_or_else(|| {
-        ServiceError::invalid_input("The prepared G3 job exceeds the galvo command limit.")
+        ServiceError::invalid_input("The prepared G3 job exceeds the galvo command limit. Use fewer passes, a wider line interval or a smaller image.")
     })?;
     Ok(())
 }
@@ -823,13 +862,11 @@ mod tests {
         }
     }
 
-    fn prepared(
+    fn depth_plan(
         layer: &beambench_core::Layer,
         segments: Vec<beambench_planner::PlanSegment>,
-    ) -> PreparedBslRun {
+    ) -> (Project, beambench_planner::ExecutionPlan) {
         use beambench_common::geometry::Bounds;
-        let temp = tempfile::tempdir().unwrap();
-        let (profile, area) = fiber_g3(temp.path());
         let mut project = Project::new("Depth");
         project.workspace.bed_width_mm = 100.;
         project.workspace.bed_height_mm = 100.;
@@ -847,7 +884,42 @@ mod tests {
             warnings: Vec::new(),
             failed_entries: Vec::new(),
         };
+        (project, plan)
+    }
+
+    fn prepared(
+        layer: &beambench_core::Layer,
+        segments: Vec<beambench_planner::PlanSegment>,
+    ) -> PreparedBslRun {
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_g3(temp.path());
+        let (project, plan) = depth_plan(layer, segments);
         PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
+    }
+
+    #[test]
+    fn depth_preview_checks_the_same_commands_as_start_with_a_configured_g3() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_g3(temp.path());
+        profile.firmware_type = "grbl".into();
+        let layer = depth_layer();
+        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, Some((1, 2, false)))]);
+        profile.galvo.as_mut().unwrap().g3_area_profile = Some(area.to_string_lossy().into_owned());
+        assert_eq!(
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            None
+        );
+        profile.firmware_type = "bsl".into();
+        let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, None).unwrap();
+        assert_eq!(
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            Some(run.estimated_secs())
+        );
+        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, None)]);
+        assert_eq!(
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            None
+        );
     }
 
     fn depth_layer() -> beambench_core::Layer {
@@ -870,7 +942,10 @@ mod tests {
         }
         let run = prepared(&layer, segments);
         assert_eq!(
-            run.pass_markers(),
+            run.pass_markers()
+                .into_iter()
+                .map(|(tag, _)| tag)
+                .collect::<Vec<_>>(),
             (1..=4)
                 .map(|pass| DepthPassProgress { pass, total: 4 })
                 .collect::<Vec<_>>()
@@ -886,6 +961,10 @@ mod tests {
             .position(|call| matches!(call, ListCall::NMarkAbs { .. }))
             .unwrap();
         assert!(first_marker < first_mark);
+        let markers = run.pass_markers();
+        assert_eq!(markers[0].1, first_marker + 1);
+        assert!(markers[2].1 - markers[1].1 > markers[1].1 - markers[0].1);
+        assert!(markers.last().unwrap().1 < run.instruction_count());
     }
 
     #[test]
@@ -897,6 +976,29 @@ mod tests {
         let secs = run.estimated_secs();
         assert!(secs > 0.025, "{secs}");
         assert!(secs < 1.0, "{secs}");
+    }
+
+    #[test]
+    fn long_marks_include_the_delay_at_each_intermediate_piece() {
+        let mut layer = depth_layer();
+        let duration = |layer: &beambench_core::Layer| {
+            prepared(layer, vec![hatch(layer, None)]).estimated_secs()
+        };
+        let mut timing = GalvoTiming {
+            polygon_delay_us: 0,
+            ..Default::default()
+        };
+        let mut settings = beambench_core::galvo::GalvoEntrySettings {
+            timing: Some(timing),
+            ..Default::default()
+        };
+        layer.entries[0].galvo = Some(settings.clone());
+        let without = duration(&layer);
+        timing.polygon_delay_us = 100;
+        settings.timing = Some(timing);
+        layer.entries[0].galvo = Some(settings);
+        // Five 10 mm lines each have four internal 2 mm boundaries.
+        assert!((duration(&layer) - without - 0.002).abs() < 1e-9);
     }
 
     #[test]

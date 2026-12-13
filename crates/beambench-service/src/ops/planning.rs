@@ -602,7 +602,11 @@ pub fn generate_preview_with_options(
     let project = current_project(ctx)?;
     let offset = trusted_grbl_work_to_machine_offset(ctx)?;
     let display_plan = plan_in_machine_coordinates(&plan, &project, offset);
-    let preview = distill_preview(&display_plan);
+    let g3_seconds = bsl_job::depth_preview_seconds(&plan, &project, &active_profile(ctx)?)?;
+    let mut preview = distill_preview(&display_plan);
+    if let Some(seconds) = g3_seconds {
+        preview.stats.estimated_duration_secs = preview.stats.estimated_duration_secs.max(seconds);
+    }
     ctx.emit_event(
         "preview.generated",
         json!({

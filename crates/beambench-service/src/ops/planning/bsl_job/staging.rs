@@ -104,16 +104,18 @@ impl PreparedBslRun {
             .sum()
     }
 
-    /// Every sliced depth pass the job starts, in the order it runs them.
-    pub(crate) fn pass_markers(&self) -> Vec<beambench_common::DepthPassProgress> {
+    /// Each depth pass and the cumulative instruction count through its marker.
+    pub(crate) fn pass_markers(&self) -> Vec<(beambench_common::DepthPassProgress, usize)> {
         self.job
             .groups
             .iter()
             .flat_map(|group| &group.operations)
-            .filter_map(|call| match *call {
-                ListCall::PassStart { pass, total } => {
-                    Some(beambench_common::DepthPassProgress { pass, total })
-                }
+            .enumerate()
+            .filter_map(|(index, call)| match *call {
+                ListCall::PassStart { pass, total } => Some((
+                    beambench_common::DepthPassProgress { pass, total },
+                    index + 1,
+                )),
                 _ => None,
             })
             .collect()

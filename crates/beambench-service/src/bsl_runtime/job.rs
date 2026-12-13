@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicUsize;
 
 pub(crate) struct PreparedG3Job {
     pub(crate) plan: PreparedBslRun,
+    pub(crate) encoded: beambench_galvo::bsl::native::EncodedJob,
     pub(crate) cover: DoorInput,
 }
 
@@ -15,7 +16,7 @@ pub struct BslRuntimeJob {
     cancel: mpsc::Sender<()>,
     acknowledged: Arc<AtomicUsize>,
     /// Every sliced depth pass of the job, in the order it runs them.
-    pass_markers: Vec<DepthPassProgress>,
+    pass_markers: Vec<(DepthPassProgress, usize)>,
     /// How many of them the laser has reached.
     passes: Arc<AtomicUsize>,
     started: Instant,
@@ -40,6 +41,7 @@ impl BslStatusSession {
         }
         let PreparedG3Job {
             plan: prepared,
+            encoded,
             cover,
         } = job;
         // The plan's figure leaves out the galvo's settling delays, which are
@@ -63,6 +65,8 @@ impl BslStatusSession {
         let pass_markers = prepared.pass_markers();
         let total_lines = prepared.instruction_count();
         let planned_laser_source = prepared.planned_source();
+        // Only the validated packets and progress metadata are needed while running.
+        drop(prepared);
         std::thread::Builder::new()
             .name("g3-marking-job".into())
             .spawn(move || {
@@ -76,14 +80,12 @@ impl BslStatusSession {
                         || shutdown.load(Ordering::Acquire)
                 };
                 let run = (|| {
-                    let lists = prepared.sequence().map_err(|e| e.message)?;
                     // The normal Start request admitted these frozen single-focus lists.
                     // The live controller, cover and selector are compared before dispatch.
                     // The job goes directly over USB.
                     let state = match sdk::run_native_job_at(
                         &port,
-                        &lists,
-                        prepared.fiber_start_us(),
+                        encoded,
                         &cover,
                         timeout,
                         &cancelled,
@@ -151,15 +153,20 @@ impl BslRuntimeJob {
                     });
                 }
             }
-            let count = self.acknowledged.load(Ordering::Acquire);
-            self.progress.acknowledged_lines = count;
-            self.progress.sent_lines = count;
-            self.progress.depth_pass = self
+            // A pass marker confirms all preceding instructions, including
+            // cleanup. The group's last instructions still need its final ack.
+            let marker = self
                 .passes
                 .load(Ordering::Acquire)
                 .checked_sub(1)
-                .and_then(|index| self.pass_markers.get(index))
-                .copied();
+                .and_then(|index| self.pass_markers.get(index));
+            let count = self
+                .acknowledged
+                .load(Ordering::Acquire)
+                .max(marker.map_or(0, |(_, through)| *through));
+            self.progress.acknowledged_lines = count;
+            self.progress.sent_lines = count;
+            self.progress.depth_pass = marker.map(|(tag, _)| *tag);
             if self.progress.state != JobState::Running {
                 self.progress.estimated_remaining_secs = 0.;
             }
@@ -248,7 +255,7 @@ mod tests {
             cancel,
             acknowledged: Arc::new(AtomicUsize::new(0)),
             pass_markers: (1..=3)
-                .map(|pass| DepthPassProgress { pass, total: 3 })
+                .map(|pass| (DepthPassProgress { pass, total: 3 }, pass as usize * 7))
                 .collect(),
             passes: Arc::clone(&passes),
             started: Instant::now(),
@@ -262,11 +269,14 @@ mod tests {
         passes.store(2, Ordering::Release);
         let reached = Some(DepthPassProgress { pass: 2, total: 3 });
         assert_eq!(job.tick().depth_pass, reached);
+        assert_eq!(job.progress().acknowledged_lines, 14);
+        assert_eq!(job.progress().sent_lines, 14);
         // A stopped job keeps it, for Start at pass.
         worker.send(Ok(JobState::Cancelled)).unwrap();
         let stopped = job.tick();
         assert_eq!(stopped.state, JobState::Cancelled);
         assert_eq!(stopped.depth_pass, reached);
+        assert_eq!(stopped.acknowledged_lines, 14);
     }
 
     #[test]

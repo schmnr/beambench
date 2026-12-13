@@ -52,6 +52,12 @@ impl BslJobGroup {
                             mopa_width_ns,
                             power_percent_u8,
                         } => {
+                            if saved.pulse_width_us > period_us {
+                                return Err(invalid(&format!(
+                                    "the saved fiber pulse timing limits this source to {} kHz",
+                                    1000.0 / saved.pulse_width_us
+                                )));
+                            }
                             let percent = power_percent_u8.ok_or_else(|| {
                                 invalid("the fiber SDK command requires whole percentages")
                             })?;

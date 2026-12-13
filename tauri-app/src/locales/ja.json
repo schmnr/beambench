@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "クリーニングパスを有効にする",
       "depth_cleanup_every": "クリーニングまでのパス数",
       "depth_cleanup_whole_image": "画像全体をクリーニング",
+      "depth_cleanup_background": "クリーニングには白い領域と、インポート前に透明だった背景も含まれます。",
       "depth_cleanup_speed": "クリーニング速度",
       "depth_cleanup_power": "クリーニングパワー (%)",
       "depth_cleanup_frequency": "クリーニング周波数 (kHz)",
