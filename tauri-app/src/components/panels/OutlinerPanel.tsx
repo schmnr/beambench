@@ -18,7 +18,7 @@ import {
   Star,
   Type,
   Unlock,
-} from 'lucide-react';
+} from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { objectContentKind, type ContentKind } from '../../commands/selectionContext';
 import { layerMatchesKind } from '../../stores/layerFamilyResolver';

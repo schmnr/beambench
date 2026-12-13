@@ -25,7 +25,7 @@ import {
   Sparkles,
   Trash2,
   X,
-} from 'lucide-react';
+} from '../../icons';
 import { importService } from '../../services/importService';
 import { projectService } from '../../services/projectService';
 import { useNotificationStore } from '../../stores/notificationStore';

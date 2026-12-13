@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Clock3, Search, Star } from 'lucide-react';
+import { Check, ChevronDown, Clock3, Search, Star } from '../../icons';
 
 const RECENT_FONTS_KEY = 'beambench.recent-fonts';
 const FAVORITE_FONTS_KEY = 'beambench.favorite-fonts';

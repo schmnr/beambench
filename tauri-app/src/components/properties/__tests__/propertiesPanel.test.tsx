@@ -643,7 +643,6 @@ describe('PropertiesPanel', () => {
     const showToggle = screen.getByTestId('object-show-toggle');
 
     expect(showToggle.getAttribute('aria-pressed')).toBe('true');
-    expect(showToggle.querySelector('.lucide-eye')).not.toBeNull();
     expect(screen.queryByText('Output')).toBeNull();
 
     fireEvent.click(showToggle);

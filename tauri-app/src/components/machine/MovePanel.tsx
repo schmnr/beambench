@@ -21,7 +21,7 @@ import {
   Square,
   Trash2,
   X,
-} from 'lucide-react';
+} from '../../icons';
 import type { SavedPosition } from '../../types/commands';
 import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';

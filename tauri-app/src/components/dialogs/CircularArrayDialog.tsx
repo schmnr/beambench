@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleDot } from 'lucide-react';
+import { CircleDot } from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { notifyObjectLocked } from '../../utils/transformLocks';

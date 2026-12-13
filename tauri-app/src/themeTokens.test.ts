@@ -57,8 +57,11 @@ describe('theme tokens', () => {
       'bb-panel',
       'bb-panel-header',
       'bb-surface',
+      'bb-surface-2',
+      'bb-surface-3',
       'bb-surface-elevated',
       'bb-border',
+      'bb-control-border',
       'bb-hover',
       'bb-accent',
       'bb-accent-hover',
@@ -69,45 +72,63 @@ describe('theme tokens', () => {
       'bb-text-muted',
       'bb-text-dim',
       'bb-text-disabled',
+      'bb-track',
+      'bb-button-border',
+      'bb-text-soft',
+      'bb-state-ready',
     ].map((token) => [token, dark[token]]))).toEqual({
-      'bb-bg': '19 20 23',
-      'bb-bg-alt': '21 22 26',
-      'bb-input': '26 28 32',
-      'bb-panel': '14 15 17',
-      'bb-panel-header': '26 28 32',
-      'bb-surface': '21 22 26',
-      'bb-surface-elevated': '17 18 22',
-      'bb-border': '34 36 42',
-      'bb-hover': '31 34 40',
+      'bb-bg': '12 16 17',
+      'bb-bg-alt': '18 23 24',
+      'bb-input': '13 17 18',
+      'bb-panel': '22 27 29',
+      'bb-panel-header': '30 37 40',
+      'bb-surface': '22 27 29',
+      'bb-surface-2': '30 37 40',
+      'bb-surface-3': '39 47 51',
+      'bb-surface-elevated': '34 42 45',
+      'bb-border': '36 44 47',
+      'bb-control-border': '97 112 117',
+      'bb-hover': '39 47 51',
       'bb-accent': '45 212 222',
       'bb-accent-hover': '34 190 200',
       'bb-error': '220 38 38',
       'bb-error-hover': '239 68 68',
       'bb-warning': '245 158 11',
       'bb-text': '232 234 237',
-      'bb-text-muted': '156 163 175',
-      'bb-text-dim': '107 114 128',
+      'bb-text-muted': '138 153 158',
+      'bb-text-dim': '116 131 138',
       'bb-text-disabled': '75 85 99',
+      'bb-track': '13 17 18',
+      'bb-button-border': '58 69 73',
+      'bb-text-soft': '180 192 196',
+      'bb-state-ready': '61 220 151',
     });
   });
 
   it('locks the approved light palette', () => {
     expect(light).toMatchObject({
-      'bb-bg': '243 245 247',
+      'bb-bg': '232 237 238',
+      'bb-bg-alt': '244 247 247',
       'bb-input': '255 255 255',
-      'bb-panel': '248 250 252',
+      'bb-panel': '255 255 255',
+      'bb-panel-header': '238 243 243',
       'bb-surface': '255 255 255',
-      'bb-surface-2': '238 242 246',
-      'bb-surface-3': '226 232 240',
-      'bb-border': '200 208 218',
-      'bb-control-border': '131 143 157',
-      'bb-hover': '227 232 238',
+      'bb-surface-2': '238 243 243',
+      'bb-surface-3': '228 235 236',
+      'bb-surface-elevated': '255 255 255',
+      'bb-border': '213 222 223',
+      'bb-control-border': '114 130 134',
+      'bb-hover': '228 235 236',
       'bb-accent': '0 115 148',
       'bb-accent-hover': '0 103 133',
       'bb-on-accent': '255 255 255',
       'bb-text': '24 33 43',
-      'bb-text-muted': '79 95 112',
-      'bb-text-dim': '87 104 122',
+      'bb-text-muted': '86 106 111',
+      'bb-text-dim': '84 102 107',
+      'bb-track': '228 235 236',
+      'bb-button-border': '191 202 204',
+      'bb-text-soft': '56 73 77',
+      'bb-state-ready': '6 118 71',
       'bb-error-fg': '180 35 24',
       'bb-error-bg': '254 205 202',
       'bb-warning-fg': '181 71 8',
@@ -121,7 +142,7 @@ describe('theme tokens', () => {
 
   it('keeps approved text and status pairs at 4.5:1 or better', () => {
     const lightTextPairs: ReadonlyArray<readonly [string, string]> = [
-      ...['bb-bg', 'bb-panel', 'bb-surface', 'bb-surface-2', 'bb-surface-3', 'bb-hover'].flatMap(
+      ...['bb-bg', 'bb-panel', 'bb-surface', 'bb-surface-2', 'bb-surface-3', 'bb-hover', 'bb-track'].flatMap(
         (background) => [
           ['bb-text', background] as const,
           ['bb-text-muted', background] as const,
@@ -228,6 +249,29 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './components/shared/MovableResizableDialogFrame.tsx': ['bg-black/20'],
   './components/welcome/WelcomeDialog.tsx': ['bg-black/50'],
 };
+
+describe('theme token relationships', () => {
+  const dark = themeVariables('dark');
+  const light = themeVariables('light');
+
+  it('makes dark panels lighter than the window', () => {
+    expect(relativeLuminance(rgb(dark, 'bb-panel'))).toBeGreaterThan(relativeLuminance(rgb(dark, 'bb-bg')));
+  });
+  it('gives light theme a recessed track distinct from panels and inputs', () => {
+    expect(light['bb-track']).not.toBe(light['bb-panel']);
+    expect(light['bb-track']).not.toBe(light['bb-input']);
+  });
+  it('keeps muted text readable on every dark surface', () => {
+    for (const bg of ['bb-bg', 'bb-panel', 'bb-surface-2', 'bb-surface-3', 'bb-surface-elevated']) {
+      expect(contrastRatio(rgb(dark, 'bb-text-muted'), rgb(dark, bg)), bg).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('never lets a floating layer be darker than the panel under it', () => {
+    for (const v of [dark, light]) {
+      expect(relativeLuminance(rgb(v, 'bb-surface-elevated'))).toBeGreaterThanOrEqual(relativeLuminance(rgb(v, 'bb-panel')));
+    }
+  });
+});
 
 describe('raw UI colors', () => {
   it('requires every production raw Tailwind color to be explicitly classified', () => {

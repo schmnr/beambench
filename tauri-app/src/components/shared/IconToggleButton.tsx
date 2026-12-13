@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Slash } from 'lucide-react';
+import { Slash } from '../../icons';
 
 interface IconToggleButtonProps {
   active: boolean;

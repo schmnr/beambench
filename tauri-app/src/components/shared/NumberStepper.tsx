@@ -1,5 +1,5 @@
 import { useRef, useCallback, useEffect, useState, useId } from 'react';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronUp, ChevronDown } from '../../icons';
 
 interface NumberStepperProps {
   value: number | string;

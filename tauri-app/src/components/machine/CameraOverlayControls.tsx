@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Camera, LoaderCircle, RefreshCw } from '../../icons';
 import { useMachineStore } from '../../stores/machineStore';
 import { G3_FACTORY_CAMERA_NAME, useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';

@@ -12,7 +12,7 @@ import { Toggle } from '../shared/Toggle';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { OffsetCornerStyle, OffsetDirection } from '../../types/vector';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { Layers3 } from 'lucide-react';
+import { Layers3 } from '../../icons';
 import { ContextualToolActions, ContextualToolSection } from '../properties/ContextualToolSection';
 import { createOffsetPreviewSourceFrame } from '../../canvas/offsetPreview';
 

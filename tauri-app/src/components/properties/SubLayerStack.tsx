@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { FillAngles } from './FillAngles';
 import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
-import { RotateCcw, Wind } from 'lucide-react';
+import { RotateCcw, Wind } from '../../icons';
 import { usePanelHost } from '../../panels';
 import { useProjectStore } from '../../stores/projectStore';
 import { machineCapabilities } from '../../utils/machineCapabilities';

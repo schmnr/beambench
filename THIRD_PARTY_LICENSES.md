@@ -9,8 +9,6 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 
 | Ecosystem | Package | Version | Declared license |
 | --- | --- | --- | --- |
-| Cargo | [ab_glyph_rasterizer](https://github.com/alexheretic/ab-glyph) | 0.1.10 | Apache-2.0 |
-| Cargo | [ab_glyph](https://github.com/alexheretic/ab-glyph) | 0.2.32 | Apache-2.0 |
 | Cargo | [adler2](https://github.com/oyvindln/adler2) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
 | Cargo | [aes](https://github.com/RustCrypto/block-ciphers) | 0.9.3 | MIT OR Apache-2.0 |
 | Cargo | [aho-corasick](https://github.com/BurntSushi/aho-corasick) | 1.1.4 | Unlicense OR MIT |
@@ -420,9 +418,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | Cargo | [openssl-probe](https://github.com/rustls/openssl-probe) | 0.2.1 | MIT OR Apache-2.0 |
 | Cargo | [option-ext](https://github.com/soc/option-ext.git) | 0.2.0 | MPL-2.0 |
 | Cargo | [ordered-stream](https://github.com/danieldg/ordered-stream) | 0.2.0 | MIT OR Apache-2.0 |
-| Cargo | [os_pipe](https://github.com/oconnor663/os_pipe.rs) | 1.2.3 | MIT |
 | Cargo | [osakit](https://github.com/mdevils/rust-osakit) | 0.3.1 | MIT OR Apache-2.0 |
-| Cargo | [owned_ttf_parser](https://github.com/alexheretic/owned-ttf-parser) | 0.25.1 | Apache-2.0 |
 | Cargo | [pango-sys](https://github.com/gtk-rs/gtk-rs-core) | 0.18.0 | MIT |
 | Cargo | [pango](https://github.com/gtk-rs/gtk-rs-core) | 0.18.3 | MIT |
 | Cargo | [parking_lot_core](https://github.com/Amanieu/parking_lot) | 0.9.12 | MIT OR Apache-2.0 |
@@ -551,11 +547,8 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | Cargo | [sha2](https://github.com/RustCrypto/hashes) | 0.10.9 | MIT OR Apache-2.0 |
 | Cargo | [sha2](https://github.com/RustCrypto/hashes) | 0.11.0 | MIT OR Apache-2.0 |
 | Cargo | [sharded-slab](https://github.com/hawkw/sharded-slab) | 0.1.7 | MIT |
-| Cargo | [shared_child](https://github.com/oconnor663/shared_child.rs) | 1.1.1 | MIT |
 | Cargo | [shlex](https://github.com/comex/rust-shlex) | 1.3.0 | MIT OR Apache-2.0 |
-| Cargo | [sigchld](https://github.com/oconnor663/sigchld.rs) | 0.2.4 | MIT |
 | Cargo | [signal-hook-registry](https://github.com/vorner/signal-hook) | 1.4.8 | MIT OR Apache-2.0 |
-| Cargo | [signal-hook](https://github.com/vorner/signal-hook) | 0.3.18 | Apache-2.0/MIT |
 | Cargo | [simba](https://github.com/dimforge/simba) | 0.9.1 | Apache-2.0 |
 | Cargo | [simd-adler32](https://github.com/mcountryman/simd-adler32) | 0.3.8 | MIT |
 | Cargo | [simplecss](https://github.com/linebender/simplecss) | 0.2.2 | Apache-2.0 OR MIT |
@@ -595,7 +588,6 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | Cargo | [tauri-plugin-fs](https://github.com/tauri-apps/plugins-workspace) | 2.5.1 | Apache-2.0 OR MIT |
 | Cargo | [tauri-plugin-opener](https://github.com/tauri-apps/plugins-workspace) | 2.5.4 | Apache-2.0 OR MIT |
 | Cargo | [tauri-plugin-process](https://github.com/tauri-apps/plugins-workspace) | 2.3.1 | Apache-2.0 OR MIT |
-| Cargo | [tauri-plugin-shell](https://github.com/tauri-apps/plugins-workspace) | 2.3.5 | Apache-2.0 OR MIT |
 | Cargo | [tauri-plugin-updater](https://github.com/tauri-apps/plugins-workspace) | 2.10.1 | Apache-2.0 OR MIT |
 | Cargo | [tauri-plugin-window-state](https://github.com/tauri-apps/plugins-workspace) | 2.4.1 | Apache-2.0 OR MIT |
 | Cargo | [tauri-plugin](https://github.com/tauri-apps/tauri) | 2.6.3 | Apache-2.0 OR MIT |
@@ -886,6 +878,8 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | @eslint/js | 10.0.1 | MIT |
 | npm | @eslint/object-schema | 3.0.5 | Apache-2.0 |
 | npm | @eslint/plugin-kit | 0.7.2 | Apache-2.0 |
+| npm | @fontsource-variable/geist-mono | 5.3.1 | OFL-1.1 |
+| npm | @fontsource-variable/geist | 5.3.1 | OFL-1.1 |
 | npm | @formatjs/ecma402-abstract | 2.3.6 | MIT |
 | npm | @formatjs/fast-memoize | 2.2.7 | MIT |
 | npm | @formatjs/icu-messageformat-parser | 2.11.4 | MIT |
@@ -905,6 +899,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | @nodelib/fs.scandir | 2.1.5 | MIT |
 | npm | @nodelib/fs.stat | 2.0.5 | MIT |
 | npm | @nodelib/fs.walk | 1.2.8 | MIT |
+| npm | @phosphor-icons/react | 2.1.10 | MIT |
 | npm | @rolldown/pluginutils | 1.0.0-beta.27 | MIT |
 | npm | @rollup/rollup-android-arm-eabi | 4.59.0 | MIT |
 | npm | @rollup/rollup-android-arm64 | 4.59.0 | MIT |
@@ -1105,7 +1100,6 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | lodash | 4.18.1 | MIT |
 | npm | lru-cache | 10.4.3 | ISC |
 | npm | lru-cache | 5.1.1 | ISC |
-| npm | lucide-react | 0.577.0 | ISC |
 | npm | lz-string | 1.5.0 | MIT |
 | npm | magic-string | 1.4.3 | MIT |
 | npm | math-intrinsics | 1.1.0 | MIT |
@@ -2831,6 +2825,34 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### 1609a422af37
+
+Packages: npm:@phosphor-icons/react@2.1.10
+
+```text
+MIT License
+
+Copyright (c) 2020 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ### 161e57564453
@@ -8990,7 +9012,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### 4bf96504d6e8
 
-Packages: Cargo:ab_glyph@0.2.32, Cargo:ab_glyph_rasterizer@0.1.10, Cargo:arboard@3.6.1, Cargo:const_fn@0.4.12, Cargo:fdeflate@0.3.7, Cargo:field-offset@0.3.6, Cargo:half@2.7.1, Cargo:image-webp@0.2.4, Cargo:image@0.25.10, Cargo:miniz_oxide@0.8.9, Cargo:owned_ttf_parser@0.25.1, Cargo:pin-project-lite@0.2.17, Cargo:raw-window-handle@0.6.2, Cargo:resvg@0.45.1, Cargo:sync_wrapper@1.0.2, Cargo:tauri-build@2.6.3, Cargo:tauri-codegen@2.6.3, Cargo:tauri-macros@2.6.3, Cargo:tauri-plugin-dialog@2.7.2, Cargo:tauri-plugin-fs@2.5.1, Cargo:tauri-plugin-opener@2.5.4, Cargo:tauri-plugin-process@2.3.1, Cargo:tauri-plugin-shell@2.3.5, Cargo:tauri-plugin-updater@2.10.1, Cargo:tauri-plugin-window-state@2.4.1, Cargo:tauri-runtime-wry@2.11.4, Cargo:tauri-runtime@2.11.3, Cargo:tauri-utils@2.9.3, Cargo:tauri@2.11.5, Cargo:time-core@0.1.8, Cargo:time-macros@0.2.27, Cargo:time@0.3.47, Cargo:usvg@0.45.1, npm:@tauri-apps/api@2.11.1, npm:@tauri-apps/cli@2.11.4, npm:xml-name-validator@5.0.0
+Packages: Cargo:arboard@3.6.1, Cargo:const_fn@0.4.12, Cargo:fdeflate@0.3.7, Cargo:field-offset@0.3.6, Cargo:half@2.7.1, Cargo:image-webp@0.2.4, Cargo:image@0.25.10, Cargo:miniz_oxide@0.8.9, Cargo:pin-project-lite@0.2.17, Cargo:raw-window-handle@0.6.2, Cargo:resvg@0.45.1, Cargo:sync_wrapper@1.0.2, Cargo:tauri-build@2.6.3, Cargo:tauri-codegen@2.6.3, Cargo:tauri-macros@2.6.3, Cargo:tauri-plugin-dialog@2.7.2, Cargo:tauri-plugin-fs@2.5.1, Cargo:tauri-plugin-opener@2.5.4, Cargo:tauri-plugin-process@2.3.1, Cargo:tauri-plugin-updater@2.10.1, Cargo:tauri-plugin-window-state@2.4.1, Cargo:tauri-runtime-wry@2.11.4, Cargo:tauri-runtime@2.11.3, Cargo:tauri-utils@2.9.3, Cargo:tauri@2.11.5, Cargo:time-core@0.1.8, Cargo:time-macros@0.2.27, Cargo:time@0.3.47, Cargo:usvg@0.45.1, npm:@tauri-apps/api@2.11.1, npm:@tauri-apps/cli@2.11.4, npm:xml-name-validator@5.0.0
 
 ```text
 Apache License
@@ -16490,7 +16512,7 @@ SOFTWARE.
 
 ### 89ff9689dcf9
 
-Packages: Cargo:tauri-build@2.6.3, Cargo:tauri-codegen@2.6.3, Cargo:tauri-macros@2.6.3, Cargo:tauri-plugin-dialog@2.7.2, Cargo:tauri-plugin-fs@2.5.1, Cargo:tauri-plugin-opener@2.5.4, Cargo:tauri-plugin-process@2.3.1, Cargo:tauri-plugin-shell@2.3.5, Cargo:tauri-plugin-updater@2.10.1, Cargo:tauri-plugin-window-state@2.4.1, Cargo:tauri-runtime-wry@2.11.4, Cargo:tauri-runtime@2.11.3, Cargo:tauri-utils@2.9.3, Cargo:tauri@2.11.5, npm:@tauri-apps/api@2.11.1, npm:@tauri-apps/cli@2.11.4
+Packages: Cargo:tauri-build@2.6.3, Cargo:tauri-codegen@2.6.3, Cargo:tauri-macros@2.6.3, Cargo:tauri-plugin-dialog@2.7.2, Cargo:tauri-plugin-fs@2.5.1, Cargo:tauri-plugin-opener@2.5.4, Cargo:tauri-plugin-process@2.3.1, Cargo:tauri-plugin-updater@2.10.1, Cargo:tauri-plugin-window-state@2.4.1, Cargo:tauri-runtime-wry@2.11.4, Cargo:tauri-runtime@2.11.3, Cargo:tauri-utils@2.9.3, Cargo:tauri@2.11.5, npm:@tauri-apps/api@2.11.1, npm:@tauri-apps/cli@2.11.4
 
 ```text
 MIT License
@@ -19842,7 +19864,7 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 ### 954f335b8baf
 
-Packages: Cargo:arrayvec@0.7.6, Cargo:async-channel@2.5.0, Cargo:async-executor@1.14.0, Cargo:async-io@2.6.0, Cargo:async-lock@3.4.2, Cargo:async-process@2.5.0, Cargo:async-recursion@1.1.1, Cargo:async-signal@0.2.14, Cargo:async-task@4.7.1, Cargo:atomic-waker@1.1.2, Cargo:autocfg@1.5.0, Cargo:base64@0.21.7, Cargo:base64@0.22.1, Cargo:bitflags@1.3.2, Cargo:bitflags@2.13.1, Cargo:blocking@1.6.2, Cargo:bs58@0.5.1, Cargo:bumpalo@3.20.2, Cargo:camino@1.2.2, Cargo:cast@0.3.0, Cargo:cc@1.2.57, Cargo:cexpr@0.6.0, Cargo:cfg-if@0.1.10, Cargo:cfg-if@1.0.4, Cargo:cocoa-foundation@0.2.1, Cargo:cocoa@0.20.2, Cargo:concurrent-queue@2.5.0, Cargo:core-foundation-sys@0.7.0, Cargo:core-foundation-sys@0.8.7, Cargo:core-foundation@0.10.1, Cargo:core-foundation@0.7.0, Cargo:core-graphics-types@0.2.0, Cargo:core-graphics@0.19.2, Cargo:core-graphics@0.25.0, Cargo:criterion-plot@0.5.0, Cargo:criterion@0.5.1, Cargo:crossbeam-channel@0.5.15, Cargo:crossbeam-deque@0.8.6, Cargo:crossbeam-epoch@0.9.20, Cargo:crossbeam-utils@0.8.21, Cargo:data-url@0.3.2, Cargo:displaydoc@0.2.5, Cargo:either@1.15.0, Cargo:equivalent@1.0.2, Cargo:errno@0.3.14, Cargo:euclid@0.22.13, Cargo:event-listener-strategy@0.5.4, Cargo:event-listener@5.4.2, Cargo:fastrand@2.3.0, Cargo:filetime@0.2.29, Cargo:find-msvc-tools@0.1.9, Cargo:flate2@1.1.9, Cargo:fnv@1.0.7, Cargo:form_urlencoded@1.2.2, Cargo:futures-lite@2.6.1, Cargo:gethostname@1.1.0, Cargo:gif@0.13.3, Cargo:gif@0.14.1, Cargo:glob@0.3.3, Cargo:hash32@0.3.1, Cargo:hashbrown@0.12.3, Cargo:hashbrown@0.15.5, Cargo:hashbrown@0.17.1, Cargo:heapless@0.8.0, Cargo:heck@0.4.1, Cargo:heck@0.5.0, Cargo:hermit-abi@0.5.2, Cargo:html5ever@0.38.0, Cargo:httparse@1.10.1, Cargo:hyper-rustls@0.27.7, Cargo:id-arena@2.3.0, Cargo:idna@1.1.0, Cargo:idna_adapter@1.2.1, Cargo:indexmap@1.9.3, Cargo:indexmap@2.14.1, Cargo:itertools@0.10.5, Cargo:itertools@0.11.0, Cargo:jni@0.21.1, Cargo:jobserver@0.1.34, Cargo:js-sys@0.3.91, Cargo:keyboard-types@0.7.0, Cargo:lazy_static@1.5.0, Cargo:lazycell@1.3.0, Cargo:leb128fmt@0.1.0, Cargo:libappindicator@0.9.0, Cargo:linux-raw-sys@0.12.1, Cargo:linux-raw-sys@0.4.15, Cargo:lock_api@0.4.14, Cargo:log@0.4.29, Cargo:markup5ever@0.38.0, Cargo:matrixmultiply@0.3.10, Cargo:metal@0.18.0, Cargo:mime@0.3.17, Cargo:muda@0.19.3, Cargo:nasm-rs@0.3.2, Cargo:num-bigint@0.4.6, Cargo:num-complex@0.4.6, Cargo:num-integer@0.1.46, Cargo:num-iter@0.1.46, Cargo:num-rational@0.4.2, Cargo:num-traits@0.2.19, Cargo:num@0.4.3, Cargo:nusb@0.2.5, Cargo:once_cell@1.21.4, Cargo:openssl-probe@0.2.1, Cargo:ordered-stream@0.2.0, Cargo:parking@2.2.1, Cargo:parking_lot@0.12.5, Cargo:parking_lot_core@0.9.12, Cargo:peeking_take_while@0.1.2, Cargo:percent-encoding@2.3.2, Cargo:piper@0.2.5, Cargo:pkg-config@0.3.32, Cargo:png@0.17.16, Cargo:png@0.18.1, Cargo:polling@3.11.0, Cargo:proptest@1.11.0, Cargo:rawpointer@0.2.1, Cargo:rayon-core@1.13.0, Cargo:rayon@1.11.0, Cargo:regex-automata@0.4.14, Cargo:regex-syntax@0.8.10, Cargo:regex@1.12.3, Cargo:robust@1.2.0, Cargo:roxmltree@0.20.0, Cargo:rustc-hash@1.1.0, Cargo:rustc_version@0.4.1, Cargo:rustix@0.38.44, Cargo:rustix@1.1.4, Cargo:rustls-native-certs@0.8.3, Cargo:rustls@0.23.46, Cargo:rusty-fork@0.3.1, Cargo:scopeguard@1.2.0, Cargo:secret-service@5.2.0, Cargo:security-framework-sys@2.17.0, Cargo:security-framework@3.7.0, Cargo:serde_with@3.21.0, Cargo:serde_with_macros@3.21.0, Cargo:servo_arc@0.4.3, Cargo:signal-hook-registry@1.4.8, Cargo:signal-hook@0.3.18, Cargo:simplecss@0.2.2, Cargo:smallvec@1.15.1, Cargo:socket2@0.6.3, Cargo:stable_deref_trait@1.2.1, Cargo:string_cache@0.9.0, Cargo:string_cache_codegen@0.6.1, Cargo:svgtypes@0.15.3, Cargo:syn@1.0.109, Cargo:system-deps@6.2.2, Cargo:tar@0.4.46, Cargo:tempfile@3.27.0, Cargo:tendril@0.5.0, Cargo:thread_local@1.1.9, Cargo:tinytemplate@1.2.1, Cargo:toml_datetime@0.6.3, Cargo:tray-icon@0.24.1, Cargo:ttf-parser@0.25.1, Cargo:tungstenite@0.28.0, Cargo:unicode-bidi-mirroring@0.4.0, Cargo:unicode-bidi@0.3.18, Cargo:unicode-ccc@0.4.0, Cargo:unicode-normalization@0.1.25, Cargo:unicode-properties@0.1.4, Cargo:unicode-segmentation@1.12.0, Cargo:unicode-vo@0.1.0, Cargo:unicode-xid@0.2.6, Cargo:url@2.5.8, Cargo:uuid@1.22.0, Cargo:version_check@0.9.5, Cargo:wait-timeout@0.2.1, Cargo:wasi@0.11.1+wasi-snapshot-preview1, Cargo:wasm-bindgen-futures@0.4.64, Cargo:wasm-bindgen-macro-support@0.2.114, Cargo:wasm-bindgen-macro@0.2.114, Cargo:wasm-bindgen-shared@0.2.114, Cargo:wasm-bindgen@0.2.114, Cargo:web-sys@0.3.91, Cargo:web_atoms@0.2.3, Cargo:weezl@0.1.12, Cargo:weezl@0.2.1, Cargo:window-vibrancy@0.6.0, Cargo:wit-bindgen-core@0.51.0, Cargo:wit-bindgen-rust-macro@0.51.0, Cargo:wit-bindgen-rust@0.51.0, Cargo:wit-bindgen@0.51.0, Cargo:wry@0.55.1, Cargo:xattr@1.6.1
+Packages: Cargo:arrayvec@0.7.6, Cargo:async-channel@2.5.0, Cargo:async-executor@1.14.0, Cargo:async-io@2.6.0, Cargo:async-lock@3.4.2, Cargo:async-process@2.5.0, Cargo:async-recursion@1.1.1, Cargo:async-signal@0.2.14, Cargo:async-task@4.7.1, Cargo:atomic-waker@1.1.2, Cargo:autocfg@1.5.0, Cargo:base64@0.21.7, Cargo:base64@0.22.1, Cargo:bitflags@1.3.2, Cargo:bitflags@2.13.1, Cargo:blocking@1.6.2, Cargo:bs58@0.5.1, Cargo:bumpalo@3.20.2, Cargo:camino@1.2.2, Cargo:cast@0.3.0, Cargo:cc@1.2.57, Cargo:cexpr@0.6.0, Cargo:cfg-if@0.1.10, Cargo:cfg-if@1.0.4, Cargo:cocoa-foundation@0.2.1, Cargo:cocoa@0.20.2, Cargo:concurrent-queue@2.5.0, Cargo:core-foundation-sys@0.7.0, Cargo:core-foundation-sys@0.8.7, Cargo:core-foundation@0.10.1, Cargo:core-foundation@0.7.0, Cargo:core-graphics-types@0.2.0, Cargo:core-graphics@0.19.2, Cargo:core-graphics@0.25.0, Cargo:criterion-plot@0.5.0, Cargo:criterion@0.5.1, Cargo:crossbeam-channel@0.5.15, Cargo:crossbeam-deque@0.8.6, Cargo:crossbeam-epoch@0.9.20, Cargo:crossbeam-utils@0.8.21, Cargo:data-url@0.3.2, Cargo:displaydoc@0.2.5, Cargo:either@1.15.0, Cargo:equivalent@1.0.2, Cargo:errno@0.3.14, Cargo:euclid@0.22.13, Cargo:event-listener-strategy@0.5.4, Cargo:event-listener@5.4.2, Cargo:fastrand@2.3.0, Cargo:filetime@0.2.29, Cargo:find-msvc-tools@0.1.9, Cargo:flate2@1.1.9, Cargo:fnv@1.0.7, Cargo:form_urlencoded@1.2.2, Cargo:futures-lite@2.6.1, Cargo:gethostname@1.1.0, Cargo:gif@0.13.3, Cargo:gif@0.14.1, Cargo:glob@0.3.3, Cargo:hash32@0.3.1, Cargo:hashbrown@0.12.3, Cargo:hashbrown@0.15.5, Cargo:hashbrown@0.17.1, Cargo:heapless@0.8.0, Cargo:heck@0.4.1, Cargo:heck@0.5.0, Cargo:hermit-abi@0.5.2, Cargo:html5ever@0.38.0, Cargo:httparse@1.10.1, Cargo:hyper-rustls@0.27.7, Cargo:id-arena@2.3.0, Cargo:idna@1.1.0, Cargo:idna_adapter@1.2.1, Cargo:indexmap@1.9.3, Cargo:indexmap@2.14.1, Cargo:itertools@0.10.5, Cargo:itertools@0.11.0, Cargo:jni@0.21.1, Cargo:jobserver@0.1.34, Cargo:js-sys@0.3.91, Cargo:keyboard-types@0.7.0, Cargo:lazy_static@1.5.0, Cargo:lazycell@1.3.0, Cargo:leb128fmt@0.1.0, Cargo:libappindicator@0.9.0, Cargo:linux-raw-sys@0.12.1, Cargo:linux-raw-sys@0.4.15, Cargo:lock_api@0.4.14, Cargo:log@0.4.29, Cargo:markup5ever@0.38.0, Cargo:matrixmultiply@0.3.10, Cargo:metal@0.18.0, Cargo:mime@0.3.17, Cargo:muda@0.19.3, Cargo:nasm-rs@0.3.2, Cargo:num-bigint@0.4.6, Cargo:num-complex@0.4.6, Cargo:num-integer@0.1.46, Cargo:num-iter@0.1.46, Cargo:num-rational@0.4.2, Cargo:num-traits@0.2.19, Cargo:num@0.4.3, Cargo:nusb@0.2.5, Cargo:once_cell@1.21.4, Cargo:openssl-probe@0.2.1, Cargo:ordered-stream@0.2.0, Cargo:parking@2.2.1, Cargo:parking_lot@0.12.5, Cargo:parking_lot_core@0.9.12, Cargo:peeking_take_while@0.1.2, Cargo:percent-encoding@2.3.2, Cargo:piper@0.2.5, Cargo:pkg-config@0.3.32, Cargo:png@0.17.16, Cargo:png@0.18.1, Cargo:polling@3.11.0, Cargo:proptest@1.11.0, Cargo:rawpointer@0.2.1, Cargo:rayon-core@1.13.0, Cargo:rayon@1.11.0, Cargo:regex-automata@0.4.14, Cargo:regex-syntax@0.8.10, Cargo:regex@1.12.3, Cargo:robust@1.2.0, Cargo:roxmltree@0.20.0, Cargo:rustc-hash@1.1.0, Cargo:rustc_version@0.4.1, Cargo:rustix@0.38.44, Cargo:rustix@1.1.4, Cargo:rustls-native-certs@0.8.3, Cargo:rustls@0.23.46, Cargo:rusty-fork@0.3.1, Cargo:scopeguard@1.2.0, Cargo:secret-service@5.2.0, Cargo:security-framework-sys@2.17.0, Cargo:security-framework@3.7.0, Cargo:serde_with@3.21.0, Cargo:serde_with_macros@3.21.0, Cargo:servo_arc@0.4.3, Cargo:signal-hook-registry@1.4.8, Cargo:simplecss@0.2.2, Cargo:smallvec@1.15.1, Cargo:socket2@0.6.3, Cargo:stable_deref_trait@1.2.1, Cargo:string_cache@0.9.0, Cargo:string_cache_codegen@0.6.1, Cargo:svgtypes@0.15.3, Cargo:syn@1.0.109, Cargo:system-deps@6.2.2, Cargo:tar@0.4.46, Cargo:tempfile@3.27.0, Cargo:tendril@0.5.0, Cargo:thread_local@1.1.9, Cargo:tinytemplate@1.2.1, Cargo:toml_datetime@0.6.3, Cargo:tray-icon@0.24.1, Cargo:ttf-parser@0.25.1, Cargo:tungstenite@0.28.0, Cargo:unicode-bidi-mirroring@0.4.0, Cargo:unicode-bidi@0.3.18, Cargo:unicode-ccc@0.4.0, Cargo:unicode-normalization@0.1.25, Cargo:unicode-properties@0.1.4, Cargo:unicode-segmentation@1.12.0, Cargo:unicode-vo@0.1.0, Cargo:unicode-xid@0.2.6, Cargo:url@2.5.8, Cargo:uuid@1.22.0, Cargo:version_check@0.9.5, Cargo:wait-timeout@0.2.1, Cargo:wasi@0.11.1+wasi-snapshot-preview1, Cargo:wasm-bindgen-futures@0.4.64, Cargo:wasm-bindgen-macro-support@0.2.114, Cargo:wasm-bindgen-macro@0.2.114, Cargo:wasm-bindgen-shared@0.2.114, Cargo:wasm-bindgen@0.2.114, Cargo:web-sys@0.3.91, Cargo:web_atoms@0.2.3, Cargo:weezl@0.1.12, Cargo:weezl@0.2.1, Cargo:window-vibrancy@0.6.0, Cargo:wit-bindgen-core@0.51.0, Cargo:wit-bindgen-rust-macro@0.51.0, Cargo:wit-bindgen-rust@0.51.0, Cargo:wit-bindgen@0.51.0, Cargo:wry@0.55.1, Cargo:xattr@1.6.1
 
 ```text
 Apache License
@@ -21878,6 +21900,106 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
+### a1ff58d2df64
+
+Packages: npm:@fontsource-variable/geist-mono@5.3.1
+
+```text
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git) GeistMono-Italic[wght].ttf: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
 ### a1fff3442978
 
 Packages: Cargo:untrusted@0.9.0
@@ -23584,7 +23706,7 @@ SOFTWARE.
 
 ### aaac889d0a4a
 
-Packages: Cargo:signal-hook-registry@1.4.8, Cargo:signal-hook@0.3.18
+Packages: Cargo:signal-hook-registry@1.4.8
 
 ```text
 Copyright (c) 2017 tokio-jsonrpc developers
@@ -25289,32 +25411,6 @@ Apache License
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
-```
-
-### b801c8d677ef
-
-Packages: Cargo:os_pipe@1.2.3, Cargo:shared_child@1.1.1
-
-```text
-The MIT License (MIT)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 ```
 
 ### b8778b155bfd
@@ -30808,52 +30904,6 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### da856e679a8e
-
-Packages: npm:lucide-react@0.577.0
-
-```text
-ISC License
-
-Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2026 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2026.
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
-OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-
----
-
-The MIT License (MIT) (for portions derived from Feather)
-
-Copyright (c) 2013-2026 Cole Bemis
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ### db11fec99467
 
 Packages: Cargo:typenum@1.20.1
@@ -32549,7 +32599,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 ### eb8a6c846304
 
-Packages: Cargo:tauri-plugin-dialog@2.7.2, Cargo:tauri-plugin-fs@2.5.1, Cargo:tauri-plugin-opener@2.5.4, Cargo:tauri-plugin-process@2.3.1, Cargo:tauri-plugin-shell@2.3.5, Cargo:tauri-plugin-updater@2.10.1, Cargo:tauri-plugin-window-state@2.4.1, npm:@tauri-apps/plugin-dialog@2.7.2, npm:@tauri-apps/plugin-process@2.3.1, npm:@tauri-apps/plugin-updater@2.10.1
+Packages: Cargo:tauri-plugin-dialog@2.7.2, Cargo:tauri-plugin-fs@2.5.1, Cargo:tauri-plugin-opener@2.5.4, Cargo:tauri-plugin-process@2.3.1, Cargo:tauri-plugin-updater@2.10.1, Cargo:tauri-plugin-window-state@2.4.1, npm:@tauri-apps/plugin-dialog@2.7.2, npm:@tauri-apps/plugin-process@2.3.1, npm:@tauri-apps/plugin-updater@2.10.1
 
 ```text
 SPDXVersion: SPDX-2.1
@@ -33261,6 +33311,106 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### f6304442364c
+
+Packages: npm:@fontsource-variable/geist@5.3.1
+
+```text
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font) Geist-Italic[wght].ttf: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
 ### f6355b305c68

@@ -86,7 +86,7 @@ import {
   lihuiyuUsbHasIncompatibleWindowsDriver,
 } from '../../utils/lihuiyuUsb';
 import { wrapBackendError } from '../../i18n/errors';
-import { Cable, Cpu, HardDrive, Radar, Settings2, SlidersHorizontal } from 'lucide-react';
+import { Cable, Cpu, HardDrive, Radar, Settings2, SlidersHorizontal } from '../../icons';
 import {
   DialogButton,
   DialogFooter,

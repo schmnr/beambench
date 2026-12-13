@@ -1,6 +1,6 @@
 import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from '../../icons';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
 import { supportsPause } from '../../utils/machineCapabilities';

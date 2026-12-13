@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { FileText, Printer } from 'lucide-react';
+import { FileText, Printer } from '../../icons';
 import { printService, type PrintAppearance, type PrintMode } from '../../services/printService';
 import { wrapBackendError } from '../../i18n/errors';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';

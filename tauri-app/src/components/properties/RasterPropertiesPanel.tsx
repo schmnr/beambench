@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ImageDown, ScanLine, SlidersHorizontal } from 'lucide-react';
+import { ImageDown, ScanLine, SlidersHorizontal } from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';

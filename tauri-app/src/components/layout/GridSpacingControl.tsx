@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Minus, Plus } from 'lucide-react';
+import { ChevronDown, Minus, Plus } from '../../icons';
 import { useAppStore } from '../../stores/appStore';
 import { saveSettingsOrNotify } from '../../services/settingsSaveFailure';
 import { useUiStore } from '../../stores/uiStore';

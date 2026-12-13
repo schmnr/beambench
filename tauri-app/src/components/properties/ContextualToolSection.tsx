@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from '../../icons';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import {
   INSPECTOR_TITLE_BAR_CLASS,

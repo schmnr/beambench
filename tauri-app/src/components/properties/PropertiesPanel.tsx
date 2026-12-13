@@ -21,7 +21,7 @@ import { MeasurementPropertiesSection } from './MeasurementPropertiesSection';
 import { createSelectionContext, isBooleanCompatible, isEffectiveVector } from '../../commands/selectionContext';
 import { IconButton } from '../shared/IconButton';
 import { IconToggleButton } from '../shared/IconToggleButton';
-import { Eye, EyeOff, Split } from 'lucide-react';
+import { Eye, EyeOff, Split } from '../../icons';
 import {
   ExcludeIcon,
   IntersectIcon,

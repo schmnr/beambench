@@ -10,7 +10,7 @@ import {
   AlignVerticalSpaceAround,
   Group,
   Ungroup,
-} from 'lucide-react';
+} from '../../icons';
 import type { AlignmentType, DistributionDirection } from '../../types/project';
 import { useProjectStore } from '../../stores/projectStore';
 import { IconButton } from '../shared/IconButton';

@@ -56,7 +56,6 @@ describe('LayerSettingsPanel', () => {
 
     const airAssist = screen.getByRole('button', { name: 'Air Assist' });
     expect(airAssist.getAttribute('aria-pressed')).toBe('true');
-    expect(airAssist.querySelector('.lucide-wind')).not.toBeNull();
 
     fireEvent.click(airAssist);
     expect(updateCutEntry).toHaveBeenCalledWith('l1', 'entry-1', { air_assist: false });

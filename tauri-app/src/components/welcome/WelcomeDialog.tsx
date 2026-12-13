@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { X } from '../../icons';
 import { appService } from '../../services/appService';
 import { useWelcomeStore } from '../../stores/welcomeStore';
 import { useNotificationStore } from '../../stores/notificationStore';

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { CopyPlus, FolderOpen, Import, Plus, X } from 'lucide-react';
+import { CopyPlus, FolderOpen, Import, Plus, X } from '../../icons';
 
 import { useArtLibraryStore } from '../../stores/artLibraryStore';
 import { useProjectStore } from '../../stores/projectStore';

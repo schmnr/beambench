@@ -6,7 +6,7 @@ import {
 } from '../../stores/connectedLibraryStore';
 import type { LibraryProvider } from '../../services/connectedLibraryService';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { X } from '../../icons';
 import { useUiStore } from '../../stores/uiStore';
 import { ArtLibraryPanel } from '../panels/ArtLibraryPanel';
 import { MaterialLibrary } from '../machine/MaterialLibrary';
