@@ -16,6 +16,15 @@
     "preview": "Bekijk het voorbeeld om een cel in de materiaalbibliotheek op te slaan.",
     "seed": "Gebruikt het eerste item van de geselecteerde laag. Kies een laag met een compatibele bron."
   },
+  "artwork_bounds": {
+    "title": "Ontwerp buiten het werkgebied",
+    "detail": "‘{name}’ steekt {edge} {amount} {unit} over de rand.",
+    "group": "Hele groep",
+    "show": "Ontwerp tonen",
+    "move": "Naar binnen",
+    "scale": "Passend maken",
+    "read_only": "Automatische plaatsing is niet beschikbaar voor dit ontwerp."
+  },
   "common": {
     "machine_unsupported": "Niet ondersteund op deze machine",
     "apply": "Toepassen",

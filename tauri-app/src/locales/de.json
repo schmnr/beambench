@@ -16,6 +16,15 @@
     "preview": "Vorschau öffnen, um eine Zelle in der Materialbibliothek zu speichern.",
     "seed": "Verwendet den ersten Eintrag der ausgewählten Ebene. Eine Ebene mit kompatibler Quelle wählen."
   },
+  "artwork_bounds": {
+    "title": "Motiv außerhalb des Arbeitsbereichs",
+    "detail": "„{name}“ ragt {edge} um {amount} {unit} über den Rand hinaus.",
+    "group": "Gesamte Gruppe",
+    "show": "Motiv anzeigen",
+    "move": "Hinein verschieben",
+    "scale": "Passend skalieren",
+    "read_only": "Die automatische Platzierung ist für dieses Motiv nicht verfügbar."
+  },
   "common": {
     "machine_unsupported": "Auf dieser Maschine nicht unterstützt",
     "apply": "Anwenden",

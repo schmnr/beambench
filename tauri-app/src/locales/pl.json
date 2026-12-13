@@ -16,6 +16,15 @@
     "preview": "Otwórz podgląd, aby zapisać komórkę w bibliotece materiałów.",
     "seed": "Używa pierwszego wpisu wybranej warstwy. Wybierz warstwę ze zgodnym źródłem."
   },
+  "artwork_bounds": {
+    "title": "Grafika poza obszarem roboczym",
+    "detail": "„{name}” wykracza poza krawędź ({edge}) o {amount} {unit}.",
+    "group": "Cała grupa",
+    "show": "Pokaż grafikę",
+    "move": "Przesuń do środka",
+    "scale": "Dopasuj rozmiar",
+    "read_only": "Automatyczne pozycjonowanie tej grafiki jest niedostępne."
+  },
   "common": {
     "machine_unsupported": "Ta maszyna nie obsługuje tej funkcji",
     "apply": "Zastosuj",

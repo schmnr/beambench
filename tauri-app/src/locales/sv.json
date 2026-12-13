@@ -16,6 +16,15 @@
     "preview": "Förhandsgranska rutnätet för att spara en cell i materialbiblioteket.",
     "seed": "Använder första posten i valt lager. Välj ett lager med kompatibel källa."
   },
+  "artwork_bounds": {
+    "title": "Motiv utanför arbetsområdet",
+    "detail": "”{name}” går {amount} {unit} utanför kanten ({edge}).",
+    "group": "Hela gruppen",
+    "show": "Visa motiv",
+    "move": "Flytta innanför",
+    "scale": "Anpassa storlek",
+    "read_only": "Automatisk placering är inte tillgänglig för det här motivet."
+  },
   "common": {
     "machine_unsupported": "Stöds inte på den här maskinen",
     "apply": "Tillämpa",

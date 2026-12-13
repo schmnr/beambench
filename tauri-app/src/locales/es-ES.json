@@ -16,6 +16,15 @@
     "preview": "Abre la vista previa para guardar una celda en la biblioteca de materiales.",
     "seed": "Usa la primera entrada de la capa elegida. Selecciona una capa con una fuente compatible."
   },
+  "artwork_bounds": {
+    "title": "Diseño fuera del área de trabajo",
+    "detail": "«{name}» sobrepasa el borde {edge} en {amount} {unit}.",
+    "group": "Grupo completo",
+    "show": "Mostrar diseño",
+    "move": "Mover dentro",
+    "scale": "Ajustar tamaño",
+    "read_only": "No se puede colocar este diseño automáticamente."
+  },
   "common": {
     "machine_unsupported": "No disponible en esta máquina",
     "apply": "Aplicar",

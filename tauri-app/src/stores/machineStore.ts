@@ -1046,6 +1046,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   },
 
   frameJob: async (frameMode, selectedObjectIds, laserOnOverride = false) => {
+    const frameProject = useProjectStore.getState().project;
     const generation = connectionGeneration;
     const stopGeneration = get().emergencyStopGeneration;
     set({ loading: true, error: null, activeJobPurpose: 'frame', lastJobFailure: null });
@@ -1093,6 +1094,10 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         ...backendErrorReportContext(e),
       };
       if (boundsError) {
+        if (frameProject === projectStore.project &&
+          usePreviewStore.getState().offerArtworkRecovery(frameProject, boundsError)) {
+          return null;
+        }
         if (boundsError.sourceObjectId) {
           projectStore.selectObjects([boundsError.sourceObjectId]);
         }

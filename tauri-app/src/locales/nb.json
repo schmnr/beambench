@@ -16,6 +16,15 @@
     "preview": "Forhåndsvis rutenettet for å lagre en celle i materialbiblioteket.",
     "seed": "Bruker første oppføring i valgt lag. Velg et lag med en kompatibel kilde."
   },
+  "artwork_bounds": {
+    "title": "Motiv utenfor arbeidsområdet",
+    "detail": "«{name}» går {amount} {unit} utenfor kanten ({edge}).",
+    "group": "Hele gruppen",
+    "show": "Vis motiv",
+    "move": "Flytt innenfor",
+    "scale": "Tilpass størrelse",
+    "read_only": "Automatisk plassering er utilgjengelig for dette motivet."
+  },
   "common": {
     "machine_unsupported": "Støttes ikke på denne maskinen",
     "apply": "Bruk",
