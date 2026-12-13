@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Kunstbibliothek-Elemente hinzufügen",
       "filter_library": "Beam Bench Kunstbibliothek",
       "filter_artwork": "Grafik"
+    },
+    "camera": {
+      "no_camera_hint": "Schließen Sie eine an und suchen Sie dann erneut."
+    },
+    "macros": {
+      "empty_title": "Noch keine Makros",
+      "empty_hint": "Speichern Sie oft gesendeten G-Code und führen Sie ihn mit einem Klick aus."
+    },
+    "console": {
+      "empty": "Befehle und Antworten erscheinen hier."
     }
   },
   "warp_tool": {

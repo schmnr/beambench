@@ -163,4 +163,34 @@ describe('ConsoleWindow', () => {
     const entryDiv = screen.getByText('error:1').closest('div');
     expect(entryDiv?.className.includes('text-bb-error-fg')).toBe(true);
   });
+
+  it('shows an empty line until the first log entry arrives', () => {
+    useConsoleStore.setState({ entries: [] });
+    render(<ConsoleWindow />);
+    expect(screen.getByText('Commands and replies appear here.')).toBeDefined();
+
+    act(() => {
+      useConsoleStore.setState({
+        entries: [{ timestamp: '12:00', direction: 'received', content: 'ok' }],
+      });
+    });
+    expect(screen.queryByText('Commands and replies appear here.')).toBeNull();
+    expect(screen.getByText('ok')).toBeDefined();
+  });
+
+  it('names the command input after its placeholder', () => {
+    render(<ConsoleWindow />);
+    expect(screen.getByRole('textbox', { name: 'G-code...' })).toBeDefined();
+  });
+
+  it('keeps ordinary replies in the normal text colour', () => {
+    useConsoleStore.setState({
+      entries: [{ timestamp: '12:00', direction: 'received', content: 'ok' }],
+    });
+    render(<ConsoleWindow />);
+    const entryDiv = screen.getByText('ok').closest('div');
+    expect(entryDiv?.className.includes('text-bb-error-fg')).toBe(false);
+    expect(entryDiv?.className.includes('text-bb-text')).toBe(true);
+  });
 });
+

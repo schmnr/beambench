@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Lisää kohteita grafiikkakirjastoon",
       "filter_library": "Beam Bench -grafiikkakirjasto",
       "filter_artwork": "Kuvitus"
+    },
+    "camera": {
+      "no_camera_hint": "Liitä kamera ja hae sitten uudelleen."
+    },
+    "macros": {
+      "empty_title": "Ei vielä makroja",
+      "empty_hint": "Tallenna usein lähettämäsi G-koodi ja suorita se yhdellä napsautuksella."
+    },
+    "console": {
+      "empty": "Komennot ja vastaukset näkyvät tässä."
     }
   },
   "warp_tool": {

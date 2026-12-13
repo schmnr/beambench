@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Items toevoegen aan grafiekbibliotheek",
       "filter_library": "Beam Bench grafiekbibliotheek",
       "filter_artwork": "Illustratie"
+    },
+    "camera": {
+      "no_camera_hint": "Sluit er een aan en zoek daarna opnieuw."
+    },
+    "macros": {
+      "empty_title": "Nog geen macro's",
+      "empty_hint": "Sla G-code op die je vaak verstuurt en voer die met één klik uit."
+    },
+    "console": {
+      "empty": "Opdrachten en antwoorden verschijnen hier."
     }
   },
   "warp_tool": {

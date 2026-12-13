@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Dodaj elementy do biblioteki grafik",
       "filter_library": "Biblioteka grafik Beam Bench",
       "filter_artwork": "Grafika"
+    },
+    "camera": {
+      "no_camera_hint": "Podłącz kamerę, a następnie wyszukaj ponownie."
+    },
+    "macros": {
+      "empty_title": "Brak makr",
+      "empty_hint": "Zapisz często wysyłany G-code i uruchamiaj go jednym kliknięciem."
+    },
+    "console": {
+      "empty": "Tutaj pojawią się polecenia i odpowiedzi."
     }
   },
   "warp_tool": {

@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Přidat položky do knihovny grafiky",
       "filter_library": "Knihovna grafiky Beam Bench",
       "filter_artwork": "Grafika"
+    },
+    "camera": {
+      "no_camera_hint": "Připojte kameru a pak hledejte znovu."
+    },
+    "macros": {
+      "empty_title": "Zatím žádná makra",
+      "empty_hint": "Uložte G-kód, který často posíláte, a spouštějte ho jedním kliknutím."
+    },
+    "console": {
+      "empty": "Zde se zobrazí příkazy a odpovědi."
     }
   },
   "warp_tool": {

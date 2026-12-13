@@ -97,7 +97,9 @@ import {
   PaperPlaneTilt as PhPaperPlaneTilt,
   Path as PhPath,
   Pause as PhPause,
+  Command as PhCommand,
   Pen as PhPen,
+  PencilSimple as PhPencilSimple,
   PenNib as PhPenNib,
   Pentagon as PhPentagon,
   Play as PhPlay,
@@ -129,6 +131,7 @@ import {
   TextAlignRight as PhTextAlignRight,
   TextT as PhTextT,
   Trash as PhTrash,
+  WebcamSlash as PhWebcamSlash,
   TreeStructure as PhTreeStructure,
   Triangle as PhTriangle,
   Unite as PhUnite,
@@ -170,6 +173,7 @@ export const Barcode = makeIcon(PhBarcode);
 export const Boxes = makeIcon(PhCube);
 export const Cable = makeIcon(PhPlugs);
 export const Camera = makeIcon(PhCamera);
+export const CameraOff = makeIcon(PhWebcamSlash);
 export const Check = makeIcon(PhCheck);
 export const CheckSquare = makeIcon(PhCheckSquare);
 export const ChevronDown = makeIcon(PhCaretDown);
@@ -184,6 +188,7 @@ export const ClipboardCopy = makeIcon(PhClipboardText);
 export const ClipboardPaste = makeIcon(PhClipboard);
 export const Clock3 = makeIcon(PhClock);
 export const Combine = makeIcon(PhUnite);
+export const Command = makeIcon(PhCommand);
 export const Copy = makeIcon(PhCopy);
 export const CopyPlus = makeIcon(PhStackPlus);
 export const Cpu = makeIcon(PhCpu);
@@ -234,6 +239,7 @@ export const Navigation = makeIcon(PhNavigationArrow);
 export const Octagon = makeIcon(PhOctagon);
 export const Pause = makeIcon(PhPause);
 export const PenLine = makeIcon(PhPen);
+export const Pencil = makeIcon(PhPencilSimple);
 export const PenTool = makeIcon(PhPenNib);
 export const Pentagon = makeIcon(PhPentagon);
 export const Play = makeIcon(PhPlay);

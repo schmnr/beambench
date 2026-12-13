@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Grafik kitaplığına öğe ekle",
       "filter_library": "Beam Bench grafik kitaplığı",
       "filter_artwork": "Grafik"
+    },
+    "camera": {
+      "no_camera_hint": "Bir kamera takın, ardından yeniden tarayın."
+    },
+    "macros": {
+      "empty_title": "Henüz makro yok",
+      "empty_hint": "Sık gönderdiğiniz G kodunu kaydedin ve tek tıklamayla çalıştırın."
+    },
+    "console": {
+      "empty": "Komutlar ve yanıtlar burada görünür."
     }
   },
   "warp_tool": {

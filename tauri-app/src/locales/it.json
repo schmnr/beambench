@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Aggiungi elementi alla libreria grafica",
       "filter_library": "Libreria grafica Beam Bench",
       "filter_artwork": "Grafica"
+    },
+    "camera": {
+      "no_camera_hint": "Collegane una, poi cerca di nuovo."
+    },
+    "macros": {
+      "empty_title": "Ancora nessuna macro",
+      "empty_hint": "Salva il G-code che invii spesso ed eseguilo con un clic."
+    },
+    "console": {
+      "empty": "Comandi e risposte compaiono qui."
     }
   },
   "warp_tool": {

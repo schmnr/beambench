@@ -3456,6 +3456,16 @@
       "dialog_add_items": "아트 라이브러리 항목 추가",
       "filter_library": "Beam Bench 아트 라이브러리",
       "filter_artwork": "아트워크"
+    },
+    "camera": {
+      "no_camera_hint": "카메라를 연결한 다음 다시 검색하세요."
+    },
+    "macros": {
+      "empty_title": "아직 매크로가 없습니다",
+      "empty_hint": "자주 보내는 G-code를 저장하고 한 번의 클릭으로 실행하세요."
+    },
+    "console": {
+      "empty": "명령과 응답이 여기에 표시됩니다."
     }
   },
   "warp_tool": {

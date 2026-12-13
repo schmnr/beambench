@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Legg til elementer i grafikkbiblioteket",
       "filter_library": "Beam Bench grafikkbibliotek",
       "filter_artwork": "Grafikk"
+    },
+    "camera": {
+      "no_camera_hint": "Koble til et, og søk deretter på nytt."
+    },
+    "macros": {
+      "empty_title": "Ingen makroer ennå",
+      "empty_hint": "Lagre G-kode du ofte sender, og kjør den med ett klikk."
+    },
+    "console": {
+      "empty": "Kommandoer og svar vises her."
     }
   },
   "warp_tool": {

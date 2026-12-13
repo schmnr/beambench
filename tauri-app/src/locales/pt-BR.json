@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Adicionar itens à biblioteca de arte",
       "filter_library": "Biblioteca de arte do Beam Bench",
       "filter_artwork": "Arte"
+    },
+    "camera": {
+      "no_camera_hint": "Conecte uma e procure novamente."
+    },
+    "macros": {
+      "empty_title": "Nenhuma macro ainda",
+      "empty_hint": "Salve o G-code que você envia com frequência e execute-o com um clique."
+    },
+    "console": {
+      "empty": "Comandos e respostas aparecem aqui."
     }
   },
   "warp_tool": {

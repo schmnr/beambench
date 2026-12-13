@@ -3456,6 +3456,16 @@
       "dialog_add_items": "Elemek hozzáadása a grafikakönyvtárhoz",
       "filter_library": "Beam Bench grafikakönyvtár",
       "filter_artwork": "Grafika"
+    },
+    "camera": {
+      "no_camera_hint": "Csatlakoztasson egyet, majd keressen újra."
+    },
+    "macros": {
+      "empty_title": "Még nincsenek makrók",
+      "empty_hint": "Mentse el a gyakran küldött G-kódot, és futtassa egy kattintással."
+    },
+    "console": {
+      "empty": "A parancsok és válaszok itt jelennek meg."
     }
   },
   "warp_tool": {

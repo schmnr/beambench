@@ -3456,6 +3456,16 @@
       "dialog_add_items": "添加图库项目",
       "filter_library": "Beam Bench 图库",
       "filter_artwork": "图稿"
+    },
+    "camera": {
+      "no_camera_hint": "请连接一个摄像头，然后重新扫描。"
+    },
+    "macros": {
+      "empty_title": "暂无宏",
+      "empty_hint": "保存常用的 G 代码，一键即可运行。"
+    },
+    "console": {
+      "empty": "命令和回复会显示在这里。"
     }
   },
   "warp_tool": {

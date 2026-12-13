@@ -20,6 +20,11 @@ import g3Result from '../G3Result.tsx?raw';
 import bslUsbInspection from '../BslUsbInspection.tsx?raw';
 import markingSummary from '../MarkingSummary.tsx?raw';
 import g3Ui from '../g3Ui.ts?raw';
+import cameraContent from '../CameraContent.tsx?raw';
+import cameraOverlayControls from '../CameraOverlayControls.tsx?raw';
+import cameraLiveView from '../CameraLiveView.tsx?raw';
+import macrosWindow from '../MacrosWindow.tsx?raw';
+import consoleWindow from '../ConsoleWindow.tsx?raw';
 
 /**
  * Run mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -50,6 +55,11 @@ const FILES: Record<string, string> = {
   'MarkingSummary.tsx': markingSummary,
   // Only the card styles; the hooks below them carry no classes.
   'g3Ui.ts': g3Ui.split('export const G3ResultsSlot')[0],
+  'CameraContent.tsx': cameraContent,
+  'CameraOverlayControls.tsx': cameraOverlayControls,
+  'CameraLiveView.tsx': cameraLiveView,
+  'MacrosWindow.tsx': macrosWindow,
+  'ConsoleWindow.tsx': consoleWindow,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -83,7 +93,7 @@ const RULES: { name: string; pattern: RegExp }[] = [
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([
   'Section', 'SectionCard', 'PlainSection', 'GalvoCard', 'G3Result', 'MachineStateBanner',
-  'MovableResizableDialogFrame', 'PreviewWindow', 'DialogSectionHeader',
+  'MovableResizableDialogFrame', 'PreviewWindow', 'DialogSectionHeader', 'EmptyState',
 ]);
 
 /** The tag whose attributes contain `index`, found by walking back over balanced braces. */

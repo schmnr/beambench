@@ -3456,6 +3456,16 @@
         "nothing_left": "Nothing is left to burn.",
         "connect_first": "Connect the laser to continue."
       }
+    },
+    "camera": {
+      "no_camera_hint": "Plug one in, then rescan."
+    },
+    "macros": {
+      "empty_title": "No macros yet",
+      "empty_hint": "Save G-code you send often and run it with one click."
+    },
+    "console": {
+      "empty": "Commands and replies appear here."
     }
   },
   "warp_tool": {

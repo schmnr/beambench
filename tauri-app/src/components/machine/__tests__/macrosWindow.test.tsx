@@ -39,7 +39,7 @@ describe('MacrosWindow', () => {
     const runMacro = vi.fn();
     useMacroStore.setState({ macros: sampleMacros, runMacro });
     render(<MacrosWindow />);
-    fireEvent.click(screen.getAllByTitle('Run')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Run' })[0]);
     expect(runMacro).toHaveBeenCalledWith('m1');
   });
 
@@ -55,7 +55,7 @@ describe('MacrosWindow', () => {
     const deleteMacro = vi.fn();
     useMacroStore.setState({ macros: sampleMacros, deleteMacro });
     render(<MacrosWindow />);
-    fireEvent.click(screen.getAllByTitle('Delete')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
     expect(deleteMacro).toHaveBeenCalledWith('m1');
   });
 
@@ -67,7 +67,7 @@ describe('MacrosWindow', () => {
 
     render(<MacrosWindow />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
     fireEvent.change(screen.getByTestId('hotkey-input'), { target: { value: 'Ctrl+S' } });
     fireEvent.click(screen.getByText('Save'));
 
@@ -86,7 +86,7 @@ describe('MacrosWindow', () => {
 
     render(<MacrosWindow />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
     fireEvent.change(screen.getByTestId('hotkey-input'), { target: { value: hotkey } });
     fireEvent.click(screen.getByText('Save'));
 
@@ -110,7 +110,7 @@ describe('MacrosWindow', () => {
 
     render(<MacrosWindow />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
     fireEvent.change(screen.getByTestId('hotkey-input'), { target: { value: 'Cmd+1' } });
     fireEvent.click(screen.getByText('Save'));
 
@@ -126,7 +126,7 @@ describe('MacrosWindow', () => {
 
     render(<MacrosWindow />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
     fireEvent.change(screen.getByDisplayValue('Home All'), { target: { value: 'Home All Updated' } });
     fireEvent.click(screen.getByText('Save'));
 
@@ -140,9 +140,9 @@ describe('MacrosWindow', () => {
 
     render(<MacrosWindow />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
     fireEvent.change(screen.getByDisplayValue('Home All'), { target: { value: 'Dirty Macro' } });
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
 
     expect(screen.getByText('Discard unsaved macro changes?')).toBeDefined();
     expect(screen.getByDisplayValue('Dirty Macro')).toBeDefined();
@@ -150,5 +150,48 @@ describe('MacrosWindow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }));
     expect(screen.queryByText('Discard unsaved macro changes?')).toBeNull();
     expect(screen.getByDisplayValue('Dirty Macro')).toBeDefined();
+  });
+
+  it('shows an empty state whose Add Macro button creates a macro', () => {
+    const saveMacro = vi.fn();
+    useMacroStore.setState({ macros: [], saveMacro });
+    render(<MacrosWindow />);
+
+    expect(screen.getByText('No macros yet')).toBeDefined();
+    expect(screen.getByText('Save G-code you send often and run it with one click.')).toBeDefined();
+    const add = screen.getAllByRole('button', { name: '+ Add Macro' });
+    expect(add).toHaveLength(1);
+    fireEvent.click(add[0]);
+    expect(saveMacro).toHaveBeenCalledOnce();
+  });
+
+  it('hides the empty state once there are macros', () => {
+    useMacroStore.setState({ macros: sampleMacros });
+    render(<MacrosWindow />);
+    expect(screen.queryByText('No macros yet')).toBeNull();
+    expect(screen.getAllByRole('button', { name: '+ Add Macro' })).toHaveLength(1);
+  });
+
+  it('row buttons named Run, Edit and Delete act on their own macro', () => {
+    const runMacro = vi.fn();
+    const deleteMacro = vi.fn();
+    useMacroStore.setState({
+      macros: [{ ...sampleMacros[0], hotkey: 'Ctrl+1' }, sampleMacros[1]],
+      runMacro,
+      deleteMacro,
+    });
+    render(<MacrosWindow />);
+
+    expect(screen.getByText('Ctrl+1')).toBeDefined();
+    expect(screen.getByText('Homes all axes')).toBeDefined();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Run' })[1]);
+    expect(runMacro).toHaveBeenCalledWith('m2');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[1]);
+    expect(deleteMacro).toHaveBeenCalledWith('m2');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    expect(screen.getByDisplayValue('Zero Work')).toBeDefined();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeDefined();
+    expect(screen.getByTestId('toolbar-checkbox')).toBeDefined();
   });
 });

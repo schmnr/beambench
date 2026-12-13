@@ -3456,6 +3456,16 @@
       "dialog_add_items": "新增圖庫項目",
       "filter_library": "Beam Bench 圖庫",
       "filter_artwork": "圖稿"
+    },
+    "camera": {
+      "no_camera_hint": "請連接一個攝影機，然後重新掃描。"
+    },
+    "macros": {
+      "empty_title": "尚無巨集",
+      "empty_hint": "儲存常用的 G 代碼，一鍵即可執行。"
+    },
+    "console": {
+      "empty": "命令和回覆會顯示在這裡。"
     }
   },
   "warp_tool": {
