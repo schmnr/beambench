@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Stoppa jogg",
       "position_not_homed": "Positionen är inte referenskörd. Efter start kan 0,0 vara startpositionen. Referenskör maskiner med ändlägesbrytare.",
-      "return_homed_xy_help": "Återför X/Y till positionen som rapporterades efter referenskörning. Z ändras inte."
+      "return_homed_xy_help": "Återför X/Y till positionen som rapporterades efter referenskörning. Z ändras inte.",
+      "banner_disconnected_title": "Ingen laser ansluten.",
+      "banner_disconnected_hint": "Anslut i Enhetsinställningar.",
+      "banner_alarm_title": "Larm.",
+      "banner_alarm_hint": "Lås upp och kör sedan maskinen till hemposition.",
+      "banner_alarm_hint_no_home": "Lås upp för att fortsätta."
     },
     "machine": {
       "status": {

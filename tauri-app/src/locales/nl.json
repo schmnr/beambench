@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Joggen stoppen",
       "position_not_homed": "Positie niet gerefereerd. Na inschakelen kan 0,0 de startpositie zijn. Gebruik Homen voor machines met eindschakelaars.",
-      "return_homed_xy_help": "Brengt X/Y terug naar de positie na de referentierit. Z blijft ongewijzigd."
+      "return_homed_xy_help": "Brengt X/Y terug naar de positie na de referentierit. Z blijft ongewijzigd.",
+      "banner_disconnected_title": "Geen laser verbonden.",
+      "banner_disconnected_hint": "Verbind in Apparaatinstellingen.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Ontgrendel en voer daarna een homing van de machine uit.",
+      "banner_alarm_hint_no_home": "Ontgrendel om door te gaan."
     },
     "machine": {
       "status": {

@@ -119,6 +119,27 @@ describe('RightPanel', () => {
     rectSpy.mockRestore();
   });
 
+  it('hides the machine profile chip in Run mode and rounds the first card fully', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<PanelColumn side="right" showMachineProfile />);
+    expect(screen.queryByTestId('machine-profile-chip')).toBeNull();
+    const card = screen.getByTestId('panel-zone-top-right').parentElement as HTMLElement;
+    expect(card.className).not.toContain('rounded-tr');
+    expect(card.className).toContain('rounded-bb-panel');
+    expect(card.className).not.toMatch(/\bborder\b|shadow-lg/);
+  });
+
+  it('keeps the machine profile chip in Design mode and opens the Devices dialog', () => {
+    useUiStore.setState({ workspaceMode: 'design' });
+    renderWithDnd(<PanelColumn side="right" showMachineProfile />);
+    const chip = screen.getByTestId('machine-profile-chip');
+    expect(chip).toBeDefined();
+    const card = screen.getByTestId('panel-zone-top-right').parentElement as HTMLElement;
+    expect(card.className).toContain('rounded-tr-bb-panel');
+    fireEvent.click(chip);
+    expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
   it('can split the Run Move column and add a panel below it', () => {
     useUiStore.setState({ workspaceMode: 'run' });
     useUiStore.getState().revealColumnEdge('left', 'bottom');

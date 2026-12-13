@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Pysäytä siirto",
       "position_not_homed": "Sijaintia ei ole kotihakettu. Käynnistyksen jälkeen 0,0 voi olla alkusijainti. Tee kotihaku koneille, joissa on rajakytkimet.",
-      "return_homed_xy_help": "Palauttaa X/Y-akselit kotiajon jälkeen ilmoitettuun sijaintiin. Z ei muutu."
+      "return_homed_xy_help": "Palauttaa X/Y-akselit kotiajon jälkeen ilmoitettuun sijaintiin. Z ei muutu.",
+      "banner_disconnected_title": "Laseria ei ole yhdistetty.",
+      "banner_disconnected_hint": "Yhdistä laitteen asetuksissa.",
+      "banner_alarm_title": "Hälytys.",
+      "banner_alarm_hint": "Avaa lukitus ja aja sitten kone referenssiin.",
+      "banner_alarm_hint_no_home": "Avaa lukitus jatkaaksesi."
     },
     "machine": {
       "status": {

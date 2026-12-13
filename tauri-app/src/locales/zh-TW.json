@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "停止點動",
       "position_not_homed": "位置尚未回原點。開機後，0,0 可能是啟動位置。配有限位開關的機器請執行回原點。",
-      "return_homed_xy_help": "將X/Y返回到歸零後回報的位置。Z保持不變。"
+      "return_homed_xy_help": "將X/Y返回到歸零後回報的位置。Z保持不變。",
+      "banner_disconnected_title": "未連接雷射。",
+      "banner_disconnected_hint": "請在裝置設定中連接。",
+      "banner_alarm_title": "警報。",
+      "banner_alarm_hint": "請先解鎖，然後讓機器回原點。",
+      "banner_alarm_hint_no_home": "請解鎖以繼續。"
     },
     "machine": {
       "status": {

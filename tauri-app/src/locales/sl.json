@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Ustavi premik",
       "position_not_homed": "Položaj ni referenciran. Po vklopu je lahko 0,0 začetni položaj. Pri strojih s končnimi stikali izvedite referenciranje.",
-      "return_homed_xy_help": "Vrne X/Y na položaj, sporočen po referenciranju. Z ostane nespremenjen."
+      "return_homed_xy_help": "Vrne X/Y na položaj, sporočen po referenciranju. Z ostane nespremenjen.",
+      "banner_disconnected_title": "Laser ni povezan.",
+      "banner_disconnected_hint": "Povežite ga v nastavitvah naprave.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Odklenite, nato izvedite referenciranje stroja.",
+      "banner_alarm_hint_no_home": "Odklenite za nadaljevanje."
     },
     "machine": {
       "status": {

@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Detener desplazamiento",
       "position_not_homed": "Posición sin referenciar. Tras encender, 0,0 puede ser la posición inicial. Use Buscar origen en máquinas con finales de carrera.",
-      "return_homed_xy_help": "Devuelve X/Y a la posición indicada tras el ciclo de referencia. Z no cambia."
+      "return_homed_xy_help": "Devuelve X/Y a la posición indicada tras el ciclo de referencia. Z no cambia.",
+      "banner_disconnected_title": "No hay ningún láser conectado.",
+      "banner_disconnected_hint": "Conéctalo en Ajustes del dispositivo.",
+      "banner_alarm_title": "Alarma.",
+      "banner_alarm_hint": "Desbloquea y luego haz el homing de la máquina.",
+      "banner_alarm_hint_no_home": "Desbloquea para continuar."
     },
     "machine": {
       "status": {

@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "ジョグ停止",
       "position_not_homed": "原点復帰していません。電源投入後の0,0は起動時の位置の場合があります。リミットスイッチのある機械では原点復帰を実行してください。",
-      "return_homed_xy_help": "原点復帰後に報告された位置へX/Yを戻します。Zは変更しません。"
+      "return_homed_xy_help": "原点復帰後に報告された位置へX/Yを戻します。Zは変更しません。",
+      "banner_disconnected_title": "レーザーが接続されていません。",
+      "banner_disconnected_hint": "デバイス設定で接続してください。",
+      "banner_alarm_title": "アラーム。",
+      "banner_alarm_hint": "ロックを解除してから、マシンを原点復帰してください。",
+      "banner_alarm_hint_no_home": "続行するにはロックを解除してください。"
     },
     "machine": {
       "status": {

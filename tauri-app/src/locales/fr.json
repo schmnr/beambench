@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} autres",
       "stop_jog": "Arrêter le déplacement",
       "position_not_homed": "Position non référencée. Après la mise sous tension, 0,0 peut être la position de démarrage. Utilisez Référencement si la machine possède des fins de course.",
-      "return_homed_xy_help": "Ramène X/Y à la position signalée après la prise d’origine. Z reste inchangé."
+      "return_homed_xy_help": "Ramène X/Y à la position signalée après la prise d’origine. Z reste inchangé.",
+      "banner_disconnected_title": "Aucun laser connecté.",
+      "banner_disconnected_hint": "Connectez-le dans les réglages de l'appareil.",
+      "banner_alarm_title": "Alarme.",
+      "banner_alarm_hint": "Déverrouillez, puis effectuez la prise d'origine de la machine.",
+      "banner_alarm_hint_no_home": "Déverrouillez pour continuer."
     },
     "machine": {
       "status": {

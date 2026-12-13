@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Parar deslocamento",
       "position_not_homed": "Posição não referenciada. Ao ligar, 0,0 pode ser a posição inicial. Referencie máquinas com fins de curso.",
-      "return_homed_xy_help": "Retorna X/Y à posição informada após o homing. Z permanece inalterado."
+      "return_homed_xy_help": "Retorna X/Y à posição informada após o homing. Z permanece inalterado.",
+      "banner_disconnected_title": "Nenhum laser conectado.",
+      "banner_disconnected_hint": "Conecte em Configurações do dispositivo.",
+      "banner_alarm_title": "Alarme.",
+      "banner_alarm_hint": "Desbloqueie e depois faça o homing da máquina.",
+      "banner_alarm_hint_no_home": "Desbloqueie para continuar."
     },
     "machine": {
       "status": {

@@ -133,6 +133,7 @@ export function PanelColumn({ side, showMachineProfile = false }: {
   const activeIndices = ratios
     .map((ratio, index) => ratio > 0 ? index : -1)
     .filter((index) => index >= 0);
+  const showProfileChip = showMachineProfile && workspaceMode !== 'run';
   const activeProfile = useMachineStore(
     (state) => (state.profiles ?? []).find((profile) => profile.id === state.activeProfileId) ?? null,
   );
@@ -148,7 +149,7 @@ export function PanelColumn({ side, showMachineProfile = false }: {
       onContextMenu={(event) => event.preventDefault()}
       data-testid={`panel-column-${side}`}
     >
-      {showMachineProfile && (
+      {showProfileChip && (
         <button
           className="z-10 -mb-px self-start rounded-t-lg bg-bb-accent px-3 py-1 text-xxs font-bold text-bb-on-accent hover:bg-bb-accent-hover"
           onClick={() => setShowProfiles(true)}
@@ -172,10 +173,10 @@ export function PanelColumn({ side, showMachineProfile = false }: {
       {activeIndices.map((zoneIndex, visibleIndex) => (
         <div key={zones[zoneIndex]} className="contents">
           <div
-            className={`flex min-h-0 flex-col overflow-hidden border border-bb-border bg-bb-panel shadow-lg ${
-              showMachineProfile && visibleIndex === 0
-                ? 'rounded-b-xl rounded-tr-xl'
-                : 'rounded-xl'
+            className={`flex min-h-0 flex-col overflow-hidden bg-bb-panel shadow-bb-panel ${
+              showProfileChip && visibleIndex === 0
+                ? 'rounded-b-bb-panel rounded-tr-bb-panel'
+                : 'rounded-bb-panel'
             }`}
             style={{ flex: ratios[zoneIndex] }}
           >

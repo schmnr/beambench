@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Zastavit pohyb",
       "position_not_homed": "Poloha není referovaná. Po zapnutí může 0,0 označovat výchozí polohu. U strojů s koncovými spínači proveďte referování.",
-      "return_homed_xy_help": "Vrátí X/Y do polohy hlášené po referenční jízdě. Z zůstane beze změny."
+      "return_homed_xy_help": "Vrátí X/Y do polohy hlášené po referenční jízdě. Z zůstane beze změny.",
+      "banner_disconnected_title": "Žádný laser není připojen.",
+      "banner_disconnected_hint": "Připojte jej v nastavení zařízení.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Odemkněte a poté proveďte homing stroje.",
+      "banner_alarm_hint_no_home": "Pro pokračování odemkněte."
     },
     "machine": {
       "status": {

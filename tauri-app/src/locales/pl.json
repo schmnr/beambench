@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Zatrzymaj jog",
       "position_not_homed": "Pozycja niezbazowana. Po włączeniu 0,0 może oznaczać pozycję początkową. Użyj bazowania w maszynach z krańcówkami.",
-      "return_homed_xy_help": "Przywraca X/Y do pozycji zgłoszonej po bazowaniu. Z pozostaje bez zmian."
+      "return_homed_xy_help": "Przywraca X/Y do pozycji zgłoszonej po bazowaniu. Z pozostaje bez zmian.",
+      "banner_disconnected_title": "Brak podłączonego lasera.",
+      "banner_disconnected_hint": "Połącz w Ustawieniach urządzenia.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Odblokuj, a następnie wykonaj bazowanie maszyny.",
+      "banner_alarm_hint_no_home": "Odblokuj, aby kontynuować."
     },
     "machine": {
       "status": {

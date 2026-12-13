@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Mozgatás leállítása",
       "position_not_homed": "A pozíció nincs referenciázva. Bekapcsolás után a 0,0 a kezdőpozíció lehet. Végálláskapcsolós gépen végezzen alaphelyzet-keresést.",
-      "return_homed_xy_help": "Az X/Y tengelyeket a referenciázás után jelentett helyzetbe viszi. Z nem változik."
+      "return_homed_xy_help": "Az X/Y tengelyeket a referenciázás után jelentett helyzetbe viszi. Z nem változik.",
+      "banner_disconnected_title": "Nincs lézer csatlakoztatva.",
+      "banner_disconnected_hint": "Csatlakoztassa az Eszközbeállításokban.",
+      "banner_alarm_title": "Riasztás.",
+      "banner_alarm_hint": "Oldja fel, majd állítsa referenciapontra a gépet.",
+      "banner_alarm_hint_no_home": "A folytatáshoz oldja fel."
     },
     "machine": {
       "status": {

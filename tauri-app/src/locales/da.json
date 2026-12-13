@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Stop jog",
       "position_not_homed": "Positionen er ikke refereret. Efter opstart kan 0,0 være startpositionen. Brug referencekørsel på maskiner med endestop.",
-      "return_homed_xy_help": "Returnerer X/Y til positionen rapporteret efter homing. Z forbliver uændret."
+      "return_homed_xy_help": "Returnerer X/Y til positionen rapporteret efter homing. Z forbliver uændret.",
+      "banner_disconnected_title": "Ingen laser forbundet.",
+      "banner_disconnected_hint": "Opret forbindelse i Enhedsindstillinger.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Lås op, og homing derefter maskinen.",
+      "banner_alarm_hint_no_home": "Lås op for at fortsætte."
     },
     "machine": {
       "status": {

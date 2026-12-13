@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "停止点动",
       "position_not_homed": "位置尚未回零。开机后，0,0 可能是启动位置。配有限位开关的机器请执行回零。",
-      "return_homed_xy_help": "将X/Y返回到回零后报告的位置。Z保持不变。"
+      "return_homed_xy_help": "将X/Y返回到回零后报告的位置。Z保持不变。",
+      "banner_disconnected_title": "未连接激光器。",
+      "banner_disconnected_hint": "请在设备设置中连接。",
+      "banner_alarm_title": "警报。",
+      "banner_alarm_hint": "请先解锁，然后让机器回零。",
+      "banner_alarm_hint_no_home": "请解锁以继续。"
     },
     "machine": {
       "status": {

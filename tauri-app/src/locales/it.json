@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Ferma spostamento",
       "position_not_homed": "Posizione non referenziata. All’accensione, 0,0 può essere la posizione iniziale. Eseguire l’azzeramento sulle macchine con finecorsa.",
-      "return_homed_xy_help": "Riporta X/Y alla posizione comunicata dopo l’homing. Z rimane invariato."
+      "return_homed_xy_help": "Riporta X/Y alla posizione comunicata dopo l’homing. Z rimane invariato.",
+      "banner_disconnected_title": "Nessun laser collegato.",
+      "banner_disconnected_hint": "Collegalo nelle Impostazioni dispositivo.",
+      "banner_alarm_title": "Allarme.",
+      "banner_alarm_hint": "Sblocca, poi esegui l'homing della macchina.",
+      "banner_alarm_hint_no_home": "Sblocca per continuare."
     },
     "machine": {
       "status": {

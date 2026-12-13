@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Joglamayı durdur",
       "position_not_homed": "Konum referanslanmadı. Açılıştan sonra 0,0 başlangıç konumu olabilir. Sınır anahtarı olan makinelerde referanslama yapın.",
-      "return_homed_xy_help": "X/Y eksenlerini referanslama sonrasında bildirilen konuma döndürür. Z değişmez."
+      "return_homed_xy_help": "X/Y eksenlerini referanslama sonrasında bildirilen konuma döndürür. Z değişmez.",
+      "banner_disconnected_title": "Bağlı lazer yok.",
+      "banner_disconnected_hint": "Cihaz ayarlarından bağlayın.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Kilidi açın, ardından makineyi başlangıç konumuna alın.",
+      "banner_alarm_hint_no_home": "Devam etmek için kilidi açın."
     },
     "machine": {
       "status": {

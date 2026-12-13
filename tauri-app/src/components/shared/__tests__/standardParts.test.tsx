@@ -38,6 +38,13 @@ describe('standard parts', () => {
     fireEvent.click(b);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+  it('Section: bottomSection and hint render, and are absent by default', () => {
+    const { container, rerender } = render(<Section title="Jog"><p>x</p></Section>);
+    expect(container.querySelector('[data-bottom-section]')).toBeNull();
+    rerender(<Section title="Jog" bottomSection="jog" hint="Hold to repeat"><p>x</p></Section>);
+    expect(container.querySelector('[data-bottom-section="jog"]')).not.toBeNull();
+    expect(screen.getByText('Hold to repeat')).toBeInTheDocument();
+  });
   it('Section: heading is sentence case, not transformed', () => {
     render(<Section title="Go to position"><p>x</p></Section>);
     expect(screen.getByText('Go to position').className).not.toContain('uppercase');

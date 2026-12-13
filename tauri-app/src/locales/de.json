@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Jog stoppen",
       "position_not_homed": "Position nicht referenziert. Nach dem Einschalten kann 0,0 die Startposition sein. Führen Sie bei Maschinen mit Endschaltern eine Referenzfahrt aus.",
-      "return_homed_xy_help": "Fährt X/Y zur nach der Referenzfahrt gemeldeten Position zurück. Z bleibt unverändert."
+      "return_homed_xy_help": "Fährt X/Y zur nach der Referenzfahrt gemeldeten Position zurück. Z bleibt unverändert.",
+      "banner_disconnected_title": "Kein Laser verbunden.",
+      "banner_disconnected_hint": "Verbinden Sie ihn in den Geräteeinstellungen.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Entsperren Sie die Maschine und referenzieren Sie sie dann.",
+      "banner_alarm_hint_no_home": "Zum Fortfahren entsperren."
     },
     "machine": {
       "status": {

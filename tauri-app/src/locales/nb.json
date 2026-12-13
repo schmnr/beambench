@@ -2176,7 +2176,12 @@
       "saved_positions_more": "+{count} more",
       "stop_jog": "Stopp jogg",
       "position_not_homed": "Posisjonen er ikke referansekjørt. Etter oppstart kan 0,0 være startposisjonen. Referansekjør maskiner med endestopp.",
-      "return_homed_xy_help": "Returnerer X/Y til posisjonen rapportert etter homing. Z forblir uendret."
+      "return_homed_xy_help": "Returnerer X/Y til posisjonen rapportert etter homing. Z forblir uendret.",
+      "banner_disconnected_title": "Ingen laser tilkoblet.",
+      "banner_disconnected_hint": "Koble til i Enhetsinnstillinger.",
+      "banner_alarm_title": "Alarm.",
+      "banner_alarm_hint": "Lås opp, og kjør deretter maskinen til hjemposisjon.",
+      "banner_alarm_hint_no_home": "Lås opp for å fortsette."
     },
     "machine": {
       "status": {
