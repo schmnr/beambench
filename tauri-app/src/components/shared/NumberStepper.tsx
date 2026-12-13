@@ -101,11 +101,11 @@ export function NumberStepper({
   const atMin = min !== undefined && Number.isFinite(numericValue) && numericValue <= min;
   const atMax = max !== undefined && Number.isFinite(numericValue) && numericValue >= max;
   const enabledButtonClass =
-    'text-bb-text-muted/70 hover:text-bb-text hover:bg-bb-surface active:bg-bb-accent/20';
+    'text-bb-text-muted hover:text-bb-text hover:bg-bb-hover active:bg-bb-accent/20';
   const disabledButtonClass = 'text-bb-text-disabled cursor-default';
 
   return (
-    <div className={`inline-flex items-stretch relative ${containerClassName}`}>
+    <div className={`group inline-flex items-stretch relative ${containerClassName}`}>
       <input
         ref={inputRef}
         id={inputId}
@@ -140,8 +140,9 @@ export function NumberStepper({
         data-testid={testId}
         className={`${className} pr-5`}
       />
+      {/* The arrows show only while the field is hovered or focused. */}
       {!disabled && (
-        <div className="absolute right-0 top-0 bottom-0 flex flex-col w-4 border-l border-bb-border">
+        <div className="absolute right-px top-px bottom-px flex flex-col w-4 border-l border-bb-border opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <button
             type="button"
             aria-label={`Increase ${fieldLabel}`}
@@ -152,7 +153,7 @@ export function NumberStepper({
             onPointerUp={stopRepeat}
             onPointerLeave={stopRepeat}
             onPointerCancel={stopRepeat}
-            className={`flex-1 flex items-center justify-center rounded-tr ${atMax ? disabledButtonClass : enabledButtonClass}`}
+            className={`flex-1 flex items-center justify-center rounded-tr-[6px] ${atMax ? disabledButtonClass : enabledButtonClass}`}
           >
             <ChevronUp size={10} strokeWidth={2.5} />
           </button>
@@ -166,7 +167,7 @@ export function NumberStepper({
             onPointerUp={stopRepeat}
             onPointerLeave={stopRepeat}
             onPointerCancel={stopRepeat}
-            className={`flex-1 flex items-center justify-center rounded-br ${atMin ? disabledButtonClass : enabledButtonClass}`}
+            className={`flex-1 flex items-center justify-center rounded-br-[6px] ${atMin ? disabledButtonClass : enabledButtonClass}`}
           >
             <ChevronDown size={10} strokeWidth={2.5} />
           </button>

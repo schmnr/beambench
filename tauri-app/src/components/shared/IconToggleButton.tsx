@@ -31,10 +31,10 @@ export function IconToggleButton({
       aria-label={label}
       aria-pressed={active}
       data-testid={testId}
-      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border outline-none transition-colors focus-visible:ring-1 focus-visible:ring-bb-accent ${
+      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-bb-control transition-colors active:brightness-95 ${
         active
-          ? 'border-bb-accent bg-bb-accent text-bb-on-accent hover:border-bb-accent-hover hover:bg-bb-accent-hover'
-          : 'border-bb-border bg-bb-bg text-bb-text-muted hover:border-bb-accent/40 hover:bg-bb-hover hover:text-bb-text'
+          ? 'bg-bb-accent/15 text-bb-accent shadow-[inset_0_0_0_1px_rgb(var(--bb-accent)/0.45)] hover:bg-bb-accent/20'
+          : 'bg-bb-surface-2 text-bb-text-muted shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] hover:bg-bb-surface-3 hover:text-bb-text'
       }`}
     >
       {active ? icon : (inactiveIcon ?? (

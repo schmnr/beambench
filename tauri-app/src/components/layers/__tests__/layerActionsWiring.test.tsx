@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { LayerList } from '../LayerList';
+import { INSPECTOR_TITLE_BAR_CLASS } from '../../shared/panelAppearance';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
@@ -47,9 +48,7 @@ describe('layer card action buttons', () => {
     render(<LayerList />);
 
     const titleBar = screen.getByTestId('layer-title-bar');
-    expect(titleBar.className).toContain('bg-gradient-to-r');
-    expect(titleBar.className).toContain('from-bb-accent/10');
-    expect(titleBar.className).toContain('to-bb-surface/30');
+    expect(titleBar.className).toBe(INSPECTOR_TITLE_BAR_CLASS);
   });
 
   it('select-all selects the layer objects', () => {

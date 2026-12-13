@@ -6,6 +6,7 @@ import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { appService } from '../../../services/appService';
 import { createDefaultLayout } from '../../../panels';
+import { INSPECTOR_CARD_CLASS } from '../../shared/panelAppearance';
 import { PanelDndProvider } from '../../../panels/DndContext';
 import { makeMachineProfile, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -157,7 +158,7 @@ describe('RightPanel', () => {
     expect(screen.getAllByTestId('tab-bar')).toHaveLength(2);
     expect(screen.getAllByTestId('run-inspector-card')).toHaveLength(2);
     for (const card of screen.getAllByTestId('run-inspector-card')) {
-      expect(card.className).toContain('border-bb-accent/40');
+      expect(card.className).toBe(INSPECTOR_CARD_CLASS);
     }
   });
 
@@ -228,11 +229,10 @@ describe('RightPanel', () => {
     expect(screen.queryByText('Select an object to edit its properties')).toBeNull();
   });
 
-  it('highlights the active upper tab with the original accent underline', () => {
+  it('marks only the active upper tab as selected', () => {
     renderWithDnd(<RightPanel />);
-    const cutsTab = screen.getByText('Layers');
-    expect(cutsTab.getAttribute('aria-selected')).toBe('true');
-    expect(cutsTab.className).toContain('border-bb-accent');
+    expect(screen.getByRole('tab', { name: 'Layers' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Properties' }).getAttribute('aria-selected')).toBe('false');
   });
 
   it('hides a panel when toggled hidden', () => {

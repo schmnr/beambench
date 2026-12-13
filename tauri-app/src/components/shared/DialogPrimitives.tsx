@@ -16,15 +16,16 @@ export const DIALOG_TAB_ORIENTATION = {
   vertical: 'vertical',
 } as const;
 
+// Same tones as the standard Button.
 const buttonToneClasses: Record<DialogButtonTone, string> = {
   primary:
-    'border-bb-accent bg-bb-accent text-bb-on-accent hover:border-bb-accent-hover hover:bg-bb-accent-hover',
+    'bg-bb-accent text-bb-on-accent font-semibold shadow-bb-raised hover:bg-bb-accent-hover',
   secondary:
-    'border-bb-border bg-bb-bg text-bb-text hover:border-bb-accent/40 hover:bg-bb-hover',
+    'bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] hover:bg-bb-surface-3',
   danger:
-    'border-bb-error-border bg-bb-error-bg text-bb-error-fg hover:border-bb-error hover:bg-bb-error/20',
+    'bg-bb-surface-2 text-bb-error-fg shadow-[inset_0_0_0_1px_rgb(var(--bb-error)/0.55)] hover:bg-bb-error/10',
   quiet:
-    'border-transparent bg-transparent text-bb-text-muted hover:bg-bb-hover hover:text-bb-text',
+    'bg-transparent text-bb-text-soft hover:bg-bb-hover hover:text-bb-text',
 };
 
 export function DialogButton({
@@ -41,7 +42,7 @@ export function DialogButton({
   return (
     <button
       type={type}
-      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-45 ${buttonToneClasses[tone]} ${className}`}
+      className={`inline-flex h-bb-control items-center justify-center gap-1.5 whitespace-nowrap rounded-bb-control px-3 text-label font-medium transition-colors active:translate-y-[0.5px] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-45 ${buttonToneClasses[tone]} ${className}`}
       {...props}
     >
       {icon}
@@ -58,7 +59,7 @@ export function DialogFooter({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 bg-bb-surface/35 px-4 py-3">
+    <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-[18px] py-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2">{leading}</div>
       <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>
     </div>
@@ -77,14 +78,14 @@ export function DialogSectionHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-10 items-center justify-between gap-3 border-b border-bb-border bg-gradient-to-r from-bb-accent/10 via-bb-surface/45 to-transparent px-3 py-2">
+    <div className="flex min-h-10 items-center justify-between gap-3 border-b border-bb-border px-3 py-2">
       <div className="min-w-0">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">
+        <div className="flex items-center gap-2 text-label font-medium text-bb-text-muted">
           {icon ? <span className="text-bb-accent">{icon}</span> : null}
           <span className="truncate">{title}</span>
         </div>
         {description ? (
-          <div className="mt-1 max-w-2xl text-[11px] leading-4 text-bb-text-muted">
+          <div className="mt-1 max-w-2xl text-hint text-bb-text-muted">
             {description}
           </div>
         ) : null}
@@ -110,7 +111,7 @@ export function DialogSection({
   className?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-xl border border-bb-border bg-bb-panel ${className}`}>
+    <section className={`overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel ${className}`}>
       <DialogSectionHeader icon={icon} title={title} description={description} actions={actions} />
       <div className="p-3">{children}</div>
     </section>
@@ -143,7 +144,7 @@ export function DialogNotice({
     <div
       role={role}
       data-testid={testId}
-      className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-xs leading-5 ${toneClass}`}
+      className={`flex items-start justify-between gap-3 rounded-bb-control border px-3 py-2 text-xs leading-5 ${toneClass}`}
     >
       <div className="flex min-w-0 items-start gap-2">
         {icon ? <span className="mt-0.5 shrink-0">{icon}</span> : null}
@@ -176,7 +177,7 @@ export function DialogTabs<T extends string>({
       className={
         vertical
           ? 'flex w-full flex-col gap-1 p-2'
-          : 'flex min-h-10 items-end gap-1 overflow-x-auto border-b border-bb-border bg-bb-surface/35 px-3 pt-1'
+          : 'flex min-h-10 items-center gap-0.5 overflow-x-auto border-b border-bb-border px-3.5 py-1.5'
       }
     >
       {tabs.map((tab) => {
@@ -189,18 +190,12 @@ export function DialogTabs<T extends string>({
             aria-selected={active}
             data-testid={`tab-${tab.id}`}
             onClick={() => onChange(tab.id)}
-            className={`group flex items-center gap-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent ${
-              vertical
-                ? `min-h-9 w-full rounded-lg border px-3 py-1.5 text-left ${
-                    active
-                      ? 'border-bb-accent/35 bg-bb-accent/10 text-bb-text'
-                      : 'border-transparent text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-                  }`
-                : `relative h-9 shrink-0 rounded-t-lg px-3 ${
-                    active
-                      ? 'bg-bb-panel text-bb-text after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-bb-accent'
-                      : 'text-bb-text-muted hover:bg-bb-hover/60 hover:text-bb-text'
-                  }`
+            className={`group flex items-center gap-2 rounded-[6px] text-label font-medium transition-colors ${
+              vertical ? 'min-h-8 w-full px-3 py-1.5 text-left' : 'h-7 shrink-0 px-2.5'
+            } ${
+              active
+                ? 'bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]'
+                : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
             }`}
           >
             {tab.icon ? (
@@ -217,4 +212,4 @@ export function DialogTabs<T extends string>({
 }
 
 export const dialogControlClassName =
-  'h-8 rounded-lg border border-bb-control-border bg-bb-input px-2 text-xs text-bb-text transition-colors focus:border-bb-accent focus:outline-none focus:ring-1 focus:ring-bb-accent/25 disabled:cursor-not-allowed disabled:opacity-50';
+  'h-bb-control rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-label text-bb-text transition-colors hover:border-bb-text-muted disabled:cursor-not-allowed disabled:opacity-50';

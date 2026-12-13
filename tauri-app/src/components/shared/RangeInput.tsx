@@ -21,10 +21,11 @@ export function rangeTrackBackground(value: number, min: number, max: number): s
   const percent = max > min
     ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100))
     : 0;
-  return `linear-gradient(to right, rgb(var(--bb-accent)) 0%, #f59e0b ${percent}%, rgb(var(--bb-surface-3)) ${percent}%, rgb(var(--bb-surface-3)) 100%)`;
+  // Solid accent fill up to the value, recessed track after it.
+  return `linear-gradient(to right, rgb(var(--bb-accent)) 0%, rgb(var(--bb-accent)) ${percent}%, rgb(var(--bb-track)) ${percent}%, rgb(var(--bb-track)) 100%)`;
 }
 
-/** Number field plus the cut-settings gradient slider for bounded parameters. */
+/** Number field plus the cut-settings slider for bounded parameters. */
 export function RangeInput({
   label,
   value,
