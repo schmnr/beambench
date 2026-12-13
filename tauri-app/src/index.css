@@ -122,6 +122,8 @@ body,
 }
 
 body {
+  @apply font-sans;
+  font-variant-numeric: tabular-nums;
   background: rgb(var(--bb-bg));
   color: rgb(var(--bb-text));
   scrollbar-color: rgb(var(--bb-control-border)) rgb(var(--bb-bg-alt));

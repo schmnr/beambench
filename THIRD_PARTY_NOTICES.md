@@ -104,6 +104,17 @@ Beam Bench bundles `LiberationSans-Regular.ttf` as a fallback font:
 The complete license is in `LICENSES/OFL-1.1.txt`. Liberation is a trademark
 of Red Hat, Inc. registered in the United States and other jurisdictions.
 
+## Geist and Geist Mono
+
+Beam Bench bundles the Geist and Geist Mono variable typefaces (via the
+`@fontsource-variable/geist` and `@fontsource-variable/geist-mono` packages) as
+its interface fonts:
+
+- Copyright 2024 The Geist Project Authors (<https://github.com/vercel/geist-font>)
+- License: SIL Open Font License, Version 1.1
+
+The complete license is in `LICENSES/OFL-1.1.txt`.
+
 ## Package dependencies
 
 Beam Bench also links or bundles the Rust and JavaScript packages recorded in

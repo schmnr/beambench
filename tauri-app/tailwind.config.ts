@@ -51,6 +51,10 @@ export default {
         'bb-text-soft': 'rgb(var(--bb-text-soft) / <alpha-value>)',
         'bb-state-ready': 'rgb(var(--bb-state-ready) / <alpha-value>)',
       },
+      fontFamily: {
+        sans: ['Geist Variable', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['Geist Mono Variable', 'ui-monospace', 'Menlo', 'Consolas', 'monospace'],
+      },
       fontSize: {
         'xxs': ['0.6875rem', { lineHeight: '1rem' }],
         'xs': ['0.8125rem', { lineHeight: '1.125rem' }],
