@@ -69,6 +69,8 @@ describe('observed G3 cover positions', () => {
     expect(await screen.findByText(result ?? 'The three readings showed no single repeatable bit change.')).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(6);
     expect(button(reclosed).disabled).toBe(true);
+    // Clearing readings is not a stop or an alarm, so it is not drawn red.
+    expect(button('Clear').className).not.toContain('bb-error');
     record('Clear');
     expect(button(closed).disabled).toBe(false);
     expect(button(open).disabled).toBe(true);

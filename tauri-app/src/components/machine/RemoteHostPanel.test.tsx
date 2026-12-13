@@ -148,6 +148,16 @@ describe('remote host controls', () => {
     expect(label.className).not.toContain(STATE_TONE_TEXT_CLASS.alarm);
   });
 
+  it('shows no host state while the host is offline, even with a last snapshot', () => {
+    useRemoteHostStore.setState({
+      online: false,
+      snapshot: { ...snapshot, machine: { session_state: 'alarm' } } as RemoteSnapshot,
+    });
+    render(<RemoteHostPanel />);
+    expect(screen.queryByTestId('remote-connection-state')).toBeNull();
+    expect(screen.getByText(/Host state unknown/)).toBeInTheDocument();
+  });
+
   it('shows no host state without a snapshot', () => {
     useRemoteHostStore.setState({ snapshot: null });
     render(<RemoteHostPanel />);

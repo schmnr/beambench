@@ -848,10 +848,12 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
 
   it('the connection select block lines up with the sections below it', async () => {
     await renderLaser(connectedIdle);
-    expect(screen.getByTestId('laser-connection-block').className).toContain('px-3.5');
+    expect(screen.getByTestId('laser-connection-block').className).toMatch(/(^|\s)px-3\.5(\s|$)/);
     cleanup();
     await renderLaser(galvoG3);
-    expect(screen.getByTestId('laser-connection-block').className).toContain('px-3');
+    const galvoBlock = screen.getByTestId('laser-connection-block').className;
+    expect(galvoBlock).toMatch(/(^|\s)px-3(\s|$)/);
+    expect(galvoBlock).not.toMatch(/(^|\s)px-3\.5(\s|$)/);
   });
 
   it('galvoG3: lift buttons keep their names, Frame is the card\'s primary action, no native titles', async () => {
@@ -864,6 +866,12 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(within(frameCard).getByRole('button', { name: 'Frame' }).className).toContain('bg-bb-accent');
     expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).toHaveAttribute('aria-pressed', 'false');
     expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).not.toHaveAttribute('title');
+    expect(within(frameCard).getByRole('button', { name: 'Box: Rectangular frame' })).toBe(
+      within(frameCard).getByTestId('g3-frame-mode-toggle'),
+    );
+    const autofocus = within(focus).getByRole('button', { name: 'Autofocus · Fiber' });
+    expect(autofocus.className).toContain('bg-bb-accent/[0.14]');
+    expect(autofocus.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
     expect(within(frameCard).getByRole('button', { name: 'Check job' })).toBeInTheDocument();
     const tools = screen.getByRole('region', { name: 'Service tools' });
     expect(within(tools).getByRole('button', { name: /Service tools/ })).toHaveAttribute('aria-expanded', 'true');

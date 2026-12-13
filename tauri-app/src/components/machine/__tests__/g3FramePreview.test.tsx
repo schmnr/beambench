@@ -30,8 +30,8 @@ it('reports the driver error and permits another deliberate frame', async () => 
 it('frames around the outline of the design when Outline is chosen', async () => {
   vi.mocked(machineService.previewG3Frame).mockResolvedValue();
   render(<G3FramePreview ready projectId="paper" stop={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Box' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Box: Rectangular frame' }));
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
   expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rubber_band');
-  expect((await screen.findByRole('button', { name: 'Outline' })).getAttribute('aria-pressed')).toBe('true');
+  expect((await screen.findByRole('button', { name: 'Outline: Rubber band frame' })).getAttribute('aria-pressed')).toBe('true');
 });

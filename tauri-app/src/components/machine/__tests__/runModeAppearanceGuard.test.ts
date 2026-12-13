@@ -64,7 +64,12 @@ const ALLOWED: Record<string, string[]> = {
 
 const RULES: { name: string; pattern: RegExp }[] = [
   { name: 'hand-set text size', pattern: /\btext-(xxs|xs|sm|base|lg|[2-9]?xl)\b|\btext-\[\d+(\.\d+)?px\]/ },
-  { name: 'default radius', pattern: /\brounded(-(sm|md|lg|xl|2xl|3xl))?(?![-\w[])/ },
+  // Only the radius scale passes: rounded-bb-*, rounded-full, rounded-none (and an explicit rounded-[Npx]),
+  // on any side or corner (rounded-t-bb-control); default and Tailwind sizes fail (rounded, rounded-t-md, rounded-tl-lg).
+  {
+    name: 'default radius',
+    pattern: /\brounded(-(t|r|b|l|tl|tr|br|bl|s|e|ss|se|es|ee))?(-(sm|md|lg|xl|2xl|3xl))?(?![-\w[])/,
+  },
   { name: 'uppercase heading', pattern: /\buppercase\b|tracking-wider|tracking-\[0\./ },
   {
     name: 'raw colour class',
@@ -154,6 +159,10 @@ describe('Run mode appearance', () => {
   it('the guard catches what it is meant to catch', () => {
     const sample = [
       '<p className="text-xs rounded uppercase bg-red-500 focus:ring-2">x</p>',
+      '<p className="rounded-t-md">side</p>',
+      '<p className="rounded-l">side default</p>',
+      '<p className="rounded-tl-lg">corner</p>',
+      '<p className="rounded-bb-control rounded-t-bb-panel rounded-full rounded-none rounded-[5px] rounded-l-full">ok</p>',
       '<select value={v}>',
       '<button title={t("a")}>b</button>',
       '<Section title={t("heading")}>c</Section>',
@@ -164,5 +173,9 @@ describe('Run mode appearance', () => {
     }
     expect(found.some((f) => f.includes('native title on <button>'))).toBe(true);
     expect(found.some((f) => f.includes('<Section>'))).toBe(false);
+    for (const side of ['rounded-t-md', 'rounded-l"', 'rounded-tl-lg']) {
+      expect(found.some((f) => f.includes('default radius') && f.includes(side)), side).toBe(true);
+    }
+    expect(found.some((f) => f.includes('default radius') && f.includes('>ok<'))).toBe(false);
   });
 });

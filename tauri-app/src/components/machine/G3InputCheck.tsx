@@ -111,7 +111,7 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
       {complete && <p role="status">{bits.length === 1 && (!configured || bits[0] === coverInputBit)
         ? t('dialog.device_settings.g3_cover_bit', { bit: bits[0], closed: level(closed, bits[0]), open: level(open, bits[0]) })
         : t(configured ? 'dialog.device_settings.g3_cover_input_inconclusive' : 'dialog.device_settings.g3_cover_inconclusive')}</p>}
-      {coverMasks.length > 0 && <Button tone="danger" wrap disabled={pending}
+      {coverMasks.length > 0 && <Button wrap disabled={pending}
         onClick={() => { setCoverMasks([]); setError(''); }}>{t('dialog.device_settings.clear')}</Button>}
     </details>
   </>;

@@ -36,17 +36,19 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
       setFraming(false);
     }
   }
+  const modeWord = t(mode === 'rectangular' ? 'panels.machine.laser.frame_mode_rect' : 'panels.machine.laser.frame_mode_hull');
+  const modeTitle = t(mode === 'rectangular' ? 'panels.machine.laser.rectangular_frame' : 'panels.machine.laser.rubber_band_frame');
   return <>
     <Button tone="primary" fill wrap disabled={!ready && !framing}
       icon={framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
       onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else void preview(); }}>
       {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
     </Button>
-    <Tooltip label={t(mode === 'rectangular' ? 'panels.machine.laser.rectangular_frame' : 'panels.machine.laser.rubber_band_frame')}>
+    <Tooltip label={modeTitle}>
       <Button data-testid="g3-frame-mode-toggle" tone={mode === 'rubber_band' ? 'tint' : 'default'} disabled={framing}
-        aria-pressed={mode === 'rubber_band'}
+        aria-pressed={mode === 'rubber_band'} aria-label={`${modeWord}: ${modeTitle}`}
         onClick={() => setMode(mode === 'rectangular' ? 'rubber_band' : 'rectangular')}>
-        {t(mode === 'rectangular' ? 'panels.machine.laser.frame_mode_rect' : 'panels.machine.laser.frame_mode_hull')}
+        {modeWord}
       </Button>
     </Tooltip>
     {error && <p role="alert" className="order-last basis-full text-bb-warning-fg">{error}</p>}

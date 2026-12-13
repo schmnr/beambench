@@ -139,7 +139,7 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
       </p>}
     <p className="text-bb-text-muted">{label}</p>
     <div className="flex flex-wrap gap-1.5">
-      {sources.map(source => <Button key={source.id} tone="primary" fill wrap
+      {sources.map(source => <Button key={source.id} tone="tint" fill wrap
         disabled={!ready || pending !== null || !saved(source.id)}
         aria-label={`${label} · ${name(source)}`}
         title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}

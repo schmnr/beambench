@@ -228,8 +228,9 @@ export function RemoteHostPanel() {
       {online && !snapshot?.owned && (
         <p className="text-bb-warning-fg">{t('remote_host.owned_elsewhere')}</p>
       )}
-      {snapshot?.machine && (() => {
+      {online && snapshot?.machine && (() => {
         // The host machine's state, so an alarm on the host shows here as on the local panel.
+        // Offline, the last snapshot is stale; the "Host state unknown" line covers that instead.
         const session = snapshot.machine.session_state;
         const tone = stateTone(session, null);
         return (
