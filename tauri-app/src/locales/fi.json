@@ -2329,6 +2329,7 @@
         "planned_source": "Suunniteltu lähde",
         "section_job": "Työ",
         "section_light_door": "Valo ja luukku",
+        "section_placement": "Sijoitus",
         "frame_mode_rect": "Box",
         "frame_warning": "Kehys liikuttaa laserpäätä projektin rajojen ympäri laserin ollessa pois päältä. Varmista, että työalue on vapaa.",
         "go_to_user_origin": "Siirry kohtaan User Origin",

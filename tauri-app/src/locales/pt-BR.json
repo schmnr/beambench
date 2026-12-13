@@ -2329,6 +2329,7 @@
         "planned_source": "Fonte prevista",
         "section_job": "Trabalho",
         "section_light_door": "Luz e porta",
+        "section_placement": "Posicionamento",
         "frame_mode_rect": "Box",
         "frame_warning": "A estrutura moverá a cabeça do laser em torno dos limites do projeto com o laser desligado. Certifique-se de que a área de trabalho esteja limpa.",
         "go_to_user_origin": "Vá para a origem do usuário",

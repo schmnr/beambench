@@ -28,4 +28,11 @@ describe('Toggle', () => {
 
     expect(onChange).toHaveBeenCalledWith(true);
   });
+
+  it('puts an optional test id on the checkbox input', () => {
+    render(<Toggle label="Laser" checked onChange={vi.fn()} testId="laser-toggle" />);
+    const input = screen.getByTestId('laser-toggle');
+    expect(input).toBe(screen.getByRole('checkbox', { name: 'Laser' }));
+    expect((input as HTMLInputElement).checked).toBe(true);
+  });
 });

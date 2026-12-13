@@ -12,6 +12,7 @@ import { useAppStore } from '../../../stores/appStore';
 import { useJobRecoveryStore } from '../../../stores/jobRecoveryStore';
 import { machineService } from '../../../services/machineService';
 import { previewService } from '../../../services/previewService';
+import { chooseOptionByValue, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 import {
   makeJobProgress,
   makeAppSettings,
@@ -197,8 +198,8 @@ describe('LaserPanel', () => {
     });
     const { rerender } = render(<LaserPanel />);
 
-    const select = screen.getByDisplayValue('Current Position') as HTMLSelectElement;
-    expect(select.disabled).toBe(true);
+    expect(selectedOptionLabel('Start From')).toBe('Current Position');
+    expect((screen.getByRole('combobox', { name: 'Start From' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId('start-from-rotary-note').textContent).toBe(
       'Rotary Mode is on, so jobs start where the laser head is.',
     );
@@ -210,8 +211,8 @@ describe('LaserPanel', () => {
       });
     });
     rerender(<LaserPanel />);
-    const restored = screen.getByDisplayValue('User Origin') as HTMLSelectElement;
-    expect(restored.disabled).toBe(false);
+    expect(selectedOptionLabel('Start From')).toBe('User Origin');
+    expect((screen.getByRole('combobox', { name: 'Start From' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByTestId('start-from-rotary-note')).toBeNull();
   });
 
@@ -584,7 +585,7 @@ describe('LaserPanel', () => {
     fireEvent.change(input, { target: { value: '2400' } });
     fireEvent.blur(input);
     expect(useUiStore.getState().moveWindowJogFeedRateMmMin).toBe(2400);
-    fireEvent.click(screen.getByText('Frame'));
+    fireEvent.click(screen.getByTestId('frame-button'));
     fireEvent.click(screen.getByText('Confirm Frame'));
     await waitFor(() => expect(machineService.frameJob).toHaveBeenCalledWith('rectangular', undefined, false, 2400));
   });
@@ -842,7 +843,7 @@ describe('LaserPanel', () => {
 
     render(<LaserPanel />);
 
-    expect(screen.getByText('Frame')).toBeDefined();
+    expect(screen.getByTestId('frame-button').textContent).toBe('Frame');
   });
 
   it('shows but disables machine-position controls when connected and not idle', () => {
@@ -853,7 +854,7 @@ describe('LaserPanel', () => {
 
     render(<LaserPanel />);
 
-    expect((screen.getByText('Frame') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('frame-button') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('blocks frame controls when GRBL is alarm locked', async () => {
@@ -866,7 +867,7 @@ describe('LaserPanel', () => {
     render(<LaserPanel />);
 
     expect(screen.getByText('Alarm')).toBeDefined();
-    expect((screen.getByText('Frame') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('frame-button') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByTestId('unlock-button')).toBeNull();
   });
 
@@ -877,7 +878,7 @@ describe('LaserPanel', () => {
 
     render(<LaserPanel />);
 
-    fireEvent.click(screen.getByText('Frame'));
+    fireEvent.click(screen.getByTestId('frame-button'));
     expect(screen.getByText('Confirm Frame')).toBeDefined();
     expect(
       screen.getByText(
@@ -913,7 +914,7 @@ describe('LaserPanel', () => {
     vi.mocked(machineService.frameJob).mockResolvedValueOnce(makeJobProgress({ state: 'running' }));
     render(<LaserPanel />);
 
-    const frameButton = screen.getByText('Frame');
+    const frameButton = screen.getByTestId('frame-button');
     fireEvent.mouseMove(frameButton, { shiftKey: true });
     expect(screen.getByText('Frame: Laser On', { selector: 'button' })).toBeDefined();
 
@@ -1274,8 +1275,8 @@ describe('LaserPanel', () => {
 
     render(<LaserPanel />);
 
-    const centerAnchor = screen.getByText('C') as HTMLButtonElement;
-    const bottomRightAnchor = screen.getByText('BR') as HTMLButtonElement;
+    const centerAnchor = screen.getByRole('radio', { name: 'Center' }) as HTMLButtonElement;
+    const bottomRightAnchor = screen.getByRole('radio', { name: 'Bottom right' }) as HTMLButtonElement;
     expect(centerAnchor.disabled).toBe(true);
     expect(bottomRightAnchor.disabled).toBe(true);
 
@@ -1336,10 +1337,10 @@ describe('LaserPanel', () => {
     });
 
     render(<LaserPanel />);
-    expect(screen.getByText('Thunder Laser')).toBeDefined();
+    expect(selectedOptionLabel('Machine profile')).toBe('Thunder Laser');
   });
 
-  it('lets disconnected users choose a machine profile from Laser Control', () => {
+  it('lets disconnected users choose a machine profile from Laser Control', async () => {
     const setActiveProfile = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
       sessionState: 'disconnected',
@@ -1357,7 +1358,8 @@ describe('LaserPanel', () => {
     });
 
     render(<LaserPanel />);
-    fireEvent.change(screen.getByTestId('profile-select'), { target: { value: 'p1' } });
+    expect(screen.getByTestId('profile-select')).toBe(screen.getByRole('combobox', { name: 'Machine profile' }));
+    await chooseOptionByValue('Machine profile', 'p1');
 
     expect(setActiveProfile).toHaveBeenCalledWith('p1');
   });

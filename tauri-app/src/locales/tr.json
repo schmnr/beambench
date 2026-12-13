@@ -2329,6 +2329,7 @@
         "planned_source": "Planlanan kaynak",
         "section_job": "İş",
         "section_light_door": "Işık ve kapak",
+        "section_placement": "Yerleşim",
         "frame_mode_rect": "Box",
         "frame_warning": "Çerçeve, lazer kapalıyken lazer kafasını proje sınırları etrafında hareket ettirecektir. Çalışma alanının temiz olduğundan emin olun.",
         "go_to_user_origin": "Kullanıcı Kaynağına Git",

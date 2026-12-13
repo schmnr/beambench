@@ -2329,6 +2329,7 @@
         "planned_source": "Planowane źródło",
         "section_job": "Zadanie",
         "section_light_door": "Światło i drzwi",
+        "section_placement": "Rozmieszczenie",
         "frame_mode_rect": "Box",
         "frame_warning": "Rama przesunie głowicę lasera wokół granic projektu przy wyłączonym laserze. Upewnij się, że miejsce pracy jest czyste.",
         "go_to_user_origin": "Przejdź do Pochodzenia użytkownika",

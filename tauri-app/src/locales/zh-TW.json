@@ -2329,6 +2329,7 @@
         "planned_source": "預計使用的光源",
         "section_job": "工作",
         "section_light_door": "燈光與艙門",
+        "section_placement": "放置",
         "frame_mode_rect": "Box",
         "frame_warning": "雷射關閉時，框架將圍繞專案邊界移動雷射頭。確保工作區域暢通無阻。",
         "go_to_user_origin": "转到用户来源",

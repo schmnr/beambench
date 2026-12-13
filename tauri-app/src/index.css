@@ -420,7 +420,6 @@ input[type='number'] {
 .bb-bottom-laser > [data-laser-region='job'] { width: 28rem; padding-left: 0; border-left: 0; }
 .bb-bottom-laser > [data-laser-region='actions'] { width: 22rem; }
 .bb-bottom-laser > [data-laser-region='machine'] { width: 25rem; }
-.bb-bottom-laser > [data-laser-region='origin'] { width: 12rem; }
 
 .bb-bottom-camera {
   display: grid;

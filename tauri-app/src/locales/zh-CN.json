@@ -2329,6 +2329,7 @@
         "planned_source": "计划使用的光源",
         "section_job": "作业",
         "section_light_door": "灯光和舱门",
+        "section_placement": "放置",
         "frame_mode_rect": "Box",
         "frame_warning": "激光关闭时，框架将围绕项目边界移动激光头。确保工作区域畅通无阻。",
         "go_to_user_origin": "Go to User Origin",

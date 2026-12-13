@@ -10,6 +10,8 @@ interface SelectProps {
   onChange: (value: string) => void;
   disabled?: boolean;
   selectClassName?: string;
+  /** Test id for the trigger. */
+  testId?: string;
 }
 
 const ROW_HEIGHT = 28;
@@ -36,7 +38,7 @@ function computePosition(trigger: HTMLElement, optionCount: number): CSSProperti
     : { ...base, top: rect.bottom + GAP };
 }
 
-export function Select({ label, value, options, onChange, disabled, selectClassName }: SelectProps) {
+export function Select({ label, value, options, onChange, disabled, selectClassName, testId }: SelectProps) {
   const baseId = useId();
   const labelId = `${baseId}-label`;
   const listId = `${baseId}-list`;
@@ -234,6 +236,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
         aria-controls={open ? listId : undefined}
         aria-labelledby={labelId}
         aria-activedescendant={activeId}
+        data-testid={testId}
         disabled={disabled}
         onClick={() => (open ? close(false) : openList())}
         onKeyDown={onKeyDown}

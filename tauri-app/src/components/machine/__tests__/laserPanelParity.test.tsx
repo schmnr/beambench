@@ -19,6 +19,7 @@ import { useAppStore } from '../../../stores/appStore';
 import { useJobRecoveryStore } from '../../../stores/jobRecoveryStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import { machineService } from '../../../services/machineService';
+import { chooseOptionByValue, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 import type { DeviceCapabilities } from '../../../types/machine';
 import {
   makeJobProgress,
@@ -294,8 +295,9 @@ describe('Laser panel parity: connected and idle', () => {
     await renderLaser(connectedIdle);
     expect(screen.getByTestId('frame-button')).toBeEnabled();
     expect(screen.getByTestId('frame-button')).toHaveTextContent('Frame');
-    expect(screen.getByTestId('frame-mode-toggle')).toHaveTextContent('Box');
+    expect(within(screen.getByTestId('frame-mode-toggle')).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('laser-frame-toggle')).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Frame: Laser On' })).toBe(screen.getByTestId('laser-frame-toggle'));
     expect(screen.getByRole('spinbutton', { name: /Frame speed/ })).toBeEnabled();
   });
 
@@ -340,17 +342,58 @@ describe('Laser panel parity: connected and idle', () => {
     expect(within(status).getByRole('button', { name: 'Set here' })).toBeEnabled();
     expect(within(status).getByRole('button', { name: 'Positioning help' })).toBeInTheDocument();
     expect(screen.getByText('Job Origin')).toBeInTheDocument();
-    for (const name of ['TL', 'TC', 'TR', 'CL', 'C', 'CR', 'BL', 'BC', 'BR']) {
-      expect(button(name).disabled, name).toBe(false);
+    for (const name of [
+      'Top left', 'Top center', 'Top right', 'Center left', 'Center', 'Center right',
+      'Bottom left', 'Bottom center', 'Bottom right',
+    ]) {
+      expect(screen.getByRole('radio', { name }), name).toBeEnabled();
     }
+    expect(screen.getByRole('radio', { name: 'Center' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('devices-button'));
     expect(screen.getByTestId('devices-dialog')).toBeInTheDocument();
   });
 
-  it.todo('3.10 Start From is a select named "Start From" (Task 7)');
-  it.todo('3.10 Placement heading groups profile, Start From and Job Origin (Task 7)');
-  it.todo('3.7 Frame section heading and Box / Outline segmented control (Task 6)');
-  it.todo('3.8 Overrides section heading in the Laser panel (Task 6)');
+  it('3.10 Start From is a select named "Start From"', async () => {
+    const setStartFrom = vi.fn().mockResolvedValue(undefined);
+    await renderLaser(() => {
+      connectedIdle();
+      useProjectStore.setState({ setStartFrom });
+    });
+    expect(selectedOptionLabel('Start From')).toBe('User Origin');
+    await chooseOptionByValue('Start From', 'current_position');
+    expect(setStartFrom).toHaveBeenCalledWith('current_position');
+  });
+
+  it('3.10 Placement heading groups profile, Start From, Job Origin and Manage Machine Profiles', async () => {
+    await renderLaser(connectedIdle);
+    const heading = screen.getByRole('heading', { name: 'Placement' });
+    const section = heading.closest('[data-laser-region="machine"]') as HTMLElement;
+    expect(section).not.toBeNull();
+    expect(within(section).getByTestId('profile-select')).toBe(
+      screen.getByRole('combobox', { name: 'Machine profile' }),
+    );
+    expect(within(section).getByRole('combobox', { name: 'Start From' })).toBeInTheDocument();
+    expect(within(section).getByTestId('start-from-status')).toBeInTheDocument();
+    expect(within(section).getByRole('radiogroup', { name: 'Job Origin' })).toBeInTheDocument();
+    expect(within(section).getByTestId('devices-button')).toBeInTheDocument();
+  });
+
+  it('3.7 Frame section heading and Box / Outline segmented control', async () => {
+    await renderLaser(connectedIdle);
+    expect(screen.getByRole('heading', { name: 'Frame' })).toBeInTheDocument();
+    const mode = within(screen.getByTestId('frame-mode-toggle')).getByRole('radiogroup');
+    const box = within(mode).getByRole('radio', { name: 'Box' });
+    const outline = within(mode).getByRole('radio', { name: 'Outline' });
+    expect(box).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(outline);
+    expect(outline).toHaveAttribute('aria-checked', 'true');
+    expect(box).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('3.8 Overrides section heading in the Laser panel', async () => {
+    await renderLaser(running);
+    expect(screen.getByRole('heading', { name: 'Overrides' })).toBeInTheDocument();
+  });
 });
 
 describe('Laser panel parity: machine states', () => {
@@ -565,5 +608,194 @@ describe('Laser panel look: state, job controls and progress', () => {
     expect(bar.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(start.compareDocumentPosition(jobButtons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(jobButtons).queryByTestId('start-button')).toBeNull();
+  });
+});
+
+describe('Laser panel look: overrides, frame, placement and options', () => {
+  const frame = () => screen.getByTestId('frame-button');
+  const isDefaultTone = (el: HTMLElement) =>
+    el.className.includes('bg-bb-surface-2') &&
+    el.className.includes('text-bb-text ') &&
+    !el.className.includes('bb-error') &&
+    !el.className.includes('bb-warning');
+
+  it('frame button: default tone, then amber Confirm Frame with the paused-tone warning', async () => {
+    await renderLaser(connectedIdle);
+    expect(frame().textContent).toBe('Frame');
+    expect(isDefaultTone(frame())).toBe(true);
+    expect(frame().querySelector('svg')).not.toBeNull();
+    fireEvent.click(frame());
+    expect(frame().textContent).toBe('Confirm Frame');
+    expect(frame().className).toContain('text-bb-warning');
+    expect(frame().className).toContain('rgb(var(--bb-warning)/0.55)');
+    const banner = screen.getByText(/Frame will move laser head around project bounds/).closest('[role]') as HTMLElement;
+    expect(banner).toHaveAttribute('role', 'status');
+    expect(banner.className).toContain('bg-bb-warning-bg');
+  });
+
+  it('frame button: Shift arms it red, Shift-click asks Confirm Laser Frame in red with the alarm-tone warning', async () => {
+    await renderLaser(connectedIdle);
+    fireEvent.mouseMove(frame(), { shiftKey: true });
+    expect(frame().textContent).toBe('Frame: Laser On');
+    expect(frame().className).toContain('text-bb-error-fg');
+    expect(frame().className).toContain('rgb(var(--bb-error)/0.55)');
+    expect(frame().className).not.toMatch(/(^|\s)bg-bb-error(\s|$)/);
+    fireEvent.click(frame(), { shiftKey: true });
+    expect(frame().textContent).toBe('Confirm Laser Frame');
+    expect(frame().className).toContain('text-bb-error-fg');
+    const banner = screen.getByText(/Laser-on frame will fire at low power/).closest('[role]') as HTMLElement;
+    expect(banner).toHaveAttribute('role', 'alert');
+    expect(banner.className).toContain('bg-bb-error-bg');
+    fireEvent.click(frame());
+    await act(async () => {});
+    expect(machineService.frameJob).toHaveBeenCalledWith('rectangular', undefined, true, 1000);
+  });
+
+  it('frame button: the laser-on toggle arms it red too, and its warning is a tooltip', async () => {
+    await renderLaser(connectedIdle);
+    const toggle = screen.getByTestId('laser-frame-toggle') as HTMLInputElement;
+    act(() => toggle.focus());
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/Laser-on frame will fire at low power/);
+    fireEvent.click(toggle);
+    expect(toggle.checked).toBe(true);
+    expect(frame().textContent).toBe('Frame: Laser On');
+    expect(frame().className).toContain('text-bb-error-fg');
+  });
+
+  it('frame button: the confirm resets to Frame after 3 seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      await renderLaser(connectedIdle);
+      fireEvent.click(frame());
+      expect(frame().textContent).toBe('Confirm Frame');
+      act(() => vi.advanceTimersByTime(3000));
+      expect(frame().textContent).toBe('Frame');
+      expect(isDefaultTone(frame())).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('frame button: Finish Framing keeps the test id and the default tone', async () => {
+    await renderLaser(() => {
+      running();
+      useMachineStore.setState({
+        jobProgress: makeJobProgress({ state: 'running', continuous_frame: { id: 'f1', finishing: false } }),
+      });
+    });
+    expect(frame().textContent).toBe('Finish Framing');
+    expect(isDefaultTone(frame())).toBe(true);
+    fireEvent.click(frame());
+    expect(machineService.finishFraming).toHaveBeenCalledWith('f1');
+  });
+
+  it('overrides: Reset all in the heading row, and the middle buttons show the percentage in tint and reset to 100%', async () => {
+    await renderLaser(() => {
+      running();
+      useMachineStore.setState({
+        machineStatus: makeMachineStatus({ run_state: 'run', feed_override: 120, spindle_override: 90 }),
+      });
+    });
+    const resetAll = button('Reset All Overrides');
+    expect(resetAll.className).toContain('bg-transparent');
+    const [feedReset, powerReset] = screen.getAllByRole('button', { name: 'Reset to 100%' });
+    expect(feedReset.textContent).toBe('120%');
+    expect(powerReset.textContent).toBe('90%');
+    expect(feedReset.className).toContain('text-bb-accent');
+    expect(feedReset.className).toContain('!h-6');
+    act(() => feedReset.focus());
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Reset to 100%');
+    fireEvent.click(feedReset);
+    fireEvent.click(powerReset);
+    fireEvent.click(resetAll);
+    await act(async () => {});
+    expect(machineService.setFeedOverride).toHaveBeenCalledWith('reset');
+    expect(machineService.setSpindleOverride).toHaveBeenCalledWith('reset');
+    expect(machineService.resetAllOverrides).toHaveBeenCalled();
+    const feed = screen.getByRole('group', { name: 'Feed' });
+    expect(within(feed).getAllByRole('button').map((b) => b.textContent)).toEqual(['-10%', '-1%', '120%', '+1%', '+10%']);
+    fireEvent.click(within(feed).getByRole('button', { name: '+10%' }));
+    await act(async () => {});
+    expect(machineService.setFeedOverride).toHaveBeenCalledWith('increase_10');
+    expect(screen.getByRole('group', { name: 'Power' })).toBeInTheDocument();
+  });
+
+  it('placement: profile select explains why it is locked while connected, and can be chosen when disconnected', async () => {
+    const setActiveProfile = vi.fn().mockResolvedValue(undefined);
+    await renderLaser(connectedIdle);
+    expect(screen.getByText('Disconnect before switching machine profile')).toBeInTheDocument();
+    cleanup();
+    await renderLaser(() => {
+      disconnected();
+      useMachineStore.setState({
+        profiles: [makeMachineProfile(), makeMachineProfile({ id: 'p2', name: 'Second' })],
+        setActiveProfile,
+      });
+    });
+    expect(screen.queryByText('Disconnect before switching machine profile')).toBeNull();
+    await chooseOptionByValue('Machine profile', 'p2');
+    expect(setActiveProfile).toHaveBeenCalledWith('p2');
+  });
+
+  it('placement: Set here is a tint button, Positioning help quiet, status block a flat inset', async () => {
+    await renderLaser(connectedIdle);
+    const status = screen.getByTestId('start-from-status');
+    expect(status.className).toContain('bg-bb-track');
+    expect(status.className).not.toMatch(/(^|\s)border(\s|-)/);
+    expect(within(status).getByRole('button', { name: 'Set here' }).className).toContain('text-bb-accent');
+    expect(within(status).getByRole('button', { name: 'Positioning help' }).className).toContain('bg-transparent');
+    expect(screen.getByTestId('devices-button').className).toContain('bg-transparent');
+  });
+
+  it('placement: Job Origin is disabled with the ignored hint in Absolute Coords', async () => {
+    const setJobOrigin = vi.fn().mockResolvedValue(undefined);
+    await renderLaser(() => {
+      connectedIdle();
+      useProjectStore.setState({
+        project: makeProject({ start_from: 'absolute_coords', job_origin: 'center' }),
+        setJobOrigin,
+      });
+    });
+    expect(screen.getByText('Job Origin is ignored in Absolute Coords')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Bottom right' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Bottom right' }));
+    expect(setJobOrigin).not.toHaveBeenCalled();
+  });
+
+  it('placement: choosing an anchor saves it', async () => {
+    const setJobOrigin = vi.fn().mockResolvedValue(undefined);
+    await renderLaser(() => {
+      connectedIdle();
+      useProjectStore.setState({ setJobOrigin });
+    });
+    expect(screen.queryByText('Job Origin is ignored in Absolute Coords')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Bottom right' }));
+    expect(setJobOrigin).toHaveBeenCalledWith('bottom_right');
+  });
+
+  it('options: Show Last Position is a switch that reports its state; Optimization and Save GCode carry icons', async () => {
+    await renderLaser(connectedIdle);
+    const sw = screen.getByTestId('show-last-position-button');
+    expect(sw).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(sw);
+    expect(sw).toHaveAttribute('aria-pressed', 'true');
+    expect(useUiStore.getState().showLastPosition).toBe(true);
+    expect(screen.getByTestId('optimization-settings-button').querySelector('svg')).not.toBeNull();
+    expect(screen.getByTestId('save-gcode-button').querySelector('svg')).not.toBeNull();
+    expect(screen.getByTestId('save-gcode-button').textContent).toBe('Save GCode');
+  });
+
+  it('section order: Frame, then Placement, then Options; Overrides sits after the job controls', async () => {
+    await renderLaser(connectedIdle);
+    const frameHeading = screen.getByRole('heading', { name: 'Frame' });
+    const placement = screen.getByRole('heading', { name: 'Placement' });
+    const options = screen.getByRole('heading', { name: 'Options' });
+    expect(frameHeading.compareDocumentPosition(placement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(placement.compareDocumentPosition(options) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    await renderLaser(running);
+    const overrides = screen.getByRole('heading', { name: 'Overrides' });
+    expect(screen.getByTestId('job-buttons').compareDocumentPosition(overrides) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(overrides.compareDocumentPosition(screen.getByRole('heading', { name: 'Placement' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

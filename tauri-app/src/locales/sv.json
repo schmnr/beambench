@@ -2329,6 +2329,7 @@
         "planned_source": "Planerad källa",
         "section_job": "Jobb",
         "section_light_door": "Ljus och lucka",
+        "section_placement": "Placering",
         "frame_mode_rect": "Box",
         "frame_warning": "Ram kommer att flytta laserhuvudet runt projektets gränser med lasern avstängd. Se till att arbetsområdet är fritt.",
         "go_to_user_origin": "Gå till User Origin",

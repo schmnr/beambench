@@ -2329,6 +2329,7 @@
         "planned_source": "Plánovaný zdroj",
         "section_job": "Úloha",
         "section_light_door": "Světlo a dvířka",
+        "section_placement": "Umístění",
         "frame_mode_rect": "Box",
         "frame_warning": "Rám bude pohybovat laserovou hlavou kolem hranic projektu s vypnutým laserem. Zajistěte, aby byl pracovní prostor volný.",
         "go_to_user_origin": "Přejděte na stránku User Origin",

@@ -2329,6 +2329,7 @@
         "planned_source": "Geplante Laserquelle",
         "section_job": "Auftrag",
         "section_light_door": "Licht und Tür",
+        "section_placement": "Platzierung",
         "frame_mode_rect": "Box",
         "frame_warning": "Der Rahmen bewegt den Laserkopf bei ausgeschaltetem Laser um die Projektgrenzen herum. Stellen Sie sicher, dass der Arbeitsbereich frei ist.",
         "go_to_user_origin": "Gehen Sie zu Benutzerursprung",

@@ -2329,6 +2329,7 @@
         "planned_source": "Predvideni vir",
         "section_job": "Opravilo",
         "section_light_door": "Luč in vrata",
+        "section_placement": "Postavitev",
         "frame_mode_rect": "Box",
         "frame_warning": "Okvir bo premaknil lasersko glavo okoli meja projekta, ko je laser izklopljen. Zagotovite, da je delovno območje prosto.",
         "go_to_user_origin": "Pojdite na Izvor uporabnika",

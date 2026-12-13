@@ -59,6 +59,7 @@ import {
   Eye as PhEye,
   EyeSlash as PhEyeSlash,
   FileArrowDown as PhFileArrowDown,
+  FileCode as PhFileCode,
   FileImage as PhFileImage,
   FilePlus as PhFilePlus,
   FileText as PhFileText,
@@ -191,6 +192,7 @@ export const Crosshair = makeIcon(PhCrosshair);
 export const Download = makeIcon(PhDownloadSimple);
 export const Eye = makeIcon(PhEye);
 export const EyeOff = makeIcon(PhEyeSlash);
+export const FileCode = makeIcon(PhFileCode);
 export const FileDown = makeIcon(PhFileArrowDown);
 export const FileInput = makeIcon(PhFileArrowUp);
 export const FilePlus = makeIcon(PhFilePlus);

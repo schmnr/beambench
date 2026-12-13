@@ -1,8 +1,25 @@
 import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { Pause, Play, RotateCcw, ShieldCheck, Square, TriangleAlert } from '../../icons';
-import { Button } from '../shared/Button';
-import { MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
+import {
+  FileCode,
+  FrameTrace,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Square,
+  TriangleAlert,
+} from '../../icons';
+import { Button, type ButtonTone } from '../shared/Button';
+import { Section } from '../shared/Panel';
+import { SegmentedControl } from '../shared/SegmentedControl';
+import { Select } from '../shared/Select';
+import { Toggle } from '../shared/Toggle';
+import { ToggleSwitch } from '../shared/ToggleSwitch';
+import { Tooltip } from '../shared/Tooltip';
+import { JobOriginPicker } from './JobOriginPicker';
+import { MachineStateBanner, MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
 import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, useMachineTone } from './stateColors';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
@@ -65,17 +82,12 @@ const START_FROM_OPTIONS: { value: StartFromMode; labelKey: string }[] = [
   { value: 'user_origin', labelKey: 'panels.machine.laser.start_from.user_origin' },
 ];
 
-const ANCHOR_GRID: { value: AnchorPoint; label: string }[] = [
-  { value: 'top_left', label: 'TL' },
-  { value: 'top_center', label: 'TC' },
-  { value: 'top_right', label: 'TR' },
-  { value: 'center_left', label: 'CL' },
-  { value: 'center', label: 'C' },
-  { value: 'center_right', label: 'CR' },
-  { value: 'bottom_left', label: 'BL' },
-  { value: 'bottom_center', label: 'BC' },
-  { value: 'bottom_right', label: 'BR' },
-];
+type FrameMode = 'rectangular' | 'rubber_band';
+const FRAME_MODE_RECTANGULAR: FrameMode = 'rectangular';
+const FRAME_MODE_RUBBER_BAND: FrameMode = 'rubber_band';
+
+/** Placement selects: up to the mockup's 156px, narrower when the label needs the room. */
+const PLACEMENT_SELECT_CLASS = 'min-w-0 max-w-[156px] flex-1 overflow-hidden';
 
 const START_FROM_STATUS_KEYS: Record<StartFromMode, string> = {
   absolute_coords: 'panels.machine.laser.start_from_status.absolute_coords',
@@ -155,11 +167,8 @@ function CheckboxRow(props: {
   );
 }
 
-/**
- * A headed card around one section of the panel. Galvo machines get them so
- * each section can be told apart. Other machines keep the plain layout.
- */
-function SectionCard({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
+/** A galvo/G3 card with a heading, or nothing around the children when off. */
+function GalvoCard({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
   if (!on) return <>{children}</>;
   return (
     <section className={G3_CARD} aria-label={title}>
@@ -167,6 +176,24 @@ function SectionCard({ on, title, children }: { on: boolean; title: string; chil
       {children}
     </section>
   );
+}
+
+/**
+ * A headed section of the panel: a card on a galvo, so each section can be
+ * told apart among the G3 cards, and a hairline-separated section otherwise.
+ */
+function SectionCard({ galvo, title, children }: { galvo: boolean; title: string; children: ReactNode }) {
+  if (galvo) return <GalvoCard on title={title}>{children}</GalvoCard>;
+  return <Section title={title}>{children}</Section>;
+}
+
+/**
+ * A section of the panel without a card: a plain section with optional heading
+ * on gantry machines; on a galvo the children sit in the panel's padded column.
+ */
+function PlainSection({ galvo, title, children }: { galvo: boolean; title?: string; children: ReactNode }) {
+  if (galvo) return <>{children}</>;
+  return <Section title={title}>{children}</Section>;
 }
 
 function LocalLaserPanel() {
@@ -554,19 +581,25 @@ function LocalLaserPanel() {
       stopCheck={bslSession && effectiveSessionState === 'ready'} />
   );
 
-  return (
-    <div
-      className={
-        orientation === 'wide'
-          ? 'bb-bottom-laser text-xs'
-          : 'flex flex-col gap-2 px-3 py-2.5 text-xs'
-      }
-    >
-      <section className="flex flex-col gap-2" data-laser-region="job">
+  const wide = orientation === 'wide';
+  // Gantry sections bring their own padding and hairlines; galvo cards sit in a padded column.
+  const regionClass = isGalvo
+    ? 'flex flex-col gap-2'
+    : wide
+      ? 'flex flex-col'
+      : 'flex flex-col [&+&]:shadow-[inset_0_1px_0_rgb(var(--bb-border))]';
+  const frameButtonTone: ButtonTone = laserOnFramingArmed ? 'danger' : frameConfirm ? 'caution' : 'default';
+  const anchorLabels = Object.fromEntries(
+    Object.entries(ANCHOR_TITLE_KEYS).map(([anchor, key]) => [anchor, t(key)]),
+  ) as Record<AnchorPoint, string>;
+
+  const jobRegion = (
+      <section className={regionClass} data-laser-region="job">
+        <PlainSection galvo={isGalvo}>
         {!galvoTall && connectionStatus}
 
         {/* 3. Progress, then Start or Resume, then Pause and Stop (when connected) */}
-        <SectionCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
+        <GalvoCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {g3StatusOnly && isConnected && (
           <p role="note" className={G3_CARD} data-testid="g3-status-only">
             {t('dialog.device_settings.g3_needs_own_settings', { setup: t('dialog.device_settings.g3_setup') })}
@@ -625,7 +658,7 @@ function LocalLaserPanel() {
             </div>
           </div>
         )}
-        </SectionCard>
+        </GalvoCard>
 
         {/* The G3 controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
         {g3Profile?.galvo && (
@@ -652,12 +685,12 @@ function LocalLaserPanel() {
                 )}
               </G3LensField>
             )}
-            <SectionCard on title={t('panels.machine.laser.section_light_door')}>
+            <GalvoCard on title={t('panels.machine.laser.section_light_door')}>
               <G3WorkLight connected={bslSession && isConnected}
                 ready={bslSession && effectiveSessionState === 'ready'} />
               <G3DoorCheck profileId={g3Profile.id} enabled={!g3Profile.galvo.cover_check_disabled}
                 disabled={isJobActive} />
-            </SectionCard>
+            </GalvoCard>
           </div>
         )}
         {!isGalvo && boardPanel}
@@ -738,86 +771,77 @@ function LocalLaserPanel() {
           </div>
         )}
 
+        </PlainSection>
+
+        {/* Overrides while a job runs */}
+        {isJobActive && capabilities?.can_adjust_overrides === true && <OverrideControls />}
+
+        {/* 4. Frame: Finish Framing during a continuous frame, the frame controls with no job */}
+        {((isConnected && continuousFrame) || showFrameControls) && (
+          <PlainSection galvo={isGalvo} title={t('panels.machine.laser.frame')}>
         {isConnected && continuousFrame && (
-          <button
-            type="button"
+          <Button
             data-testid="frame-button"
-            className="px-2 py-1 rounded border bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={continuousFrame.finishing || jobProgress?.state === 'paused'}
             onClick={() => void finishFraming(continuousFrame.id)}
           >
             {continuousFrame.finishing
               ? t('panels.machine.laser.finishing_frame')
               : t('panels.machine.laser.finish_framing')}
-          </button>
+          </Button>
         )}
 
-        {/* 4. Frame (when connected, with no active job) */}
         {showFrameControls && (
-          <div className="flex flex-col gap-1">
-            <button
-              data-testid="frame-button"
-              disabled={!canFrame}
-              className={`px-2 py-1 rounded border disabled:opacity-50 disabled:cursor-not-allowed ${
-                laserOnFramingArmed
-                  ? 'bg-bb-error-bg border-bb-error-border text-bb-error-fg hover:brightness-95'
-                  : 'bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover'
-              }`}
-              onMouseMove={(e) => setFrameShiftArmed(e.shiftKey)}
-              onMouseLeave={() => setFrameShiftArmed(false)}
-              onClick={(e) => handleFrameClick(e.shiftKey)}
-              title={
-                positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title')
-              }
-            >
-              {frameConfirm
-                ? laserOnFramingArmed
-                  ? t('panels.machine.laser.confirm_laser_frame')
-                  : t('panels.machine.laser.confirm_frame')
-                : laserOnFramingArmed
-                  ? t('panels.machine.laser.frame_laser_on')
-                  : t('panels.machine.laser.frame')}
-            </button>
-            <div className="grid grid-cols-2 gap-1">
-              <button
-                data-testid="frame-mode-toggle"
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                data-testid="frame-button"
+                tone={frameButtonTone}
+                fill
+                icon={<FrameTrace size={16} aria-hidden />}
                 disabled={!canFrame}
-                className={`px-2 py-1 rounded border text-xs disabled:opacity-50 disabled:cursor-not-allowed ${
-                  frameMode === 'rubber_band'
-                    ? 'bg-bb-accent border-bb-accent text-bb-on-accent'
-                    : 'bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover'
-                }`}
-                onClick={() =>
-                  setFrameMode(frameMode === 'rectangular' ? 'rubber_band' : 'rectangular')
-                }
+                onMouseMove={(e) => setFrameShiftArmed(e.shiftKey)}
+                onMouseLeave={() => setFrameShiftArmed(false)}
+                onClick={(e) => handleFrameClick(e.shiftKey)}
+                // Disabled until User Origin is set; a disabled control keeps its native title.
                 title={
-                  frameMode === 'rectangular'
-                    ? t('panels.machine.laser.rectangular_frame')
-                    : t('panels.machine.laser.rubber_band_frame')
+                  positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title')
                 }
               >
-                {frameMode === 'rectangular'
-                  ? t('panels.machine.laser.frame_mode_rect')
-                  : t('panels.machine.laser.frame_mode_hull')}
-              </button>
-              <label
-                className={`flex items-center justify-center gap-1.5 rounded border px-2 py-1 text-xs ${
-                  laserOnFramingArmed
-                    ? 'bg-bb-error-bg border-bb-error-border text-bb-error-fg'
-                    : 'bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover'
-                } ${laserOffFrameOnly || !canConfigureFrame || frameConfirm || profileLaserOnFraming ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                title={t('panels.machine.laser.laser_on_frame_warning')}
-              >
-                <input
-                  type="checkbox"
-                  data-testid="laser-frame-toggle"
-                  checked={!laserOffFrameOnly && (profileLaserOnFraming || laserFrameRequested)}
-                  disabled={laserOffFrameOnly || !canConfigureFrame || frameConfirm || profileLaserOnFraming}
-                  onChange={(event) => setLaserFrameRequested(event.target.checked)}
-                  className="accent-bb-error"
+                {frameConfirm
+                  ? laserOnFramingArmed
+                    ? t('panels.machine.laser.confirm_laser_frame')
+                    : t('panels.machine.laser.confirm_frame')
+                  : laserOnFramingArmed
+                    ? t('panels.machine.laser.frame_laser_on')
+                    : t('panels.machine.laser.frame')}
+              </Button>
+              <div data-testid="frame-mode-toggle" className="min-w-[124px] shrink-0">
+                <SegmentedControl
+                  label={t('panels.machine.laser.frame')}
+                  value={frameMode}
+                  onChange={setFrameMode}
+                  disabled={!canFrame}
+                  options={[
+                    {
+                      value: FRAME_MODE_RECTANGULAR,
+                      label: (
+                        <Tooltip label={t('panels.machine.laser.rectangular_frame')}>
+                          <span>{t('panels.machine.laser.frame_mode_rect')}</span>
+                        </Tooltip>
+                      ),
+                    },
+                    {
+                      value: FRAME_MODE_RUBBER_BAND,
+                      label: (
+                        <Tooltip label={t('panels.machine.laser.rubber_band_frame')}>
+                          <span>{t('panels.machine.laser.frame_mode_hull')}</span>
+                        </Tooltip>
+                      ),
+                    },
+                  ]}
                 />
-                {t('panels.machine.laser.frame_laser_on')}
-              </label>
+              </div>
             </div>
             <NumberInput
               label={labelWithUnit(t('panels.machine.laser.frame_speed'), speedUnitLabel(displayUnit, speedTimeUnit))}
@@ -827,45 +851,75 @@ function LocalLaserPanel() {
               max={speedInputValue(10000, displayUnit, speedTimeUnit)}
               step={speedStepForUnit(displayUnit, speedTimeUnit)}
               disabled={!canConfigureFrame || frameConfirm}
+              inputWidthClassName="w-[124px]"
             />
-          </div>
+            <Tooltip label={t('panels.machine.laser.laser_on_frame_warning')}>
+              <div>
+                <Toggle
+                  label={t('panels.machine.laser.frame_laser_on')}
+                  testId="laser-frame-toggle"
+                  checked={!laserOffFrameOnly && (profileLaserOnFraming || laserFrameRequested)}
+                  disabled={laserOffFrameOnly || !canConfigureFrame || frameConfirm || profileLaserOnFraming}
+                  onChange={setLaserFrameRequested}
+                />
+              </div>
+            </Tooltip>
+          </>
         )}
 
         {showFrameControls && frameConfirm && (
-          <div
-            className={`rounded px-2 py-1 ${frameLaserOnConfirm ? 'bg-bb-error-bg text-bb-error-fg' : 'bg-bb-warning-bg text-bb-warning-fg'}`}
-          >
-            {frameLaserOnConfirm
-              ? t('panels.machine.laser.laser_on_frame_warning')
-              : t('panels.machine.laser.frame_warning')}
-          </div>
+          <MachineStateBanner
+            tone={frameLaserOnConfirm ? 'alarm' : 'paused'}
+            icon={<TriangleAlert size={16} />}
+            title={
+              frameLaserOnConfirm
+                ? t('panels.machine.laser.laser_on_frame_warning')
+                : t('panels.machine.laser.frame_warning')
+            }
+          />
+        )}
+          </PlainSection>
         )}
       </section>
+  );
 
-      {/* 6. Show Last Position + Optimization Settings row */}
-      <section className="flex flex-col gap-2" data-laser-region="actions">
-        <SectionCard on={isGalvo} title={t('dialog.grid_array.section_options')}>
-        <div className="flex gap-1">
-          {!isGalvo && <button
-            data-testid="show-last-position-button"
-            className={`flex-1 px-2 py-1 rounded border text-xs disabled:opacity-50 ${
-              showLastPosition
-                ? 'bg-bb-accent/20 border-bb-accent text-bb-text'
-                : 'bg-bb-bg border-bb-border text-bb-text-muted hover:bg-bb-hover'
-            }`}
-            disabled={isConnected && !capabilities?.reports_absolute_position}
-            onClick={toggleShowLastPosition}
-          >
-            {t('panels.machine.laser.show_last_position')}
-          </button>}
-          <button
+  // 6. Options: Show Last Position, Optimization and Save GCode.
+  const actionsRegion = (
+      <section className={regionClass} data-laser-region="actions">
+        <SectionCard galvo={isGalvo} title={t('dialog.grid_array.section_options')}>
+        {!isGalvo && (
+          <div className="flex min-h-8 items-center justify-between gap-3">
+            <span className="text-bb-text-muted">{t('panels.machine.laser.show_last_position')}</span>
+            <ToggleSwitch
+              testId="show-last-position-button"
+              aria-label={t('panels.machine.laser.show_last_position')}
+              active={showLastPosition}
+              disabled={isConnected && !capabilities?.reports_absolute_position}
+              onClick={toggleShowLastPosition}
+            />
+          </div>
+        )}
+        <div className="flex flex-wrap gap-1.5">
+          <Button
             data-testid="optimization-settings-button"
-            className="flex-1 px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text-muted hover:bg-bb-hover text-xs disabled:cursor-not-allowed disabled:opacity-50"
+            fill
+            icon={<SlidersHorizontal size={16} aria-hidden />}
             onClick={openOptimizationDialog}
             disabled={showOptDialog}
           >
             {t('panels.machine.laser.optimization')}
-          </button>
+          </Button>
+          {/* Save GCode: a galvo job is not G-code */}
+          {isConnected && project && !isGalvo && (
+            <Button
+              data-testid="save-gcode-button"
+              fill
+              icon={<FileCode size={16} aria-hidden />}
+              onClick={() => void handleSaveGcode()}
+            >
+              {t('panels.machine.laser.save_gcode')}
+            </Button>
+          )}
         </div>
         </SectionCard>
 
@@ -1206,67 +1260,43 @@ function LocalLaserPanel() {
           </MovableResizableDialogFrame>
         )}
 
-        {/* Override controls (when job running/paused) */}
-        {isJobActive && capabilities?.can_adjust_overrides === true && <OverrideControls />}
-
-        {/* Save GCode: a galvo job is not G-code */}
-        {isConnected && project && !isGalvo && (
-          <button
-            data-testid="save-gcode-button"
-            className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
-            onClick={() => void handleSaveGcode()}
-          >
-            {t('panels.machine.laser.save_gcode')}
-          </button>
-        )}
-
         {/* Rarely used, so last on a galvo. */}
         {isGalvo && boardPanel}
       </section>
+  );
 
-      {/* 8. Divider */}
+  // 8. Placement (the "Machine" card on a galvo, first in a tall galvo panel).
+  const machineRegion = (
       <section
-        className={
-          orientation === 'wide'
-            ? 'flex flex-col gap-2'
-            : galvoTall
-              ? 'order-first flex flex-col gap-2'
-              : 'flex flex-col gap-2 border-t border-bb-border pt-2'
-        }
+        className={galvoTall ? `order-first ${regionClass}` : regionClass}
         data-laser-region="machine"
       >
-        <SectionCard on={isGalvo} title={t('dialog.device_settings.tab_machine')}>
-        {/* 9. Devices row: at the bottom, or first on a galvo */}
-        <div className="flex items-center gap-2" data-testid="devices-row">
-          <select
-            data-testid="profile-select"
-            aria-label={t('panels.machine.laser.profile_select')}
+        <SectionCard
+          galvo={isGalvo}
+          title={isGalvo ? t('dialog.device_settings.tab_machine') : t('panels.machine.laser.section_placement')}
+        >
+        {/* 9. Machine profile. The shared Select is not a native control, so the
+            reason it is locked while connected is a hint line under it. */}
+        <div className="flex flex-col gap-0.5" data-testid="devices-row">
+          <Select
+            label={t('panels.machine.laser.profile_select')}
+            testId="profile-select"
             value={activeProfileId ?? ''}
+            options={[
+              { value: '', label: t('panels.machine.laser.no_machine') },
+              ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+            ]}
             disabled={profiles.length === 0 || isConnected || loading}
-            onChange={(e) => {
-              void setActiveProfile(e.target.value === '' ? null : e.target.value);
+            onChange={(value) => {
+              void setActiveProfile(value === '' ? null : value);
             }}
-            className="min-w-0 flex-1 rounded border border-bb-border bg-bb-panel px-1.5 py-1 text-xs text-bb-text disabled:cursor-not-allowed disabled:opacity-60"
-            title={
-              isConnected
-                ? t('panels.machine.laser.profile_select_connected_title')
-                : t('panels.machine.laser.profile_select')
-            }
-          >
-            <option value="">{t('panels.machine.laser.no_machine')}</option>
-            {profiles.map((profile) => (
-              <option key={profile.id} value={profile.id}>
-                {profile.name}
-              </option>
-            ))}
-          </select>
-          <button
-            data-testid="devices-button"
-            className="shrink-0 px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
-            onClick={() => setShowDevicesDialog(true)}
-          >
-            {t('panels.machine.laser.manage_machine_profiles')}
-          </button>
+            selectClassName={PLACEMENT_SELECT_CLASS}
+          />
+          {isConnected && (
+            <p className="m-0 text-hint text-bb-text-muted">
+              {t('panels.machine.laser.profile_select_connected_title')}
+            </p>
+          )}
         </div>
 
         {galvoTall && connectionStatus}
@@ -1274,38 +1304,29 @@ function LocalLaserPanel() {
         {/* 10. Start From. A galvo marks where the job is drawn, so this only
             shows there when the project is set to something else and needs fixing. */}
         {(!isGalvo || !isAbsoluteStart) && <>
-        <div>
-          <label className="block text-bb-text-muted mb-1">
-            {t('panels.machine.laser.start_from_label')}
-          </label>
-          <select
-            className="w-fit min-w-40 max-w-full rounded bg-bb-panel border border-bb-border text-bb-text px-1.5 py-1 focus:outline-none focus:border-bb-accent disabled:cursor-not-allowed disabled:opacity-60"
-            value={startFrom}
-            disabled={rotaryLocksStartFrom}
-            onChange={(e) => void setStartFrom(e.target.value as StartFromMode)}
-          >
-            {START_FROM_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {t(opt.labelKey)}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          label={t('panels.machine.laser.start_from_label')}
+          value={startFrom}
+          options={START_FROM_OPTIONS.map((opt) => ({ value: opt.value, label: t(opt.labelKey) }))}
+          disabled={rotaryLocksStartFrom}
+          onChange={(value) => void setStartFrom(value as StartFromMode)}
+          selectClassName={PLACEMENT_SELECT_CLASS}
+        />
 
         <div
           data-testid="start-from-status"
           role="status"
-          className="rounded border border-bb-border bg-bb-bg/50 px-2 py-1 text-bb-text-muted"
+          className="flex flex-col gap-1.5 rounded-bb-control bg-bb-track px-2.5 py-2 text-bb-text-muted"
         >
           {rotaryLocksStartFrom && (
-            <div data-testid="start-from-rotary-note" className="mb-1 text-bb-text">
+            <div data-testid="start-from-rotary-note" className="text-bb-text">
               {t('panels.machine.laser.start_from_rotary_note')}
             </div>
           )}
           <div>{t(START_FROM_STATUS_KEYS[startFrom])}</div>
           {startFrom === 'user_origin' && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 border-t border-bb-border pt-1.5">
-              <span className={project?.user_origin ? 'text-bb-success-fg' : 'text-bb-warning-fg'}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`min-w-0 flex-1 ${project?.user_origin ? 'text-bb-success-fg' : 'text-bb-warning-fg'}`}>
                 {project?.user_origin
                   ? t('panels.machine.laser.user_origin_saved', {
                       x: project.user_origin[0].toFixed(1),
@@ -1313,65 +1334,74 @@ function LocalLaserPanel() {
                     })
                   : t('panels.machine.laser.user_origin_not_set')}
               </span>
-              <button
-                type="button"
+              <Button
+                tone="tint"
                 disabled={!canUseMotionControls || loading}
                 onClick={() => void setWorkOrigin()}
-                className="rounded border border-bb-border bg-bb-surface-2 px-2 py-1 text-xs font-medium text-bb-text hover:bg-bb-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {t('panels.machine.laser.set_user_origin_here')}
-              </button>
+              </Button>
             </div>
           )}
           {startFrom !== 'absolute_coords' && (
-            <button
-              type="button"
+            <Button
+              tone="quiet"
+              className="-ml-2.5 self-start"
               onClick={() => {
                 void appService.openExternalUrl(positioningHelpUrl(i18n.resolvedLanguage));
               }}
-              className="mt-1 text-xs text-bb-accent underline-offset-2 hover:underline"
             >
               {t('panels.machine.laser.positioning_help')}
-            </button>
+            </Button>
           )}
         </div>
         </>}
+
+        {/* 11. Job Origin: unused in Absolute Coordinates, which a galvo always uses */}
+        {!isGalvo && (
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-bb-text-muted">{t('panels.machine.laser.job_origin')}</div>
+              {isAbsoluteStart && (
+                <p className="m-0 mt-0.5 text-hint text-bb-text-dim">
+                  {t('panels.machine.laser.job_origin_ignored_title')}
+                </p>
+              )}
+            </div>
+            <JobOriginPicker
+              value={jobOrigin}
+              onChange={(anchor) => void setJobOrigin(anchor)}
+              disabled={isAbsoluteStart}
+              labels={{ group: t('panels.machine.laser.job_origin'), anchors: anchorLabels }}
+            />
+          </div>
+        )}
+
+        <Button
+          data-testid="devices-button"
+          tone="quiet"
+          className={isGalvo ? undefined : '-ml-2.5 self-start'}
+          onClick={() => setShowDevicesDialog(true)}
+        >
+          {t('panels.machine.laser.manage_machine_profiles')}
+        </Button>
         </SectionCard>
       </section>
+  );
 
-      {/* 11. Job Origin grid: unused in Absolute Coordinates, which a galvo always uses */}
-      {!isGalvo && <section className="flex flex-col gap-2" data-laser-region="origin">
-        <div>
-          <label className="block text-bb-text-muted mb-1">
-            {t('panels.machine.laser.job_origin')}
-          </label>
-          <div className="grid grid-cols-3 gap-1 w-fit">
-            {ANCHOR_GRID.map((cell) => (
-              <button
-                key={cell.value}
-                disabled={isAbsoluteStart}
-                className={`w-7 h-7 rounded text-xs font-medium border disabled:cursor-not-allowed ${
-                  isAbsoluteStart
-                    ? jobOrigin === cell.value
-                      ? 'bg-bb-accent/40 text-bb-text-muted border-bb-accent/50'
-                      : 'bg-bb-panel text-bb-text-muted border-bb-border opacity-50'
-                    : jobOrigin === cell.value
-                      ? 'bg-bb-accent text-bb-on-accent border-bb-accent'
-                      : 'bg-bb-panel text-bb-text-muted border-bb-border hover:bg-bb-hover'
-                }`}
-                onClick={() => void setJobOrigin(cell.value)}
-                title={
-                  isAbsoluteStart
-                    ? t('panels.machine.laser.job_origin_ignored_title')
-                    : t(ANCHOR_TITLE_KEYS[cell.value])
-                }
-              >
-                {cell.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>}
+  return (
+    <div
+      className={
+        wide
+          ? 'bb-bottom-laser text-label'
+          : isGalvo
+            ? 'flex flex-col gap-2 px-3 py-2.5 text-label'
+            : 'flex flex-col pb-1 text-label'
+      }
+    >
+      {jobRegion}
+      {/* A galvo keeps Options before its Machine card; gantry machines put Placement before Options. */}
+      {isGalvo ? <>{actionsRegion}{machineRegion}</> : <>{machineRegion}{actionsRegion}</>}
 
       {/* Preflight dialog */}
       {showPreflightDialog && preflightReport && (

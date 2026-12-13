@@ -6,6 +6,8 @@ interface ToggleProps {
   className?: string;
   /** Kept for call-site compatibility; label-first is now the default layout. */
   labelFirst?: boolean;
+  /** Test id for the checkbox input. */
+  testId?: string;
 }
 
 /**
@@ -19,6 +21,7 @@ export function Toggle({
   onChange,
   disabled,
   className = '',
+  testId,
 }: ToggleProps) {
   return (
     <label
@@ -31,6 +34,7 @@ export function Toggle({
       <span className="relative inline-flex shrink-0">
         <input
           type="checkbox"
+          data-testid={testId}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           disabled={disabled}
