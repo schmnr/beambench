@@ -244,4 +244,67 @@ describe('Select', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Beta' }));
     expect(onRequestClose).not.toHaveBeenCalled();
   });
+
+  it('focuses the trigger on a mouse open so Escape closes only the list inside a dialog', () => {
+    const onRequestClose = vi.fn();
+    render(
+      <MovableResizableDialogFrame title="Dlg" titleId="dlg-title" initialWidth={400} initialHeight={300} minWidth={200} minHeight={150} footer={null} onRequestClose={onRequestClose}>
+        <Select label="Port" value="a" options={opts} onChange={() => {}} />
+      </MovableResizableDialogFrame>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Port' });
+    fireEvent.click(trigger);
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onRequestClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps a wide list inside the right edge of the viewport', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const isList = this.getAttribute('role') === 'listbox';
+      const width = isList ? 300 : 100;
+      return { top: 100, bottom: 128, left: 700, right: 700 + width, width, height: 28, x: 700, y: 100, toJSON() {} };
+    });
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    const list = screen.getByRole('listbox');
+    expect(parseFloat(list.style.left)).toBeLessThanOrEqual(800 - 300 - 8);
+    expect(list.style.maxWidth).toBe('784px');
+  });
+
+  it('does not let presses inside the list reach native document or window outside-click handlers', () => {
+    const onDocPointer = vi.fn();
+    const onDocMouse = vi.fn();
+    const onWinPointer = vi.fn();
+    document.addEventListener('pointerdown', onDocPointer);
+    document.addEventListener('mousedown', onDocMouse);
+    window.addEventListener('pointerdown', onWinPointer);
+    try {
+      const { trigger, onChange } = setup();
+      fireEvent.click(trigger);
+      const option = screen.getByRole('option', { name: 'Beta' });
+      fireEvent.pointerDown(option);
+      fireEvent.mouseDown(option);
+      fireEvent.click(option);
+      expect(onChange).toHaveBeenCalledWith('b');
+      expect(onDocPointer).not.toHaveBeenCalled();
+      expect(onDocMouse).not.toHaveBeenCalled();
+      expect(onWinPointer).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('pointerdown', onDocPointer);
+      document.removeEventListener('mousedown', onDocMouse);
+      window.removeEventListener('pointerdown', onWinPointer);
+    }
+  });
+
+  it('closes an open list when it becomes disabled', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<Select label="Port" value="a" options={opts} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Port' }));
+    expect(screen.getByRole('listbox')).not.toBeNull();
+    rerender(<Select label="Port" value="a" options={opts} onChange={onChange} disabled />);
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
 });

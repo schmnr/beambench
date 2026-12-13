@@ -10,7 +10,7 @@ import type { MachineProfile } from '../../../types/machine';
 import { xtoolM1DefaultHost } from '../../../utils/controllerConnection';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
 import { makeAppSettings } from '../../../test-utils/projectFixtures';
-import { chooseOption, chooseOptionByValue, optionLabels, selectedOptionValue } from '../../../test-utils/selectHelpers';
+import { chooseOption, chooseOptionByValue, optionLabels, selectedOptionLabel, selectedOptionValue } from '../../../test-utils/selectHelpers';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
 const mockOpen = vi.fn().mockResolvedValue(null);
@@ -1611,7 +1611,7 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect(selectedOptionValue('Port')).toBe('/dev/ttyUSB0');
+      expect(selectedOptionLabel('Port')).toContain('/dev/ttyUSB0');
     });
   });
 

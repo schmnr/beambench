@@ -29,7 +29,8 @@ function computePosition(trigger: HTMLElement, optionCount: number): CSSProperti
   const maxHeight = Math.min(MAX_LIST_HEIGHT, room);
   const minWidth = Math.max(rect.width, 96);
   const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - minWidth - VIEWPORT_MARGIN));
-  const base: CSSProperties = { position: 'fixed', left, minWidth, maxHeight };
+  const maxWidth = window.innerWidth - 2 * VIEWPORT_MARGIN;
+  const base: CSSProperties = { position: 'fixed', left, minWidth: Math.min(minWidth, maxWidth), maxWidth, maxHeight };
   return up
     ? { ...base, bottom: window.innerHeight - rect.top + GAP }
     : { ...base, top: rect.bottom + GAP };
@@ -42,7 +43,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
   const optionId = (index: number) => `${baseId}-opt-${index}`;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const typed = useRef({ text: '', timer: 0 as unknown as ReturnType<typeof setTimeout> });
+  const typed = useRef<{ text: string; timer: ReturnType<typeof setTimeout> | undefined }>({ text: '', timer: undefined });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<CSSProperties>({});
@@ -57,6 +58,8 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
 
   const openList = useCallback(() => {
     if (disabled || !triggerRef.current) return;
+    // WebKit does not focus a button on click; the key handlers live on the trigger.
+    triggerRef.current.focus();
     setPosition(computePosition(triggerRef.current, options.length));
     setActive(selectedIndex >= 0 ? selectedIndex : 0);
     setOpen(true);
@@ -95,6 +98,38 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
   }, [open]);
 
   useEffect(() => () => clearTimeout(typed.current.timer), []);
+
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  // Native document or window outside-press handlers (pickers, menus) must not see presses
+  // inside the list as outside clicks. The list sits in a portal, outside its dialog or panel DOM.
+  // Capture-phase listeners still run first and cannot be shielded from here.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!open || !list) return;
+    const shield = (e: Event) => e.stopPropagation();
+    const keepFocus = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    list.addEventListener('pointerdown', shield);
+    list.addEventListener('mousedown', keepFocus);
+    return () => {
+      list.removeEventListener('pointerdown', shield);
+      list.removeEventListener('mousedown', keepFocus);
+    };
+  }, [open]);
+
+  // Once the list is measured, keep it inside the viewport horizontally.
+  useLayoutEffect(() => {
+    if (!open || !listRef.current || !triggerRef.current) return;
+    const width = listRef.current.getBoundingClientRect().width;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const left = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - width - VIEWPORT_MARGIN));
+    setPosition((p) => (p.left === left ? p : { ...p, left }));
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -183,7 +218,6 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-labelledby={labelId}
-        data-value={value}
         aria-activedescendant={activeId}
         disabled={disabled}
         onClick={() => (open ? close(false) : openList())}
@@ -211,7 +245,6 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
             aria-labelledby={labelId}
             style={position}
             className="z-[9900] m-0 list-none overflow-y-auto rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover"
-            onMouseDown={(e) => e.preventDefault()}
           >
             {options.map((o, index) => (
               <li

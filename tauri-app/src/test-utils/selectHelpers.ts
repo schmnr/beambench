@@ -38,7 +38,12 @@ export async function chooseOptionByValue(comboboxName: string | RegExp, value: 
   fireEvent.click(option);
 }
 
-/** The value a themed Select currently holds. */
+/** The value a themed Select currently holds (read from its selected option). */
 export function selectedOptionValue(comboboxName: string | RegExp): string {
-  return screen.getByRole('combobox', { name: comboboxName }).getAttribute('data-value') ?? '';
+  const trigger = screen.getByRole('combobox', { name: comboboxName });
+  fireEvent.click(trigger);
+  const selected = screen.getByRole('listbox').querySelector('[role="option"][aria-selected="true"]');
+  const value = selected?.getAttribute('data-value') ?? '';
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  return value;
 }
