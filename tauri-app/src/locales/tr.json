@@ -16,6 +16,15 @@
     "preview": "Hücreyi malzeme kitaplığına kaydetmek için ızgarayı önizleyin.",
     "seed": "Seçili katmanın ilk girdisini kullanır. Uyumlu kaynağı olan bir katman seçin."
   },
+  "artwork_bounds": {
+    "title": "Çalışma alanı dışında çizim",
+    "detail": "“{name}” kenarı ({edge}) {amount} {unit} aşıyor.",
+    "group": "Tüm grup",
+    "show": "Çizimi göster",
+    "move": "İçeri taşı",
+    "scale": "Sığdır",
+    "read_only": "Bu çizim otomatik olarak yerleştirilemiyor."
+  },
   "common": {
     "machine_unsupported": "Bu makinede desteklenmiyor",
     "apply": "Uygula",

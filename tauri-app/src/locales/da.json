@@ -16,6 +16,15 @@
     "preview": "Se forhåndsvisningen for at gemme en celle i materialebiblioteket.",
     "seed": "Bruger første post i det valgte lag. Vælg et lag med en kompatibel kilde."
   },
+  "artwork_bounds": {
+    "title": "Motiv uden for arbejdsområdet",
+    "detail": "“{name}” går {amount} {unit} ud over kanten ({edge}).",
+    "group": "Hele gruppen",
+    "show": "Vis motiv",
+    "move": "Flyt indenfor",
+    "scale": "Tilpas størrelse",
+    "read_only": "Automatisk placering er ikke tilgængelig for dette motiv."
+  },
   "common": {
     "machine_unsupported": "Understøttes ikke på denne maskine",
     "apply": "Anvend",

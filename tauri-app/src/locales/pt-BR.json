@@ -16,6 +16,15 @@
     "preview": "Visualize a grade para salvar uma célula na biblioteca de materiais.",
     "seed": "Usa a primeira entrada da camada selecionada. Escolha uma camada com fonte compatível."
   },
+  "artwork_bounds": {
+    "title": "Arte fora da área de trabalho",
+    "detail": "“{name}” ultrapassa a borda {edge} em {amount} {unit}.",
+    "group": "Grupo inteiro",
+    "show": "Mostrar arte",
+    "move": "Mover para dentro",
+    "scale": "Ajustar tamanho",
+    "read_only": "O posicionamento automático não está disponível para esta arte."
+  },
   "common": {
     "machine_unsupported": "Não disponível nesta máquina",
     "apply": "Aplicar",

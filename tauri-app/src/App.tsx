@@ -6,6 +6,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { AppShell } from './components/layout/AppShell';
 import { ToastContainer } from './components/shared/ToastContainer';
 import { RecoveryDialog } from './components/settings/RecoveryDialog';
+import { ArtworkBoundsDialog } from './components/dialogs/ArtworkBoundsDialog';
 import { PreviewWindow } from './components/dialogs/PreviewWindow';
 import { ContinueJobPreviewBridge } from './components/dialogs/ContinueJobPreviewBridge';
 import { AboutDialog } from './components/settings/AboutDialog';
@@ -1965,6 +1966,7 @@ function App() {
         />
       )}
       <PreviewGenerationDialog />
+      <ArtworkBoundsDialog />
       <NestingOverlay />
       <PdfPagePickerDialog />
       <UnsavedChangesDialog />

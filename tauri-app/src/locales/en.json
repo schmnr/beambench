@@ -16,6 +16,15 @@
     "preview": "Preview the grid to save a cell to the Material Library.",
     "seed": "Uses the first entry on the selected layer. Select a layer with a compatible source."
   },
+  "artwork_bounds": {
+    "title": "Artwork outside the workspace",
+    "detail": "“{name}” extends {amount} {unit} beyond the {edge} edge.",
+    "group": "Whole group",
+    "show": "Show artwork",
+    "move": "Move inside",
+    "scale": "Scale to fit",
+    "read_only": "Automatic placement is unavailable for this artwork."
+  },
   "common": {
     "machine_unsupported": "Unsupported on this machine",
     "apply": "Apply",

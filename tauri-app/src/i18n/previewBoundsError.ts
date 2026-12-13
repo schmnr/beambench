@@ -22,6 +22,7 @@ interface BoundsErrorDetails {
 export interface ActionableBoundsError {
   message: string;
   sourceObjectId: string | null;
+  summary?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -147,5 +148,8 @@ export function formatWorkspaceBoundsError(
       edge,
     }),
     sourceObjectId: sourceObject?.id ?? null,
+    summary: sourceObject ? i18n.t('artwork_bounds.detail', {
+      name: sourceObject.name, amount, unit: lengthUnitLabel(displayUnit), edge,
+    }) : undefined,
   };
 }

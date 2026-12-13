@@ -16,6 +16,15 @@
     "preview": "Esikatsele ruudukkoa tallentaaksesi solun materiaalikirjastoon.",
     "seed": "Käyttää valitun tason ensimmäistä kohdetta. Valitse taso, jolla on yhteensopiva lähde."
   },
+  "artwork_bounds": {
+    "title": "Kuva työalueen ulkopuolella",
+    "detail": "”{name}” ylittää reunan ({edge}) {amount} {unit}.",
+    "group": "Koko ryhmä",
+    "show": "Näytä kuva",
+    "move": "Siirrä sisään",
+    "scale": "Sovita koko",
+    "read_only": "Tätä kuvaa ei voi sijoittaa automaattisesti."
+  },
   "common": {
     "machine_unsupported": "Tämä laite ei tue toimintoa",
     "apply": "Käytä",

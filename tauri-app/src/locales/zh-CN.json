@@ -16,6 +16,15 @@
     "preview": "预览网格后可将单元格保存到材料库。",
     "seed": "使用所选图层的第一个条目。请选择具有兼容光源的图层。"
   },
+  "artwork_bounds": {
+    "title": "图稿超出工作区",
+    "detail": "“{name}”超出工作区{edge}边界 {amount} {unit}。",
+    "group": "整个组",
+    "show": "显示图稿",
+    "move": "移入工作区",
+    "scale": "缩放以适合",
+    "read_only": "无法自动放置此图稿。"
+  },
   "common": {
     "machine_unsupported": "此设备不支持",
     "apply": "应用",

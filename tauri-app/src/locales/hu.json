@@ -16,6 +16,15 @@
     "preview": "A cella anyagkönyvtárba mentéséhez nyissa meg az előnézetet.",
     "seed": "A kijelölt réteg első bejegyzését használja. Válasszon kompatibilis forrású réteget."
   },
+  "artwork_bounds": {
+    "title": "A rajz a munkaterületen kívül van",
+    "detail": "A(z) „{name}” {amount} {unit} távolsággal nyúlik túl a szélen ({edge}).",
+    "group": "Teljes csoport",
+    "show": "Rajz megjelenítése",
+    "move": "Mozgatás belülre",
+    "scale": "Méretezés a területhez",
+    "read_only": "A rajz automatikus elhelyezése nem érhető el."
+  },
   "common": {
     "machine_unsupported": "Ez a gép nem támogatja",
     "apply": "Alkalmaz",

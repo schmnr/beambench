@@ -16,6 +16,15 @@
     "preview": "Affichez l’aperçu pour enregistrer une cellule dans la bibliothèque de matériaux.",
     "seed": "Utilise la première entrée du calque sélectionné. Sélectionnez un calque avec une source compatible."
   },
+  "artwork_bounds": {
+    "title": "Dessin hors de la zone de travail",
+    "detail": "« {name} » dépasse le bord {edge} de {amount} {unit}.",
+    "group": "Groupe entier",
+    "show": "Afficher le dessin",
+    "move": "Replacer dans la zone",
+    "scale": "Ajuster à la zone",
+    "read_only": "Le placement automatique est indisponible pour ce dessin."
+  },
   "common": {
     "machine_unsupported": "Non pris en charge sur cette machine",
     "apply": "Appliquer",

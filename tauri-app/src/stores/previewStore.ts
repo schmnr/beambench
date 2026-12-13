@@ -1,9 +1,11 @@
 import { create } from 'zustand';
+import type { Project } from '../types/project';
+import { planArtworkRecovery, type ArtworkRecovery } from '../utils/artworkBoundsRecovery';
 import type { PreviewData } from '../types/preview';
 import { previewService } from '../services/previewService';
 import { useNotificationStore } from './notificationStore';
 import { backendErrorMessage, backendErrorReportContext, wrapBackendError } from '../i18n/errors';
-import { formatWorkspaceBoundsError } from '../i18n/previewBoundsError';
+import { formatWorkspaceBoundsError, type ActionableBoundsError } from '../i18n/previewBoundsError';
 import { effectiveStartFrom, rotaryUsesCurrentPosition } from '../utils/startFrom';
 import i18n from '../i18n';
 import { sessionJobOptions } from '../types/jobOptions';
@@ -25,6 +27,8 @@ interface PreviewStoreState {
   data: PreviewData | null;
   revisionHash: string | null;
   error: string | null;
+  artworkRecovery: (ArtworkRecovery & { summary: string }) | null;
+  offerArtworkRecovery: (project: Project | null, error: ActionableBoundsError) => boolean;
   showPreview: boolean;
   previewWindowOpen: boolean;
   previewGenerationDialogVisible: boolean;
@@ -121,6 +125,14 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
   data: null,
   revisionHash: null,
   error: null,
+  artworkRecovery: null,
+  offerArtworkRecovery: (project, { sourceObjectId, summary }) => {
+    if (!project || !sourceObjectId || !summary) return false;
+    const plan = planArtworkRecovery(project, sourceObjectId);
+    if (!plan) return false;
+    set({ artworkRecovery: { ...plan, summary }, previewWindowOpen: false, showPreview: false });
+    return true;
+  },
   showPreview: false,
   previewWindowOpen: false,
   previewGenerationDialogVisible: false,
@@ -138,6 +150,7 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
     try {
       set({
         state: 'generating',
+        artworkRecovery: null,
         error: null,
         previewGenerationDialogVisible: false,
         previewGenerationDialogTitle: DEFAULT_PREVIEW_GENERATION_DIALOG_TITLE,
@@ -240,6 +253,7 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
         import('./appStore'),
         import('./machineStore'),
       ]);
+      if (requestId !== latestRequestId || epochAtStart !== previewEpoch) return false;
       const { profiles, activeProfileId } = useMachineStore.getState();
       const activeProfile = profiles.find((profile) => profile.id === activeProfileId);
       const currentProject = useProjectStore.getState().project;
@@ -251,7 +265,8 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
       );
       if (boundsError) {
         const projectStore = useProjectStore.getState();
-        if (boundsError.sourceObjectId) {
+        const offered = get().offerArtworkRecovery(currentProject, boundsError);
+        if (!offered && boundsError.sourceObjectId) {
           projectStore.selectObjects([boundsError.sourceObjectId]);
         }
         set({
@@ -260,6 +275,7 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
           previewGenerationDialogVisible: false,
           previewGenerationDialogTitle: DEFAULT_PREVIEW_GENERATION_DIALOG_TITLE,
         });
+        if (offered) return false;
         // Rotary always starts at the head, so Absolute Coords cannot help.
         const canUseAbsoluteCoordinates = startFrom !== 'absolute_coords'
           && !rotaryUsesCurrentPosition(activeProfile);
@@ -333,6 +349,7 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
   invalidate: () => {
     const { previewWindowOpen, state, interactionActive, lastSuccessfulDurationMs } = get();
 
+    if (get().artworkRecovery) set({ artworkRecovery: null });
     if (state === 'idle' && !previewWindowOpen) return;
 
     previewEpoch += 1;
@@ -380,6 +397,7 @@ export const usePreviewStore = create<PreviewStoreState>((set, get) => ({
     lastToastedWarnings = [];
     previewEpoch += 1;
     set({
+      artworkRecovery: null,
       state: 'idle',
       data: null,
       revisionHash: null,

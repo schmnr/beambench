@@ -16,6 +16,15 @@
     "preview": "Mostra l’anteprima per salvare una cella nella libreria materiali.",
     "seed": "Usa la prima voce del livello selezionato. Scegli un livello con una sorgente compatibile."
   },
+  "artwork_bounds": {
+    "title": "Disegno fuori dall’area di lavoro",
+    "detail": "«{name}» supera il bordo {edge} di {amount} {unit}.",
+    "group": "Intero gruppo",
+    "show": "Mostra disegno",
+    "move": "Sposta dentro",
+    "scale": "Adatta alle dimensioni",
+    "read_only": "Il posizionamento automatico non è disponibile per questo disegno."
+  },
   "common": {
     "machine_unsupported": "Non supportato su questa macchina",
     "apply": "Applica",

@@ -16,6 +16,15 @@
     "preview": "Odprite predogled, da shranite celico v knjižnico materialov.",
     "seed": "Uporabi prvi vnos izbrane plasti. Izberite plast z združljivim virom."
   },
+  "artwork_bounds": {
+    "title": "Risba zunaj delovne površine",
+    "detail": "»{name}« sega {amount} {unit} čez rob ({edge}).",
+    "group": "Celotna skupina",
+    "show": "Prikaži risbo",
+    "move": "Premakni navznoter",
+    "scale": "Prilagodi velikost",
+    "read_only": "Samodejna postavitev te risbe ni na voljo."
+  },
   "common": {
     "machine_unsupported": "Ta naprava tega ne podpira",
     "apply": "Uporabi",

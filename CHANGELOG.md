@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- When Preview or Frame finds artwork outside the workspace, Show artwork
+  zooms to it. Move inside keeps its size, while Scale to fit shrinks and
+  centers oversized artwork. Both edits keep nested groups together and
+  can be undone in one step.
+
 - GRBL gantry lasers can now engrave height maps with 3D Sliced
   (Experimental). Set the pass count, starting pass, scan angles, overscan
   and optional cleanup in the image layer. Progress follows the pass

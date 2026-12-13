@@ -16,6 +16,15 @@
     "preview": "Chcete-li uložit buňku do knihovny materiálů, zobrazte náhled.",
     "seed": "Použije první položku vybrané vrstvy. Vyberte vrstvu s kompatibilním zdrojem."
   },
+  "artwork_bounds": {
+    "title": "Kresba mimo pracovní plochu",
+    "detail": "„{name}“ přesahuje okraj ({edge}) o {amount} {unit}.",
+    "group": "Celá skupina",
+    "show": "Zobrazit kresbu",
+    "move": "Přesunout dovnitř",
+    "scale": "Přizpůsobit velikost",
+    "read_only": "Tuto kresbu nelze umístit automaticky."
+  },
   "common": {
     "machine_unsupported": "Na tomto stroji není podporováno",
     "apply": "Použít",

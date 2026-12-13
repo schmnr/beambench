@@ -16,6 +16,15 @@
     "preview": "預覽格線後即可將儲存格儲存至材料庫。",
     "seed": "使用所選圖層的第一個項目。請選取具有相容光源的圖層。"
   },
+  "artwork_bounds": {
+    "title": "圖稿超出工作區",
+    "detail": "「{name}」超出工作區{edge}邊界 {amount} {unit}。",
+    "group": "整個群組",
+    "show": "顯示圖稿",
+    "move": "移入工作區",
+    "scale": "縮放至合適大小",
+    "read_only": "無法自動放置此圖稿。"
+  },
   "common": {
     "machine_unsupported": "此機器不支援",
     "apply": "套用",
