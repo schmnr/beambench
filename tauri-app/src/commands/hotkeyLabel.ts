@@ -17,8 +17,9 @@ export function formatHotkeyLabel(spec: string, isMac: boolean): string {
     const names = mods.map((m) => m[0].toUpperCase() + m.slice(1));
     return [...names, keyLabel].join('+');
   }
-  // Spec "Ctrl" means the primary modifier, which is Command on macOS.
-  const order = ['shift', 'alt', 'ctrl'];
+  // macOS shows modifiers in the order Control, Option, Shift, Command.
+  // Spec "Ctrl" means the primary modifier, which is Command on macOS, so it comes last.
+  const order = ['alt', 'shift', 'ctrl'];
   const symbols = order.filter((m) => mods.includes(m)).map((m) => MAC_MODIFIERS[m]);
   return `${symbols.join('')}${keyLabel}`;
 }

@@ -52,6 +52,66 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  function setupInDialog() {
+    const onDialogKey = vi.fn();
+    render(
+      <div role="dialog" onKeyDown={onDialogKey}>
+        <Tooltip label="Save">
+          <button>Target</button>
+        </Tooltip>
+      </div>,
+    );
+    return { btn: screen.getByRole('button', { name: 'Target' }), onDialogKey };
+  }
+
+  it('keeps the Escape that hides a visible tooltip from closing the enclosing dialog', () => {
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    try {
+      const { btn, onDialogKey } = setupInDialog();
+      fireEvent.focus(btn);
+      expect(screen.getByRole('tooltip')).toBeTruthy();
+      fireEvent.keyDown(btn, { key: 'Escape' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      expect(onDialogKey).not.toHaveBeenCalled();
+      expect(onWindowKey).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', onWindowKey);
+    }
+  });
+
+  it('lets Escape through untouched when no tooltip is visible', () => {
+    const { btn, onDialogKey } = setupInDialog();
+    fireEvent.keyDown(btn, { key: 'Escape' });
+    expect(onDialogKey).toHaveBeenCalledTimes(1);
+    // A pending (not yet shown) tooltip does not swallow it either.
+    fireEvent.mouseEnter(btn);
+    wait(200);
+    fireEvent.keyDown(btn, { key: 'Escape' });
+    expect(onDialogKey).toHaveBeenCalledTimes(2);
+    wait(500);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('hides a visible tooltip when anything scrolls', () => {
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    try {
+      const { btn } = setup();
+      fireEvent.focus(btn);
+      expect(screen.getByRole('tooltip')).toBeTruthy();
+      fireEvent.scroll(other);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      fireEvent.blur(btn);
+      fireEvent.focus(btn);
+      expect(screen.getByRole('tooltip')).toBeTruthy();
+      fireEvent.scroll(document);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    } finally {
+      other.remove();
+    }
+  });
+
   it('cancels a pending show when the pointer leaves', () => {
     const { btn } = setup();
     fireEvent.mouseEnter(btn);

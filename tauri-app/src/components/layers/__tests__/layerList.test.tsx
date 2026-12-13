@@ -175,7 +175,7 @@ describe('LayerList', () => {
     expect(labels[2].textContent).toBe('T1');
   });
 
-  it('keeps inactive layer and add-tab surfaces fully opaque', () => {
+  it('keeps inactive layer and add tabs fully opaque, side by side and unselected', () => {
     const layers = [
       makeLayer({ id: 'l1', color_tag: '#000000' }),
       makeLayer({ id: 'l2', color_tag: '#FF0000', order_index: 1 }),
@@ -190,10 +190,13 @@ describe('LayerList', () => {
 
     const inactiveTab = screen.getAllByTestId('layer-tab')[1];
     const addTab = screen.getByTestId('add-layer-tab');
-    expect(inactiveTab.className).not.toContain('opacity-80');
-    expect(addTab.className).not.toContain('opacity-80');
-    expect(inactiveTab.style.background).not.toBe('transparent');
-    expect(addTab.style.background).not.toBe('transparent');
+    expect(inactiveTab.className).not.toMatch(/\bopacity-/);
+    expect(addTab.className).not.toMatch(/\bopacity-/);
+    // Pills sit side by side; no tab is pulled under its neighbour.
+    expect(inactiveTab.style.marginLeft).toBe('');
+    expect(addTab.style.marginLeft).toBe('');
+    expect(screen.getAllByTestId('layer-tab')[0].getAttribute('aria-selected')).toBe('true');
+    expect(inactiveTab.getAttribute('aria-selected')).toBe('false');
   });
 
   it('tool layers retain the standard color editor while showing tool-only controls', () => {

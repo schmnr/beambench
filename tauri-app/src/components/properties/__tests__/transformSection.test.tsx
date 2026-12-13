@@ -5,6 +5,7 @@ import { TransformSection } from '../TransformSection';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useAppStore } from '../../../stores/appStore';
 import { useUiStore } from '../../../stores/uiStore';
+import { INSPECTOR_TITLE_BAR_CLASS } from '../../shared/panelAppearance';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { makeAppSettings, makeLayer, makeProject as makeProjectFixture, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
 import { clearCanvasViewportSize, setCanvasViewportSize } from '../../../canvas/canvasViewportRegistry';
@@ -83,9 +84,7 @@ describe('TransformSection — position/size', () => {
     render(<TransformSection />);
 
     const titleBar = screen.getByTestId('transform-title-bar');
-    expect(titleBar.className).toContain('bg-gradient-to-r');
-    expect(titleBar.className).toContain('from-bb-accent/10');
-    expect(titleBar.className).toContain('to-bb-surface/30');
+    expect(titleBar.className.startsWith(INSPECTOR_TITLE_BAR_CLASS)).toBe(true);
   });
 
   it('displays correct values from selected object bounds', () => {

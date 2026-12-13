@@ -19,10 +19,16 @@ function setup(props: Partial<React.ComponentProps<typeof Select>> = {}) {
   return { onChange, trigger: screen.getByRole('combobox', { name: 'Port' }) };
 }
 
+const originalInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+const originalInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  // Some tests pin the viewport size; put the real values back so nothing leaks.
+  if (originalInnerWidth) Object.defineProperty(window, 'innerWidth', originalInnerWidth);
+  if (originalInnerHeight) Object.defineProperty(window, 'innerHeight', originalInnerHeight);
 });
 
 describe('Select', () => {
@@ -32,6 +38,12 @@ describe('Select', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(shown(trigger)).toBe('Beta');
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('draws the trigger edge with the 3:1 field-border token like other form controls', () => {
+    const { trigger } = setup();
+    expect(trigger.className).toContain('rgb(var(--bb-control-border))');
+    expect(trigger.className).not.toContain('bb-button-border');
   });
 
   it('opens on click into a portal on document.body and marks the selected option', () => {
@@ -152,6 +164,61 @@ describe('Select', () => {
     fireEvent.click(trigger);
     fireEvent.scroll(document.body);
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('closes when the document or a scrolling ancestor of the trigger scrolls', () => {
+    const onChange = vi.fn();
+    render(
+      <div data-testid="scroller" style={{ overflow: 'auto' }}>
+        <Select label="Port" value="a" options={opts} onChange={onChange} />
+      </div>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Port' });
+    fireEvent.click(trigger);
+    fireEvent.scroll(screen.getByTestId('scroller'));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.scroll(document);
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('stays open when an unrelated element scrolls', () => {
+    const other = document.createElement('div');
+    document.body.appendChild(other);
+    try {
+      const { trigger } = setup();
+      fireEvent.click(trigger);
+      fireEvent.scroll(other);
+      expect(screen.getByRole('listbox')).not.toBeNull();
+    } finally {
+      other.remove();
+    }
+  });
+
+  it('keeps keys it handles away from window-level shortcut listeners', () => {
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    try {
+      const { trigger } = setup();
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      expect(screen.getByRole('listbox')).not.toBeNull();
+      for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End', 'd']) {
+        fireEvent.keyDown(trigger, { key });
+      }
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      expect(screen.queryByRole('listbox')).toBeNull();
+      fireEvent.keyDown(trigger, { key: ' ' });
+      fireEvent.keyDown(trigger, { key: 'Escape' });
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fireEvent.keyDown(trigger, { key: 'Tab' });
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(onWindowKey).not.toHaveBeenCalled();
+      // A key the closed trigger does not use still reaches the app.
+      fireEvent.keyDown(trigger, { key: 'Delete' });
+      expect(onWindowKey).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', onWindowKey);
+    }
   });
 
   it('does not close on scroll inside its own list', () => {

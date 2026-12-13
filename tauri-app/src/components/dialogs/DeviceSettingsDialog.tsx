@@ -38,7 +38,7 @@ import { BslUsbInspection } from '../machine/BslUsbInspection';
 import { GalvoSourceLimits } from '../machine/GalvoSourceLimits';
 import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
-import { SESSION_STATE_DOT_CLASSES } from '../machine/stateColors';
+import { STATE_TONE_DOT_CLASS, stateTone } from '../machine/stateColors';
 import {
   ACTIVE_CONNECTION_STATES,
   GCODE_DEFAULT_PORT,
@@ -286,6 +286,8 @@ function ConnectionTab({ active }: { active: boolean }) {
   const remoteEnabled = useRemoteHostStore((s) => s.enabled);
   const { t } = useTranslation();
   const sessionState = useMachineStore((s) => s.sessionState);
+  // Same inputs as the top-bar connection pill, so the two dots always agree.
+  const runState = useMachineStore((s) => s.machineStatus?.run_state ?? null);
   const availablePorts = useMachineStore((s) => s.availablePorts);
   const availableLihuiyuUsbDevices = useMachineStore((s) => s.availableLihuiyuUsbDevices);
   const availableJczUsbDevices = useMachineStore((s) => s.availableJczUsbDevices);
@@ -843,7 +845,7 @@ function ConnectionTab({ active }: { active: boolean }) {
       </button>
 
       <div className="flex items-center gap-2 text-xs">
-        <div className={`w-2 h-2 rounded-full ${SESSION_STATE_DOT_CLASSES[sessionState]}`} />
+        <div className={`w-2 h-2 rounded-full ${STATE_TONE_DOT_CLASS[stateTone(sessionState, runState)]}`} data-testid="device-settings-connection-dot" />
         <span className="text-bb-text-muted">{stateLabels[sessionState]}</span>
       </div>
 

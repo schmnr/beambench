@@ -114,6 +114,23 @@ describe('standard parts', () => {
     expect(screen.getByRole('radiogroup').className).toContain('max-content');
     expect(screen.getByRole('radio', { name: 'B' }).className).toContain('whitespace-nowrap');
   });
+  it('SegmentedControl: the active segment is raised above the track and idle segments hover visibly in both themes', () => {
+    render(<SegmentedControl label="L" value="a" onChange={() => {}} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);
+    const active = screen.getByRole('radio', { name: 'A' }).className.split(/\s+/);
+    const idle = screen.getByRole('radio', { name: 'B' }).className.split(/\s+/);
+    // bb-surface-3 and bb-hover equal the light track colour, so neither may paint a segment.
+    expect(active).toContain('bg-bb-raised');
+    expect(active).not.toContain('bg-bb-surface-3');
+    expect(idle).toContain('hover:bg-bb-raised/50');
+    expect(idle).toContain('hover:text-bb-text');
+    expect(idle).not.toContain('hover:bg-bb-hover');
+  });
+  it('Readout: values use tabular numerals in the UI font, not the monospace font', () => {
+    render(<Readout items={[{ label: 'X', value: '12.5' }]} />);
+    const value = screen.getByText('12.5').className.split(/\s+/);
+    expect(value).toContain('tabular-nums');
+    expect(value).not.toContain('font-mono');
+  });
   it('Button: busy shows the progress cursor', () => {
     render(<Button busy>Save</Button>);
     const cls = screen.getByRole('button').className;

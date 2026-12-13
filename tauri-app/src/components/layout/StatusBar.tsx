@@ -8,6 +8,7 @@ import { zoomToFitBounds } from '../../canvas/ViewportTransform';
 import { getCanvasViewportSize } from '../../canvas/canvasViewportRegistry';
 import { canvasToDisplayPoint } from '../../utils/workspaceCoordinates';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
+import { Tooltip } from '../shared/Tooltip';
 
 const TOOL_HINT_KEYS: Record<ToolType, string> = {
   select: 'status.tool_hint.select',
@@ -160,7 +161,7 @@ export function StatusBar() {
     : toolHintKey ? t(toolHintKey) : '';
 
   return (
-    <div className="no-select flex items-center justify-between h-6 bg-bb-panel px-3 text-xs text-bb-text-muted border-t border-bb-border">
+    <div className="no-select flex items-center justify-between h-6 bg-bb-bg-alt px-3 text-label text-bb-text-muted border-t border-bb-border">
       {/* Left: transient job state + contextual tool hint. Persistent machine
           and project identity live in the main toolbar. */}
       <span className="flex items-center gap-2">
@@ -170,7 +171,7 @@ export function StatusBar() {
         {toolHint && (
           <>
             {jobLabel ? <span className="w-px h-3 bg-bb-border mx-1" /> : null}
-            <span className="text-bb-text-dim italic">{toolHint}</span>
+            <span className="text-bb-text-dim">{toolHint}</span>
           </>
         )}
       </span>
@@ -212,19 +213,24 @@ export function StatusBar() {
 
       {/* Right: zoom + build identity. Grid and Snap live in the main toolbar. */}
       <span className="flex items-center gap-2">
-        <button onClick={zoomOut} className="hover:text-bb-text px-0.5" title={t('status.zoom_out')}>
-          -
-        </button>
-        <button
-          onClick={handleZoomToFit}
-          className="hover:text-bb-text min-w-[3rem] text-center"
-          title={t('status.zoom_to_fit')}
-        >
-          {zoom}%
-        </button>
-        <button onClick={zoomIn} className="hover:text-bb-text px-0.5" title={t('status.zoom_in')}>
-          +
-        </button>
+        <Tooltip label={t('status.zoom_out')}>
+          <button onClick={zoomOut} className="rounded-[4px] px-1 hover:bg-bb-hover hover:text-bb-text">
+            -
+          </button>
+        </Tooltip>
+        <Tooltip label={t('status.zoom_to_fit')}>
+          <button
+            onClick={handleZoomToFit}
+            className="min-w-[3rem] rounded-[4px] text-center tabular-nums hover:bg-bb-hover hover:text-bb-text"
+          >
+            {zoom}%
+          </button>
+        </Tooltip>
+        <Tooltip label={t('status.zoom_in')}>
+          <button onClick={zoomIn} className="rounded-[4px] px-1 hover:bg-bb-hover hover:text-bb-text">
+            +
+          </button>
+        </Tooltip>
         {status?.version ? (
           <>
             <span className="w-px h-3 bg-bb-border mx-1" />

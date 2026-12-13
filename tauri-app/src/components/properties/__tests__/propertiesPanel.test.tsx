@@ -5,6 +5,7 @@ import { useProjectStore } from '../../../stores/projectStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useMeasurementStore } from '../../../stores/measurementStore';
 import { importService } from '../../../services/importService';
+import { INSPECTOR_CARD_CLASS } from '../../shared/panelAppearance';
 import { projectService } from '../../../services/projectService';
 import { chooseOption } from '../../../test-utils/selectHelpers';
 import { makeLayer, makeProject as makeProjectFixture, makeProjectObject, makeStarObjectData, makeTextObjectData } from '../../../test-utils/projectFixtures';
@@ -320,7 +321,7 @@ describe('PropertiesPanel', () => {
     expect(screen.queryByText('Locked')).toBeNull();
   });
 
-  it('uses the cyan inspector card and shared power slider', () => {
+  it('uses the shared inspector card and power slider', () => {
     const updateObject = vi.fn();
     useProjectStore.setState({
       project: makeProject({ power_scale: 0.5 }),
@@ -330,7 +331,7 @@ describe('PropertiesPanel', () => {
 
     render(<PropertiesPanel />);
 
-    expect(screen.getByTestId('properties-card').className).toContain('border-bb-accent/40');
+    expect(screen.getByTestId('properties-card').className).toBe(INSPECTOR_CARD_CLASS);
     expect(screen.getByTestId('object-visibility-help').textContent).toContain('excluded from the job');
     expect(screen.getByText(/Multiplies this object/)).toBeDefined();
     expect(screen.getByText(/Lower values run earlier/)).toBeDefined();

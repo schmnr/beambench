@@ -22,6 +22,8 @@ import { openFeedbackReport } from '../../feedbackEvents';
 import { getAppCommandState, executeAppCommand, QUICK_HELP_DOCS_URL, type AppCommandDialogActions } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
 import { getEffectiveHotkey } from '../../commands/commandRegistry';
+import { formatHotkeyLabel } from '../../commands/hotkeyLabel';
+import { isMacPlatform } from '../../utils/platform';
 import { MachineProfileDialog } from '../machine/MachineProfileDialog';
 import { DeviceSettingsDialog } from '../dialogs/DeviceSettingsDialog';
 import { SettingsDialog } from '../settings/SettingsDialog';
@@ -457,20 +459,20 @@ export function MenuBar() {
   return (
     <div
       ref={menuRef}
-      className="no-select flex items-center h-8 bg-bb-panel px-3 gap-4 text-sm border-b border-bb-border"
+      className="no-select flex items-center h-8 bg-bb-bg-alt px-3 gap-1 text-label border-b border-bb-border"
     >
-      <span className="text-bb-accent font-semibold">{BRAND_MARK} {APP_NAME}</span>
+      <span className="mr-2 text-bb-accent font-semibold">{BRAND_MARK} {APP_NAME}</span>
 
       {/* File menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'file')}
           onClick={() => setOpenMenu(openMenu === 'file' ? null : 'file')}
         >
           {ml("File")}
         </button>
         {openMenu === 'file' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[220px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[220px] z-50">
             <MenuItem
               label={ml("New")}
               shortcut={shortcutFor(APP_COMMANDS.FILE_NEW)}
@@ -523,7 +525,7 @@ export function MenuBar() {
                 void executeAppCommand(APP_COMMANDS.FILE_NOTES);
               }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Save")}
               shortcut={shortcutFor(APP_COMMANDS.FILE_SAVE)}
@@ -548,7 +550,7 @@ export function MenuBar() {
               disabled={!project}
               onClick={handleExportArtwork}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Print...")}
               shortcut={shortcutFor(APP_COMMANDS.FILE_PRINT)}
@@ -562,16 +564,16 @@ export function MenuBar() {
       {/* Edit menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'edit')}
           onClick={() => setOpenMenu(openMenu === 'edit' ? null : 'edit')}
         >
           {ml("Edit")}
         </button>
         {openMenu === 'edit' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[220px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[220px] z-50">
             <MenuItem label={ml("Undo")} shortcut={shortcutFor(APP_COMMANDS.EDIT_UNDO)} disabled={workspaceMode !== 'design' || !canUndo} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_UNDO); }} />
             <MenuItem label={ml("Redo")} shortcut={shortcutFor(APP_COMMANDS.EDIT_REDO)} disabled={workspaceMode !== 'design' || !canRedo} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_REDO); }} />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Cut")}
               shortcut={shortcutFor(APP_COMMANDS.EDIT_CUT)}
@@ -603,7 +605,7 @@ export function MenuBar() {
               disabled={workspaceMode !== 'design' || !canMutate}
               onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_DELETE); }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuSubmenu label={ml("Select")} disabled={!project}>
               <MenuItem label={ml("Select All")} shortcut={shortcutFor(APP_COMMANDS.EDIT_SELECT_ALL)} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_SELECT_ALL); }} />
               <MenuItem
@@ -612,7 +614,7 @@ export function MenuBar() {
                 disabled={activeTool === 'node'}
                 onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_INVERT_SELECTION); }}
               />
-              <div className="border-t border-bb-border my-1" />
+              <div className="mx-1 my-1 border-t border-bb-border" />
               <MenuItem label={ml("Select Open Shapes")} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_SELECT_OPEN_SHAPES); }} />
               <MenuItem label={ml("Select Open Shapes Set to Fill")} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_SELECT_OPEN_SHAPES_SET_TO_FILL); }} />
               <MenuItem
@@ -639,7 +641,7 @@ export function MenuBar() {
                 <MenuItem label={ml("Same Open/Closed State")} shortcut={shortcutFor(APP_COMMANDS.EDIT_SELECT_SIMILAR_OPEN_CLOSED)} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_SELECT_SIMILAR_OPEN_CLOSED); }} />
               </MenuSubmenu>
             </MenuSubmenu>
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Convert to Path")}
               shortcut={shortcutFor(APP_COMMANDS.EDIT_CONVERT_TO_PATH)}
@@ -665,7 +667,7 @@ export function MenuBar() {
               <MenuItem label={ml("Replace Image")} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_IMAGE_REPLACE); }} />
               <MenuItem label={ml("Replace Image to Fit")} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_IMAGE_REPLACE_TO_FIT); }} />
             </MenuSubmenu>
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Settings")}
               onClick={() => {
@@ -680,13 +682,13 @@ export function MenuBar() {
       {/* View menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'view')}
           onClick={() => setOpenMenu(openMenu === 'view' ? null : 'view')}
         >
           {ml("View")}
         </button>
         {openMenu === 'view' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[340px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[340px] z-50">
             <MenuItem
               label={ml("Zoom In")}
               shortcut={shortcutFor(APP_COMMANDS.WINDOW_ZOOM_IN)}
@@ -703,7 +705,7 @@ export function MenuBar() {
                 zoomOut();
               }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuCheckItem
               label={ml("Grid")}
               shortcut={shortcutFor(APP_COMMANDS.VIEW_TOGGLE_GRID)}
@@ -731,7 +733,7 @@ export function MenuBar() {
                 toggleSnapToObjects();
               }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuCheckItem
               label={ml("Preview")}
               shortcut={shortcutFor(APP_COMMANDS.WINDOW_PREVIEW)}
@@ -766,13 +768,13 @@ export function MenuBar() {
       {/* Tools menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'tools')}
           onClick={() => setOpenMenu(openMenu === 'tools' ? null : 'tools')}
         >
           {ml("Tools")}
         </button>
         {openMenu === 'tools' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[240px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[240px] z-50">
             <MenuItem
               label={ml("Select")}
               shortcut={shortcutFor(APP_COMMANDS.TOOLS_SELECT)}
@@ -841,7 +843,7 @@ export function MenuBar() {
               disabled={workspaceMode !== 'design' || !unlockedSelection}
               onClick={() => { void handleAppCommand(APP_COMMANDS.TOOLS_OFFSET); }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuSubmenu label={ml("Boolean Operations")} disabled={workspaceMode !== 'design'}>
               <MenuItem
                 label={ml("Weld Shapes")}
@@ -928,17 +930,17 @@ export function MenuBar() {
       {/* Arrange menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'arrange')}
           onClick={() => setOpenMenu(openMenu === 'arrange' ? null : 'arrange')}
         >
           {ml("Arrange")}
         </button>
         {openMenu === 'arrange' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[340px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[340px] z-50">
             <MenuItem label={ml("Group")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_GROUP)} disabled={workspaceMode !== 'design' || !canGroup} onClick={handleGroup} />
             <MenuItem label={ml("Ungroup")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_UNGROUP)} disabled={workspaceMode !== 'design' || !canUngroup} onClick={handleUngroup} />
             <MenuItem label={ml("Auto-Group")} disabled={workspaceMode !== 'design' || !unlockedSelection || !canAutoGroup} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_AUTO_GROUP); }} />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuSubmenu label={ml("Transform")} disabled={workspaceMode !== 'design'}>
               <MenuItem label={ml("Flip Horizontal")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_FLIP_HORIZONTAL)} disabled={!unlockedSelection} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_FLIP_HORIZONTAL); }} />
               <MenuItem label={ml("Flip Vertical")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_FLIP_VERTICAL)} disabled={!unlockedSelection} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_FLIP_VERTICAL); }} />
@@ -952,7 +954,7 @@ export function MenuBar() {
               <MenuItem label={ml("Rotate 90° Counter-Clockwise")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_ROTATE_CCW)} disabled={!unlockedSelection} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_ROTATE_CCW); }} />
               <MenuItem label={ml("Two-Point Rotate / Scale")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_TWO_POINT_ROTATE_SCALE)} disabled={!unlockedSelection} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_TWO_POINT_ROTATE_SCALE); }} />
             </MenuSubmenu>
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuSubmenu label={ml("Align")} disabled={workspaceMode !== 'design'}>
               <MenuItem label={ml("Align Centers")} disabled={!canAlign} onClick={() => handleAlign('centers_xy')} />
               <MenuItem label={ml("Align Vertical Centers")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_ALIGN_CENTER_VERTICAL)} disabled={!canAlign} onClick={() => handleAlign('centers_v')} />
@@ -970,7 +972,7 @@ export function MenuBar() {
               <MenuItem label={ml("Move H Together")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_MOVE_H_TOGETHER)} disabled={!canMoveTogether} onClick={() => { void handleMoveTogether('horizontal'); }} />
               <MenuItem label={ml("Move V Together")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_MOVE_V_TOGETHER)} disabled={!canMoveTogether} onClick={() => { void handleMoveTogether('vertical'); }} />
             </MenuSubmenu>
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem label={ml("Nest Selected")} disabled={workspaceMode !== 'design' || !unlockedSelection} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_NEST_SELECTED); }} />
             <MenuSubmenu label={ml("Dock")} disabled={workspaceMode !== 'design' || !canDock}>
               <MenuItem label={ml("Dock Left")} disabled={!canDock} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_DOCK_LEFT); }} />
@@ -990,7 +992,7 @@ export function MenuBar() {
               <MenuItem label={ml("Move to Top")} disabled={!canMoveSelected} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_MOVE_TO_TOP); }} />
               <MenuItem label={ml("Move to Bottom")} disabled={!canMoveSelected} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_MOVE_TO_BOTTOM); }} />
             </MenuSubmenu>
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Grid Array")}
               disabled={workspaceMode !== 'design' || !unlockedSelection}
@@ -1018,7 +1020,7 @@ export function MenuBar() {
               disabled={workspaceMode !== 'design' || !canBreakApart}
               onClick={() => { setOpenMenu(null); void breakApart(selectedObjectIds[0]); }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuSubmenu label={ml("Push in Draw Order")} disabled={workspaceMode !== 'design'}>
               <MenuItem label={ml("Bring Forward")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_FORWARD)} disabled={selectedObjectIds.length !== 1 || !unlockedSelection} onClick={() => { setOpenMenu(null); void pushDrawOrder(selectedObjectIds[0], 'forward'); }} />
               <MenuItem label={ml("Send Backward")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_BACKWARD)} disabled={selectedObjectIds.length !== 1 || !unlockedSelection} onClick={() => { setOpenMenu(null); void pushDrawOrder(selectedObjectIds[0], 'backward'); }} />
@@ -1042,13 +1044,13 @@ export function MenuBar() {
       {/* Machine menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'machine')}
           onClick={() => setOpenMenu(openMenu === 'machine' ? null : 'machine')}
         >
           {ml("Machine")}
         </button>
         {openMenu === 'machine' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[180px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-50">
             <MenuItem
               label={ml("Connect...")}
               disabled={isAnyConnection}
@@ -1059,7 +1061,7 @@ export function MenuBar() {
               disabled={!isConnected}
               onClick={handleDisconnect}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             {!galvo && (<>
             <MenuItem
               label={ml("Home")}
@@ -1082,7 +1084,7 @@ export function MenuBar() {
               disabled={!isAnyConnection}
               onClick={handleEmergencyStop}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Run Preflight")}
               disabled={!canRunPreflight}
@@ -1110,7 +1112,7 @@ export function MenuBar() {
               disabled={!canCancelJob}
               onClick={handleCancelJob}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Machine Profiles...")}
               onClick={handleProfiles}
@@ -1126,13 +1128,13 @@ export function MenuBar() {
       {/* Laser Tools menu (M3 quality-test workflows) */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'laserTools')}
           onClick={() => setOpenMenu(openMenu === 'laserTools' ? null : 'laserTools')}
         >
           {ml("Laser Tools")}
         </button>
         {openMenu === 'laserTools' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[180px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-50">
             {!galvo && (<>
             <MenuItem
               label={ml("Position Laser")}
@@ -1157,14 +1159,14 @@ export function MenuBar() {
               <MenuItem label={ml("Jog Laser Up")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_JOG_LASER_UP)} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_JOG_LASER_UP); }} />
               <MenuItem label={ml("Jog Laser Down")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_JOG_LASER_DOWN)} onClick={() => { void handleAppCommand(APP_COMMANDS.ARRANGE_JOG_LASER_DOWN); }} />
             </MenuSubmenu>
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Save Machine Files")}
               shortcut={shortcutFor(APP_COMMANDS.FILE_SAVE_MACHINE_FILES)}
               disabled={!project || previewState === 'generating'}
               onClick={handleSaveMachineFiles}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             </>)}
             <MenuItem
               label={ml("Material Test...")}
@@ -1196,13 +1198,13 @@ export function MenuBar() {
       {/* Window menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'window')}
           onClick={() => setOpenMenu(openMenu === 'window' ? null : 'window')}
         >
           {ml("Window")}
         </button>
         {openMenu === 'window' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[260px] z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[260px] z-50">
             <MenuItem
               label={ml("Reset to Default Layout")}
               onClick={() => {
@@ -1210,7 +1212,7 @@ export function MenuBar() {
                 void executeAppCommand(APP_COMMANDS.WINDOW_RESET_LAYOUT);
               }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuCheckItem
               label={ml("Preview")}
               shortcut={shortcutFor(APP_COMMANDS.WINDOW_PREVIEW)}
@@ -1266,7 +1268,7 @@ export function MenuBar() {
                 void executeAppCommand(APP_COMMANDS.WINDOW_FRAME_SELECTION);
               }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuSubmenu label={ml("Artwork Display")}>
               {WINDOW_ARTWORK_DISPLAY_ITEMS.map((item) => (
                 <MenuCheckItem
@@ -1279,7 +1281,7 @@ export function MenuBar() {
                   }}
                 />
               ))}
-              <div className="border-t border-bb-border my-1" />
+              <div className="mx-1 my-1 border-t border-bb-border" />
               <MenuCheckItem
                 label={ml("Smooth Edges")}
                 checked={smoothEdges}
@@ -1297,7 +1299,7 @@ export function MenuBar() {
                 }}
               />
             </MenuSubmenu>
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuCheckItem
               label={ml("Toggle Side Panels")}
               shortcut={shortcutFor(APP_COMMANDS.WINDOW_SIDE_PANELS)}
@@ -1319,7 +1321,7 @@ export function MenuBar() {
                   }}
                 />
               ))}
-              <div className="border-t border-bb-border my-1" />
+              <div className="mx-1 my-1 border-t border-bb-border" />
               {WINDOW_PANEL_MENU_ITEMS.filter((item) => !panelUnusedByMachine(item.panelId, galvo)).map((item) => (
                 <MenuCheckItem
                   key={item.commandId}
@@ -1352,13 +1354,13 @@ export function MenuBar() {
       {/* Language menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'language')}
           onClick={() => setOpenMenu(openMenu === 'language' ? null : 'language')}
         >
           {t('menus.language.label')}
         </button>
         {openMenu === 'language' && (
-          <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[260px] max-h-[80vh] overflow-y-auto z-50">
+          <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[260px] max-h-[80vh] overflow-y-auto z-50">
             {SUPPORTED_LOCALES.map((code) => (
               <MenuCheckItem
                 key={code}
@@ -1372,7 +1374,7 @@ export function MenuBar() {
             ))}
             {((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV) && (
               <>
-                <div className="border-t border-bb-border my-1" />
+                <div className="mx-1 my-1 border-t border-bb-border" />
                 <MenuCheckItem
                   label={ml("en-XA (Pseudo-locale)")}
                   checked={i18n.language === 'en-XA'}
@@ -1390,13 +1392,13 @@ export function MenuBar() {
       {/* Help menu */}
       <div className="relative">
         <button
-          className="text-bb-text-muted hover:text-bb-text"
+          className={menuTriggerClass(openMenu === 'help')}
           onClick={() => setOpenMenu(openMenu === 'help' ? null : 'help')}
         >
           {ml("Help")}
         </button>
         {openMenu === 'help' && (
-          <div className="absolute top-full right-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[180px] w-max max-w-[calc(100vw-1rem)] z-50">
+          <div className="absolute top-full right-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] w-max max-w-[calc(100vw-1rem)] z-50">
             <MenuItem
               label={ml("Quick Help")}
               shortcut={shortcutFor(APP_COMMANDS.HELP_QUICK_HELP)}
@@ -1426,7 +1428,7 @@ export function MenuBar() {
                 void checkForUpdates('manual');
               }}
             />
-            <div className="border-t border-bb-border my-1" />
+            <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("About Beam Bench...")}
               onClick={() => {
@@ -1502,6 +1504,24 @@ export function MenuBar() {
       )}
     </div>
   );
+}
+
+function menuTriggerClass(open: boolean): string {
+  return `h-6 rounded-[6px] px-2 transition-colors ${
+    open ? 'bg-bb-hover text-bb-text' : 'text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
+  }`;
+}
+
+function menuItemClass(disabled: boolean | undefined): string {
+  return `w-full h-7 whitespace-nowrap text-left px-2 rounded-bb-control text-label flex items-center justify-between ${
+    disabled
+      ? 'text-bb-text-dim cursor-default'
+      : 'text-bb-text hover:bg-bb-hover'
+  }`;
+}
+
+function MenuShortcut({ spec }: { spec: string }) {
+  return <span className="ml-4 text-hint text-bb-text-muted">{formatHotkeyLabel(spec, isMacPlatform())}</span>;
 }
 
 function MenuSubmenu({
@@ -1605,23 +1625,19 @@ function MenuSubmenu({
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`w-full text-left px-3 py-1 text-sm flex items-center justify-between ${
-          disabled
-            ? 'text-bb-text-dim cursor-default'
-            : 'text-bb-text hover:bg-bb-hover'
-        }`}
+        className={menuItemClass(disabled)}
         onClick={handleButtonClick}
         disabled={disabled}
       >
         <span>{label}</span>
-        <span className="text-bb-text-dim text-xs ml-4">&#8250;</span>
+        <span className="ml-4 text-hint text-bb-text-muted">&#8250;</span>
       </button>
       {!disabled && (
         <div
           ref={submenuRef}
           role="menu"
           aria-hidden={!open}
-          className={`absolute left-full top-0 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[300px] z-50 ${
+          className={`absolute left-full top-0 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[300px] z-50 ${
             open ? 'block' : 'hidden'
           }`}
           onMouseEnter={() => openSubmenu(false)}
@@ -1646,16 +1662,12 @@ function MenuItem({
 }) {
   return (
     <button
-      className={`w-full text-left px-3 py-1 text-sm flex items-center justify-between ${
-        disabled
-          ? 'text-bb-text-dim cursor-default'
-          : 'text-bb-text hover:bg-bb-hover'
-      }`}
+      className={menuItemClass(disabled)}
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
     >
       <span>{label}</span>
-      {shortcut && <span className="text-bb-text-dim text-xs ml-4">{shortcut}</span>}
+      {shortcut && <MenuShortcut spec={shortcut} />}
     </button>
   );
 }
@@ -1675,11 +1687,7 @@ function MenuCheckItem({
 }) {
   return (
     <button
-      className={`w-full text-left px-3 py-1 text-sm flex items-center justify-between ${
-        disabled
-          ? 'text-bb-text-dim cursor-default'
-          : 'text-bb-text hover:bg-bb-hover'
-      }`}
+      className={menuItemClass(disabled)}
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
     >
@@ -1687,7 +1695,7 @@ function MenuCheckItem({
         <span className="inline-block w-4 text-center">{checked ? CHECK_MARK : ''}</span>
         {label}
       </span>
-      {shortcut && <span className="text-bb-text-dim text-xs ml-4">{shortcut}</span>}
+      {shortcut && <MenuShortcut spec={shortcut} />}
     </button>
   );
 }

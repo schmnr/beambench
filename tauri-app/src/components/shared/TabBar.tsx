@@ -49,7 +49,7 @@ export function TabBar({
   return (
     <div
       ref={scrollRef}
-      className="flex items-center h-8 bg-bb-panel border-b border-bb-border overflow-x-auto scrollbar-none px-1"
+      className="flex items-center gap-0.5 h-8 bg-bb-panel border-b border-bb-border overflow-x-auto scrollbar-none px-1"
       data-testid="tab-bar"
       role="tablist"
       onPointerDown={handlePointerDown}
@@ -88,10 +88,10 @@ export function TabBar({
             onClick={() => onTabChange(tab.id)}
             role="tab"
             aria-selected={activeTab === tab.id}
-            className={`px-2.5 h-full border-b-2 text-xs whitespace-nowrap transition-colors ${
+            className={`h-6 rounded-[6px] px-2.5 text-label font-medium whitespace-nowrap transition-colors ${
               activeTab === tab.id
-                ? 'border-bb-accent font-semibold text-bb-accent'
-                : 'border-transparent text-bb-text-muted hover:text-bb-text'
+                ? 'bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]'
+                : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
             }`}
           >
             {tab.label}
