@@ -19,6 +19,11 @@
   reads naturally in Spanish and Polish, and Frame is capitalized in Spanish.
 - The remote host panel is now translated into all 22 languages. It was
   previously shown in English.
+- Port, Home and Homing labels now use the machine meaning. Before, Port
+  read as a harbour in 12 languages, the Laser panel Home button as a house
+  or homepage in 16, and Homing as focusing, haunting or target seeking in
+  several. Affected: connection and Device Settings ports, the Home button,
+  homing settings, preflight checks and the homing notification.
 
 ## 0.2.52
 
