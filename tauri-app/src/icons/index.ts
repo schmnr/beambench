@@ -1,4 +1,7 @@
 import {
+  Rows as PhRows,
+  FileArrowUp as PhFileArrowUp,
+  StackPlus as PhStackPlus,
   AlignBottom as PhAlignBottom,
   AlignBottomSimple as PhAlignBottomSimple,
   AlignCenterHorizontalSimple as PhAlignCenterHorizontalSimple,
@@ -44,7 +47,6 @@ import {
   Clock as PhClock,
   ClockCounterClockwise as PhClockCounterClockwise,
   Copy as PhCopy,
-  CopySimple as PhCopySimple,
   Cpu as PhCpu,
   Crop as PhCrop,
   Crosshair as PhCrosshair,
@@ -177,7 +179,7 @@ export const ClipboardPaste = makeIcon(PhClipboard);
 export const Clock3 = makeIcon(PhClock);
 export const Combine = makeIcon(PhUnite);
 export const Copy = makeIcon(PhCopy);
-export const CopyPlus = makeIcon(PhCopySimple);
+export const CopyPlus = makeIcon(PhStackPlus);
 export const Cpu = makeIcon(PhCpu);
 export const Crop = makeIcon(PhCrop);
 export const Crosshair = makeIcon(PhCrosshair);
@@ -185,7 +187,7 @@ export const Download = makeIcon(PhDownloadSimple);
 export const Eye = makeIcon(PhEye);
 export const EyeOff = makeIcon(PhEyeSlash);
 export const FileDown = makeIcon(PhFileArrowDown);
-export const FileInput = makeIcon(PhFileArrowDown);
+export const FileInput = makeIcon(PhFileArrowUp);
 export const FilePlus = makeIcon(PhFilePlus);
 export const FileText = makeIcon(PhFileText);
 export const Flame = makeIcon(PhFlame);
@@ -239,7 +241,7 @@ export const Ruler = makeIcon(PhRuler);
 export const Save = makeIcon(PhFloppyDisk);
 export const SaveAll = makeIcon(PhFloppyDiskBack);
 export const Scan = makeIcon(PhScan);
-export const ScanLine = makeIcon(PhScan);
+export const ScanLine = makeIcon(PhRows);
 export const ScissorsLineDashed = makeIcon(PhScissors);
 export const Search = makeIcon(PhMagnifyingGlass);
 export const Send = makeIcon(PhPaperPlaneTilt);

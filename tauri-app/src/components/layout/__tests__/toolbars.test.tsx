@@ -413,7 +413,6 @@ describe('CreationToolbar', () => {
 
     const libraryButton = screen.getByTitle('Library');
     expect(libraryButton.querySelector('[data-icon="library-archive"]')).not.toBeNull();
-    expect(libraryButton.querySelector('[data-lucide="layout-grid"]')).toBeNull();
   });
 
   it('renders standalone tool buttons and shapes submenu', () => {

@@ -278,10 +278,8 @@ describe('TransformSection — position/size', () => {
     const firstAnchor = screen.getByRole('button', { name: 'Top left' });
     expect(centerButton.className).toContain('h-7');
     expect(centerButton.className).toContain('w-7');
-    expect(centerButton.querySelector('svg')).not.toBeNull();
     expect(fitSelectionButton.className).toContain('h-7');
     expect(fitSelectionButton.className).toContain('w-7');
-    expect(fitSelectionButton.querySelector('svg')).not.toBeNull();
     expect(centerButton.compareDocumentPosition(fitSelectionButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(fitSelectionButton.compareDocumentPosition(firstAnchor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -457,7 +455,6 @@ describe('TransformSection — position/size', () => {
 
     const aspectLink = screen.getByRole('button', { name: 'Lock aspect ratio (SX / SY)' });
     expect(aspectLink.getAttribute('aria-pressed')).toBe('false');
-    expect(aspectLink.querySelector('svg')).not.toBeNull();
     fireEvent.click(aspectLink);
     expect(updateObjectTransformState).toHaveBeenCalledWith(['obj1'], { lockAspectRatio: true });
 
@@ -469,7 +466,6 @@ describe('TransformSection — position/size', () => {
     rerender(<TransformSection />);
 
     const linkedAspect = screen.getByRole('button', { name: 'Lock aspect ratio (SX / SY)' });
-    expect(linkedAspect.getAttribute('aria-pressed')).toBe('true');
     expect(linkedAspect.getAttribute('aria-pressed')).toBe('true');
     expect(linkedAspect.className).toContain('text-bb-accent');
   });

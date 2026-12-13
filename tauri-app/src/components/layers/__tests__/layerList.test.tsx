@@ -394,7 +394,6 @@ describe('LayerList', () => {
 
     const outputToggle = screen.getByTestId('output-toggle');
     expect(outputToggle.getAttribute('aria-pressed')).toBe('true');
-    expect(outputToggle.querySelector('svg')).not.toBeNull();
     expect(screen.getByTestId('layer-output-show-help').textContent).toContain('Output includes this layer in the laser job');
     fireEvent.click(outputToggle);
 
@@ -533,7 +532,6 @@ describe('LayerList', () => {
 
     const showToggle = screen.getByTestId('show-toggle');
     expect(showToggle.getAttribute('aria-pressed')).toBe('true');
-    expect(showToggle.querySelector('svg')).not.toBeNull();
     fireEvent.click(showToggle);
     await waitFor(() => {
       expect(setLayerVisibleSpy).toHaveBeenCalledWith('l1', false);

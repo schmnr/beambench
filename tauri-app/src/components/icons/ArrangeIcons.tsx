@@ -1,6 +1,6 @@
 /**
  * Custom arrange-toolbar icons for Beam Bench.
- * Drawn at viewBox 0 0 24 24 with stroke=currentColor / strokeWidth=2 to match lucide-react.
+ * Drawn at viewBox 0 0 24 24 with stroke=currentColor / strokeWidth=2 (outline style).
  */
 
 interface IconProps {

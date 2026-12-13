@@ -30,3 +30,24 @@ it('is the only place the icon libraries are imported', () => {
     .map(([path]) => path);
   expect(offenders).toEqual([]);
 });
+
+// Pairs that are intentionally the same glyph under two names. Keep empty unless justified.
+const ALLOWED_IDENTICAL: Array<[string, string]> = [
+  // ImageIcon is the old alias of Image, kept so call sites import either name.
+  ['Image', 'ImageIcon'],
+];
+
+it('gives every exported icon its own look', () => {
+  const byMarkup = new Map<string, string[]>();
+  for (const [name, Icon] of Object.entries(Icons)) {
+    const { container, unmount } = render(<Icon size={16} />);
+    const markup = container.innerHTML;
+    byMarkup.set(markup, [...(byMarkup.get(markup) ?? []), name]);
+    unmount();
+  }
+  const allowed = new Set(ALLOWED_IDENTICAL.map((pair) => [...pair].sort().join('|')));
+  const clashes = [...byMarkup.values()]
+    .filter((names) => names.length > 1)
+    .filter((names) => !(names.length === 2 && allowed.has([...names].sort().join('|'))));
+  expect(clashes).toEqual([]);
+});
