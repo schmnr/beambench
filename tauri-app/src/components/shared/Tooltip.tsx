@@ -28,6 +28,7 @@ type ChildProps = {
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
   'aria-describedby'?: string;
+  disabled?: boolean;
 };
 
 /**
@@ -41,9 +42,12 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
+  // Set by a pointer press so the focus it causes does not count as keyboard focus.
+  const pointerPressed = useRef(false);
   const bubble = useRef<HTMLDivElement | null>(null);
   const child = children as ReactElement<ChildProps>;
   const own = child.props;
+  const disabled = own.disabled === true;
 
   const clearTimer = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -54,15 +58,20 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
     setOpen(false);
   }, [clearTimer]);
   const show = useCallback((el: HTMLElement, delay: number) => {
+    if (disabled) return;
     anchor.current = el;
     clearTimer();
     if (delay === 0) setOpen(true);
     else timer.current = setTimeout(() => setOpen(true), delay);
-  }, [clearTimer]);
+  }, [clearTimer, disabled]);
+
+  useEffect(() => {
+    if (disabled) hide();
+  }, [disabled, hide]);
 
   useEffect(() => clearTimer, [clearTimer]);
 
-  const visible = open && label !== '';
+  const visible = open && label !== '' && !disabled;
 
   useLayoutEffect(() => {
     if (!visible || !anchor.current || !bubble.current) {
@@ -91,18 +100,25 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
     },
     onFocus: (e: FocusEvent<HTMLElement>) => {
       own.onFocus?.(e);
+      if (pointerPressed.current) {
+        pointerPressed.current = false;
+        return;
+      }
       show(e.currentTarget, 0);
     },
     onBlur: (e: FocusEvent<HTMLElement>) => {
       own.onBlur?.(e);
+      pointerPressed.current = false;
       hide();
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       own.onKeyDown?.(e);
+      pointerPressed.current = false;
       if (e.key === 'Escape') hide();
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       own.onPointerDown?.(e);
+      pointerPressed.current = true;
       hide();
     },
     'aria-describedby': describedBy,

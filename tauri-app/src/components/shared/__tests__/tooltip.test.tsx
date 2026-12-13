@@ -88,7 +88,59 @@ describe('Tooltip', () => {
   });
 });
 
+describe('disabled and pointer focus', () => {
+  it('hides an open tooltip when the child becomes disabled', () => {
+    const { rerender } = render(<Tooltip label="Save"><button>T</button></Tooltip>);
+    fireEvent.focus(screen.getByRole('button'));
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    rerender(<Tooltip label="Save"><button disabled>T</button></Tooltip>);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('cancels a pending show when the child becomes disabled', () => {
+    const { rerender } = render(<Tooltip label="Save"><button>T</button></Tooltip>);
+    fireEvent.mouseEnter(screen.getByRole('button'));
+    rerender(<Tooltip label="Save"><button disabled>T</button></Tooltip>);
+    wait(500);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('never shows for a disabled child', () => {
+    render(<Tooltip label="Save"><button disabled>T</button></Tooltip>);
+    const btn = screen.getByRole('button');
+    fireEvent.mouseEnter(btn);
+    fireEvent.focus(btn);
+    wait(500);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('does not show for the focus caused by a pointer press', () => {
+    const { btn } = setup();
+    fireEvent.pointerDown(btn);
+    fireEvent.focus(btn);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.blur(btn);
+    fireEvent.focus(btn);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+  });
+
+  it('shows on keyboard focus after an earlier pointer press then a key', () => {
+    const { btn } = setup();
+    fireEvent.pointerDown(btn);
+    fireEvent.keyDown(btn, { key: 'Tab' });
+    fireEvent.focus(btn);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+  });
+});
+
 describe('icon buttons', () => {
+  it('IconButton falls back to a native title only while disabled', () => {
+    const { rerender } = render(<IconButton icon={<span />} label="Camera" onClick={() => {}} disabled />);
+    expect(screen.getByRole('button', { name: 'Camera' }).getAttribute('title')).toBe('Camera');
+    rerender(<IconButton icon={<span />} label="Camera" onClick={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Camera' }).hasAttribute('title')).toBe(false);
+  });
+
   it('IconButton has no title attribute and still has its aria-label', () => {
     render(<IconButton icon={<span />} label="Zoom in" onClick={() => {}} />);
     const btn = screen.getByRole('button', { name: 'Zoom in' });

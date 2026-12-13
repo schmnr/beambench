@@ -19,6 +19,8 @@ export function IconButton({ icon, label, onClick, disabled, active, size = 'md'
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       aria-label={label}
+      // Disabled buttons get no mouse events, so fall back to the native title.
+      title={disabled ? label : undefined}
       className={`${dim} flex items-center justify-center rounded-lg ${
         active
           ? 'bg-bb-accent/15 border border-bb-accent/30 text-bb-text'

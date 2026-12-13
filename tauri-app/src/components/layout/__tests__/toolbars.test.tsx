@@ -400,7 +400,7 @@ describe('MainToolbar', () => {
       expect(screen.getByRole('button', { name: '2. Air Assist' }).textContent).toBe('2');
     });
 
-    expect(screen.queryByTitle(/Hidden/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hidden/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '2. Air Assist' }));
     expect(runMacro).toHaveBeenCalledWith('macro-2');
   });
