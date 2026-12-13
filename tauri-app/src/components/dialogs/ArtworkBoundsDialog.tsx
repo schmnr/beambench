@@ -8,7 +8,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { Bounds } from '../../types/project';
 import { lengthUnitLabel, mmToDisplay } from '../../utils/lengthUnits';
-import { DialogButton, DialogFooter } from '../shared/DialogPrimitives';
+import { DIALOG_TONE, DialogButton, DialogFooter } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 
 function focusArtwork(bounds: Bounds) {
@@ -74,10 +74,10 @@ export function ArtworkBoundsDialog() {
       minHeight={200}
       onRequestClose={dismiss}
       footer={(
-        <DialogFooter leading={<DialogButton tone="quiet" onClick={dismiss}>{t('common.cancel')}</DialogButton>}>
+        <DialogFooter leading={<DialogButton tone={DIALOG_TONE.quiet} onClick={dismiss}>{t('common.cancel')}</DialogButton>}>
           <DialogButton onClick={() => reveal(false)}>{t('artwork_bounds.show')}</DialogButton>
           {canEdit && (
-            <DialogButton tone="primary" onClick={() => reveal(true)}>
+            <DialogButton tone={DIALOG_TONE.primary} onClick={() => reveal(true)}>
               {scale < 1 ? t('artwork_bounds.scale') : t('artwork_bounds.move')}
             </DialogButton>
           )}
