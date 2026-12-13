@@ -1057,7 +1057,7 @@
       "stopping": "停止...",
       "stop": "停止",
       "resuming": "正在恢复...",
-      "resume": "简历",
+      "resume": "继续",
       "starting": "开始...",
       "start": "开始",
       "save_gcode": "保存G代码",
@@ -2276,7 +2276,7 @@
       "job_control": {
         "cancel": "取消",
         "pause": "暂停",
-        "resume": "简历",
+        "resume": "继续",
         "start": "开始"
       },
       "laser": {
@@ -2360,7 +2360,7 @@
         "reduce_direction_changes": "减少方向变化",
         "reduce_travel_moves": "Reduce travel moves",
         "remove_overlapping_lines": "Remove overlapping lines",
-        "resume": "简历",
+        "resume": "继续",
         "rubber_band_frame": "Rubber band frame",
         "save_gcode": "Save GCode",
         "set_user_origin": "Set User Origin",

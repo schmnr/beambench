@@ -1057,7 +1057,7 @@
       "stopping": "중지 중...",
       "stop": "중지",
       "resuming": "재개 중...",
-      "resume": "이력서",
+      "resume": "재개",
       "starting": "시작 중...",
       "start": "시작",
       "save_gcode": "G 코드 저장",
@@ -2276,7 +2276,7 @@
       "job_control": {
         "cancel": "취소",
         "pause": "일시중지",
-        "resume": "이력서",
+        "resume": "재개",
         "start": "시작"
       },
       "laser": {
@@ -2360,7 +2360,7 @@
         "reduce_direction_changes": "방향 변경 감소",
         "reduce_travel_moves": "여행 이동 감소",
         "remove_overlapping_lines": "겹치는 선 제거",
-        "resume": "이력서",
+        "resume": "재개",
         "rubber_band_frame": "고무줄 프레임",
         "save_gcode": "G코드 저장",
         "set_user_origin": "사용자 출처 설정",
