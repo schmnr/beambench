@@ -43,6 +43,7 @@ const INPUT_CLASS = 'rounded border border-bb-border bg-bb-input px-2 py-1 text-
 export function DepthMapFields({
   settings,
   source,
+  gantry,
   displayUnit,
   speedTimeUnit,
   onChange,
@@ -50,6 +51,7 @@ export function DepthMapFields({
   settings: RasterSettings;
   /** The laser source this entry resolves to, when the active machine knows it. */
   source: GalvoProfileSource | undefined;
+  gantry?: Pick<DepthCleanup, 'speed_mm_min' | 'line_interval_mm' | 'power_percent'>;
   displayUnit: AppSettings['display_unit'];
   speedTimeUnit: AppSettings['speed_time_unit'];
   onChange: (settings: RasterSettings) => void;
@@ -105,9 +107,16 @@ export function DepthMapFields({
       <Toggle
         label={t('panels.sub_layer_stack.depth_cleanup_enable')}
         checked={cleanup !== null}
-        onChange={(enabled) =>
-          onChange({ ...settings, depth_cleanup: enabled ? defaultDepthCleanup() : null })
-        }
+        onChange={(enabled) => {
+          const defaults = defaultDepthCleanup();
+          // Never initialize a gantry with a galvo's cleanup feed rate.
+          if (gantry) {
+            defaults.speed_mm_min = Math.max(1, gantry.speed_mm_min);
+            defaults.line_interval_mm = gantry.line_interval_mm;
+            defaults.power_percent = Math.min(defaults.power_percent, Math.max(1, gantry.power_percent));
+          }
+          onChange({ ...settings, depth_cleanup: enabled ? defaults : null });
+        }}
       />
       {cleanup && (
         <>
@@ -158,16 +167,20 @@ export function DepthMapFields({
             max={100}
             step={1}
           />
-          <CleanupFrequency
-            saved={cleanup.frequency_khz ?? null}
-            source={jobSource(source)}
-            onChange={(frequency_khz) => setCleanup({ frequency_khz })}
-          />
-          <CleanupPulseWidth
-            saved={cleanup.pulse_width_ns ?? null}
-            source={source}
-            onChange={(pulse_width_ns) => setCleanup({ pulse_width_ns })}
-          />
+          {!gantry && (
+            <>
+              <CleanupFrequency
+                saved={cleanup.frequency_khz ?? null}
+                source={jobSource(source)}
+                onChange={(frequency_khz) => setCleanup({ frequency_khz })}
+              />
+              <CleanupPulseWidth
+                saved={cleanup.pulse_width_ns ?? null}
+                source={source}
+                onChange={(pulse_width_ns) => setCleanup({ pulse_width_ns })}
+              />
+            </>
+          )}
           <NumberInput
             commit="blur"
             label={labelWithUnit(
@@ -177,7 +190,7 @@ export function DepthMapFields({
             value={displayLineInterval(cleanup.line_interval_mm, displayUnit)}
             onChange={(value) => setCleanup({ line_interval_mm: displayToMm(value, displayUnit) })}
             min={displayLineInterval(0.005, displayUnit)}
-            max={displayLineInterval(1, displayUnit)}
+            max={displayLineInterval(gantry ? 10 : 1, displayUnit)}
             step={lengthStep(displayUnit, 0.005, 0.0002)}
           />
         </>

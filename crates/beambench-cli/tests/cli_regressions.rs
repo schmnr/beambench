@@ -1869,10 +1869,10 @@ fn galvo_dry_run_counts_virtual_marks_per_named_source_without_installing_profil
 
 /// The regression project plus a 20 mm black picture set to four sliced
 /// depth passes at 0.1 mm.
-fn save_sliced_depth_project(sandbox: &Sandbox) {
+fn save_sliced_depth_project(sandbox: &Sandbox) -> (Project, MachineProfile) {
     use beambench_common::raster_types::RasterMode;
     use beambench_core::{Asset, AssetMediaType};
-    let (mut project, _) = sandbox.project();
+    let (mut project, profile) = sandbox.project();
     // A 10 x 10 px picture that is black all over.
     let png = vec![
         137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 10, 0, 0, 0, 10, 8,
@@ -1912,6 +1912,7 @@ fn save_sliced_depth_project(sandbox: &Sandbox) {
     ));
     project.layers.push(layer);
     sandbox.save_project(&project);
+    (project, profile)
 }
 
 #[test]
@@ -1952,9 +1953,101 @@ fn galvo_dry_run_marks_a_sliced_depth_image() {
 }
 
 #[test]
-fn a_sliced_depth_image_is_refused_without_a_galvo_machine() {
+fn grbl_dry_run_and_export_keep_all_four_slices() {
     let sandbox = Sandbox::new();
     save_sliced_depth_project(&sandbox);
+    json_output(
+        &sandbox.run(&["job", "dry-run", "input.lzrproj", "--json"]),
+        0,
+    );
+    json_output(
+        &sandbox.run(&["export", "gcode", "input.lzrproj", "out.gcode", "--json"]),
+        0,
+    );
+    let text = std::fs::read_to_string(sandbox.0.path().join("out.gcode")).unwrap();
+    // 200 rows per slice at 5% of the saved S200 range. The outline uses S100.
+    assert_eq!(
+        text.lines()
+            .filter(|l| l.starts_with("G1 ") && l.split_whitespace().any(|word| word == "S10"))
+            .count(),
+        800
+    );
+    assert!(
+        text.lines()
+            .any(|l| l.starts_with("G1 ") && l.contains("S0"))
+    );
+}
+
+#[test]
+fn grbl_depth_resume_keeps_cleanup_and_dynamic_power_and_checks_overscan() {
+    let sandbox = Sandbox::new();
+    let (mut project, mut profile) = save_sliced_depth_project(&sandbox);
+    profile.use_constant_power = false;
+    sandbox.settings(&AppSettings {
+        active_profile_id: Some(profile.id),
+        machine_profiles: vec![profile],
+        ..Default::default()
+    });
+    let settings = project
+        .layers
+        .last_mut()
+        .unwrap()
+        .primary_entry_mut()
+        .raster_settings
+        .as_mut()
+        .unwrap();
+    settings.depth_start_layer = 3;
+    settings.overscan_mm = 2.;
+    settings.depth_cleanup = Some(beambench_core::DepthCleanup {
+        every_n_passes: 2,
+        line_interval_mm: 0.1,
+        power_percent: 3.,
+        speed_mm_min: 750.,
+        ..Default::default()
+    });
+    sandbox.save_project(&project);
+    let export = ["export", "gcode", "input.lzrproj", "out.gcode", "--json"];
+    json_output(&sandbox.run(&export), 0);
+    let output = sandbox.0.path().join("out.gcode");
+    let text = std::fs::read_to_string(&output).unwrap();
+    let mut powers = Vec::new();
+    for line in text.lines().filter(|l| l.starts_with("G1 ")) {
+        for word in line.split_whitespace() {
+            if matches!(word, "S10" | "S6") {
+                powers.push(word);
+            }
+        }
+    }
+    // Two main slices and one cleanup, with no rerun of passes 1 and 2.
+    assert_eq!(powers.len(), 600);
+    assert!(powers[..400].iter().all(|&p| p == "S10"));
+    assert!(powers[400..].iter().all(|&p| p == "S6"));
+    assert!(text.contains("M4 S0"));
+    assert!(text.contains("F750"));
+    assert!(!text.split_whitespace().any(|word| word.starts_with('Z')));
+    // The image fits, but the lead-in of the horizontal pass does not.
+    project.objects.last_mut().unwrap().bounds =
+        Bounds::new(Point2D::new(1., 40.), Point2D::new(21., 60.));
+    sandbox.save_project(&project);
+    let error = json_output(&sandbox.run(&export), 1);
+    let message = error["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("raster_motion_off_bed") || message.contains("bounds_exceeded"),
+        "{message}"
+    );
+    assert_eq!(std::fs::read_to_string(output).unwrap(), text);
+}
+
+#[test]
+fn an_unsupported_controller_refuses_a_sliced_depth_image() {
+    let sandbox = Sandbox::new();
+    let (_, mut profile) = save_sliced_depth_project(&sandbox);
+    profile.firmware_type = "marlin".into();
+    sandbox.settings(&AppSettings {
+        active_profile_id: Some(profile.id),
+        machine_profiles: vec![profile],
+        ..Default::default()
+    });
     std::fs::write(sandbox.0.path().join("out.gcode"), "original").unwrap();
     for args in [
         vec!["job", "dry-run", "input.lzrproj", "--json"],
@@ -1962,7 +2055,8 @@ fn a_sliced_depth_image_is_refused_without_a_galvo_machine() {
     ] {
         let error = json_output(&sandbox.run(&args), 1);
         assert_eq!(
-            error["error"]["message"], "3D Sliced engraving needs a galvo machine.",
+            error["error"]["message"],
+            "3D Sliced engraving needs a GRBL gantry or a galvo machine.",
             "{args:?}"
         );
     }

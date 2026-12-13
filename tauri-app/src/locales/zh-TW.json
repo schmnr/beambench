@@ -2022,7 +2022,7 @@
         "halftone": "列印半色調網屏的有序抖動近似。",
         "newsprint": "新聞印刷網屏的有序抖動近似。",
         "sketch": "實驗性鉛筆素描效果；照片通常優先使用 Floyd-Steinberg 或 Stucki。",
-        "depth_map": "分多次通過雕刻高度圖。白色不加工，黑色雕刻最深。僅適用於振鏡設備。"
+        "depth_map": "分多次通過雕刻高度圖。白色不加工，黑色雕刻最深。"
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "正在完成，等待機器...",
         "last_failure": "上一個工作已停止：{message}",
         "depth_pass": "第 {pass} 次，共 {total} 次",
-        "depth_stopped": "工作在第 {pass} 次通過（共 {total} 次）時停止。要繼續，請將「起始通過」設為 {pass}。"
+        "depth_stopped": "最後回報的加工進度為第 {pass} 遍，共 {total} 遍。選擇起始遍數前請檢查加工結果。"
       },
       "overrides": {
         "title": "倍率",

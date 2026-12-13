@@ -220,7 +220,7 @@ describe('useMachinePolling', () => {
     expect(useMachineStore.getState().jobProgress).toBeNull();
     const messages = useNotificationStore.getState().notifications.map((n) => n.message);
     expect(messages).toEqual([
-      'The job stopped during pass 37 of 300. To continue it, set Start at pass to 37.',
+      'Last reported pass 37 of 300. Check the work before choosing Start at pass.',
     ]);
   });
 

@@ -341,8 +341,9 @@ pub enum PlanEntryFailureReason {
         object_id: String,
         message: String,
     },
-    /// A sliced depth image was planned for a machine that is not a galvo.
-    DepthMapNeedsGalvo,
+    /// This controller cannot run a sliced depth image.
+    #[serde(alias = "depth_map_needs_galvo")]
+    DepthMapUnsupported,
     OffsetFillEmergencyCeiling {
         iterations: usize,
     },
@@ -383,6 +384,18 @@ fn default_power_max() -> f64 {
 }
 
 impl ExecutionPlan {
+    pub fn has_depth_passes(&self) -> bool {
+        self.segments.iter().any(|segment| {
+            matches!(
+                segment,
+                PlanSegment::Raster {
+                    depth_pass: Some(_),
+                    ..
+                }
+            )
+        })
+    }
+
     /// Get statistics summary for this plan.
     pub fn stats(&self) -> PlanStats {
         PlanStats {

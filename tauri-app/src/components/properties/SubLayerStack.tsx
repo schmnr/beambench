@@ -361,7 +361,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         const linesPerInch = lineIntervalToLinesPerInch(lineInterval);
         const showsRasterSettings = entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL || entry.operation === OPERATION_OFFSET_FILL;
         const isOffsetFill = entry.operation === OPERATION_OFFSET_FILL;
-        // A sliced depth engraving has its own pass settings and no overscan.
+        // A sliced depth engraving has its own pass schedule.
         const isDepthMap =
           entry.operation === OPERATION_IMAGE && entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP;
         const isLineSurface = usesLineSurface(entry.operation);
@@ -618,6 +618,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                               raster_settings: {
                                 ...(entry.raster_settings ?? defaultRasterSettings()),
                                 mode: e.target.value as RasterMode,
+                                // Start a new gantry stack with a short schedule.
+                                ...(e.target.value === RASTER_MODE_DEPTH_MAP && !features.galvo &&
+                                  entry.raster_settings?.depth_layers == null &&
+                                  !entry.raster_settings?.depth_cleanup && !entry.raster_settings?.depth_start_layer &&
+                                  { depth_layers: 4 }),
                               },
                             })
                           }
@@ -649,6 +654,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       <DepthMapFields
                         settings={entry.raster_settings ?? defaultRasterSettings()}
                         source={entrySource}
+                        gantry={features.galvo ? undefined : {
+                          speed_mm_min: entry.speed_mm_min,
+                          line_interval_mm: lineInterval,
+                          power_percent: entry.power_percent,
+                        }}
                         displayUnit={displayUnit}
                         speedTimeUnit={speedTimeUnit}
                         onChange={(raster_settings) =>
@@ -692,7 +702,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       <FillAngles raster={entry.raster_settings ?? defaultRasterSettings()}
                         onChange={raster_settings => void updateCutEntry(layer.id, entry.id, { raster_settings })} />
                     )}
-                    {features.overscan && !isDepthMap && (
+                    {features.overscan && (!isDepthMap || features.depthMap) && (
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.overscan_mm'), lengthUnitLabel(displayUnit))}
                       value={roundDisplayLength(mmToDisplay(entry.raster_settings?.overscan_mm ?? 0, displayUnit), displayUnit)}

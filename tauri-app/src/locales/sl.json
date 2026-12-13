@@ -2022,7 +2022,7 @@
         "halftone": "Urejena aproksimacija tiskarskega poltonskega rastra.",
         "newsprint": "Urejena aproksimacija časopisnega rastra.",
         "sketch": "Eksperimentalni učinek svinčnika; za fotografije običajno uporabite Floyd-Steinberg ali Stucki.",
-        "depth_map": "Gravira višinsko sliko v več prehodih. Bela ostane nedotaknjena, črna se gravira najgloblje. Samo za galvo stroje."
+        "depth_map": "Gravira višinsko sliko v več prehodih. Bela ostane nedotaknjena, črna se gravira najgloblje."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Zaključevanje, čakanje na stroj...",
         "last_failure": "Zadnje opravilo se je ustavilo: {message}",
         "depth_pass": "Prehod {pass} od {total}",
-        "depth_stopped": "Opravilo se je ustavilo med prehodom {pass} od {total}. Za nadaljevanje nastavite »Začni pri prehodu« na {pass}."
+        "depth_stopped": "Zadnji sporočeni prehod {pass} od {total}. Pred izbiro začetnega prehoda preverite izdelek."
       },
       "overrides": {
         "title": "Prekoračitve",

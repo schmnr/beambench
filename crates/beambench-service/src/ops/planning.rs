@@ -16,11 +16,12 @@ pub use bsl_job::{
     prepare_bsl_job_for_profile, prepare_bsl_staging_group,
 };
 
-use beambench_common::StartFromMode;
 use beambench_common::geometry::{Bounds, Point2D};
+use beambench_common::{ControllerDriverId, ControllerSelection, StartFromMode};
 use beambench_core::object::{ObjectData, ProjectObject};
 use beambench_core::{DisplayUnit, MachineProfile, Project, WorkspaceOrigin};
 use beambench_grbl::GcodeSpool;
+use beambench_planner::DepthMapOutput;
 use beambench_planner::{
     BoundsAxis, BoundsBoundary, BoundsViolation, ExecutionPlan, PlanStats, PlannerCancellation,
     PlannerError, PlannerInput, build_plan_with_input_and_cache, translate_segments,
@@ -222,6 +223,48 @@ fn build_plan_for_project(
     )
 }
 
+pub(super) fn grbl_depth_driver(driver: ControllerDriverId) -> bool {
+    matches!(
+        driver,
+        ControllerDriverId::Grbl | ControllerDriverId::FluidNc | ControllerDriverId::GrblHal
+    )
+}
+
+/// Match the saved driver used by the layer editor, including profiles
+/// with an explicit serial or network controller override.
+fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
+    use beambench_core::MachineConnectionPreference::{Network, Serial};
+    if profile.galvo.is_some() {
+        return DepthMapOutput::Galvo;
+    }
+    let selection = profile
+        .connection_preference
+        .as_ref()
+        .map(|pref| match pref {
+            Serial {
+                controller_selection,
+                ..
+            }
+            | Network {
+                controller_selection,
+                ..
+            } => controller_selection,
+        });
+    let grbl = match selection {
+        Some(ControllerSelection::GenericGrblCompatible) => true,
+        Some(ControllerSelection::KnownDriver { driver }) => grbl_depth_driver(*driver),
+        _ => matches!(
+            profile.firmware_type.trim().to_ascii_lowercase().as_str(),
+            "grbl" | "fluid_nc" | "fluidnc" | "grbl_hal" | "grblhal"
+        ),
+    };
+    if grbl {
+        DepthMapOutput::Grbl
+    } else {
+        DepthMapOutput::Unsupported
+    }
+}
+
 fn build_plan_for_snapshot(
     ctx: &ServiceContext,
     project: &Project,
@@ -247,8 +290,7 @@ fn build_plan_for_snapshot(
             Arc::clone(request_counter),
             request_id,
         ))
-        // Sliced depth engraving is planned for galvo machines only.
-        .with_depth_map_output(profile.galvo.is_some());
+        .with_depth_map_output(depth_map_output(profile));
     let input = if let Some(bounds) = selection_origin_bounds {
         input.with_job_origin_bounds(bounds)
     } else {
@@ -735,7 +777,7 @@ fn offline_galvo_plan<'a>(
         Default::default(),
         output::build_planner_calibration(profile),
     )
-    .with_depth_map_output(true);
+    .with_depth_map_output(DepthMapOutput::Galvo);
     let plan = beambench_planner::build_plan_with_input(project, &input)
         .map_err(|err| ServiceError::invalid_state(format!("Plan generation failed: {err}")))?;
     Ok((settings, plan))
@@ -842,11 +884,11 @@ pub fn prepare_gcode_export(
     if plan.failed_entries.iter().any(|failure| {
         matches!(
             failure.reason,
-            beambench_planner::PlanEntryFailureReason::DepthMapNeedsGalvo
+            beambench_planner::PlanEntryFailureReason::DepthMapUnsupported
         )
     }) {
         return Err(
-            ServiceError::invalid_state(beambench_planner::depth::DEPTH_MAP_NEEDS_GALVO)
+            ServiceError::invalid_state(beambench_planner::depth::DEPTH_MAP_UNSUPPORTED)
                 .with_details(json!({ "failed_entries": plan.failed_entries })),
         );
     }
@@ -1028,6 +1070,31 @@ mod tests {
         translate_segments(&mut plan.segments, 100.0, 0.0);
         let bed = bsl_plan_for_bed_checks(&plan, &project, &profile);
         assert!(beambench_planner::validate::validate_bounds(&bed.segments, 170.0, 170.0).is_err());
+    }
+
+    #[test]
+    fn sliced_depth_follows_the_saved_gantry_driver() {
+        let mut profile = MachineProfile::default();
+        for name in ["GRBL", "grbl_hal", "FluidNC"] {
+            profile.firmware_type = name.into();
+            assert_eq!(depth_map_output(&profile), DepthMapOutput::Grbl);
+        }
+        profile.connection_preference = Some(beambench_core::MachineConnectionPreference::Serial {
+            port_name: "test".into(),
+            baud_rate: 115200,
+            controller_selection: ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::Marlin,
+            },
+        });
+        assert_eq!(depth_map_output(&profile), DepthMapOutput::Unsupported);
+        profile.firmware_type = "unknown".into();
+        profile.connection_preference =
+            Some(beambench_core::MachineConnectionPreference::Network {
+                host: "test".into(),
+                port: 23,
+                controller_selection: ControllerSelection::GenericGrblCompatible,
+            });
+        assert_eq!(depth_map_output(&profile), DepthMapOutput::Grbl);
     }
 
     fn set_active_profile_rotary(ctx: &ServiceContext, rotary: bool, galvo: bool) {

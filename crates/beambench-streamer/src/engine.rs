@@ -162,6 +162,13 @@ impl StreamingEngine {
         }
     }
 
+    pub(crate) fn depth_pass_at(&self, line: usize) -> Option<beambench_common::DepthPassProgress> {
+        match &self.commands {
+            Commands::Spool(spool) => spool.depth_pass_at(line),
+            Commands::Memory(_) => None,
+        }
+    }
+
     pub fn total_commands(&self) -> usize {
         self.commands.len()
     }

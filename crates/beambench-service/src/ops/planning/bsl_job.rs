@@ -302,15 +302,7 @@ pub(super) fn depth_preview_seconds(
 ) -> ServiceResult<Option<f64>> {
     if !profile.firmware_type.eq_ignore_ascii_case("bsl")
         || !plan.failed_entries.is_empty()
-        || !plan.segments.iter().any(|s| {
-            matches!(
-                s,
-                beambench_planner::PlanSegment::Raster {
-                    depth_pass: Some(_),
-                    ..
-                }
-            )
-        })
+        || !plan.has_depth_passes()
     {
         return Ok(None);
     }

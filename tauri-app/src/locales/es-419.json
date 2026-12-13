@@ -2022,7 +2022,7 @@
         "halftone": "Aproximación con tramado ordenado de una trama de semitonos de impresora.",
         "newsprint": "Aproximación con tramado ordenado de una trama de periódico.",
         "sketch": "Efecto experimental de boceto a lápiz; para fotos suele ir mejor Floyd-Steinberg o Stucki.",
-        "depth_map": "Graba una imagen de alturas en muchas pasadas. El blanco queda intacto y el negro se graba más profundo. Solo para máquinas galvo."
+        "depth_map": "Graba una imagen de alturas en muchas pasadas. El blanco queda intacto y el negro se graba más profundo."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Finalizando, esperando la máquina...",
         "last_failure": "El último trabajo se detuvo: {message}",
         "depth_pass": "Pasada {pass} de {total}",
-        "depth_stopped": "El trabajo se detuvo durante la pasada {pass} de {total}. Para continuarlo, pon «Comenzar en la pasada» en {pass}."
+        "depth_stopped": "Última pasada informada {pass} de {total}. Revisa el trabajo antes de elegir la pasada inicial."
       },
       "overrides": {
         "title": "Overrides",

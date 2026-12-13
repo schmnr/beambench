@@ -2022,7 +2022,7 @@
         "halftone": "Yazıcı yarı ton ekranının sıralı yaklaşık ditheringi.",
         "newsprint": "Gazete baskısı ekranının sıralı yaklaşık ditheringi.",
         "sketch": "Deneysel kalem eskizi efekti; fotoğraflar için genelde Floyd-Steinberg veya Stucki kullanın.",
-        "depth_map": "Bir yükseklik resmini çok sayıda geçişte kazır. Beyaz dokunulmadan kalır, siyah en derin kazınır. Yalnızca galvo makineler için."
+        "depth_map": "Bir yükseklik resmini çok sayıda geçişte kazır. Beyaz dokunulmadan kalır, siyah en derin kazınır."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Bitiriliyor, makine bekleniyor...",
         "last_failure": "Son iş durdu: {message}",
         "depth_pass": "Geçiş {pass} / {total}",
-        "depth_stopped": "İş, {total} geçişin {pass}. geçişinde durdu. Devam etmek için \"Başlangıç geçişi\" değerini {pass} yapın."
+        "depth_stopped": "Son bildirilen geçiş {pass}/{total}. Başlangıç geçişini seçmeden önce çalışmayı kontrol edin."
       },
       "overrides": {
         "title": "Geçersiz kılmalar",

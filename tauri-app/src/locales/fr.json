@@ -2022,7 +2022,7 @@
         "halftone": "Approximation ordonnée d’une trame de demi-teinte d’imprimante.",
         "newsprint": "Approximation ordonnée d’une trame de journal.",
         "sketch": "Effet expérimental de croquis au crayon; préférez Floyd-Steinberg ou Stucki pour la plupart des photos.",
-        "depth_map": "Grave une image de hauteur en de nombreuses passes. Le blanc reste intact et le noir est gravé le plus profondément. Machines galvo uniquement."
+        "depth_map": "Grave une image de hauteur en de nombreuses passes. Le blanc reste intact et le noir est gravé le plus profondément."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Finalisation, en attente de la machine...",
         "last_failure": "Le dernier travail s'est arrêté : {message}",
         "depth_pass": "Passe {pass} sur {total}",
-        "depth_stopped": "Le travail s’est arrêté pendant la passe {pass} sur {total}. Pour le reprendre, réglez « Commencer à la passe » sur {pass}."
+        "depth_stopped": "Dernière passe signalée {pass} sur {total}. Vérifiez le travail avant de choisir la passe de départ."
       },
       "overrides": {
         "title": "Corrections",

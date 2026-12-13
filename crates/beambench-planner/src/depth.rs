@@ -7,16 +7,26 @@
 use beambench_core::layer::RasterSettings;
 
 /// Most hatch runs all sliced depth passes of one plan may hold. Depth
-/// stacks are budgeted apart from ordinary images because every run becomes
-/// a galvo stroke that is held in memory until the job is built.
+/// stacks are budgeted apart from ordinary images because the planner
+/// holds scanlines for all passes until the job is built.
 pub const DEPTH_STACK_MAX_RUNS: usize = 4_000_000;
 /// Most bitmap memory all sliced depth passes of one plan may retain.
 pub const DEPTH_STACK_MAX_BYTES: usize = 256 * 1024 * 1024;
 
 /// Shown when a depth stack does not fit its budget.
 pub const DEPTH_MAP_TOO_LARGE: &str = "[depth_map_too_large] This 3D Sliced image is too large to prepare. Use fewer passes, a wider line interval or a smaller size.";
-/// Shown when a sliced depth image is planned for a machine that is not a galvo.
-pub const DEPTH_MAP_NEEDS_GALVO: &str = "3D Sliced engraving needs a galvo machine.";
+pub const DEPTH_MAP_UNSUPPORTED: &str =
+    "3D Sliced engraving needs a GRBL gantry or a galvo machine.";
+
+/// A gantry needs room to accelerate outside each slice. Galvos mark
+/// exactly the slice footprint. Other targets must never flatten a stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DepthMapOutput {
+    #[default]
+    Unsupported,
+    Galvo,
+    Grbl,
+}
 
 /// The area one pass of a depth engraving covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

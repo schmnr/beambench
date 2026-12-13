@@ -2022,7 +2022,7 @@
         "halftone": "Ordnet tilnærmelse af et printer-halvtoneraster.",
         "newsprint": "Ordnet tilnærmelse af et avisraster.",
         "sketch": "Eksperimentel blyantskitse; brug normalt Floyd-Steinberg eller Stucki til fotos.",
-        "depth_map": "Graverer et højdebillede i mange passager. Hvid forbliver urørt, og sort graveres dybest. Kun til galvomaskiner."
+        "depth_map": "Graverer et højdebillede i mange passager. Hvid forbliver urørt, og sort graveres dybest."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Afslutter, venter på maskinen...",
         "last_failure": "Det seneste job stoppede: {message}",
         "depth_pass": "Passage {pass} af {total}",
-        "depth_stopped": "Jobbet stoppede under passage {pass} af {total}. Sæt \"Start ved passage\" til {pass} for at fortsætte."
+        "depth_stopped": "Senest rapporterede passage {pass} af {total}. Kontrollér arbejdet, før du vælger startpassagen."
       },
       "overrides": {
         "title": "Overrides",

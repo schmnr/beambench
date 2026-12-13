@@ -2022,7 +2022,7 @@
         "halftone": "Approssimazione ordinata di uno schermo mezzatinta da stampa.",
         "newsprint": "Approssimazione ordinata di una retinatura da giornale.",
         "sketch": "Effetto sperimentale schizzo a matita; per le foto preferisci Floyd-Steinberg o Stucki.",
-        "depth_map": "Incide un’immagine di altezze in molte passate. Il bianco resta intatto e il nero viene inciso più in profondità. Solo per macchine galvo."
+        "depth_map": "Incide un’immagine di altezze in molte passate. Il bianco resta intatto e il nero viene inciso più in profondità."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Completamento, in attesa della macchina...",
         "last_failure": "L'ultimo lavoro si è fermato: {message}",
         "depth_pass": "Passata {pass} di {total}",
-        "depth_stopped": "Il lavoro si è fermato durante la passata {pass} di {total}. Per continuarlo, imposta «Inizia dalla passata» su {pass}."
+        "depth_stopped": "Ultima passata segnalata {pass} di {total}. Controlla il lavoro prima di scegliere la passata iniziale."
       },
       "overrides": {
         "title": "Override",
