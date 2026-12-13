@@ -6,7 +6,7 @@
  */
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MovePanel } from '../MovePanel';
 import { STATE_TONE_DOT_CLASS } from '../stateColors';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -179,6 +179,10 @@ async function renderMove(fixture: Fixture) {
   return result;
 }
 
+function savedToggle() {
+  return screen.getByRole('button', { name: /^Saved positions \(\d+\)$/ });
+}
+
 function button(name: string | RegExp) {
   return screen.getByRole('button', { name }) as HTMLButtonElement;
 }
@@ -189,6 +193,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.clearAllMocks();
   vi.mocked(machineService.getSavedPositions).mockResolvedValue([]);
   useMachineStore.setState(initialMachineState, true);
@@ -228,6 +233,8 @@ describe('Move panel parity: connected and idle', () => {
 
   it('2.4 go to position', async () => {
     await renderMove(connectedIdle);
+    expect(screen.getByRole('heading', { name: 'Go to position' })).toBeInTheDocument();
+    expect(screen.getByTestId('goto-button').closest('[data-bottom-section="goto"]')).not.toBeNull();
     expect(screen.getByLabelText('X (mm)')).toBeInTheDocument();
     expect(screen.getByLabelText('Y (mm)')).toBeInTheDocument();
     expect(screen.queryByLabelText('Z (mm)')).toBeNull();
@@ -235,6 +242,20 @@ describe('Move panel parity: connected and idle', () => {
     expect((screen.getByTestId('goto-machine-zero-button') as HTMLButtonElement).disabled).toBe(true);
     expect(button('Use Current').disabled).toBe(false);
     expect(screen.getByText('Home the machine first to return to homed XY.')).toBeInTheDocument();
+  });
+
+  it('2.4 Return to Homed XY explains itself by tooltip when enabled', async () => {
+    await renderMove(() => {
+      connectedIdle();
+      useMachineStore.setState({ machineCoordinatesValid: true });
+    });
+    const back = screen.getByTestId('goto-machine-zero-button') as HTMLButtonElement;
+    expect(back.disabled).toBe(false);
+    expect(screen.queryByText('Home the machine first to return to homed XY.')).toBeNull();
+    fireEvent.focus(back);
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      'Returns X/Y to the position reported after homing. Leaves Z unchanged.',
+    );
   });
 
   it('2.5 jog step sizes and the hold hint', async () => {
@@ -268,16 +289,40 @@ describe('Move panel parity: connected and idle', () => {
   it('2.6 saved positions: save, manage, four rows and the overflow count', async () => {
     await renderMove(connectedIdle);
     expect(await screen.findByText('Spot 1 (10, 5)')).toBeInTheDocument();
+    expect(savedToggle().getAttribute('aria-expanded')).toBe('true');
+    expect(savedToggle().textContent).toContain('(5)');
+    expect(savedToggle().closest('[data-bottom-section="saved"]')).not.toBeNull();
     expect(button('+ Save Current').disabled).toBe(false);
     expect(button('Manage').disabled).toBe(false);
     expect(screen.queryByText('Spot 5 (50, 25)')).toBeNull();
     expect(screen.getByText('+1 more')).toBeInTheDocument();
-    // The main Go plus one Go per visible row.
-    expect(screen.getAllByRole('button', { name: 'Go' })).toHaveLength(5);
+    // The main Go keeps the plain name; each row Go names its position.
+    expect(screen.getAllByRole('button', { name: 'Go' })).toHaveLength(1);
+    for (const name of ['Spot 1', 'Spot 2', 'Spot 3', 'Spot 4']) {
+      expect(button(`Go ${name}`).disabled).toBe(false);
+    }
+    expect(screen.queryByRole('button', { name: 'Go Spot 5' })).toBeNull();
+  });
+
+  it('2.11 inline Save Position and Manage Positions inside Saved positions', async () => {
+    await renderMove(connectedIdle);
+    await screen.findByText('Spot 1 (10, 5)');
+    fireEvent.click(button('+ Save Current'));
+    expect(screen.getByText('Save Position')).toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: 'Position name' });
+    expect(name.getAttribute('placeholder')).toBe('Position name');
+    expect(name.closest('[data-bottom-section="saved"]')).not.toBeNull();
+    expect(button('Save')).toBeInTheDocument();
+    fireEvent.click(button('Manage'));
+    expect(screen.getByText('Manage Positions')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Delete position' })).toHaveLength(5);
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(2);
   });
 
   it('2.7 origin and finish', async () => {
     await renderMove(connectedIdle);
+    expect(screen.getByRole('heading', { name: 'Origin and finish' })).toBeInTheDocument();
+    expect(button('Set Origin').closest('[data-bottom-section="origin"]')).not.toBeNull();
     expect(button('Set Origin').disabled).toBe(false);
     expect(button('Clear Origin').disabled).toBe(false);
     expect(button('Go Origin').disabled).toBe(false);
@@ -287,6 +332,7 @@ describe('Move panel parity: connected and idle', () => {
   it('2.8 laser to selection', async () => {
     await renderMove(connectedIdle);
     expect(button('Laser to Selection').disabled).toBe(false);
+    expect(button('Laser to Selection').closest('[data-bottom-section="selection"]')).not.toBeNull();
     expect(screen.queryByText('Open a project to use selection, origin, and finish controls.')).toBeNull();
   });
 
@@ -309,8 +355,14 @@ describe('Move panel parity: machine variants', () => {
     expect(button('Get Position').disabled).toBe(true);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByTestId('move-status-telemetry')).toBeNull();
+    // Nothing saved: the section starts collapsed and opens to the empty text.
+    expect(savedToggle().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('No saved positions')).toBeNull();
+    fireEvent.click(savedToggle());
     expect(screen.getByText('No saved positions')).toBeInTheDocument();
     expect(button('Manage').disabled).toBe(true);
+    expect(button('+ Save Current').disabled).toBe(true);
+    expect((screen.getByTestId('goto-button') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Open a project to use selection, origin, and finish controls.')).toBeInTheDocument();
   });
 
@@ -399,7 +451,31 @@ describe('Move panel parity: machine variants', () => {
   it('fireEnabled: Hold to Fire and its power', async () => {
     await renderMove(fireEnabled);
     expect(button('Hold to Fire').disabled).toBe(false);
+    expect(button('Hold to Fire').className).not.toMatch(/red|bb-error/);
+    expect(button('Hold to Fire').closest('[data-bottom-section="safety"]')).not.toBeNull();
     expect(screen.getByText('Power: 3%')).toBeInTheDocument();
+  });
+
+  it('fireEnabled without manual-fire capability: no Hold to Fire', async () => {
+    await renderMove(() => {
+      fireEnabled();
+      useMachineStore.setState({ capabilities: { ...GRBL_CAPABILITIES, can_manual_fire: false } });
+    });
+    expect(screen.queryByRole('button', { name: 'Hold to Fire' })).toBeNull();
+  });
+
+  it('fireEnabled during a job: Hold to Fire is disabled', async () => {
+    await renderMove(() => {
+      fireEnabled();
+      useMachineStore.setState({
+        sessionState: 'running',
+        machineStatus: makeMachineStatus({ run_state: 'run', work_position: { x: 12, y: 34, z: 0 } }),
+        jobProgress: makeJobProgress({ state: 'running' }),
+      });
+    });
+    expect(button('Hold to Fire').disabled).toBe(true);
+    expect((await screen.findByRole('button', { name: 'Go Spot 1' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('goto-button') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('bsl: no telemetry line', async () => {

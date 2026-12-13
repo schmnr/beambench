@@ -2148,7 +2148,6 @@
       },
       "status_disconnected": "Machine déconnectée",
       "get_position": "Lire la position",
-      "feed_rate": "Vitesse de déplacement",
       "feed_mm_min": "Avance",
       "axis_z": "Z",
       "go_machine_zero": "Retour à la position XY de référence",

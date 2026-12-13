@@ -2148,7 +2148,6 @@
       },
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
-      "feed_rate": "Move Feed Rate",
       "feed_mm_min": "Feed",
       "axis_z": "Z",
       "go_machine_zero": "원점 복귀 후 XY 위치로 이동",

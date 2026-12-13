@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   Cable,
+  ChevronRight,
   Crosshair,
   Flame,
   LocateFixed,
@@ -13,7 +14,6 @@ import {
   Navigation,
   RefreshCw,
   RotateCcw,
-  Save,
   Square,
   Trash2,
   TriangleAlert,
@@ -29,6 +29,8 @@ import { useUiStore } from '../../stores/uiStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { NumberInput } from '../shared/NumberInput';
 import { Button } from '../shared/Button';
+import { IconButton } from '../shared/IconButton';
+import { Tooltip } from '../shared/Tooltip';
 import { Section } from '../shared/Panel';
 import { Readout } from '../shared/Readout';
 import { Toggle } from '../shared/Toggle';
@@ -68,15 +70,23 @@ const HOLD_DELAY_MS = 250;
 const SHOW_CONNECTION_PREVIEW =
   (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV === true;
 
-const BTN =
-  'inline-flex items-center justify-center gap-1 rounded border border-bb-border bg-bb-surface px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:cursor-default disabled:opacity-50';
-const ICON_BTN =
-  'inline-flex h-10 w-10 items-center justify-center rounded border border-bb-border bg-bb-surface text-bb-text hover:bg-bb-hover disabled:cursor-default disabled:opacity-50';
-const PRIMARY_BTN =
-  'inline-flex items-center justify-center gap-1 rounded bg-bb-accent px-2 py-1 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover disabled:cursor-default disabled:opacity-50';
-const SECTION = 'space-y-2.5 border-t border-bb-border pt-3';
-const SECTION_HEADER = 'text-xs font-medium text-bb-accent uppercase tracking-wider';
-const FIRE_SECTION = 'space-y-2.5 border-t border-red-500/50 bg-red-500/5 px-2 pb-2 pt-3 -mx-1';
+/** Remembers whether the owner left Saved positions open ('1') or closed ('0'). */
+export const SAVED_POSITIONS_OPEN_KEY = 'beambench.movePanel.savedPositionsOpen';
+function storedSavedPositionsOpen(): boolean | null {
+  try {
+    const value = localStorage.getItem(SAVED_POSITIONS_OPEN_KEY);
+    return value === '1' ? true : value === '0' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stacks a NumberInput's label above its field. */
+const STACKED_FIELD = '[&>label]:flex-col [&>label]:items-stretch [&>label]:gap-1';
+/** Two-up wrapping button group: each button takes half a row, never below its text. */
+const HALF_ROW = 'basis-[40%]';
+/** Held Hold to Fire: solid amber over the caution tone. */
+const FIRE_HELD = '!bg-bb-warning !text-bb-on-warning !shadow-none animate-pulse motion-reduce:animate-none';
 
 type JogVector = { x: number; y: number; z?: number };
 
@@ -212,8 +222,19 @@ export function MovePanel(): React.ReactElement {
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [positionName, setPositionName] = useState('');
+  const [savedOpenChoice, setSavedOpenChoice] = useState<boolean | null>(storedSavedPositionsOpen);
   const savedPositionList = Array.isArray(savedPositions) ? savedPositions : [];
   const hiddenSavedPositionCount = Math.max(0, savedPositionList.length - 4);
+  // Open by default when something is saved; the owner's own choice wins.
+  const savedOpen = savedOpenChoice ?? savedPositionList.length > 0;
+  const setSavedOpen = (open: boolean) => {
+    setSavedOpenChoice(open);
+    try {
+      localStorage.setItem(SAVED_POSITIONS_OPEN_KEY, open ? '1' : '0');
+    } catch {
+      // The choice is simply not remembered.
+    }
+  };
   const [fireHeld, setFireHeld] = useState(false);
   const [finiteJogPending, setFiniteJogPending] = useState(false);
 
@@ -664,17 +685,33 @@ export function MovePanel(): React.ReactElement {
     </div>
   );
 
+  const goDisabled = !supportsAbsolutePositioning || !readyIdle;
+  const selectionContent = (
+    <>
+      <Button
+        icon={<LocateFixed size={14} />}
+        disabled={!supportsAbsolutePositioning || !readyIdle || !hasSelection}
+        onClick={() => void handleMoveLaserToSelection()}
+        className="w-full"
+      >
+        {t('panels.move.laser_to_selection')}
+      </Button>
+      {!hasProject && (
+        <p className="m-0 text-hint text-bb-text-muted">{t('panels.move.project_actions_disabled')}</p>
+      )}
+    </>
+  );
+
   return (
     <div
       className={
-        orientation === 'wide'
-          ? 'bb-bottom-move text-xs text-bb-text'
-          : 'space-y-3.5 px-3 pb-3 text-xs text-bb-text'
+        wide
+          ? 'bb-bottom-move text-label text-bb-text'
+          : 'flex min-h-full flex-col pb-3 text-label text-bb-text'
       }
     >
       <Section
         bottomSection="position"
-        className={orientation === 'wide' ? undefined : '-mx-3'}
       >
         {!connected && (
           <MachineStateBanner
@@ -763,75 +800,10 @@ export function MovePanel(): React.ReactElement {
       {/* Wide layout: the feed field keeps its own bottom-bar group. */}
       {wide && feedField}
 
-      <div className={SECTION} data-bottom-section="goto">
-        <div className={SECTION_HEADER}>{t('panels.move.go_to_position')}</div>
-        <div className="grid grid-cols-2 gap-2">
-          <NumberInput
-            label={labelWithUnit(t('panels.move.axis_x'), lengthUnitLabel(displayUnit))}
-            value={roundDisplayLength(mmToDisplay(goX, displayUnit), displayUnit)}
-            onChange={(v) => setGoX(displayToMm(v, displayUnit))}
-            step={lengthStep(displayUnit, 1, 0.05)}
-          />
-          <NumberInput
-            label={labelWithUnit(t('panels.move.axis_y'), lengthUnitLabel(displayUnit))}
-            value={roundDisplayLength(mmToDisplay(goY, displayUnit), displayUnit)}
-            onChange={(v) => setGoY(displayToMm(v, displayUnit))}
-            step={lengthStep(displayUnit, 1, 0.05)}
-          />
-          {supportsZ && (
-            <NumberInput
-              label={labelWithUnit(t('panels.move.axis_z'), lengthUnitLabel(displayUnit))}
-              value={roundDisplayLength(mmToDisplay(goZ, displayUnit), displayUnit)}
-              onChange={(v) => setGoZ(displayToMm(v, displayUnit))}
-              step={lengthStep(displayUnit, 0.1, 0.005)}
-            />
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-1">
-          <button
-            className={`${PRIMARY_BTN} col-span-2`}
-            disabled={!supportsAbsolutePositioning || !readyIdle}
-            onClick={() => void handleGo()}
-            data-testid="goto-button"
-          >
-            <Navigation size={14} />
-            {t('common.go')}
-          </button>
-          <button
-            className={BTN}
-            disabled={!machineZeroReady}
-            onClick={() => void handleGoMachineZero()}
-            data-testid="goto-machine-zero-button"
-            title={t('panels.move.return_homed_xy_help')}
-          >
-            <MapPin size={14} />
-            {t('panels.move.go_machine_zero')}
-          </button>
-          <button
-            className={BTN}
-            disabled={!workPosition}
-            onClick={() => {
-              const pos = workPosition;
-              if (!pos) return;
-              setGoX(pos.x);
-              setGoY(pos.y);
-              setGoZ(pos.z ?? 0);
-            }}
-          >
-            {t('panels.move.use_current')}
-          </button>
-          {machineZeroNeedsHome && (
-            <div className="col-span-2 text-xs text-bb-text-muted">
-              {t('errors.machine_zero_requires_home')}
-            </div>
-          )}
-        </div>
-      </div>
-
       <Section
         title={t('panels.move.jog')}
         bottomSection="jog"
-        className={wide ? undefined : '-mx-3 shadow-[inset_0_1px_0_rgb(var(--bb-border))]'}
+        className={wide ? undefined : 'shadow-[inset_0_1px_0_rgb(var(--bb-border))]'}
       >
         {continuousJogSupported && (
           <p className="m-0 -mt-1 text-hint text-bb-text-muted">{t('panels.move.hold_to_jog')}</p>
@@ -899,188 +871,284 @@ export function MovePanel(): React.ReactElement {
         )}
       </Section>
 
-      <div className={SECTION} data-bottom-section="saved">
-        <div className="flex items-center justify-between">
-          <span className={SECTION_HEADER}>{t('panels.move.saved_positions')}</span>
-          <div className="flex gap-1">
-            <button
-              className={BTN}
-              disabled={!supportsAbsolutePositioning || !workPosition}
-              onClick={() => setSaveModalOpen(true)}
-            >
-              <Save size={14} />
-              {t('panels.move.save_current')}
-            </button>
-            <button
-              className={BTN}
-              onClick={() => setManageOpen(true)}
-              disabled={savedPositionList.length === 0}
-            >
-              {t('panels.move.manage')}
-            </button>
+      <Section title={t('panels.move.go_to_position')} bottomSection="goto">
+        <div className="flex flex-wrap items-end gap-1.5">
+          <div className={`min-w-[4.5rem] flex-1 ${STACKED_FIELD}`}>
+            <NumberInput
+              label={labelWithUnit(t('panels.move.axis_x'), lengthUnitLabel(displayUnit))}
+              value={roundDisplayLength(mmToDisplay(goX, displayUnit), displayUnit)}
+              onChange={(v) => setGoX(displayToMm(v, displayUnit))}
+              step={lengthStep(displayUnit, 1, 0.05)}
+              inputWidthClassName="w-full"
+            />
           </div>
+          <div className={`min-w-[4.5rem] flex-1 ${STACKED_FIELD}`}>
+            <NumberInput
+              label={labelWithUnit(t('panels.move.axis_y'), lengthUnitLabel(displayUnit))}
+              value={roundDisplayLength(mmToDisplay(goY, displayUnit), displayUnit)}
+              onChange={(v) => setGoY(displayToMm(v, displayUnit))}
+              step={lengthStep(displayUnit, 1, 0.05)}
+              inputWidthClassName="w-full"
+            />
+          </div>
+          {supportsZ && (
+            <div className={`min-w-[4.5rem] flex-1 ${STACKED_FIELD}`}>
+              <NumberInput
+                label={labelWithUnit(t('panels.move.axis_z'), lengthUnitLabel(displayUnit))}
+                value={roundDisplayLength(mmToDisplay(goZ, displayUnit), displayUnit)}
+                onChange={(v) => setGoZ(displayToMm(v, displayUnit))}
+                step={lengthStep(displayUnit, 0.1, 0.005)}
+                inputWidthClassName="w-full"
+              />
+            </div>
+          )}
+          <Button
+            tone="tint"
+            icon={<Navigation size={14} />}
+            disabled={goDisabled}
+            onClick={() => void handleGo()}
+            data-testid="goto-button"
+          >
+            {t('common.go')}
+          </Button>
         </div>
-        {savedPositionList.length === 0 ? (
-          <div className="text-bb-text-muted">{t('panels.move.no_saved_positions')}</div>
-        ) : (
-          <div className="space-y-1">
-            {savedPositionList.slice(0, 4).map((position) => (
-              <div key={position.id} className="flex items-center gap-1">
-                <MapPin size={13} className="shrink-0 text-bb-text-dim" />
-                <span className="min-w-0 flex-1 truncate text-bb-text-muted">
-                  {t('panels.move.saved_position_summary', {
-                    name: position.name,
-                    x: roundDisplayLength(mmToDisplay(position.x, displayUnit), displayUnit),
-                    y: roundDisplayLength(mmToDisplay(position.y, displayUnit), displayUnit),
-                    z:
-                      position.z == null
-                        ? ''
-                        : roundDisplayLength(mmToDisplay(position.z, displayUnit), displayUnit),
-                  })}
-                </span>
-                <button
-                  className={BTN}
-                  disabled={!supportsAbsolutePositioning || !readyIdle}
-                  onClick={() => void handleGoSaved(position)}
-                >
-                  {t('common.go')}
-                </button>
-              </div>
-            ))}
-            {hiddenSavedPositionCount > 0 && (
-              <div className="pl-5 text-bb-text-dim">
-                {t('panels.move.saved_positions_more', { count: hiddenSavedPositionCount })}
-              </div>
-            )}
-          </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Tooltip label={t('panels.move.return_homed_xy_help')}>
+            <Button
+              fill
+              icon={<MapPin size={14} />}
+              disabled={!machineZeroReady}
+              onClick={() => void handleGoMachineZero()}
+              data-testid="goto-machine-zero-button"
+              // A disabled button gets no hover or focus, so the help falls back to the native title.
+              title={machineZeroReady ? undefined : t('panels.move.return_homed_xy_help')}
+            >
+              {t('panels.move.go_machine_zero')}
+            </Button>
+          </Tooltip>
+          <Button
+            fill
+            disabled={!workPosition}
+            onClick={() => {
+              const pos = workPosition;
+              if (!pos) return;
+              setGoX(pos.x);
+              setGoY(pos.y);
+              setGoZ(pos.z ?? 0);
+            }}
+          >
+            {t('panels.move.use_current')}
+          </Button>
+        </div>
+        {machineZeroNeedsHome && (
+          <p className="m-0 text-hint text-bb-text-muted">{t('errors.machine_zero_requires_home')}</p>
         )}
-      </div>
+      </Section>
 
-      <div className={SECTION} data-bottom-section="origin">
-        <div className={SECTION_HEADER}>{t('panels.move.origin_finish')}</div>
-        <div className="grid grid-cols-2 gap-1">
-          <button
-            className={BTN}
+      <Section title={t('panels.move.origin_finish')} bottomSection="origin">
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            fill
+            className={HALF_ROW}
+            icon={<Crosshair size={14} />}
             disabled={!supportsAbsolutePositioning || !readyIdle || !hasProject}
             onClick={() => void setWorkOrigin()}
           >
-            <Crosshair size={14} />
             {t('panels.move.set_user_origin')}
-          </button>
-          <button
-            className={BTN}
+          </Button>
+          <Button
+            fill
+            className={HALF_ROW}
+            icon={<RotateCcw size={14} />}
             disabled={!supportsAbsolutePositioning || !hasProject || !project?.user_origin}
             onClick={() => void resetWorkOrigin()}
           >
-            <RotateCcw size={14} />
             {t('panels.move.clear_user_origin')}
-          </button>
-          <button
-            className={BTN}
+          </Button>
+          <Button
+            fill
+            className={HALF_ROW}
+            icon={<Navigation size={14} />}
             disabled={!supportsAbsolutePositioning || !readyIdle || !project?.user_origin}
             onClick={() => void handleGoOrigin()}
           >
-            <Navigation size={14} />
             {t('panels.move.go_to_user_origin')}
-          </button>
-          <button
-            className={BTN}
+          </Button>
+          <Button
+            fill
+            className={HALF_ROW}
+            icon={<MapPin size={14} />}
             disabled={!supportsAbsolutePositioning || !workPosition || !hasProject}
             onClick={() => void handleSetFinish()}
           >
-            <MapPin size={14} />
             {t('panels.move.set_finish_position')}
-          </button>
+          </Button>
         </div>
-      </div>
-
-      <div className={SECTION} data-bottom-section="selection">
-        <button
-          className={BTN + ' w-full'}
-          disabled={!supportsAbsolutePositioning || !readyIdle || !hasSelection}
-          onClick={() => void handleMoveLaserToSelection()}
-        >
-          <LocateFixed size={14} />
-          {t('panels.move.laser_to_selection')}
-        </button>
-        {!hasProject && (
-          <div className="text-bb-text-muted">{t('panels.move.project_actions_disabled')}</div>
+        {/* Tall layout: Laser to Selection belongs to this section. Wide: its own group. */}
+        {!wide && (
+          <div data-bottom-section="selection" className="flex flex-col gap-[7px]">
+            {selectionContent}
+          </div>
         )}
-      </div>
+      </Section>
+
+      {wide && <Section bottomSection="selection">{selectionContent}</Section>}
+
+      <Section bottomSection="saved">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
+          <button
+            type="button"
+            aria-expanded={savedOpen}
+            onClick={() => setSavedOpen(!savedOpen)}
+            className="-ml-1 inline-flex min-h-[22px] items-center gap-1.5 whitespace-nowrap rounded-bb-control px-1 text-label font-medium text-bb-text-soft hover:text-bb-text"
+          >
+            <ChevronRight
+              size={12}
+              className={`shrink-0 text-bb-text-muted transition-transform motion-reduce:transition-none ${savedOpen ? 'rotate-90' : ''}`}
+            />
+            {t('panels.move.saved_positions')} ({savedPositionList.length})
+          </button>
+          <span className="flex-1" />
+          <Button
+            tone="quiet"
+            disabled={!supportsAbsolutePositioning || !workPosition}
+            onClick={() => {
+              setSaveModalOpen(true);
+              setSavedOpen(true);
+            }}
+          >
+            {t('panels.move.save_current')}
+          </Button>
+          <Button
+            tone="quiet"
+            onClick={() => {
+              setManageOpen(true);
+              setSavedOpen(true);
+            }}
+            disabled={savedPositionList.length === 0}
+          >
+            {t('panels.move.manage')}
+          </Button>
+        </div>
+        {savedOpen && (
+          <>
+            {saveModalOpen && (
+              <div className="flex flex-col gap-2 rounded-[9px] bg-bb-track p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-label font-medium text-bb-text">{t('panels.move.save_position')}</span>
+                  <IconButton
+                    size="xs"
+                    icon={<X size={14} />}
+                    label={t('common.close')}
+                    onClick={() => setSaveModalOpen(false)}
+                  />
+                </div>
+                <input
+                  type="text"
+                  className="h-bb-control w-full rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-label text-bb-text transition-colors hover:border-bb-text-muted"
+                  value={positionName}
+                  onChange={(event) => setPositionName(event.target.value)}
+                  placeholder={t('panels.move.position_name')}
+                  aria-label={t('panels.move.position_name')}
+                />
+                <div className="flex">
+                  <Button tone="primary" onClick={() => void handleSaveCurrent()}>
+                    {t('common.save')}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {manageOpen && (
+              <div className="flex flex-col gap-1.5 rounded-[9px] bg-bb-track p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-label font-medium text-bb-text">{t('panels.move.manage_positions')}</span>
+                  <IconButton
+                    size="xs"
+                    icon={<X size={14} />}
+                    label={t('common.close')}
+                    onClick={() => setManageOpen(false)}
+                  />
+                </div>
+                {savedPositionList.map((position) => (
+                  <div key={position.id} className="flex items-center gap-1">
+                    <span className="min-w-0 flex-1 truncate text-bb-text-muted">{position.name}</span>
+                    <IconButton
+                      size="xs"
+                      icon={<Trash2 size={13} />}
+                      label={t('panels.move.delete_position_title')}
+                      onClick={() => void handleDeleteSaved(position.id)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+            {savedPositionList.length === 0 ? (
+              <p className="m-0 text-hint text-bb-text-muted">{t('panels.move.no_saved_positions')}</p>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {savedPositionList.slice(0, 4).map((position) => (
+                  <div key={position.id} className="flex items-center gap-1.5">
+                    <MapPin size={13} className="shrink-0 text-bb-text-dim" />
+                    <span className="min-w-0 flex-1 truncate text-bb-text-muted">
+                      {t('panels.move.saved_position_summary', {
+                        name: position.name,
+                        x: roundDisplayLength(mmToDisplay(position.x, displayUnit), displayUnit),
+                        y: roundDisplayLength(mmToDisplay(position.y, displayUnit), displayUnit),
+                        z:
+                          position.z == null
+                            ? ''
+                            : roundDisplayLength(mmToDisplay(position.z, displayUnit), displayUnit),
+                      })}
+                    </span>
+                    <Button
+                      tone="tint"
+                      disabled={goDisabled}
+                      onClick={() => void handleGoSaved(position)}
+                      aria-label={`${t('common.go')} ${position.name}`}
+                    >
+                      {t('common.go')}
+                    </Button>
+                  </div>
+                ))}
+                {hiddenSavedPositionCount > 0 && (
+                  <p className="m-0 pl-5 text-hint text-bb-text-dim">
+                    {t('panels.move.saved_positions_more', { count: hiddenSavedPositionCount })}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </Section>
+
+      {/* Tall layout: Hold to Fire sits at the bottom of the panel. */}
+      {!wide && <div className="flex-1" />}
 
       {fireEnabled && manualFireSupported && (
-        <div className={FIRE_SECTION} data-bottom-section="safety">
-          <button
-            className={`inline-flex w-full items-center justify-center gap-1 rounded bg-bb-error px-2 py-1.5 text-xs font-semibold text-bb-on-error hover:bg-bb-error-hover disabled:cursor-default disabled:opacity-50 ${fireHeld ? 'animate-pulse shadow-[0_0_0_1px_rgba(239,68,68,0.45),0_0_18px_rgba(239,68,68,0.25)]' : ''}`}
-            disabled={!readyIdle}
-            onPointerDown={(event) => void handleFireStart(event)}
-            onPointerUp={() => void stopFire()}
-            onPointerCancel={() => void stopFire()}
-            onLostPointerCapture={() => void stopFire()}
-          >
-            <Flame size={14} />
-            {t('panels.move.fire_hold')}
-          </button>
-          <div className="text-bb-text-muted">
-            {t('panels.move.fire_power', { power: activeProfile?.default_fire_power_percent ?? 1 })}
+        <Section bottomSection="safety">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              fill
+              tone="caution"
+              icon={<Flame size={14} />}
+              className={fireHeld ? FIRE_HELD : undefined}
+              disabled={!readyIdle}
+              onPointerDown={(event) => void handleFireStart(event)}
+              onPointerUp={() => void stopFire()}
+              onPointerCancel={() => void stopFire()}
+              onLostPointerCapture={() => void stopFire()}
+            >
+              {t('panels.move.fire_hold')}
+            </Button>
+            <span className="text-hint text-bb-text-muted">
+              {t('panels.move.fire_power', { power: activeProfile?.default_fire_power_percent ?? 1 })}
+            </span>
           </div>
-        </div>
+        </Section>
       )}
 
-      {saveModalOpen && (
-        <div className="rounded border border-bb-border bg-bb-surface p-2 shadow">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="font-medium">{t('panels.move.save_position')}</span>
-            <button
-              className="text-bb-text-muted hover:text-bb-text"
-              onClick={() => setSaveModalOpen(false)}
-              title={t('common.close')}
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <input
-            className="mb-2 w-full rounded border border-bb-border bg-bb-surface-elevated px-2 py-1 text-xs text-bb-text"
-            value={positionName}
-            onChange={(event) => setPositionName(event.target.value)}
-            placeholder={t('panels.move.position_name')}
-          />
-          <button className={PRIMARY_BTN} onClick={() => void handleSaveCurrent()}>
-            {t('common.save')}
-          </button>
-        </div>
-      )}
-
-      {manageOpen && (
-        <div className="rounded border border-bb-border bg-bb-surface p-2 shadow">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="font-medium">{t('panels.move.manage_positions')}</span>
-            <button
-              className="text-bb-text-muted hover:text-bb-text"
-              onClick={() => setManageOpen(false)}
-              title={t('common.close')}
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <div className="space-y-1">
-            {savedPositionList.map((position) => (
-              <div key={position.id} className="flex items-center gap-1">
-                <span className="min-w-0 flex-1 truncate text-bb-text-muted">{position.name}</span>
-                <button
-                  className={ICON_BTN + ' h-7 w-7'}
-                  onClick={() => void handleDeleteSaved(position.id)}
-                  title={t('panels.move.delete_position_title')}
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
       {SHOW_CONNECTION_PREVIEW && (
-        <div className="space-y-0.5">
+        <div className={wide ? 'space-y-0.5' : 'space-y-0.5 px-3.5 pt-2'}>
           <Toggle
             label={t('panels.move.preview_connected_ui')}
             checked={connectionPreview}

@@ -104,6 +104,18 @@ describe('JogDial', () => {
     }
   });
 
+  it('keeps every pair of the eight targets apart, with no shared strip', () => {
+    const entries = Object.entries(JOG_DIAL_RECTS) as Array<[JogDirection, JogDialRect]>;
+    expect(entries).toHaveLength(8);
+    for (let i = 0; i < entries.length; i += 1) {
+      for (let j = i + 1; j < entries.length; j += 1) {
+        const [a, ra] = entries[i]!;
+        const [b, rb] = entries[j]!;
+        expect(intersects(ra, rb), `${a}/${b}`).toBe(false);
+      }
+    }
+  });
+
   it('keeps cardinal and diagonal targets apart, inside the box, and at least 24 x 24', () => {
     expect([...JOG_CARDINALS, ...JOG_DIAGONALS].sort()).toEqual(Object.keys(JOG_DIAL_RECTS).sort());
     for (const cardinal of JOG_CARDINALS) {

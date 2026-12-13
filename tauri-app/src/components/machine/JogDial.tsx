@@ -39,8 +39,8 @@ export const JOG_DIAL_SIZE = 116;
  * 24 px square so every target meets the 24 x 24 minimum.
  */
 export const JOG_DIAL_RECTS: Record<JogDirection, JogDialRect> = {
-  up: { x: 38, y: 8, w: 40, h: 34 },
-  down: { x: 38, y: 74, w: 40, h: 34 },
+  up: { x: 38, y: 8, w: 40, h: 33 },
+  down: { x: 38, y: 75, w: 40, h: 33 },
   left: { x: 8, y: 41, w: 34, h: 34 },
   right: { x: 74, y: 41, w: 34, h: 34 },
   northwest: { x: 0, y: 0, w: 24, h: 24 },

@@ -186,6 +186,21 @@ describe('theme tokens', () => {
     }
   });
 
+  it('keeps the caution button and the held fire button readable in both themes', () => {
+    for (const [name, variables] of [['dark', dark], ['light', light]] as const) {
+      // Button tone="caution": amber text on the raised background.
+      expect(
+        contrastRatio(rgb(variables, 'bb-warning'), rgb(variables, 'bb-surface-2')),
+        `${name} --bb-warning on --bb-surface-2`,
+      ).toBeGreaterThanOrEqual(4.5);
+      // Held Hold to Fire: on-warning text on a solid amber fill.
+      expect(
+        contrastRatio(rgb(variables, 'bb-on-warning'), rgb(variables, 'bb-warning')),
+        `${name} --bb-on-warning on --bb-warning`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('keeps control boundaries and focus indicators at 3:1 or better', () => {
     const boundaryPairs: ReadonlyArray<readonly [string, string]> = [
       ['bb-control-border', 'bb-bg'],
