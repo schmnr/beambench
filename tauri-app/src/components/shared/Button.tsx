@@ -1,0 +1,78 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+
+export type ButtonTone = 'default' | 'primary' | 'tint' | 'quiet' | 'danger';
+
+export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> {
+  tone?: ButtonTone;
+  /** compact = control height; hero = 38px tall with 14px text (Start). */
+  size?: 'compact' | 'hero';
+  icon?: ReactNode;
+  /** Sets aria-busy, disables the button and shows a spinner in place of the icon. */
+  busy?: boolean;
+  /** Grows to share a row; never shrinks below its text. */
+  fill?: boolean;
+  className?: string;
+}
+
+const TONES: Record<ButtonTone, string> = {
+  default:
+    'bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] hover:bg-bb-surface-3',
+  primary:
+    'bg-bb-accent text-bb-on-accent font-semibold shadow-bb-raised hover:bg-bb-accent-hover',
+  tint:
+    'bg-bb-accent/[0.14] text-bb-accent font-semibold shadow-[inset_0_0_0_1px_rgb(var(--bb-accent)/0.45)] hover:bg-bb-accent/20',
+  quiet: 'bg-transparent text-bb-text-soft hover:bg-bb-hover hover:text-bb-text',
+  danger:
+    'bg-bb-surface-2 text-bb-error-fg shadow-[inset_0_0_0_1px_rgb(var(--bb-error)/0.55)] hover:bg-bb-error/10',
+};
+
+export function Button({
+  tone = 'default',
+  size = 'compact',
+  icon,
+  busy = false,
+  fill = false,
+  className,
+  children,
+  disabled,
+  type = 'button',
+  ...rest
+}: ButtonProps) {
+  const sizeClass =
+    size === 'hero'
+      ? 'h-[38px] px-4 text-[14px] gap-2 rounded-[9px] font-semibold'
+      : 'h-bb-control px-2.5 text-label gap-1.5 rounded-bb-control';
+  const classes = [
+    'inline-flex items-center justify-center whitespace-nowrap font-medium select-none',
+    'transition-colors active:translate-y-[0.5px] active:brightness-95',
+    'disabled:cursor-not-allowed disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none disabled:active:translate-y-0 disabled:active:brightness-100',
+    busy ? 'cursor-progress' : '',
+    sizeClass,
+    TONES[tone],
+    fill ? 'flex-auto min-w-max' : 'shrink-0',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <button
+      type={type}
+      {...rest}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      className={classes}
+    >
+      {busy ? (
+        <span
+          aria-hidden="true"
+          data-testid="button-spinner"
+          className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+        />
+      ) : (
+        icon
+      )}
+      {children}
+    </button>
+  );
+}

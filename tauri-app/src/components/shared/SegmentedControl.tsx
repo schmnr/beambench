@@ -1,0 +1,89 @@
+import { useRef } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+
+interface SegmentedControlProps<T extends string> {
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: ReactNode }>;
+  onChange: (v: T) => void;
+  disabled?: boolean;
+}
+
+export function SegmentedControl<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: SegmentedControlProps<T>) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const move = (from: number, delta: number) => {
+    const next = (from + delta + options.length) % options.length;
+    onChange(options[next].value);
+    refs.current[next]?.focus();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        event.preventDefault();
+        move(index, 1);
+        break;
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        event.preventDefault();
+        move(index, -1);
+        break;
+      case 'Home':
+        event.preventDefault();
+        move(0, 0);
+        break;
+      case 'End':
+        event.preventDefault();
+        move(options.length - 1, 0);
+        break;
+    }
+  };
+
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      className="grid h-bb-control auto-cols-fr grid-flow-col rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
+    >
+      {options.map((option, index) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            ref={(el) => {
+              refs.current[index] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={disabled}
+            tabIndex={index === selectedIndex ? 0 : -1}
+            onClick={() => onChange(option.value)}
+            onKeyDown={(e) => onKeyDown(e, index)}
+            className={`grid place-items-center whitespace-nowrap rounded-[5px] px-2 text-label transition-colors disabled:cursor-not-allowed disabled:text-bb-text-disabled ${
+              selected
+                ? 'bg-bb-surface-3 font-semibold text-bb-text shadow-bb-raised'
+                : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text active:brightness-95'
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
