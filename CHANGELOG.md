@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.52
+
 - When Preview or Frame finds artwork outside the workspace, Show artwork
   zooms to it. Move inside keeps its size, while Scale to fit shrinks and
   centers oversized artwork. Both edits keep nested groups together and
