@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Button } from '../Button';
 import { Section, Panel } from '../Panel';
-import { Field } from '../Field';
+import { Field, useFieldControl } from '../Field';
 import { SegmentedControl } from '../SegmentedControl';
 import { EmptyState } from '../EmptyState';
 import { Readout } from '../Readout';
@@ -48,9 +48,38 @@ describe('standard parts', () => {
     expect(screen.getByText('act')).toBeInTheDocument();
     expect(screen.getByText('body')).toBeInTheDocument();
   });
-  it('Field: ties the error to the control', () => {
-    render(<Field label="Speed" error="Too fast"><input aria-label="Speed" /></Field>);
-    expect(screen.getByRole('alert')).toHaveTextContent('Too fast');
+  it('Field: label names the control and the error is tied to it', () => {
+    render(<Field label="Speed" hint="mm/s" error="Too fast"><input /></Field>);
+    const input = screen.getByLabelText('Speed');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Too fast');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input.getAttribute('aria-describedby')).toContain(alert.id);
+  });
+  it('Field: no error means no aria-invalid', () => {
+    render(<Field label="Speed"><input /></Field>);
+    expect(screen.getByLabelText('Speed')).not.toHaveAttribute('aria-invalid');
+  });
+  it('Field: a custom control gets the wiring through useFieldControl', () => {
+    function Custom() {
+      const f = useFieldControl();
+      return <div><input {...f} /><span>mm</span></div>;
+    }
+    render(<Field label="Width" error="Bad"><Custom /></Field>);
+    const input = screen.getByLabelText('Width');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input.getAttribute('aria-describedby')).toContain(screen.getByRole('alert').id);
+  });
+  it('Field: useFieldControl is null outside a Field', () => {
+    let seen: unknown = 'unset';
+    function Probe() { seen = useFieldControl(); return null; }
+    render(<Probe />);
+    expect(seen).toBeNull();
+  });
+  it('Field: a child with its own id keeps it and the label points at it', () => {
+    render(<Field label="Speed"><input id="mine" /></Field>);
+    const input = screen.getByLabelText('Speed');
+    expect(input.id).toBe('mine');
   });
   it('SegmentedControl: is a radio group that moves with arrow keys', () => {
     const onChange = vi.fn();
@@ -59,6 +88,42 @@ describe('standard parts', () => {
     screen.getByRole('radio', { name: '1' }).focus();
     fireEvent.keyDown(screen.getByRole('radio', { name: '1' }), { key: 'ArrowRight' });
     expect(onChange).toHaveBeenCalledWith('10');
+  });
+  it('SegmentedControl: wraps with ArrowLeft, and Home/End jump', () => {
+    const onChange = vi.fn();
+    const options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }];
+    render(<SegmentedControl label="L" value="a" onChange={onChange} options={options} />);
+    const a = screen.getByRole('radio', { name: 'A' });
+    fireEvent.keyDown(a, { key: 'ArrowLeft' });
+    expect(onChange).toHaveBeenLastCalledWith('c');
+    fireEvent.keyDown(a, { key: 'End' });
+    expect(onChange).toHaveBeenLastCalledWith('c');
+    fireEvent.keyDown(screen.getByRole('radio', { name: 'C' }), { key: 'Home' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+  });
+  it('SegmentedControl: disabled blocks changes', () => {
+    const onChange = vi.fn();
+    render(<SegmentedControl label="L" value="a" disabled onChange={onChange} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);
+    const b = screen.getByRole('radio', { name: 'B' });
+    expect(b).toBeDisabled();
+    fireEvent.click(b);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+  it('SegmentedControl: segments are at least as wide as their content', () => {
+    render(<SegmentedControl label="L" value="a" onChange={() => {}} options={[{ value: 'a', label: 'Zur Referenz zurück' }, { value: 'b', label: 'B' }]} />);
+    expect(screen.getByRole('radiogroup').className).toContain('max-content');
+    expect(screen.getByRole('radio', { name: 'B' }).className).toContain('whitespace-nowrap');
+  });
+  it('Button: busy shows the progress cursor', () => {
+    render(<Button busy>Save</Button>);
+    const cls = screen.getByRole('button').className;
+    expect(cls).toContain('disabled:cursor-progress');
+    expect(cls).not.toContain('disabled:cursor-not-allowed');
+  });
+  it('Readout: duplicate labels do not collide', () => {
+    render(<Readout items={[{ label: 'X', value: '1' }, { label: 'X', value: '2' }]} />);
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
   });
   it('EmptyState: shows the action', () => {
     render(<EmptyState title="No camera found" hint="Plug one in, then rescan." action={<Button>Rescan</Button>} />);

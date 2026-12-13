@@ -45,8 +45,8 @@ export function Button({
   const classes = [
     'inline-flex items-center justify-center whitespace-nowrap font-medium select-none',
     'transition-colors active:translate-y-[0.5px] active:brightness-95',
-    'disabled:cursor-not-allowed disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none disabled:active:translate-y-0 disabled:active:brightness-100',
-    busy ? 'cursor-progress' : '',
+    'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none disabled:active:translate-y-0 disabled:active:brightness-100',
+    busy ? 'cursor-progress disabled:cursor-progress' : 'disabled:cursor-not-allowed',
     sizeClass,
     TONES[tone],
     fill ? 'flex-auto min-w-max' : 'shrink-0',

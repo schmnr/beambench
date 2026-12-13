@@ -11,7 +11,7 @@ export function Readout({ items }: ReadoutProps) {
     >
       {items.map((item, index) => (
         <div
-          key={item.label}
+          key={`${item.label}-${index}`}
           className={`flex flex-col px-2.5 pb-[7px] pt-1.5 ${
             index > 0 ? 'shadow-[inset_1px_0_0_rgb(var(--bb-control-border))]' : ''
           }`}

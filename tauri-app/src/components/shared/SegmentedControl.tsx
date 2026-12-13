@@ -57,7 +57,7 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={label}
       aria-disabled={disabled || undefined}
-      className="grid h-bb-control auto-cols-fr grid-flow-col rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
+      className="grid h-bb-control auto-cols-[minmax(max-content,1fr)] grid-flow-col rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
     >
       {options.map((option, index) => {
         const selected = option.value === value;
