@@ -17,6 +17,8 @@
   longer reads as a CV or résumé in German, Greek, Spanish, French, Korean,
   Brazilian Portuguese, Russian and Chinese. The Preview toolbar button now
   reads naturally in Spanish and Polish, and Frame is capitalized in Spanish.
+- The remote host panel is now translated into all 22 languages. It was
+  previously shown in English.
 
 ## 0.2.52
 
