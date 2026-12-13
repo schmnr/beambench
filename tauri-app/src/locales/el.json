@@ -368,7 +368,7 @@
       "emergency_stop": "Στάση έκτακτης ανάγκης",
       "machine_profiles": "Προφίλ μηχανών...",
       "pause_job": "Παύση εργασίας",
-      "resume_job": "Resume Job",
+      "resume_job": "Συνέχιση εργασίας",
       "run_preflight": "Εκτέλεση Preflight",
       "set_origin": "Ορισμός προέλευσης",
       "start_job": "Ξεκινήστε την εργασία"
@@ -1057,7 +1057,7 @@
       "stopping": "Διακοπή...",
       "stop": "Διακοπή",
       "resuming": "Συνέχιση...",
-      "resume": "Βιογραφικό",
+      "resume": "Συνέχιση",
       "starting": "Έναρξη...",
       "start": "Έναρξη",
       "save_gcode": "Αποθήκευση G-code",
@@ -2276,7 +2276,7 @@
       "job_control": {
         "cancel": "Ακύρωση",
         "pause": "Παύση",
-        "resume": "Βιογραφικό",
+        "resume": "Συνέχιση",
         "start": "Έναρξη"
       },
       "laser": {
@@ -2360,7 +2360,7 @@
         "reduce_direction_changes": "Μειώστε τις αλλαγές κατεύθυνσης",
         "reduce_travel_moves": "Μειώστε τις ταξιδιωτικές κινήσεις",
         "remove_overlapping_lines": "Αφαιρέστε τις επικαλυπτόμενες γραμμές",
-        "resume": "Βιογραφικό",
+        "resume": "Συνέχιση",
         "rubber_band_frame": "Πλαίσιο λαστιχάκι",
         "save_gcode": "Αποθήκευση GCode",
         "set_user_origin": "Ορισμός προέλευσης χρήστη",

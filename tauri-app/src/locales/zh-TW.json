@@ -1057,7 +1057,7 @@
       "stopping": "停止...",
       "stop": "停止",
       "resuming": "正在恢復...",
-      "resume": "履歷",
+      "resume": "繼續",
       "starting": "開始...",
       "start": "開始",
       "save_gcode": "儲存G代碼",
@@ -2276,7 +2276,7 @@
       "job_control": {
         "cancel": "取消",
         "pause": "暫停",
-        "resume": "履歷",
+        "resume": "繼續",
         "start": "開始"
       },
       "laser": {
@@ -2360,7 +2360,7 @@
         "reduce_direction_changes": "减少方向变化",
         "reduce_travel_moves": "减少出行动作",
         "remove_overlapping_lines": "刪除重疊線",
-        "resume": "履歷",
+        "resume": "繼續",
         "rubber_band_frame": "橡皮筋框架",
         "save_gcode": "儲存G代碼",
         "set_user_origin": "設定用戶來源",

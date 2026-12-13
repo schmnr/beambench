@@ -1057,7 +1057,7 @@
       "stopping": "Остановка...",
       "stop": "Стоп",
       "resuming": "Возобновление...",
-      "resume": "Резюме",
+      "resume": "Продолжить",
       "starting": "Начало...",
       "start": "Старт",
       "save_gcode": "Сохранить G-код",
@@ -2276,7 +2276,7 @@
       "job_control": {
         "cancel": "Отмена",
         "pause": "Пауза",
-        "resume": "Резюме",
+        "resume": "Продолжить",
         "start": "Старт"
       },
       "laser": {
@@ -2360,7 +2360,7 @@
         "reduce_direction_changes": "Уменьшите изменения направления",
         "reduce_travel_moves": "Уменьшите количество перемещений",
         "remove_overlapping_lines": "Удалить перекрывающиеся линии",
-        "resume": "Резюме",
+        "resume": "Продолжить",
         "rubber_band_frame": "Каркас из резиновой ленты",
         "save_gcode": "Сохранить GCode",
         "set_user_origin": "Установить происхождение пользователя",

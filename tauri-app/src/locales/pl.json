@@ -1498,7 +1498,7 @@
       "fit_selection": "Wybór dopasowania",
       "grid": "Siatka",
       "snap": "Pstryknąć",
-      "preview": "Zapowiedź",
+      "preview": "Podgląd",
       "camera_overlay": "Nakładka aparatu",
       "device_settings": "Ustawienia urządzenia",
       "group": "Grupa",
@@ -3177,7 +3177,7 @@
         },
         "alignment": {
           "manual": "Podręcznik",
-          "preview": "Zapowiedź",
+          "preview": "Podgląd",
           "none": "nic"
         },
         "choose_camera": "Wybierz aparat",
