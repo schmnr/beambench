@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { chooseOption, optionLabels } from '../../../test-utils/selectHelpers';
 import { useMachineStore } from '../../../stores/machineStore';
 import {
   ControllerChoiceControls,
@@ -99,12 +100,7 @@ describe('ControllerChoiceControls', () => {
         driver: 'lihuiyu',
       });
     });
-    const select = screen.getByLabelText('Controller');
-    expect(
-      within(select)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Lihuiyu M2/M3 Nano (Experimental)', 'JCZ galvo (Experimental)']);
+    expect(optionLabels('Controller')).toEqual(['Lihuiyu M2/M3 Nano (Experimental)', 'JCZ galvo (Experimental)']);
     expect(screen.queryByTestId('controller-choice-challenge')).toBeNull();
   });
 
@@ -117,12 +113,7 @@ describe('ControllerChoiceControls', () => {
 
     render(<ControllerChoiceControls transportKind="serial" />);
 
-    const select = screen.getByLabelText('Controller');
-    expect(
-      within(select)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual([
+    expect(optionLabels('Controller')).toEqual([
       'GRBL',
       'Auto-detect',
       'FluidNC (Experimental)',
@@ -148,12 +139,7 @@ describe('ControllerChoiceControls', () => {
     await waitFor(() => {
       expect(useMachineStore.getState().controllerSelection).toEqual({ mode: 'auto_detect' });
     });
-    const select = screen.getByLabelText('Controller');
-    expect(
-      within(select)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual([
+    expect(optionLabels('Controller')).toEqual([
       'GRBL',
       'Generic GRBL-compatible (Experimental)',
       'Auto-detect',
@@ -209,7 +195,7 @@ describe('ControllerChoiceControls', () => {
     expect(continueControllerConnection).toHaveBeenCalledWith('continue_selected_experimentally');
   });
 
-  it('lets the user change a blocked unavailable driver and retry the same attempt', () => {
+  it('lets the user change a blocked unavailable driver and retry the same attempt', async () => {
     const setControllerSelection = vi.fn();
     const continueControllerConnection = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
@@ -233,7 +219,7 @@ describe('ControllerChoiceControls', () => {
 
     render(<ControllerChoiceControls />);
 
-    fireEvent.change(screen.getByLabelText('Controller'), { target: { value: 'grbl' } });
+    await chooseOption('Controller', 'GRBL');
     expect(setControllerSelection).toHaveBeenCalledWith({
       mode: 'known_driver',
       driver: 'grbl',

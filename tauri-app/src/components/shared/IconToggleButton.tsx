@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { Slash } from '../../icons';
+import { Tooltip } from './Tooltip';
+import { CommandTooltip } from './CommandTooltip';
 
 interface IconToggleButtonProps {
   active: boolean;
@@ -8,6 +10,8 @@ interface IconToggleButtonProps {
   inactiveIcon?: ReactNode;
   onClick: () => void;
   testId?: string;
+  /** Command whose keyboard shortcut is shown in the tooltip. */
+  commandId?: string;
 }
 
 /** Compact icon-first boolean control used by dense inspector rows. */
@@ -18,14 +22,14 @@ export function IconToggleButton({
   inactiveIcon,
   onClick,
   testId,
+  commandId,
 }: IconToggleButtonProps) {
-  return (
+  const button = (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       aria-pressed={active}
-      title={label}
       data-testid={testId}
       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border outline-none transition-colors focus-visible:ring-1 focus-visible:ring-bb-accent ${
         active
@@ -41,4 +45,7 @@ export function IconToggleButton({
       ))}
     </button>
   );
+  return commandId
+    ? <CommandTooltip label={label} commandId={commandId}>{button}</CommandTooltip>
+    : <Tooltip label={label}>{button}</Tooltip>;
 }

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Dropdowns in settings and dialogs now match the app instead of showing the
+  system menu, and toolbar buttons show a tooltip in the app's own style.
+
 - The app has a refreshed look: a new typeface, a new icon set and calmer
   colors in both the dark and light themes. Layouts are unchanged.
 

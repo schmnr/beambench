@@ -311,8 +311,8 @@ describe('App', () => {
 
   it('renders toolbar buttons', async () => {
     await act(async () => { render(<App />); });
-    expect(screen.getByTitle('Select')).toBeDefined();
-    expect(screen.getByTitle('Rectangle')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Select' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Rectangle' })).toBeDefined();
   });
 
   it('renders panel tabs', async () => {
@@ -438,8 +438,8 @@ describe('App', () => {
   it('renders zoom plus the toolbar grid and snap controls', async () => {
     await act(async () => { render(<App />); });
     expect(screen.getByText('100%')).toBeDefined();
-    expect(screen.getByTitle('Grid')).toBeDefined();
-    expect(screen.getByTitle('Snap')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Grid' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Snap' })).toBeDefined();
   });
 
   it('renders a global cancellable preview generation dialog', async () => {
@@ -533,7 +533,7 @@ describe('App bootstrap', () => {
         ),
       ).toBe(true);
     });
-    expect(screen.getByTitle('Select')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Select' })).toBeDefined();
   });
 
   it.each([0, 1000])('preserves saved panel sizes across launches with a %i ms settings delay', async (delay) => {

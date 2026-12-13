@@ -1,3 +1,6 @@
+import { Tooltip } from './Tooltip';
+import { CommandTooltip } from './CommandTooltip';
+
 interface IconButtonProps {
   icon: React.ReactNode;
   label: string;
@@ -5,16 +8,19 @@ interface IconButtonProps {
   disabled?: boolean;
   active?: boolean;
   size?: 'xs' | 'sm' | 'md';
+  /** Command whose keyboard shortcut is shown in the tooltip. */
+  commandId?: string;
 }
 
-export function IconButton({ icon, label, onClick, disabled, active, size = 'md' }: IconButtonProps) {
+export function IconButton({ icon, label, onClick, disabled, active, size = 'md', commandId }: IconButtonProps) {
   const dim = size === 'xs' ? 'w-7 h-7' : size === 'sm' ? 'w-9 h-9' : 'w-10 h-10';
-  return (
+  const button = (
     <button
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       aria-label={label}
-      title={label}
+      // Disabled buttons get no mouse events, so fall back to the native title.
+      title={disabled ? label : undefined}
       className={`${dim} flex items-center justify-center rounded-lg ${
         active
           ? 'bg-bb-accent/15 border border-bb-accent/30 text-bb-text'
@@ -26,4 +32,7 @@ export function IconButton({ icon, label, onClick, disabled, active, size = 'md'
       {icon}
     </button>
   );
+  return commandId
+    ? <CommandTooltip label={label} commandId={commandId}>{button}</CommandTooltip>
+    : <Tooltip label={label}>{button}</Tooltip>;
 }
