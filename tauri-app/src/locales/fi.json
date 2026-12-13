@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Odotetaan..."
         }
       },
-      "job_control": {
-        "cancel": "Peruuta",
-        "pause": "Tauko",
-        "resume": "Jatka",
-        "start": "Aloita"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Alhaalla keskellä",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Pikanäppäin (esim. Ctrl+1)",
         "toolbar": "Työkalupalkki",
         "run": "Juokse",
-        "run_short": "R",
         "edit": "Muokata",
-        "edit_short": "E",
-        "delete": "Poistaa",
-        "delete_short": "X"
+        "delete": "Poistaa"
       },
       "continue_job": {
         "continue": "Jatka siitä, mihin se pysähtyi",

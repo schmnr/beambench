@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Venter..."
         }
       },
-      "job_control": {
-        "cancel": "Avbryt",
-        "pause": "Pause",
-        "resume": "Fortsett",
-        "start": "Start"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Nederst i midten",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Hurtigtast (f.eks. Ctrl+1)",
         "toolbar": "Verktøylinje",
         "run": "Løp",
-        "run_short": "R",
         "edit": "Redigere",
-        "edit_short": "E",
-        "delete": "Slett",
-        "delete_short": "X"
+        "delete": "Slett"
       },
       "continue_job": {
         "continue": "Fortsett der det stoppet",

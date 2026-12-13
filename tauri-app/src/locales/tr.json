@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Bekleniyor..."
         }
       },
-      "job_control": {
-        "cancel": "İptal",
-        "pause": "Duraklat",
-        "resume": "Devam et",
-        "start": "Başlat"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Alt orta",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Kısayol tuşu (örn. Ctrl+1)",
         "toolbar": "Araç Çubuğu",
         "run": "Koşmak",
-        "run_short": "R",
         "edit": "Düzenlemek",
-        "edit_short": "E",
-        "delete": "Silmek",
-        "delete_short": "X"
+        "delete": "Silmek"
       },
       "continue_job": {
         "continue": "Durduğu yerden devam et",

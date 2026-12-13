@@ -11,7 +11,7 @@ import {
 } from '../../stores/remoteHostStore';
 import { makeJobProgress, makeMachineProfile, makeProject } from '../../test-utils/projectFixtures';
 import { chooseOptionByValue } from '../../test-utils/selectHelpers';
-import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS } from './stateColors';
+import { JOB_STATE_FILL_CLASSES, STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS } from './stateColors';
 
 vi.mock('../../services/remoteHostService', () => ({
   remoteHostService: {
@@ -163,5 +163,42 @@ describe('remote host controls', () => {
     render(<RemoteHostPanel />);
     expect(screen.queryByTestId('remote-connection-state')).toBeNull();
     expect(screen.getByRole('button', { name: 'Stop host laser' })).toBeInTheDocument();
+  });
+  it('fills the remote progress bar in the paused colour while the host job is paused', () => {
+    useRemoteHostStore.setState({
+      snapshot: {
+        ...snapshot,
+        progress: makeJobProgress({ state: 'paused', total_lines: 10, acknowledged_lines: 4 }),
+      },
+    });
+    render(<RemoteHostPanel />);
+    const fill = screen.getByRole('progressbar').firstElementChild as HTMLElement;
+    expect(fill.className).toContain(JOB_STATE_FILL_CLASSES.paused);
+    expect(fill.className).not.toContain(JOB_STATE_FILL_CLASSES.running);
+  });
+
+  it('fills the remote progress bar in the running colour while the host job runs', () => {
+    useRemoteHostStore.setState({
+      snapshot: {
+        ...snapshot,
+        progress: makeJobProgress({ state: 'running', total_lines: 10, acknowledged_lines: 4 }),
+      },
+    });
+    render(<RemoteHostPanel />);
+    const fill = screen.getByRole('progressbar').firstElementChild as HTMLElement;
+    expect(fill.className).toContain(JOB_STATE_FILL_CLASSES.running);
+  });
+
+  it('opens the laser setup disclosure holding Unlock when the host is in alarm', () => {
+    useRemoteHostStore.setState({ snapshot: { ...snapshot, machine: { session_state: 'alarm' } } as RemoteSnapshot });
+    render(<RemoteHostPanel />);
+    const unlock = screen.getByRole('button', { name: 'Unlock host laser' });
+    expect(unlock.closest('details')).toHaveAttribute('open');
+  });
+
+  it('keeps the laser setup disclosure closed while the host is ready', () => {
+    render(<RemoteHostPanel />);
+    const unlock = screen.getByRole('button', { name: 'Unlock host laser', hidden: true });
+    expect(unlock.closest('details')).not.toHaveAttribute('open');
   });
 });

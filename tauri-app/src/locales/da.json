@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Venter..."
         }
       },
-      "job_control": {
-        "cancel": "Annuller",
-        "pause": "Pause",
-        "resume": "Genoptag",
-        "start": "Start"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Nederst i midten",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Genvejstast (f.eks. Ctrl+1)",
         "toolbar": "Værktøjslinje",
         "run": "Løbe",
-        "run_short": "R",
         "edit": "Redigere",
-        "edit_short": "E",
-        "delete": "Slet",
-        "delete_short": "X"
+        "delete": "Slet"
       },
       "continue_job": {
         "continue": "Fortsæt hvor det stoppede",

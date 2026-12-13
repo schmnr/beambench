@@ -36,6 +36,7 @@ import machinePresetPanel from '../MachinePresetPanel.tsx?raw';
 import machineSpeedUnit from '../MachineSpeedUnit.tsx?raw';
 import homeOnConnectSetting from '../HomeOnConnectSetting.tsx?raw';
 import g3Setup from '../G3Setup.tsx?raw';
+import machineStateBanner from '../MachineStateBanner.tsx?raw';
 
 /**
  * Run mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -83,6 +84,7 @@ const FILES: Record<string, string> = {
   'MachineSpeedUnit.tsx': machineSpeedUnit,
   'HomeOnConnectSetting.tsx': homeOnConnectSetting,
   'G3Setup.tsx': g3Setup,
+  'MachineStateBanner.tsx': machineStateBanner,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */

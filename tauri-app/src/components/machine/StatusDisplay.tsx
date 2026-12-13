@@ -17,17 +17,20 @@ export function StatusDisplay() {
   }
 
   const { feed_rate, spindle_speed, feed_override, spindle_override, rapid_override } = machineStatus;
-  const value = 'font-medium text-bb-text-soft';
+  // Values never break; the line wraps between label/value pairs (and inside a long label).
+  const value = 'whitespace-nowrap font-medium text-bb-text-soft';
 
   return (
     <div
-      className="flex flex-wrap justify-between gap-x-2.5 gap-y-0.5 whitespace-nowrap text-label text-bb-text-muted"
+      className="flex flex-wrap justify-between gap-x-2.5 gap-y-0.5 text-label text-bb-text-muted"
       data-testid="move-status-telemetry"
     >
       <span>
         {t('panels.machine.status.feed_label')}{' '}
-        <b className={value}>{formatSpeedForDisplay(feed_rate, displayUnit, speedTimeUnit)}</b>{' '}
-        {speedUnitLabel(displayUnit, speedTimeUnit)}
+        <span className="whitespace-nowrap">
+          <b className={value}>{formatSpeedForDisplay(feed_rate, displayUnit, speedTimeUnit)}</b>{' '}
+          {speedUnitLabel(displayUnit, speedTimeUnit)}
+        </span>
       </span>
       <span>
         {t('panels.machine.status.spindle_label')} <b className={value}>{spindle_speed}</b>

@@ -15,7 +15,7 @@ import { dialogControlClassName } from '../shared/DialogPrimitives';
 import { Select } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
 import { CONNECTION_LABEL_KEYS } from './connectionLabels';
-import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, stateTone } from './stateColors';
+import { JOB_STATE_FILL_CLASSES, STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, stateTone } from './stateColors';
 
 const START_FROM_MODES = ['absolute_coords', 'current_position', 'user_origin'] as const;
 const JOB_ANCHORS = [
@@ -279,10 +279,10 @@ export function RemoteHostPanel() {
             aria-valuemin={0}
             aria-valuemax={progress.total_lines}
             aria-valuenow={progress.acknowledged_lines}
-            className="h-1.5 overflow-hidden rounded-full bg-bb-track"
+            className="h-[5px] overflow-hidden rounded-[3px] bg-bb-track shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
           >
             <div
-              className="h-full rounded-full bg-bb-accent"
+              className={`h-full rounded-[3px] transition-[width] ${JOB_STATE_FILL_CLASSES[progress.state] ?? 'bg-bb-text-dim'}`}
               style={{
                 width: `${Math.min(100, (100 * progress.acknowledged_lines) / Math.max(1, progress.total_lines))}%`,
               }}
@@ -299,7 +299,10 @@ export function RemoteHostPanel() {
             disabled={busy || !online}
             onChange={setMotion}
           />
-          <details className="group" open={snapshot.machine.session_state === 'disconnected'}>
+          <details
+            className="group"
+            open={snapshot.machine.session_state === 'disconnected' || snapshot.machine.session_state === 'alarm'}
+          >
             <summary className={SUMMARY}>
               <ChevronRight
                 size={12}

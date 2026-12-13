@@ -37,6 +37,14 @@ const TONES: Record<ButtonTone, string> = {
     'bg-bb-warning text-bb-on-warning font-semibold shadow-bb-raised hover:bg-bb-warning-hover',
 };
 
+const DISABLED = 'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none';
+/**
+ * A disabled main action (Start while a job runs) keeps a recessed fill and the
+ * control edge, so it stays in place in both themes without looking clickable.
+ */
+const DISABLED_PRIMARY =
+  'disabled:bg-bb-track disabled:text-bb-text-soft disabled:shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]';
+
 export function Button({
   tone = 'default',
   size = 'compact',
@@ -59,7 +67,8 @@ export function Button({
   const classes = [
     `inline-flex items-center justify-center ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
     'transition-colors active:translate-y-[0.5px] active:brightness-95',
-    'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none disabled:active:translate-y-0 disabled:active:brightness-100',
+    'disabled:active:translate-y-0 disabled:active:brightness-100',
+    tone === 'primary' ? DISABLED_PRIMARY : DISABLED,
     busy ? 'cursor-progress disabled:cursor-progress' : 'disabled:cursor-not-allowed',
     sizeClass,
     TONES[tone],

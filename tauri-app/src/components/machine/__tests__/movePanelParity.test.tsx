@@ -225,6 +225,16 @@ describe('Move panel parity: connected and idle', () => {
     expect(screen.getByRole('checkbox', { name: /Preview connected UI/ })).toBeInTheDocument();
   });
 
+  it('2.2b telemetry line can wrap between pairs at panel width, values never break', async () => {
+    await renderMove(connectedIdle);
+    const telemetry = screen.getByTestId('move-status-telemetry');
+    expect(telemetry.className).toContain('flex-wrap');
+    expect(telemetry.className).not.toContain('whitespace-nowrap');
+    const values = telemetry.querySelectorAll('b');
+    expect(values.length).toBe(3);
+    for (const value of values) expect(value.className).toContain('whitespace-nowrap');
+  });
+
   it('2.3 feed rate input', async () => {
     useUiStore.setState({ moveWindowJogFeedRateMmMin: 600 });
     await renderMove(connectedIdle);
@@ -265,7 +275,9 @@ describe('Move panel parity: connected and idle', () => {
     for (const size of ['0.1', '1', '10', '100']) {
       expect(within(steps).getByRole('radio', { name: size })).toBeInTheDocument();
     }
-    expect(screen.getByText('Click for one step. Hold to jog continuously.')).toBeInTheDocument();
+    const hint = screen.getByText('Click for one step. Hold to jog continuously.');
+    // Written through Section's hint, in the Jog heading row.
+    expect(screen.getByRole('heading', { name: 'Jog' }).parentElement).toContainElement(hint);
     expect(screen.queryByTestId('auxiliary-axis-jog-positive')).toBeNull();
     expect(screen.queryByTestId('stop-jog-button')).toBeNull();
   });

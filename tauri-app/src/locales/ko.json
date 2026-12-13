@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "기다리는 중..."
         }
       },
-      "job_control": {
-        "cancel": "취소",
-        "pause": "일시중지",
-        "resume": "재개",
-        "start": "시작"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "하단 중앙",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "단축키(예: Ctrl+1)",
         "toolbar": "툴바",
         "run": "달리다",
-        "run_short": "R",
         "edit": "편집하다",
-        "edit_short": "E",
-        "delete": "삭제",
-        "delete_short": "X"
+        "delete": "삭제"
       },
       "continue_job": {
         "continue": "중지된 곳에서 계속",

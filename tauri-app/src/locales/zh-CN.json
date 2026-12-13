@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "等待..."
         }
       },
-      "job_control": {
-        "cancel": "取消",
-        "pause": "暂停",
-        "resume": "继续",
-        "start": "开始"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "底部中心",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "热键（例如 Ctrl+1）",
         "toolbar": "工具栏",
         "run": "跑步",
-        "run_short": "R",
         "edit": "编辑",
-        "edit_short": "E",
-        "delete": "删除",
-        "delete_short": "X"
+        "delete": "删除"
       },
       "continue_job": {
         "continue": "从停止处继续",

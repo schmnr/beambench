@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Väntar..."
         }
       },
-      "job_control": {
-        "cancel": "Avbryt",
-        "pause": "Pausa",
-        "resume": "Återuppta",
-        "start": "Starta"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Nedre mitten",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Snabbtangent (t.ex. Ctrl+1)",
         "toolbar": "Verktygsfält",
         "run": "Sikt",
-        "run_short": "R",
         "edit": "Redigera",
-        "edit_short": "E",
-        "delete": "Radera",
-        "delete_short": "X"
+        "delete": "Radera"
       },
       "continue_job": {
         "continue": "Fortsätt där det stannade",

@@ -14,6 +14,31 @@ describe('standard parts', () => {
     expect(screen.getByRole('button', { name: 'Start' }).className).toContain('bg-bb-accent');
     expect(screen.getByRole('button', { name: 'Go' }).className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
   });
+  it('Button: a disabled primary keeps a muted recessed fill and edge so it never vanishes', () => {
+    render(<Button tone="primary" size="hero" disabled>Start</Button>);
+    const button = screen.getByRole('button', { name: 'Start' });
+    expect(button).toBeDisabled();
+    const cls = button.className;
+    expect(cls).toContain('disabled:bg-bb-track');
+    expect(cls).toContain('disabled:text-bb-text-soft');
+    expect(cls).toContain('disabled:shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]');
+    expect(cls).toContain('disabled:cursor-not-allowed');
+    // One disabled look per tone, so the generic surface fill cannot fight the muted fill.
+    expect(cls).not.toContain('disabled:bg-bb-surface');
+    expect(cls).not.toContain('disabled:shadow-none');
+    expect(cls).not.toContain('disabled:text-bb-text-disabled');
+  });
+  it('Button: other tones keep the plain disabled look', () => {
+    const tones = ['default', 'tint', 'quiet', 'danger', 'caution', 'cautionSolid'] as const;
+    render(<>{tones.map((tone) => <Button key={tone} tone={tone} disabled>{tone}</Button>)}</>);
+    for (const tone of tones) {
+      const cls = screen.getByRole('button', { name: tone }).className;
+      expect(cls, tone).toContain('disabled:bg-bb-surface');
+      expect(cls, tone).toContain('disabled:text-bb-text-disabled');
+      expect(cls, tone).toContain('disabled:shadow-none');
+      expect(cls, tone).not.toContain('disabled:bg-bb-track');
+    }
+  });
   it('Button: caution is amber text with an amber edge on the raised background', () => {
     render(<><Button tone="caution">Hold to Fire</Button><Button>Plain</Button></>);
     const cls = screen.getByRole('button', { name: 'Hold to Fire' }).className;

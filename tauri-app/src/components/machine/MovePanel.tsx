@@ -803,11 +803,9 @@ export function MovePanel(): React.ReactElement {
       <Section
         title={t('panels.move.jog')}
         bottomSection="jog"
+        hint={continuousJogSupported ? t('panels.move.hold_to_jog') : undefined}
         className={wide ? undefined : 'shadow-[inset_0_1px_0_rgb(var(--bb-border))]'}
       >
-        {continuousJogSupported && (
-          <p className="m-0 -mt-1 text-hint text-bb-text-muted">{t('panels.move.hold_to_jog')}</p>
-        )}
         <div className="flex flex-wrap items-center gap-3.5">
           <JogDial
             disabled={!jogSupported || !jogControlsReady || finiteJogPending}

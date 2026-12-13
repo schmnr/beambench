@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Wachten..."
         }
       },
-      "job_control": {
-        "cancel": "Annuleer",
-        "pause": "Pauze",
-        "resume": "Hervatten",
-        "start": "Begin"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Midden onder",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Sneltoets (bijvoorbeeld Ctrl+1)",
         "toolbar": "Werkbalk",
         "run": "Loop",
-        "run_short": "R",
         "edit": "Bewerking",
-        "edit_short": "E",
-        "delete": "Verwijderen",
-        "delete_short": "X"
+        "delete": "Verwijderen"
       },
       "continue_job": {
         "continue": "Doorgaan waar het stopte",

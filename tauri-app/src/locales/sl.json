@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "čakanje ..."
         }
       },
-      "job_control": {
-        "cancel": "Prekliči",
-        "pause": "Premor",
-        "resume": "Nadaljevanje",
-        "start": "Začetek"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Spodaj na sredini",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Bližnjica (npr. Ctrl+1)",
         "toolbar": "Orodna vrstica",
         "run": "Teči",
-        "run_short": "R",
         "edit": "Uredi",
-        "edit_short": "E",
-        "delete": "Izbriši",
-        "delete_short": "X"
+        "delete": "Izbriši"
       },
       "continue_job": {
         "continue": "Nadaljuj, kjer se je ustavilo",

@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Várakozás..."
         }
       },
-      "job_control": {
-        "cancel": "Mégsem",
-        "pause": "Szünet",
-        "resume": "Folytatás",
-        "start": "Indítsa el"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Alul középen",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Gyorsbillentyű (pl. Ctrl+1)",
         "toolbar": "Eszköztár",
         "run": "Fut",
-        "run_short": "R",
         "edit": "Szerkesztés",
-        "edit_short": "E",
-        "delete": "Töröl",
-        "delete_short": "X"
+        "delete": "Töröl"
       },
       "continue_job": {
         "continue": "Folytatás ott, ahol leállt",

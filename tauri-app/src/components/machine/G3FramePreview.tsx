@@ -39,7 +39,7 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
   const modeWord = t(mode === 'rectangular' ? 'panels.machine.laser.frame_mode_rect' : 'panels.machine.laser.frame_mode_hull');
   const modeTitle = t(mode === 'rectangular' ? 'panels.machine.laser.rectangular_frame' : 'panels.machine.laser.rubber_band_frame');
   return <>
-    <Button tone="primary" fill wrap disabled={!ready && !framing}
+    <Button fill wrap disabled={!ready && !framing}
       icon={framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
       onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else void preview(); }}>
       {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}

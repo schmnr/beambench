@@ -13,6 +13,15 @@
   is in an alarm. Speed and power overrides during a job now appear once, in
   the Laser panel. Hold to Fire is amber so that red means stop or alarm only.
 
+- The Laser panel in Run mode has a new layout: a large progress readout with
+  the elapsed and remaining time while a job runs, Start in the accent color,
+  Resume in amber, and the feed and power overrides grouped with a Reset All
+  Overrides button.
+
+- The Camera, Macros and Console panels have the refreshed look, with clear
+  empty states when no camera is found or no macros exist, and a note when the
+  console is empty.
+
 - The top bar, status bar, menus, layer tabs, dialogs and shared controls have
   the refreshed look. The connection indicator now uses one set of colors for
   machine state: green for ready, teal for running, amber for paused and red

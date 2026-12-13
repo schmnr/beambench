@@ -35,3 +35,16 @@ it('frames around the outline of the design when Outline is chosen', async () =>
   expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rubber_band');
   expect((await screen.findByRole('button', { name: 'Outline: Rubber band frame' })).getAttribute('aria-pressed')).toBe('true');
 });
+
+it('draws Frame and Finish Framing in the default button tone, like the gantry Frame', async () => {
+  let finish!: () => void;
+  vi.mocked(machineService.previewG3Frame).mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  const isDefaultTone = (el: HTMLElement) =>
+    el.className.includes('bg-bb-surface-2') && !/(^|\s)bg-bb-accent(\s|$)/.test(el.className);
+  render(<G3FramePreview ready projectId="paper" stop={vi.fn(async () => { finish(); })} />);
+  expect(isDefaultTone(screen.getByRole('button', { name: 'Frame' }))).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+  expect(isDefaultTone(screen.getByRole('button', { name: 'Finish Framing' }))).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
+  await screen.findByRole('button', { name: 'Frame' });
+});

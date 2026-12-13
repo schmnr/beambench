@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "čekání..."
         }
       },
-      "job_control": {
-        "cancel": "Zrušit",
-        "pause": "Pauza",
-        "resume": "Pokračovat",
-        "start": "Začněte"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Spodní střed",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Klávesová zkratka (např. Ctrl+1)",
         "toolbar": "Panel nástrojů",
         "run": "Běh",
-        "run_short": "R",
         "edit": "Upravit",
-        "edit_short": "E",
-        "delete": "Vymazat",
-        "delete_short": "X"
+        "delete": "Vymazat"
       },
       "continue_job": {
         "continue": "Pokračovat tam, kde se zastavila",

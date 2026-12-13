@@ -856,14 +856,16 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(galvoBlock).not.toMatch(/(^|\s)px-3\.5(\s|$)/);
   });
 
-  it('galvoG3: lift buttons keep their names, Frame is the card\'s primary action, no native titles', async () => {
+  it('galvoG3: lift buttons keep their names, Frame has the default tone like the gantry Frame, no native titles', async () => {
     await renderLaser(galvoG3);
     const focus = screen.getByRole('region', { name: 'Focus' });
     for (const name of ['Read lift position', 'Raise the lift', 'Lower the lift']) {
       expect(within(focus).getByRole('button', { name })).not.toHaveAttribute('title');
     }
     const frameCard = screen.getByRole('region', { name: 'Frame' });
-    expect(within(frameCard).getByRole('button', { name: 'Frame' }).className).toContain('bg-bb-accent');
+    const g3Frame = within(frameCard).getByRole('button', { name: 'Frame' });
+    expect(g3Frame.className).toContain('bg-bb-surface-2');
+    expect(g3Frame.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
     expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).toHaveAttribute('aria-pressed', 'false');
     expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).not.toHaveAttribute('title');
     expect(within(frameCard).getByRole('button', { name: 'Box: Rectangular frame' })).toBe(

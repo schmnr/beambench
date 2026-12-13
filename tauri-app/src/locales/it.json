@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "In attesa..."
         }
       },
-      "job_control": {
-        "cancel": "Annulla",
-        "pause": "Pausa",
-        "resume": "Riprendi",
-        "start": "Inizia"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "In basso al centro",
@@ -3272,11 +3266,8 @@
         "hotkey_placeholder": "Tasto di scelta rapida (ad esempio Ctrl+1)",
         "toolbar": "Barra degli strumenti",
         "run": "Correre",
-        "run_short": "R",
         "edit": "Modificare",
-        "edit_short": "E",
-        "delete": "Eliminare",
-        "delete_short": "X"
+        "delete": "Eliminare"
       },
       "continue_job": {
         "continue": "Continua da dove si è fermato",
