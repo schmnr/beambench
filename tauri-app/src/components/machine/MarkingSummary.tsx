@@ -6,6 +6,8 @@ import { useAppStore } from '../../stores/appStore';
 import type { MachineProfile } from '../../types/machine';
 import type { PreviewData } from '../../types/preview';
 import type { CutEntryTemplate, Layer, ProjectObject } from '../../types/project';
+import { depthPassRange, effectiveLineIntervalMm } from '../../types/rasterSettings';
+import { lengthUnitLabel, mmToDisplay } from '../../utils/lengthUnits';
 import { fillAngles } from '../../utils/fillAngles';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { markingRows, pinSource, khz, ns } from '../../utils/marking';
@@ -16,19 +18,20 @@ export function MarkingSettings({ entry, profile }: { entry: CutEntryTemplate; p
   const unit = useAppStore(s => s.settings?.display_unit);
   const time = useSpeedTimeUnit(profile);
   const source = machineCapabilities(profile).source(entry.galvo);
-  const settings = pinSource(entry, profile).galvo;
+  const settings = profile.galvo ? pinSource(entry, profile).galvo : undefined;
   const raster = entry.raster_settings;
   const fill = entry.operation === 'fill' && raster ? fillAngles(raster) : null;
   const depth = entry.operation === 'image' && raster?.mode === 'depth_map';
   const cleanup = depth && raster.depth_cleanup;
-  const passes = depth ? (raster.depth_layers ?? 100) - (raster.depth_start_layer ?? 1) + 1
+  const passes = depth ? depthPassRange(raster).remaining
     : entry.vector_settings?.passes ?? raster?.passes ?? 1;
   const power = entry.power_percent + '%';
   const speed = (value: number) => formatSpeedForDisplay(value, unit, time) + ' ' + speedUnitLabel(unit, time);
-  const interval = raster && entry.operation === 'fill' ? Number((raster.line_interval_mm ?? 0).toFixed(5)) + ' mm' : null;
-  const offset = entry.z_offset_mm ? 'Z ' + entry.z_offset_mm + ' mm' : null;
-  const cleanupFrequency = cleanup ? cleanup.frequency_khz ?? settings?.frequency_khz : null;
-  const cleanupWidth = cleanup ? cleanup.pulse_width_ns ?? settings?.pulse_width_ns : null;
+  const length = (mm: number) => Number(mmToDisplay(mm, unit).toFixed(5)) + ' ' + lengthUnitLabel(unit);
+  const interval = fill ? length(effectiveLineIntervalMm(raster)) : null;
+  const offset = entry.z_offset_mm ? 'Z ' + length(entry.z_offset_mm) : null;
+  const cleanupFrequency = profile.galvo && cleanup ? cleanup.frequency_khz ?? settings?.frequency_khz : null;
+  const cleanupWidth = profile.galvo && cleanup ? cleanup.pulse_width_ns ?? settings?.pulse_width_ns : null;
   const inherited = t('dialog.preview.source_default');
   const frequency = settings?.frequency_khz;
   const width = settings?.pulse_width_ns;

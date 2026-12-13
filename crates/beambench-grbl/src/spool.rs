@@ -48,32 +48,47 @@ fn depth_ranges(
     plan: &ExecutionPlan,
     index: &GcodeIndex,
 ) -> Vec<(std::ops::Range<usize>, DepthPassProgress)> {
-    plan.segments
-        .iter()
-        .enumerate()
-        .filter_map(|(i, segment)| {
-            let PlanSegment::Raster {
+    let mut ranges: Vec<(std::ops::Range<usize>, DepthPassProgress)> = Vec::new();
+    let mut stack = None;
+    for (i, segment) in plan.segments.iter().enumerate() {
+        let tag = match segment {
+            PlanSegment::Raster {
                 depth_pass: Some(tag),
                 ..
-            } = segment
-            else {
-                return None;
-            };
-            let start = index.segment_first_line[i];
-            let end = index
-                .segment_first_line
-                .get(i + 1)
-                .copied()
-                .unwrap_or(index.body_end_line);
-            (start < end).then_some((
-                start..end,
-                DepthPassProgress {
-                    pass: tag.pass,
-                    total: tag.total,
-                },
-            ))
-        })
-        .collect()
+            } => tag,
+            PlanSegment::Travel { .. } => continue,
+            _ => {
+                stack = None;
+                continue;
+            }
+        };
+        let start = index.segment_first_line[i];
+        let end = index
+            .segment_first_line
+            .get(i + 1)
+            .copied()
+            .unwrap_or(index.body_end_line);
+        if start == end {
+            continue;
+        }
+        // Acknowledged travel and air transitions still belong to the last
+        // pass, but only between slices of the same image. Never count
+        // intervening artwork, a move to a new stack or the return home.
+        if stack == Some(tag.stack)
+            && let Some((range, _)) = ranges.last_mut()
+        {
+            range.end = start;
+        }
+        ranges.push((
+            start..end,
+            DepthPassProgress {
+                pass: tag.pass,
+                total: tag.total,
+            },
+        ));
+        stack = Some(tag.stack);
+    }
+    ranges
 }
 
 fn spool_error(error: io::Error) -> GrblError {

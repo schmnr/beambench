@@ -104,6 +104,7 @@ import type { RecoveryInfo } from './services/persistenceService';
 import type { AppEvent } from './types/events';
 import type { AppSettings } from './types/commands';
 import type { CameraDeviceInfo } from './types/camera';
+import { useActiveMachineIsGalvo } from './utils/galvoUi';
 import { isNativeMenuActive } from './utils/platform';
 import { FEEDBACK_REPORT_OPEN_EVENT, type FeedbackReportOpenDetail } from './feedbackEvents';
 import type { JobProgress } from './types/machine';
@@ -246,6 +247,7 @@ interface NativeMenuCommandPayload {
 }
 
 function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogActions }) {
+  const galvo = useActiveMachineIsGalvo();
   const hasLaserPosition = useMachineStore((s) => reportedPosition(s, 'machine_position') !== null);
   const project = useProjectStore((s) => s.project);
   const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
@@ -381,6 +383,7 @@ function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogAc
     canRedo,
     canUndo,
     hasLaserPosition,
+    galvo,
     customHotkeysKey,
     hasClipboard,
     hiddenPanelIdsKey,

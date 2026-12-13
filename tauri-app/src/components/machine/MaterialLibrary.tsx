@@ -390,7 +390,7 @@ export function MaterialLibrary() {
       </div>
       <div className="flex gap-1">
         <button
-          className="flex-1 px-2 py-1 text-xs bg-bb-accent text-bb-on-accent rounded hover:bg-bb-accent-hover"
+          className="flex-1 px-2 py-1 text-xs bg-bb-accent text-bb-on-accent rounded hover:bg-bb-accent-hover disabled:opacity-50"
           disabled={!canAdd}
           title={features.galvo ? t('marking.seed') : undefined}
           onClick={handleAdd}

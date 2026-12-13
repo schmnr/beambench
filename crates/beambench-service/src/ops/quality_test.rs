@@ -1179,6 +1179,7 @@ pub fn quality_test_preview(
                     profile.max_power_percent,
                     source.max_power_percent,
                 );
+                entry.power_min_percent = entry.power_min_percent.min(entry.power_percent);
             }
         }
     }
@@ -2759,6 +2760,24 @@ mod tests {
 
         assert!(preview.preview.stats.segment_count > 0);
         assert!(!preview.preview.layers.is_empty());
+    }
+
+    #[test]
+    fn rounded_fiber_interval_cells_keep_minimum_power_within_their_maximum() {
+        let mut profile = galvo_profile();
+        profile.firmware_type = "bsl".into();
+        let ctx = ServiceContext::with_settings(settings_with_active_profile(profile));
+        let mut settings = interval_settings();
+        settings.power_percent = 24.25;
+        settings.steps = 2;
+        let preview = quality_test_preview(&ctx, &QualityTestRequest::Interval(settings)).unwrap();
+        assert_eq!(preview.cell_layer_ids.len(), 2);
+        for id in preview.cell_layer_ids {
+            let layer = preview.layers.iter().find(|layer| layer.id == id).unwrap();
+            let entry = &layer.entries[0];
+            assert_eq!(entry.power_percent, 24.);
+            assert_eq!(entry.power_min_percent, 24.);
+        }
     }
 
     #[test]

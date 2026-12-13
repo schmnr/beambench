@@ -5,19 +5,33 @@
 - GRBL gantry lasers can now engrave height maps with 3D Sliced
   (Experimental). Set the pass count, starting pass, scan angles, overscan
   and optional cleanup in the image layer. Progress follows the pass
-  acknowledged by the controller.
-
+  acknowledged by the controller and keeps the last pass during travel and
+  Air Assist delays between slices. This allows Stop to report the pass
+  reached during those transitions. Tested offline.
+- Generic GRBL connections use the saved controller when identification
+  is unavailable. GRBL Settings, Air Assist and 3D Sliced also recognize
+  profiles with the firmware names `grbl-hal` and `fluid-nc`.
+- On galvos, the macOS Laser Tools menu disables Focus Test and the
+  in-app menu starts with Material Test without a leading divider.
 - Fill and Material Test now support Cross-Hatch and multiple fill angles.
-  Review the angle sequence and total sweeps before marking.
-- Machine profiles can override the app’s speed units. Galvo material grids
-  print the selected speed units without changing the job speed.
+  Review the angle sequence and total sweeps before marking. Evenly spaced
+  angle increments are rounded to three decimal places. Fill interval
+  limits now match the displayed inch values.
+- Machine profiles can override the app's speed units. Galvo material grids
+  print the selected speed units without changing the job speed. Restoring
+  the app default clears the unsaved change if no other edits remain.
+  API clients can clear the override with `"speed_time_unit": null` in a
+  profile PATCH request.
 - The Laser panel and Preview show planned sources, pulse settings, and
-  warnings for hidden output layers. Autofocus explains which saved position
-  it recalls and keeps the marking source unchanged.
+  warnings for hidden output layers. Distances use the selected units,
+  gantry summaries omit galvo pulse settings and remaining pass counts
+  match the planner's limits. Autofocus explains which saved position it
+  recalls and keeps the marking source unchanged.
 - Save a cell from a galvo Material or Interval Test preview to the Material
   Library. New galvo presets use the selected layer, and saved test recipes
   and presets retain the source, frequency and supported pulse width.
-
+  Disabled Add buttons are dimmed and cell names skip missing sources.
+  Rounded fiber test cells keep minimum power within the saved maximum.
 - Reset keeps layer Output unchanged. On galvo layers it also keeps the
   source, pulse settings, speed and power.
 - Material and Interval tests use the preset's laser source, frequency and
@@ -33,19 +47,22 @@
 - 3D Sliced Preview shows the first cleanup pass for each image. Clean whole
   image warns that it includes white areas and previously transparent backgrounds.
 - Depth settings show finer line intervals. Main and cleanup frequency limits
-  now take the saved G3 fiber pulse duration into account.
+  now take the saved G3 fiber pulse duration into account, including
+  rounding at the upper frequency limit.
 - Preview checks the command limit for calibrated G3 depth jobs. Time estimates
   include settling delays within long strokes.
 - G3 jobs reuse the USB packets prepared at Start. The progress bar advances
   as the controller reports depth passes, including when resuming a job.
+  Packet reuse and depth progress were checked offline.
 - Layers now hide Air Assist when the selected controller cannot apply it
   or the profile has no configured air commands. Switching machines keeps
-  the project’s saved air settings.
+  the project's saved air settings.
 - G3 fiber jobs sent directly over USB now include the selected pulse
   frequency. Previously, changing frequency left the job data unchanged.
-  The new frequency command has been checked offline only.
+  Fiber marking was confirmed on one G3. The frequency values were
+  checked in the generated commands.
 - G3 jobs now finish the last segment of each stroke before applying the
-  next layer's pulse, power and delay settings.
+  next layer's pulse, power and delay settings. Checked offline.
 
 ## 0.2.51
 

@@ -1,3 +1,4 @@
+import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
 import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { activeCapabilities, machineCapabilities } from '../../utils/machineCapabilities';
@@ -120,19 +121,6 @@ type CloseGuard = {
 };
 
 const REFRESH_SYMBOL = '↻';
-
-function cloneProfile(profile: MachineProfile): MachineProfile {
-  return {
-    ...profile,
-    ...(profile.scanning_offsets
-      ? { scanning_offsets: profile.scanning_offsets.map((entry) => ({ ...entry })) }
-      : {}),
-  };
-}
-
-function sameProfileSnapshot(a: MachineProfile, b: MachineProfile): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
 
 function formatErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -936,11 +924,12 @@ function MachineTab({
 
   const updateField = <K extends keyof MachineProfile>(field: K, value: MachineProfile[K]) => {
     if (!activeProfileId || !editProfile) return;
+    const draft = { ...editProfile, [field]: value };
     setDraftsByProfileId((current) => ({
       ...current,
       [activeProfileId]: {
-        draft: { ...editProfile, [field]: value },
-        dirty: true,
+        draft,
+        dirty: !sameProfileSnapshot(draft, activeProfile),
       },
     }));
   };
@@ -2189,8 +2178,9 @@ function ProfilesTab() {
 
   const updateField = <K extends keyof MachineProfile>(field: K, value: MachineProfile[K]) => {
     if (!editingProfile) return;
-    setEditingProfile({ ...editingProfile, [field]: value });
-    setIsDirty(true);
+    const draft = { ...editingProfile, [field]: value };
+    setEditingProfile(draft);
+    setIsDirty(!sameProfileSnapshot(draft, profiles.find(profile => profile.id === draft.id)));
   };
   const originOptions = [
     { value: 'bottom_left', label: t('dialog.device_settings.origin_bottom_left') },

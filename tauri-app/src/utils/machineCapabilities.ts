@@ -13,11 +13,13 @@ export function machineCapabilities(
   model?: ControllerModel | null,
   runtime?: Pick<DeviceCapabilities, 'can_pause_resume' | 'supports_rotary'> | null,
 ) {
-  const firmware = profile?.firmware_type?.trim().toLowerCase();
+  const firmware = profile?.firmware_type?.trim().toLowerCase().replace(/^(grbl|fluid)-/, '$1_') || undefined;
   const selection = profile?.connection_preference?.controller_selection;
   const savedDriver = selection?.mode === 'known_driver' ? selection.driver
     : selection?.mode === 'generic_grbl_compatible' ? 'grbl' : undefined;
-  const driver = model ?? savedDriver ?? firmware;
+  // Generic sessions without an identified model report 'unknown'. Prefer
+  // an explicit profile in that case, while keeping unidentified devices unknown.
+  const driver = model && model !== 'unknown' ? model : savedDriver ?? firmware ?? model ?? undefined;
   const bsl = driver === 'bsl' || firmware === 'bsl';
   const galvo = bsl || !!profile?.galvo ||
     ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(driver ?? '');
@@ -39,8 +41,7 @@ export function machineCapabilities(
     overscan: !galvo,
     perforation: !galvo,
     grayscale: !galvo || bsl,
-    depthMap: galvo || (grbl && driver != null && driver !== 'laser_pecker')
-      || (driver === 'unknown' && selection?.mode === 'generic_grbl_compatible'),
+    depthMap: galvo || (grbl && driver != null && driver !== 'laser_pecker'),
     zOffset: bsl || (!galvo && profile?.supports_z_moves === true),
     acceptsRecipe(settings?: GalvoEntrySettings | null) {
       if (!settings || !profile) return true;

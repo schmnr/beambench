@@ -32,7 +32,10 @@ export function FillAngles({ raster, onChange }: {
         <NumberInput commit="blur" label={t('marking.count')} min={2} max={36}
           value={count} onChange={v => {
             const n = Math.round(v);
-            setAngles(n, Math.abs(count * increment - 180) < 0.001 ? 180 / n : increment);
+            // Keep even spacing as the count changes, including after rounding
+            // a repeating decimal (e.g. 180 / 7) to the displayed precision.
+            const even = Math.abs(increment - 180 / count) <= 0.0005;
+            setAngles(n, even ? Number((180 / n).toFixed(3)) : increment);
           }} />
         <NumberInput commit="blur" label={t('panels.sub_layer_stack.depth_angle_increment')}
           min={0.001} max={359.999} step={1} value={increment} onChange={v => setAngles(count, v)} />

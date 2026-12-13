@@ -36,10 +36,18 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         )
 }
 
+// A missing field preserves the saved override. Explicit null clears it.
+fn present_unit<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<beambench_core::SpeedTimeUnit>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SaveProfileRequest {
-    speed_time_unit: Option<beambench_core::SpeedTimeUnit>,
+    #[serde(default, deserialize_with = "present_unit")]
+    speed_time_unit: Option<Option<beambench_core::SpeedTimeUnit>>,
     quality_test_settings: Option<beambench_core::QualityTestSettings>,
     supports_z_moves: Option<bool>,
     z_move_feed_mm_min: Option<f64>,
@@ -259,7 +267,7 @@ fn create_save_input(
         default_fire_power_percent: body
             .default_fire_power_percent
             .unwrap_or(defaults.default_fire_power_percent),
-        speed_time_unit: body.speed_time_unit,
+        speed_time_unit: body.speed_time_unit.flatten(),
         quality_test_settings: defaults.quality_test_settings.clone(),
         rotary_enabled: body.rotary_enabled.unwrap_or(defaults.rotary_enabled),
         rotary_type: body.rotary_type.unwrap_or(defaults.rotary_type),
@@ -366,7 +374,7 @@ fn merge_save_input(
         default_fire_power_percent: body
             .default_fire_power_percent
             .unwrap_or(existing.default_fire_power_percent),
-        speed_time_unit: body.speed_time_unit.or(existing.speed_time_unit),
+        speed_time_unit: body.speed_time_unit.unwrap_or(existing.speed_time_unit),
         quality_test_settings: body
             .quality_test_settings
             .unwrap_or(existing.quality_test_settings),
@@ -627,7 +635,7 @@ mod tests {
                     .uri("/api/v1/profiles")
                     .header("content-type", "application/json")
                     .body(axum::body::Body::from(
-                        r#"{"name":"My Laser","bed_width_mm":400.0}"#,
+                        r#"{"name":"My Laser","bed_width_mm":400.0,"speed_time_unit":"seconds"}"#,
                     ))
                     .unwrap(),
             )
@@ -673,6 +681,29 @@ mod tests {
         assert_eq!(updated["name"], "Updated Laser");
         assert_eq!(updated["default_baud_rate"], 230400);
         assert_eq!(updated["bed_width_mm"], 400.0);
+        assert_eq!(updated["speed_time_unit"], "seconds");
+
+        for unit in [serde_json::json!("minutes"), serde_json::Value::Null] {
+            let response = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .method("PATCH")
+                        .uri(format!("/api/v1/profiles/{profile_id}"))
+                        .header("content-type", "application/json")
+                        .body(axum::body::Body::from(
+                            serde_json::json!({"speed_time_unit": unit}).to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let saved: serde_json::Value =
+                serde_json::from_slice(&collect_body(response).await).unwrap();
+            assert_eq!(saved["speed_time_unit"], unit);
+            assert_eq!(saved["max_speed_mm_min"], created["max_speed_mm_min"]);
+        }
 
         let active_response = app
             .clone()

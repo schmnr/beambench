@@ -77,7 +77,14 @@ impl GalvoSource {
         if self.kind == GalvoSourceKind::Fiber
             && let Some(pen) = self.g3_pen_pulses
         {
-            self.frequency_khz_max.min(1000.0 / pen.pulse_width_us)
+            let limit = self.frequency_khz_max.min(1000.0 / pen.pulse_width_us);
+            // Division can round up. Advertise the highest value that also
+            // passes the native list's period check after converting back.
+            if 1000.0 / limit < pen.pulse_width_us {
+                limit.next_down()
+            } else {
+                limit
+            }
         } else {
             self.frequency_khz_max
         }
@@ -494,6 +501,23 @@ impl GalvoFirstUseState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fiber_frequency_limit_fits_the_saved_pulse_after_round_trip() {
+        let mut source = GalvoSource {
+            frequency_khz_max: 1000.,
+            g3_pen_pulses: Some(G3PenPulseDefaults {
+                pulse_width_us: 1.9,
+                mopa_width_ns: 100,
+            }),
+            ..GalvoSource::default()
+        };
+        let limit = source.max_job_frequency_khz();
+        assert!(1000. / limit >= 1.9);
+        assert!(1000. / limit.next_up() < 1.9);
+        source.frequency_khz_max = 500.;
+        assert_eq!(source.max_job_frequency_khz(), 500.);
+    }
 
     #[test]
     fn g3_master_oscillator_timing_preserves_explicit_zero_and_requires_both_delays() {

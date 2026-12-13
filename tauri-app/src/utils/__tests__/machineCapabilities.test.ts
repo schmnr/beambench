@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeMachineProfile } from '../../test-utils/projectFixtures';
+import { layerAirAssist } from '../airAssist';
 import { machineCapabilities } from '../machineCapabilities';
 
 const galvo = makeMachineProfile({
@@ -14,6 +15,36 @@ const galvo = makeMachineProfile({
 });
 
 describe('machine capabilities', () => {
+  it('resolves the profile only when the runtime cannot identify the model', () => {
+    const generic = makeMachineProfile({
+      firmware_type: ' ',
+      connection_preference: {
+        type: 'serial', port_name: 'test', baud_rate: 115200,
+        controller_selection: { mode: 'generic_grbl_compatible' },
+      },
+    });
+    for (const profile of [generic, ...['grbl', 'fluid-nc', 'GRBL-HAL'].map(firmware_type =>
+      makeMachineProfile({ firmware_type }))]) {
+      expect(machineCapabilities(profile, 'unknown')).toMatchObject({ grbl: true, depthMap: true });
+      expect(layerAirAssist({ profiles: [profile], activeProfileId: profile.id,
+        runtimeControllerModel: 'unknown', connectionPreview: false })).toBe('toggle');
+      expect(machineCapabilities(profile, 'ruida')).toMatchObject({ grbl: false, depthMap: false });
+    }
+    expect(machineCapabilities(undefined, 'unknown').depthMap).toBe(false);
+    expect(machineCapabilities(makeMachineProfile({ firmware_type: ' ' })).driver).toBeUndefined();
+  });
+
+  it('advertises a fiber frequency that fits the pulse after converting back to a period', () => {
+    const source = { ...galvo.galvo!.sources[0], frequency_khz_max: 1000,
+      g3_pen_pulses: { pulse_width_us: 1.9, mopa_width_ns: 100 } };
+    const capabilities = machineCapabilities({ ...galvo, galvo: { ...galvo.galvo!, sources: [source] } });
+    const maximum = capabilities.source()!.frequency_khz_max!;
+    expect(1000 / maximum).toBeGreaterThanOrEqual(1.9);
+    expect(capabilities.acceptsRecipe({ frequency_khz: maximum })).toBe(true);
+    expect(capabilities.acceptsRecipe({ frequency_khz: 1000 / 1.9 })).toBe(false);
+    expect(source.frequency_khz_max).toBe(1000);
+  });
+
   it('resolves inherited and explicit sources without substituting an unknown id', () => {
     const features = machineCapabilities(galvo);
     expect(features.powerStep()).toBe(1);

@@ -31,6 +31,13 @@ export function displayLineInterval(mm: number, unit: DisplayUnit): number {
   return Number(mmToDisplay(mm, unit).toFixed(unit === 'inches' ? 5 : 3));
 }
 
+// The displayed inch endpoints can fall just outside the exact mm bounds.
+export function lineIntervalToMm(value: number, unit: DisplayUnit, min = 0.01, max = 10): number {
+  if (value <= displayLineInterval(min, unit)) return min;
+  if (value >= displayLineInterval(max, unit)) return max;
+  return displayToMm(value, unit);
+}
+
 /** Short unit label for a length field. */
 export function lengthUnitLabel(unit: DisplayUnit = 'mm'): string {
   return unit === 'inches' ? 'in' : 'mm';

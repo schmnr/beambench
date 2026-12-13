@@ -1,3 +1,4 @@
+import { depthPassRange, DEPTH_LAYERS_MAX } from '../../types/rasterSettings';
 import { jobSource } from '../../utils/galvoSource';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,14 +14,11 @@ import {
   speedStepForUnit,
   speedUnitLabel,
 } from '../../utils/speedUnits';
-import { displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, displayLineInterval } from '../../utils/lengthUnits';
+import { labelWithUnit, lengthStep, lengthUnitLabel, displayLineInterval, lineIntervalToMm } from '../../utils/lengthUnits';
 
-// SYNC WITH RUST: `DEPTH_LAYERS_MAX` and `DepthCleanup::default()` in
-// crates/beambench-core/src/layer.rs.
-export const DEPTH_LAYERS_MAX = 1000;
-export const DEPTH_LAYERS_DEFAULT = 100;
 const MAX_CLEANUP_SPEED_MM_MIN = 600_000;
 
+// Mirror DepthCleanup::default() in crates/beambench-core/src/layer.rs.
 export function defaultDepthCleanup(): DepthCleanup {
   return {
     every_n_passes: 2,
@@ -57,8 +55,7 @@ export function DepthMapFields({
   onChange: (settings: RasterSettings) => void;
 }) {
   const { t } = useTranslation();
-  const total = Math.min(DEPTH_LAYERS_MAX, Math.max(1, settings.depth_layers ?? DEPTH_LAYERS_DEFAULT));
-  const start = Math.min(total, Math.max(1, settings.depth_start_layer ?? 1));
+  const { total, start } = depthPassRange(settings);
   const cleanup = settings.depth_cleanup ?? null;
   const setCleanup = (patch: Partial<DepthCleanup>) => {
     if (cleanup) onChange({ ...settings, depth_cleanup: { ...cleanup, ...patch } });
@@ -188,7 +185,7 @@ export function DepthMapFields({
               lengthUnitLabel(displayUnit),
             )}
             value={displayLineInterval(cleanup.line_interval_mm, displayUnit)}
-            onChange={(value) => setCleanup({ line_interval_mm: displayToMm(value, displayUnit) })}
+            onChange={(value) => setCleanup({ line_interval_mm: lineIntervalToMm(value, displayUnit, 0.005, gantry ? 10 : 1) })}
             min={displayLineInterval(0.005, displayUnit)}
             max={displayLineInterval(gantry ? 10 : 1, displayUnit)}
             step={lengthStep(displayUnit, 0.005, 0.0002)}
