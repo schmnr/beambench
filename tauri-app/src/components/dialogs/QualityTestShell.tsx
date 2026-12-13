@@ -27,6 +27,7 @@ import {
 } from '../../types/machine';
 import type { Layer, Workspace } from '../../types/project';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { TestCellPicker } from './TestCellPicker';
 import { PreviewWindow } from './PreviewWindow';
 import { Eye, FileDown, Frame, Layers3, Pause, Play, Square, TriangleAlert } from 'lucide-react';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
@@ -171,7 +172,10 @@ export function QualityTestShell({
   const project = useProjectStore((s) => s.project);
   const projectWorkspace = project?.workspace ?? null;
 
-  const [previewResp, setPreviewResp] = useState<QualityTestPreviewResponse | null>(null);
+  const request = buildRequest();
+  const previewKey = JSON.stringify([activeProfileId, activeProfile?.galvo, activeProfile?.max_power_percent, request]);
+  const [lastPreview, setLastPreview] = useState<{ key: string; response: QualityTestPreviewResponse } | null>(null);
+  const previewResp = lastPreview?.key === previewKey ? lastPreview.response : null;
   const [showPreview, setShowPreview] = useState(false);
   const [busy, setBusy] = useState<
     null | 'preview' | 'frame' | 'start' | 'save' | 'canvas' | 'pause' | 'resume' | 'stop'
@@ -193,7 +197,9 @@ export function QualityTestShell({
   );
 
   const previewLayers = useMemo(
-    () => (previewResp ? buildStubLayersForPreview(previewResp.preview) : []),
+    () => previewResp?.layers?.map((layer, i) => ({
+      ...layer, color_tag: QT_LAYER_PALETTE[i % QT_LAYER_PALETTE.length],
+    })) ?? (previewResp ? buildStubLayersForPreview(previewResp.preview) : []),
     [previewResp],
   );
 
@@ -244,8 +250,8 @@ export function QualityTestShell({
     setErrorText(null);
     setBusy('preview');
     try {
-      const resp = await qualityTestService.preview(buildRequest());
-      setPreviewResp(resp);
+      const response = await qualityTestService.preview(request);
+      setLastPreview({ key: previewKey, response });
       setShowPreview(true);
     } catch (e) {
       setErrorText(formatQualityTestError(e as string));
@@ -523,6 +529,10 @@ export function QualityTestShell({
           </div>
         )}
         <div className="mb-3 space-y-2 rounded-xl border border-bb-border bg-bb-panel p-3">{children}</div>
+
+        {activeProfile?.galvo && toolKind !== 'focus' && (previewResp
+          ? <TestCellPicker key={previewResp.preview.plan_id} profile={activeProfile} response={previewResp} />
+          : <p className="mb-3 text-xs text-bb-text-muted">{t('marking.preview')}</p>)}
 
         {previewResp && previewResp.warnings.length > 0 && (
           <div className="mb-2">

@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Privzeto v aplikaciji",
+    "angles": "Koti polnila",
+    "single": "En kot",
+    "multiple": "Več kotov",
+    "count": "Število kotov",
+    "sweeps": "Skupno število prehodov {total}",
+    "hidden": "Skrito z vklopljenim izhodom",
+    "offsets": "Za to opravilo uporabite en odmik Z.",
+    "focus": "Samodejno ostrenje prikliče shranjeni položaj vira, ne da bi spremenilo vir za označevanje.",
+    "pick": "Izberite celico kot v predogledu.",
+    "duplicates": "Nekatere celice imajo enake nastavitve.",
+    "save": "Shrani celico v knjižnico materialov",
+    "saved": "Celica je shranjena v knjižnici materialov",
+    "preview": "Odprite predogled, da shranite celico v knjižnico materialov.",
+    "seed": "Uporabi prvi vnos izbrane plasti. Izberite plast z združljivim virom."
+  },
   "common": {
     "machine_unsupported": "Ta naprava tega ne podpira",
     "apply": "Uporabi",

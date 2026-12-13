@@ -1,3 +1,7 @@
+import { pinSource } from '../../utils/marking';
+import { machineCapabilities } from '../../utils/machineCapabilities';
+import { FillAngles } from '../properties/FillAngles';
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -211,7 +215,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   const push = useNotificationStore((s) => s.push);
   const appSettings = useAppStore((s) => s.settings);
   const displayUnit = appSettings?.display_unit === 'inches' ? 'inches' : 'mm';
-  const speedTimeUnit = appSettings?.speed_time_unit === 'seconds' ? 'seconds' : 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
   const speedLabel = speedUnitLabel(displayUnit, speedTimeUnit);
   const speedStep = speedStepForUnit(displayUnit, speedTimeUnit);
   const minDisplaySpeed = speedMmMinToDisplay(1, displayUnit, speedTimeUnit);
@@ -269,7 +273,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   useQualityTestSettingsPersistence('material', settings);
 
   const buildRequest = (): QualityTestRequest =>
-    ({ kind: 'material', ...settings }) as QualityTestRequest;
+    ({ kind: 'material', ...settings, label_units: galvo ? [displayUnit, speedTimeUnit] : undefined }) as QualityTestRequest;
 
   const update = <K extends keyof MaterialTestSettings>(key: K, value: MaterialTestSettings[K]) =>
     setSettings((s) => ({ ...s, [key]: value }));
@@ -352,11 +356,22 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     });
   };
 
+  const compatible = (sample: CutEntry) => {
+    const features = machineCapabilities(activeProfile);
+    if (features.acceptsRecipe(sample.galvo) && (!galvo || features.source(sample.galvo))) return true;
+    push([sample.galvo?.source_id, t('common.machine_unsupported')].filter(Boolean).join(' · '), 'warning');
+    return false;
+  };
+
   const saveRecipe = async () => {
+    if (!compatible(settings.sample_entry)) return;
     const id = selectedRecipeId || crypto.randomUUID();
     const name =
       recipeName.trim() || recipes.find((r) => r.id === id)?.name || t('dialog.material_test.recipe_default', { index: recipes.length + 1 });
-    const recipe: MaterialTestRecipe = { id, name, settings: clone(settings) };
+    const saved = clone(settings);
+    saved.sample_entry = pinSource(saved.sample_entry, activeProfile);
+    if (galvo) saved.label_units = [displayUnit, speedTimeUnit];
+    const recipe: MaterialTestRecipe = { id, name, settings: saved };
     const next = [...recipes.filter((r) => r.id !== id), recipe];
     await persistQualityTestSettings(next, id);
     setSelectedRecipeId(id);
@@ -366,7 +381,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
 
   const loadRecipe = () => {
     const recipe = recipes.find((r) => r.id === selectedRecipeId);
-    if (!recipe) return;
+    if (!recipe || !compatible(recipe.settings.sample_entry)) return;
     setSettings(fitMaterialSettingsToMachine(normalizeMaterialSettings(recipe.settings), galvo));
     setRecipeName(recipe.name);
     push(t('dialog.material_test.recipe_loaded', { name: recipe.name }), 'info');
@@ -388,7 +403,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
 
   const importRecipes = async () => {
     const imported = await qualityTestService.importRecipes();
-    if (!imported || imported.length === 0) return;
+    if (!imported?.length || !imported.every(r => compatible(r.settings.sample_entry))) return;
     const byId = new Map(recipes.map((r) => [r.id, r]));
     for (const recipe of imported) byId.set(recipe.id, recipe);
     const next = [...byId.values()];
@@ -715,6 +730,12 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
             step={lengthStep(displayUnit, 0.01, 0.001)}
           />
         )}
+        {raster && settings.sample_entry.operation === 'fill' && <>
+          <NumberInput commit="blur" label={t('panels.sub_layer_stack.scan_angle_degrees_symbol')}
+            min={0} max={360} value={raster.scan_angle}
+            onChange={scan_angle => updateSampleEntry({ raster_settings: { ...raster, scan_angle } })} />
+          <FillAngles raster={raster} onChange={raster_settings => updateSampleEntry({ raster_settings })} />
+        </>}
         <NumberInput
           label={labelWithUnit(t('dialog.material_test.cell_width'), lengthUnitLabel(displayUnit))}
           value={roundDisplayLength(mmToDisplay(settings.cell_w_mm, displayUnit), displayUnit)}

@@ -1,3 +1,4 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ClbImportReport } from '../../types/material';
@@ -19,7 +20,7 @@ export function MaterialLibraryImportReview({ report, importing, error, onCancel
   const { t } = useTranslation();
   const settings = useAppStore((s) => s.settings);
   const unit = settings?.display_unit ?? 'mm';
-  const timeUnit = settings?.speed_time_unit ?? 'minutes';
+  const timeUnit = useSpeedTimeUnit();
 
   return createPortal(
     <MovableResizableDialogFrame

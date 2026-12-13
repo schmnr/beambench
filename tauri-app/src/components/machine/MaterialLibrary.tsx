@@ -1,3 +1,7 @@
+import { pinSource, khz, ns } from '../../utils/marking';
+import { machineCapabilities } from '../../utils/machineCapabilities';
+import { useMachineStore } from '../../stores/machineStore';
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -85,7 +89,7 @@ export function MaterialLibrary() {
   const project = useProjectStore((s) => s.project);
   const appSettings = useAppStore((s) => s.settings);
   const displayUnit = appSettings?.display_unit === 'inches' ? 'inches' : 'mm';
-  const speedTimeUnit = appSettings?.speed_time_unit === 'seconds' ? 'seconds' : 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
   const speedLabel = speedUnitLabel(displayUnit, speedTimeUnit);
   const formatThickness = (mm: number) => String(roundDisplayLength(mmToDisplay(mm, displayUnit), displayUnit));
 
@@ -161,19 +165,30 @@ export function MaterialLibrary() {
     thickMap.set(thickKey, arr);
   }
 
+  const profile = useMachineStore(s => s.profiles?.find(p => p.id === s.activeProfileId));
+  const layerForRecipe = project?.layers.find(l => l.id === effectiveLayerId && !l.is_tool_layer);
+  const features = machineCapabilities(profile);
+  const canCapture = (entry: ReturnType<typeof newMaterialEntry>) =>
+    !!features.source(entry.galvo) && features.acceptsRecipe(entry.galvo);
+  const primary = layerForRecipe?.entries[0];
+  const canAdd = !features.galvo || (primary && canCapture(primary));
+
   function handleAdd(): void {
+    if (!canAdd) return;
+    const seed = features.galvo && primary ? pinSource(primary, profile) : newMaterialEntry();
     savePreset(withMaterialEntries({
       id: crypto.randomUUID(),
       name: t('panels.machine.material_library.new_preset'),
       material: t('panels.machine.material_library.custom_material'),
-      thickness_mm: 3.0,
+      ...(features.galvo && { device_profile: profile?.name }),
+      thickness_mm: features.galvo ? project?.material_height_mm ?? 0 : 3.0,
       operation: 'line',
       speed_mm_min: 1000,
       power_percent: 50,
       passes: 1,
       notes: '',
       category: '',
-    }, [newMaterialEntry()]));
+    }, [seed]));
   }
 
   const hasUnsavedChanges = editingPreset !== null && (
@@ -376,6 +391,8 @@ export function MaterialLibrary() {
       <div className="flex gap-1">
         <button
           className="flex-1 px-2 py-1 text-xs bg-bb-accent text-bb-on-accent rounded hover:bg-bb-accent-hover"
+          disabled={!canAdd}
+          title={features.galvo ? t('marking.seed') : undefined}
           onClick={handleAdd}
         >
           {t('panels.machine.material_library.add')}
@@ -398,7 +415,7 @@ export function MaterialLibrary() {
         <button
           data-testid="create-from-layer"
           className="px-2 py-1 text-xs bg-bb-bg border border-bb-border text-bb-text rounded hover:bg-bb-hover"
-          disabled={!effectiveLayerId || project?.layers.find((l) => l.id === effectiveLayerId)?.is_tool_layer}
+          disabled={!primary || (features.galvo && !layerForRecipe?.entries.every(canCapture))}
           onClick={() => {
             const layer = project?.layers.find((l) => l.id === effectiveLayerId);
             if (!layer || layer.is_tool_layer) return;
@@ -410,14 +427,15 @@ export function MaterialLibrary() {
                 layer: layer.name || t('panels.machine.material_library.layer'),
               }),
               material: t('panels.machine.material_library.custom_material'),
-              thickness_mm: 3.0,
+              ...(features.galvo && { device_profile: profile?.name }),
+              thickness_mm: features.galvo ? project?.material_height_mm ?? 0 : 3.0,
               operation: entry.operation,
               speed_mm_min: entry.speed_mm_min,
               power_percent: entry.power_percent,
               passes: entry.vector_settings?.passes ?? entry.raster_settings?.passes ?? 1,
               notes: '',
               category: '',
-            }, layer.entries));
+            }, layer.entries.map(e => pinSource(e, profile))));
           }}
         >
           {t('panels.machine.material_library.from_layer')}
@@ -521,6 +539,13 @@ export function MaterialLibrary() {
               >
                 <div className="flex-1 truncate">
                   <div className="font-medium">{preset.name}</div>
+                  {preset.entries?.[0]?.galvo?.source_id && (
+                    <div className="text-bb-text-muted">
+                      {preset.entries[0].galvo.source_id}
+                      {preset.entries[0].galvo.frequency_khz != null && <> · {khz(preset.entries[0].galvo.frequency_khz)}</>}
+                      {preset.entries[0].galvo.pulse_width_ns != null && <> · {ns(preset.entries[0].galvo.pulse_width_ns)}</>}
+                    </div>
+                  )}
                   {!!preset.entries?.length && <div className="text-bb-text-muted">{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</div>}
                   <div className="text-bb-text-muted">
                     {preset.material}

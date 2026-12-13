@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Predefinito dell’app",
+    "angles": "Angoli di riempimento",
+    "single": "Angolo singolo",
+    "multiple": "Più angoli",
+    "count": "Numero di angoli",
+    "sweeps": "Scansioni totali {total}",
+    "hidden": "Nascosto con uscita attiva",
+    "offsets": "Usa un solo offset Z per questo lavoro.",
+    "focus": "La messa a fuoco automatica richiama la posizione salvata per una sorgente senza cambiare la sorgente di marcatura.",
+    "pick": "Scegli una cella come appare nell’anteprima.",
+    "duplicates": "Alcune celle hanno le stesse impostazioni.",
+    "save": "Salva cella nella libreria materiali",
+    "saved": "Cella salvata nella libreria materiali",
+    "preview": "Mostra l’anteprima per salvare una cella nella libreria materiali.",
+    "seed": "Usa la prima voce del livello selezionato. Scegli un livello con una sorgente compatibile."
+  },
   "common": {
     "machine_unsupported": "Non supportato su questa macchina",
     "apply": "Applica",

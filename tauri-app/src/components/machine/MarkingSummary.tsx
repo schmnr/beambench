@@ -1,0 +1,100 @@
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { sourceLabels } from '../../canvas/previewSources';
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
+import { useAppStore } from '../../stores/appStore';
+import type { MachineProfile } from '../../types/machine';
+import type { PreviewData } from '../../types/preview';
+import type { CutEntryTemplate, Layer, ProjectObject } from '../../types/project';
+import { fillAngles } from '../../utils/fillAngles';
+import { machineCapabilities } from '../../utils/machineCapabilities';
+import { markingRows, pinSource, khz, ns } from '../../utils/marking';
+import { formatSpeedForDisplay, speedUnitLabel } from '../../utils/speedUnits';
+
+export function MarkingSettings({ entry, profile }: { entry: CutEntryTemplate; profile: MachineProfile }) {
+  const { t } = useTranslation();
+  const unit = useAppStore(s => s.settings?.display_unit);
+  const time = useSpeedTimeUnit(profile);
+  const source = machineCapabilities(profile).source(entry.galvo);
+  const settings = pinSource(entry, profile).galvo;
+  const raster = entry.raster_settings;
+  const fill = entry.operation === 'fill' && raster ? fillAngles(raster) : null;
+  const depth = entry.operation === 'image' && raster?.mode === 'depth_map';
+  const cleanup = depth && raster.depth_cleanup;
+  const passes = depth ? (raster.depth_layers ?? 100) - (raster.depth_start_layer ?? 1) + 1
+    : entry.vector_settings?.passes ?? raster?.passes ?? 1;
+  const power = entry.power_percent + '%';
+  const speed = (value: number) => formatSpeedForDisplay(value, unit, time) + ' ' + speedUnitLabel(unit, time);
+  const interval = raster && entry.operation === 'fill' ? Number((raster.line_interval_mm ?? 0).toFixed(5)) + ' mm' : null;
+  const offset = entry.z_offset_mm ? 'Z ' + entry.z_offset_mm + ' mm' : null;
+  const cleanupFrequency = cleanup ? cleanup.frequency_khz ?? settings?.frequency_khz : null;
+  const cleanupWidth = cleanup ? cleanup.pulse_width_ns ?? settings?.pulse_width_ns : null;
+  const inherited = t('dialog.preview.source_default');
+  const frequency = settings?.frequency_khz;
+  const width = settings?.pulse_width_ns;
+  return (
+    <span className="break-words text-xs">
+      {profile.galvo && <>
+        <strong>{source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown')}</strong>
+        {!entry.galvo?.source_id && ' (' + inherited + ')'} · {' '}
+      </>}
+      {speed(entry.speed_mm_min)} · {power} · {t('panels.sub_layer_stack.passes')} {passes}
+      {frequency != null && <> · {khz(frequency)}{entry.galvo?.frequency_khz == null && ' (' + inherited + ')'}</>}
+      {width != null && <> · {ns(width)}{entry.galvo?.pulse_width_ns == null && ' (' + inherited + ')'}</>}
+      {interval && <> · {interval}</>}
+      {fill && <> · {fill.sequence} · {t('marking.sweeps', { total: fill.sweeps })}</>}
+      {offset && <> · {offset}</>}
+      {cleanup && <span className="block">{t('panels.sub_layer_stack.depth_cleanup_every')} {cleanup.every_n_passes} · {' '}
+        {speed(cleanup.speed_mm_min)} · {cleanup.power_percent}%
+        {cleanupFrequency != null && <> · {khz(cleanupFrequency)}</>}
+        {cleanupWidth != null && <> · {ns(cleanupWidth)}</>}
+      </span>}
+    </span>
+  );
+}
+
+export function MarkingSummary({ layers, profile, preview, objects }: {
+  layers: Layer[]; profile: MachineProfile; preview?: PreviewData; objects?: ProjectObject[];
+}) {
+  const { t } = useTranslation();
+  const rows = useMemo(() => {
+    const used = objects && new Set(objects.filter(o => o.visible !== false).map(o => o.layer_id));
+    const relevant = (entry: CutEntryTemplate) => entry.operation === 'fill' &&
+      (entry.raster_settings?.crosshatch || (entry.raster_settings?.angle_passes ?? 1) > 1);
+    if (!profile.galvo && !layers.some(layer => layer.entries.some(relevant))) return [];
+    const entries = markingRows(layers, preview, used);
+    return profile.galvo ? entries : entries.filter(({ entry }) => relevant(entry));
+  }, [layers, preview, objects, profile.galvo]);
+  if (!rows.length) return null;
+  const features = machineCapabilities(profile);
+  const names = new Set<string>();
+  const hidden = new Set<string>();
+  const offsets = new Set<number>();
+  for (const { layer, entry } of rows) {
+    const source = features.source(entry.galvo);
+    names.add(source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown'));
+    if (layer.visible === false) hidden.add(layer.name);
+    offsets.add(entry.z_offset_mm ?? 0);
+  }
+  return (
+    <div className={'min-w-0 rounded border border-bb-border px-2 py-1 text-xs' + (preview ? ' mx-3 mb-2' : '')}
+      data-testid="marking-summary">
+      <details open={rows.length === 1}>
+        <summary className="cursor-pointer break-words text-bb-text-muted">
+          {features.galvo ? <>{t('panels.machine.laser.planned_source')} · {' '}
+            <strong className="text-bb-text">{[...names].join(' / ')}</strong></> : t('marking.angles')}
+        </summary>
+        <div className="max-h-32 overflow-auto">
+          {rows.map(({ layer, entry }) => (
+            <div key={layer.id + entry.id} className="break-words py-1">
+              <span className="text-bb-text-muted">{layer.name} · </span>
+              <MarkingSettings entry={entry} profile={profile} />
+            </div>
+          ))}
+        </div>
+      </details>
+      {hidden.size > 0 && <p className="text-bb-warning-fg">{t('marking.hidden')} · {[...hidden].join(', ')}</p>}
+      {features.bsl && offsets.size > 1 && <p className="text-bb-warning-fg">{t('marking.offsets')}</p>}
+    </div>
+  );
+}

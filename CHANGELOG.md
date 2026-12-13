@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fill and Material Test now support Cross-Hatch and multiple fill angles.
+  Review the angle sequence and total sweeps before marking.
+- Machine profiles can override the app’s speed units. Galvo material grids
+  print the selected speed units without changing the job speed.
+- The Laser panel and Preview show planned sources, pulse settings, and
+  warnings for hidden output layers. Autofocus explains which saved position
+  it recalls and keeps the marking source unchanged.
+- Save a cell from a galvo Material or Interval Test preview to the Material
+  Library. New galvo presets use the selected layer, and saved test recipes
+  and presets retain the source, frequency and supported pulse width.
+
 - Reset keeps layer Output unchanged. On galvo layers it also keeps the
   source, pulse settings, speed and power.
 - Material and Interval tests use the preset's laser source, frequency and

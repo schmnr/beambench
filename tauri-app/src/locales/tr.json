@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Uygulama varsayılanı",
+    "angles": "Dolgu açıları",
+    "single": "Tek açı",
+    "multiple": "Birden çok açı",
+    "count": "Açı sayısı",
+    "sweeps": "Toplam tarama {total}",
+    "hidden": "Çıkış açıkken gizli",
+    "offsets": "Bu iş için tek bir Z ofseti kullanın.",
+    "focus": "Otomatik odaklama, markalama kaynağını değiştirmeden kaynağın kayıtlı konumunu çağırır.",
+    "pick": "Önizlemedeki konumuna göre bir hücre seçin.",
+    "duplicates": "Bazı hücrelerde aynı ayarlar var.",
+    "save": "Hücreyi malzeme kitaplığına kaydet",
+    "saved": "Hücre malzeme kitaplığına kaydedildi",
+    "preview": "Hücreyi malzeme kitaplığına kaydetmek için ızgarayı önizleyin.",
+    "seed": "Seçili katmanın ilk girdisini kullanır. Uyumlu kaynağı olan bir katman seçin."
+  },
   "common": {
     "machine_unsupported": "Bu makinede desteklenmiyor",
     "apply": "Uygula",

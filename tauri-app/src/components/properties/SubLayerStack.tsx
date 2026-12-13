@@ -1,6 +1,8 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
 import { GalvoEntryControls } from './GalvoEntryControls';
 import { useMemo, useState } from 'react';
+import { FillAngles } from './FillAngles';
 import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
@@ -45,8 +47,6 @@ const OPERATION_SCORE = 'score' as const;
 const OPERATION_LINE = 'line' as const;
 const DISPLAY_UNIT_INCHES = 'inches' as const;
 const DISPLAY_UNIT_MM = 'mm' as const;
-const SPEED_TIME_SECONDS = 'seconds' as const;
-const SPEED_TIME_MINUTES = 'minutes' as const;
 const GROUP_ALL_SHAPES = 'all_shapes_at_once' as const;
 const GROUPS_TOGETHER = 'groups_together' as const;
 const SHAPES_INDIVIDUALLY = 'shapes_individually' as const;
@@ -279,8 +279,9 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const resetCutEntryToDefaults = useProjectStore((s) => s.resetCutEntryToDefaults);
   const appSettings = useAppStore((s) => s.settings);
   const displayUnit = appSettings?.display_unit === DISPLAY_UNIT_INCHES ? DISPLAY_UNIT_INCHES : DISPLAY_UNIT_MM;
-  const speedTimeUnit = appSettings?.speed_time_unit === SPEED_TIME_SECONDS ? SPEED_TIME_SECONDS : SPEED_TIME_MINUTES;
+  const speedTimeUnit = useSpeedTimeUnit();
   const speedLabel = speedUnitLabel(displayUnit, speedTimeUnit);
+  const alternateTimeUnit = speedTimeUnit === 'seconds' ? 'minutes' : 'seconds';
   const speedStep = speedStepForUnit(displayUnit, speedTimeUnit);
   const profileMaxSpeed = activeProfile?.max_speed_mm_min;
   const hasProfileSpeedLimit = profileMaxSpeed !== undefined && Number.isFinite(profileMaxSpeed) && profileMaxSpeed > 0;
@@ -515,6 +516,12 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     sliderStep={SLIDER_STEP_ANY}
                     testId={`sub-layer-speed-slider-${entry.id}`}
                   />
+                  {features.galvo && (
+                    <p className="mt-1 text-right text-xs text-bb-text-muted">
+                      {formatSpeedForDisplay(entry.speed_mm_min, displayUnit, alternateTimeUnit)}{' '}
+                      {speedUnitLabel(displayUnit, alternateTimeUnit)}
+                    </p>
+                  )}
                   {hasProfileSpeedLimit && entry.speed_mm_min > maxSpeed && (
                     <p role="status" className="mt-1 text-xs text-bb-warning-fg">
                       {t('dialog.preflight.advisories.speed_limited.title')}{': '}
@@ -681,6 +688,10 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       max={360}
                       step={1}
                     />
+                    {entry.operation === OPERATION_FILL && (
+                      <FillAngles raster={entry.raster_settings ?? defaultRasterSettings()}
+                        onChange={raster_settings => void updateCutEntry(layer.id, entry.id, { raster_settings })} />
+                    )}
                     {features.overscan && !isDepthMap && (
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.overscan_mm'), lengthUnitLabel(displayUnit))}

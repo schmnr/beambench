@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
+import { makeLayer, makeRasterSettings } from '../../../test-utils/projectFixtures';
 import { FocusTestDialog } from '../FocusTestDialog';
 import { IntervalTestDialog } from '../IntervalTestDialog';
 import { MaterialTestDialog } from '../MaterialTestDialog';
@@ -852,6 +853,48 @@ describe('Tests on a galvo laser', () => {
     });
     return request as QualityTestRequest & Record<string, never>;
   }
+
+  it('previews a multi-angle grid in profile units and invalidates it after an edit', async () => {
+    seedActiveProfile({ ...galvoProfile('bsl'), speed_time_unit: 'seconds' });
+    setupInvokeRouter({ quality_test_preview: {
+      ...makePreviewResponse(), cellColumns: 1, cellLayerIds: ['sample'],
+      layers: [makeLayer({ id: 'sample' })],
+    } });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    const angles = screen.getByRole('combobox', { name: 'Fill angles' });
+    fireEvent.change(angles, { target: { value: 'multiple' } });
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const request = await lastRequest('quality_test_preview');
+    expect(request.label_units).toEqual(['mm', 'seconds']);
+    expect(request.sample_entry.raster_settings).toMatchObject({ angle_passes: 3, angle_increment_deg: 60 });
+    expect(await screen.findByText('A1')).toBeDefined();
+    fireEvent.change(angles, { target: { value: 'single' } });
+    expect(screen.queryByText('A1')).toBeNull();
+  });
+
+  it.each(['material', 'interval'])('saves a %s cell by position with explicit source and pulse settings', async tool => {
+    seedActiveProfile(galvoProfile('bsl'));
+    const layer = makeLayer({ id: 'second', operation: 'fill', power_percent: 27,
+      raster_settings: makeRasterSettings({ angle_passes: 3, angle_increment_deg: 60, line_interval_mm: 0.044 }) });
+    setupInvokeRouter({ quality_test_preview: {
+      ...makePreviewResponse(), cellColumns: 2, cellLayerIds: ['first', 'second'],
+      layers: [layer, makeLayer({ id: 'first' })],
+    } });
+    const Dialog = tool === 'material' ? MaterialTestDialog : IntervalTestDialog;
+    render(<Dialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId(`qt-${tool}-preview`));
+    fireEvent.click(await screen.findByText('A2'));
+    fireEvent.click(screen.getByText('Save cell to Material Library'));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('save_material_preset', {
+      preset: expect.objectContaining({
+        power_percent: 27, entries: [expect.objectContaining({
+          galvo: { source_id: 'fiber', frequency_khz: 30, pulse_width_ns: 100 },
+          raster_settings: expect.objectContaining({ angle_passes: 3, angle_increment_deg: 60, line_interval_mm: 0.044 }),
+        })],
+      }),
+    }));
+    expect(mockInvoke.mock.calls.some(([command]) => command === 'quality_test_start')).toBe(false);
+  });
 
   it.each(['material', 'interval'])('uses the full preset source for the %s test', async (tool) => {
     seedActiveProfile(galvoProfile('bsl'));

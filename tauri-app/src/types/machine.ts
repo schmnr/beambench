@@ -607,6 +607,7 @@ export type MachineConnectionPreference =
     };
 
 export interface MachineProfile {
+  speed_time_unit?: 'seconds' | 'minutes' | null;
   id: string;
   name: string;
   preset_id?: string | null;
@@ -743,6 +744,7 @@ export interface MaterialTestAxis {
 }
 
 export interface MaterialTestSettings {
+  label_units?: ['mm' | 'inches', 'seconds' | 'minutes'];
   x_axis: MaterialTestAxis;
   y_axis: MaterialTestAxis;
   cell_w_mm: number;

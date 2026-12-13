@@ -85,6 +85,7 @@ pub struct SaveProfileInput {
     pub ruida_table_axis: RuidaTableAxis,
     pub enable_laser_fire_button: bool,
     pub default_fire_power_percent: f64,
+    pub speed_time_unit: Option<beambench_core::SpeedTimeUnit>,
     pub quality_test_settings: QualityTestSettings,
     pub rotary_enabled: bool,
     pub rotary_type: RotaryType,
@@ -3381,6 +3382,7 @@ pub fn save_profile(
         ruida_table_axis: input.ruida_table_axis,
         enable_laser_fire_button: input.enable_laser_fire_button,
         default_fire_power_percent: input.default_fire_power_percent,
+        speed_time_unit: input.speed_time_unit,
         quality_test_settings: input.quality_test_settings,
         rotary_enabled: input.rotary_enabled,
         rotary_type: input.rotary_type,
@@ -4024,6 +4026,7 @@ mod tests {
             ruida_table_axis: RuidaTableAxis::Disabled,
             enable_laser_fire_button: false,
             default_fire_power_percent: 1.0,
+            speed_time_unit: None,
             quality_test_settings: QualityTestSettings::default(),
             rotary_enabled: false,
             rotary_type: RotaryType::Roller,
@@ -6691,6 +6694,26 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let err = set_active_profile(&ctx, Some(MachineProfileId::new())).unwrap_err();
         assert_eq!(err.code, crate::error::ServiceErrorCode::NotFound);
+    }
+
+    #[test]
+    fn profile_speed_units_can_be_cleared_without_rescaling_speeds() {
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut input = sample_input();
+        let speed = input.max_speed_mm_min;
+        input.speed_time_unit = Some(beambench_core::SpeedTimeUnit::Seconds);
+        let created = save_profile(&ctx, input).unwrap();
+        let saved = list_profiles(&ctx).unwrap().remove(0);
+        assert_eq!(
+            saved.speed_time_unit,
+            Some(beambench_core::SpeedTimeUnit::Seconds)
+        );
+        assert_eq!(saved.max_speed_mm_min, speed);
+        let mut update = sample_input();
+        update.profile_id = Some(created.id);
+        let restored = save_profile(&ctx, update).unwrap();
+        assert_eq!(restored.speed_time_unit, None);
+        assert_eq!(restored.max_speed_mm_min, speed);
     }
 
     #[test]

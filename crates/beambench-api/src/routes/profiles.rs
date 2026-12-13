@@ -39,6 +39,7 @@ pub fn router() -> Router<Arc<ServiceContext>> {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SaveProfileRequest {
+    speed_time_unit: Option<beambench_core::SpeedTimeUnit>,
     quality_test_settings: Option<beambench_core::QualityTestSettings>,
     supports_z_moves: Option<bool>,
     z_move_feed_mm_min: Option<f64>,
@@ -258,6 +259,7 @@ fn create_save_input(
         default_fire_power_percent: body
             .default_fire_power_percent
             .unwrap_or(defaults.default_fire_power_percent),
+        speed_time_unit: body.speed_time_unit,
         quality_test_settings: defaults.quality_test_settings.clone(),
         rotary_enabled: body.rotary_enabled.unwrap_or(defaults.rotary_enabled),
         rotary_type: body.rotary_type.unwrap_or(defaults.rotary_type),
@@ -364,6 +366,7 @@ fn merge_save_input(
         default_fire_power_percent: body
             .default_fire_power_percent
             .unwrap_or(existing.default_fire_power_percent),
+        speed_time_unit: body.speed_time_unit.or(existing.speed_time_unit),
         quality_test_settings: body
             .quality_test_settings
             .unwrap_or(existing.quality_test_settings),

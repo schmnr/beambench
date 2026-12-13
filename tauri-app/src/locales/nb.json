@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Appstandard",
+    "angles": "Fyllvinkler",
+    "single": "Én vinkel",
+    "multiple": "Flere vinkler",
+    "count": "Antall vinkler",
+    "sweeps": "Totalt antall sveip {total}",
+    "hidden": "Skjult med utdata på",
+    "offsets": "Bruk én Z-forskyvning for hele jobben.",
+    "focus": "Autofokus henter den lagrede posisjonen for en kilde uten å endre merkekilden.",
+    "pick": "Velg en celle slik den vises i forhåndsvisningen.",
+    "duplicates": "Noen celler har like innstillinger.",
+    "save": "Lagre celle i materialbiblioteket",
+    "saved": "Celle lagret i materialbiblioteket",
+    "preview": "Forhåndsvis rutenettet for å lagre en celle i materialbiblioteket.",
+    "seed": "Bruker første oppføring i valgt lag. Velg et lag med en kompatibel kilde."
+  },
   "common": {
     "machine_unsupported": "Støttes ikke på denne maskinen",
     "apply": "Bruk",

@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "App-Standard",
+    "angles": "Füllwinkel",
+    "single": "Ein Winkel",
+    "multiple": "Mehrere Winkel",
+    "count": "Anzahl der Winkel",
+    "sweeps": "Durchläufe insgesamt {total}",
+    "hidden": "Ausgeblendet mit aktiver Ausgabe",
+    "offsets": "Nur einen Z-Versatz für diesen Auftrag verwenden.",
+    "focus": "Autofokus ruft die gespeicherte Position einer Quelle ab. Die Markierquelle bleibt unverändert.",
+    "pick": "Zelle wie in der Vorschau auswählen.",
+    "duplicates": "Einige Zellen haben dieselben Einstellungen.",
+    "save": "Zelle in Materialbibliothek speichern",
+    "saved": "Zelle in Materialbibliothek gespeichert",
+    "preview": "Vorschau öffnen, um eine Zelle in der Materialbibliothek zu speichern.",
+    "seed": "Verwendet den ersten Eintrag der ausgewählten Ebene. Eine Ebene mit kompatibler Quelle wählen."
+  },
   "common": {
     "machine_unsupported": "Auf dieser Maschine nicht unterstützt",
     "apply": "Anwenden",

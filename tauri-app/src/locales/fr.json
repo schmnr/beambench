@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Par défaut dans l’application",
+    "angles": "Angles de remplissage",
+    "single": "Un angle",
+    "multiple": "Plusieurs angles",
+    "count": "Nombre d’angles",
+    "sweeps": "Total des balayages {total}",
+    "hidden": "Masqué avec sortie active",
+    "offsets": "Utilisez un seul décalage Z pour cette tâche.",
+    "focus": "La mise au point automatique rappelle la position enregistrée pour une source sans changer la source de marquage.",
+    "pick": "Choisissez une cellule comme dans l’aperçu.",
+    "duplicates": "Certaines cellules ont les mêmes réglages.",
+    "save": "Enregistrer la cellule dans la bibliothèque de matériaux",
+    "saved": "Cellule enregistrée dans la bibliothèque de matériaux",
+    "preview": "Affichez l’aperçu pour enregistrer une cellule dans la bibliothèque de matériaux.",
+    "seed": "Utilise la première entrée du calque sélectionné. Sélectionnez un calque avec une source compatible."
+  },
   "common": {
     "machine_unsupported": "Non pris en charge sur cette machine",
     "apply": "Appliquer",

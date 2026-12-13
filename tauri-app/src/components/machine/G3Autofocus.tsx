@@ -132,6 +132,11 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
     </>}
     <p className="text-bb-text-muted">{t('panels.machine.camera.focus_prepare')}</p>
     {referenceError && <p role="alert" className="text-bb-warning-fg">{referenceError}</p>}
+    <p className="text-bb-text-muted">{t('marking.focus')}</p>
+    {reference && savedNames.length > 0 && savedNames.length < sources.length &&
+      <p className="text-bb-warning-fg">{t('panels.machine.camera.focus_none_saved')}{' '}
+        {sources.filter(source => !saved(source.id)).map(name).join(', ')}
+      </p>}
     <p className="text-bb-text-muted">{label}</p>
     <div className="flex flex-wrap gap-1.5">
       {sources.map(source => <button key={source.id} type="button"

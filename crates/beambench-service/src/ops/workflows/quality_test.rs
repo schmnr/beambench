@@ -21,6 +21,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QualityTestPreviewResponse {
+    pub layers: Vec<beambench_core::Layer>,
+    pub cell_layer_ids: Vec<LayerId>,
+    pub cell_columns: u32,
     pub preview: PreviewData,
     pub warnings: Vec<QualityTestWarning>,
 }
@@ -79,6 +82,9 @@ pub fn quality_test_preview(
     let resp = quality_test::quality_test_preview(svc, &request)
         .map_err(service_error_to_quality_test_error)?;
     Ok(QualityTestPreviewResponse {
+        layers: resp.layers,
+        cell_layer_ids: resp.cell_layer_ids,
+        cell_columns: resp.cell_columns,
         preview: resp.preview,
         warnings: resp.warnings,
     })

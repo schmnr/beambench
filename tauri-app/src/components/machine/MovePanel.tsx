@@ -1,3 +1,4 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -136,7 +137,7 @@ export function MovePanel(): React.ReactElement {
   const moveFeedRate = useUiStore((s) => s.moveWindowJogFeedRateMmMin);
   const setMoveFeedRate = useUiStore((s) => s.setMoveWindowJogFeedRateMmMin);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
   const stepSizes = displayUnit === 'inches' ? STEP_SIZES_IN : STEP_SIZES;
 
   const profileList = Array.isArray(profiles) ? profiles : [];

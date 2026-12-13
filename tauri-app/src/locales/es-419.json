@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Predeterminado de la aplicación",
+    "angles": "Ángulos de relleno",
+    "single": "Un ángulo",
+    "multiple": "Varios ángulos",
+    "count": "Número de ángulos",
+    "sweeps": "Barridos totales {total}",
+    "hidden": "Oculta con salida activa",
+    "offsets": "Usa un solo desplazamiento Z para este trabajo.",
+    "focus": "El enfoque automático recupera la posición guardada de una fuente sin cambiar la fuente de marcado.",
+    "pick": "Elige una celda tal como aparece en la vista previa.",
+    "duplicates": "Algunas celdas tienen los mismos ajustes.",
+    "save": "Guardar celda en la biblioteca de materiales",
+    "saved": "Celda guardada en la biblioteca de materiales",
+    "preview": "Abre la vista previa para guardar una celda en la biblioteca de materiales.",
+    "seed": "Usa la primera entrada de la capa elegida. Selecciona una capa con una fuente compatible."
+  },
   "common": {
     "machine_unsupported": "No disponible en esta máquina",
     "apply": "Aplicar",

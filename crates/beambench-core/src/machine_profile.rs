@@ -139,6 +139,9 @@ pub struct MachineProfile {
     pub bed_width_mm: f64,
     pub bed_height_mm: f64,
     pub max_speed_mm_min: f64,
+    /// Display preference only. Stored motion settings always use mm/min.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_time_unit: Option<crate::settings::SpeedTimeUnit>,
     /// Effective XY acceleration used for duration estimates, in mm/s².
     /// Zero means unknown. GRBL profiles are synchronized from $120/$121.
     #[serde(default)]
@@ -284,6 +287,7 @@ impl Default for MachineProfile {
             bed_width_mm: 200.0,
             bed_height_mm: 200.0,
             max_speed_mm_min: 3000.0,
+            speed_time_unit: None,
             acceleration_mm_s2: 0.0,
             max_power_percent: 100.0,
             s_value_max: 1000,

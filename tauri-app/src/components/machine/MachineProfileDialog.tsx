@@ -1,3 +1,5 @@
+import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { airAssistMode } from '../../utils/airAssist';
 import { HomeOnConnectSetting } from './HomeOnConnectSetting';
@@ -54,7 +56,6 @@ function formatErrorMessage(error: unknown): string {
 export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
   const profiles = useMachineStore((s) => s.profiles);
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const loadProfiles = useMachineStore((s) => s.loadProfiles);
@@ -63,6 +64,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
 
   const [editingProfile, setEditingProfile] = useState<MachineProfile | null>(null);
+  const speedTimeUnit = useSpeedTimeUnit(editingProfile);
   const [isDirty, setIsDirty] = useState(false);
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
@@ -468,6 +470,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                   max={mmToDisplay(2000, displayUnit)}
                   step={lengthStep(displayUnit, 1, 0.05)}
                 />
+                <MachineSpeedUnit value={editingProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />
                 <NumberInput
                     label={labelWithUnit(t('dialog.machine_profile.max_speed'), speedUnitLabel(displayUnit, speedTimeUnit))}
                   value={speedInputValue(editingProfile.max_speed_mm_min, displayUnit, speedTimeUnit)}
@@ -741,6 +744,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                     </div>
                     {(editingProfile.enable_scanning_offset ?? false) && (
                       <ScanningOffsetTable
+                        speedTimeUnit={speedTimeUnit}
                         entries={editingProfile.scanning_offsets ?? []}
                         onChange={(entries) => updateField('scanning_offsets', entries)}
                       />
@@ -763,15 +767,16 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
 }
 
 function ScanningOffsetTable({
+  speedTimeUnit,
   entries,
   onChange,
 }: {
+  speedTimeUnit: ReturnType<typeof useSpeedTimeUnit>;
   entries: ScanningOffsetEntry[];
   onChange: (entries: ScanningOffsetEntry[]) => void;
 }) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
   const handleAdd = () => {
     onChange([...entries, { speed_mm_min: 1000, offset_mm: 0.1 }]);
   };

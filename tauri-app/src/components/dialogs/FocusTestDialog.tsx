@@ -1,3 +1,4 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { focusCapabilities } from '../machine/focusCapabilities';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -59,7 +60,7 @@ export function FocusTestDialog({ onClose }: FocusTestDialogProps) {
   const { t } = useTranslation();
   const profiles = useMachineStore((s) => s.profiles);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
 
   const zModeOptions: Array<{ value: FocusTestZMode; label: string }> = [
     { value: 'AbsoluteWorkCoord', label: t('dialog.focus_test.z_mode_material') },
