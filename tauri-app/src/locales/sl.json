@@ -2146,8 +2146,6 @@
       "errors": {
         "operation_failed": "Operacija ni uspela: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2178,38 +2176,33 @@
       "position_not_homed": "Položaj ni referenciran. Po vklopu je lahko 0,0 začetni položaj. Pri strojih s končnimi stikali izvedite referenciranje.",
       "return_homed_xy_help": "Vrne X/Y na položaj, sporočen po referenciranju. Z ostane nespremenjen.",
       "banner_disconnected_title": "Laser ni povezan.",
-      "banner_disconnected_hint": "Povežite ga v nastavitvah naprave.",
+      "banner_disconnected_hint": "Odprite Naprave in ga povežite.",
       "banner_alarm_title": "Alarm.",
       "banner_alarm_hint": "Odklenite, nato izvedite referenciranje stroja.",
       "banner_alarm_hint_no_home": "Odklenite za nadaljevanje."
     },
     "machine": {
       "status": {
-        "status_label": "Stanje:",
-        "work_position": "Delovni položaj:",
         "feed_label": "Pomik:",
         "spindle_label": "Laser S:",
         "overrides_label": "Prekoračitve:",
         "run_state": {
-          "idle": "MIROVANJE",
-          "run": "TEK",
-          "hold": "DRŽI",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "ALARM",
-          "door": "VRATA",
-          "sleep": "SPANJE",
-          "check": "PREVERI",
-          "unknown": "NEZNANO"
+          "idle": "Mirovanje",
+          "run": "Tek",
+          "hold": "Drži",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Alarm",
+          "door": "Vrata",
+          "sleep": "Spanje",
+          "check": "Preveri",
+          "unknown": "Neznano"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Za začetek ali nadaljevanje pritisnite fizični gumb na stroju.",

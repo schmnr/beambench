@@ -2146,8 +2146,6 @@
       "errors": {
         "operation_failed": "İşlem başarısız: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2178,38 +2176,33 @@
       "position_not_homed": "Konum referanslanmadı. Açılıştan sonra 0,0 başlangıç konumu olabilir. Sınır anahtarı olan makinelerde referanslama yapın.",
       "return_homed_xy_help": "X/Y eksenlerini referanslama sonrasında bildirilen konuma döndürür. Z değişmez.",
       "banner_disconnected_title": "Bağlı lazer yok.",
-      "banner_disconnected_hint": "Cihaz ayarlarından bağlayın.",
+      "banner_disconnected_hint": "Bağlanmak için Cihazlar'ı açın.",
       "banner_alarm_title": "Alarm.",
       "banner_alarm_hint": "Kilidi açın, ardından makineyi başlangıç konumuna alın.",
       "banner_alarm_hint_no_home": "Devam etmek için kilidi açın."
     },
     "machine": {
       "status": {
-        "status_label": "Durum:",
-        "work_position": "İş konumu:",
         "feed_label": "Besleme:",
         "spindle_label": "Laser S:",
         "overrides_label": "Geçersiz kılmalar:",
         "run_state": {
-          "idle": "BOŞTA",
-          "run": "ÇALIŞ",
-          "hold": "TUT",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "ALARM",
-          "door": "KAPI",
-          "sleep": "UYKU",
-          "check": "KONTROL",
-          "unknown": "BİLİNMEYEN"
+          "idle": "Boşta",
+          "run": "Çalış",
+          "hold": "Tut",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Alarm",
+          "door": "Kapı",
+          "sleep": "Uyku",
+          "check": "Kontrol",
+          "unknown": "Bilinmeyen"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Başlatmak veya devam etmek için makinenin fiziksel düğmesine basın.",

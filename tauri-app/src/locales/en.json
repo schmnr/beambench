@@ -2298,8 +2298,6 @@
       "errors": {
         "operation_failed": "Operation failed: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2330,38 +2328,33 @@
       "position_not_homed": "Position not homed. After power-on, 0,0 may be the startup position. Use Home for machines with endstops.",
       "return_homed_xy_help": "Returns X/Y to the position reported after homing. Leaves Z unchanged.",
       "banner_disconnected_title": "No laser connected.",
-      "banner_disconnected_hint": "Connect in Device settings.",
+      "banner_disconnected_hint": "Open Devices to connect.",
       "banner_alarm_title": "Alarm.",
       "banner_alarm_hint": "Unlock, then home the machine.",
       "banner_alarm_hint_no_home": "Unlock to continue."
     },
     "machine": {
       "status": {
-        "status_label": "Status:",
-        "work_position": "Work Position:",
         "feed_label": "Feed:",
         "spindle_label": "Laser S:",
         "overrides_label": "Overrides:",
         "run_state": {
-          "idle": "IDLE",
-          "run": "RUN",
-          "hold": "HOLD",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "ALARM",
-          "door": "DOOR",
-          "sleep": "SLEEP",
-          "check": "CHECK",
-          "unknown": "UNKNOWN"
+          "idle": "Idle",
+          "run": "Run",
+          "hold": "Hold",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Alarm",
+          "door": "Door",
+          "sleep": "Sleep",
+          "check": "Check",
+          "unknown": "Unknown"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Press the machine's physical button to start or resume.",

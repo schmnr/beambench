@@ -164,7 +164,7 @@ describe('PreflightDialog', () => {
       },
     ];
     render(<PreflightDialog report={report} onClose={vi.fn()} />);
-    expect(screen.getByText('Machine state: ALARM')).toBeTruthy();
+    expect(screen.getByText('Machine state: Alarm')).toBeTruthy();
     expect(screen.getByText(/\(-1, 0 to 10, 10\) exceed the 10 × 10 in machine bed/)).toBeTruthy();
     cleanup();
     useAppStore.setState({ settings: null });

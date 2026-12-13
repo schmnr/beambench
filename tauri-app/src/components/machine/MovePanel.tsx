@@ -10,16 +10,20 @@ import {
   ArrowUp,
   ArrowUpLeft,
   ArrowUpRight,
+  Cable,
   Crosshair,
   Flame,
-  Home,
   LocateFixed,
+  MachineHome,
   MapPin,
   Navigation,
+  RefreshCw,
   RotateCcw,
   Save,
   Square,
   Trash2,
+  TriangleAlert,
+  Unlock,
   X,
 } from '../../icons';
 import type { SavedPosition } from '../../types/commands';
@@ -30,8 +34,13 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { NumberInput } from '../shared/NumberInput';
+import { Button } from '../shared/Button';
+import { Section } from '../shared/Panel';
+import { Readout } from '../shared/Readout';
+import { Toggle } from '../shared/Toggle';
 import { StatusDisplay } from './StatusDisplay';
-import { OverrideControls } from './OverrideControls';
+import { MachineStateBanner } from './MachineStateBanner';
+import { STATE_TONE_DOT_CLASS, useMachineTone } from './stateColors';
 import { moveLaserToSelection } from '../../commands/arrangeActions';
 import {
   backendErrorMessage,
@@ -74,6 +83,11 @@ const SECTION = 'space-y-2.5 border-t border-bb-border pt-3';
 const SECTION_HEADER = 'text-xs font-medium text-bb-accent uppercase tracking-wider';
 const FIRE_SECTION = 'space-y-2.5 border-t border-red-500/50 bg-red-500/5 px-2 pb-2 pt-3 -mx-1';
 
+// Prop values, not user-facing text (the i18n lint flags JSX string literals).
+const BUTTON_TONE = { quiet: 'quiet', danger: 'danger', default: 'default' } as const;
+const BANNER_TONE = { neutral: 'neutral', alarm: 'alarm' } as const;
+const BOTTOM_SECTION = { position: 'position' } as const;
+
 type JogVector = { x: number; y: number; z?: number };
 
 function positionText(
@@ -95,12 +109,6 @@ function isJobActive(state: string | undefined) {
   return (
     state === 'preparing' || state === 'ready_to_run' || state === 'running' || state === 'paused'
   );
-}
-
-function connectionDotClass(connected: boolean, readyIdle: boolean) {
-  if (readyIdle) return 'bg-green-500';
-  if (connected) return 'bg-amber-500';
-  return 'bg-bb-text-dim';
 }
 
 function axisReadout(value: number | undefined, displayUnit: 'mm' | 'inches') {
@@ -171,13 +179,23 @@ export function MovePanel(): React.ReactElement {
   const continuousJogSupported = capabilities?.can_jog_continuous === true;
   const unlockSupported = capabilities?.can_unlock === true;
   const manualFireSupported = capabilities?.can_manual_fire === true;
-  const overridesSupported = capabilities?.can_adjust_overrides === true;
   const machineZeroReady = supportsAbsolutePositioning && readyIdle && machineCoordinatesValid;
   const machineZeroNeedsHome = supportsAbsolutePositioning && readyIdle && !machineCoordinatesValid;
   const jogging = machineStatus?.run_state === 'jog';
   const hasSelection = !!project && selectedObjectIds.length > 0;
   const hasProject = !!project;
   const activeJob = isJobActive(jobProgress?.state);
+  const tone = useMachineTone();
+  const runState = machineStatus?.run_state;
+  const stateWord = !connected
+    ? t('panels.move.status_disconnected')
+    : runState
+      ? t(`panels.machine.status.run_state.${runState}`)
+      : t(`status.connection.${sessionState}`);
+  // Homing is the way out of an alarm only where the machine can home.
+  const alarmHint = homeSupported && activeProfile?.rotary_enabled !== true
+    ? t('panels.move.banner_alarm_hint')
+    : t('panels.move.banner_alarm_hint_no_home');
   // GRBL waits for Home in its startup alarm. Recovery/error sessions and
   // an in-progress homing cycle must still keep the button disabled.
   const homingAllowed = homeSupported
@@ -671,88 +689,93 @@ export function MovePanel(): React.ReactElement {
           : 'space-y-3.5 px-3 pb-3 text-xs text-bb-text'
       }
     >
-      <div className="space-y-2" data-bottom-section="position">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className={SECTION_HEADER}>{t('panels.move.machine_positioning')}</div>
-            <div className="mt-1 flex items-center gap-1.5 text-bb-text-muted">
-              <span
-                className={`h-2 w-2 rounded-full ${connectionDotClass(connected, readyIdle)}`}
-              />
-              <span>
-                {connected
-                  ? t('panels.move.status_connected')
-                  : t('panels.move.status_disconnected')}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-wrap justify-end gap-1">
-            <button className={BTN} onClick={() => void refreshStatus()} disabled={!connected || !supportsAbsolutePositioning}>
-              <LocateFixed size={14} />
-              {t('panels.move.get_position')}
-            </button>
-            <button
-              className={BTN}
-              onClick={() => void home()}
-              disabled={!homingAllowed}
-            >
-              <Home size={14} />
-              {t('panels.machine.jog.home')}
-            </button>
-            <button
-              className={BTN}
-              onClick={() => void unlock()}
-              disabled={!unlockSupported || !alarmLocked}
-            >
-              <RotateCcw size={14} />
-              {t('panels.machine.jog.unlock')}
-            </button>
-          </div>
+      <Section
+        bottomSection={BOTTOM_SECTION.position}
+        className={orientation === 'wide' ? undefined : '-mx-3'}
+      >
+        {!connected && (
+          <MachineStateBanner
+            tone={BANNER_TONE.neutral}
+            icon={<Cable size={16} />}
+            title={t('panels.move.banner_disconnected_title')}
+            testId="move-banner-disconnected"
+          >
+            {t('panels.move.banner_disconnected_hint')}
+          </MachineStateBanner>
+        )}
+        {tone === 'alarm' && (
+          <MachineStateBanner
+            tone={BANNER_TONE.alarm}
+            icon={<TriangleAlert size={16} />}
+            title={t('panels.move.banner_alarm_title')}
+            testId="move-banner-alarm"
+          >
+            {alarmHint}
+          </MachineStateBanner>
+        )}
+        <div className="flex items-center gap-2">
+          <span
+            className="inline-flex min-w-0 flex-1 items-center gap-2 text-title text-bb-text"
+            data-testid="move-machine-state"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[tone]}`}
+              data-testid="move-machine-state-dot"
+            />
+            <span className="truncate">{stateWord}</span>
+          </span>
+          <Button
+            tone={BUTTON_TONE.quiet}
+            icon={<RefreshCw size={14} />}
+            onClick={() => void refreshStatus()}
+            disabled={!connected || !supportsAbsolutePositioning}
+          >
+            {t('panels.move.get_position')}
+          </Button>
         </div>
         <div
-          className={`grid gap-1 rounded border border-bb-border bg-bb-bg px-2 py-1.5 font-mono text-[11px] tabular-nums ${supportsZ ? 'grid-cols-3' : 'grid-cols-2'}`}
+          role="group"
           aria-label={t('panels.move.current_position', {
             position: positionText(workPosition, supportsZ, displayUnit),
           })}
         >
-          <div className="min-w-0">
-            <span className="mr-1 text-bb-text-dim">X</span>
-            <span>{axisReadout(workPosition?.x, displayUnit)}</span>
-          </div>
-          <div className="min-w-0">
-            <span className="mr-1 text-bb-text-dim">Y</span>
-            <span>{axisReadout(workPosition?.y, displayUnit)}</span>
-          </div>
-          {supportsZ && (
-            <div className="min-w-0">
-              <span className="mr-1 text-bb-text-dim">Z</span>
-              <span>{axisReadout(workPosition?.z, displayUnit)}</span>
-            </div>
-          )}
+          <Readout
+            items={[
+              { label: 'X', value: axisReadout(workPosition?.x, displayUnit) },
+              { label: 'Y', value: axisReadout(workPosition?.y, displayUnit) },
+              ...(supportsZ ? [{ label: 'Z', value: axisReadout(workPosition?.z, displayUnit) }] : []),
+            ]}
+          />
         </div>
         {connected && supportsAbsolutePositioning && homeSupported
           && !machineCoordinatesValid && machineStatus?.run_state !== 'home'
           && activeProfile?.rotary_enabled !== true && (
-          <p className="text-xs text-bb-text-muted" role="status">
+          <p className="m-0 text-hint text-bb-text-muted" role="status">
             {t('panels.move.position_not_homed')}
           </p>
         )}
         {connected && <StatusDisplay />}
-        {SHOW_CONNECTION_PREVIEW && (
-          <label className="flex items-center justify-between gap-2 rounded border border-dashed border-bb-border bg-bb-surface px-2 py-1 text-bb-text-muted">
-            <span>
-              <span className="block text-bb-text">{t('panels.move.preview_connected_ui')}</span>
-              <span className="block">{t('panels.move.preview_connected_help')}</span>
-            </span>
-            <input
-              type="checkbox"
-              checked={connectionPreview}
-              onChange={(event) => setConnectionPreview(event.target.checked)}
-              className="h-3.5 w-3.5 accent-bb-accent"
-            />
-          </label>
-        )}
-      </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            fill
+            icon={<MachineHome size={16} />}
+            onClick={() => void home()}
+            disabled={!homingAllowed}
+          >
+            {t('panels.machine.jog.home')}
+          </Button>
+          <Button
+            fill
+            tone={alarmLocked ? BUTTON_TONE.danger : BUTTON_TONE.default}
+            icon={<Unlock size={14} />}
+            onClick={() => void unlock()}
+            disabled={!unlockSupported || !alarmLocked}
+          >
+            {t('panels.machine.jog.unlock')}
+          </Button>
+        </div>
+      </Section>
 
       <div className={SECTION} data-bottom-section="feed">
         <div className="flex items-center justify-between">
@@ -1064,12 +1087,6 @@ export function MovePanel(): React.ReactElement {
         </div>
       )}
 
-      {activeJob && overridesSupported && (
-        <div className={SECTION} data-bottom-section="safety">
-          <OverrideControls />
-        </div>
-      )}
-
       {saveModalOpen && (
         <div className="rounded border border-bb-border bg-bb-surface p-2 shadow">
           <div className="mb-2 flex items-center justify-between">
@@ -1120,6 +1137,16 @@ export function MovePanel(): React.ReactElement {
               </div>
             ))}
           </div>
+        </div>
+      )}
+      {SHOW_CONNECTION_PREVIEW && (
+        <div className="space-y-0.5">
+          <Toggle
+            label={t('panels.move.preview_connected_ui')}
+            checked={connectionPreview}
+            onChange={setConnectionPreview}
+          />
+          <p className="m-0 text-hint text-bb-text-muted">{t('panels.move.preview_connected_help')}</p>
         </div>
       )}
     </div>

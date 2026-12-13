@@ -2146,8 +2146,6 @@
       "errors": {
         "operation_failed": "A művelet sikertelen: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2178,38 +2176,33 @@
       "position_not_homed": "A pozíció nincs referenciázva. Bekapcsolás után a 0,0 a kezdőpozíció lehet. Végálláskapcsolós gépen végezzen alaphelyzet-keresést.",
       "return_homed_xy_help": "Az X/Y tengelyeket a referenciázás után jelentett helyzetbe viszi. Z nem változik.",
       "banner_disconnected_title": "Nincs lézer csatlakoztatva.",
-      "banner_disconnected_hint": "Csatlakoztassa az Eszközbeállításokban.",
+      "banner_disconnected_hint": "Nyissa meg az Eszközök ablakot a csatlakoztatáshoz.",
       "banner_alarm_title": "Riasztás.",
       "banner_alarm_hint": "Oldja fel, majd állítsa referenciapontra a gépet.",
       "banner_alarm_hint_no_home": "A folytatáshoz oldja fel."
     },
     "machine": {
       "status": {
-        "status_label": "Állapot:",
-        "work_position": "Munkapozíció:",
         "feed_label": "Előtolás:",
         "spindle_label": "Laser S:",
         "overrides_label": "Felülírások:",
         "run_state": {
-          "idle": "ÜRESJÁRAT",
-          "run": "FUT",
-          "hold": "TARTÁS",
-          "jog": "JOG",
-          "home": "HOME",
-          "alarm": "RIASZTÁS",
-          "door": "AJTÓ",
-          "sleep": "ALVÁS",
-          "check": "ELLENŐRZÉS",
-          "unknown": "ISMERETLEN"
+          "idle": "Üresjárat",
+          "run": "Fut",
+          "hold": "Tartás",
+          "jog": "Jog",
+          "home": "Home",
+          "alarm": "Riasztás",
+          "door": "Ajtó",
+          "sleep": "Alvás",
+          "check": "Ellenőrzés",
+          "unknown": "Ismeretlen"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Az indításhoz vagy folytatáshoz nyomja meg a gép fizikai gombját.",

@@ -2146,8 +2146,6 @@
       "errors": {
         "operation_failed": "작업 실패: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2178,15 +2176,13 @@
       "position_not_homed": "원점 복귀 전입니다. 전원을 켠 후 0,0은 시작 위치일 수 있습니다. 리미트 스위치가 있는 기계는 원점 복귀를 실행하세요.",
       "return_homed_xy_help": "원점 복귀 후 보고된 위치로 X/Y를 이동합니다. Z는 변경하지 않습니다.",
       "banner_disconnected_title": "연결된 레이저가 없습니다.",
-      "banner_disconnected_hint": "장치 설정에서 연결하세요.",
+      "banner_disconnected_hint": "'장치'를 열어 연결하세요.",
       "banner_alarm_title": "알람.",
       "banner_alarm_hint": "잠금을 해제한 다음 기계를 원점 복귀하세요.",
       "banner_alarm_hint_no_home": "계속하려면 잠금을 해제하세요."
     },
     "machine": {
       "status": {
-        "status_label": "상태:",
-        "work_position": "작업 위치:",
         "feed_label": "이송:",
         "spindle_label": "Laser S:",
         "overrides_label": "오버라이드:",
@@ -2206,10 +2202,7 @@
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "시작하거나 재개하려면 기기의 물리 버튼을 누르세요.",

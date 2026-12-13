@@ -2146,8 +2146,6 @@
       "errors": {
         "operation_failed": "操作失败：{detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2178,15 +2176,13 @@
       "position_not_homed": "位置尚未回零。开机后，0,0 可能是启动位置。配有限位开关的机器请执行回零。",
       "return_homed_xy_help": "将X/Y返回到回零后报告的位置。Z保持不变。",
       "banner_disconnected_title": "未连接激光器。",
-      "banner_disconnected_hint": "请在设备设置中连接。",
+      "banner_disconnected_hint": "请打开“设备”进行连接。",
       "banner_alarm_title": "警报。",
       "banner_alarm_hint": "请先解锁，然后让机器回零。",
       "banner_alarm_hint_no_home": "请解锁以继续。"
     },
     "machine": {
       "status": {
-        "status_label": "状态：",
-        "work_position": "工作位置：",
         "feed_label": "进给：",
         "spindle_label": "Laser S:",
         "overrides_label": "倍率：",
@@ -2206,10 +2202,7 @@
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "按机器上的实体按钮开始或继续。",

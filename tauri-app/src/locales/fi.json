@@ -2146,8 +2146,6 @@
       "errors": {
         "operation_failed": "Toiminto epäonnistui: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2178,38 +2176,33 @@
       "position_not_homed": "Sijaintia ei ole kotihakettu. Käynnistyksen jälkeen 0,0 voi olla alkusijainti. Tee kotihaku koneille, joissa on rajakytkimet.",
       "return_homed_xy_help": "Palauttaa X/Y-akselit kotiajon jälkeen ilmoitettuun sijaintiin. Z ei muutu.",
       "banner_disconnected_title": "Laseria ei ole yhdistetty.",
-      "banner_disconnected_hint": "Yhdistä laitteen asetuksissa.",
+      "banner_disconnected_hint": "Avaa Laitteet ja yhdistä se.",
       "banner_alarm_title": "Hälytys.",
       "banner_alarm_hint": "Avaa lukitus ja aja sitten kone referenssiin.",
       "banner_alarm_hint_no_home": "Avaa lukitus jatkaaksesi."
     },
     "machine": {
       "status": {
-        "status_label": "Tila:",
-        "work_position": "Työasento:",
         "feed_label": "Syöttö:",
         "spindle_label": "Laser S:",
         "overrides_label": "Ohitukset:",
         "run_state": {
-          "idle": "JOUTOKÄYNTI",
-          "run": "KÄY",
-          "hold": "PITO",
-          "jog": "JOG",
-          "home": "KOTI",
-          "alarm": "HÄLYTYS",
-          "door": "OVI",
-          "sleep": "LEPO",
-          "check": "TARKISTA",
-          "unknown": "TUNTEMATON"
+          "idle": "Joutokäynti",
+          "run": "Käy",
+          "hold": "Pito",
+          "jog": "Jog",
+          "home": "Koti",
+          "alarm": "Hälytys",
+          "door": "Ovi",
+          "sleep": "Lepo",
+          "check": "Tarkista",
+          "unknown": "Tuntematon"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Käynnistä tai jatka painamalla koneen fyysistä painiketta.",

@@ -137,8 +137,7 @@ describe('MovePanel', () => {
     await waitFor(() => {
       expect(machineService.getSavedPositions).toHaveBeenCalled();
     });
-    expect(screen.getByText('Machine Positioning')).toBeDefined();
-    expect(screen.getByText('Machine disconnected')).toBeDefined();
+    expect(screen.getByTestId('move-machine-state').textContent).toBe('Machine disconnected');
     expect(screen.queryByRole('button', { name: 'TL' })).toBeNull();
   });
 
@@ -149,7 +148,8 @@ describe('MovePanel', () => {
 
     await waitFor(() => {
       expect(useMachineStore.getState().connectionPreview).toBe(true);
-      expect(screen.getByText('Machine connected')).toBeDefined();
+      expect(screen.getByTestId('move-machine-state').textContent).toBe('Idle');
+      expect(screen.queryByTestId('move-banner-disconnected')).toBeNull();
     });
     expect((screen.getByTestId('goto-button') as HTMLButtonElement).disabled).toBe(false);
   });
@@ -612,11 +612,9 @@ describe('MovePanel', () => {
     });
     render(<MovePanel />);
     await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
-    expect(screen.getByText('IDLE')).toBeDefined();
+    expect(screen.getByTestId('move-machine-state').textContent).toBe('Idle');
     expect((screen.getByRole('button', { name: 'Get Position' }) as HTMLButtonElement).disabled).toBe(true);
-    for (const label of ['Work Position:', 'Feed:', 'Laser S:', 'Overrides:']) {
-      expect(screen.queryByText(label, { exact: false })).toBeNull();
-    }
+    expect(screen.queryByTestId('move-status-telemetry')).toBeNull();
   });
 
   it('offers Lihuiyu only capability-backed controls instead of erroring buttons', async () => {
@@ -746,7 +744,6 @@ describe('MovePanel', () => {
       (screen.getByRole('button', { name: 'Laser to Selection' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.queryByRole('button', { name: 'Hold to Fire' })).toBeNull();
-    expect(screen.queryByText('Hold a direction to jog continuously.')).toBeNull();
   });
 });
 

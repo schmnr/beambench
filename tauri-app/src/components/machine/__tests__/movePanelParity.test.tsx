@@ -1,0 +1,398 @@
+/**
+ * Move panel parity: every control of the Move panel must survive the Run
+ * mode restyle with its name, test id and gates. Queries use role and
+ * accessible name, label or test id only, never DOM position or classes, so
+ * the panel can be regrouped without touching this file.
+ */
+import '@testing-library/jest-dom/vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { MovePanel } from '../MovePanel';
+import { STATE_TONE_DOT_CLASS } from '../stateColors';
+import { useMachineStore } from '../../../stores/machineStore';
+import { useProjectStore } from '../../../stores/projectStore';
+import { useUiStore } from '../../../stores/uiStore';
+import { useAppStore } from '../../../stores/appStore';
+import { machineService } from '../../../services/machineService';
+import type { SavedPosition } from '../../../types/commands';
+import type { DeviceCapabilities } from '../../../types/machine';
+import {
+  makeJobProgress,
+  makeMachineProfile,
+  makeMachineStatus,
+  makeProject,
+} from '../../../test-utils/projectFixtures';
+
+vi.mock('../../../services/machineService', () => ({
+  machineService: {
+    getMachineProfiles: vi.fn().mockResolvedValue([]),
+    getMachineStatus: vi.fn().mockResolvedValue(undefined),
+    getMachineCoordinatesValid: vi.fn().mockResolvedValue(false),
+    getSessionState: vi.fn().mockResolvedValue('ready'),
+    home: vi.fn().mockResolvedValue(undefined),
+    unlock: vi.fn().mockResolvedValue(undefined),
+    getSavedPositions: vi.fn().mockResolvedValue([]),
+    savePosition: vi.fn().mockResolvedValue([]),
+    deleteSavedPosition: vi.fn().mockResolvedValue([]),
+    moveLaserTo: vi.fn().mockResolvedValue(undefined),
+    moveLaserToProjectPoint: vi.fn().mockResolvedValue(undefined),
+    returnToHomedXY: vi.fn().mockResolvedValue(undefined),
+    jog: vi.fn().mockResolvedValue(undefined),
+    jogCancel: vi.fn().mockResolvedValue(undefined),
+    laserFireStart: vi.fn(),
+    laserFireKeepalive: vi.fn().mockResolvedValue(undefined),
+    laserFireStop: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+vi.mock('../OverrideControls', () => ({
+  OverrideControls: () => <div data-testid="override-controls">Override Controls</div>,
+}));
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn().mockReturnValue(new Promise(() => {})),
+}));
+
+const initialMachineState = useMachineStore.getState();
+const initialProjectState = useProjectStore.getState();
+const initialUiState = useUiStore.getState();
+const initialAppState = useAppStore.getState();
+
+const GRBL_CAPABILITIES: DeviceCapabilities = {
+  can_home: true,
+  can_jog: true,
+  can_jog_continuous: true,
+  can_unlock: true,
+  can_pause_resume: true,
+  can_set_origin: true,
+  can_frame: true,
+  can_run_job: true,
+  reports_absolute_position: true,
+  can_manual_fire: true,
+  can_adjust_overrides: true,
+  supports_rotary: false,
+  supports_cylinder: false,
+  supports_camera_alignment: false,
+};
+
+const SAVED_POSITIONS: SavedPosition[] = Array.from({ length: 5 }, (_, index) => ({
+  id: `pos-${index + 1}`,
+  name: `Spot ${index + 1}`,
+  x: 10 * (index + 1),
+  y: 5 * (index + 1),
+  z: null,
+}));
+
+type Fixture = () => void;
+
+/** A GRBL laser, connected and idle, with an open project, a selection and saved positions. */
+const connectedIdle: Fixture = () => {
+  useMachineStore.setState({
+    sessionState: 'ready',
+    machineStatus: makeMachineStatus({ run_state: 'idle', work_position: { x: 12, y: 34, z: 0 } }),
+    machineCoordinatesValid: false,
+    capabilities: GRBL_CAPABILITIES,
+    profiles: [makeMachineProfile()],
+    activeProfileId: 'profile-1',
+  });
+  useProjectStore.setState({
+    project: makeProject({ user_origin: [10, 20] }),
+    selectedObjectIds: ['obj-1'],
+  });
+  vi.mocked(machineService.getSavedPositions).mockResolvedValue(SAVED_POSITIONS);
+};
+
+const disconnected: Fixture = () => {
+  useMachineStore.setState({
+    sessionState: 'disconnected',
+    machineStatus: null,
+    capabilities: null,
+    profiles: [makeMachineProfile()],
+    activeProfileId: 'profile-1',
+  });
+};
+
+const alarm: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    sessionState: 'alarm',
+    machineStatus: makeMachineStatus({ run_state: 'alarm', work_position: { x: 12, y: 34, z: 0 } }),
+  });
+};
+
+const withZ: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    machineStatus: makeMachineStatus({ run_state: 'idle', work_position: { x: 12, y: 34, z: 7 } }),
+    profiles: [makeMachineProfile({ supports_z_moves: true })],
+  });
+};
+
+const ruidaTableAxis: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    profiles: [makeMachineProfile({ firmware_type: 'ruida', ruida_table_axis: 'u' })],
+  });
+};
+
+const rotary: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    profiles: [makeMachineProfile({ supports_z_moves: true, rotary_enabled: true })],
+  });
+};
+
+const jobRunning: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    sessionState: 'running',
+    machineStatus: makeMachineStatus({ run_state: 'run', work_position: { x: 12, y: 34, z: 0 } }),
+    jobProgress: makeJobProgress({ state: 'running' }),
+  });
+};
+
+const fireEnabled: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    profiles: [makeMachineProfile({ enable_laser_fire_button: true, default_fire_power_percent: 3 })],
+  });
+};
+
+const jogging: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    machineStatus: makeMachineStatus({ run_state: 'jog', work_position: { x: 12, y: 34, z: 0 } }),
+  });
+};
+
+const held: Fixture = () => {
+  connectedIdle();
+  useMachineStore.setState({
+    machineStatus: makeMachineStatus({ run_state: 'hold', work_position: { x: 12, y: 34, z: 0 } }),
+  });
+};
+
+async function renderMove(fixture: Fixture) {
+  fixture();
+  const result = render(<MovePanel />);
+  await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+  return result;
+}
+
+function button(name: string | RegExp) {
+  return screen.getByRole('button', { name }) as HTMLButtonElement;
+}
+
+beforeEach(() => {
+  useMachineStore.setState({ loadProfiles: vi.fn().mockResolvedValue(undefined) });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.mocked(machineService.getSavedPositions).mockResolvedValue([]);
+  useMachineStore.setState(initialMachineState, true);
+  useProjectStore.setState(initialProjectState, true);
+  useUiStore.setState(initialUiState, true);
+  useAppStore.setState(initialAppState, true);
+});
+
+describe('Move panel parity: connected and idle', () => {
+  it('2.1 status row: run state, Get Position, Home and Unlock', async () => {
+    await renderMove(connectedIdle);
+    expect(within(screen.getByTestId('move-machine-state')).getByText('Idle')).toBeInTheDocument();
+    expect(button('Get Position').disabled).toBe(false);
+    expect(button('Home').disabled).toBe(false);
+    expect(button('Unlock').disabled).toBe(true);
+  });
+
+  it('2.2 readout, not-homed note, telemetry line and the DEV preview toggle', async () => {
+    await renderMove(connectedIdle);
+    const readout = screen.getByLabelText('Current: X 12, Y 34 mm');
+    expect(within(readout).getByText('12.00')).toBeInTheDocument();
+    expect(within(readout).getByText('34.00')).toBeInTheDocument();
+    expect(within(readout).queryByText('Z')).toBeNull();
+    expect(screen.getByText(/Position not homed/).getAttribute('role')).toBe('status');
+    const telemetry = screen.getByTestId('move-status-telemetry');
+    for (const label of ['Feed:', 'Laser S:', 'Overrides:']) {
+      expect(within(telemetry).getByText(label, { exact: false })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('checkbox', { name: /Preview connected UI/ })).toBeInTheDocument();
+  });
+
+  it('2.3 feed rate input', async () => {
+    useUiStore.setState({ moveWindowJogFeedRateMmMin: 600 });
+    await renderMove(connectedIdle);
+    expect((screen.getByRole('spinbutton', { name: 'Feed (mm/min)' }) as HTMLInputElement).value).toBe('600');
+  });
+
+  it('2.4 go to position', async () => {
+    await renderMove(connectedIdle);
+    expect(screen.getByLabelText('X (mm)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Y (mm)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Z (mm)')).toBeNull();
+    expect((screen.getByTestId('goto-button') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('goto-machine-zero-button') as HTMLButtonElement).disabled).toBe(true);
+    expect(button('Use Current').disabled).toBe(false);
+    expect(screen.getByText('Home the machine first to return to homed XY.')).toBeInTheDocument();
+  });
+
+  it('2.5 jog step sizes and the hold hint', async () => {
+    await renderMove(connectedIdle);
+    expect(screen.getByText('Step Size (mm)')).toBeInTheDocument();
+    for (const size of ['0.1', '1', '10', '100']) {
+      expect(button(size)).toBeInTheDocument();
+    }
+    expect(screen.getByText('Click for one step. Hold to jog continuously.')).toBeInTheDocument();
+    expect(screen.queryByTestId('auxiliary-axis-jog-positive')).toBeNull();
+    expect(screen.queryByTestId('stop-jog-button')).toBeNull();
+  });
+
+  // Task 3 gives the jog buttons accessible names; today they carry only a title.
+  it.todo('2.5 eight jog directions by role and name (enabled in Task 3)');
+
+  it('2.6 saved positions: save, manage, four rows and the overflow count', async () => {
+    await renderMove(connectedIdle);
+    expect(await screen.findByText('Spot 1 (10, 5)')).toBeInTheDocument();
+    expect(button('+ Save Current').disabled).toBe(false);
+    expect(button('Manage').disabled).toBe(false);
+    expect(screen.queryByText('Spot 5 (50, 25)')).toBeNull();
+    expect(screen.getByText('+1 more')).toBeInTheDocument();
+    // The main Go plus one Go per visible row.
+    expect(screen.getAllByRole('button', { name: 'Go' })).toHaveLength(5);
+  });
+
+  it('2.7 origin and finish', async () => {
+    await renderMove(connectedIdle);
+    expect(button('Set Origin').disabled).toBe(false);
+    expect(button('Clear Origin').disabled).toBe(false);
+    expect(button('Go Origin').disabled).toBe(false);
+    expect(button('Set Finish').disabled).toBe(false);
+  });
+
+  it('2.8 laser to selection', async () => {
+    await renderMove(connectedIdle);
+    expect(button('Laser to Selection').disabled).toBe(false);
+    expect(screen.queryByText('Open a project to use selection, origin, and finish controls.')).toBeNull();
+  });
+
+  it('2.9 Fire is hidden unless the profile enables it', async () => {
+    await renderMove(connectedIdle);
+    expect(screen.queryByRole('button', { name: 'Hold to Fire' })).toBeNull();
+  });
+});
+
+describe('Move panel parity: machine variants', () => {
+  it('disconnected: banner, run state word, Home disabled, project hint and empty saved list', async () => {
+    await renderMove(disconnected);
+    const banner = screen.getByTestId('move-banner-disconnected');
+    expect(banner.getAttribute('role')).toBe('status');
+    expect(banner.textContent).toContain('No laser connected.');
+    expect(banner.textContent).toContain('Open Devices to connect.');
+    expect(within(screen.getByTestId('move-machine-state')).getByText('Machine disconnected')).toBeInTheDocument();
+    expect(button('Home').disabled).toBe(true);
+    expect(button('Unlock').disabled).toBe(true);
+    expect(button('Get Position').disabled).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('move-status-telemetry')).toBeNull();
+    expect(screen.getByText('No saved positions')).toBeInTheDocument();
+    expect(button('Manage').disabled).toBe(true);
+    expect(screen.getByText('Open a project to use selection, origin, and finish controls.')).toBeInTheDocument();
+  });
+
+  it('connecting: no disconnected banner', async () => {
+    await renderMove(() => {
+      disconnected();
+      useMachineStore.setState({ sessionState: 'connecting' });
+    });
+    expect(screen.queryByTestId('move-banner-disconnected')).toBeNull();
+  });
+
+  it('alarm: one alert with the homing hint, Unlock enabled and outlined red', async () => {
+    await renderMove(alarm);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Alarm.');
+    expect(alert.textContent).toContain('Unlock, then home the machine.');
+    expect(screen.queryByTestId('move-banner-disconnected')).toBeNull();
+    const unlock = button('Unlock');
+    expect(unlock.disabled).toBe(false);
+    expect(unlock.className).toContain('text-bb-error-fg');
+    expect(button('Home').disabled).toBe(false);
+  });
+
+  it('alarm without homing: the hint asks only for Unlock', async () => {
+    await renderMove(() => {
+      alarm();
+      useMachineStore.setState({ capabilities: { ...GRBL_CAPABILITIES, can_home: false } });
+    });
+    expect(screen.getByRole('alert').textContent).toContain('Unlock to continue.');
+  });
+
+  it('alarm with rotary: the hint asks only for Unlock', async () => {
+    await renderMove(() => {
+      alarm();
+      useMachineStore.setState({ profiles: [makeMachineProfile({ rotary_enabled: true })] });
+    });
+    expect(screen.getByRole('alert').textContent).toContain('Unlock to continue.');
+  });
+
+  it('hold: the run state word is Hold with the paused tone', async () => {
+    await renderMove(held);
+    const state = screen.getByTestId('move-machine-state');
+    expect(within(state).getByText('Hold')).toBeInTheDocument();
+    const dot = within(state).getByTestId('move-machine-state-dot');
+    for (const cls of STATE_TONE_DOT_CLASS.paused.split(' ')) {
+      expect(dot.className).toContain(cls);
+    }
+  });
+
+  it('withZ: Z readout cell, Z go-to field and Z jog buttons', async () => {
+    await renderMove(withZ);
+    const readout = screen.getByLabelText('Current: X 12, Y 34, Z 7 mm');
+    expect(within(readout).getByText('Z')).toBeInTheDocument();
+    expect(within(readout).getByText('7.00')).toBeInTheDocument();
+    expect(screen.getByLabelText('Z (mm)')).toBeInTheDocument();
+    expect(screen.getByTestId('auxiliary-axis-jog-negative')).toBeInTheDocument();
+    expect(screen.getByTestId('auxiliary-axis-jog-positive')).toBeInTheDocument();
+  });
+
+  it('ruidaTableAxis: lift table label and aux jog buttons, no Z readout', async () => {
+    await renderMove(ruidaTableAxis);
+    expect(screen.getByText('Lift table (U axis)')).toBeInTheDocument();
+    expect(screen.getByTestId('auxiliary-axis-jog-negative')).toBeInTheDocument();
+    expect(screen.getByTestId('auxiliary-axis-jog-positive')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Z (mm)')).toBeNull();
+  });
+
+  it('rotary: no manual Z jog, Home disabled, no not-homed note', async () => {
+    await renderMove(rotary);
+    expect(screen.queryByTestId('auxiliary-axis-jog-positive')).toBeNull();
+    expect(button('Home').disabled).toBe(true);
+    expect(screen.queryByText(/Position not homed/)).toBeNull();
+  });
+
+  it('jobRunning: Overrides are not shown in Move', async () => {
+    await renderMove(jobRunning);
+    expect(screen.queryByTestId('override-controls')).toBeNull();
+    expect(button('Home').disabled).toBe(true);
+  });
+
+  it('jogging: Stop Jog is shown', async () => {
+    await renderMove(jogging);
+    expect(screen.getByTestId('stop-jog-button')).toBeInTheDocument();
+  });
+
+  it('fireEnabled: Hold to Fire and its power', async () => {
+    await renderMove(fireEnabled);
+    expect(button('Hold to Fire').disabled).toBe(false);
+    expect(screen.getByText('Power: 3%')).toBeInTheDocument();
+  });
+
+  it('bsl: no telemetry line', async () => {
+    await renderMove(() => {
+      connectedIdle();
+      useMachineStore.setState({ runtimeControllerModel: 'bsl' });
+    });
+    expect(screen.queryByTestId('move-status-telemetry')).toBeNull();
+  });
+});

@@ -2146,8 +2146,6 @@
       "errors": {
         "operation_failed": "La operación falló: {detail}"
       },
-      "machine_positioning": "Machine Positioning",
-      "status_connected": "Machine connected",
       "status_disconnected": "Machine disconnected",
       "get_position": "Get Position",
       "feed_rate": "Move Feed Rate",
@@ -2178,38 +2176,33 @@
       "position_not_homed": "Posición sin referenciar. Tras encender, 0,0 puede ser la posición inicial. Use Buscar origen en máquinas con finales de carrera.",
       "return_homed_xy_help": "Devuelve X/Y a la posición indicada tras el ciclo de referencia. Z no cambia.",
       "banner_disconnected_title": "No hay ningún láser conectado.",
-      "banner_disconnected_hint": "Conéctalo en Ajustes del dispositivo.",
+      "banner_disconnected_hint": "Abre Dispositivos para conectarlo.",
       "banner_alarm_title": "Alarma.",
       "banner_alarm_hint": "Desbloquea y luego haz el homing de la máquina.",
       "banner_alarm_hint_no_home": "Desbloquea para continuar."
     },
     "machine": {
       "status": {
-        "status_label": "Estado:",
-        "work_position": "Posición de trabajo:",
         "feed_label": "Avance:",
         "spindle_label": "Laser S:",
         "overrides_label": "Overrides:",
         "run_state": {
-          "idle": "INACTIVO",
-          "run": "EN MARCHA",
-          "hold": "RETENIDO",
-          "jog": "JOG",
-          "home": "ORIGEN",
-          "alarm": "ALARMA",
-          "door": "PUERTA",
-          "sleep": "REPOSO",
-          "check": "COMPROBAR",
-          "unknown": "DESCONOCIDO"
+          "idle": "Inactivo",
+          "run": "En marcha",
+          "hold": "Retenido",
+          "jog": "Jog",
+          "home": "Origen",
+          "alarm": "Alarma",
+          "door": "Puerta",
+          "sleep": "Reposo",
+          "check": "Comprobar",
+          "unknown": "Desconocido"
         },
         "mm_per_min": "mm/min",
         "rpm": "RPM",
         "feed_short": "F:",
         "spindle_short": "P:",
-        "rapid_short": "R:",
-        "axis_x": "X:",
-        "axis_y": "Y:",
-        "axis_z": "Z:"
+        "rapid_short": "R:"
       },
       "job_progress": {
         "physical_start": "Pulsa el botón físico de la máquina para iniciar o reanudar.",
