@@ -1,6 +1,7 @@
 //! Validated, temporary GRBL output. Disk errors fail preparation before laser motion.
 use crate::{GcodeConfig, GcodeIndex, GrblError, generate_gcode_indexed_to};
-use beambench_planner::ExecutionPlan;
+use beambench_common::DepthPassProgress;
+use beambench_planner::{ExecutionPlan, PlanSegment};
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
@@ -38,7 +39,43 @@ pub struct GcodeSpool {
     reader: BufReader<File>,
     line_count: usize,
     bytes: u64,
+    depth_passes: Vec<(std::ops::Range<usize>, DepthPassProgress)>,
 }
+
+// Keep only the depth ranges from the emission index. The spool can have
+// millions of rows, but only one range per nonempty slice or cleanup.
+fn depth_ranges(
+    plan: &ExecutionPlan,
+    index: &GcodeIndex,
+) -> Vec<(std::ops::Range<usize>, DepthPassProgress)> {
+    plan.segments
+        .iter()
+        .enumerate()
+        .filter_map(|(i, segment)| {
+            let PlanSegment::Raster {
+                depth_pass: Some(tag),
+                ..
+            } = segment
+            else {
+                return None;
+            };
+            let start = index.segment_first_line[i];
+            let end = index
+                .segment_first_line
+                .get(i + 1)
+                .copied()
+                .unwrap_or(index.body_end_line);
+            (start < end).then_some((
+                start..end,
+                DepthPassProgress {
+                    pass: tag.pass,
+                    total: tag.total,
+                },
+            ))
+        })
+        .collect()
+}
+
 fn spool_error(error: io::Error) -> GrblError {
     GrblError::GcodeError(format!("G-code spool I/O failed: {error}"))
 }
@@ -142,7 +179,8 @@ impl GcodeSpool {
         streaming: bool,
     ) -> Result<Self, GrblError> {
         let mut writer = BufWriter::new(create_spool_file()?);
-        let (line_count, bytes, _) = write_checked(plan, config, streaming, false, &mut writer)?;
+        let (line_count, bytes, index) =
+            write_checked(plan, config, streaming, false, &mut writer)?;
         writer.flush().map_err(spool_error)?;
         let mut file = writer
             .into_inner()
@@ -152,6 +190,7 @@ impl GcodeSpool {
             reader: BufReader::new(file),
             line_count,
             bytes,
+            depth_passes: depth_ranges(plan, &index),
         })
     }
 
@@ -195,6 +234,7 @@ impl GcodeSpool {
             reader: BufReader::new(file),
             line_count,
             bytes,
+            depth_passes: depth_ranges(plan, &recoverable.index),
         };
         Ok((spool, recoverable))
     }
@@ -264,8 +304,20 @@ impl GcodeSpool {
             reader: BufReader::new(file),
             line_count,
             bytes,
+            // A saved line continuation has no original plan or slice tags.
+            depth_passes: Vec::new(),
         })
     }
+
+    /// Pass containing a zero-based line in this spool, including cleanup.
+    pub fn depth_pass_at(&self, line: usize) -> Option<DepthPassProgress> {
+        let i = self
+            .depth_passes
+            .partition_point(|(range, _)| range.end <= line);
+        let (range, pass) = self.depth_passes.get(i)?;
+        range.contains(&line).then_some(*pass)
+    }
+
     pub fn len(&self) -> usize {
         self.line_count
     }

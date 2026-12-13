@@ -2022,7 +2022,7 @@
         "halftone": "Ordnet tilnærming av et trykk-halvtoneraster.",
         "newsprint": "Ordnet tilnærming av et avistrykkraster.",
         "sketch": "Eksperimentell blyantskisse; bruk vanligvis Floyd-Steinberg eller Stucki for bilder.",
-        "depth_map": "Graverer et høydebilde i mange passeringer. Hvitt blir urørt, og svart graveres dypest. Kun for galvomaskiner."
+        "depth_map": "Graverer et høydebilde i mange passeringer. Hvitt blir urørt, og svart graveres dypest."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Fullfører, venter på maskinen...",
         "last_failure": "Den siste jobben stoppet: {message}",
         "depth_pass": "Passering {pass} av {total}",
-        "depth_stopped": "Jobben stoppet under passering {pass} av {total}. Sett «Start ved passering» til {pass} for å fortsette."
+        "depth_stopped": "Sist rapporterte passering {pass} av {total}. Kontroller arbeidet før du velger startpassering."
       },
       "overrides": {
         "title": "Overstyringer",

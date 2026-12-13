@@ -2022,7 +2022,7 @@
         "halftone": "Geordnete Dither-Näherung eines Druckrasterbildschirms.",
         "newsprint": "Geordnete Dither-Näherung eines Zeitungsrasters.",
         "sketch": "Experimenteller Bleistiftskizzen-Effekt; für Fotos meist Floyd-Steinberg oder Stucki verwenden.",
-        "depth_map": "Graviert ein Höhenbild in vielen Durchgängen. Weiß bleibt unberührt, Schwarz wird am tiefsten graviert. Nur für Galvo-Maschinen."
+        "depth_map": "Graviert ein Höhenbild in vielen Durchgängen. Weiß bleibt unberührt, Schwarz wird am tiefsten graviert."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Wird abgeschlossen, warte auf die Maschine...",
         "last_failure": "Der letzte Auftrag wurde gestoppt: {message}",
         "depth_pass": "Durchgang {pass} von {total}",
-        "depth_stopped": "Der Auftrag wurde in Durchgang {pass} von {total} gestoppt. Stellen Sie zum Fortsetzen „Start bei Durchgang“ auf {pass}."
+        "depth_stopped": "Zuletzt gemeldeter Durchgang {pass} von {total}. Prüfe das Werkstück, bevor du den Startdurchgang wählst."
       },
       "overrides": {
         "title": "Overrides",

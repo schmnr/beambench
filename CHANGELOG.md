@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- GRBL gantry lasers can now engrave height maps with 3D Sliced
+  (Experimental). Set the pass count, starting pass, scan angles, overscan
+  and optional cleanup in the image layer. Progress follows the pass
+  acknowledged by the controller.
+
 - Fill and Material Test now support Cross-Hatch and multiple fill angles.
   Review the angle sequence and total sweeps before marking.
 - Machine profiles can override the app’s speed units. Galvo material grids

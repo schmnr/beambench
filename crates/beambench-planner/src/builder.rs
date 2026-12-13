@@ -2957,12 +2957,12 @@ fn build_plan_inner(
             let depth_settings = raster_settings.filter(|s| s.mode == RasterMode::DepthMap);
             let image_passes: Vec<Option<DepthPassSpec>> = match depth_settings {
                 None => vec![None; raster_passes as usize],
-                Some(_) if !input.depth_map_output => {
+                Some(_) if input.depth_map_output == crate::DepthMapOutput::Unsupported => {
                     failed_entries.push(PlanEntryFailure {
                         layer_id: layer.id.to_string(),
                         cut_entry_id: Some(layer.primary_entry().id.to_string()),
                         operation: layer.primary_entry().operation,
-                        reason: PlanEntryFailureReason::DepthMapNeedsGalvo,
+                        reason: PlanEntryFailureReason::DepthMapUnsupported,
                     });
                     Vec::new()
                 }
@@ -3010,9 +3010,11 @@ fn build_plan_inner(
                             let bidirectional =
                                 raster_settings.map(|s| s.bidirectional).unwrap_or(true)
                                     && !optimization.hide_backlash;
-                            // Galvo hatches are marked exactly where they lie, so a
-                            // depth pass has no overscan and no flood fill.
-                            let overscan_mm = if depth_spec.is_some() {
+                            // GRBL slices use the same unpowered lead-in and
+                            // lead-out as ordinary raster images.
+                            let overscan_mm = if depth_spec.is_some()
+                                && input.depth_map_output == crate::DepthMapOutput::Galvo
+                            {
                                 0.0
                             } else {
                                 raster_settings.map(|s| s.overscan_mm).unwrap_or(2.5)
@@ -6981,7 +6983,10 @@ mod tests {
     }
 
     fn depth_plan(project: &Project) -> Result<ExecutionPlan, PlannerError> {
-        build_plan_with_input(project, &default_plan_input().with_depth_map_output(true))
+        build_plan_with_input(
+            project,
+            &default_plan_input().with_depth_map_output(crate::DepthMapOutput::Galvo),
+        )
     }
 
     /// (tag, burned length in mm, power, speed) of each raster segment.
@@ -7062,7 +7067,7 @@ mod tests {
     }
 
     #[test]
-    fn depth_entry_without_galvo_output_fails_the_entry_and_emits_nothing() {
+    fn depth_entry_without_supported_output_fails_the_entry_and_emits_nothing() {
         let project = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
         let plan = build_plan(&project).unwrap();
         assert!(
@@ -7074,9 +7079,45 @@ mod tests {
         assert!(
             plan.failed_entries.iter().any(|failure| matches!(
                 failure.reason,
-                PlanEntryFailureReason::DepthMapNeedsGalvo
+                PlanEntryFailureReason::DepthMapUnsupported
             ))
         );
+    }
+
+    #[test]
+    fn grbl_depth_keeps_overscan_for_main_and_cleanup_and_preserves_the_schedule() {
+        let project = depth_project(depth_ramp_png(20, 20), (20, 20), |rs| {
+            rs.overscan_mm = 1.75;
+            rs.depth_start_layer = 2;
+            rs.passes = 7;
+            rs.angle_increment_deg = 45.0;
+            rs.depth_cleanup = Some(beambench_core::DepthCleanup {
+                every_n_passes: 2,
+                speed_mm_min: 1200.,
+                power_percent: 17.,
+                line_interval_mm: 0.1,
+                ..Default::default()
+            });
+        });
+        let input = default_plan_input().with_depth_map_output(crate::DepthMapOutput::Grbl);
+        let grbl = build_plan_with_input(&project, &input).unwrap();
+        let galvo = depth_plan(&project).unwrap();
+        let passes = depth_segments(&grbl);
+        assert_eq!(passes, depth_segments(&galvo));
+        assert_eq!(
+            passes
+                .iter()
+                .map(|(tag, ..)| (tag.pass, tag.cleanup))
+                .collect::<Vec<_>>(),
+            [(2, false), (2, true), (3, false), (4, false), (4, true)]
+        );
+        for (plan, expected) in [(&grbl, 1.75), (&galvo, 0.)] {
+            for segment in &plan.segments {
+                if let PlanSegment::Raster { overscan_mm, .. } = segment {
+                    assert_eq!(*overscan_mm, expected);
+                }
+            }
+        }
     }
 
     #[test]
@@ -7387,7 +7428,7 @@ mod tests {
             .unwrap()
             .primary_entry_mut()
             .operation = OperationType::Fill;
-        // Without a galvo the entry is refused, as it is for an image entry.
+        // An unsupported target refuses it just like an image entry.
         let plan = build_plan(&project).unwrap();
         assert!(
             !plan
@@ -7398,10 +7439,10 @@ mod tests {
         assert!(
             plan.failed_entries.iter().any(|failure| matches!(
                 failure.reason,
-                PlanEntryFailureReason::DepthMapNeedsGalvo
+                PlanEntryFailureReason::DepthMapUnsupported
             ))
         );
-        // With one it is sliced, never sent as one grayscale image.
+        // A supported target slices it instead of sending a single grayscale image.
         let plan = depth_plan(&project).unwrap();
         assert_eq!(depth_segments(&plan).len(), 4);
     }

@@ -55,7 +55,57 @@ function imageModeOptions(): Array<string | null> {
 }
 
 describe('3D Sliced in the layer settings', () => {
-  it('lists 3D Sliced only for a galvo profile', () => {
+  it('offers 3D Sliced on a GRBL gantry with overscan and gantry cleanup settings', () => {
+    const profile = makeMachineProfile();
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    const select = showImageLayer('floyd_steinberg');
+    const option = screen.getByRole('option', { name: '3D Sliced (Experimental)' });
+    fireEvent.change(option.closest('select')!, { target: { value: 'depth_map' } });
+    expect(select).toHaveBeenCalledWith('l1', 'entry-1', {
+      raster_settings: expect.objectContaining({ mode: 'depth_map', depth_layers: 4 }),
+    });
+    cleanup();
+
+    const update = showImageLayer('depth_map');
+    expect(screen.getByLabelText('Overscan (mm)')).toBeDefined();
+    expect(screen.getByLabelText('Start at pass')).toBeDefined();
+    expect(screen.queryByTestId('sub-layer-passes-slider-entry-1')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Enable cleanup pass'));
+    expect(update).toHaveBeenCalledWith('l1', 'entry-1', {
+      raster_settings: expect.objectContaining({
+        depth_cleanup: expect.objectContaining({ speed_mm_min: 1000, line_interval_mm: 0.1 }),
+      }),
+    });
+  });
+
+  it('keeps galvo pulse settings when editing a cleanup pass on a gantry', () => {
+    const profile = makeMachineProfile();
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    const updateCutEntry = vi.fn();
+    const depth_cleanup = {
+      every_n_passes: 2, speed_mm_min: 1200, power_percent: 12, line_interval_mm: 0.1,
+      whole_image: false, frequency_khz: 40, pulse_width_ns: 50,
+    };
+    const layer = makeLayer({
+      id: 'l1', operation: 'image', raster_settings: makeRasterSettings({ mode: 'depth_map', depth_cleanup }),
+    });
+    useProjectStore.setState({
+      project: makeProject({ layers: [layer] }), selectedLayerId: 'l1', updateCutEntry,
+    });
+    render(<LayerSettingsPanel />);
+    expect(screen.queryByLabelText(/Cleanup frequency/)).toBeNull();
+    expect(screen.queryByLabelText(/Cleanup pulse width/)).toBeNull();
+    const power = screen.getByLabelText('Cleanup power (%)');
+    fireEvent.change(power, { target: { value: '10' } });
+    fireEvent.blur(power);
+    expect(updateCutEntry).toHaveBeenCalledWith('l1', 'entry-1', {
+      raster_settings: expect.objectContaining({ depth_cleanup: { ...depth_cleanup, power_percent: 10 } }),
+    });
+  });
+
+  it('keeps the mode off unsupported machines and available on galvos', () => {
+    const profile = makeMachineProfile({ firmware_type: 'marlin' });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     showImageLayer('floyd_steinberg');
     expect(imageModeOptions()).not.toContain('depth_map');
     cleanup();

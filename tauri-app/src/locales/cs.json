@@ -2022,7 +2022,7 @@
         "halftone": "Uspořádané přiblížení tiskového půltónového rastru.",
         "newsprint": "Uspořádané přiblížení novinového rastru.",
         "sketch": "Experimentální efekt tužkové skici; pro fotografie většinou použijte Floyd-Steinberg nebo Stucki.",
-        "depth_map": "Gravíruje výškový obrázek v mnoha průchodech. Bílá zůstane nedotčená a černá se gravíruje nejhlouběji. Pouze pro galvo stroje."
+        "depth_map": "Gravíruje výškový obrázek v mnoha průchodech. Bílá zůstane nedotčená a černá se gravíruje nejhlouběji."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Dokončování, čekání na stroj...",
         "last_failure": "Poslední úloha se zastavila: {message}",
         "depth_pass": "Průchod {pass} z {total}",
-        "depth_stopped": "Úloha se zastavila během průchodu {pass} z {total}. Chcete-li pokračovat, nastavte „Začít průchodem“ na {pass}."
+        "depth_stopped": "Poslední hlášený průchod {pass} z {total}. Před volbou počátečního průchodu zkontrolujte práci."
       },
       "overrides": {
         "title": "Přepisy",

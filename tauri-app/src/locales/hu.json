@@ -2022,7 +2022,7 @@
         "halftone": "Rendezett közelítés nyomtatási féltónusraszterhez.",
         "newsprint": "Rendezett közelítés újságnyomtatási raszterhez.",
         "sketch": "Kísérleti ceruzavázlat hatás; fotókhoz általában Floyd-Steinberg vagy Stucki ajánlott.",
-        "depth_map": "Magasságképet gravíroz sok menetben. A fehér érintetlen marad, a fekete lesz a legmélyebb. Csak galvo gépekhez."
+        "depth_map": "Magasságképet gravíroz sok menetben. A fehér érintetlen marad, a fekete lesz a legmélyebb."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Befejezés, várakozás a gépre...",
         "last_failure": "Az utolsó feladat leállt: {message}",
         "depth_pass": "{pass}. menet / {total}",
-        "depth_stopped": "A munka a(z) {pass}. menet közben állt le ({total} menetből). A folytatáshoz állítsa a „Kezdés ettől a menettől” értékét {pass}-ra."
+        "depth_stopped": "Utoljára jelzett menet {pass}/{total}. A kezdőmenet kiválasztása előtt ellenőrizze a munkát."
       },
       "overrides": {
         "title": "Felülírások",

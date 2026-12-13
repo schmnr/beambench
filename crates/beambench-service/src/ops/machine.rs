@@ -5457,6 +5457,22 @@ fn run_preflight_for_snapshot(
     if let MachineSessionHandle::XToolD1(d1) = session {
         validate_d1_scope(&project_for_controller, &profile, d1)?;
     }
+    // A stale or auto-detected profile must not send a depth stack down
+    // another controller's ordinary image path.
+    if plan.has_depth_passes() {
+        let supported = match session {
+            MachineSessionHandle::Grbl(grbl) => {
+                profile.galvo.is_none() && planning::grbl_depth_driver(grbl.driver())
+            }
+            MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_) => profile.galvo.is_some(),
+            _ => false,
+        };
+        if !supported {
+            return Err(ServiceError::invalid_state(
+                beambench_planner::depth::DEPTH_MAP_UNSUPPORTED,
+            ));
+        }
+    }
     let relative_fingerprint = relative_frame_fingerprint(ctx, &project_for_controller, &profile)?;
     let relative_untrusted = relative_fingerprint.is_some();
     let mut adjusted_plan;
@@ -5827,8 +5843,8 @@ fn run_preflight_for_snapshot(
                     "Offset Fill entry was omitted after hitting the {}-iteration emergency limit",
                     iterations
                 ),
-                beambench_planner::PlanEntryFailureReason::DepthMapNeedsGalvo => {
-                    beambench_planner::depth::DEPTH_MAP_NEEDS_GALVO.to_string()
+                beambench_planner::PlanEntryFailureReason::DepthMapUnsupported => {
+                    beambench_planner::depth::DEPTH_MAP_UNSUPPORTED.to_string()
                 }
             };
             report.checks.push(PreflightCheck {

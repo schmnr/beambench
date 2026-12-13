@@ -39,7 +39,8 @@ export function machineCapabilities(
     overscan: !galvo,
     perforation: !galvo,
     grayscale: !galvo || bsl,
-    depthMap: galvo,
+    depthMap: galvo || (grbl && driver != null && driver !== 'laser_pecker')
+      || (driver === 'unknown' && selection?.mode === 'generic_grbl_compatible'),
     zOffset: bsl || (!galvo && profile?.supports_z_moves === true),
     acceptsRecipe(settings?: GalvoEntrySettings | null) {
       if (!settings || !profile) return true;

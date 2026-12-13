@@ -80,6 +80,31 @@ identity is inconclusive, it asks the user to choose a controller instead of
 silently treating the machine as GRBL. The complete probe and reset policy is
 recorded in the [controller detection matrix](controller-detection-matrix.md).
 
+## 3D Sliced on GRBL gantries
+
+Select a GRBL, grblHAL or FluidNC gantry profile. Import a height map and
+choose **3D Sliced (Experimental)** in the image layer’s **Mode** menu.
+New gantry stacks start with four passes. Darker areas receive more passes.
+**Negative Image** reverses that mapping. The resulting depth depends on
+the material and engraving settings. Test on scrap first.
+Slicing does not require a Z axis or move focus between passes.
+
+Set **Line Interval**, **Scan Angle**, **Angle Increment** and **Overscan**.
+Allow room for unpowered travel beyond both ends of each row. The normal
+GRBL power mode, scanning offsets and workspace checks apply. Review the
+speed, power and spacing when moving a project between machines.
+
+Cleanup starts off. When enabled on a gantry, a new cleanup pass uses the
+layer’s feed rate and spacing. **Clean whole image** includes white areas
+and previously transparent backgrounds. Preview shows the first cleanup
+footprint and estimates the full schedule.
+
+The pass counter follows G-code acknowledgements. The controller may
+still have motion buffered. After stopping, check the work before choosing
+**Start at pass**. This reruns that entire pass and keeps the original
+scan angles and cleanup schedule. Saved G-code continuations use their
+own line-based progress. Physical testing of GRBL slicing is pending.
+
 ## Connecting
 
 1. Open the Laser panel or **Devices > Connection**.

@@ -2022,7 +2022,7 @@
         "halftone": "Uporządkowane przybliżenie drukarskiego rastra półtonowego.",
         "newsprint": "Uporządkowane przybliżenie rastra gazetowego.",
         "sketch": "Eksperymentalny efekt szkicu ołówkiem; do zdjęć zwykle lepszy jest Floyd-Steinberg lub Stucki.",
-        "depth_map": "Graweruje obraz wysokości w wielu przebiegach. Biel pozostaje nietknięta, a czerń jest grawerowana najgłębiej. Tylko dla maszyn galvo."
+        "depth_map": "Graweruje obraz wysokości w wielu przebiegach. Biel pozostaje nietknięta, a czerń jest grawerowana najgłębiej."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Kończenie, oczekiwanie na maszynę...",
         "last_failure": "Ostatnie zadanie zatrzymało się: {message}",
         "depth_pass": "Przebieg {pass} z {total}",
-        "depth_stopped": "Zadanie zatrzymało się podczas przebiegu {pass} z {total}. Aby je kontynuować, ustaw „Zacznij od przebiegu” na {pass}."
+        "depth_stopped": "Ostatnie zgłoszone przejście {pass} z {total}. Sprawdź pracę przed wybraniem przejścia początkowego."
       },
       "overrides": {
         "title": "Nadpisania",

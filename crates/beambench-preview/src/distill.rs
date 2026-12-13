@@ -656,8 +656,8 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                     failure.cut_entry_id.as_deref().unwrap_or("unknown"),
                     iterations
                 ),
-                beambench_planner::PlanEntryFailureReason::DepthMapNeedsGalvo => {
-                    beambench_planner::depth::DEPTH_MAP_NEEDS_GALVO.to_string()
+                beambench_planner::PlanEntryFailureReason::DepthMapUnsupported => {
+                    beambench_planner::depth::DEPTH_MAP_UNSUPPORTED.to_string()
                 }
             })
             .collect(),

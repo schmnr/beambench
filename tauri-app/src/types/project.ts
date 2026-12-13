@@ -104,7 +104,7 @@ export type RasterMode =
   | 'halftone'
   | 'newsprint'
   | 'sketch'
-  /** Sliced depth engraving of a height picture. Galvo machines only. */
+  /** Sliced depth engraving of a height picture on GRBL gantries and galvos. */
   | 'depth_map';
 
 /** The cleanup pass a sliced depth engraving runs between its main passes. */

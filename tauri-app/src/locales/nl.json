@@ -2022,7 +2022,7 @@
         "halftone": "Geordende benadering van een printerhalftoonraster.",
         "newsprint": "Geordende benadering van een krantenraster.",
         "sketch": "Experimenteel potloodschetseffect; gebruik voor foto’s meestal Floyd-Steinberg of Stucki.",
-        "depth_map": "Graveert een hoogtebeeld in veel passages. Wit blijft onaangeroerd en zwart wordt het diepst gegraveerd. Alleen voor galvomachines."
+        "depth_map": "Graveert een hoogtebeeld in veel passages. Wit blijft onaangeroerd en zwart wordt het diepst gegraveerd."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Afronden, wachten op de machine...",
         "last_failure": "De laatste taak is gestopt: {message}",
         "depth_pass": "Passage {pass} van {total}",
-        "depth_stopped": "De taak is gestopt tijdens passage {pass} van {total}. Stel 'Starten bij passage' in op {pass} om verder te gaan."
+        "depth_stopped": "Laatst gemelde doorgang {pass} van {total}. Controleer het werk voordat je de eerste doorgang kiest."
       },
       "overrides": {
         "title": "Overrides",

@@ -2022,7 +2022,7 @@
         "halftone": "Järjestetty likiarvo tulostimen rasteripuolisävyyn.",
         "newsprint": "Järjestetty likiarvo sanomalehtirasteriin.",
         "sketch": "Kokeellinen lyijykynäluonnos; valokuville käytä yleensä Floyd-Steinbergiä tai Stuckia.",
-        "depth_map": "Kaivertaa korkeuskuvan monella ajolla. Valkoinen jää koskematta ja musta kaiverretaan syvimmälle. Vain galvokoneille."
+        "depth_map": "Kaivertaa korkeuskuvan monella ajolla. Valkoinen jää koskematta ja musta kaiverretaan syvimmälle."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Viimeistellään, odotetaan konetta...",
         "last_failure": "Viimeisin työ pysähtyi: {message}",
         "depth_pass": "Ajo {pass} / {total}",
-        "depth_stopped": "Työ pysähtyi ajon {pass} / {total} aikana. Jatka asettamalla \"Aloita ajosta\" arvoon {pass}."
+        "depth_stopped": "Viimeksi ilmoitettu ajo {pass}/{total}. Tarkista työ ennen aloitusajon valitsemista."
       },
       "overrides": {
         "title": "Ohitukset",

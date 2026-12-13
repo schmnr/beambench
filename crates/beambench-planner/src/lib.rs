@@ -22,6 +22,7 @@ pub use builder::{
     build_plan_with_input_and_cache, calculate_job_origin_bounds, calculate_plan_bounds,
     calculate_work_bounds, object_contributes_to_job, offset_fill_boolean_tolerances_mm,
 };
+pub use depth::DepthMapOutput;
 pub use error::{BoundsAxis, BoundsBoundary, BoundsViolation, PlannerError};
 pub use extensions::{
     air_assist_commands, anchor_segments_to_target, apply_tabs, apply_workspace_origin_transform,

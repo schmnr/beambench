@@ -2174,7 +2174,7 @@
         "halftone": "Ordered-dither approximation of a printer halftone screen.",
         "newsprint": "Ordered-dither approximation of a newsprint screen.",
         "sketch": "Experimental pencil-sketch effect; use Floyd-Steinberg or Stucki for most photos.",
-        "depth_map": "Engraves a height picture in many passes. White is left untouched and black is engraved deepest. Galvo machines only."
+        "depth_map": "Engraves a height picture in many passes. White is left untouched and black is engraved deepest."
       }
     },
     "layers": {
@@ -2367,7 +2367,7 @@
         "remaining": "Remaining: ~{time}",
         "finishing": "Finishing, waiting for the machine...",
         "depth_pass": "Pass {pass} of {total}",
-        "depth_stopped": "The job stopped during pass {pass} of {total}. To continue it, set Start at pass to {pass}."
+        "depth_stopped": "Last reported pass {pass} of {total}. Check the work before choosing Start at pass."
       },
       "overrides": {
         "title": "Overrides",

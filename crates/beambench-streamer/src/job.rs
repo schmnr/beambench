@@ -636,7 +636,14 @@ impl JobController {
 
     /// Get a snapshot of current progress.
     pub fn progress(&self) -> JobProgress {
-        self.progress.snapshot()
+        let mut progress = self.progress.snapshot();
+        // GRBL acknowledges buffered lines. Report which pass was accepted,
+        // never advance from lines merely queued or sent by the host.
+        progress.depth_pass = progress
+            .acknowledged_lines
+            .checked_sub(1)
+            .and_then(|line| self.engine.depth_pass_at(line));
+        progress
     }
 
     /// Get job-stream console entries (newest first, up to limit).
@@ -881,6 +888,86 @@ mod tests {
         let snap = job.progress();
         assert!(snap.total_lines > 0);
         assert_eq!(snap.state, JobState::Preparing);
+    }
+
+    #[test]
+    fn grbl_pass_progress_uses_acknowledged_lines_and_the_original_pass_numbers() {
+        use beambench_common::DepthPassProgress;
+        use beambench_planner::{
+            DepthPassTag, DirectionMode, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
+        };
+        let mut plan = make_plan();
+        let first = plan.segments.len();
+        for (pass, cleanup) in [(3, false), (3, true), (4, false)] {
+            plan.segments.push(PlanSegment::Raster {
+                scanlines: vec![Scanline {
+                    y_mm: 10.,
+                    runs: vec![ScanRun {
+                        start_x_mm: 10.,
+                        end_x_mm: 20.,
+                        power_values: vec![],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                }],
+                line_interval_mm: 0.1,
+                direction_mode: DirectionMode::Bidirectional,
+                power_mode: PowerMode::Binary,
+                speed_mm_min: 1000.,
+                layer_id: "depth".into(),
+                cut_entry_id: "image".into(),
+                scan_angle_deg: 0.,
+                scan_origin: Point2D::zero(),
+                overscan_mm: 2.,
+                outlines: vec![],
+                scan_axis: ScanAxis::Horizontal,
+                power_max_percent: 10.,
+                power_min_percent: 0.,
+                dot_width_correction_mm: 0.,
+                ramp_length_mm: 0.,
+                x_pixel_mm: 0.1,
+                depth_pass: Some(DepthPassTag {
+                    stack: 0,
+                    pass,
+                    total: 4,
+                    cleanup,
+                }),
+            });
+        }
+        let config = GcodeConfig::default();
+        let dir = tempfile::tempdir().unwrap();
+        let (recoverable, saved) =
+            JobController::prepare_recoverable(&plan, &config, &dir.path().join("job.gcode"))
+                .unwrap();
+        let index = saved.index;
+        for mut job in [JobController::prepare(&plan, &config).unwrap(), recoverable] {
+            assert!(job.progress().depth_pass.is_none());
+            let mut session = make_ready_session();
+            for line in 0..job.progress().total_lines {
+                let before = job.progress().depth_pass;
+                job.engine
+                    .send_tick(&mut session, &mut job.progress)
+                    .unwrap();
+                assert_eq!(job.progress().depth_pass, before);
+                job.engine
+                    .handle_response(&GrblResponse::Ok, &mut job.progress)
+                    .unwrap();
+                let expected =
+                    if line < index.segment_first_line[first] || line >= index.body_end_line {
+                        None
+                    } else {
+                        Some(DepthPassProgress {
+                            pass: if line < index.segment_first_line[first + 2] {
+                                3
+                            } else {
+                                4
+                            },
+                            total: 4,
+                        })
+                    };
+                assert_eq!(job.progress().depth_pass, expected, "line {line}");
+            }
+        }
     }
 
     #[test]

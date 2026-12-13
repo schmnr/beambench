@@ -24,6 +24,17 @@ describe('machine capabilities', () => {
     expect(features.acceptsRecipe({ source_id: 'missing' })).toBe(false);
   });
 
+  it('offers slices to GRBL gantries and keeps unsupported controllers out', () => {
+    const profile = makeMachineProfile();
+    for (const model of ['grbl', 'fluid_nc', 'grbl_hal'] as const) {
+      expect(machineCapabilities(profile, model).depthMap).toBe(true);
+    }
+    for (const model of ['marlin', 'ruida', 'laser_pecker'] as const) {
+      expect(machineCapabilities(profile, model).depthMap).toBe(false);
+    }
+    expect(machineCapabilities().depthMap).toBe(false);
+  });
+
   it('distinguishes controller support from the source type', () => {
     const runtime = { can_pause_resume: true, supports_rotary: true };
     const bsl = machineCapabilities(galvo, 'bsl', runtime);
@@ -31,7 +42,7 @@ describe('machine capabilities', () => {
     expect(bsl).toMatchObject({ grayscale: true, pauseResume: false, rotary: false });
     expect(jcz).toMatchObject({ grayscale: false, pauseResume: true, rotary: false });
     expect(machineCapabilities(makeMachineProfile(), 'grbl', runtime)).toMatchObject({
-      grbl: true, pauseResume: true, rotary: true, depthMap: false, overscan: true, perforation: true,
+      grbl: true, pauseResume: true, rotary: true, depthMap: true, overscan: true, perforation: true,
     });
     expect(machineCapabilities(galvo).pauseResume).toBe(false);
     expect(machineCapabilities(makeMachineProfile(), 'grbl', { ...runtime, can_pause_resume: false }).pauseResume).toBe(false);

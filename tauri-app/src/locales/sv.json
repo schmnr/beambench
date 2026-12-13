@@ -2022,7 +2022,7 @@
         "halftone": "Ordnad approximation av ett tryckhalvtonsraster.",
         "newsprint": "Ordnad approximation av ett tidningsraster.",
         "sketch": "Experimentell blyertsskiss; använd oftast Floyd-Steinberg eller Stucki för foton.",
-        "depth_map": "Graverar en höjdbild i många pass. Vitt lämnas orört och svart graveras djupast. Endast för galvomaskiner."
+        "depth_map": "Graverar en höjdbild i många pass. Vitt lämnas orört och svart graveras djupast."
       }
     },
     "layers": {
@@ -2215,7 +2215,7 @@
         "finishing": "Slutför, väntar på maskinen...",
         "last_failure": "Det senaste jobbet stoppades: {message}",
         "depth_pass": "Pass {pass} av {total}",
-        "depth_stopped": "Jobbet stoppades under pass {pass} av {total}. Ställ in \"Börja vid pass\" på {pass} för att fortsätta."
+        "depth_stopped": "Senast rapporterade pass {pass} av {total}. Kontrollera arbetet innan du väljer startpass."
       },
       "overrides": {
         "title": "Overrides",
