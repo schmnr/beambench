@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The app has a refreshed look: a new typeface, a new icon set and calmer
+  colors in both the dark and light themes. Layouts are unchanged.
+
 ## 0.2.52
 
 - When Preview or Frame finds artwork outside the workspace, Show artwork
