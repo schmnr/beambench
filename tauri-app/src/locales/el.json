@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Ενεργοποίηση περάσματος καθαρισμού",
       "depth_cleanup_every": "Καθαρισμός ανά αριθμό περασμάτων",
       "depth_cleanup_whole_image": "Καθαρισμός ολόκληρης εικόνας",
+      "depth_cleanup_background": "Ο καθαρισμός περιλαμβάνει και τις λευκές περιοχές και τα φόντα που ήταν διαφανή πριν από την εισαγωγή.",
       "depth_cleanup_speed": "Ταχύτητα καθαρισμού",
       "depth_cleanup_power": "Ισχύς καθαρισμού (%)",
       "depth_cleanup_frequency": "Συχνότητα καθαρισμού (kHz)",

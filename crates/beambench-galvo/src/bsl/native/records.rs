@@ -225,12 +225,12 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 self.release_mark(false)?;
                 let speed = self.mark_speed.ok_or("The G3 mark has no marking speed.")?;
                 let distance = self.distance_to(x_mm, y_mm)?;
-                let pieces = mark_pieces(distance, speed)? as f64;
-                let microseconds = (distance / pieces / speed * 1e6) as u16;
+                let pieces = mark_pieces(distance, speed)?;
+                let microseconds = (distance / f64::from(pieces) / speed * 1e6) as u16;
                 let (from_x, from_y) = self.position;
-                for piece in 1..=pieces as u32 {
+                for piece in 1..=pieces {
                     self.release_mark(false)?;
-                    let part = f64::from(piece) / pieces;
+                    let part = f64::from(piece) / f64::from(pieces);
                     self.held_mark = Some(Move {
                         kind: MARK,
                         microseconds,

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- 3D Sliced Preview shows the first cleanup pass for each image. Clean whole
+  image warns that it includes white areas and previously transparent backgrounds.
+- Depth settings show finer line intervals. Main and cleanup frequency limits
+  now take the saved G3 fiber pulse duration into account.
+- Preview checks the command limit for calibrated G3 depth jobs. Time estimates
+  include settling delays within long strokes.
+- G3 jobs reuse the USB packets prepared at Start. The progress bar advances
+  as the controller reports depth passes, including when resuming a job.
 - Layers now hide Air Assist when the selected controller cannot apply it
   or the profile has no configured air commands. Switching machines keeps
   the project’s saved air settings.

@@ -152,6 +152,18 @@ describe('DepthMapFields', () => {
     );
   });
 
+  it('limits cleanup to the saved fiber timing and flags whole-image coverage', () => {
+    const onChange = renderFields({
+      depth_cleanup: { every_n_passes: 2, whole_image: true, speed_mm_min: 3000, power_percent: 20, line_interval_mm: 0.015 },
+    }, { source: { id: 'fiber', kind: 'fiber', frequency_khz_max: 4000,
+      g3_pen_pulses: { pulse_width_us: 2, mopa_width_ns: 100 } } });
+    expect(screen.getByRole('status').textContent).toContain('white');
+    commit('Cleanup frequency (kHz)', '600');
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+      depth_cleanup: expect.objectContaining({ frequency_khz: 500 }),
+    }));
+  });
+
   it('goes back to the layer frequency when the cleanup frequency is emptied', () => {
     const onChange = renderFields({
       depth_cleanup: {

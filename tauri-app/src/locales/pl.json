@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Włącz przebieg czyszczący",
       "depth_cleanup_every": "Czyść po liczbie przebiegów",
       "depth_cleanup_whole_image": "Czyść cały obraz",
+      "depth_cleanup_background": "Czyszczenie obejmuje też białe obszary i tła, które przed importem były przezroczyste.",
       "depth_cleanup_speed": "Prędkość czyszczenia",
       "depth_cleanup_power": "Moc czyszczenia (%)",
       "depth_cleanup_frequency": "Częstotliwość czyszczenia (kHz)",

@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Tisztító menet engedélyezése",
       "depth_cleanup_every": "Tisztítás ennyi menet után",
       "depth_cleanup_whole_image": "Teljes kép tisztítása",
+      "depth_cleanup_background": "A tisztítás a fehér területekre és az importálás előtt átlátszó hátterekre is kiterjed.",
       "depth_cleanup_speed": "Tisztítás sebessége",
       "depth_cleanup_power": "Tisztítás teljesítménye (%)",
       "depth_cleanup_frequency": "Tisztítás frekvenciája (kHz)",

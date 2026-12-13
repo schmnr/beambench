@@ -75,19 +75,20 @@ fn raster_travel_mm(
     travel_mm
 }
 
-/// First main pass of each sliced depth stack, which decides the passes the
-/// preview draws.
-fn depth_first_passes(plan: &ExecutionPlan) -> BTreeMap<u32, u32> {
-    let mut first_passes: BTreeMap<u32, u32> = BTreeMap::new();
+/// Keep separate starting passes for main and cleanup coverage. A cleanup can
+/// cover a larger area, even when all main passes are blank.
+fn depth_first_passes(plan: &ExecutionPlan) -> BTreeMap<(u32, bool), u32> {
+    let mut first_passes: BTreeMap<(u32, bool), u32> = BTreeMap::new();
     for segment in &plan.segments {
         if let PlanSegment::Raster {
             depth_pass: Some(tag),
+            scanlines,
             ..
         } = segment
-            && !tag.cleanup
+            && scanlines.iter().any(|line| !line.runs.is_empty())
         {
             first_passes
-                .entry(tag.stack)
+                .entry((tag.stack, tag.cleanup))
                 .and_modify(|first| *first = (*first).min(tag.pass))
                 .or_insert(tag.pass);
         }
@@ -95,18 +96,28 @@ fn depth_first_passes(plan: &ExecutionPlan) -> BTreeMap<u32, u32> {
     first_passes
 }
 
-/// A depth pass the preview leaves out: every cleanup pass, and the main
-/// passes between the evenly spaced drawn ones.
-fn depth_pass_is_skipped(tag: Option<&DepthPassTag>, first_passes: &BTreeMap<u32, u32>) -> bool {
+/// The first cleanup shows the widest cleanup footprint. Later cleanups
+/// repeat that area or follow nested slices, so one bitmap per stack suffices.
+fn depth_pass_is_skipped(
+    tag: Option<&DepthPassTag>,
+    first_passes: &BTreeMap<(u32, bool), u32>,
+) -> bool {
     tag.is_some_and(|tag| {
-        let first = first_passes.get(&tag.stack).copied().unwrap_or(1);
-        tag.cleanup || !depth_pass_is_drawn(tag.pass, first, tag.total)
+        let first = first_passes
+            .get(&(tag.stack, tag.cleanup))
+            .copied()
+            .unwrap_or(1);
+        if tag.cleanup {
+            tag.pass != first
+        } else {
+            !depth_pass_is_drawn(tag.pass, first, tag.total)
+        }
     })
 }
 
 /// Whether the preview draws an item for `segment`. Frames and Offset Fill
 /// placeholders are never drawn, nor is a raster with nothing to burn.
-fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<u32, u32>) -> bool {
+fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<(u32, bool), u32>) -> bool {
     match segment {
         PlanSegment::Travel { .. } | PlanSegment::Vector { .. } => true,
         PlanSegment::Raster {
@@ -123,7 +134,7 @@ fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<u32, u32>) ->
 
 fn preview_sequences(
     plan: &ExecutionPlan,
-    first_passes: &BTreeMap<u32, u32>,
+    first_passes: &BTreeMap<(u32, bool), u32>,
 ) -> Vec<Option<usize>> {
     let mut next = 0;
     plan.segments
@@ -161,6 +172,9 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
 
     let depth_first_pass = depth_first_passes(plan);
     let sequences = preview_sequences(plan, &depth_first_pass);
+    if depth_first_pass.keys().any(|(_, cleanup)| *cleanup) {
+        distill_warnings.push("3D Sliced shows the first cleanup pass for each image. The estimate includes all cleanup passes.".into());
+    }
     let mut depth_summary_noted = false;
 
     for (segment, drawn_sequence) in plan.segments.iter().zip(sequences) {
@@ -241,11 +255,11 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 // than by its laser power: later passes paint darker over
                 // the earlier ones.
                 let (power_min_percent, power_max_percent) = match depth_pass {
-                    Some(tag) => (
+                    Some(tag) if !tag.cleanup => (
                         0.0,
                         100.0 * f64::from(tag.pass) / f64::from(tag.total.max(1)),
                     ),
-                    None => (*power_min_percent, *power_max_percent),
+                    _ => (*power_min_percent, *power_max_percent),
                 };
                 let entry = layer_map.entry(layer_id.clone()).or_default();
 
@@ -1038,7 +1052,7 @@ mod tests {
                 power_percent: 5.0,
                 speed_mm_min: 3000.0,
             },
-            // A cleanup pass of a sliced depth stack is never drawn.
+            // A cleanup may be the only visible pass in its stack.
             depth_segment(1, 2, true, 3),
             vector("vector-b"),
         ]);
@@ -1046,13 +1060,14 @@ mod tests {
         let sequences = segment_preview_sequences(&plan);
         assert_eq!(
             sequences,
-            vec![Some(0), Some(1), Some(2), None, None, None, Some(3)]
+            vec![Some(0), Some(1), Some(2), None, None, Some(3), Some(4)]
         );
 
         let preview = distill_preview(&plan);
         let segment_of_cut = |cut: &str| match cut {
             "vector-a" => 1,
             "image" => 2,
+            "depth" => 5,
             "vector-b" => 6,
             other => panic!("segment {other} should not be drawn"),
         };
@@ -1147,15 +1162,35 @@ mod tests {
     }
 
     #[test]
-    fn at_most_24_passes_of_a_stack_are_drawn() {
+    fn at_most_24_main_passes_and_one_cleanup_are_drawn() {
         let preview = distill_preview(&depth_stack(1, 100));
-        assert_eq!(preview.layers[0].raster_regions.len(), 24);
+        assert_eq!(preview.layers[0].raster_regions.len(), 25);
     }
 
     #[test]
-    fn a_short_stack_draws_every_main_pass_and_no_cleanup() {
+    fn a_short_stack_draws_every_main_pass_and_one_cleanup() {
         let preview = distill_preview(&depth_stack(1, 6));
-        assert_eq!(preview.layers[0].raster_regions.len(), 6);
+        assert_eq!(preview.layers[0].raster_regions.len(), 7);
+    }
+
+    #[test]
+    fn preview_includes_cleanup_outside_the_main_image_even_when_resuming() {
+        let plan = make_plan(vec![
+            depth_segment(4, 8, false, 2),
+            depth_segment(4, 8, true, 10),
+            depth_segment(6, 8, true, 10),
+        ]);
+        let preview = distill_preview(&plan);
+        let regions = &preview.layers[0].raster_regions;
+        assert_eq!(regions.len(), 2);
+        assert_eq!(regions[1].line_count, 10);
+        assert!(regions[1].local_height_mm > regions[0].local_height_mm);
+        assert_eq!(
+            opaque_luma(regions[1].preview_bitmap.as_ref().unwrap()),
+            power_to_luma(0.6)
+        );
+        assert!(preview.warnings.iter().any(|w| w.contains("cleanup")));
+        assert_eq!(preview.stats.raster_line_count, 22);
     }
 
     #[test]
@@ -1175,7 +1210,10 @@ mod tests {
 
     #[test]
     fn deeper_passes_are_drawn_darker() {
-        let preview = distill_preview(&depth_stack(1, 100));
+        let mut plan = depth_stack(1, 100);
+        plan.segments
+            .retain(|s| !matches!(s, PlanSegment::Raster {depth_pass:Some(tag),..} if tag.cleanup));
+        let preview = distill_preview(&plan);
         let regions = &preview.layers[0].raster_regions;
         let first = regions.first().unwrap();
         let last = regions.last().unwrap();

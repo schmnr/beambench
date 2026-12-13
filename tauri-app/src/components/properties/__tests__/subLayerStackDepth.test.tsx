@@ -23,12 +23,12 @@ afterEach(() => {
   useMachineStore.setState(initialMachine, true);
 });
 
-function showImageLayer(mode: RasterMode, updateCutEntry = vi.fn()) {
+function showImageLayer(mode: RasterMode, updateCutEntry = vi.fn(), interval = 0.1) {
   const layer = makeLayer({
     id: 'l1',
     name: 'Relief',
     operation: 'image',
-    raster_settings: makeRasterSettings({ mode }),
+    raster_settings: makeRasterSettings({ mode, line_interval_mm: interval }),
   });
   useProjectStore.setState({
     project: makeProject({ layers: [layer], objects: [], assets: [] }),
@@ -86,6 +86,12 @@ describe('3D Sliced in the layer settings', () => {
     expect(screen.getByLabelText('Scan Angle (°)')).toBeDefined();
     expect(screen.getByLabelText('Line Interval (mm)')).toBeDefined();
     expect(screen.getByText(/Darker areas are engraved more times/)).toBeDefined();
+  });
+
+  it('keeps the third decimal of the stored interval visible', () => {
+    useGalvoProfile();
+    showImageLayer('depth_map', vi.fn(), 0.015);
+    expect((screen.getByLabelText('Line Interval (mm)') as HTMLInputElement).value).toBe('0.015');
   });
 
   it('saves a depth setting on the cut entry with the rest of its image settings', () => {

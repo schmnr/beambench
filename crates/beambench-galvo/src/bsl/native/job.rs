@@ -88,11 +88,15 @@ pub(super) fn encode(
                 delay: group.delay,
                 oscillator_start_us: fiber_start_us,
             };
-            let mut transfers=super::ListTransfers::default();
+            let mut transfers = super::ListTransfers::default();
             records::encode_into(group.calls, &setup, |record| transfers.push(&record))
                 .map_err(|error| format!("G3 group {}: {error}", index + 1))?;
-            Ok(EncodedGroup { source: group.source, passes: pass_starts(group),
-                instructions:group.calls.len(), transfers:transfers.finish() })
+            Ok(EncodedGroup {
+                source: group.source,
+                passes: pass_starts(group),
+                instructions: group.calls.len(),
+                transfers: transfers.finish(),
+            })
         })
         .collect::<Result<_, String>>()?;
     Ok(EncodedJob {
@@ -413,6 +417,8 @@ mod tests {
         inputs: u32,
         outputs: u32,
         free_blocks: u8,
+        stall_after: Option<usize>,
+        numbers: Vec<u8>,
         name: char,
         log: Vec<String>,
         /// The first record of every transfer, as its two kind bytes.
@@ -434,6 +440,8 @@ mod tests {
                 inputs: u32::MAX,
                 outputs: 1,
                 free_blocks: 255,
+                stall_after: None,
+                numbers: Vec::new(),
                 name: 'a',
                 log: Vec::new(),
                 kinds: Vec::new(),
@@ -487,6 +495,11 @@ mod tests {
         fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
             assert!(self.run_allowed, "a list was sent before lists may run");
             let mut body = &transfer[6..transfer.len() - 2];
+            assert!(self.free_blocks >= LOW_BLOCKS);
+            self.numbers.push(transfer[4]);
+            if self.stall_after == Some(self.numbers.len()) {
+                self.free_blocks = LOW_BLOCKS - 1;
+            }
             self.kinds.push([body[0], body[1]]);
             self.log.push("list".into());
             let mut end = self.busy_until.max(self.now);
@@ -518,6 +531,10 @@ mod tests {
         }
         fn pause(&mut self, time: Duration) {
             self.now += time;
+            if self.stall_after == Some(self.numbers.len()) {
+                self.stall_after = None;
+                self.free_blocks = LOW_BLOCKS;
+            }
         }
     }
 
@@ -954,6 +971,27 @@ mod tests {
             "{error}"
         );
         assert_eq!(board.log(), ["stop", "outputs 0x10/0x10"]);
+    }
+
+    #[test]
+    fn a_depth_job_resumes_after_a_full_buffer_and_wraps_transfer_numbers() {
+        let mut board = Board::new();
+        board.stall_after = Some(TRANSFERS_PER_CHECK);
+        let done = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &depth_list(300, 0.1),
+            1,
+            &door_on_input_8(),
+            &|| false,
+        );
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert_eq!(board.stall_after, None);
+        assert!(board.numbers.len() > 15);
+        for (i, number) in board.numbers.iter().enumerate() {
+            assert_eq!(usize::from(*number), i % 15 + 1);
+        }
+        assert_eq!(done.passes.last(), Some(&300));
     }
 
     #[test]

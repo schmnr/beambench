@@ -26,6 +26,11 @@ export function roundDisplayLength(value: number, unit: DisplayUnit = 'mm'): num
   return Math.round(value * f) / f;
 }
 
+/** Scan intervals are finer than ordinary dimensions. */
+export function displayLineInterval(mm: number, unit: DisplayUnit): number {
+  return Number(mmToDisplay(mm, unit).toFixed(unit === 'inches' ? 5 : 3));
+}
+
 /** Short unit label for a length field. */
 export function lengthUnitLabel(unit: DisplayUnit = 'mm'): string {
   return unit === 'inches' ? 'in' : 'mm';

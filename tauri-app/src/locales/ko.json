@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "클리닝 패스 사용",
       "depth_cleanup_every": "클리닝 전 패스 수",
       "depth_cleanup_whole_image": "이미지 전체 클리닝",
+      "depth_cleanup_background": "클리닝에는 흰색 영역과 가져오기 전에 투명했던 배경도 포함됩니다.",
       "depth_cleanup_speed": "클리닝 속도",
       "depth_cleanup_power": "클리닝 파워 (%)",
       "depth_cleanup_frequency": "클리닝 주파수 (kHz)",

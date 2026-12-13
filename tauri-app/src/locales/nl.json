@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Reinigingspassage inschakelen",
       "depth_cleanup_every": "Reinigen na aantal passages",
       "depth_cleanup_whole_image": "Hele afbeelding reinigen",
+      "depth_cleanup_background": "De reiniging omvat ook witte gebieden en achtergronden die vóór het importeren transparant waren.",
       "depth_cleanup_speed": "Reinigingssnelheid",
       "depth_cleanup_power": "Reinigingsvermogen (%)",
       "depth_cleanup_frequency": "Reinigingsfrequentie (kHz)",

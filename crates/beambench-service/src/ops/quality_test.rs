@@ -549,7 +549,7 @@ fn validate_material_axes(
             v.is_finite()
                 && match (axis.param, source) {
                     (MaterialTestAxisParam::Frequency, Some(src)) => {
-                        (src.frequency_khz_min..=src.frequency_khz_max).contains(&v)
+                        (src.frequency_khz_min..=src.max_job_frequency_khz()).contains(&v)
                     }
                     (MaterialTestAxisParam::PulseWidth, Some(src)) => {
                         src.pulse_widths_ns.iter().any(|&w| f64::from(w) == v)
@@ -578,7 +578,7 @@ fn normalize_material_axis(
     let unavailable = match axis.param {
         MaterialTestAxisParam::Interval => !sample_entry.operation.uses_raster_settings(),
         MaterialTestAxisParam::Frequency => {
-            source.is_none_or(|s| s.frequency_khz_min >= s.frequency_khz_max)
+            source.is_none_or(|s| s.frequency_khz_min >= s.max_job_frequency_khz())
         }
         MaterialTestAxisParam::PulseWidth => {
             source.is_none_or(|s| s.pulse_widths_ns.iter().min() == s.pulse_widths_ns.iter().max())
@@ -624,9 +624,9 @@ fn material_axis_value(axis: &MaterialTestAxis, index: u32, source: Option<&Galv
     };
     match (axis.param, source) {
         (MaterialTestAxisParam::Frequency, Some(source))
-            if source.frequency_khz_min <= source.frequency_khz_max =>
+            if source.frequency_khz_min <= source.max_job_frequency_khz() =>
         {
-            value.clamp(source.frequency_khz_min, source.frequency_khz_max)
+            value.clamp(source.frequency_khz_min, source.max_job_frequency_khz())
         }
         (MaterialTestAxisParam::PulseWidth, Some(source)) => {
             let widths = pulse_steps(axis, source);

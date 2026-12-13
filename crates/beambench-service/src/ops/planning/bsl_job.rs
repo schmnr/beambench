@@ -862,13 +862,11 @@ mod tests {
         }
     }
 
-    fn prepared(
+    fn depth_plan(
         layer: &beambench_core::Layer,
         segments: Vec<beambench_planner::PlanSegment>,
-    ) -> PreparedBslRun {
+    ) -> (Project, beambench_planner::ExecutionPlan) {
         use beambench_common::geometry::Bounds;
-        let temp = tempfile::tempdir().unwrap();
-        let (profile, area) = fiber_g3(temp.path());
         let mut project = Project::new("Depth");
         project.workspace.bed_width_mm = 100.;
         project.workspace.bed_height_mm = 100.;
@@ -886,17 +884,42 @@ mod tests {
             warnings: Vec::new(),
             failed_entries: Vec::new(),
         };
-        let mut profile = profile;
-        profile.firmware_type = "bsl".into();
+        (project, plan)
+    }
+
+    fn prepared(
+        layer: &beambench_core::Layer,
+        segments: Vec<beambench_planner::PlanSegment>,
+    ) -> PreparedBslRun {
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_g3(temp.path());
+        let (project, plan) = depth_plan(layer, segments);
+        PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
+    }
+
+    #[test]
+    fn depth_preview_checks_the_same_commands_as_start_with_a_configured_g3() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_g3(temp.path());
+        profile.firmware_type = "grbl".into();
+        let layer = depth_layer();
+        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, Some((1, 2, false)))]);
         profile.galvo.as_mut().unwrap().g3_area_profile = Some(area.to_string_lossy().into_owned());
-        let preview = depth_preview_seconds(&plan, &project, &profile).unwrap();
-        let run =
-            PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap();
         assert_eq!(
-            preview,
-            (!run.pass_markers().is_empty()).then(|| run.estimated_secs())
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            None
         );
-        run
+        profile.firmware_type = "bsl".into();
+        let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, None).unwrap();
+        assert_eq!(
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            Some(run.estimated_secs())
+        );
+        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, None)]);
+        assert_eq!(
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            None
+        );
     }
 
     fn depth_layer() -> beambench_core::Layer {

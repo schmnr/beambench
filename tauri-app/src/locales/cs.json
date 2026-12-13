@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Povolit čisticí průchod",
       "depth_cleanup_every": "Čistit po počtu průchodů",
       "depth_cleanup_whole_image": "Čistit celý obrázek",
+      "depth_cleanup_background": "Čištění zahrnuje i bílé oblasti a pozadí, která byla před importem průhledná.",
       "depth_cleanup_speed": "Rychlost čištění",
       "depth_cleanup_power": "Výkon čištění (%)",
       "depth_cleanup_frequency": "Frekvence čištění (kHz)",

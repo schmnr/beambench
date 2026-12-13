@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Ota puhdistusajo käyttöön",
       "depth_cleanup_every": "Puhdista ajojen määrän jälkeen",
       "depth_cleanup_whole_image": "Puhdista koko kuva",
+      "depth_cleanup_background": "Puhdistus kattaa myös valkoiset alueet ja ennen tuontia läpinäkyvät taustat.",
       "depth_cleanup_speed": "Puhdistusnopeus",
       "depth_cleanup_power": "Puhdistusteho (%)",
       "depth_cleanup_frequency": "Puhdistustaajuus (kHz)",

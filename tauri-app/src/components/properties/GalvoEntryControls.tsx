@@ -1,3 +1,4 @@
+import { jobSource } from '../../utils/galvoSource';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from 'lucide-react';
 import { offlineSources, sourceLabels } from '../../canvas/previewSources';
@@ -17,7 +18,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
   const { t } = useTranslation();
   const sources = profile?.sources ?? offlineSources;
   const sourceFor = (id?: string | null) =>
-    id ? sources.find(source => source.id === id) : profile?.sources[0];
+    jobSource(id ? sources.find(source => source.id === id) : profile?.sources[0]);
   const source = sourceFor(settings?.source_id);
   const widths = source?.pulse_widths_ns;
   const width = settings?.pulse_width_ns;

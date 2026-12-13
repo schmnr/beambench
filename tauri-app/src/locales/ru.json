@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Включить очищающий проход",
       "depth_cleanup_every": "Очищать после числа проходов",
       "depth_cleanup_whole_image": "Очищать всё изображение",
+      "depth_cleanup_background": "Очистка затрагивает и белые области, и фон, который до импорта был прозрачным.",
       "depth_cleanup_speed": "Скорость очистки",
       "depth_cleanup_power": "Мощность очистки (%)",
       "depth_cleanup_frequency": "Частота очистки (кГц)",

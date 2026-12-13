@@ -1975,6 +1975,7 @@
       "depth_cleanup_enable": "Aktivér rensepassage",
       "depth_cleanup_every": "Rens efter antal passager",
       "depth_cleanup_whole_image": "Rens hele billedet",
+      "depth_cleanup_background": "Rensning omfatter også hvide områder og baggrunde, der var gennemsigtige før import.",
       "depth_cleanup_speed": "Rensehastighed",
       "depth_cleanup_power": "Renseeffekt (%)",
       "depth_cleanup_frequency": "Rensefrekvens (kHz)",

@@ -2127,6 +2127,7 @@
       "depth_cleanup_enable": "Enable cleanup pass",
       "depth_cleanup_every": "Clean after # of passes",
       "depth_cleanup_whole_image": "Clean whole image",
+      "depth_cleanup_background": "Cleanup includes white areas and backgrounds that were transparent before import.",
       "depth_cleanup_speed": "Cleanup speed",
       "depth_cleanup_power": "Cleanup power (%)",
       "depth_cleanup_frequency": "Cleanup frequency (kHz)",
