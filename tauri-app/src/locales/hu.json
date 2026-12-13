@@ -465,7 +465,7 @@
         "plan_fits": "A terv belefér a gépágyba",
         "raster_motion_fits": "A raszteres mozgás belefér a gépágyba",
         "laser_mode": "A lézer mód engedélyezve van ($32=1)",
-        "homing_enabled": "Az otthoni beállítás engedélyezve van",
+        "homing_enabled": "A referenciapont-keresés engedélyezve van",
         "relative_framed": "A relatív elhelyezés az aktuális pozícióban lett keretezve",
         "machine_workspace_fits": "A tervezett mozgás megfelel a gépprofilnak",
         "rotary_safe": "A forgató egység beállítása biztonságos",
@@ -2336,7 +2336,7 @@
         "frame_warning": "A keret a lézerfejet a projekt határain mozgatja kikapcsolt lézer mellett. Győződjön meg arról, hogy a munkaterület tiszta.",
         "go_to_user_origin": "Lépjen a Felhasználói eredetre",
         "hide_backlash": "Visszacsapás elrejtése",
-        "home": "Otthon",
+        "home": "Home",
         "job_origin": "Munka eredete",
         "job_origin_ignored_title": "A Munka eredetét figyelmen kívül hagyja az Absolute Coords",
         "laser_on_frame_warning": "A lézeres keret alacsony teljesítménnyel működik, miközben követi a projekt határait. Győződjön meg arról, hogy a munkaterület tiszta.",
@@ -2344,7 +2344,7 @@
         "no_machine": "Nincs gép",
         "notifications": {
           "gcode_exported": "G-kód exportálva",
-          "homing_started": "Megkezdődött a hazautazás",
+          "homing_started": "Referenciapont-keresés elindítva",
           "moving_to_user_origin": "Ugrás a felhasználói eredetre"
         },
         "optimization": "Optimalizálás...",

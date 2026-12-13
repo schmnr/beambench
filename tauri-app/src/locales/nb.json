@@ -482,7 +482,7 @@
         "no_alarm": "Ingen alarm",
         "raster_motion_within_bed": "Rasterbevegelse er inne i sengen",
         "laser_mode_enabled": "Lasermodus aktivert",
-        "homing_enabled": "Hjemmevisning aktivert",
+        "homing_enabled": "Homing aktivert",
         "frame_completed": "Ramme fullført for akkurat dette prosjektet og plasseringen",
         "frame_required": "Denne kontrolleren er ikke hjemme, så Beam Bench kan ikke verifisere de fysiske sengekantene. Ram inn jobben etter at laseren er plassert, og kontroller deretter på nytt før du starter.",
         "segment_count_one": "1 segment",
