@@ -22,15 +22,16 @@ mod job;
 mod lift;
 mod records;
 
-pub use job::JobRun;
+pub use job::{EncodedJob, JobRun};
+pub use records::mark_pieces;
 
 /// Whether a prepared job can be sent from here: every group needs the lens
 /// map of its source, and settings this encoder knows.
-pub fn check_job(
+pub fn prepare_job(
     groups: &[super::staging::CalibratedList<'_>],
     fiber_start_us: Option<u16>,
-) -> Result<(), String> {
-    job::encode(groups, fiber_start_us).map(drop)
+) -> Result<EncodedJob, String> {
+    job::encode(groups, fiber_start_us)
 }
 
 const FRAME: usize = 20;
@@ -103,29 +104,43 @@ fn wait_record(microseconds: u32) -> [u8; 8] {
 /// Pack whole records into numbered transfers, in order. A record is never
 /// cut in two, and a transfer is never shorter than a command frame.
 fn list_transfers<R: AsRef<[u8]>>(records: impl IntoIterator<Item = R>) -> Vec<Vec<u8>> {
-    let room = LIST_TRANSFER - LIST_HEADER - LIST_TRAILER;
-    let mut bodies: Vec<Vec<u8>> = Vec::new();
+    let mut transfers = ListTransfers::default();
     for record in records {
-        let record = record.as_ref();
-        debug_assert!(record.len() <= room);
-        match bodies.last_mut() {
-            Some(body) if body.len() + record.len() <= room => body.extend(record),
-            _ => bodies.push(record.to_vec()),
-        }
+        transfers.push(record.as_ref());
     }
-    bodies
-        .into_iter()
-        .enumerate()
-        .map(|(index, body)| {
-            let size = (LIST_HEADER + body.len() + LIST_TRAILER).max(FRAME);
-            let number = (index % LIST_NUMBERS + 1) as u8;
-            let mut transfer = vec![0xfe, 0xff, (size >> 8) as u8, size as u8, number, 0];
-            transfer.extend(body);
-            transfer.resize(size, 0);
-            transfer[size - 1] = check_byte(&transfer);
-            transfer
-        })
-        .collect()
+    transfers.finish()
+}
+
+/// Pack records as they are produced, so a large image never holds a
+/// second, separately allocated copy of every mark and jump.
+#[derive(Default)]
+struct ListTransfers(Vec<Vec<u8>>);
+
+impl ListTransfers {
+    fn push(&mut self, record: &[u8]) {
+        debug_assert!(record.len() <= LIST_TRANSFER - LIST_HEADER - LIST_TRAILER);
+        if self
+            .0
+            .last()
+            .is_none_or(|frame| frame.len() + record.len() + LIST_TRAILER > LIST_TRANSFER)
+        {
+            let number = (self.0.len() % LIST_NUMBERS + 1) as u8;
+            let mut frame = Vec::with_capacity(LIST_TRANSFER);
+            frame.extend([0xfe, 0xff, 0, 0, number, 0]);
+            self.0.push(frame);
+        }
+        self.0.last_mut().unwrap().extend(record);
+    }
+
+    fn finish(mut self) -> Vec<Vec<u8>> {
+        for frame in &mut self.0 {
+            let size = (frame.len() + LIST_TRAILER).max(FRAME);
+            frame[2..4].copy_from_slice(&(size as u16).to_be_bytes());
+            frame.resize(size, 0);
+            frame[size - 1] = check_byte(frame);
+        }
+        self.0
+    }
 }
 
 /// What the controller answers on the list pipe to transfer `number`.
@@ -631,7 +646,6 @@ mod usb {
     use crate::bsl::{
         cover::DoorInput,
         sdk::{AxisReadback, BoardStatus, CoverReading, PortLevels},
-        staging::CalibratedList,
     };
     use crate::usb_identity::{GalvoUsbBoardHint, native_identity};
     use nusb::{
@@ -1343,8 +1357,7 @@ mod usb {
     )]
     pub fn run_job_session(
         port: &str,
-        groups: &[CalibratedList<'_>],
-        fiber_start_us: Option<u16>,
+        encoded: super::EncodedJob,
         cover: &DoorInput,
         group_timeout: Duration,
         cancelled: &dyn Fn() -> bool,
@@ -1356,18 +1369,15 @@ mod usb {
         if fiber_shutdown_pending(id) {
             return Err("Fiber shutdown is unconfirmed. Press Stop to retry shutdown before starting another job.".into());
         }
-        // Refused before the controller is asked for anything.
-        job::encode(groups, fiber_start_us)?;
         let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
         let mut link = held(&mut controller, port)?;
-        if fiber_start_us.is_some() {
+        if encoded.is_fiber() {
             pending().get_or_insert_default().insert(id.to_owned());
         }
         let result = job::run_job(
             &mut link,
             &Job {
-                groups,
-                fiber_start_us,
+                encoded: &encoded,
                 cover,
                 group_timeout,
                 cancelled,

@@ -5686,16 +5686,16 @@ fn run_preflight_for_snapshot(
         );
         match prepared {
             Ok((job, snapshot)) => {
+                let encoded = snapshot.sequence().and_then(|lists| {
+                    beambench_galvo::bsl::native::prepare_job(&lists, snapshot.fiber_start_us())
+                        .map_err(ServiceError::invalid_state)
+                });
                 add_check(
                     "G3 job can be sent from this computer",
-                    snapshot.sequence().and_then(|lists| {
-                        beambench_galvo::bsl::sdk::check_job_can_be_sent(
-                            &lists,
-                            snapshot.fiber_start_us(),
-                        )
-                        .map(|()| "Lens maps found for the sources this job uses.".to_owned())
-                        .map_err(ServiceError::invalid_state)
-                    }),
+                    encoded
+                        .as_ref()
+                        .map(|_| "Lens maps found for the sources this job uses.".to_owned())
+                        .map_err(Clone::clone),
                 );
                 let session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
                 let cover = match session.as_ref() {
@@ -5720,10 +5720,13 @@ fn run_preflight_for_snapshot(
                 add_check(
                     "G3 door input before engraving",
                     cover.map(|(message, cover)| {
-                        bsl_job = Some(crate::bsl_runtime::PreparedG3Job {
-                            plan: snapshot,
-                            cover,
-                        });
+                        if let Ok(encoded) = encoded {
+                            bsl_job = Some(crate::bsl_runtime::PreparedG3Job {
+                                plan: snapshot,
+                                encoded,
+                                cover,
+                            });
+                        }
                         message
                     }),
                 );

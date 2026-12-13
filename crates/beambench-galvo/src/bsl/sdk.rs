@@ -260,8 +260,7 @@ pub fn check_fiber_shutdown(controller: &str) -> Result<(), String> {
 )]
 pub fn run_native_job_at(
     port_path: &str,
-    groups: &[super::staging::CalibratedList<'_>],
-    fiber_start_us: Option<u16>,
+    encoded: super::native::EncodedJob,
     cover: &super::cover::DoorInput,
     group_timeout: std::time::Duration,
     cancelled: &dyn Fn() -> bool,
@@ -271,8 +270,7 @@ pub fn run_native_job_at(
 ) -> Result<super::native::JobRun, String> {
     super::native::run_job_session(
         port_path,
-        groups,
-        fiber_start_us,
+        encoded,
         cover,
         group_timeout,
         cancelled,
@@ -288,7 +286,7 @@ pub fn check_job_can_be_sent(
     groups: &[super::staging::CalibratedList<'_>],
     fiber_start_us: Option<u16>,
 ) -> Result<(), String> {
-    super::native::check_job(groups, fiber_start_us)
+    super::native::prepare_job(groups, fiber_start_us).map(drop)
 }
 
 /// A bounded desktop Stop check. The caller owns the selected port and signals
