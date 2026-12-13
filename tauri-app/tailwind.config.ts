@@ -79,6 +79,16 @@ export default {
       minHeight: {
         'bb-control': 'var(--bb-control-h)',
       },
+      keyframes: {
+        // Running-job sweep under the top bar: a 30%-wide streak crossing the full width.
+        'bb-sweep': {
+          from: { transform: 'translateX(-100%)' },
+          to: { transform: 'translateX(440%)' },
+        },
+      },
+      animation: {
+        'bb-sweep': 'bb-sweep 2.2s linear infinite',
+      },
     },
   },
   plugins: [],

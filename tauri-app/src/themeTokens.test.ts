@@ -228,8 +228,6 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './components/layers/DitherSamplePreview.tsx': ['bg-white'],
   './components/layout/MenuBar.tsx': ['bg-black/50'],
   './components/layers/LayerList.tsx': ['bg-green-500', 'bg-white'],
-  './components/layout/MainToolbar.tsx': ['bg-gray-500', 'bg-green-500', 'bg-red-500', 'bg-yellow-500'],
-  './components/layout/StatusBar.tsx': ['bg-gray-500', 'bg-green-500', 'bg-red-500', 'bg-yellow-500'],
   './components/machine/CameraWindow.tsx': ['bg-black/50'],
   './components/machine/LaserPanel.tsx': [
     'from-gray-500', 'from-green-500', 'from-red-500', 'from-yellow-500',

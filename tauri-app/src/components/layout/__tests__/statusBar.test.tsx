@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import i18n from '../../../i18n';
 import { StatusBar } from '../StatusBar';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useAppStore } from '../../../stores/appStore';
@@ -137,6 +138,28 @@ describe('StatusBar', () => {
     }
     expect(screen.queryByText('Status Bar Duplicate')).toBeNull();
     expect(screen.queryByText('Ready')).toBeNull();
+  });
+
+  it('explains the zoom buttons with app tooltips instead of native titles', () => {
+    render(<StatusBar />);
+
+    const zoomOut = screen.getByRole('button', { name: '-' });
+    const zoomFit = screen.getByRole('button', { name: /%$/ });
+    const zoomIn = screen.getByRole('button', { name: '+' });
+    for (const [button, key] of [[zoomOut, 'status.zoom_out'], [zoomFit, 'status.zoom_to_fit'], [zoomIn, 'status.zoom_in']] as const) {
+      expect(button.hasAttribute('title')).toBe(false);
+      fireEvent.focus(button);
+      expect(screen.getByRole('tooltip').textContent).toBe(i18n.t(key));
+      fireEvent.blur(button);
+    }
+  });
+
+  it('shows the tool hint upright, not in italics', () => {
+    useUiStore.setState({ activeTool: 'select' });
+    render(<StatusBar />);
+
+    const hint = screen.getByText(i18n.t('status.tool_hint.select'));
+    expect(hint.closest('.italic')).toBeNull();
   });
 
   it('distinguishes node segment trim from the standalone trim tool', () => {
