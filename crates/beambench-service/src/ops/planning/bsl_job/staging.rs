@@ -47,7 +47,7 @@ impl PreparedBslRun {
     ) -> ServiceResult<Self> {
         let settings = super::super::galvo_job_settings(project, profile)?;
         let grids = read_source_grids(&artwork_area(area, profile)?)?;
-        let paths = paths_from_plan(plan, project, settings, &grids)?;
+        let paths = paths_from_plan(plan, project, settings, &grids, profile.max_power_percent)?;
         let job = job_from_paths(paths, profile)?;
         let estimated_secs = job.estimated_secs();
         let job = job.into_sdk_calls()?;

@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "이 기기에서는 지원되지 않음",
     "apply": "적용",
     "cancel": "취소",
     "close": "닫기",

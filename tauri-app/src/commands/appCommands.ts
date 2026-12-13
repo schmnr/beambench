@@ -564,6 +564,7 @@ export async function executeAppCommand(
       await runCommand(() => exportArtworkFromCurrentSelection());
       return;
     case APP_COMMANDS.FILE_SAVE_MACHINE_FILES:
+      if (activeMachineIsGalvo()) return;
       if (!ps.project || preview.state === 'generating') return;
       if (preview.state !== 'current' && !(await preview.generatePreview())) return;
       await runCommand(() => ps.exportGcode());
@@ -572,6 +573,7 @@ export async function executeAppCommand(
       dialogActions.openMaterialTest?.();
       return;
     case APP_COMMANDS.LASER_FOCUS_TEST:
+      if (activeMachineIsGalvo()) return;
       dialogActions.openFocusTest?.();
       return;
     case APP_COMMANDS.LASER_INTERVAL_TEST:
@@ -1283,7 +1285,7 @@ export function getAppCommandState(): NativeMenuStateUpdate {
       },
       {
         id: APP_COMMANDS.FILE_SAVE_MACHINE_FILES,
-        enabled: projectLoaded && preview.state !== 'generating',
+        enabled: !galvo && projectLoaded && preview.state !== 'generating',
         accelerator: accel(APP_COMMANDS.FILE_SAVE_MACHINE_FILES),
       },
       { id: APP_COMMANDS.FILE_PRINT, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_PRINT) },

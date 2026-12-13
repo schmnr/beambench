@@ -1,0 +1,62 @@
+import type { ControllerModel, DeviceCapabilities, MachineProfile } from '../types/machine';
+import type { GalvoEntrySettings } from '../types/project';
+import type { useMachineStore } from '../stores/machineStore';
+import { jobSource } from './galvoSource';
+
+type MachineState = Pick<ReturnType<typeof useMachineStore.getState>,
+  'profiles' | 'activeProfileId' | 'connectionPreview' | 'runtimeControllerModel' | 'capabilities'>;
+
+/** Profile editors resolve the profile being edited. Connected actions also
+ * need the driver's live capabilities. Never infer a controller from a beam color. */
+export function machineCapabilities(
+  profile?: MachineProfile | null,
+  model?: ControllerModel | null,
+  runtime?: Pick<DeviceCapabilities, 'can_pause_resume' | 'supports_rotary'> | null,
+) {
+  const firmware = profile?.firmware_type?.trim().toLowerCase();
+  const selection = profile?.connection_preference?.controller_selection;
+  const savedDriver = selection?.mode === 'known_driver' ? selection.driver
+    : selection?.mode === 'generic_grbl_compatible' ? 'grbl' : undefined;
+  const driver = model ?? savedDriver ?? firmware;
+  const bsl = driver === 'bsl' || firmware === 'bsl';
+  const galvo = bsl || !!profile?.galvo ||
+    ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(driver ?? '');
+  const grbl = !galvo && (driver == null ||
+    ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
+  const source = (settings?: GalvoEntrySettings | null) => {
+    const sources = profile?.galvo?.sources;
+    return jobSource(settings?.source_id
+      ? sources?.find(candidate => candidate.id === settings.source_id)
+      : sources?.[0]);
+  };
+  return {
+    driver, galvo, bsl, grbl, source,
+    powerStep: (settings?: GalvoEntrySettings | null) =>
+      // An unconfigured profile must still display existing fractional values.
+      bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,
+    pauseResume: !bsl && runtime?.can_pause_resume === true,
+    rotary: !galvo && (runtime?.supports_rotary ?? grbl),
+    overscan: !galvo,
+    perforation: !galvo,
+    grayscale: !galvo || bsl,
+    depthMap: galvo,
+    zOffset: bsl || (!galvo && profile?.supports_z_moves === true),
+    acceptsRecipe(settings?: GalvoEntrySettings | null) {
+      if (!settings || !profile) return true;
+      const selected = source(settings);
+      if (!selected) return false;
+      const { frequency_khz: frequency, pulse_width_ns: width } = settings;
+      return (frequency == null || (frequency >= (selected.frequency_khz_min ?? 0)
+        && frequency <= (selected.frequency_khz_max ?? Infinity)))
+        && (width == null || !!selected.pulse_widths_ns?.includes(width));
+    },
+  };
+}
+
+/** Use primitive selections with the machine store to keep snapshots stable. */
+export function activeCapabilities(state: MachineState) {
+  const profile = state.profiles?.find(p => p.id === state.activeProfileId);
+  return machineCapabilities(profile, state.connectionPreview ? null : state.runtimeControllerModel, state.capabilities);
+}
+
+export const supportsPause = (state: MachineState) => activeCapabilities(state).pauseResume;

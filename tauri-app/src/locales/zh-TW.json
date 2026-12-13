@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "此機器不支援",
     "apply": "套用",
     "cancel": "取消",
     "close": "關閉",

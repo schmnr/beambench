@@ -34,7 +34,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
   function selectSource(id: string) {
     const next = sourceFor(id);
     const updated = { ...settings, source_id: id || null };
-    if (width != null && next?.pulse_widths_ns && !next.pulse_widths_ns.includes(width)) {
+    if (width != null && profile && next && !next.pulse_widths_ns?.includes(width)) {
       updated.pulse_width_ns = null;
     }
     if (frequency != null && next && (

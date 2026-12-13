@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Tämä laite ei tue toimintoa",
     "apply": "Käytä",
     "cancel": "Peruuta",
     "close": "Sulje",

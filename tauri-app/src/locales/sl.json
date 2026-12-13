@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Ta naprava tega ne podpira",
     "apply": "Uporabi",
     "cancel": "Prekliči",
     "close": "Zapri",

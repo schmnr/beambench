@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Reset keeps layer Output unchanged. On galvo layers it also keeps the
+  source, pulse settings, speed and power.
+- Material and Interval tests use the preset's laser source, frequency and
+  pulse width. Incompatible source settings are reported before applying.
+- G3 fiber jobs round fractional power from images, scaling and test grids
+  to whole percentages within machine limits. Values below 0.5% are omitted.
+  Job preflight reports rounding. Diode precision is unchanged.
+- Pause and Resume appear only when the connected controller supports them.
+- Galvo profiles hide unused gantry controls in layers, profiles and menus.
+  Sub-layer tabs show the source. Existing incompatible perforation and
+  grayscale settings stay visible for correction without changing the project
+  when switching machines.
 - 3D Sliced Preview shows the first cleanup pass for each image. Clean whole
   image warns that it includes white areas and previously transparent backgrounds.
 - Depth settings show finer line intervals. Main and cleanup frequency limits

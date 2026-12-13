@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Non pris en charge sur cette machine",
     "apply": "Appliquer",
     "cancel": "Annuler",
     "close": "Fermer",

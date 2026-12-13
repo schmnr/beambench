@@ -115,6 +115,9 @@ describe('DeviceSettingsDialog', () => {
         fireEvent.click(screen.getByTestId(`tab-${editor}`));
       }
       if (editor !== 'machine') fireEvent.click(screen.getByText(profile.name));
+      expect(screen.queryByTestId('tab-grbl')).toBeNull();
+      expect(screen.queryByTestId('rotary-settings')).toBeNull();
+      expect(screen.queryByText(/S Value Max|Use G0 for overscan/i)).toBeNull();
 
       const speed = await screen.findByRole('spinbutton', { name: 'Max Speed (mm/sec)' }) as HTMLInputElement;
       expect(speed.valueAsNumber).toBe(1000);

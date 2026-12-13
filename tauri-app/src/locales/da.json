@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Understøttes ikke på denne maskine",
     "apply": "Anvend",
     "cancel": "Annullér",
     "close": "Luk",

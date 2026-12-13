@@ -429,10 +429,11 @@ describe('LaserPanel', () => {
     act(() => useMachineStore.setState({ capabilities: { ...grblCapabilities, can_run_job: false, can_frame: false } }));
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.getByTestId('g3-status-only')).toBeTruthy();
+    expect(screen.queryByTestId('show-last-position-button')).toBeNull();
+    act(() => useMachineStore.setState({ runtimeControllerModel: 'grbl', capabilities: { ...grblCapabilities, reports_absolute_position: false } }));
     const lastPosition = screen.getByTestId('show-last-position-button') as HTMLButtonElement;
-    act(() => useMachineStore.setState({ capabilities: { ...grblCapabilities, reports_absolute_position: false } }));
     expect(lastPosition.disabled).toBe(true);
-    act(() => useMachineStore.setState({ runtimeControllerModel: 'grbl', capabilities: grblCapabilities }));
+    act(() => useMachineStore.setState({ capabilities: grblCapabilities }));
     expect(lastPosition.disabled).toBe(false);
     expect(screen.queryByRole('region', { name: 'Service tools' })).toBeNull();
     expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(false);
@@ -643,6 +644,19 @@ describe('LaserPanel', () => {
 
     fireEvent.click(devicesBtn);
     expect(screen.getByTestId('devices-dialog')).toBeDefined();
+  });
+
+  it('keeps Stop while hiding unsupported Pause and Resume during G3 jobs', () => {
+    setConnectedWithProject();
+    useG3Profile();
+    useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_pause_resume: false } });
+    render(<LaserPanel />);
+    for (const state of ['running', 'paused']) {
+      act(() => useMachineStore.setState({ jobProgress: { state } as never }));
+      expect(screen.queryByTestId('pause-button')).toBeNull();
+      expect(screen.queryByTestId('resume-button')).toBeNull();
+      expect(screen.getByTestId('stop-button')).toBeDefined();
+    }
   });
 
   it('renders large Pause/Stop/Start buttons when connected', () => {

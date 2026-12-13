@@ -400,6 +400,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   };
 
   const onPresetApplied = (entry: CutEntry) => {
+    if (galvo && entry.galvo) setSampleGalvo(entry.galvo);
     setSettings((s) => ({
       ...s,
       sample_entry: normalizeEntryForOperation(

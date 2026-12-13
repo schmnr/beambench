@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Ez a gép nem támogatja",
     "apply": "Alkalmaz",
     "cancel": "Mégse",
     "close": "Bezárás",

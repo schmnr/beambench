@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Na tomto stroji není podporováno",
     "apply": "Použít",
     "cancel": "Zrušit",
     "close": "Zavřít",

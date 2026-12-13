@@ -1,3 +1,4 @@
+import { machineCapabilities } from './machineCapabilities';
 import type { ControllerModel, MachineProfile } from '../types/machine';
 import type { useMachineStore } from '../stores/machineStore';
 
@@ -10,12 +11,8 @@ export function airAssistMode(
   profile?: MachineProfile | null,
   model?: ControllerModel | null,
 ): 'gcode' | 'native' | 'incompatible' | 'none' {
-  const firmware = profile?.firmware_type?.trim().toLowerCase();
-  if (profile?.galvo || firmware === 'bsl') return 'none';
-  const selection = profile?.connection_preference?.controller_selection;
-  const savedDriver = selection?.mode === 'known_driver' ? selection.driver
-    : selection?.mode === 'generic_grbl_compatible' ? 'grbl' : undefined;
-  const driver = model ?? savedDriver ?? firmware;
+  const { galvo, driver } = machineCapabilities(profile, model);
+  if (galvo) return 'none';
   switch (driver) {
     case 'xtool_d1':
     case 'xtool_d1_pro':

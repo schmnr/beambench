@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { defaultVectorSettings } from '../../../types/cutEntryDefaults';
 import { LayerList } from '../LayerList';
 import { LayerTabs } from '../LayerTabs';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -70,6 +71,20 @@ describe('LayerList', () => {
     act(() => useMachineStore.setState({ runtimeControllerModel: 'bsl' }));
     expect(air()).toBeNull();
     expect(updateCutEntry).not.toHaveBeenCalled();
+  });
+
+  it('only offers to clear saved perforation on a galvo and keeps line geometry controls', () => {
+    const layer = makeLayer({ vector_settings: { ...defaultVectorSettings(), perforation_enabled: true, kerf_offset_mm: 0.2 } });
+    const updateCutEntry = vi.fn();
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), selectedLayerId: layer.id, updateCutEntry });
+    useMachineStore.setState({ runtimeControllerModel: 'bsl' });
+    render(<LayerList />);
+    expect(screen.queryByText('Perforation')).toBeNull();
+    expect(updateCutEntry).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Disable Perforation/ }));
+    expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, {
+      vector_settings: expect.objectContaining({ perforation_enabled: false, kerf_offset_mm: 0.2 }),
+    });
   });
 
   it('can clear an inherited flag on a driver that refuses automatic air', () => {

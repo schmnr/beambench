@@ -1,3 +1,4 @@
+import { machineCapabilities } from '../../utils/machineCapabilities';
 import { airAssistMode } from '../../utils/airAssist';
 import { HomeOnConnectSetting } from './HomeOnConnectSetting';
 import { useCallback, useEffect, useState } from 'react';
@@ -314,6 +315,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
     { value: 'z', label: 'Z' },
     { value: 'u', label: 'U' },
   ];
+  const features = machineCapabilities(editingProfile);
   const isRuidaProfile = editingProfile?.firmware_type.trim().toLowerCase() === 'ruida';
 
   return createPortal(
@@ -481,6 +483,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                   min={1}
                   max={100}
                 />
+                {!features.galvo && (<>
                 <NumberInput
                     label={t('dialog.machine_profile.s_value_max')}
                   value={editingProfile.s_value_max ?? 1000}
@@ -502,17 +505,20 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                   options={SERIAL_BAUD_RATE_OPTIONS}
                   onChange={(v) => updateField('default_baud_rate', Number(v))}
                 />
+                </>)}
                 <TextInput
                     label={t('dialog.machine_profile.firmware')}
                   value={editingProfile.firmware_type}
                   onChange={(v) => updateField('firmware_type', v)}
                 />
+                {!features.galvo && (<>
                 <Select
                     label={t('dialog.machine_profile.origin')}
                   value={editingProfile.origin ?? 'bottom_left'}
                     options={originOptions}
                   onChange={(v) => updateField('origin', v as MachineProfile['origin'])}
                 />
+                </>)}
                 <TextInput
                     label={t('dialog.machine_profile.notes')}
                   value={editingProfile.notes}
@@ -544,6 +550,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                     />
                   </div>
                 </div>
+                {!features.galvo && (<>
                 <div className="mt-3 overflow-hidden rounded-xl border border-bb-border bg-bb-surface/20 p-3">
                     <div className="-mx-3 -mt-3 mb-3 border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">{t('dialog.machine_profile.output_policy')}</div>
                   <div className="space-y-2">
@@ -703,6 +710,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                     )}
                   </div>
                 </div>
+                </>)}
                 <div className="mt-3 overflow-hidden rounded-xl border border-bb-border bg-bb-surface/20 p-3">
                     <div className="-mx-3 -mt-3 mb-3 border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">{t('dialog.machine_profile.calibration')}</div>
                   <div className="space-y-2">
@@ -723,6 +731,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                         step={lengthStep(displayUnit, 0.01, 0.001)}
                       />
                     )}
+                    {!features.galvo && (<>
                     <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.enable_scanning_offset')}</span>
                       <Toggle
@@ -736,6 +745,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                         onChange={(entries) => updateField('scanning_offsets', entries)}
                       />
                     )}
+                    </>)}
                   </div>
                 </div>
               </div>

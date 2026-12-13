@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Unsupported on this machine",
     "apply": "Apply",
     "cancel": "Cancel",
     "close": "Close",

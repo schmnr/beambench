@@ -1937,6 +1937,13 @@ pub fn reset_cut_entry_to_defaults(
     entry_id: CutEntryId,
 ) -> ServiceResult<CutEntry> {
     ctx.atomic_edit(|| {
+        let galvo_active = {
+            let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+            settings
+                .machine_profiles
+                .iter()
+                .any(|p| Some(p.id) == settings.active_profile_id && p.galvo.is_some())
+        };
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = project_guard
             .as_mut()
@@ -1957,6 +1964,15 @@ pub fn reset_cut_entry_to_defaults(
             .clone();
         let mut defaults = CutEntry::defaults_for(existing.operation);
         defaults.id = existing.id;
+        defaults.output_enabled = existing.output_enabled;
+        // Reset path settings without changing the source or substituting
+        // generic gantry speeds and power for a galvo recipe.
+        if existing.galvo.is_some() || galvo_active {
+            defaults.galvo = existing.galvo.clone();
+            defaults.speed_mm_min = existing.speed_mm_min;
+            defaults.power_percent = existing.power_percent;
+            defaults.power_min_percent = existing.power_min_percent;
+        }
 
         if defaults == existing {
             return Ok(existing);
@@ -7023,6 +7039,43 @@ mod tests {
         assert_eq!(restored.speed_mm_min, defaults.speed_mm_min);
         assert_eq!(restored.power_percent, defaults.power_percent);
         assert_eq!(restored.air_assist, defaults.air_assist);
+    }
+
+    #[test]
+    fn reset_preserves_galvo_recipe_and_output_even_with_an_inherited_source() {
+        use beambench_core::galvo::GalvoEntrySettings;
+        for inherited in [true, false] {
+            let mut project = Project::new("reset");
+            let mut layer = Layer::new("L", OperationType::Fill);
+            let entry = layer.primary_entry_mut();
+            entry.output_enabled = false;
+            entry.speed_mm_min = 60_000.;
+            entry.power_percent = 12.;
+            entry.galvo = (!inherited).then(|| GalvoEntrySettings {
+                source_id: Some("diode".into()),
+                frequency_khz: Some(25.),
+                ..Default::default()
+            });
+            entry.raster_settings.as_mut().unwrap().passes = 7;
+            let before = entry.clone();
+            let layer_id = project.add_layer(layer).id;
+            let ctx = ctx_with(project);
+            if inherited {
+                let mut settings = ctx.settings.lock().unwrap();
+                let profile = beambench_core::MachineProfile {
+                    galvo: Some(Default::default()),
+                    ..Default::default()
+                };
+                settings.active_profile_id = Some(profile.id);
+                settings.machine_profiles.push(profile);
+            }
+            let after = reset_cut_entry_to_defaults(&ctx, layer_id, before.id).unwrap();
+            assert_eq!(after.galvo, before.galvo);
+            assert_eq!(after.speed_mm_min, before.speed_mm_min);
+            assert_eq!(after.power_percent, before.power_percent);
+            assert!(!after.output_enabled);
+            assert_eq!(after.raster_settings.unwrap().passes, 1);
+        }
     }
 
     #[test]

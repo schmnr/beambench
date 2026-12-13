@@ -1533,7 +1533,17 @@ fn g3_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() 
     export_test_galvo_profile(&sandbox, &profile);
     project.layers.last_mut().unwrap().entries[2].power_percent = 0.84;
     sandbox.save_project(&project);
-    reject("whole percentages");
+    let rounded = json_output(&sandbox.run(&exact), 0);
+    assert_eq!(
+        rounded["groups"][2]["operations"][2],
+        json!({"function":"n_set_laser_power","percent":1})
+    );
+    assert!(rounded["warnings"].as_array().unwrap().iter().any(|w| {
+        w["message"]
+            .as_str()
+            .unwrap()
+            .contains("nearest whole percent")
+    }));
     let mut selected = standard.to_vec();
     selected.extend(["--staging-group", "2"]);
     assert_eq!(
@@ -1663,17 +1673,14 @@ fn bsl_job_translates_source_units_and_warns_once_per_fractional_fiber() {
         if source == "ir" {
             assert!(settings.get("pwm_estimate").is_none());
             assert!(settings.get("lcs2_pwm_timing").is_none());
-            assert_eq!(settings["power_percent"], 0.84);
+            assert_eq!(settings["power_percent"], 1.0);
             assert_eq!(
                 settings["controller_power"],
-                serde_json::json!({"source":"fiber","level_2_0_61":550,"level_2_0_65":2})
+                serde_json::json!({"source":"fiber","level_2_0_61":655,"level_2_0_65":2})
             );
             assert_eq!(native["source"], "fiber");
             assert_eq!(native["mopa_width_ns"], 200);
-            assert_eq!(
-                native.get("power_percent_u8"),
-                Some(&serde_json::Value::Null)
-            );
+            assert_eq!(native["power_percent_u8"], 1);
         } else {
             assert_eq!(settings["power_percent"], 0.5);
             assert_eq!(settings["pwm_estimate"]["duty_percent"], 0.5);
@@ -1701,7 +1708,12 @@ fn bsl_job_translates_source_units_and_warns_once_per_fractional_fiber() {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|w| w["message"].as_str().unwrap().contains("whole percentages"))
+            .filter(|w| {
+                w["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("nearest whole percent")
+            })
             .count()
     };
     assert_eq!(count_warnings(&plan), 1);

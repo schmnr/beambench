@@ -235,7 +235,81 @@ pub(super) fn plan_paths(
     grids: &SourceGrids,
 ) -> ServiceResult<ArtworkPaths> {
     let (settings, plan) = offline_galvo_plan(&mut project, profile)?;
-    paths_from_plan(&plan, &project, settings, grids)
+    paths_from_plan(&plan, &project, settings, grids, profile.max_power_percent)
+}
+
+pub(super) const POWER_NOTICE: &str = "Fiber power is rounded to the nearest whole percent within the machine and source limits. Values below 0.5% are omitted.";
+
+/// Normalize after grayscale and object scaling, before deriving *any* power
+/// curves or list settings. Never round an out-of-range request into range.
+pub(super) fn prepare_power(
+    program: &mut beambench_planner::GalvoProgram,
+    settings: &beambench_core::galvo::GalvoProfileSettings,
+    machine_limit: f64,
+    warnings: &mut Vec<PlanWarning>,
+) -> ServiceResult<()> {
+    let mut changed = false;
+    for p in &mut program.params {
+        if !machine_limit.is_finite() || p.power_percent > machine_limit {
+            return Err(ServiceError::invalid_input(format!(
+                "The requested {}% power exceeds the machine profile limit of {}%.",
+                p.power_percent, machine_limit
+            )));
+        }
+        let source = &settings.sources[p.source_index];
+        if source.kind == GalvoSourceKind::Fiber {
+            // Source limits were already checked by the galvo planner.
+            let limit = machine_limit.min(source.max_power_percent).floor();
+            let effective = p.power_percent.round().min(limit);
+            changed |= effective != p.power_percent;
+            p.power_percent = effective;
+        }
+    }
+    if changed {
+        warnings.push(PlanWarning {
+            message: POWER_NOTICE.into(),
+        });
+    }
+    Ok(())
+}
+
+#[test]
+fn fiber_power_respects_limits_and_leaves_diode_precision_unchanged() {
+    use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+    let settings = GalvoProfileSettings {
+        sources: vec![
+            GalvoSource::default(),
+            GalvoSource {
+                kind: GalvoSourceKind::Diode,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut program = beambench_planner::GalvoProgram::default();
+    for (source_index, power_percent) in [(0, 24.90196), (0, 0.3), (0, 50.7), (1, 50.01)] {
+        program.params.push(GalvoMarkParams {
+            source_index,
+            power_percent,
+            speed_mm_min: 60000.,
+            frequency_khz: 30.,
+            pulse_width_ns: None,
+            timing: Default::default(),
+        });
+    }
+    let mut warnings = Vec::new();
+    prepare_power(&mut program, &settings, 50.8, &mut warnings).unwrap();
+    assert_eq!(
+        program
+            .params
+            .iter()
+            .map(|p| p.power_percent)
+            .collect::<Vec<_>>(),
+        [25., 0., 50., 50.01]
+    );
+    assert_eq!(warnings.len(), 1);
+    program.params[0].power_percent = 50.1;
+    assert!(prepare_power(&mut program, &settings, 50., &mut warnings).is_err());
 }
 
 pub(super) fn paths_from_plan(
@@ -243,6 +317,7 @@ pub(super) fn paths_from_plan(
     project: &Project,
     settings: &beambench_core::galvo::GalvoProfileSettings,
     grids: &SourceGrids,
+    machine_limit: f64,
 ) -> ServiceResult<ArtworkPaths> {
     let width = project.workspace.bed_width_mm;
     let height = project.workspace.bed_height_mm;
@@ -258,8 +333,9 @@ pub(super) fn paths_from_plan(
             "The project material height must be finite.",
         ));
     }
-    let program = lower_galvo_artwork(plan, project, settings, true)?;
+    let mut program = lower_galvo_artwork(plan, project, settings, true)?;
     let mut warnings = plan.warnings.clone();
+    prepare_power(&mut program, settings, machine_limit, &mut warnings)?;
     let mut groups = Vec::new();
     let mut total_calls = 0usize;
     let limit = GalvoCompileConfig::default().max_commands;
@@ -295,6 +371,10 @@ pub(super) fn paths_from_plan(
                     "A pointer trace cannot be prepared as marking artwork.",
                 ));
             };
+            // Consume pass markers first so progress follows the next visible stroke.
+            if program.params[params_index].power_percent == 0.0 {
+                continue;
+            }
             let start = points.len();
             let mut previous = None;
             for p in &stroke.points {

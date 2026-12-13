@@ -5,6 +5,7 @@ import i18n, { SUPPORTED_LOCALES, getLocaleDisplayName } from '../../i18n';
 import { MENU_LABEL_KEYS, type MenuLabelEnglish } from '../../i18n/menuLabelKeys';
 import type { AlignmentType, DistributionDirection } from '../../types/project';
 import { useProjectStore } from '../../stores/projectStore';
+import { supportsPause } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { reportedPosition } from '../../utils/workspaceCoordinates';
 import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
@@ -378,6 +379,7 @@ export function MenuBar() {
     !loading &&
     previewState !== 'generating' &&
     !startInFlight;
+  const pauseAvailable = useMachineStore(supportsPause);
   const canPauseJob = jobProgress?.state === 'running';
   const canResumeJob = jobProgress?.state === 'paused';
   const canCancelJob =
@@ -1058,6 +1060,7 @@ export function MenuBar() {
               onClick={handleDisconnect}
             />
             <div className="border-t border-bb-border my-1" />
+            {!galvo && (<>
             <MenuItem
               label={ml("Home")}
               disabled={!canHome}
@@ -1073,6 +1076,7 @@ export function MenuBar() {
               disabled={!canHome || !project}
               onClick={handleSetOrigin}
             />
+            </>)}
             <MenuItem
               label={ml("Emergency Stop")}
               disabled={!isAnyConnection}
@@ -1089,6 +1093,7 @@ export function MenuBar() {
               disabled={!canStartJob}
               onClick={handleStartJob}
             />
+            {pauseAvailable && (<>
             <MenuItem
               label={ml("Pause Job")}
               disabled={!canPauseJob}
@@ -1099,6 +1104,7 @@ export function MenuBar() {
               disabled={!canResumeJob}
               onClick={handleResumeJob}
             />
+            </>)}
             <MenuItem
               label={ml("Cancel Job")}
               disabled={!canCancelJob}
@@ -1127,6 +1133,7 @@ export function MenuBar() {
         </button>
         {openMenu === 'laserTools' && (
           <div className="absolute top-full left-0 mt-0.5 bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[180px] z-50">
+            {!galvo && (<>
             <MenuItem
               label={ml("Position Laser")}
               shortcut={shortcutFor(APP_COMMANDS.TOOLS_POSITION_LASER)}
@@ -1157,6 +1164,7 @@ export function MenuBar() {
               disabled={!project || previewState === 'generating'}
               onClick={handleSaveMachineFiles}
             />
+            </>)}
             <div className="border-t border-bb-border my-1" />
             <MenuItem
               label={ml("Material Test...")}
@@ -1165,6 +1173,7 @@ export function MenuBar() {
                 setShowMaterialTestDialog(true);
               }}
             />
+            {!galvo && (<>
             <MenuItem
               label={ml("Focus Test...")}
               onClick={() => {
@@ -1172,6 +1181,7 @@ export function MenuBar() {
                 setShowFocusTestDialog(true);
               }}
             />
+            </>)}
             <MenuItem
               label={ml("Interval Test...")}
               onClick={() => {

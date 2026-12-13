@@ -1,3 +1,4 @@
+import { activeCapabilities, machineCapabilities } from '../../utils/machineCapabilities';
 import { airAssistMode } from '../../utils/airAssist';
 import { HomeOnConnectSetting } from '../machine/HomeOnConnectSetting';
 import { G3ImportedValues, G3Setup } from '../machine/G3Setup';
@@ -148,7 +149,9 @@ export function DeviceSettingsDialog({
   initialTab = 'connection',
 }: DeviceSettingsDialogProps) {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  const showGrbl = useMachineStore(s => activeCapabilities(s).grbl);
+  const [selectedTab, setActiveTab] = useState<TabId>(initialTab);
+  const activeTab = !showGrbl && selectedTab === 'grbl' ? 'machine' : selectedTab;
   const [machineCloseGuard, setMachineCloseGuard] = useState<CloseGuard | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
 
@@ -259,7 +262,7 @@ export function DeviceSettingsDialog({
             </DialogNotice>
           </div>
         )}
-        <DialogTabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
+        <DialogTabs tabs={tabs.filter(tab => showGrbl || tab.id !== 'grbl')} activeTab={activeTab} onChange={setActiveTab} />
 
         <div
           className="scrollbar-safe-edge min-h-0 flex-1 overflow-y-auto bg-bb-panel p-4"
@@ -986,10 +989,13 @@ function MachineTab({
     { value: 'top_left', label: t('dialog.device_settings.origin_top_left') },
   ];
 
+  const runtime = useMachineStore(s => s.connectionPreview ? null : s.capabilities);
+  const model = useMachineStore(s => s.connectionPreview ? null : s.runtimeControllerModel);
   if (!active) {
     return null;
   }
 
+  const features = machineCapabilities(editProfile, model, runtime);
   if (!editProfile) {
     return (
       <div className="text-xs text-bb-text-muted text-center mt-8" data-testid="machine-tab">
@@ -1036,6 +1042,7 @@ function MachineTab({
         min={1}
         max={100}
       />
+      {!features.galvo && (<>
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="text-bb-text-muted shrink-0">{t('dialog.device_settings.homing')}</span>
         <Toggle
@@ -1050,6 +1057,7 @@ function MachineTab({
         options={originOptions}
         onChange={(v) => updateField('origin', v as MachineProfile['origin'])}
       />
+      </>)}
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="text-bb-text-muted shrink-0">
           {t('dialog.device_settings.job_checklist')}
@@ -1068,6 +1076,7 @@ function MachineTab({
           onChange={(v) => updateField('frame_continuously', v)}
         />
       </div>
+      {!features.galvo && (<>
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="text-bb-text-muted shrink-0">
           {t('dialog.device_settings.laser_on_framing')}
@@ -1115,7 +1124,9 @@ function MachineTab({
           onChange={(v) => updateField('cnc_machine', v)}
         />
       </div>
+      </>)}
 
+      {(features.rotary || editProfile.rotary_enabled) && (<>
       <div className="border-t border-bb-border pt-2 mt-3" data-testid="rotary-settings">
         <div className="text-xs font-semibold text-bb-text mb-2">
           {t('dialog.device_settings.rotary_attachment')}
@@ -1128,7 +1139,7 @@ function MachineTab({
             className="w-full"
             labelFirst
           />
-          {(editProfile.rotary_enabled ?? false) && (
+          {features.rotary && editProfile.rotary_enabled && (
             <>
               <div className="rounded border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-xs text-bb-warning-fg">
                 {t('dialog.device_settings.rotary_safety')}
@@ -1231,6 +1242,7 @@ function MachineTab({
           )}
         </div>
       </div>
+      </>)}
 
       <div className="border-t border-bb-border pt-2 mt-3">
         <div className="text-xs font-semibold text-bb-text mb-2">
@@ -1255,6 +1267,7 @@ function MachineTab({
         </div>
       </div>
 
+      {!features.galvo && (<>
       {/* Output Policy */}
       <div className="border-t border-bb-border pt-2 mt-3">
         <div className="text-xs font-semibold text-bb-text mb-2">
@@ -1297,6 +1310,7 @@ function MachineTab({
           </div>
         </div>
       </div>
+      </>)}
 
       {/* Calibration */}
       <div className="border-t border-bb-border pt-2 mt-3">
@@ -1327,6 +1341,7 @@ function MachineTab({
               step={lengthStep(displayUnit, 0.01, 0.0005)}
             />
           )}
+          {!features.galvo && (<>
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="text-bb-text-muted shrink-0">
               {t('dialog.device_settings.enable_scanning_offset')}
@@ -1342,6 +1357,7 @@ function MachineTab({
               onChange={(entries) => updateField('scanning_offsets', entries)}
             />
           )}
+          </>)}
         </div>
       </div>
 
@@ -1949,6 +1965,7 @@ function ProfilesTab() {
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
 
   const [editingProfile, setEditingProfile] = useState<MachineProfile | null>(null);
+  const profileFeatures = machineCapabilities(editingProfile);
   const [isDirty, setIsDirty] = useState(false);
   const [g3SetupOpen, setG3SetupOpen] = useState(false);
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(
@@ -2319,6 +2336,7 @@ function ProfilesTab() {
                 min={1}
                 max={100}
               />
+              {!profileFeatures.galvo && (<>
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="text-bb-text-muted shrink-0">
                   {t('dialog.device_settings.homing')}
@@ -2335,17 +2353,20 @@ function ProfilesTab() {
                 options={SERIAL_BAUD_RATE_OPTIONS}
                 onChange={(v) => updateField('default_baud_rate', Number(v))}
               />
+              </>)}
               <TextInput
                 label={t('dialog.device_settings.firmware')}
                 value={editingProfile.firmware_type}
                 onChange={(v) => updateField('firmware_type', v)}
               />
+              {!profileFeatures.galvo && (<>
               <Select
                 label={t('dialog.device_settings.origin')}
                 value={editingProfile.origin ?? 'bottom_left'}
                 options={originOptions}
                 onChange={(v) => updateField('origin', v as MachineProfile['origin'])}
               />
+              </>)}
               <TextInput
                 label={t('dialog.device_settings.notes')}
                 value={editingProfile.notes}
@@ -2379,6 +2400,7 @@ function ProfilesTab() {
                   />
                 </div>
               </div>
+              {!profileFeatures.galvo && (<>
               <div className="border-t border-bb-border pt-2 mt-3">
                 <div className="text-xs font-semibold text-bb-text mb-2">
                   {t('dialog.device_settings.output_policy')}
@@ -2517,6 +2539,7 @@ function ProfilesTab() {
                   )}
                 </div>
               </div>
+              </>)}
               <div className="border-t border-bb-border pt-2 mt-3">
                 <div className="text-xs font-semibold text-bb-text mb-2">
                   {t('dialog.device_settings.calibration')}
@@ -2545,6 +2568,7 @@ function ProfilesTab() {
                       step={lengthStep(displayUnit, 0.01, 0.0005)}
                     />
                   )}
+                  {!profileFeatures.galvo && (<>
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-bb-text-muted shrink-0">
                       {t('dialog.device_settings.enable_scanning_offset')}
@@ -2560,6 +2584,7 @@ function ProfilesTab() {
                       onChange={(entries) => updateField('scanning_offsets', entries)}
                     />
                   )}
+                  </>)}
                 </div>
               </div>
             </div>

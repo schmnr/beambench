@@ -1,5 +1,6 @@
 {
   "common": {
+    "machine_unsupported": "Bu makinede desteklenmiyor",
     "apply": "Uygula",
     "cancel": "İptal",
     "close": "Kapat",
