@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { RotateCcw, Wind } from 'lucide-react';
 import { usePanelHost } from '../../panels';
 import { useProjectStore } from '../../stores/projectStore';
+import { layerAirAssist } from '../../utils/airAssist';
 import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
 import type {
@@ -259,6 +260,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const { t } = useTranslation();
   const { orientation } = usePanelHost();
   const layer = useProjectStore((s) => s.project?.layers.find((candidate) => candidate.id === layerId) ?? null);
+  const airAssist = useMachineStore(layerAirAssist);
   const activeProfile = useMachineStore((s) =>
     (s.profiles ?? []).find((profile) => profile.id === s.activeProfileId) ?? null,
   );
@@ -553,7 +555,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   />
                 </div>
                 )}
-                {showAirAssist && (
+                {showAirAssist && airAssist === 'toggle' && (
                 <div className="flex min-h-6 items-center justify-between text-xs" data-cut-control="air-assist">
                   <span className="text-bb-text-muted">{t('panels.sub_layer_stack.air_assist')}</span>
                   <IconToggleButton
@@ -564,6 +566,15 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     testId={`sub-layer-air-assist-${entry.id}`}
                   />
                 </div>
+                )}
+                {airAssist === 'clear' && entry.air_assist && (
+                  <button
+                    type="button"
+                    className="text-xs text-bb-accent hover:underline"
+                    onClick={() => void updateCutEntry(layer.id, entry.id, { air_assist: false })}
+                  >
+                    {t('common.disable')} {t('panels.sub_layer_stack.air_assist')}
+                  </button>
                 )}
                 {showZOffset && (
                   <div data-cut-control="advanced">

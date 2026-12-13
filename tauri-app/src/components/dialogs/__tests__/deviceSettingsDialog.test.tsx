@@ -118,6 +118,9 @@ describe('DeviceSettingsDialog', () => {
 
       const speed = await screen.findByRole('spinbutton', { name: 'Max Speed (mm/sec)' }) as HTMLInputElement;
       expect(speed.valueAsNumber).toBe(1000);
+      for (const label of ['Air Command', 'Air On G-code', 'Air Off G-code', 'Air Delay (ms)']) {
+        expect(screen.queryByLabelText(label)).toBeNull();
+      }
       fireEvent.click(screen.getByRole('button', { name: 'Decrease Max Speed (mm/sec)' }));
       expect(speed.valueAsNumber).toBe(999);
       const increase = screen.getByRole('button', { name: 'Increase Max Speed (mm/sec)' });

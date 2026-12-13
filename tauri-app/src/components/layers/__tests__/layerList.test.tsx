@@ -1,14 +1,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { LayerList } from '../LayerList';
 import { LayerTabs } from '../LayerTabs';
+import { useMachineStore } from '../../../stores/machineStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { projectService } from '../../../services/projectService';
 import { useAppStore } from '../../../stores/appStore';
 import type { Layer, OperationType, ProjectObject } from '../../../types/project';
-import { makeAppSettings, makeLayer as makeFixtureLayer, makeProject, makeProjectObject, type LayerFixtureOverrides } from '../../../test-utils/projectFixtures';
+import { makeMachineProfile, makeAppSettings, makeLayer as makeFixtureLayer, makeProject, makeProjectObject, type LayerFixtureOverrides } from '../../../test-utils/projectFixtures';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -25,6 +26,7 @@ function makeLayer(overrides: LayerFixtureOverrides = {}): Layer {
   });
 }
 
+const initialMachine = useMachineStore.getState();
 const initialState = useProjectStore.getState();
 const initialUiState = useUiStore.getState();
 const initialNotificationState = useNotificationStore.getState();
@@ -32,6 +34,7 @@ const initialAppState = useAppStore.getState();
 
 afterEach(() => {
   cleanup();
+  useMachineStore.setState(initialMachine, true);
   useProjectStore.setState(initialState, true);
   useUiStore.setState(initialUiState, true);
   useNotificationStore.setState(initialNotificationState, true);
@@ -40,6 +43,50 @@ afterEach(() => {
 });
 
 describe('LayerList', () => {
+  it.each([1, 2])('preserves Air Assist through a galvo switch with %i cut settings', (count) => {
+    const layer = makeLayer({ air_assist: true });
+    if (count === 2) layer.entries.push({ ...layer.entries[0], id: 'entry-2' });
+    const updateCutEntry = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ layers: [layer], objects: [] }),
+      selectedLayerId: layer.id,
+      updateCutEntry,
+    });
+    const gantry = makeMachineProfile();
+    const galvo = makeMachineProfile({
+      id: 'other',
+      galvo: {
+        field_width_mm: 100, field_height_mm: 100, swap_xy: false, flip_x: false, flip_y: false,
+        sources: [{ id: 'fiber', kind: 'fiber' }],
+      },
+    });
+    useMachineStore.setState({ profiles: [gantry, galvo], activeProfileId: galvo.id });
+    render(<LayerList />);
+    const air = () => screen.queryByRole('button', { name: 'Air Assist' });
+    expect(air()).toBeNull();
+    expect(screen.getByTestId('output-toggle')).toBeDefined();
+    act(() => useMachineStore.setState({ activeProfileId: gantry.id }));
+    expect(air()?.getAttribute('aria-pressed')).toBe('true');
+    act(() => useMachineStore.setState({ runtimeControllerModel: 'bsl' }));
+    expect(air()).toBeNull();
+    expect(updateCutEntry).not.toHaveBeenCalled();
+  });
+
+  it('can clear an inherited flag on a driver that refuses automatic air', () => {
+    const layer = makeLayer({ air_assist: true });
+    const updateCutEntry = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ layers: [layer], objects: [] }),
+      selectedLayerId: layer.id,
+      updateCutEntry,
+    });
+    useMachineStore.setState({ runtimeControllerModel: 'xtool_d1_pro' });
+    render(<LayerList />);
+    expect(screen.queryByRole('button', { name: 'Air Assist' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Disable Air Assist' }));
+    expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, { air_assist: false });
+  });
+
   it('changes only the single cut setting when using quick Air Assist', () => {
     const layer = makeLayer({ id: 'l1', enabled: false, visible: false, air_assist: false });
     const updateCutEntry = vi.fn().mockResolvedValue(true);

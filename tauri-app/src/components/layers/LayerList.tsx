@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMachineStore } from '../../stores/machineStore';
+import { layerAirAssist } from '../../utils/airAssist';
 import { useProjectStore } from '../../stores/projectStore';
 import { projectService } from '../../services/projectService';
 import { SubLayerModeControl, SubLayerStack } from '../properties/SubLayerStack';
@@ -48,6 +50,7 @@ export function LayerList() {
 
   const selectedLayer = layers.find((l) => l.id === selectedLayerId) ?? null;
   const activeLayer = selectedLayer ?? layers[0] ?? null;
+  const airAssist = useMachineStore(layerAirAssist);
   const singleCutEntry = activeLayer?.entries.length === 1 ? activeLayer.entries[0] : null;
   const activeLayerObjs = activeLayer ? objects.filter((o) => o.layer_id === activeLayer.id) : [];
   const layerAllLocked = activeLayerObjs.length > 0 && activeLayerObjs.every((o) => o.locked);
@@ -289,7 +292,7 @@ export function LayerList() {
                   />
                 </div>
               )}
-              {!activeLayer.is_tool_layer && singleCutEntry && (
+              {!activeLayer.is_tool_layer && singleCutEntry && airAssist === 'toggle' && (
                 <div className="flex items-center gap-1.5 text-xs text-bb-text-muted">
                   {t('panels.sub_layer_stack.air_assist')}
                   <IconToggleButton
