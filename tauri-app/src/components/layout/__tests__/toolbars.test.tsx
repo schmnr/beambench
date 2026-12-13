@@ -64,11 +64,11 @@ describe('MainToolbar', () => {
 
   it('renders file operation buttons', () => {
     render(<MainToolbar />);
-    expect(screen.getByTitle('New')).toBeDefined();
-    expect(screen.getByTitle('Open')).toBeDefined();
-    expect(screen.getByTitle('Save')).toBeDefined();
-    expect(screen.getByTitle('Undo')).toBeDefined();
-    expect(screen.getByTitle('Redo')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'New' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Open' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Redo' })).toBeDefined();
   });
 
   it.each(['New', 'Open'])('%s asks about unsaved changes before replacing the project', async (title) => {
@@ -78,7 +78,7 @@ describe('MainToolbar', () => {
     useProjectStore.setState({ project: { ...makeProject(), dirty: true }, createProject, openProject });
     render(<MainToolbar />);
 
-    fireEvent.click(screen.getByTitle(title));
+    fireEvent.click(screen.getByRole('button', { name: title }));
 
     await waitFor(() => expect(useUnsavedGuardStore.getState().pendingAction).not.toBeNull());
     expect(createProject).not.toHaveBeenCalled();
@@ -94,12 +94,12 @@ describe('MainToolbar', () => {
     useCameraStore.setState({ overlayVisible: false, toggleOverlayVisible });
     render(<MainToolbar />);
 
-    const cameraOverlay = screen.getByTitle('Camera Overlay');
+    const cameraOverlay = screen.getByRole('button', { name: 'Camera Overlay' });
     expect(cameraOverlay.className).not.toContain('bg-bb-accent/15');
 
     fireEvent.click(cameraOverlay);
     expect(toggleOverlayVisible).toHaveBeenCalledOnce();
-    expect(screen.getByTitle('Camera Overlay').className).toContain('bg-bb-accent/15');
+    expect(screen.getByRole('button', { name: 'Camera Overlay' }).className).toContain('bg-bb-accent/15');
   });
 
   it('disables the camera overlay with setup guidance until a profile is selected', () => {
@@ -107,13 +107,13 @@ describe('MainToolbar', () => {
     useMachineStore.setState({ activeProfileId: null });
     useCameraStore.setState({ overlayVisible: true, toggleOverlayVisible });
     render(<MainToolbar />);
-    const button = screen.getByTitle('Select or create an active machine profile to choose a camera.');
+    const button = screen.getByRole('button', { name: 'Select or create an active machine profile to choose a camera.' });
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);
     expect(toggleOverlayVisible).not.toHaveBeenCalled();
     expect(button.className).not.toContain('bg-bb-accent/15');
     act(() => useMachineStore.setState({ activeProfileId: 'profile-1', sessionState: 'disconnected' }));
-    fireEvent.click(screen.getByTitle('Camera Overlay'));
+    fireEvent.click(screen.getByRole('button', { name: 'Camera Overlay' }));
     expect(toggleOverlayVisible).toHaveBeenCalledOnce();
   });
 
@@ -126,9 +126,9 @@ describe('MainToolbar', () => {
     useUiStore.setState({ gridSpacingMm: 10 });
     render(<MainToolbar />);
 
-    const grid = screen.getByTitle('Grid');
+    const grid = screen.getByRole('button', { name: 'Grid' });
     const spacing = screen.getByTestId('toolbar-grid-spacing-trigger');
-    const snap = screen.getByTitle('Snap');
+    const snap = screen.getByRole('button', { name: 'Snap' });
 
     expect(grid.compareDocumentPosition(spacing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(spacing.compareDocumentPosition(snap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -178,7 +178,7 @@ describe('MainToolbar', () => {
     });
 
     render(<MainToolbar />);
-    fireEvent.click(screen.getByTitle('Import'));
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 
     expect(importFiles).toHaveBeenCalledWith(project.layers[0].id);
   });
@@ -187,55 +187,55 @@ describe('MainToolbar', () => {
     useProjectStore.setState({ project: makeProject() });
 
     render(<MainToolbar />);
-    expect(screen.getByTitle('Fit Page')).toBeTruthy();
-    expect(screen.queryByTitle('Zoom to fit')).toBeNull();
-    expect(screen.queryByTitle('Fit Selection')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fit Page' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Zoom to fit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Fit Selection' })).toBeNull();
   });
 
   it('Undo disabled when canUndo false', () => {
     useUndoStore.setState({ canUndo: false });
     render(<MainToolbar />);
-    const undoBtn = screen.getByTitle('Undo');
+    const undoBtn = screen.getByRole('button', { name: 'Undo' });
     expect(undoBtn.closest('button')?.disabled).toBe(true);
   });
 
   it('renders only mirror and dock actions directly on the Design toolbar', () => {
     render(<MainToolbar />);
-    const settingsButton = screen.getByTitle('Device Settings');
-    const flipHorizontalButton = screen.getByTitle('Flip Horizontal');
+    const settingsButton = screen.getByRole('button', { name: 'Device Settings' });
+    const flipHorizontalButton = screen.getByRole('button', { name: 'Flip Horizontal' });
     expect(settingsButton.compareDocumentPosition(flipHorizontalButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTitle('Flip Vertical')).toBeDefined();
-    expect(screen.getByTitle('Mirror Across Line')).toBeDefined();
-    expect(screen.getByTitle('Dock')).toBeDefined();
-    expect(screen.queryByTitle('Arrange')).toBeNull();
-    expect(screen.queryByTitle('Group')).toBeNull();
-    expect(screen.queryByTitle('Ungroup')).toBeNull();
-    expect(screen.queryByTitle('Align Left')).toBeNull();
-    expect(screen.queryByTitle('Make Same Width')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Flip Vertical' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Mirror Across Line' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Dock' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Arrange' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Group' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ungroup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Align Left' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Make Same Width' })).toBeNull();
   });
 
   it('keeps mirror and dock actions on the top toolbar only in Design mode', () => {
     const { rerender } = render(<MainToolbar />);
-    expect(screen.getByTitle('Flip Horizontal')).toBeDefined();
-    expect(screen.getByTitle('Flip Vertical')).toBeDefined();
-    expect(screen.getByTitle('Mirror Across Line')).toBeDefined();
-    expect(screen.getByTitle('Dock')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Flip Horizontal' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Flip Vertical' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Mirror Across Line' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Dock' })).toBeDefined();
 
     act(() => useUiStore.setState({ workspaceMode: 'run' }));
     rerender(<MainToolbar />);
 
-    expect(screen.queryByTitle('Flip Horizontal')).toBeNull();
-    expect(screen.queryByTitle('Flip Vertical')).toBeNull();
-    expect(screen.queryByTitle('Mirror Across Line')).toBeNull();
-    expect(screen.queryByTitle('Dock')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Flip Horizontal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Flip Vertical' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mirror Across Line' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dock' })).toBeNull();
   });
 
   it('shows Laser Position on the top toolbar only in Run mode', () => {
     render(<MainToolbar />);
-    expect(screen.queryByTitle('Laser Position')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Laser Position' })).toBeNull();
 
     fireEvent.click(screen.getByTestId('mode-run'));
-    const laserPosition = screen.getByTitle('Laser Position');
+    const laserPosition = screen.getByRole('button', { name: 'Laser Position' });
     fireEvent.click(laserPosition);
 
     expect(useUiStore.getState().activeTool).toBe('laser_position');
@@ -244,11 +244,11 @@ describe('MainToolbar', () => {
     fireEvent.click(laserPosition);
     expect(useUiStore.getState().activeTool).toBe('select');
 
-    fireEvent.click(screen.getByTitle('Laser Position'));
+    fireEvent.click(screen.getByRole('button', { name: 'Laser Position' }));
     expect(useUiStore.getState().activeTool).toBe('laser_position');
 
     fireEvent.click(screen.getByTestId('mode-design'));
-    expect(screen.queryByTitle('Laser Position')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Laser Position' })).toBeNull();
     expect(useUiStore.getState().activeTool).toBe('select');
   });
 
@@ -263,8 +263,8 @@ describe('MainToolbar', () => {
     render(<MainToolbar />);
 
     fireEvent.click(screen.getByTestId('mode-run'));
-    expect(screen.queryByTitle('Laser Position')).toBeNull();
-    expect(screen.queryByTitle('1. Home All')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Laser Position' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '1. Home All' })).toBeNull();
   });
 
   it('Mirror Across Line is disabled when normalized arrangement selection has fewer than two objects', () => {
@@ -291,7 +291,7 @@ describe('MainToolbar', () => {
     });
 
     render(<MainToolbar />);
-    expect(screen.getByTitle('Mirror Across Line').closest('button')?.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Mirror Across Line' }).closest('button')?.disabled).toBe(true);
   });
 
   it('Mirror Across Line is enabled when a tool-layer line is selected as the axis', () => {
@@ -314,7 +314,7 @@ describe('MainToolbar', () => {
     });
 
     render(<MainToolbar />);
-    expect(screen.getByTitle('Mirror Across Line').closest('button')?.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Mirror Across Line' }).closest('button')?.disabled).toBe(false);
   });
 
   it('flip is blocked when position transform is locked', () => {
@@ -336,7 +336,7 @@ describe('MainToolbar', () => {
     useProjectStore.setState({ flipObjects: flipSpy });
 
     render(<MainToolbar />);
-    const flipBtn = screen.getByTitle('Flip Horizontal');
+    const flipBtn = screen.getByRole('button', { name: 'Flip Horizontal' });
     fireEvent.click(flipBtn);
 
     expect(pushSpy).toHaveBeenCalledWith('Position is locked for the selection', 'warning');
@@ -352,8 +352,8 @@ describe('MainToolbar', () => {
       }),
     });
     render(<MainToolbar />);
-    expect(screen.getByTitle('Flip Horizontal').closest('button')?.disabled).toBe(true);
-    expect(screen.getByTitle('Flip Vertical').closest('button')?.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Flip Horizontal' }).closest('button')?.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Flip Vertical' }).closest('button')?.disabled).toBe(true);
   });
 
   it('flip button is disabled and flipObjects not called when object locked', () => {
@@ -367,7 +367,7 @@ describe('MainToolbar', () => {
       }),
     });
     render(<MainToolbar />);
-    const btn = screen.getByTitle('Flip Horizontal').closest('button')!;
+    const btn = screen.getByRole('button', { name: 'Flip Horizontal' }).closest('button')!;
     expect(btn.disabled).toBe(true);
     fireEvent.click(btn);
     expect(flipSpy).not.toHaveBeenCalled();
@@ -375,7 +375,7 @@ describe('MainToolbar', () => {
 
   it('does not duplicate Center on Page on the top toolbar', () => {
     render(<MainToolbar />);
-    expect(screen.queryByTitle('Center on Page')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Center on Page' })).toBeNull();
   });
 
   it('loads toolbar macros on mount and gives each visible macro a numbered identity', async () => {
@@ -396,8 +396,8 @@ describe('MainToolbar', () => {
 
     await waitFor(() => {
       expect(loadMacros).toHaveBeenCalledOnce();
-      expect(screen.getByTitle('1. Home All').textContent).toBe('1');
-      expect(screen.getByTitle('2. Air Assist').textContent).toBe('2');
+      expect(screen.getByRole('button', { name: '1. Home All' }).textContent).toBe('1');
+      expect(screen.getByRole('button', { name: '2. Air Assist' }).textContent).toBe('2');
     });
 
     expect(screen.queryByTitle(/Hidden/)).toBeNull();
@@ -411,7 +411,7 @@ describe('CreationToolbar', () => {
   it('uses a dedicated archive-style vector for the library launcher', () => {
     render(<CreationToolbar />);
 
-    const libraryButton = screen.getByTitle('Library');
+    const libraryButton = screen.getByRole('button', { name: 'Library' });
     expect(libraryButton.querySelector('[data-icon="library-archive"]')).not.toBeNull();
   });
 
@@ -420,29 +420,29 @@ describe('CreationToolbar', () => {
     // Standalone buttons always visible
     const standaloneLabels = ['Select', 'Draw', 'Node Edit', 'Trim', 'Tabs', 'Warp', 'Text', 'Measure'];
     for (const label of standaloneLabels) {
-      expect(screen.getByTitle(label)).toBeDefined();
+      expect(screen.getByRole('button', { name: label })).toBeDefined();
     }
-    expect(screen.queryByTitle('Laser Position')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Laser Position' })).toBeNull();
     // Shapes submenu shows the last-used shape (default: Rectangle)
-    expect(screen.getByTitle('Rectangle')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Rectangle' })).toBeDefined();
   });
 
   it('highlights active tool', () => {
     useUiStore.setState({ activeTool: 'rect' });
     render(<CreationToolbar />);
     // The shapes submenu button should be highlighted when a shape tool is active
-    const rectBtn = screen.getByTitle('Rectangle');
+    const rectBtn = screen.getByRole('button', { name: 'Rectangle' });
     expect(rectBtn.className).toContain('bg-bb-accent/15');
-    const selectBtn = screen.getByTitle('Select');
+    const selectBtn = screen.getByRole('button', { name: 'Select' });
     expect(selectBtn.className).not.toContain('bg-bb-accent/15');
   });
 
   it('activates Warp as one contextual canvas tool', () => {
     render(<CreationToolbar />);
 
-    fireEvent.click(screen.getByTitle('Warp'));
+    fireEvent.click(screen.getByRole('button', { name: 'Warp' }));
 
     expect(useUiStore.getState().activeTool).toBe('warp');
-    expect(screen.getByTitle('Warp').className).toContain('bg-bb-accent/15');
+    expect(screen.getByRole('button', { name: 'Warp' }).className).toContain('bg-bb-accent/15');
   });
 });
