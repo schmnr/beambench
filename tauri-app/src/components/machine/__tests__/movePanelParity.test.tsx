@@ -240,16 +240,30 @@ describe('Move panel parity: connected and idle', () => {
   it('2.5 jog step sizes and the hold hint', async () => {
     await renderMove(connectedIdle);
     expect(screen.getByText('Step Size (mm)')).toBeInTheDocument();
+    const steps = screen.getByRole('radiogroup', { name: 'Step Size (mm)' });
     for (const size of ['0.1', '1', '10', '100']) {
-      expect(button(size)).toBeInTheDocument();
+      expect(within(steps).getByRole('radio', { name: size })).toBeInTheDocument();
     }
     expect(screen.getByText('Click for one step. Hold to jog continuously.')).toBeInTheDocument();
     expect(screen.queryByTestId('auxiliary-axis-jog-positive')).toBeNull();
     expect(screen.queryByTestId('stop-jog-button')).toBeNull();
   });
 
-  // Task 3 gives the jog buttons accessible names; today they carry only a title.
-  it.todo('2.5 eight jog directions by role and name (enabled in Task 3)');
+  it('2.5 eight jog directions by role and name', async () => {
+    await renderMove(connectedIdle);
+    for (const name of [
+      'Jog Northwest', 'Jog Up', 'Jog Northeast', 'Jog Left',
+      'Jog Right', 'Jog Southwest', 'Jog Down', 'Jog Southeast',
+    ]) {
+      expect(button(name).disabled).toBe(false);
+    }
+  });
+
+  it('2.5 jog directions are disabled during a job', async () => {
+    await renderMove(jobRunning);
+    expect(button('Jog Up').disabled).toBe(true);
+    expect(button('Jog Southeast').disabled).toBe(true);
+  });
 
   it('2.6 saved positions: save, manage, four rows and the overflow count', async () => {
     await renderMove(connectedIdle);

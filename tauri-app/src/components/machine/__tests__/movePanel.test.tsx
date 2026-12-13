@@ -386,7 +386,7 @@ describe('MovePanel', () => {
   it('keeps a held continuous jog running while the machine reports Jog', async () => {
     connectMachine();
     render(<MovePanel />);
-    const up = await screen.findByTitle('Jog Up');
+    const up = await screen.findByRole('button', { name: 'Jog Up' });
     fireEvent.pointerDown(up, { pointerId: 1 });
     await waitFor(() => {
       expect(machineService.jog).toHaveBeenCalledWith(0, expect.any(Number), expect.any(Number), null, true);
@@ -402,6 +402,28 @@ describe('MovePanel', () => {
     await waitFor(() => {
       expect(machineService.jogCancel).toHaveBeenCalled();
     });
+  });
+
+  it('selects a step size on the dial and jogs that distance on a tap', async () => {
+    connectMachine();
+    useUiStore.setState({ moveWindowJogDistanceMm: 10, moveWindowJogFeedRateMmMin: 1500 });
+    render(<MovePanel />);
+    const stepOne = screen.getByRole('radio', { name: '1' });
+    expect(stepOne.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('radio', { name: '10' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(stepOne);
+    expect(useUiStore.getState().moveWindowJogDistanceMm).toBe(1);
+    expect(screen.getByRole('radio', { name: '1' }).getAttribute('aria-checked')).toBe('true');
+
+    const up = screen.getByRole('button', { name: 'Jog Up' });
+    fireEvent.pointerDown(up, { pointerId: 1 });
+    fireEvent.pointerUp(up, { pointerId: 1 });
+    await waitFor(() => {
+      expect(machineService.jog).toHaveBeenCalledWith(0, 1, 1500, null);
+    });
+    expect(machineService.jog).toHaveBeenCalledTimes(1);
+    // Let the post-jog status recheck finish so it does not leak into later tests.
+    await waitFor(() => expect((up as HTMLButtonElement).disabled).toBe(false));
   });
 
   it('shows a Stop Jog button while jogging that cancels the jog', async () => {
@@ -444,7 +466,7 @@ describe('MovePanel', () => {
       .mockResolvedValue(makeMachineStatus({ run_state: 'idle' }));
 
     render(<MovePanel />);
-    const jogUp = screen.getByTitle('Jog Up');
+    const jogUp = screen.getByRole('button', { name: 'Jog Up' });
     fireEvent.pointerDown(jogUp, { pointerId: 1 });
     fireEvent.pointerUp(jogUp, { pointerId: 1 });
     fireEvent.pointerDown(jogUp, { pointerId: 2 });
@@ -685,7 +707,7 @@ describe('MovePanel', () => {
     // The backend rejects home/jog for these controllers; the buttons must
     // not present as live controls that always error.
     expect((screen.getByRole('button', { name: 'Home' }) as HTMLButtonElement).disabled).toBe(true);
-    const jogUp = screen.getByTitle('Jog Up');
+    const jogUp = screen.getByRole('button', { name: 'Jog Up' });
     expect((jogUp as HTMLButtonElement).disabled).toBe(true);
     expect(
       (screen.getByTestId('auxiliary-axis-jog-positive') as HTMLButtonElement).disabled,
@@ -763,7 +785,7 @@ describe('cancelling a jog press', () => {
   it.each(['blur', 'pointercancel', 'unmount'])('%s before release never starts a jog', async (end) => {
     connectMachine();
     const { unmount } = render(<MovePanel />);
-    const up = await screen.findByTitle('Jog Up');
+    const up = await screen.findByRole('button', { name: 'Jog Up' });
     vi.mocked(machineService.jog).mockClear();
     fireEvent.pointerDown(up, { pointerId: 1 });
     expect(machineService.jog).not.toHaveBeenCalled();

@@ -1,15 +1,9 @@
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
-  ArrowDownLeft,
-  ArrowDownRight,
-  ArrowLeft,
-  ArrowRight,
   ArrowUp,
-  ArrowUpLeft,
-  ArrowUpRight,
   Cable,
   Crosshair,
   Flame,
@@ -38,8 +32,10 @@ import { Button } from '../shared/Button';
 import { Section } from '../shared/Panel';
 import { Readout } from '../shared/Readout';
 import { Toggle } from '../shared/Toggle';
+import { SegmentedControl } from '../shared/SegmentedControl';
 import { StatusDisplay } from './StatusDisplay';
 import { MachineStateBanner } from './MachineStateBanner';
+import { JogDial, type JogDirection } from './JogDial';
 import { STATE_TONE_DOT_CLASS, useMachineTone } from './stateColors';
 import { moveLaserToSelection } from '../../commands/arrangeActions';
 import {
@@ -61,7 +57,6 @@ import {
   displaySpeedToMmMin,
   speedStepForUnit,
   speedUnitLabel,
-  formatSpeedForDisplay,
 } from '../../utils/speedUnits';
 import { useAppStore } from '../../stores/appStore';
 import { usePanelHost } from '../../panels';
@@ -83,12 +78,18 @@ const SECTION = 'space-y-2.5 border-t border-bb-border pt-3';
 const SECTION_HEADER = 'text-xs font-medium text-bb-accent uppercase tracking-wider';
 const FIRE_SECTION = 'space-y-2.5 border-t border-red-500/50 bg-red-500/5 px-2 pb-2 pt-3 -mx-1';
 
-// Prop values, not user-facing text (the i18n lint flags JSX string literals).
-const BUTTON_TONE = { quiet: 'quiet', danger: 'danger', default: 'default' } as const;
-const BANNER_TONE = { neutral: 'neutral', alarm: 'alarm' } as const;
-const BOTTOM_SECTION = { position: 'position' } as const;
-
 type JogVector = { x: number; y: number; z?: number };
+
+const JOG_VECTORS: Record<JogDirection, JogVector> = {
+  northwest: { x: -1, y: 1 },
+  up: { x: 0, y: 1 },
+  northeast: { x: 1, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+  southwest: { x: -1, y: -1 },
+  down: { x: 0, y: -1 },
+  southeast: { x: 1, y: -1 },
+};
 
 function positionText(
   pos: { x: number; y: number; z?: number | null } | null | undefined,
@@ -119,6 +120,7 @@ function axisReadout(value: number | undefined, displayUnit: 'mm' | 'inches') {
 
 export function MovePanel(): React.ReactElement {
   const { orientation } = usePanelHost();
+  const wide = orientation === 'wide';
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
@@ -629,57 +631,38 @@ export function MovePanel(): React.ReactElement {
     }
   };
 
-  const jogButtons: Array<{ key: string; title: string; vector: JogVector; icon: ReactNode }> = [
-    {
-      key: 'nw',
-      title: t('panels.machine.jog.northwest'),
-      vector: { x: -1, y: 1 },
-      icon: <ArrowUpLeft size={16} />,
-    },
-    {
-      key: 'n',
-      title: t('panels.machine.jog.up'),
-      vector: { x: 0, y: 1 },
-      icon: <ArrowUp size={16} />,
-    },
-    {
-      key: 'ne',
-      title: t('panels.machine.jog.northeast'),
-      vector: { x: 1, y: 1 },
-      icon: <ArrowUpRight size={16} />,
-    },
-    {
-      key: 'w',
-      title: t('panels.machine.jog.left'),
-      vector: { x: -1, y: 0 },
-      icon: <ArrowLeft size={16} />,
-    },
-    { key: 'center', title: '', vector: { x: 0, y: 0 }, icon: <Crosshair size={15} /> },
-    {
-      key: 'e',
-      title: t('panels.machine.jog.right'),
-      vector: { x: 1, y: 0 },
-      icon: <ArrowRight size={16} />,
-    },
-    {
-      key: 'sw',
-      title: t('panels.machine.jog.southwest'),
-      vector: { x: -1, y: -1 },
-      icon: <ArrowDownLeft size={16} />,
-    },
-    {
-      key: 's',
-      title: t('panels.machine.jog.down'),
-      vector: { x: 0, y: -1 },
-      icon: <ArrowDown size={16} />,
-    },
-    {
-      key: 'se',
-      title: t('panels.machine.jog.southeast'),
-      vector: { x: 1, y: -1 },
-      icon: <ArrowDownRight size={16} />,
-    },
-  ];
+  const completeJogPress = () => void releaseJog('complete');
+  const cancelJogPress = () => void releaseJog('cancel');
+  const jogLabels: Record<JogDirection, string> = {
+    northwest: t('panels.machine.jog.northwest'),
+    up: t('panels.machine.jog.up'),
+    northeast: t('panels.machine.jog.northeast'),
+    left: t('panels.machine.jog.left'),
+    right: t('panels.machine.jog.right'),
+    southwest: t('panels.machine.jog.southwest'),
+    down: t('panels.machine.jog.down'),
+    southeast: t('panels.machine.jog.southeast'),
+  };
+  const selectedStep = roundDisplayLength(mmToDisplay(jogDistance, displayUnit), displayUnit);
+  const feedField = (
+    <div
+      data-bottom-section="feed"
+      className={wide ? undefined : '[&>label]:flex-col [&>label]:items-stretch [&>label]:gap-1'}
+    >
+      <NumberInput
+        label={labelWithUnit(
+          t('panels.move.feed_mm_min'),
+          speedUnitLabel(displayUnit, speedTimeUnit),
+        )}
+        value={speedInputValue(moveFeedRate, displayUnit, speedTimeUnit)}
+        onChange={(v) => setMoveFeedRate(displaySpeedToMmMin(v, displayUnit, speedTimeUnit))}
+        min={speedInputValue(1, displayUnit, speedTimeUnit)}
+        max={speedInputValue(10000, displayUnit, speedTimeUnit)}
+        step={speedStepForUnit(displayUnit, speedTimeUnit)}
+        inputWidthClassName={wide ? undefined : 'w-full'}
+      />
+    </div>
+  );
 
   return (
     <div
@@ -690,12 +673,12 @@ export function MovePanel(): React.ReactElement {
       }
     >
       <Section
-        bottomSection={BOTTOM_SECTION.position}
+        bottomSection="position"
         className={orientation === 'wide' ? undefined : '-mx-3'}
       >
         {!connected && (
           <MachineStateBanner
-            tone={BANNER_TONE.neutral}
+            tone="neutral"
             icon={<Cable size={16} />}
             title={t('panels.move.banner_disconnected_title')}
             testId="move-banner-disconnected"
@@ -705,7 +688,7 @@ export function MovePanel(): React.ReactElement {
         )}
         {tone === 'alarm' && (
           <MachineStateBanner
-            tone={BANNER_TONE.alarm}
+            tone="alarm"
             icon={<TriangleAlert size={16} />}
             title={t('panels.move.banner_alarm_title')}
             testId="move-banner-alarm"
@@ -726,7 +709,7 @@ export function MovePanel(): React.ReactElement {
             <span className="truncate">{stateWord}</span>
           </span>
           <Button
-            tone={BUTTON_TONE.quiet}
+            tone="quiet"
             icon={<RefreshCw size={14} />}
             onClick={() => void refreshStatus()}
             disabled={!connected || !supportsAbsolutePositioning}
@@ -767,7 +750,7 @@ export function MovePanel(): React.ReactElement {
           </Button>
           <Button
             fill
-            tone={alarmLocked ? BUTTON_TONE.danger : BUTTON_TONE.default}
+            tone={alarmLocked ? 'danger' : 'default'}
             icon={<Unlock size={14} />}
             onClick={() => void unlock()}
             disabled={!unlockSupported || !alarmLocked}
@@ -777,26 +760,8 @@ export function MovePanel(): React.ReactElement {
         </div>
       </Section>
 
-      <div className={SECTION} data-bottom-section="feed">
-        <div className="flex items-center justify-between">
-          <span className={SECTION_HEADER}>{t('panels.move.feed_rate')}</span>
-          <span className="text-bb-text-muted">
-            {formatSpeedForDisplay(moveFeedRate, displayUnit, speedTimeUnit)}{' '}
-            {speedUnitLabel(displayUnit, speedTimeUnit)}
-          </span>
-        </div>
-        <NumberInput
-          label={labelWithUnit(
-            t('panels.move.feed_mm_min'),
-            speedUnitLabel(displayUnit, speedTimeUnit),
-          )}
-          value={speedInputValue(moveFeedRate, displayUnit, speedTimeUnit)}
-          onChange={(v) => setMoveFeedRate(displaySpeedToMmMin(v, displayUnit, speedTimeUnit))}
-          min={speedInputValue(1, displayUnit, speedTimeUnit)}
-          max={speedInputValue(10000, displayUnit, speedTimeUnit)}
-          step={speedStepForUnit(displayUnit, speedTimeUnit)}
-        />
-      </div>
+      {/* Wide layout: the feed field keeps its own bottom-bar group. */}
+      {wide && feedField}
 
       <div className={SECTION} data-bottom-section="goto">
         <div className={SECTION_HEADER}>{t('panels.move.go_to_position')}</div>
@@ -863,101 +828,76 @@ export function MovePanel(): React.ReactElement {
         </div>
       </div>
 
-      <div className={SECTION} data-bottom-section="jog">
-        <div className={SECTION_HEADER}>{t('panels.move.jog')}</div>
-        <div className="flex gap-3">
-          <div className="grid grid-cols-3 gap-0.5 rounded bg-bb-bg p-1.5">
-            {jogButtons.map((button) =>
-              button.key === 'center' ? (
-                <div
-                  key={button.key}
-                  className="flex h-10 w-10 items-center justify-center rounded border border-bb-border bg-bb-bg-alt text-bb-text-muted"
-                >
-                  {button.icon}
-                </div>
-              ) : (
-                <button
-                  key={button.key}
-                  className={ICON_BTN}
-                  title={button.title}
-                  disabled={!jogSupported || !jogControlsReady || finiteJogPending}
-                  onPointerDown={(event) => startJogPointer(event, button.vector)}
-                  onPointerUp={() => void releaseJog('complete')}
-                  onPointerCancel={() => void releaseJog('cancel')}
-                  onLostPointerCapture={() => void releaseJog('cancel')}
-                >
-                  {button.icon}
-                </button>
-              ),
-            )}
-          </div>
-          <div className="min-w-0 flex-1 space-y-2">
-            <div>
-              <div className="mb-1 text-bb-text-muted">
-                {labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
-              </div>
-              <div className="grid grid-cols-4 gap-1">
-                {stepSizes.map((size) => (
-                  <button
-                    key={size}
-                    className={
-                      roundDisplayLength(mmToDisplay(jogDistance, displayUnit), displayUnit) ===
-                      size
-                        ? PRIMARY_BTN
-                        : BTN
-                    }
-                    onClick={() => setJogDistance(displayToMm(size, displayUnit))}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {continuousJogSupported && (
-              <div className="text-bb-text-muted">{t('panels.move.hold_to_jog')}</div>
-            )}
-            {auxiliaryJogAxis && (
-              <div>
-                <div className="mb-1 text-bb-text-muted">
-                  {supportsRuidaTableJog
-                    ? t('panels.move.lift_table_axis', { axis: auxiliaryJogAxis })
-                    : t('panels.move.axis_z')}
-                </div>
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    className={BTN}
-                    disabled={!jogSupported || !readyIdle || finiteJogPending}
-                    onClick={() => void runFiniteJog({ x: 0, y: 0, z: -1 })}
-                    data-testid="auxiliary-axis-jog-negative"
-                  >
-                    <ArrowDown size={14} />
-                    {auxiliaryJogAxis}−
-                  </button>
-                  <button
-                    className={BTN}
-                    disabled={!jogSupported || !readyIdle || finiteJogPending}
-                    onClick={() => void runFiniteJog({ x: 0, y: 0, z: 1 })}
-                    data-testid="auxiliary-axis-jog-positive"
-                  >
-                    <ArrowUp size={14} />
-                    {auxiliaryJogAxis}+
-                  </button>
-                </div>
-              </div>
-            )}
+      <Section
+        title={t('panels.move.jog')}
+        bottomSection="jog"
+        className={wide ? undefined : '-mx-3 shadow-[inset_0_1px_0_rgb(var(--bb-border))]'}
+      >
+        {continuousJogSupported && (
+          <p className="m-0 -mt-1 text-hint text-bb-text-muted">{t('panels.move.hold_to_jog')}</p>
+        )}
+        <div className="flex flex-wrap items-center gap-3.5">
+          <JogDial
+            disabled={!jogSupported || !jogControlsReady || finiteJogPending}
+            labels={jogLabels}
+            onPressStart={(dir, event) => startJogPointer(event, JOG_VECTORS[dir])}
+            onPressEnd={completeJogPress}
+            onPressCancel={cancelJogPress}
+          />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <span className="text-hint text-bb-text-muted">
+              {labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
+            </span>
+            <SegmentedControl
+              label={labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
+              value={String(selectedStep)}
+              options={stepSizes.map((size) => ({ value: String(size), label: String(size) }))}
+              onChange={(size) => setJogDistance(displayToMm(Number(size), displayUnit))}
+            />
+            {!wide && feedField}
           </div>
         </div>
+        {auxiliaryJogAxis && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-hint text-bb-text-muted">
+              {supportsRuidaTableJog
+                ? t('panels.move.lift_table_axis', { axis: auxiliaryJogAxis })
+                : t('panels.move.axis_z')}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                fill
+                icon={<ArrowDown size={14} />}
+                disabled={!jogSupported || !readyIdle || finiteJogPending}
+                onClick={() => void runFiniteJog({ x: 0, y: 0, z: -1 })}
+                data-testid="auxiliary-axis-jog-negative"
+              >
+                {auxiliaryJogAxis}−
+              </Button>
+              <Button
+                fill
+                icon={<ArrowUp size={14} />}
+                disabled={!jogSupported || !readyIdle || finiteJogPending}
+                onClick={() => void runFiniteJog({ x: 0, y: 0, z: 1 })}
+                data-testid="auxiliary-axis-jog-positive"
+              >
+                {auxiliaryJogAxis}+
+              </Button>
+            </div>
+          </div>
+        )}
         {jogging && continuousJogSupported && (
           <button
+            type="button"
             data-testid="stop-jog-button"
-            className="inline-flex w-full items-center justify-center gap-1 rounded bg-bb-error px-2 py-1.5 text-xs font-semibold text-bb-on-error hover:bg-bb-error-hover"
+            className="inline-flex h-bb-control w-full items-center justify-center gap-1.5 rounded-bb-control bg-bb-error px-2.5 text-label font-semibold text-bb-on-error hover:bg-bb-error-hover"
             onClick={() => void handleStopJog()}
           >
             <Square size={14} />
             {t('panels.move.stop_jog')}
           </button>
         )}
-      </div>
+      </Section>
 
       <div className={SECTION} data-bottom-section="saved">
         <div className="flex items-center justify-between">
