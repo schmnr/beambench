@@ -46,6 +46,7 @@ html[data-theme='dark'] {
   --bb-text-dim: 116 131 138;
   --bb-text-disabled: 75 85 99;
   --bb-track: 13 17 18;
+  --bb-raised: 39 47 51;
   --bb-button-border: 58 69 73;
   --bb-text-soft: 180 192 196;
   --bb-state-ready: 61 220 151;
@@ -97,6 +98,7 @@ html[data-theme='light'] {
   --bb-text-dim: 84 102 107;
   --bb-text-disabled: 124 137 153;
   --bb-track: 228 235 236;
+  --bb-raised: 255 255 255;
   --bb-button-border: 191 202 204;
   --bb-text-soft: 56 73 77;
   --bb-state-ready: 6 118 71;

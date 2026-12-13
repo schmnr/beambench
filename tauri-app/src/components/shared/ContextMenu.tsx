@@ -348,7 +348,7 @@ function MenuItems({
             ref={(el) => { itemRefs.current[i] = el; }}
             className={`w-full h-7 text-left px-2 rounded-bb-control text-label flex items-center justify-between ${
               entry.disabled
-                ? 'text-bb-text-disabled cursor-default'
+                ? 'text-bb-text-dim cursor-default'
                 : isFocused
                   ? 'bg-bb-hover text-bb-text'
                   : 'text-bb-text hover:bg-bb-hover'

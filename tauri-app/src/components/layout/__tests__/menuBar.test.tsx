@@ -264,6 +264,10 @@ describe('MenuBar', () => {
     render(<MenuBar />);
     fireEvent.click(screen.getByText('Laser Tools'));
     expect(screen.getByText('Position Laser').closest('button')?.disabled).toBe(true);
+    // Disabled menu items stay readable: dim text, not the disabled-control colour.
+    const disabledClasses = screen.getByText('Position Laser').closest('button')!.className.split(/\s+/);
+    expect(disabledClasses).toContain('text-bb-text-dim');
+    expect(disabledClasses).not.toContain('text-bb-text-disabled');
 
     fireEvent.click(screen.getByText('Laser Tools'));
     act(() => {

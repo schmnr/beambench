@@ -22,7 +22,8 @@ import { MACHINE_PROFILES_OPEN_EVENT } from '../../feedbackEvents';
 import { DockDialog } from '../dialogs/DockDialog';
 import { IconButton } from '../shared/IconButton';
 import { Tooltip } from '../shared/Tooltip';
-import { STATE_TONE_DOT_CLASS, stateTone } from '../machine/stateColors';
+import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, stateTone } from '../machine/stateColors';
+import type { StateTone } from '../machine/stateColors';
 // New and Open go through the app commands so they ask about unsaved changes.
 import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
@@ -65,10 +66,16 @@ function MacroToolbarIcon({ number }: { number: number }) {
 function modeButtonClass(active: boolean): string {
   return `flex h-7 items-center gap-1.5 rounded-[6px] pl-2.5 pr-3 text-label transition-colors ${
     active
-      ? 'bg-bb-surface-3 font-semibold text-bb-text shadow-bb-raised [&>svg]:text-bb-accent'
-      : 'font-medium text-bb-text-muted hover:text-bb-text'
+      ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised [&>svg]:text-bb-accent'
+      : 'font-medium text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text'
   }`;
 }
+
+/** The pill stays neutral; only states that need attention colour its label. */
+const PILL_LABEL_TONE_CLASS: Partial<Record<StateTone, string>> = {
+  alarm: STATE_TONE_TEXT_CLASS.alarm,
+  paused: STATE_TONE_TEXT_CLASS.paused,
+};
 
 const TOOLBAR_BUTTON_SIZE = 'xs' as const;
 const FLIP_HORIZONTAL = 'horizontal' as const;
@@ -403,7 +410,7 @@ export function MainToolbar() {
           data-tone={tone}
         >
           <span className={`h-2 w-2 flex-shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[tone]}`} data-testid="connection-dot" />
-          <span>
+          <span className={PILL_LABEL_TONE_CLASS[tone] ?? ''} data-testid="connection-pill-label">
             {remoteEnabled ? t('remote_host.host_title', { state: remoteOnline ? connectionLabel : t('remote_host.connection_lost') }) : connectionLabel}
             {!remoteEnabled && normalizedSessionState !== 'disconnected' && activeProfileName ? ` · ${activeProfileName}` : ''}
           </span>

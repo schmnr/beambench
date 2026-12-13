@@ -58,7 +58,7 @@ describe('stateTone', () => {
   it('uses the agreed dot colours', () => {
     expect(STATE_TONE_DOT_CLASS).toEqual({
       neutral: 'bg-bb-text-dim',
-      busy: 'bg-bb-text-dim animate-pulse',
+      busy: 'bg-bb-text-dim animate-pulse motion-reduce:animate-none',
       ready: 'bg-bb-state-ready',
       running: 'bg-bb-accent',
       paused: 'bg-bb-warning',

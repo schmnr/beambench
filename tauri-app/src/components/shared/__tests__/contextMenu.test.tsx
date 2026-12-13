@@ -75,6 +75,13 @@ describe('ContextMenu', () => {
     expect(screen.getByText('Ctrl+C')).toBeDefined();
   });
 
+  it('draws disabled items in readable dim text, not the disabled-control colour', () => {
+    render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
+    const cls = screen.getByTestId('context-menu-item-paste').className.split(/\s+/);
+    expect(cls).toContain('text-bb-text-dim');
+    expect(cls).not.toContain('text-bb-text-disabled');
+  });
+
   it('disabled items are not clickable', () => {
     const items = makeItems();
     const onClose = vi.fn();

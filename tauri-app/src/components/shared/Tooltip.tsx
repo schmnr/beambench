@@ -74,6 +74,13 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
 
   const visible = open && label !== '' && !disabled;
 
+  // Any scroll moves the anchor away from the bubble, so a visible tooltip just goes.
+  useEffect(() => {
+    if (!visible) return;
+    window.addEventListener('scroll', hide, true);
+    return () => window.removeEventListener('scroll', hide, true);
+  }, [visible, hide]);
+
   useLayoutEffect(() => {
     if (!visible || !anchor.current || !bubble.current) {
       setPos(null);
@@ -112,7 +119,11 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       own.onKeyDown?.(e);
-      if (e.key === 'Escape') hide();
+      if (e.key !== 'Escape') return;
+      // An Escape that dismisses a visible tooltip is used up here, so it does not
+      // also close an enclosing dialog. With no tooltip showing it passes through.
+      if (visible) e.stopPropagation();
+      hide();
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       own.onPointerDown?.(e);

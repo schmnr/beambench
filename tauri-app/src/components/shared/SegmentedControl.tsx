@@ -76,8 +76,8 @@ export function SegmentedControl<T extends string>({
             onKeyDown={(e) => onKeyDown(e, index)}
             className={`grid place-items-center whitespace-nowrap rounded-[5px] px-2 text-label transition-colors disabled:cursor-not-allowed disabled:text-bb-text-disabled ${
               selected
-                ? 'bg-bb-surface-3 font-semibold text-bb-text shadow-bb-raised'
-                : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text active:brightness-95'
+                ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised'
+                : 'text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text active:brightness-95'
             }`}
           >
             {option.label}

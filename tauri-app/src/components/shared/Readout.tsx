@@ -17,7 +17,7 @@ export function Readout({ items }: ReadoutProps) {
           }`}
         >
           <dt className="text-hint font-bold text-bb-text-soft">{item.label}</dt>
-          <dd className="m-0 font-mono text-readout tabular-nums text-bb-text">{item.value}</dd>
+          <dd className="m-0 text-readout tabular-nums text-bb-text">{item.value}</dd>
         </div>
       ))}
     </dl>

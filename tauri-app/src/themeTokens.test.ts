@@ -254,6 +254,12 @@ describe('theme token relationships', () => {
   it('makes dark panels lighter than the window', () => {
     expect(relativeLuminance(rgb(dark, 'bb-panel'))).toBeGreaterThan(relativeLuminance(rgb(dark, 'bb-bg')));
   });
+  it('raises the active segment of a track above the track in both themes', () => {
+    expect(dark['bb-raised']).toBeDefined();
+    expect(light['bb-raised']).toBeDefined();
+    expect(dark['bb-raised']).not.toBe(dark['bb-track']);
+    expect(light['bb-raised']).not.toBe(light['bb-track']);
+  });
   it('gives light theme a recessed track distinct from panels and inputs', () => {
     expect(light['bb-track']).not.toBe(light['bb-panel']);
     expect(light['bb-track']).not.toBe(light['bb-input']);

@@ -13,7 +13,7 @@ import { useMachineStore } from '../../../stores/machineStore';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useAppStore } from '../../../stores/appStore';
 import { makeAppSettings, makeLayer, makeMachineProfile, makeMachineStatus, makeProject, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
-import { STATE_TONE_DOT_CLASS } from '../../machine/stateColors';
+import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS } from '../../machine/stateColors';
 import { getEffectiveHotkey } from '../../../commands/commandRegistry';
 import { formatHotkeyLabel } from '../../../commands/hotkeyLabel';
 import { APP_COMMANDS } from '../../../commands/appCommandIds';
@@ -405,7 +405,10 @@ describe('MainToolbar', () => {
       expect(screen.getByRole('button', { name: '2. Air Assist' }).textContent).toBe('2');
     });
 
+    // Only the two toolbar macros get a button: none is named after, or tagged with, the hidden one.
     expect(screen.queryByRole('button', { name: /Hidden/ })).toBeNull();
+    expect(screen.queryByTestId('toolbar-macro-macro-hidden')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^\d+\. / })).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: '2. Air Assist' }));
     expect(runMacro).toHaveBeenCalledWith('macro-2');
   });
@@ -430,6 +433,51 @@ describe('MainToolbar', () => {
     for (const part of STATE_TONE_DOT_CLASS[tone].split(' ')) {
       expect(dot.classList.contains(part)).toBe(true);
     }
+  });
+
+  it.each([
+    ['ready', 'alarm', 'alarm'],
+    ['error', null, 'alarm'],
+    ['ready', 'hold', 'paused'],
+    ['paused', null, 'paused'],
+  ] as const)('gives the connection pill label the state colour for session %s / run %s (%s)', (sessionState, runState, tone) => {
+    useMachineStore.setState({
+      sessionState,
+      machineStatus: runState ? makeMachineStatus({ run_state: runState }) : null,
+    });
+    render(<MainToolbar />);
+    const label = screen.getByTestId('connection-pill-label');
+    expect(label.className.split(/\s+/)).toContain(STATE_TONE_TEXT_CLASS[tone]);
+    // The pill itself stays neutral.
+    expect(screen.getByTestId('connection-pill').className).toContain('bg-bb-surface-2');
+  });
+
+  it.each([
+    ['disconnected', null],
+    ['connecting', null],
+    ['ready', 'idle'],
+    ['running', 'run'],
+  ] as const)('keeps the neutral pill label text for session %s / run %s', (sessionState, runState) => {
+    useMachineStore.setState({
+      sessionState,
+      machineStatus: runState ? makeMachineStatus({ run_state: runState }) : null,
+    });
+    render(<MainToolbar />);
+    const label = screen.getByTestId('connection-pill-label').className.split(/\s+/);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.alarm);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.paused);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.ready);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.running);
+  });
+
+  it('raises the active side of the Design | Run switch above its track in both themes', () => {
+    render(<MainToolbar />);
+    const design = screen.getByTestId('mode-design').className.split(/\s+/);
+    const run = screen.getByTestId('mode-run').className.split(/\s+/);
+    expect(design).toContain('bg-bb-raised');
+    expect(design).not.toContain('bg-bb-surface-3');
+    expect(run).toContain('hover:bg-bb-raised/50');
+    expect(run).toContain('hover:text-bb-text');
   });
 
   it('shows the running sweep under the top bar only while a job runs', () => {

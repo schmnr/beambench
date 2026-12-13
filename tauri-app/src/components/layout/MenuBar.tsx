@@ -1515,7 +1515,7 @@ function menuTriggerClass(open: boolean): string {
 function menuItemClass(disabled: boolean | undefined): string {
   return `w-full h-7 whitespace-nowrap text-left px-2 rounded-bb-control text-label flex items-center justify-between ${
     disabled
-      ? 'text-bb-text-disabled cursor-default'
+      ? 'text-bb-text-dim cursor-default'
       : 'text-bb-text hover:bg-bb-hover'
   }`;
 }

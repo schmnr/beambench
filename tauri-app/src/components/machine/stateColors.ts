@@ -29,7 +29,7 @@ export function stateTone(session: SessionState, run?: MachineRunState | null): 
 
 export const STATE_TONE_DOT_CLASS: Record<StateTone, string> = {
   neutral: 'bg-bb-text-dim',
-  busy: 'bg-bb-text-dim animate-pulse',
+  busy: 'bg-bb-text-dim animate-pulse motion-reduce:animate-none',
   ready: 'bg-bb-state-ready',
   running: 'bg-bb-accent',
   paused: 'bg-bb-warning',

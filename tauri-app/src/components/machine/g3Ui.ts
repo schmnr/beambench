@@ -11,7 +11,7 @@ export const G3_BTN =
 export const G3_PRIMARY_BTN =
   'inline-flex min-h-bb-control items-center justify-center gap-1.5 rounded-bb-control py-1 bg-bb-accent px-3 text-label font-semibold text-bb-on-accent shadow-bb-raised transition-colors hover:bg-bb-accent-hover disabled:cursor-default disabled:opacity-50';
 export const G3_ICON_BTN =
-  'inline-flex h-bb-control aspect-square items-center justify-center rounded-bb-control bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-default disabled:opacity-50';
+  'inline-flex h-bb-control w-bb-control items-center justify-center rounded-bb-control bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-default disabled:opacity-50';
 export const G3_READOUT = 'font-mono text-sm tabular-nums text-bb-text';
 
 /**

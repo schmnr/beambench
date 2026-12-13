@@ -9,7 +9,8 @@ import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import type { MachineProfile } from '../../../types/machine';
 import { xtoolM1DefaultHost } from '../../../utils/controllerConnection';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
-import { makeAppSettings } from '../../../test-utils/projectFixtures';
+import { makeAppSettings, makeMachineStatus } from '../../../test-utils/projectFixtures';
+import { STATE_TONE_DOT_CLASS } from '../../machine/stateColors';
 import { chooseOption, chooseOptionByValue, optionLabels, selectedOptionLabel, selectedOptionValue } from '../../../test-utils/selectHelpers';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
@@ -199,6 +200,24 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.getByTestId('tab-machine')).toBeDefined();
     expect(screen.getByTestId('tab-grbl')).toBeDefined();
     expect(screen.getByTestId('tab-controller')).toBeDefined();
+  });
+
+  it.each([
+    ['ready', 'alarm', 'alarm'],
+    ['ready', 'hold', 'paused'],
+    ['running', 'door', 'paused'],
+    ['ready', 'idle', 'ready'],
+    ['connecting', null, 'busy'],
+  ] as const)('colours the connection state dot like the top bar for session %s / run %s (%s)', async (sessionState, runState, tone) => {
+    act(() => {
+      useMachineStore.setState({
+        sessionState,
+        machineStatus: runState ? makeMachineStatus({ run_state: runState }) : null,
+      });
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    const dot = await screen.findByTestId('device-settings-connection-dot');
+    expect(dot.className.split(/\s+/)).toEqual(expect.arrayContaining(STATE_TONE_DOT_CLASS[tone].split(' ')));
   });
 
   it('keeps an actionable connection error visible in the Connection tab', async () => {

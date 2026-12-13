@@ -74,7 +74,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
     [close, onChange, options],
   );
 
-  // Close on outside press, window resize, or scrolling of anything but the list.
+  // Close on outside press, window resize, or scrolling that moves the trigger.
   useEffect(() => {
     if (!open) return;
     const onPress = (e: MouseEvent) => {
@@ -82,9 +82,14 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
       if (target && (triggerRef.current?.contains(target) || listRef.current?.contains(target))) return;
       setOpen(false);
     };
+    // Only a scroll that moves the trigger (the document or one of its scrolling ancestors)
+    // detaches the list from it; an unrelated scroll elsewhere leaves it open.
     const onScroll = (e: Event) => {
-      if (e.target instanceof Node && listRef.current?.contains(e.target)) return;
-      setOpen(false);
+      const target = e.target;
+      const trigger = triggerRef.current;
+      if (target instanceof Node && listRef.current?.contains(target)) return;
+      const movesTrigger = !(target instanceof Node) || target === document || (trigger !== null && target.contains(trigger));
+      if (movesTrigger) setOpen(false);
     };
     const onResize = () => setOpen(false);
     document.addEventListener('mousedown', onPress);
@@ -154,11 +159,13 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
     }
   };
 
+  // Every key the list uses stops here, so window-level app shortcuts never see it.
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
     if (!open) {
       if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
         e.preventDefault();
+        e.stopPropagation();
         openList();
       }
       return;
@@ -167,23 +174,28 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
+        e.stopPropagation();
         setActive((i) => Math.min(last, i + 1));
         break;
       case 'ArrowUp':
         e.preventDefault();
+        e.stopPropagation();
         setActive((i) => Math.max(0, i - 1));
         break;
       case 'Home':
         e.preventDefault();
+        e.stopPropagation();
         setActive(0);
         break;
       case 'End':
         e.preventDefault();
+        e.stopPropagation();
         setActive(Math.max(0, last));
         break;
       case 'Enter':
       case ' ':
         e.preventDefault();
+        e.stopPropagation();
         choose(active);
         break;
       case 'Escape':
@@ -193,11 +205,14 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
         close(true);
         break;
       case 'Tab':
+        // Focus still moves on; only the app's shortcuts are kept out.
+        e.stopPropagation();
         close(false);
         break;
       default:
         if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
+          e.stopPropagation();
           typeAhead(e.key);
         }
     }
@@ -223,7 +238,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
         onClick={() => (open ? close(false) : openList())}
         onKeyDown={onKeyDown}
         style={selectClassName ? undefined : { minWidth: '6rem' }}
-        className={`${selectClassName ?? ''} inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
+        className={`${selectClassName ?? ''} inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
       >
         {/* Every label is stacked in one cell so the trigger is as wide as the longest and never clips. */}
         <span className="grid min-w-0 flex-1">
