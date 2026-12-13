@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Layers now hide Air Assist when the selected controller cannot apply it
+  or the profile has no configured air commands. Switching machines keeps
+  the project’s saved air settings.
 - G3 fiber jobs sent directly over USB now include the selected pulse
   frequency. Previously, changing frequency left the job data unchanged.
   The new frequency command has been checked offline only.

@@ -1,3 +1,4 @@
+import { airAssistMode } from '../../utils/airAssist';
 import { HomeOnConnectSetting } from '../machine/HomeOnConnectSetting';
 import { G3ImportedValues, G3Setup } from '../machine/G3Setup';
 import { LaserConnectionMode } from '../machine/LaserConnectionMode';
@@ -2447,39 +2448,43 @@ function ProfilesTab() {
                       onChange={(v) => updateField('use_g0_for_overscan', v)}
                     />
                   </div>
-                  <Select
-                    label={t('dialog.device_settings.air_command')}
-                    value={
-                      (editingProfile.air_assist_on_gcode ?? 'M7').trim() === 'M8'
-                        ? 'M8'
-                        : (editingProfile.air_assist_on_gcode ?? 'M7').trim() === 'M7'
-                          ? 'M7'
-                          : 'custom'
-                    }
-                    options={airCommandOptions}
-                    onChange={(v) => {
-                      if (v === 'M7' || v === 'M8') updateField('air_assist_on_gcode', v);
-                    }}
-                  />
-                  <TextInput
-                    label={t('dialog.device_settings.air_on_gcode')}
-                    value={editingProfile.air_assist_on_gcode ?? 'M7'}
-                    onChange={(v) => updateField('air_assist_on_gcode', v)}
-                  />
-                  <TextInput
-                    label={t('dialog.device_settings.air_off_gcode')}
-                    value={editingProfile.air_assist_off_gcode ?? 'M9'}
-                    onChange={(v) => updateField('air_assist_off_gcode', v)}
-                  />
-                  <NumberInput
-                    label={t('dialog.device_settings.air_delay')}
-                    value={editingProfile.air_assist_on_delay_ms ?? 0}
-                    onChange={(v) =>
-                      updateField('air_assist_on_delay_ms', Math.max(0, Math.round(v)))
-                    }
-                    min={0}
-                    step={50}
-                  />
+                  {airAssistMode(editingProfile) === 'gcode' && (
+                    <>
+                      <Select
+                        label={t('dialog.device_settings.air_command')}
+                        value={
+                          (editingProfile.air_assist_on_gcode ?? 'M7').trim() === 'M8'
+                            ? 'M8'
+                            : (editingProfile.air_assist_on_gcode ?? 'M7').trim() === 'M7'
+                              ? 'M7'
+                              : 'custom'
+                        }
+                        options={airCommandOptions}
+                        onChange={(v) => {
+                          if (v === 'M7' || v === 'M8') updateField('air_assist_on_gcode', v);
+                        }}
+                      />
+                      <TextInput
+                        label={t('dialog.device_settings.air_on_gcode')}
+                        value={editingProfile.air_assist_on_gcode ?? 'M7'}
+                        onChange={(v) => updateField('air_assist_on_gcode', v)}
+                      />
+                      <TextInput
+                        label={t('dialog.device_settings.air_off_gcode')}
+                        value={editingProfile.air_assist_off_gcode ?? 'M9'}
+                        onChange={(v) => updateField('air_assist_off_gcode', v)}
+                      />
+                      <NumberInput
+                        label={t('dialog.device_settings.air_delay')}
+                        value={editingProfile.air_assist_on_delay_ms ?? 0}
+                        onChange={(v) =>
+                          updateField('air_assist_on_delay_ms', Math.max(0, Math.round(v)))
+                        }
+                        min={0}
+                        step={50}
+                      />
+                    </>
+                  )}
                   <TextArea
                     label={t('dialog.device_settings.job_header')}
                     value={editingProfile.job_header_gcode ?? ''}
