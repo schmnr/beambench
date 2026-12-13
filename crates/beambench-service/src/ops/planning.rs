@@ -255,7 +255,7 @@ fn depth_map_output(profile: &MachineProfile) -> DepthMapOutput {
         Some(ControllerSelection::KnownDriver { driver }) => grbl_depth_driver(*driver),
         _ => matches!(
             profile.firmware_type.trim().to_ascii_lowercase().as_str(),
-            "grbl" | "fluid_nc" | "fluidnc" | "grbl_hal" | "grblhal"
+            "grbl" | "fluid_nc" | "fluidnc" | "fluid-nc" | "grbl_hal" | "grblhal" | "grbl-hal"
         ),
     };
     if grbl {
@@ -1075,7 +1075,7 @@ mod tests {
     #[test]
     fn sliced_depth_follows_the_saved_gantry_driver() {
         let mut profile = MachineProfile::default();
-        for name in ["GRBL", "grbl_hal", "FluidNC"] {
+        for name in ["GRBL", "grbl_hal", "FluidNC", "fluid-nc", "grbl-hal"] {
             profile.firmware_type = name.into();
             assert_eq!(depth_map_output(&profile), DepthMapOutput::Grbl);
         }

@@ -934,30 +934,55 @@ mod tests {
                 }),
             });
         }
-        let config = GcodeConfig::default();
-        let dir = tempfile::tempdir().unwrap();
-        let (recoverable, saved) =
-            JobController::prepare_recoverable(&plan, &config, &dir.path().join("job.gcode"))
-                .unwrap();
-        let index = saved.index;
-        for mut job in [JobController::prepare(&plan, &config).unwrap(), recoverable] {
-            assert!(job.progress().depth_pass.is_none());
-            let mut session = make_ready_session();
-            for line in 0..job.progress().total_lines {
-                let before = job.progress().depth_pass;
-                job.engine
-                    .send_tick(&mut session, &mut job.progress)
+        let slices = plan.segments.split_off(first);
+        plan.segments
+            .extend(beambench_planner::optimize::travel::insert_travel_segments(
+                slices,
+            ));
+        assert!(matches!(
+            plan.segments[first + 1],
+            PlanSegment::Travel { .. }
+        ));
+        assert!(matches!(
+            plan.segments[first + 3],
+            PlanSegment::Travel { .. }
+        ));
+        // The travel after this stack is outside the depth job.
+        let after_stack = plan.segments.len();
+        plan.segments.push(PlanSegment::Travel {
+            start: Point2D::new(20., 10.),
+            end: Point2D::zero(),
+        });
+        for air in [false, true] {
+            let mut config = GcodeConfig::default();
+            if air {
+                config.air_assist_cut_entry_ids.push("image".into());
+                config.air_assist_on_delay_ms = 100;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let (recoverable, saved) =
+                JobController::prepare_recoverable(&plan, &config, &dir.path().join("job.gcode"))
                     .unwrap();
-                assert_eq!(job.progress().depth_pass, before);
-                job.engine
-                    .handle_response(&GrblResponse::Ok, &mut job.progress)
-                    .unwrap();
-                let expected =
-                    if line < index.segment_first_line[first] || line >= index.body_end_line {
+            let index = saved.index;
+            for mut job in [JobController::prepare(&plan, &config).unwrap(), recoverable] {
+                assert!(job.progress().depth_pass.is_none());
+                let mut session = make_ready_session();
+                for line in 0..job.progress().total_lines {
+                    let before = job.progress().depth_pass;
+                    job.engine
+                        .send_tick(&mut session, &mut job.progress)
+                        .unwrap();
+                    assert_eq!(job.progress().depth_pass, before);
+                    job.engine
+                        .handle_response(&GrblResponse::Ok, &mut job.progress)
+                        .unwrap();
+                    let expected = if line < index.segment_first_line[first]
+                        || line >= index.segment_first_line[after_stack]
+                    {
                         None
                     } else {
                         Some(DepthPassProgress {
-                            pass: if line < index.segment_first_line[first + 2] {
+                            pass: if line < index.segment_first_line[first + 4] {
                                 3
                             } else {
                                 4
@@ -965,7 +990,12 @@ mod tests {
                             total: 4,
                         })
                     };
-                assert_eq!(job.progress().depth_pass, expected, "line {line}");
+                    assert_eq!(
+                        job.progress().depth_pass,
+                        expected,
+                        "line {line} with air {air}"
+                    );
+                }
             }
         }
     }

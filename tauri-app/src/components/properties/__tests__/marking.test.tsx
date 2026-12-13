@@ -1,13 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { makeLayer, makeMachineProfile, makeRasterSettings } from '../../../test-utils/projectFixtures';
+import { useAppStore } from '../../../stores/appStore';
+import { displayLineInterval, lineIntervalToMm } from '../../../utils/lengthUnits';
+import { makeAppSettings, makeLayer, makeMachineProfile, makeRasterSettings } from '../../../test-utils/projectFixtures';
 import type { PreviewData } from '../../../types/preview';
 import { fillAngles } from '../../../utils/fillAngles';
 import { markingRows, pinSource } from '../../../utils/marking';
-import { MarkingSummary } from '../../machine/MarkingSummary';
+import { MarkingSettings, MarkingSummary } from '../../machine/MarkingSummary';
 import { FillAngles } from '../FillAngles';
 
-afterEach(cleanup);
+const initialSettings = useAppStore.getState().settings;
+afterEach(() => {
+  cleanup();
+  useAppStore.setState({ settings: initialSettings });
+});
 
 const profile = makeMachineProfile({
   speed_time_unit: 'seconds', firmware_type: 'bsl',
@@ -40,6 +46,9 @@ it('spreads additional angles evenly and keeps a custom increment when the count
     fireEvent.change(count, { target: { value } });
     fireEvent.blur(count);
   };
+  update('7');
+  expect(onChange).toHaveBeenLastCalledWith({ ...raster, angle_passes: 7, angle_increment_deg: 25.714, crosshatch: false });
+  rerender(<FillAngles raster={onChange.mock.calls[0][0]} onChange={onChange} />);
   update('4');
   expect(onChange).toHaveBeenLastCalledWith({ ...raster, angle_passes: 4, angle_increment_deg: 45, crosshatch: false });
   rerender(<FillAngles raster={{ ...raster, angle_increment_deg: 17 }} onChange={onChange} />);
@@ -73,4 +82,31 @@ it('orders preview entries by first mark and lists only enabled output before St
   expect(text).toContain('200 ns');
   expect(text).toContain('Hidden with Output on');
   expect(text).toContain('Use one Z offset');
+});
+
+it('shows Fill distances in inches and leaves saved pulse settings off gantry summaries', () => {
+  useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) });
+  const entry = makeLayer({ operation: 'fill', z_offset_mm: -2.54,
+    raster_settings: makeRasterSettings({ line_interval_mm: 0.254, crosshatch: true }) }).entries[0];
+  entry.galvo = { source_id: 'red', frequency_khz: 30, pulse_width_ns: 100 };
+  const { container } = render(<MarkingSettings profile={makeMachineProfile()} entry={entry} />);
+  expect(container.textContent).toContain('0.01 in');
+  expect(container.textContent).toContain('Z -0.1 in');
+  expect(container.textContent).not.toMatch(/kHz| ns| mm/);
+  expect(entry.galvo.frequency_khz).toBe(30);
+});
+
+it('uses the same clamped starting pass as the planner', () => {
+  const entry = makeLayer({ operation: 'image', raster_settings: makeRasterSettings({
+    mode: 'depth_map', depth_start_layer: 12, depth_layers: 5,
+  }) }).entries[0];
+  const { container } = render(<MarkingSettings profile={profile} entry={entry} />);
+  expect(container.textContent).toContain('Passes 1');
+});
+
+it('keeps rounded inch endpoints inside the exact interval limits', () => {
+  for (const mm of [0.01, 10]) {
+    expect(lineIntervalToMm(displayLineInterval(mm, 'inches'), 'inches')).toBe(mm);
+  }
+  expect(lineIntervalToMm(0.01, 'inches')).toBeCloseTo(0.254);
 });

@@ -204,6 +204,7 @@ describe('app command bridge', () => {
 
     expect(enabled(APP_COMMANDS.TOOLS_POSITION_LASER)).toBe(false);
     expect(enabled(APP_COMMANDS.FILE_SAVE_MACHINE_FILES)).toBe(false);
+    expect(enabled(APP_COMMANDS.LASER_FOCUS_TEST)).toBe(false);
     const openFocusTest = vi.fn();
     await executeAppCommand(APP_COMMANDS.LASER_FOCUS_TEST, { openFocusTest });
     expect(openFocusTest).not.toHaveBeenCalled();
@@ -307,6 +308,9 @@ describe('app command bridge', () => {
     await executeAppCommand(APP_COMMANDS.LASER_FOCUS_TEST, { openFocusTest });
     await executeAppCommand(APP_COMMANDS.LASER_INTERVAL_TEST, { openIntervalTest });
 
+    expect(getAppCommandState().items).toContainEqual(expect.objectContaining({
+      id: APP_COMMANDS.LASER_FOCUS_TEST, enabled: true,
+    }));
     expect(openMaterialTest).toHaveBeenCalledOnce();
     expect(openFocusTest).toHaveBeenCalledOnce();
     expect(openIntervalTest).toHaveBeenCalledOnce();

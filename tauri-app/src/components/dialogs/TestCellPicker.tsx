@@ -39,7 +39,7 @@ export function TestCellPicker({ response, profile }: {
   });
   const duplicate = new Set(signatures).size < signatures.length;
   const label = (i: number) => String.fromCharCode(65 + Math.floor(i / columns)) + (1 + i % columns);
-  const defaultName = [profile.name, label(index), source?.name || source?.id, entry.power_percent + '%'].join(' · ');
+  const defaultName = [profile.name, label(index), source?.name || source?.id, entry.power_percent + '%'].filter(Boolean).join(' · ');
   const saveCell = async () => {
     if (!valid || busy) return;
     setBusy(true);

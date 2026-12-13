@@ -1,3 +1,4 @@
+import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
 import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { machineCapabilities } from '../../utils/machineCapabilities';
@@ -35,19 +36,6 @@ type PendingProfileAction =
   | { type: 'import'; path: string };
 
 const START_END_GCODE_HELP_ID = 'machine-profile-start-end-gcode-help';
-
-function cloneProfile(profile: MachineProfile): MachineProfile {
-  return {
-    ...profile,
-    ...(profile.scanning_offsets
-      ? { scanning_offsets: profile.scanning_offsets.map((entry) => ({ ...entry })) }
-      : {}),
-  };
-}
-
-function sameProfileSnapshot(a: MachineProfile, b: MachineProfile): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
 
 function formatErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -291,14 +279,12 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
     void loadProfiles();
   };
 
-    const updateField = <K extends keyof MachineProfile>(
-    field: K,
-    value: MachineProfile[K]
-    ) => {
-      if (!editingProfile) return;
-      setEditingProfile({ ...editingProfile, [field]: value });
-      setIsDirty(true);
-    };
+  const updateField = <K extends keyof MachineProfile>(field: K, value: MachineProfile[K]) => {
+    if (!editingProfile) return;
+    const draft = { ...editingProfile, [field]: value };
+    setEditingProfile(draft);
+    setIsDirty(!sameProfileSnapshot(draft, profiles.find(profile => profile.id === draft.id)));
+  };
   const originOptions = [
     { value: 'bottom_left', label: t('dialog.machine_profile.origin_bottom_left') },
     { value: 'top_left', label: t('dialog.machine_profile.origin_top_left') },

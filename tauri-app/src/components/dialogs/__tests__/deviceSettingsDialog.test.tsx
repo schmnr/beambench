@@ -303,6 +303,19 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.queryByText('Laser Offset Y (mm)')).toBeNull();
   });
 
+  it('reverting speed units to the app default leaves a clean machine profile', async () => {
+    const onClose = vi.fn();
+    useMachineStore.setState({ profiles: [makeProfile()], activeProfileId: 'prof-1' });
+    render(<DeviceSettingsDialog onClose={onClose} />);
+    fireEvent.click(screen.getByTestId('tab-machine'));
+    const select = await screen.findByRole('combobox', { name: 'Speed Time Unit' });
+    fireEvent.change(select, { target: { value: 'seconds' } });
+    fireEvent.change(select, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(screen.queryByText('Save machine profile changes before closing?')).toBeNull();
+  });
+
   it('prompts to save dirty Machine tab profile edits before closing', async () => {
     const testProfile = makeProfile({ origin: 'top_left' });
     const saveProfile = vi.fn().mockResolvedValue(undefined);

@@ -13,6 +13,15 @@
 
 import type { RasterSettings } from './project';
 
+// Mirror RasterSettings::depth_pass_total and depth_first_pass for older files.
+export const DEPTH_LAYERS_MAX = 1000;
+
+export function depthPassRange(settings: RasterSettings) {
+  const total = Math.min(DEPTH_LAYERS_MAX, Math.max(1, settings.depth_layers ?? 100));
+  const start = Math.min(total, Math.max(1, settings.depth_start_layer ?? 1));
+  return { total, start, remaining: total - start + 1 };
+}
+
 const DEFAULT_DPI = 254;
 const DEFAULT_LINE_INTERVAL_MM = 0.1;
 

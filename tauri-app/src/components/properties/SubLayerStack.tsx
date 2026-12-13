@@ -36,7 +36,7 @@ import {
   speedStepForUnit,
   speedUnitLabel,
 } from '../../utils/speedUnits';
-import { displayLineInterval, mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
+import { displayLineInterval, lineIntervalToMm, mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 
 const OPERATION_TOOL = 'tool' as const;
 const OPERATION_IMAGE = 'image' as const;
@@ -670,7 +670,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       label={labelWithUnit(t('panels.sub_layer_stack.line_interval_mm'), lengthUnitLabel(displayUnit))}
                       value={displayLineInterval(lineInterval, displayUnit)}
                       onChange={(v) => {
-                        const line_interval_mm = displayToMm(v, displayUnit);
+                        const line_interval_mm = lineIntervalToMm(v, displayUnit);
                         void updateCutEntry(layer.id, entry.id, {
                           raster_settings: {
                             ...(entry.raster_settings ?? defaultRasterSettings()),
@@ -679,8 +679,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                           },
                         });
                       }}
-                      min={mmToDisplay(0.01, displayUnit)}
-                      max={mmToDisplay(10, displayUnit)}
+                      min={displayLineInterval(0.01, displayUnit)}
+                      max={displayLineInterval(10, displayUnit)}
                       step={lengthStep(displayUnit, 0.001, 0.00004)}
                     />
                     <NumberInput commit="blur"
@@ -753,11 +753,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                             void updateCutEntry(
                               layer.id,
                               entry.id,
-                              buildLineIntervalPatch(entry, displayToMm(v, displayUnit)),
+                              buildLineIntervalPatch(entry, lineIntervalToMm(v, displayUnit)),
                             )
                           }
-                          min={mmToDisplay(0.01, displayUnit)}
-                          max={mmToDisplay(10, displayUnit)}
+                          min={displayLineInterval(0.01, displayUnit)}
+                          max={displayLineInterval(10, displayUnit)}
                           step={lengthStep(displayUnit, 0.001, 0.00004)}
                         />
                         <NumberInput commit="blur"

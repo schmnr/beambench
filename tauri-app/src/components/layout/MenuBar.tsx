@@ -1164,8 +1164,8 @@ export function MenuBar() {
               disabled={!project || previewState === 'generating'}
               onClick={handleSaveMachineFiles}
             />
-            </>)}
             <div className="border-t border-bb-border my-1" />
+            </>)}
             <MenuItem
               label={ml("Material Test...")}
               onClick={() => {

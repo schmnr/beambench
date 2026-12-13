@@ -1288,6 +1288,7 @@ export function getAppCommandState(): NativeMenuStateUpdate {
         enabled: !galvo && projectLoaded && preview.state !== 'generating',
         accelerator: accel(APP_COMMANDS.FILE_SAVE_MACHINE_FILES),
       },
+      { id: APP_COMMANDS.LASER_FOCUS_TEST, enabled: !galvo },
       { id: APP_COMMANDS.FILE_PRINT, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_PRINT) },
       { id: APP_COMMANDS.FILE_IMPORT, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_IMPORT) },
       { id: APP_COMMANDS.FILE_NOTES, enabled: projectLoaded, title: i18n.t('menus.file.project_notes') },
