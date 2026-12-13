@@ -1,3 +1,4 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -87,7 +88,7 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
   const profiles = useMachineStore((s) => s.profiles);
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) ?? null,
     [profiles, activeProfileId],

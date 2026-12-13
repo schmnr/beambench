@@ -4,7 +4,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import i18n from '../i18n';
 import { localizeBackendMessage } from '../i18n/errors';
 import type { PreviewData } from '../types/preview';
-import type { CutEntry, Project } from '../types/project';
+import type { CutEntry, Project, Layer } from '../types/project';
 import type {
   MaterialTestRecipe,
   QualityTestError,
@@ -15,6 +15,9 @@ import type { JobProgress } from '../types/machine';
 import type { MaterialApplyWarning } from './materialService';
 
 export interface QualityTestPreviewResponse {
+  layers?: Layer[];
+  cellLayerIds?: string[];
+  cellColumns?: number;
   preview: PreviewData;
   warnings: QualityTestWarning[];
 }

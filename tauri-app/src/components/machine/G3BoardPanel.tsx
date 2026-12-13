@@ -1,3 +1,4 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Wrench } from 'lucide-react';
@@ -108,7 +109,7 @@ export function G3BoardPanel({ hasBslProfile, connected, coverInputBit, stopChec
   const { t, i18n } = useTranslation();
   const project = useProjectStore((state) => state.project);
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((state) => state.settings?.speed_time_unit);
+  const speedTimeUnit = useSpeedTimeUnit();
   const { status: canRead } = useG3Access();
   const [open, setOpen] = useState(storedOpen);
   const toggle = () => {

@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "App default",
+    "angles": "Fill angles",
+    "single": "Single angle",
+    "multiple": "Multiple angles",
+    "count": "Angle count",
+    "sweeps": "Total sweeps {total}",
+    "hidden": "Hidden with Output on",
+    "offsets": "Use one Z offset for this job.",
+    "focus": "Autofocus recalls the saved position for a source. It leaves the marking source unchanged.",
+    "pick": "Choose a cell as it appears in the preview.",
+    "duplicates": "Some cells use the same settings.",
+    "save": "Save cell to Material Library",
+    "saved": "Cell saved to Material Library",
+    "preview": "Preview the grid to save a cell to the Material Library.",
+    "seed": "Uses the first entry on the selected layer. Select a layer with a compatible source."
+  },
   "common": {
     "machine_unsupported": "Unsupported on this machine",
     "apply": "Apply",

@@ -53,6 +53,10 @@ const LABEL_GAP_MM: f64 = 1.5;
 
 #[derive(Debug, Clone)]
 pub struct TransientPreviewResponse {
+    pub layers: Vec<Layer>,
+    /// Drawing order, independent of the order in which samples are marked.
+    pub cell_layer_ids: Vec<LayerRef>,
+    pub cell_columns: u32,
     pub preview: PreviewData,
     pub warnings: Vec<QualityTestWarning>,
 }
@@ -380,6 +384,28 @@ struct MaterialCell {
     entry: CutEntry,
 }
 
+fn grid_layer_ids(project: &Project, request: &QualityTestRequest) -> Vec<LayerRef> {
+    let count = match request {
+        QualityTestRequest::Material(s) => {
+            s.x_axis.count.clamp(1, 10) * s.y_axis.count.clamp(1, 10)
+        }
+        QualityTestRequest::Interval(s) => s.steps.max(2),
+        QualityTestRequest::Focus(_) => return Vec::new(),
+    };
+    // Samples come first, with a single rectangle per layer. Border and
+    // label objects also have z indices, so exclude those before sorting.
+    let mut samples = project
+        .objects
+        .iter()
+        .zip(&project.layers)
+        .take(count as usize)
+        .take_while(|(_, layer)| layer.name.starts_with(SAMPLES_LAYER_PREFIX))
+        .map(|(object, _)| (object.z_index, object.layer_id))
+        .collect::<Vec<_>>();
+    samples.sort_by_key(|(index, _)| *index);
+    samples.into_iter().map(|(_, id)| id).collect()
+}
+
 fn generate_material_test(
     settings: &MaterialTestSettings,
     galvo: Option<&GalvoProfileSettings>,
@@ -395,6 +421,27 @@ fn generate_material_test(
     let gap = settings.cell_spacing_mm.max(0.0);
     let x_axis = normalize_material_axis(&settings.x_axis, &settings.sample_entry, source);
     let y_axis = normalize_material_axis(&settings.y_axis, &settings.sample_entry, source);
+    let label = |param, value| format_material_axis_label(param, value, settings.label_units);
+    let axis_name = |param| match (param, settings.label_units) {
+        (MaterialTestAxisParam::Speed, Some((distance, time))) => {
+            let length = if distance == beambench_core::DisplayUnit::Inches {
+                "in"
+            } else {
+                "mm"
+            };
+            let unit = if time == beambench_core::SpeedTimeUnit::Seconds {
+                "s"
+            } else {
+                "min"
+            };
+            format!("S {length}/{unit}")
+        }
+        (MaterialTestAxisParam::Frequency, Some(_)) => "F kHz".into(),
+        (MaterialTestAxisParam::PulseWidth, Some(_)) => "W ns".into(),
+        (MaterialTestAxisParam::Power, Some(_)) => "P %".into(),
+        (MaterialTestAxisParam::Interval, Some(_)) => "I mm".into(),
+        _ => material_axis_name(param).to_owned(),
+    };
     let cols = x_axis.count.clamp(1, 10);
     let rows = y_axis.count.clamp(1, 10);
     let grid_w = cols as f64 * cw + (cols.saturating_sub(1)) as f64 * gap;
@@ -414,7 +461,7 @@ fn generate_material_test(
             label_objects.push(make_text_label(
                 grid_x - LABEL_GAP_MM,
                 row_y + ch * 0.5,
-                &format_material_axis_label(y_axis.param, y_value),
+                &label(y_axis.param, y_value),
                 TextAlignment::Right,
                 TextAlignmentV::Middle,
             ));
@@ -428,7 +475,7 @@ fn generate_material_test(
                 label_objects.push(make_text_label(
                     col_x + cw * 0.5,
                     grid_y - LABEL_GAP_MM,
-                    &format_material_axis_label(x_axis.param, x_value),
+                    &label(x_axis.param, x_value),
                     TextAlignment::Center,
                     TextAlignmentV::Bottom,
                 ));
@@ -456,8 +503,8 @@ fn generate_material_test(
             LABEL_GAP_MM + LABEL_FONT_SIZE_MM,
             &format!(
                 "X {} / Y {}",
-                material_axis_name(x_axis.param),
-                material_axis_name(y_axis.param)
+                axis_name(x_axis.param),
+                axis_name(y_axis.param)
             ),
             TextAlignment::Center,
             TextAlignmentV::Bottom,
@@ -481,8 +528,8 @@ fn generate_material_test(
                 SAMPLES_LAYER_PREFIX,
                 cell.row,
                 cell.col,
-                format_material_axis_label(x_axis.param, cell.x_value),
-                format_material_axis_label(y_axis.param, cell.y_value)
+                label(x_axis.param, cell.x_value),
+                label(y_axis.param, cell.y_value)
             ),
             enabled: true,
             order_index: order as u32,
@@ -756,7 +803,29 @@ fn material_axis_name(param: MaterialTestAxisParam) -> &'static str {
     }
 }
 
-fn format_material_axis_label(param: MaterialTestAxisParam, value: f64) -> String {
+fn format_material_axis_label(
+    param: MaterialTestAxisParam,
+    value: f64,
+    units: Option<(beambench_core::DisplayUnit, beambench_core::SpeedTimeUnit)>,
+) -> String {
+    if let (MaterialTestAxisParam::Speed, Some((length, time))) = (param, units) {
+        let speed = value
+            / if length == beambench_core::DisplayUnit::Inches {
+                25.4
+            } else {
+                1.
+            };
+        let speed = speed
+            / if time == beambench_core::SpeedTimeUnit::Seconds {
+                60.
+            } else {
+                1.
+            };
+        return format!("S{speed:.3}")
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_owned();
+    }
     match param {
         MaterialTestAxisParam::Speed => format!("S{value:.0}"),
         MaterialTestAxisParam::Power => format!("P{value:.0}"),
@@ -1084,7 +1153,42 @@ pub fn quality_test_preview(
     }
     let plan = build_placed_transient_plan(&synthetic, &profile, request, false)?;
     let preview = distill_preview(&plan);
-    Ok(TransientPreviewResponse { preview, warnings })
+    let cell_layer_ids = grid_layer_ids(&synthetic, request);
+    let source = test_source(
+        profile.galvo.as_ref(),
+        sample_galvo_settings(request, profile.galvo.as_ref()).as_ref(),
+    );
+    let cell_columns = match request {
+        QualityTestRequest::Material(s) => {
+            normalize_material_axis(&s.x_axis, &s.sample_entry, source).count
+        }
+        QualityTestRequest::Interval(s) => s.steps.max(2),
+        QualityTestRequest::Focus(_) => 0,
+    };
+    let mut layers = synthetic.layers;
+    // Only project representable power into the returned test recipes. Keep the
+    // actual job inputs intact so preflight can reject over-limit requests.
+    if profile.firmware_type.eq_ignore_ascii_case("bsl")
+        && let Some(source) =
+            source.filter(|s| s.kind == beambench_core::galvo::GalvoSourceKind::Fiber)
+    {
+        for entry in layers.iter_mut().flat_map(|layer| &mut layer.entries) {
+            if entry.power_percent <= profile.max_power_percent.min(source.max_power_percent) {
+                entry.power_percent = planning::fiber_percent(
+                    entry.power_percent,
+                    profile.max_power_percent,
+                    source.max_power_percent,
+                );
+            }
+        }
+    }
+    Ok(TransientPreviewResponse {
+        preview,
+        warnings,
+        layers,
+        cell_layer_ids,
+        cell_columns,
+    })
 }
 
 /// Generate G-code for a transient quality-test job and write it to disk.
@@ -2718,6 +2822,55 @@ mod tests {
 
         let preview = quality_test_preview(&ctx, &req).expect("preview");
         assert!(preview.preview.stats.segment_count > 0);
+    }
+
+    #[test]
+    fn test_grid_uses_display_speed_without_changing_the_recipe() {
+        use beambench_core::{DisplayUnit, SpeedTimeUnit};
+        let label = |v, unit| {
+            format_material_axis_label(
+                MaterialTestAxisParam::Speed,
+                v,
+                Some((unit, SpeedTimeUnit::Seconds)),
+            )
+        };
+        assert_eq!(label(60000., DisplayUnit::Mm), "S1000");
+        assert_eq!(label(762., DisplayUnit::Inches), "S0.5");
+        assert_eq!(
+            format_material_axis_label(MaterialTestAxisParam::Speed, 60000., None),
+            "S60000"
+        );
+        let mut settings = material_settings();
+        settings.label_units = Some((DisplayUnit::Mm, SpeedTimeUnit::Seconds));
+        settings.x_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Speed,
+            min: 30000.,
+            max: 60000.,
+            count: 2,
+        };
+        settings.y_axis = MaterialTestAxis {
+            param: MaterialTestAxisParam::Power,
+            min: 10.,
+            max: 20.,
+            count: 2,
+        };
+        let (layers, objects, _) = generate_material_test(&settings, None);
+        let mut project = Project::new("grid");
+        project.layers = layers;
+        project.objects = objects;
+        let ids = grid_layer_ids(&project, &QualityTestRequest::Material(settings));
+        let samples = ids
+            .iter()
+            .map(|id| {
+                let layer = project.layers.iter().find(|l| l.id == *id).unwrap();
+                let e = &layer.entries[0];
+                (e.speed_mm_min, e.power_percent)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            samples,
+            vec![(30000., 10.), (60000., 10.), (30000., 20.), (60000., 20.)]
+        );
     }
 
     #[test]

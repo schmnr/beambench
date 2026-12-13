@@ -1,3 +1,7 @@
+import { useMachineStore } from '../../stores/machineStore';
+import { machineCapabilities } from '../../utils/machineCapabilities';
+import { sourceLabels } from '../../canvas/previewSources';
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Plus } from 'lucide-react';
@@ -52,7 +56,9 @@ export function LayerTabs() {
   const workspaceMode = useUiStore((s) => s.workspaceMode);
   const layerSettingsClipboard = useUiStore((s) => s.layerSettingsClipboard);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) === 'inches' ? 'inches' : 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) === 'seconds' ? 'seconds' : 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
+  const profile = useMachineStore(s => s.profiles?.find(p => p.id === s.activeProfileId));
+  const features = machineCapabilities(profile);
   const canvasDark = useAppStore((s) => s.settings?.dark_mode) === true;
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -164,6 +170,11 @@ export function LayerTabs() {
         const active = layer.id === activeLayerId;
         const entry = layer.entries[0];
         const operation = layerOperation(layer);
+        const sources = profile?.galvo && !layer.is_tool_layer
+          ? [...new Set(layer.entries.filter(e => e.output_enabled !== false).map(e => {
+            const source = features.source(e.galvo);
+            return source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown');
+          }))].join(' / ') : '';
         const hidden = layer.visible === false;
         return (
           <button
@@ -235,7 +246,7 @@ export function LayerTabs() {
                 ? { outline: '2px solid rgb(var(--bb-accent))', outlineOffset: -2 }
                 : {}),
             }}
-            title={layer.name}
+            title={[layer.name, sources].filter(Boolean).join(' · ')}
           >
             <span
               className="h-2 w-2 flex-shrink-0 rounded-full"
@@ -273,6 +284,7 @@ export function LayerTabs() {
             ) : (
               <span className="min-w-0 max-w-32 truncate" data-testid="tab-label">{displayLayerName(layer)}</span>
             )}
+            {active && sources && <span className="max-w-32 truncate">{sources}</span>}
             {active && !layer.is_tool_layer && entry && (
               <span className="flex-shrink-0" data-testid="speed-power" style={{ color: tabColors.dim }}>
                 {formatSpeedForDisplay(entry.speed_mm_min ?? 1000, displayUnit, speedTimeUnit)}/{entry.power_percent ?? 50}%

@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Appens standard",
+    "angles": "Fyllningsvinklar",
+    "single": "En vinkel",
+    "multiple": "Flera vinklar",
+    "count": "Antal vinklar",
+    "sweeps": "Totalt antal svep {total}",
+    "hidden": "Dolt med utmatning på",
+    "offsets": "Använd en Z-förskjutning för hela jobbet.",
+    "focus": "Autofokus hämtar källans sparade läge utan att ändra märkningskällan.",
+    "pick": "Välj en cell som den visas i förhandsgranskningen.",
+    "duplicates": "Vissa celler har samma inställningar.",
+    "save": "Spara cell i materialbiblioteket",
+    "saved": "Cell sparad i materialbiblioteket",
+    "preview": "Förhandsgranska rutnätet för att spara en cell i materialbiblioteket.",
+    "seed": "Använder första posten i valt lager. Välj ett lager med kompatibel källa."
+  },
   "common": {
     "machine_unsupported": "Stöds inte på den här maskinen",
     "apply": "Tillämpa",

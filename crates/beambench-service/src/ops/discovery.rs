@@ -430,6 +430,7 @@ pub fn bootstrap_profile(
             ruida_table_axis: beambench_core::RuidaTableAxis::Disabled,
             enable_laser_fire_button: false,
             default_fire_power_percent: 1.0,
+            speed_time_unit: None,
             quality_test_settings: Default::default(),
             rotary_enabled: false,
             rotary_type: beambench_core::RotaryType::Roller,

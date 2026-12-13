@@ -1,3 +1,5 @@
+import { MarkingSummary } from './MarkingSummary';
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { ShieldCheck } from 'lucide-react';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
@@ -169,7 +171,7 @@ function LocalLaserPanel() {
   const { t, i18n } = useTranslation();
   const { orientation } = usePanelHost();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
   const frameSpeed = useUiStore((s) => s.moveWindowJogFeedRateMmMin);
   const setFrameSpeed = useUiStore((s) => s.setMoveWindowJogFeedRateMmMin);
   const startInFlightRef = useRef(false);
@@ -571,6 +573,9 @@ function LocalLaserPanel() {
           </p>
         )}
         {g3StatusOnly && bslCanStop && stopButton}
+        {!isJobActive && activeProfile?.galvo && project && (
+          <MarkingSummary profile={activeProfile} layers={project.layers} objects={project.objects} />
+        )}
         {isJobActive && jobProgress?.planned_laser_source && (
           <div className="flex flex-wrap items-center justify-between gap-1" role="status">
             <span className="text-bb-text-muted">{t('panels.machine.laser.planned_source')}</span>

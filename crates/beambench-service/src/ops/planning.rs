@@ -1,6 +1,7 @@
 mod bsl_artwork;
 mod bsl_frame;
 mod bsl_job;
+pub(super) use bsl_artwork::fiber_percent;
 pub use bsl_artwork::{
     BslArtworkSummary, BslFocusSetting, active_bsl_area, rehearse_bsl_artwork_for_profile,
     rehearse_configured_bsl_artwork,

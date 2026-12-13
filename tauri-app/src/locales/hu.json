@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Alkalmazás alapértéke",
+    "angles": "Kitöltési szögek",
+    "single": "Egy szög",
+    "multiple": "Több szög",
+    "count": "Szögek száma",
+    "sweeps": "Összes pásztázás {total}",
+    "hidden": "Rejtett, aktív kimenettel",
+    "offsets": "A feladathoz egyetlen Z-eltolást használjon.",
+    "focus": "Az automatikus fókusz visszaállítja a forrás mentett helyzetét. A jelölés forrása változatlan marad.",
+    "pick": "Válasszon cellát az előnézet alapján.",
+    "duplicates": "Néhány cella beállításai azonosak.",
+    "save": "Cella mentése az anyagkönyvtárba",
+    "saved": "Cella mentve az anyagkönyvtárba",
+    "preview": "A cella anyagkönyvtárba mentéséhez nyissa meg az előnézetet.",
+    "seed": "A kijelölt réteg első bejegyzését használja. Válasszon kompatibilis forrású réteget."
+  },
   "common": {
     "machine_unsupported": "Ez a gép nem támogatja",
     "apply": "Alkalmaz",

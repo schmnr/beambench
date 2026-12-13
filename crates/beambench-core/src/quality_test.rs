@@ -124,6 +124,9 @@ fn interval_power_default() -> f64 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MaterialTestSettings {
+    /// Units used for the printed grid. Axis values remain in mm/min.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_units: Option<(crate::DisplayUnit, crate::SpeedTimeUnit)>,
     #[serde(default = "material_test_x_axis_default")]
     pub x_axis: MaterialTestAxis,
     #[serde(default = "material_test_y_axis_default")]
@@ -155,6 +158,7 @@ pub struct MaterialTestSettings {
 impl Default for MaterialTestSettings {
     fn default() -> Self {
         Self {
+            label_units: None,
             x_axis: material_test_x_axis_default(),
             y_axis: material_test_y_axis_default(),
             cell_w_mm: material_test_cell_w_default(),

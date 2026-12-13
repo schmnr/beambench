@@ -27,6 +27,7 @@ import { zoomToFitBounds, worldBoundsToScreenRect } from '../../canvas/ViewportT
 import { previewViewportForWorkspace } from '../../canvas/previewViewport';
 import { PreviewBitmapCache } from '../../canvas/previewBitmapCache';
 import type { PreviewState } from '../../stores/previewStore';
+import { MarkingSummary } from '../machine/MarkingSummary';
 import { useMachineStore } from '../../stores/machineStore';
 import { previewSourceLookup, projectUsesGalvoSettings, sourceColors, sourceLabels, type PreviewSource } from '../../canvas/previewSources';
 import { useAppStore } from '../../stores/appStore';
@@ -170,7 +171,8 @@ export function PreviewWindow({
   const [showOverscan, setShowOverscan] = useState(true);
   const [colorBySource, setColorBySource] = useState(false);
   const [soloSource, setSoloSource] = useState<PreviewSource | null>(null);
-  const galvoProfile = useMachineStore(s => s.profiles.find(p => p.id === s.activeProfileId)?.galvo);
+  const machine = useMachineStore(s => s.profiles.find(p => p.id === s.activeProfileId));
+  const galvoProfile = machine?.galvo;
   // The source view is for galvo jobs. Hiding it also turns it off, so a
   // profile switch cannot leave the preview colored with no way to reset it.
   const sourceViewAvailable = Boolean(galvoProfile) || projectUsesGalvoSettings(layers);
@@ -739,6 +741,9 @@ export function PreviewWindow({
           />
         </div>
 
+        {machine && data && previewState !== 'stale' && (
+          <MarkingSummary layers={layers} profile={machine} preview={data} />
+        )}
         {/* Warnings row */}
         {data && data.warnings.length > 0 && (
           <div className="mx-3 mb-2 flex flex-col gap-0.5 rounded-lg border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg">

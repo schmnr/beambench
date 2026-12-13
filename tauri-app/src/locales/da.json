@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Appens standard",
+    "angles": "Fyldvinkler",
+    "single": "Én vinkel",
+    "multiple": "Flere vinkler",
+    "count": "Antal vinkler",
+    "sweeps": "Antal scanninger i alt {total}",
+    "hidden": "Skjult med aktiv udgang",
+    "offsets": "Brug én Z-forskydning til hele jobbet.",
+    "focus": "Autofokus henter den gemte position for en kilde uden at ændre mærkningskilden.",
+    "pick": "Vælg en celle som vist i forhåndsvisningen.",
+    "duplicates": "Nogle celler har samme indstillinger.",
+    "save": "Gem celle i materialebiblioteket",
+    "saved": "Celle gemt i materialebiblioteket",
+    "preview": "Se forhåndsvisningen for at gemme en celle i materialebiblioteket.",
+    "seed": "Bruger første post i det valgte lag. Vælg et lag med en kompatibel kilde."
+  },
   "common": {
     "machine_unsupported": "Understøttes ikke på denne maskine",
     "apply": "Anvend",

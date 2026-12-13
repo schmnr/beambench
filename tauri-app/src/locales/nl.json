@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Appstandaard",
+    "angles": "Vulhoeken",
+    "single": "Eén hoek",
+    "multiple": "Meerdere hoeken",
+    "count": "Aantal hoeken",
+    "sweeps": "Totaal aantal scans {total}",
+    "hidden": "Verborgen met uitvoer aan",
+    "offsets": "Gebruik één Z-offset voor deze taak.",
+    "focus": "Autofocus haalt de opgeslagen positie van een bron op. De markeerbron blijft ongewijzigd.",
+    "pick": "Kies een cel zoals die in het voorbeeld staat.",
+    "duplicates": "Sommige cellen hebben dezelfde instellingen.",
+    "save": "Cel opslaan in materiaalbibliotheek",
+    "saved": "Cel opgeslagen in materiaalbibliotheek",
+    "preview": "Bekijk het voorbeeld om een cel in de materiaalbibliotheek op te slaan.",
+    "seed": "Gebruikt het eerste item van de geselecteerde laag. Kies een laag met een compatibele bron."
+  },
   "common": {
     "machine_unsupported": "Niet ondersteund op deze machine",
     "apply": "Toepassen",

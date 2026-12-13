@@ -807,6 +807,7 @@ pub fn save_machine_profile(
             ruida_table_axis: profile.ruida_table_axis,
             enable_laser_fire_button: profile.enable_laser_fire_button,
             default_fire_power_percent: profile.default_fire_power_percent,
+            speed_time_unit: profile.speed_time_unit,
             quality_test_settings: profile.quality_test_settings,
             rotary_enabled: profile.rotary_enabled,
             rotary_type: profile.rotary_type,

@@ -1,3 +1,4 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +31,7 @@ export function PreflightDialog({
   const { t } = useTranslation();
   const settings = useAppStore((s) => s.settings);
   const displayUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
-  const speedTimeUnit = settings?.speed_time_unit;
+  const speedTimeUnit = useSpeedTimeUnit();
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) {

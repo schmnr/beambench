@@ -240,6 +240,10 @@ pub(super) fn plan_paths(
 
 pub(super) const POWER_NOTICE: &str = "Fiber power is rounded to the nearest whole percent within the machine and source limits. Values below 0.5% are omitted.";
 
+pub(in crate::ops) fn fiber_percent(power: f64, machine_limit: f64, source_limit: f64) -> f64 {
+    power.round().min(machine_limit.min(source_limit).floor())
+}
+
 /// Normalize after grayscale and object scaling, before deriving *any* power
 /// curves or list settings. Never round an out-of-range request into range.
 pub(super) fn prepare_power(
@@ -259,8 +263,7 @@ pub(super) fn prepare_power(
         let source = &settings.sources[p.source_index];
         if source.kind == GalvoSourceKind::Fiber {
             // Source limits were already checked by the galvo planner.
-            let limit = machine_limit.min(source.max_power_percent).floor();
-            let effective = p.power_percent.round().min(limit);
+            let effective = fiber_percent(p.power_percent, machine_limit, source.max_power_percent);
             changed |= effective != p.power_percent;
             p.power_percent = effective;
         }

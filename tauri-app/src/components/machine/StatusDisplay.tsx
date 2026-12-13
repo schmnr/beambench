@@ -1,3 +1,4 @@
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
@@ -12,7 +13,7 @@ export function StatusDisplay() {
   const workPosition = useMachineStore((s) => reportedPosition(s, 'work_position'));
   const showMotionTelemetry = useMachineStore((s) => s.capabilities != null && s.runtimeControllerModel !== 'bsl');
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
+  const speedTimeUnit = useSpeedTimeUnit();
 
   if (!machineStatus) {
     return null;

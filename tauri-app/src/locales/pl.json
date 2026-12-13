@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Domyślne aplikacji",
+    "angles": "Kąty wypełnienia",
+    "single": "Jeden kąt",
+    "multiple": "Wiele kątów",
+    "count": "Liczba kątów",
+    "sweeps": "Łączna liczba przebiegów {total}",
+    "hidden": "Ukryte z włączonym wyjściem",
+    "offsets": "Użyj jednego przesunięcia Z dla całego zadania.",
+    "focus": "Autofokus przywraca zapisaną pozycję źródła bez zmiany źródła znakowania.",
+    "pick": "Wybierz komórkę zgodnie z podglądem.",
+    "duplicates": "Niektóre komórki mają identyczne ustawienia.",
+    "save": "Zapisz komórkę w bibliotece materiałów",
+    "saved": "Zapisano komórkę w bibliotece materiałów",
+    "preview": "Otwórz podgląd, aby zapisać komórkę w bibliotece materiałów.",
+    "seed": "Używa pierwszego wpisu wybranej warstwy. Wybierz warstwę ze zgodnym źródłem."
+  },
   "common": {
     "machine_unsupported": "Ta maszyna nie obsługuje tej funkcji",
     "apply": "Zastosuj",

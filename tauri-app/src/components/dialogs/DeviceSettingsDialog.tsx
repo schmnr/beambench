@@ -1,3 +1,5 @@
+import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
+import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { activeCapabilities, machineCapabilities } from '../../utils/machineCapabilities';
 import { airAssistMode } from '../../utils/airAssist';
 import { HomeOnConnectSetting } from '../machine/HomeOnConnectSetting';
@@ -887,7 +889,6 @@ function MachineTab({
 }) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
   const profiles = useMachineStore((s) => s.profiles);
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const saveProfile = useMachineStore((s) => s.saveProfile);
@@ -931,6 +932,7 @@ function MachineTab({
 
   const currentDraft = activeProfileId ? draftsByProfileId[activeProfileId] : undefined;
   const editProfile = currentDraft?.draft ?? (activeProfile ? cloneProfile(activeProfile) : null);
+  const speedTimeUnit = useSpeedTimeUnit(editProfile);
 
   const updateField = <K extends keyof MachineProfile>(field: K, value: MachineProfile[K]) => {
     if (!activeProfileId || !editProfile) return;
@@ -1022,6 +1024,7 @@ function MachineTab({
         max={mmToDisplay(2000, displayUnit)}
         step={lengthStep(displayUnit, 1, 0.05)}
       />
+      <MachineSpeedUnit value={editProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />
       <NumberInput
         label={labelWithUnit(
           t('dialog.device_settings.max_speed'),
@@ -1353,6 +1356,7 @@ function MachineTab({
           </div>
           {(editProfile.enable_scanning_offset ?? false) && (
             <ScanningOffsetTable
+              speedTimeUnit={speedTimeUnit}
               entries={editProfile.scanning_offsets ?? []}
               onChange={(entries) => updateField('scanning_offsets', entries)}
             />
@@ -1377,15 +1381,16 @@ function MachineTab({
 }
 
 function ScanningOffsetTable({
+  speedTimeUnit,
   entries,
   onChange,
 }: {
+  speedTimeUnit: ReturnType<typeof useSpeedTimeUnit>;
   entries: ScanningOffsetEntry[];
   onChange: (entries: ScanningOffsetEntry[]) => void;
 }) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
   const handleAdd = () => {
     onChange([...entries, { speed_mm_min: 1000, offset_mm: 0.1 }]);
   };
@@ -1956,7 +1961,6 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
 function ProfilesTab() {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
-  const speedTimeUnit = useAppStore((s) => s.settings?.speed_time_unit) ?? 'minutes';
   const profiles = useMachineStore((s) => s.profiles);
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const loadProfiles = useMachineStore((s) => s.loadProfiles);
@@ -1965,6 +1969,7 @@ function ProfilesTab() {
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
 
   const [editingProfile, setEditingProfile] = useState<MachineProfile | null>(null);
+  const speedTimeUnit = useSpeedTimeUnit(editingProfile);
   const profileFeatures = machineCapabilities(editingProfile);
   const [isDirty, setIsDirty] = useState(false);
   const [g3SetupOpen, setG3SetupOpen] = useState(false);
@@ -2313,6 +2318,7 @@ function ProfilesTab() {
                 max={mmToDisplay(2000, displayUnit)}
                 step={lengthStep(displayUnit, 1, 0.05)}
               />
+              <MachineSpeedUnit value={editingProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />
               <NumberInput
                 label={labelWithUnit(
                   t('dialog.device_settings.max_speed_short'),
@@ -2580,6 +2586,7 @@ function ProfilesTab() {
                   </div>
                   {(editingProfile.enable_scanning_offset ?? false) && (
                     <ScanningOffsetTable
+                      speedTimeUnit={speedTimeUnit}
                       entries={editingProfile.scanning_offsets ?? []}
                       onChange={(entries) => updateField('scanning_offsets', entries)}
                     />

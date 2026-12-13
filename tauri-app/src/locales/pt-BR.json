@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Padrão do aplicativo",
+    "angles": "Ângulos de preenchimento",
+    "single": "Ângulo único",
+    "multiple": "Vários ângulos",
+    "count": "Número de ângulos",
+    "sweeps": "Total de varreduras {total}",
+    "hidden": "Oculta com saída ativa",
+    "offsets": "Use um só deslocamento Z para este trabalho.",
+    "focus": "O foco automático recupera a posição salva para uma fonte sem alterar a fonte de marcação.",
+    "pick": "Escolha uma célula como aparece na visualização.",
+    "duplicates": "Algumas células têm as mesmas configurações.",
+    "save": "Salvar célula na biblioteca de materiais",
+    "saved": "Célula salva na biblioteca de materiais",
+    "preview": "Visualize a grade para salvar uma célula na biblioteca de materiais.",
+    "seed": "Usa a primeira entrada da camada selecionada. Escolha uma camada com fonte compatível."
+  },
   "common": {
     "machine_unsupported": "Não disponível nesta máquina",
     "apply": "Aplicar",

@@ -1,4 +1,21 @@
 {
+  "marking": {
+    "app_default": "Sovelluksen oletus",
+    "angles": "Täyttökulmat",
+    "single": "Yksi kulma",
+    "multiple": "Useita kulmia",
+    "count": "Kulmien määrä",
+    "sweeps": "Pyyhkäisyjä yhteensä {total}",
+    "hidden": "Piilotettu, tulostus käytössä",
+    "offsets": "Käytä työssä vain yhtä Z-siirtymää.",
+    "focus": "Automaattitarkennus palauttaa lähteen tallennetun sijainnin muuttamatta merkintälähdettä.",
+    "pick": "Valitse solu esikatselun mukaisesti.",
+    "duplicates": "Joillakin soluilla on samat asetukset.",
+    "save": "Tallenna solu materiaalikirjastoon",
+    "saved": "Solu tallennettu materiaalikirjastoon",
+    "preview": "Esikatsele ruudukkoa tallentaaksesi solun materiaalikirjastoon.",
+    "seed": "Käyttää valitun tason ensimmäistä kohdetta. Valitse taso, jolla on yhteensopiva lähde."
+  },
   "common": {
     "machine_unsupported": "Tämä laite ei tue toimintoa",
     "apply": "Käytä",
