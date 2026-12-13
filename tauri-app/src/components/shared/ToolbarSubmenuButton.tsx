@@ -137,12 +137,12 @@ export function ToolbarSubmenuButton({
         disabled={disabled}
         aria-label={activeItem.label}
         title={activeItem.label}
-        className={`${dim} relative flex items-center justify-center rounded select-none ${
+        className={`${dim} relative flex items-center justify-center rounded-bb-control select-none ${
           isToolActive
-            ? 'bg-bb-accent/15 border border-bb-accent/30 text-bb-text'
+            ? 'bg-bb-accent/15 text-bb-accent'
             : disabled
               ? 'text-bb-text-disabled cursor-default'
-              : 'text-bb-text-muted hover:text-bb-text hover:bg-bb-surface'
+              : 'text-bb-text-soft hover:text-bb-text hover:bg-bb-hover'
         }`}
       >
         {activeItem.icon}
@@ -164,14 +164,14 @@ export function ToolbarSubmenuButton({
         createPortal(
           <div
             ref={flyoutRef}
-            className="fixed z-[9999] bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[140px]"
+            className="fixed z-[9999] rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[140px]"
             style={{ top: flyoutPos.top, left: flyoutPos.left }}
           >
             {items.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleSelect(item.id)}
-                className={`w-full flex items-center gap-2 px-2 py-1 text-xs hover:bg-bb-surface ${
+                className={`w-full flex items-center gap-2 rounded-bb-control px-2 py-1 text-xs hover:bg-bb-hover ${
                   item.id === activeItemId ? 'text-bb-accent' : 'text-bb-text'
                 }`}
               >

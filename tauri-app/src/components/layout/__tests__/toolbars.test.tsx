@@ -12,7 +12,12 @@ import { useMacroStore } from '../../../stores/macroStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useAppStore } from '../../../stores/appStore';
-import { makeAppSettings, makeLayer, makeMachineProfile, makeProject, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
+import { makeAppSettings, makeLayer, makeMachineProfile, makeMachineStatus, makeProject, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
+import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS } from '../../machine/stateColors';
+import { getEffectiveHotkey } from '../../../commands/commandRegistry';
+import { formatHotkeyLabel } from '../../../commands/hotkeyLabel';
+import { APP_COMMANDS } from '../../../commands/appCommandIds';
+import { isMacPlatform } from '../../../utils/platform';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -400,9 +405,129 @@ describe('MainToolbar', () => {
       expect(screen.getByRole('button', { name: '2. Air Assist' }).textContent).toBe('2');
     });
 
+    // Only the two toolbar macros get a button: none is named after, or tagged with, the hidden one.
     expect(screen.queryByRole('button', { name: /Hidden/ })).toBeNull();
+    expect(screen.queryByTestId('toolbar-macro-macro-hidden')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^\d+\. / })).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: '2. Air Assist' }));
     expect(runMacro).toHaveBeenCalledWith('macro-2');
+  });
+
+  it.each([
+    ['disconnected', null, 'neutral'],
+    ['connecting', null, 'busy'],
+    ['ready', 'idle', 'ready'],
+    ['running', 'run', 'running'],
+    ['ready', 'hold', 'paused'],
+    ['running', 'door', 'paused'],
+    ['ready', 'alarm', 'alarm'],
+    ['error', null, 'alarm'],
+  ] as const)('colours the connection pill dot for session %s / run %s as %s', (sessionState, runState, tone) => {
+    useMachineStore.setState({
+      sessionState,
+      machineStatus: runState ? makeMachineStatus({ run_state: runState }) : null,
+    });
+    render(<MainToolbar />);
+
+    const dot = screen.getByTestId('connection-dot');
+    for (const part of STATE_TONE_DOT_CLASS[tone].split(' ')) {
+      expect(dot.classList.contains(part)).toBe(true);
+    }
+  });
+
+  it.each([
+    ['ready', 'alarm', 'alarm'],
+    ['error', null, 'alarm'],
+    ['ready', 'hold', 'paused'],
+    ['paused', null, 'paused'],
+  ] as const)('gives the connection pill label the state colour for session %s / run %s (%s)', (sessionState, runState, tone) => {
+    useMachineStore.setState({
+      sessionState,
+      machineStatus: runState ? makeMachineStatus({ run_state: runState }) : null,
+    });
+    render(<MainToolbar />);
+    const label = screen.getByTestId('connection-pill-label');
+    expect(label.className.split(/\s+/)).toContain(STATE_TONE_TEXT_CLASS[tone]);
+    // The pill itself stays neutral.
+    expect(screen.getByTestId('connection-pill').className).toContain('bg-bb-surface-2');
+  });
+
+  it.each([
+    ['disconnected', null],
+    ['connecting', null],
+    ['ready', 'idle'],
+    ['running', 'run'],
+  ] as const)('keeps the neutral pill label text for session %s / run %s', (sessionState, runState) => {
+    useMachineStore.setState({
+      sessionState,
+      machineStatus: runState ? makeMachineStatus({ run_state: runState }) : null,
+    });
+    render(<MainToolbar />);
+    const label = screen.getByTestId('connection-pill-label').className.split(/\s+/);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.alarm);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.paused);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.ready);
+    expect(label).not.toContain(STATE_TONE_TEXT_CLASS.running);
+  });
+
+  it('raises the active side of the Design | Run switch above its track in both themes', () => {
+    render(<MainToolbar />);
+    const design = screen.getByTestId('mode-design').className.split(/\s+/);
+    const run = screen.getByTestId('mode-run').className.split(/\s+/);
+    expect(design).toContain('bg-bb-raised');
+    expect(design).not.toContain('bg-bb-surface-3');
+    expect(run).toContain('hover:bg-bb-raised/50');
+    expect(run).toContain('hover:text-bb-text');
+  });
+
+  it('shows the running sweep under the top bar only while a job runs', () => {
+    useMachineStore.setState({ sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: 'idle' }) });
+    const { rerender } = render(<MainToolbar />);
+    expect(screen.queryByTestId('running-sweep')).toBeNull();
+
+    act(() => useMachineStore.setState({ sessionState: 'running', machineStatus: makeMachineStatus({ run_state: 'run' }) }));
+    rerender(<MainToolbar />);
+    const sweep = screen.getByTestId('running-sweep');
+    expect(sweep.getAttribute('aria-hidden')).toBe('true');
+    expect(sweep.className).toContain('motion-reduce:hidden');
+
+    act(() => useMachineStore.setState({ sessionState: 'running', machineStatus: makeMachineStatus({ run_state: 'hold' }) }));
+    rerender(<MainToolbar />);
+    expect(screen.queryByTestId('running-sweep')).toBeNull();
+  });
+
+  it('keeps the emergency Stop as the only solid red control in the top bar', () => {
+    useMachineStore.setState({ sessionState: 'alarm', machineStatus: makeMachineStatus({ run_state: 'alarm' }) });
+    const { container } = render(<MainToolbar />);
+
+    // The alarm state dot is red too, but it is an indicator, not a control.
+    const solidRed = Array.from(container.querySelectorAll<HTMLElement>('button, [role="button"]'))
+      .filter((el) => el.classList.contains('bg-bb-error'));
+    expect(solidRed).toEqual([screen.getByTestId('toolbar-emergency-stop')]);
+  });
+
+  it('explains the mode switch and connection pill with app tooltips instead of native titles', () => {
+    render(<MainToolbar />);
+
+    for (const id of ['mode-design', 'mode-run', 'connection-pill']) {
+      expect(screen.getByTestId(id).hasAttribute('title')).toBe(false);
+    }
+    fireEvent.focus(screen.getByTestId('mode-run'));
+    expect(screen.getByRole('tooltip').textContent).toBe(i18n.t('toolbars.main.mode_run_hint'));
+    fireEvent.blur(screen.getByTestId('mode-run'));
+
+    fireEvent.focus(screen.getByTestId('connection-pill'));
+    expect(screen.getByRole('tooltip').textContent).toBe(i18n.t('toolbars.main.mode_run_hint'));
+  });
+
+  it('shows the keyboard shortcut in the tooltip of buttons that run a registered command', () => {
+    useUndoStore.setState({ canUndo: true });
+    render(<MainToolbar />);
+
+    const spec = getEffectiveHotkey(APP_COMMANDS.EDIT_UNDO, {});
+    expect(spec).toBeTruthy();
+    fireEvent.focus(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('tooltip').textContent).toContain(formatHotkeyLabel(spec!, isMacPlatform()));
   });
 
 });

@@ -72,7 +72,7 @@ export function NumberInput({
           }
           onKeyDown?.(event);
         }}
-        className={`${inputWidthClassName} h-8 rounded-lg border border-bb-control-border bg-bb-input px-2 text-right text-xs tabular-nums text-bb-text transition-colors focus:border-bb-accent focus:outline-none focus:ring-1 focus:ring-bb-accent/25 disabled:cursor-not-allowed disabled:opacity-50`}
+        className={`${inputWidthClassName} h-bb-control rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors hover:border-bb-text-muted disabled:cursor-not-allowed disabled:opacity-50`}
       />
     </label>
   );

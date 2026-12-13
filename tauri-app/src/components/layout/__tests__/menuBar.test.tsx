@@ -16,7 +16,9 @@ import { projectService } from '../../../services/projectService';
 import { makeAppSettings, makeLayer, makeProject as makeProjectFixture, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
 import { TOOLS_MENU_CONTRACT } from '../../../commands/toolsMenuContract';
 import { APP_COMMANDS } from '../../../commands/appCommandIds';
-import { getCommand } from '../../../commands/commandRegistry';
+import { getCommand, getEffectiveHotkey } from '../../../commands/commandRegistry';
+import { formatHotkeyLabel } from '../../../commands/hotkeyLabel';
+import { isMacPlatform } from '../../../utils/platform';
 import { WINDOW_MENU_COMMAND_ORDER } from '../../../commands/windowMenuDefinitions';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
@@ -177,6 +179,19 @@ function openedMenuButton(label: string): HTMLButtonElement {
 }
 
 describe('MenuBar', () => {
+  it('shows menu shortcuts in the platform display form', () => {
+    setProjectWithSelection();
+    render(<MenuBar />);
+    fireEvent.click(screen.getByText('File'));
+
+    const spec = getEffectiveHotkey(APP_COMMANDS.FILE_SAVE_AS, {});
+    expect(spec).toBeTruthy();
+    const label = formatHotkeyLabel(spec!, isMacPlatform());
+    const item = screen.getByText(/^Save As/).closest('button')!;
+    expect(item.textContent).toContain(label);
+    expect(label).not.toBe(spec);
+  });
+
   it('File menu shows Notes item', () => {
     setProjectWithSelection();
     render(<MenuBar />);
@@ -249,6 +264,10 @@ describe('MenuBar', () => {
     render(<MenuBar />);
     fireEvent.click(screen.getByText('Laser Tools'));
     expect(screen.getByText('Position Laser').closest('button')?.disabled).toBe(true);
+    // Disabled menu items stay readable: dim text, not the disabled-control colour.
+    const disabledClasses = screen.getByText('Position Laser').closest('button')!.className.split(/\s+/);
+    expect(disabledClasses).toContain('text-bb-text-dim');
+    expect(disabledClasses).not.toContain('text-bb-text-disabled');
 
     fireEvent.click(screen.getByText('Laser Tools'));
     act(() => {

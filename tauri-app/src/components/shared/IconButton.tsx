@@ -21,12 +21,12 @@ export function IconButton({ icon, label, onClick, disabled, active, size = 'md'
       aria-label={label}
       // Disabled buttons get no mouse events, so fall back to the native title.
       title={disabled ? label : undefined}
-      className={`${dim} flex items-center justify-center rounded-lg ${
+      className={`${dim} flex items-center justify-center rounded-bb-control transition-colors ${
         active
-          ? 'bg-bb-accent/15 border border-bb-accent/30 text-bb-text'
+          ? 'bg-bb-accent/15 text-bb-accent'
           : disabled
             ? 'text-bb-text-disabled cursor-default'
-            : 'text-bb-text-muted hover:text-bb-text hover:bg-bb-surface'
+            : 'text-bb-text-soft hover:text-bb-text hover:bg-bb-hover active:brightness-95'
       }`}
     >
       {icon}

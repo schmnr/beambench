@@ -228,9 +228,6 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './components/layers/DitherSamplePreview.tsx': ['bg-white'],
   './components/layout/MenuBar.tsx': ['bg-black/50'],
   './components/layers/LayerList.tsx': ['bg-green-500', 'bg-white'],
-  './components/shared/ToggleSwitch.tsx': ['bg-green-500', 'bg-white'],
-  './components/layout/MainToolbar.tsx': ['bg-gray-500', 'bg-green-500', 'bg-red-500', 'bg-yellow-500'],
-  './components/layout/StatusBar.tsx': ['bg-gray-500', 'bg-green-500', 'bg-red-500', 'bg-yellow-500'],
   './components/machine/CameraWindow.tsx': ['bg-black/50'],
   './components/machine/LaserPanel.tsx': [
     'from-gray-500', 'from-green-500', 'from-red-500', 'from-yellow-500',
@@ -256,6 +253,12 @@ describe('theme token relationships', () => {
 
   it('makes dark panels lighter than the window', () => {
     expect(relativeLuminance(rgb(dark, 'bb-panel'))).toBeGreaterThan(relativeLuminance(rgb(dark, 'bb-bg')));
+  });
+  it('raises the active segment of a track above the track in both themes', () => {
+    expect(dark['bb-raised']).toBeDefined();
+    expect(light['bb-raised']).toBeDefined();
+    expect(dark['bb-raised']).not.toBe(dark['bb-track']);
+    expect(light['bb-raised']).not.toBe(light['bb-track']);
   });
   it('gives light theme a recessed track distinct from panels and inputs', () => {
     expect(light['bb-track']).not.toBe(light['bb-panel']);

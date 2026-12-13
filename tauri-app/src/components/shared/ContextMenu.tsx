@@ -97,7 +97,7 @@ function SubmenuPanel({
   return (
     <div
       ref={ref}
-      className="fixed bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[180px] z-[101]"
+      className="fixed rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-[101]"
       style={{ left: pos.left, top: pos.top }}
       data-testid="context-submenu"
     >
@@ -267,7 +267,7 @@ function MenuItems({
     <div onKeyDown={handleKeyDown}>
       {items.map((entry, i) => {
         if (isSeparator(entry)) {
-          return <div key={`sep-${i}`} className="border-t border-bb-border my-0.5" />;
+          return <div key={`sep-${i}`} className="mx-1 my-1 border-t border-bb-border" />;
         }
 
         if (isSubmenu(entry)) {
@@ -285,7 +285,7 @@ function MenuItems({
             >
               <button
                 ref={(el) => { itemRefs.current[i] = el; }}
-                className={`w-full text-left px-2.5 py-0.5 text-sm flex items-center justify-between ${
+                className={`w-full h-7 text-left px-2 rounded-bb-control text-label flex items-center justify-between ${
                   isFocused ? 'bg-bb-hover text-bb-text' : 'text-bb-text hover:bg-bb-hover'
                 }`}
                 data-testid={`context-menu-item-${entry.id}`}
@@ -296,7 +296,7 @@ function MenuItems({
                   <span className="inline-block w-4" />
                   {entry.label}
                 </span>
-                <span className="text-bb-text-dim text-xs ml-4">{SUBMENU_ARROW}</span>
+                <span className="text-bb-text-muted text-hint ml-4">{SUBMENU_ARROW}</span>
               </button>
               {isOpen && itemRefs.current[i] && (
                 <SubmenuPanel
@@ -317,7 +317,7 @@ function MenuItems({
             <button
               key={entry.id}
               ref={(el) => { itemRefs.current[i] = el; }}
-              className={`w-full text-left px-2.5 py-0.5 text-sm flex items-center ${
+              className={`w-full h-7 text-left px-2 rounded-bb-control text-label flex items-center ${
                 isFocused ? 'bg-bb-hover text-bb-text' : 'text-bb-text hover:bg-bb-hover'
               }`}
               onClick={() => {
@@ -332,7 +332,7 @@ function MenuItems({
               tabIndex={-1}
               onFocus={() => setFocusedIndex(i)}
             >
-              <span className="inline-block w-4 text-center">
+              <span className="inline-block w-4 text-center text-bb-accent">
                 {entry.checked ? CHECK_GLYPH : ''}
               </span>
               <span className="ml-1">{entry.label}</span>
@@ -346,7 +346,7 @@ function MenuItems({
           <button
             key={entry.id}
             ref={(el) => { itemRefs.current[i] = el; }}
-            className={`w-full text-left px-2.5 py-0.5 text-sm flex items-center justify-between ${
+            className={`w-full h-7 text-left px-2 rounded-bb-control text-label flex items-center justify-between ${
               entry.disabled
                 ? 'text-bb-text-dim cursor-default'
                 : isFocused
@@ -375,7 +375,7 @@ function MenuItems({
               {entry.label}
             </span>
             {entry.shortcut && (
-              <span className="text-bb-text-dim text-xs ml-4">{entry.shortcut}</span>
+              <span className="text-bb-text-muted text-hint ml-4">{entry.shortcut}</span>
             )}
           </button>
         );
@@ -438,7 +438,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   return createPortal(
     <div
       ref={menuRef}
-      className="fixed bg-bb-panel border border-bb-border rounded shadow-lg py-1 min-w-[180px] z-[100]"
+      className="fixed rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-[100]"
       style={{ left: x, top: y }}
       onContextMenu={(e) => e.preventDefault()}
       data-testid="context-menu"

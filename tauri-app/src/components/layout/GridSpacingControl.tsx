@@ -116,10 +116,10 @@ export function GridSpacingControl({ label }: { label: string }) {
         title={label}
         data-testid="toolbar-grid-spacing-trigger"
         onClick={togglePopover}
-        className={`flex h-8 min-w-[68px] items-center justify-center gap-1 rounded-lg border px-1.5 text-xs tabular-nums outline-none transition-colors focus-visible:ring-1 focus-visible:ring-bb-accent ${
+        className={`flex h-7 min-w-[64px] items-center justify-center gap-1 rounded-bb-control px-1.5 text-label tabular-nums transition-colors ${
           open
-            ? 'border-bb-accent/40 bg-bb-accent/10 text-bb-text'
-            : 'border-transparent text-bb-text-muted hover:border-bb-control-border hover:bg-bb-surface hover:text-bb-text'
+            ? 'bg-bb-accent/15 text-bb-text'
+            : 'text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
         }`}
       >
         <span>{formatSpacing(displayedSpacing, displayUnit)} {unit}</span>
@@ -131,7 +131,7 @@ export function GridSpacingControl({ label }: { label: string }) {
           ref={popoverRef}
           role="dialog"
           aria-label={label}
-          className="fixed z-[80] w-64 rounded-xl border border-bb-control-border bg-bb-surface-elevated p-3 shadow-md"
+          className="fixed z-[80] w-64 rounded-bb-panel bg-bb-surface-elevated p-3 shadow-bb-popover"
           style={{ top: position.top, right: position.right }}
         >
           <div className="flex items-center gap-2">
@@ -141,12 +141,12 @@ export function GridSpacingControl({ label }: { label: string }) {
               title={`−${formatSpacing(step, displayUnit)} ${unit}`}
               disabled={displayedSpacing <= minimum}
               onClick={() => nudgeSpacing(-1)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-bb-text-muted outline-none transition-colors hover:bg-bb-hover hover:text-bb-text focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-default disabled:opacity-35"
+              className="flex h-bb-control w-7 shrink-0 items-center justify-center rounded-bb-control text-bb-text-soft transition-colors hover:bg-bb-hover hover:text-bb-text disabled:cursor-default disabled:opacity-35"
             >
               <Minus size={15} />
             </button>
 
-            <label className="flex h-8 min-w-0 flex-1 items-center rounded-lg border border-bb-control-border bg-bb-input px-2 focus-within:border-bb-accent">
+            <label className="flex h-bb-control min-w-0 flex-1 items-center rounded-bb-control border border-bb-control-border bg-bb-input px-2 focus-within:border-bb-accent">
               <input
                 type="number"
                 min={minimum}
@@ -159,9 +159,9 @@ export function GridSpacingControl({ label }: { label: string }) {
                   if (event.key === 'Enter') event.currentTarget.blur();
                 }}
                 onBlur={(event) => applyDisplayedSpacing(Number(event.currentTarget.value))}
-                className="min-w-0 flex-1 bg-transparent px-0.5 text-xs tabular-nums text-bb-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="min-w-0 flex-1 bg-transparent px-0.5 text-label tabular-nums text-bb-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
-              <span className="shrink-0 text-[10px] text-bb-text-dim" aria-hidden="true">{unit}</span>
+              <span className="shrink-0 text-hint text-bb-text-muted" aria-hidden="true">{unit}</span>
             </label>
 
             <button
@@ -169,7 +169,7 @@ export function GridSpacingControl({ label }: { label: string }) {
               aria-label={`${label}: +${formatSpacing(step, displayUnit)} ${unit}`}
               title={`+${formatSpacing(step, displayUnit)} ${unit}`}
               onClick={() => nudgeSpacing(1)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-bb-text-muted outline-none transition-colors hover:bg-bb-hover hover:text-bb-text focus-visible:ring-1 focus-visible:ring-bb-accent"
+              className="flex h-bb-control w-7 shrink-0 items-center justify-center rounded-bb-control text-bb-text-soft transition-colors hover:bg-bb-hover hover:text-bb-text"
             >
               <Plus size={15} />
             </button>
@@ -187,10 +187,10 @@ export function GridSpacingControl({ label }: { label: string }) {
                   aria-label={`${label}: ${value} ${unit}`}
                   title={`${value} ${unit}`}
                   onClick={() => applyDisplayedSpacing(preset)}
-                  className={`h-8 min-w-0 rounded-lg border px-1 text-xs font-medium tabular-nums outline-none transition-colors focus-visible:ring-1 focus-visible:ring-bb-accent ${
+                  className={`h-bb-control min-w-0 rounded-bb-control border px-1 text-label font-medium tabular-nums transition-colors ${
                     active
                       ? 'border-bb-accent bg-bb-accent/15 text-bb-accent'
-                      : 'border-bb-control-border bg-bb-surface text-bb-text-muted hover:border-bb-accent/50 hover:bg-bb-hover hover:text-bb-text'
+                      : 'border-bb-button-border bg-bb-surface-2 text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
                   }`}
                 >
                   {value}

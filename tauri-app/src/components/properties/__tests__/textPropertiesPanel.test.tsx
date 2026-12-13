@@ -7,6 +7,7 @@ import { useUiStore } from '../../../stores/uiStore';
 import { useAppStore } from '../../../stores/appStore';
 import type { ObjectData } from '../../../types/project';
 import { setAppCommandDialogActions } from '../../../commands/appCommands';
+import { INSPECTOR_TITLE_BAR_CLASS } from '../../shared/panelAppearance';
 import { makeProject, makeProjectObject, makeAppSettings } from '../../../test-utils/projectFixtures';
 import { chooseOption } from '../../../test-utils/selectHelpers';
 import {
@@ -94,9 +95,7 @@ describe('TextPropertiesPanel', () => {
     render(<TextPropertiesPanel objectId="t1" data={makeTextData()} />);
 
     const header = screen.getByTestId('text-properties-header');
-    expect(header.className).toContain('bg-gradient-to-r');
-    expect(header.className).toContain('from-bb-accent/10');
-    expect(header.className).toContain('to-bb-surface/30');
+    expect(header.className).toBe(INSPECTOR_TITLE_BAR_CLASS);
   });
 
   it('bold toggle commits updated text data', () => {

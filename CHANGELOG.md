@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The top bar, status bar, menus, layer tabs, dialogs and shared controls have
+  the refreshed look. The connection indicator now uses one set of colors for
+  machine state: green for ready, teal for running, amber for paused and red
+  for an alarm.
+
 - Dropdowns in settings and dialogs now match the app instead of showing the
   system menu, and toolbar buttons show a tooltip in the app's own style.
 

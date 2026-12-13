@@ -40,6 +40,7 @@ import {
   CaretRight as PhCaretRight,
   CaretUp as PhCaretUp,
   Check as PhCheck,
+  CheckCircle as PhCheckCircle,
   CheckSquare as PhCheckSquare,
   Circle as PhCircle,
   Clipboard as PhClipboard,
@@ -75,6 +76,7 @@ import {
   Hexagon as PhHexagon,
   House as PhHouse,
   Image as PhImage,
+  Info as PhInfo,
   Keyboard as PhKeyboard,
   Lightning as PhLightning,
   LightningSlash as PhLightningSlash,
@@ -135,6 +137,7 @@ import {
   Wind as PhWind,
   Wrench as PhWrench,
   X as PhX,
+  XCircle as PhXCircle,
 } from '@phosphor-icons/react';
 import { makeIcon } from './makeIcon';
 
@@ -173,7 +176,9 @@ export const ChevronLeft = makeIcon(PhCaretLeft);
 export const ChevronRight = makeIcon(PhCaretRight);
 export const ChevronUp = makeIcon(PhCaretUp);
 export const Circle = makeIcon(PhCircle);
+export const CircleCheck = makeIcon(PhCheckCircle);
 export const CircleDot = makeIcon(PhRadioButton);
+export const CircleX = makeIcon(PhXCircle);
 export const ClipboardCopy = makeIcon(PhClipboardText);
 export const ClipboardPaste = makeIcon(PhClipboard);
 export const Clock3 = makeIcon(PhClock);
@@ -206,6 +211,7 @@ export const Home = makeIcon(PhHouse);
 export const Image = makeIcon(PhImage);
 export const ImageDown = makeIcon(PhFileImage);
 export const ImageIcon = makeIcon(PhImage);
+export const Info = makeIcon(PhInfo);
 export const Import = makeIcon(PhArrowSquareIn);
 export const Keyboard = makeIcon(PhKeyboard);
 export const Layers3 = makeIcon(PhStack);

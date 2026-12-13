@@ -59,7 +59,6 @@ export function LayerTabs() {
   const speedTimeUnit = useSpeedTimeUnit();
   const profile = useMachineStore(s => s.profiles?.find(p => p.id === s.activeProfileId));
   const features = machineCapabilities(profile);
-  const canvasDark = useAppStore((s) => s.settings?.dark_mode) === true;
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
@@ -69,21 +68,6 @@ export function LayerTabs() {
   const [renameValue, setRenameValue] = useState('');
 
   if (!project) return null;
-
-  // Tabs sit on the canvas edge, so they follow the canvas light/dark
-  // setting (settings.dark_mode), not the app chrome theme — matching
-  // the workspace paper they attach to.
-  const tabColors = canvasDark
-    ? {
-        active: { background: '#2a2a2a', borderColor: '#555555', color: '#e5e5e5' },
-        inactive: { background: '#3a3a3a', borderColor: '#4a4a4a', color: '#9a9a9a' },
-        dim: '#8a8a8a',
-      }
-    : {
-        active: { background: '#ffffff', borderColor: '#cccccc', color: '#1e293b' },
-        inactive: { background: '#eceff1', borderColor: '#d6dade', color: '#64748b' },
-        dim: '#94a3b8',
-      };
 
   const revealLayersPanel = () => {
     const ui = useUiStore.getState();
@@ -155,7 +139,7 @@ export function LayerTabs() {
 
   return (
     <div
-      className="no-select flex items-end overflow-x-auto scrollbar-none px-3 pt-2 bg-bb-bg"
+      className="no-select flex items-center gap-0.5 overflow-x-auto scrollbar-none px-2 py-1.5 bg-bb-bg"
       role="tablist"
       onContextMenu={(e) => {
         // Right-click on the strip background: batch enable/show/sort menu.
@@ -231,15 +215,14 @@ export function LayerTabs() {
               setDragIndex(null);
               setDropIndex(null);
             }}
-            className={`relative flex items-center gap-1.5 rounded-t-lg border border-b-0 ${
+            className={`relative flex h-[26px] items-center gap-1.5 rounded-[6px] border px-2.5 text-label transition-colors ${
               active
-                ? 'flex-shrink-0 px-3 py-1.5 text-xs font-semibold shadow-sm'
-                : 'min-w-0 flex-shrink px-2.5 py-1 text-xxs'
+                ? 'flex-shrink-0 border-bb-button-border bg-bb-surface-2 font-semibold text-bb-text'
+                : `min-w-0 flex-shrink font-medium text-bb-text-muted hover:bg-bb-hover hover:text-bb-text ${
+                  layer.is_tool_layer ? 'border-bb-button-border' : 'border-transparent'
+                }`
             } ${layer.is_tool_layer ? 'border-dashed' : ''} ${dragIndex === index ? 'opacity-40' : ''}`}
             style={{
-              ...(active ? tabColors.active : tabColors.inactive),
-              marginLeft: index === 0 ? 0 : -8,
-              zIndex: active ? 30 : 20 - Math.min(index, 15),
               // Inactive tabs compress browser-style; active keeps full detail.
               ...(active ? {} : { maxWidth: '8rem', minWidth: '1.9rem' }),
               ...(dropIndex === index
@@ -286,7 +269,7 @@ export function LayerTabs() {
             )}
             {active && sources && <span className="max-w-32 truncate">{sources}</span>}
             {active && !layer.is_tool_layer && entry && (
-              <span className="flex-shrink-0" data-testid="speed-power" style={{ color: tabColors.dim }}>
+              <span className="flex-shrink-0 font-normal text-bb-text-muted" data-testid="speed-power">
                 {formatSpeedForDisplay(entry.speed_mm_min ?? 1000, displayUnit, speedTimeUnit)}/{entry.power_percent ?? 50}%
               </span>
             )}
@@ -295,8 +278,8 @@ export function LayerTabs() {
               role="button"
               tabIndex={0}
               aria-label={t('panels.layers.header.show')}
-              className="flex-shrink-0"
-              style={{ color: hidden ? tabColors.dim : undefined, opacity: hidden ? 0.6 : 1 }}
+              className={`flex-shrink-0 ${hidden ? 'text-bb-text-dim' : ''}`}
+              style={{ opacity: hidden ? 0.6 : 1 }}
               onClick={(e) => {
                 e.stopPropagation();
                 void handleToggleVisible(layer.id, hidden);
@@ -320,8 +303,7 @@ export function LayerTabs() {
           aria-label={t('panels.layers.add_layer')}
           title={t('panels.layers.add_layer')}
           data-testid="add-layer-tab"
-          className="relative flex flex-shrink-0 items-center rounded-t-lg border border-b-0 px-2 py-1"
-          style={{ ...tabColors.inactive, marginLeft: project.layers.length > 0 ? -8 : 0, zIndex: 1 }}
+          className="relative flex h-[26px] w-[26px] flex-shrink-0 items-center justify-center rounded-[6px] text-bb-text-muted transition-colors hover:bg-bb-hover hover:text-bb-text"
         >
           <Plus size={12} />
         </button>

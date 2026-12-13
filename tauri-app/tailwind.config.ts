@@ -51,6 +51,11 @@ export default {
         'bb-text-soft': 'rgb(var(--bb-text-soft) / <alpha-value>)',
         'bb-state-ready': 'rgb(var(--bb-state-ready) / <alpha-value>)',
       },
+      // Raised segment on a recessed track. Background only: as a general colour it would
+      // also generate a shadow-colour rule under the same name as the bb-raised box shadow.
+      backgroundColor: {
+        'bb-raised': 'rgb(var(--bb-raised) / <alpha-value>)',
+      },
       fontFamily: {
         sans: ['Geist Variable', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
         mono: ['Geist Mono Variable', 'ui-monospace', 'Menlo', 'Consolas', 'monospace'],
@@ -76,8 +81,21 @@ export default {
       height: {
         'bb-control': 'var(--bb-control-h)',
       },
+      width: {
+        'bb-control': 'var(--bb-control-h)',
+      },
       minHeight: {
         'bb-control': 'var(--bb-control-h)',
+      },
+      keyframes: {
+        // Running-job sweep under the top bar: a 30%-wide streak crossing the full width.
+        'bb-sweep': {
+          from: { transform: 'translateX(-100%)' },
+          to: { transform: 'translateX(440%)' },
+        },
+      },
+      animation: {
+        'bb-sweep': 'bb-sweep 2.2s linear infinite',
       },
     },
   },

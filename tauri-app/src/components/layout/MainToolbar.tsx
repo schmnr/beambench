@@ -21,6 +21,9 @@ import { ROTARY_SETUP_OPEN_EVENT } from '../../rotaryEvents';
 import { MACHINE_PROFILES_OPEN_EVENT } from '../../feedbackEvents';
 import { DockDialog } from '../dialogs/DockDialog';
 import { IconButton } from '../shared/IconButton';
+import { Tooltip } from '../shared/Tooltip';
+import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, stateTone } from '../machine/stateColors';
+import type { StateTone } from '../machine/stateColors';
 // New and Open go through the app commands so they ask about unsaved changes.
 import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
@@ -45,7 +48,7 @@ import { GridSpacingControl } from './GridSpacingControl';
 import { projectDisplayName } from '../../utils/windowTitle';
 
 function Separator() {
-  return <div className="w-px h-4 bg-bb-border mx-0.5" />;
+  return <div className="w-px h-4 bg-bb-border mx-1.5" />;
 }
 
 function MacroToolbarIcon({ number }: { number: number }) {
@@ -59,21 +62,22 @@ function MacroToolbarIcon({ number }: { number: number }) {
   );
 }
 
-const CONNECTION_DOT_COLORS: Record<string, string> = {
-  disconnected: 'bg-gray-500',
-  connecting: 'bg-yellow-500',
-  ready: 'bg-green-500',
-  alarm: 'bg-red-500',
+/** Design | Run switch: a recessed track with the active side raised. */
+function modeButtonClass(active: boolean): string {
+  return `flex h-7 items-center gap-1.5 rounded-[6px] pl-2.5 pr-3 text-label transition-colors ${
+    active
+      ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised [&>svg]:text-bb-accent'
+      : 'font-medium text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text'
+  }`;
+}
+
+/** The pill stays neutral; only states that need attention colour its label. */
+const PILL_LABEL_TONE_CLASS: Partial<Record<StateTone, string>> = {
+  alarm: STATE_TONE_TEXT_CLASS.alarm,
+  paused: STATE_TONE_TEXT_CLASS.paused,
 };
 
-/** Pill styling per connection state — quiet when idle, loud when live. */
-const CONNECTION_PILL_CLASSES: Record<string, string> = {
-  disconnected: 'bg-bb-surface-2 text-bb-text-muted',
-  connecting: 'bg-bb-warning-bg text-bb-warning-fg',
-  ready: 'bg-bb-success-bg text-bb-success-fg',
-  alarm: 'bg-bb-error-bg text-bb-error-fg',
-};
-
+const TOOLBAR_BUTTON_SIZE = 'xs' as const;
 const FLIP_HORIZONTAL = 'horizontal' as const;
 const FLIP_VERTICAL = 'vertical' as const;
 const EMERGENCY_STOP_SYMBOL = '■';
@@ -110,6 +114,7 @@ export function MainToolbar() {
 
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const sessionState = useMachineStore((s) => s.sessionState);
+  const runState = useMachineStore((s) => s.machineStatus?.run_state ?? null);
   const remoteEnabled = useRemoteHostStore((s) => s.enabled);
   const remoteOnline = useRemoteHostStore((s) => s.online);
   const remoteSnapshot = useRemoteHostStore((s) => s.snapshot);
@@ -217,7 +222,7 @@ export function MainToolbar() {
     zoomToFit(result.offset, result.zoom);
   };
 
-  const sz = 20;
+  const sz = 16;
   const showMain = toolbarVisibility.main;
   const showMirror = toolbarVisibility.arrange || toolbarVisibility.arrangeLong;
   const showDocking = toolbarVisibility.docking;
@@ -232,80 +237,77 @@ export function MainToolbar() {
   const showEmergencyStop = remoteEnabled
     ? remoteStopOffered(remoteConfigured, remoteSnapshot)
     : normalizedSessionState !== 'disconnected';
-  const connectionDot = CONNECTION_DOT_COLORS[normalizedSessionState] ?? 'bg-gray-500';
+  // The remote host reports no run state, so its pill follows the session alone.
+  const tone = stateTone(normalizedSessionState, remoteEnabled ? null : runState);
   const connectionLabel = t(`status.connection.${normalizedSessionState}`, {
     defaultValue:
       normalizedSessionState.charAt(0).toUpperCase() + normalizedSessionState.slice(1),
   });
 
   return (
-    <div className="no-select relative flex flex-wrap items-center min-h-11 shrink-0 py-1 bg-bb-panel px-3 gap-0.5 text-xs border-b border-bb-border">
+    <div className="no-select relative flex flex-wrap items-center min-h-11 shrink-0 py-1 bg-bb-bg-alt px-3 gap-0.5 text-xs border-b border-bb-border">
       {/* Brand + project identity */}
       <span
         aria-hidden="true"
-        className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg bg-bb-accent text-[13px] font-extrabold text-bb-on-accent"
+        className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-[6px] bg-bb-accent text-[13px] font-extrabold text-bb-on-accent"
       >
         B
       </span>
-      <span className="mx-2 max-w-64 truncate text-xs font-medium text-bb-text">
+      <span className="mx-2 max-w-64 truncate text-title text-bb-text">
         {projectDisplayName(projectPath, project?.metadata.project_name ?? null) ??
           t('toolbars.main.untitled_project')}
         {project?.dirty ? (
-          <span className="text-bb-accent ml-1" title={t('status.unsaved_changes')}>*</span>
+          <Tooltip label={t('status.unsaved_changes')}>
+            <span className="text-bb-accent ml-1">*</span>
+          </Tooltip>
         ) : null}
       </span>
       {/* Design | Run workspace switch — the app's primary navigation */}
       <div
-        className="mx-1.5 flex flex-shrink-0 rounded-xl border border-bb-accent/40 bg-bb-surface-2 p-0.5 shadow-[0_0_10px_rgba(45,212,222,0.15)]"
+        className="mx-1.5 flex flex-shrink-0 rounded-[8px] bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-border))]"
         data-testid="mode-switch"
       >
-        <button
-          className={`flex items-center gap-1.5 rounded-lg px-4 py-1 text-sm ${
-            workspaceMode === 'design'
-              ? 'bg-bb-accent font-bold text-bb-on-accent shadow'
-              : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-          }`}
-          onClick={() => setWorkspaceMode('design')}
-          title={t('toolbars.main.mode_design_hint')}
-          data-testid="mode-design"
-        >
-          <PenLine size={14} />
-          {t('toolbars.main.mode_design')}
-        </button>
-        <button
-          className={`flex items-center gap-1.5 rounded-lg px-4 py-1 text-sm ${
-            workspaceMode === 'run'
-              ? 'bg-bb-accent font-bold text-bb-on-accent shadow'
-              : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-          }`}
-          onClick={() => setWorkspaceMode('run')}
-          title={t('toolbars.main.mode_run_hint')}
-          data-testid="mode-run"
-        >
-          <Zap size={14} />
-          {t('toolbars.main.mode_run')}
-        </button>
+        <Tooltip label={t('toolbars.main.mode_design_hint')}>
+          <button
+            className={modeButtonClass(workspaceMode === 'design')}
+            onClick={() => setWorkspaceMode('design')}
+            data-testid="mode-design"
+          >
+            <PenLine size={20} />
+            {t('toolbars.main.mode_design')}
+          </button>
+        </Tooltip>
+        <Tooltip label={t('toolbars.main.mode_run_hint')}>
+          <button
+            className={modeButtonClass(workspaceMode === 'run')}
+            onClick={() => setWorkspaceMode('run')}
+            data-testid="mode-run"
+          >
+            <Zap size={20} />
+            {t('toolbars.main.mode_run')}
+          </button>
+        </Tooltip>
       </div>
       <Separator />
       {showMain && (
         <>
       {/* File group */}
-      <IconButton icon={<FilePlus size={sz} />} label={t('toolbars.main.new')} onClick={() => void executeAppCommand(APP_COMMANDS.FILE_NEW)} />
-      <IconButton icon={<FolderOpen size={sz} />} label={t('toolbars.main.open')} onClick={() => void executeAppCommand(APP_COMMANDS.FILE_OPEN)} />
-      <IconButton icon={<Save size={sz} />} label={t('toolbars.main.save')} onClick={() => void saveProject()} disabled={!project} />
-      <IconButton icon={<SaveAll size={sz} />} label={t('toolbars.main.save_as')} onClick={() => void saveProjectAs()} disabled={!project} />
-      <IconButton icon={<Import size={sz} />} label={t('toolbars.main.import')} onClick={handleImport} disabled={!project || workspaceMode === 'run'} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.FILE_NEW} icon={<FilePlus size={sz} />} label={t('toolbars.main.new')} onClick={() => void executeAppCommand(APP_COMMANDS.FILE_NEW)} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.FILE_OPEN} icon={<FolderOpen size={sz} />} label={t('toolbars.main.open')} onClick={() => void executeAppCommand(APP_COMMANDS.FILE_OPEN)} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.FILE_SAVE} icon={<Save size={sz} />} label={t('toolbars.main.save')} onClick={() => void saveProject()} disabled={!project} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.FILE_SAVE_AS} icon={<SaveAll size={sz} />} label={t('toolbars.main.save_as')} onClick={() => void saveProjectAs()} disabled={!project} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.FILE_IMPORT} icon={<Import size={sz} />} label={t('toolbars.main.import')} onClick={handleImport} disabled={!project || workspaceMode === 'run'} />
       <Separator />
 
       {/* Undo/Redo */}
-      <IconButton icon={<Undo2 size={sz} />} label={t('toolbars.main.undo')} onClick={() => void undo()} disabled={!canUndo} />
-      <IconButton icon={<Redo2 size={sz} />} label={t('toolbars.main.redo')} onClick={() => void redo()} disabled={!canRedo} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.EDIT_UNDO} icon={<Undo2 size={sz} />} label={t('toolbars.main.undo')} onClick={() => void undo()} disabled={!canUndo} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.EDIT_REDO} icon={<Redo2 size={sz} />} label={t('toolbars.main.redo')} onClick={() => void redo()} disabled={!canRedo} />
       <Separator />
 
       {/* Zoom group */}
-      <IconButton icon={<ZoomOut size={sz} />} label={t('toolbars.main.zoom_out')} onClick={zoomOutFn} />
-      <IconButton icon={<ZoomIn size={sz} />} label={t('toolbars.main.zoom_in')} onClick={zoomInFn} />
-      <IconButton
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.WINDOW_ZOOM_OUT} icon={<ZoomOut size={sz} />} label={t('toolbars.main.zoom_out')} onClick={zoomOutFn} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.WINDOW_ZOOM_IN} icon={<ZoomIn size={sz} />} label={t('toolbars.main.zoom_in')} onClick={zoomInFn} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.WINDOW_ZOOM_TO_PAGE}
         icon={<Maximize2 size={sz} />}
         label={t('toolbars.main.fit_page')}
         onClick={handleZoomToPage}
@@ -315,15 +317,15 @@ export function MainToolbar() {
 
       {/* Grid/Snap */}
       <div className="flex flex-shrink-0 items-center gap-0.5">
-        <IconButton icon={<Grid3x3 size={sz} />} label={t('toolbars.main.grid')} onClick={toggleGrid} active={gridVisible} />
+        <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.VIEW_TOGGLE_GRID} icon={<Grid3x3 size={sz} />} label={t('toolbars.main.grid')} onClick={toggleGrid} active={gridVisible} />
         <GridSpacingControl label={t('dialog.settings.grid_spacing')} />
-        <IconButton icon={<Magnet size={sz} />} label={t('toolbars.main.snap')} onClick={toggleSnap} active={snapToGrid} />
+        <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.VIEW_TOGGLE_SNAP_TO_GRID} icon={<Magnet size={sz} />} label={t('toolbars.main.snap')} onClick={toggleSnap} active={snapToGrid} />
       </div>
       <Separator />
 
       {/* Preview */}
-      <IconButton icon={<Eye size={sz} />} label={t('toolbars.main.preview')} onClick={() => void togglePreview()} disabled={!project} />
-      <IconButton
+      <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.WINDOW_PREVIEW} icon={<Eye size={sz} />} label={t('toolbars.main.preview')} onClick={() => void togglePreview()} disabled={!project} />
+      <IconButton size={TOOLBAR_BUTTON_SIZE}
         icon={<Camera size={sz} />}
         label={activeProfileId === null
           ? t('panels.machine.camera.select_profile_for_camera')
@@ -335,7 +337,7 @@ export function MainToolbar() {
       <Separator />
 
       {/* Settings */}
-      <IconButton icon={<Settings size={sz} />} label={t('toolbars.main.device_settings')} onClick={() => {
+      <IconButton size={TOOLBAR_BUTTON_SIZE} icon={<Settings size={sz} />} label={t('toolbars.main.device_settings')} onClick={() => {
         setDeviceSettingsInitialTab(CONNECTION_SETTINGS_TAB);
         setShowDeviceSettings(true);
       }} />
@@ -345,13 +347,13 @@ export function MainToolbar() {
       {workspaceMode === 'design' && (
         <>
           <Separator />
-          <IconButton icon={<FlipHorizontal2 size={sz} />} label={t('toolbars.main.flip_horizontal')} onClick={() => handleFlip(FLIP_HORIZONTAL)} disabled={!canMutate} />
-          <IconButton icon={<FlipVertical2 size={sz} />} label={t('toolbars.main.flip_vertical')} onClick={() => handleFlip(FLIP_VERTICAL)} disabled={!canMutate} />
+          <IconButton size={TOOLBAR_BUTTON_SIZE} icon={<FlipHorizontal2 size={sz} />} label={t('toolbars.main.flip_horizontal')} onClick={() => handleFlip(FLIP_HORIZONTAL)} disabled={!canMutate} />
+          <IconButton size={TOOLBAR_BUTTON_SIZE} icon={<FlipVertical2 size={sz} />} label={t('toolbars.main.flip_vertical')} onClick={() => handleFlip(FLIP_VERTICAL)} disabled={!canMutate} />
           {showMirror && (
-            <IconButton icon={<MirrorAcrossLineIcon size={sz} />} label={t('toolbars.main.mirror_across_line')} onClick={() => void handleMirrorAcrossLine()} disabled={!canMirrorAcrossLine} />
+            <IconButton size={TOOLBAR_BUTTON_SIZE} commandId={APP_COMMANDS.ARRANGE_MIRROR_ACROSS_LINE} icon={<MirrorAcrossLineIcon size={sz} />} label={t('toolbars.main.mirror_across_line')} onClick={() => void handleMirrorAcrossLine()} disabled={!canMirrorAcrossLine} />
           )}
           {showDocking && (
-            <IconButton icon={<DockToEdgeIcon size={sz} />} label={t('toolbars.main.dock')} onClick={handleOpenDockDialog} disabled={!canDock} />
+            <IconButton size={TOOLBAR_BUTTON_SIZE} icon={<DockToEdgeIcon size={sz} />} label={t('toolbars.main.dock')} onClick={handleOpenDockDialog} disabled={!canDock} />
           )}
           <div className="w-3" />
         </>
@@ -360,7 +362,7 @@ export function MainToolbar() {
       {workspaceMode === 'run' && !galvo && (
         <>
           <Separator />
-          <IconButton
+          <IconButton size={TOOLBAR_BUTTON_SIZE}
             icon={<MapPin size={sz} />}
             label={t('toolbars.creation.laser_position')}
             onClick={() => setActiveTool(
@@ -377,7 +379,7 @@ export function MainToolbar() {
           {toolbarMacros.map((macro, index) => {
             const number = index + 1;
             return (
-              <IconButton
+              <IconButton size={TOOLBAR_BUTTON_SIZE}
                 key={macro.id}
                 icon={<MacroToolbarIcon number={number} />}
                 label={`${number}. ${macro.name}`}
@@ -393,27 +395,37 @@ export function MainToolbar() {
       <div className="flex-1" />
       {showEmergencyStop && (
         <button
-          className="mr-1 flex flex-shrink-0 items-center gap-1 rounded-lg bg-bb-error px-3 py-1 text-xs font-bold text-bb-on-error hover:bg-bb-error-hover"
+          className="mr-1.5 flex h-7 flex-shrink-0 items-center gap-1.5 rounded-bb-control bg-bb-error px-3 text-label font-semibold text-bb-on-error shadow-bb-raised hover:bg-bb-error-hover"
           onClick={() => void emergencyStop()}
           data-testid="toolbar-emergency-stop"
         >
           {EMERGENCY_STOP_SYMBOL} {t('panels.machine.laser.stop')}
         </button>
       )}
-      <button
-        className={`flex flex-shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xxs hover:brightness-110 ${
-          CONNECTION_PILL_CLASSES[normalizedSessionState] ?? CONNECTION_PILL_CLASSES.disconnected
-        }`}
-        onClick={() => setWorkspaceMode('run')}
-        title={t('toolbars.main.mode_run_hint')}
-        data-testid="connection-pill"
-      >
-        <span className={`h-2 w-2 rounded-full ${connectionDot}`} />
-        <span>
-          {remoteEnabled ? t('remote_host.host_title', { state: remoteOnline ? connectionLabel : t('remote_host.connection_lost') }) : connectionLabel}
-          {!remoteEnabled && normalizedSessionState !== 'disconnected' && activeProfileName ? ` · ${activeProfileName}` : ''}
-        </span>
-      </button>
+      <Tooltip label={t('toolbars.main.mode_run_hint')}>
+        <button
+          className="flex h-7 flex-shrink-0 items-center gap-2 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-3 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-border))] transition-colors hover:bg-bb-hover"
+          onClick={() => setWorkspaceMode('run')}
+          data-testid="connection-pill"
+          data-tone={tone}
+        >
+          <span className={`h-2 w-2 flex-shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[tone]}`} data-testid="connection-dot" />
+          <span className={PILL_LABEL_TONE_CLASS[tone] ?? ''} data-testid="connection-pill-label">
+            {remoteEnabled ? t('remote_host.host_title', { state: remoteOnline ? connectionLabel : t('remote_host.connection_lost') }) : connectionLabel}
+            {!remoteEnabled && normalizedSessionState !== 'disconnected' && activeProfileName ? ` · ${activeProfileName}` : ''}
+          </span>
+        </button>
+      </Tooltip>
+
+      {tone === 'running' && (
+        <div
+          aria-hidden="true"
+          data-testid="running-sweep"
+          className="pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden motion-reduce:hidden"
+        >
+          <div className="h-full w-[30%] animate-bb-sweep bg-gradient-to-r from-transparent via-bb-accent to-transparent" />
+        </div>
+      )}
 
       {showDeviceSettings && (
         <DeviceSettingsDialog

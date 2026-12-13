@@ -27,13 +27,20 @@ export function Toggle({
       } ${className}`}
     >
       {label ? <span className="text-bb-text-muted">{label}</span> : <span />}
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        disabled={disabled}
-        className="h-3.5 w-3.5 shrink-0 accent-bb-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent"
-      />
+      {/* A real checkbox drawn as a custom box; the tick is drawn on top. */}
+      <span className="relative inline-flex shrink-0">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          disabled={disabled}
+          className="peer m-0 h-[15px] w-[15px] cursor-[inherit] appearance-none rounded-[4px] bg-bb-input shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors checked:bg-bb-accent checked:shadow-none disabled:opacity-50"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-[3.5px] top-[4px] hidden h-[4px] w-[8px] -rotate-45 border-b-2 border-l-2 border-bb-on-accent peer-checked:block peer-disabled:opacity-50"
+        />
+      </span>
     </label>
   );
 }
