@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Appuyez sur le bouton physique de la machine pour démarrer ou reprendre.",
         "state": {
-          "idle": "INACTIF",
-          "preparing": "PRÉPARATION",
-          "ready_to_run": "PRÊT À LANCER",
-          "running": "EN COURS",
-          "paused": "EN PAUSE",
-          "completed": "TERMINÉ",
-          "failed": "ÉCHEC",
-          "cancelled": "ANNULÉ"
+          "idle": "Inactif",
+          "preparing": "Préparation",
+          "ready_to_run": "Prêt à lancer",
+          "running": "En cours",
+          "paused": "En pause",
+          "completed": "Terminé",
+          "failed": "Échec",
+          "cancelled": "Annulé"
         },
         "lines": "{acknowledged} / {total} lignes",
         "elapsed": "Écoulé: {time}",

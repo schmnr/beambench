@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Нажмите физическую кнопку станка, чтобы запустить или продолжить работу.",
         "state": {
-          "idle": "ОЖИДАНИЕ",
-          "preparing": "ПОДГОТОВКА",
-          "ready_to_run": "ГОТОВО К ЗАПУСКУ",
-          "running": "ВЫПОЛНЯЕТСЯ",
-          "paused": "ПАУЗА",
-          "completed": "ЗАВЕРШЕНО",
-          "failed": "ОШИБКА",
-          "cancelled": "ОТМЕНЕНО"
+          "idle": "Ожидание",
+          "preparing": "Подготовка",
+          "ready_to_run": "Готово к запуску",
+          "running": "Выполняется",
+          "paused": "Пауза",
+          "completed": "Завершено",
+          "failed": "Ошибка",
+          "cancelled": "Отменено"
         },
         "lines": "{acknowledged} / {total} строк",
         "elapsed": "Прошло: {time}",

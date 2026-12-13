@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Tryk på maskinens fysiske knap for at starte eller fortsætte.",
         "state": {
-          "idle": "TOMGANG",
-          "preparing": "FORBEREDER",
-          "ready_to_run": "KLAR TIL KØRSEL",
-          "running": "KØRER",
-          "paused": "PAUSET",
-          "completed": "FULDFØRT",
-          "failed": "MISLYKKET",
-          "cancelled": "ANNULLERET"
+          "idle": "Tomgang",
+          "preparing": "Forbereder",
+          "ready_to_run": "Klar til kørsel",
+          "running": "Kører",
+          "paused": "Pauset",
+          "completed": "Fuldført",
+          "failed": "Mislykket",
+          "cancelled": "Annulleret"
         },
         "lines": "{acknowledged} / {total} linjer",
         "elapsed": "Forløbet: {time}",

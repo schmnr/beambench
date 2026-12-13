@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Za začetek ali nadaljevanje pritisnite fizični gumb na stroju.",
         "state": {
-          "idle": "MIROVANJE",
-          "preparing": "PRIPRAVA",
-          "ready_to_run": "PRIPRAVLJENO ZA ZAGON",
-          "running": "TEČE",
-          "paused": "ZAUSTAVLJENO",
-          "completed": "DOKONČANO",
-          "failed": "NEUSPELO",
-          "cancelled": "PREKLICANO"
+          "idle": "Mirovanje",
+          "preparing": "Priprava",
+          "ready_to_run": "Pripravljeno za zagon",
+          "running": "Teče",
+          "paused": "Zaustavljeno",
+          "completed": "Dokončano",
+          "failed": "Neuspelo",
+          "cancelled": "Preklicano"
         },
         "lines": "{acknowledged} / {total} vrstic",
         "elapsed": "Preteklo: {time}",

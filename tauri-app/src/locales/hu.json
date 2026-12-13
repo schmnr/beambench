@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Az indításhoz vagy folytatáshoz nyomja meg a gép fizikai gombját.",
         "state": {
-          "idle": "ÜRESJÁRAT",
-          "preparing": "ELŐKÉSZÍTÉS",
-          "ready_to_run": "FUTTATÁSRA KÉSZ",
-          "running": "FUT",
-          "paused": "SZÜNETEL",
-          "completed": "BEFEJEZVE",
-          "failed": "SIKERTELEN",
-          "cancelled": "MEGSZAKÍTVA"
+          "idle": "Üresjárat",
+          "preparing": "Előkészítés",
+          "ready_to_run": "Futtatásra kész",
+          "running": "Fut",
+          "paused": "Szünetel",
+          "completed": "Befejezve",
+          "failed": "Sikertelen",
+          "cancelled": "Megszakítva"
         },
         "lines": "{acknowledged} / {total} sor",
         "elapsed": "Eltelt: {time}",

@@ -24,6 +24,21 @@ describe('standard parts', () => {
     expect(cls).not.toMatch(/bb-error|bb-accent/);
     expect(screen.getByRole('button', { name: 'Plain' }).className).not.toContain('bb-warning');
   });
+  it('Button: cautionSolid is a solid amber fill with the on-warning text', () => {
+    render(<Button tone="cautionSolid" size="hero">Resume</Button>);
+    const cls = screen.getByRole('button', { name: 'Resume' }).className;
+    expect(cls).toContain('bg-bb-warning');
+    expect(cls).toContain('text-bb-on-warning');
+    expect(cls).toContain('hover:bg-bb-warning-hover');
+    expect(cls).not.toMatch(/bb-error|bb-accent|bb-success/);
+  });
+  it('Button: danger is a red outline, never a solid red fill', () => {
+    render(<Button tone="danger">Stop</Button>);
+    const cls = screen.getByRole('button', { name: 'Stop' }).className;
+    expect(cls).toContain('text-bb-error-fg');
+    expect(cls).toContain('shadow-[inset_0_0_0_1px_rgb(var(--bb-error)/0.55)]');
+    expect(cls).not.toMatch(/(^|\s)bg-bb-error(\s|$)/);
+  });
   it('Button: busy disables and announces', () => {
     const onClick = vi.fn();
     render(<Button busy onClick={onClick}>Save</Button>);

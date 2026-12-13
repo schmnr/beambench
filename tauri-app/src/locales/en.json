@@ -2358,14 +2358,14 @@
       "job_progress": {
         "physical_start": "Press the machine's physical button to start or resume.",
         "state": {
-          "idle": "IDLE",
-          "preparing": "PREPARING",
-          "ready_to_run": "READY TO RUN",
-          "running": "RUNNING",
-          "paused": "PAUSED",
-          "completed": "COMPLETED",
-          "failed": "FAILED",
-          "cancelled": "CANCELLED"
+          "idle": "Idle",
+          "preparing": "Preparing",
+          "ready_to_run": "Ready to run",
+          "running": "Running",
+          "paused": "Paused",
+          "completed": "Completed",
+          "failed": "Failed",
+          "cancelled": "Cancelled"
         },
         "last_failure": "The last job stopped: {message}",
         "lines": "{acknowledged} / {total} lines",

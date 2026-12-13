@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Druk op de fysieke knop van de machine om te starten of te hervatten.",
         "state": {
-          "idle": "INACTIEF",
-          "preparing": "VOORBEREIDEN",
-          "ready_to_run": "KLAAR OM TE STARTEN",
-          "running": "LOOPT",
-          "paused": "GEPAUZEERD",
-          "completed": "VOLTOOID",
-          "failed": "MISLUKT",
-          "cancelled": "GEANNULEERD"
+          "idle": "Inactief",
+          "preparing": "Voorbereiden",
+          "ready_to_run": "Klaar om te starten",
+          "running": "Loopt",
+          "paused": "Gepauzeerd",
+          "completed": "Voltooid",
+          "failed": "Mislukt",
+          "cancelled": "Geannuleerd"
         },
         "lines": "{acknowledged} / {total} regels",
         "elapsed": "Verstreken: {time}",

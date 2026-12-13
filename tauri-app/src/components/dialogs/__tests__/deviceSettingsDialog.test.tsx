@@ -150,7 +150,7 @@ describe('DeviceSettingsDialog', () => {
     expect(mockInvoke.mock.calls.some(([command]) => command === 'begin_controller_connection')).toBe(false);
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Laser connection'), { target: { value: 'local' } });
+      await chooseOption('Laser connection', 'This computer');
     });
     expect(useRemoteHostStore.getState().enabled).toBe(false);
     expect(await screen.findByRole('button', { name: 'Connect' })).toBeDefined();
@@ -161,7 +161,7 @@ describe('DeviceSettingsDialog', () => {
   it('keeps the destination fixed during a remote request', async () => {
     useRemoteHostStore.setState({ enabled: true, busy: true });
     await act(async () => { render(<DeviceSettingsDialog onClose={vi.fn()} />); });
-    expect((screen.getByLabelText('Laser connection') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByRole('combobox', { name: 'Laser connection' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 

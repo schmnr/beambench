@@ -1,6 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { remoteJobActive, useRemoteHostStore } from '../../stores/remoteHostStore';
 import { useMachineStore } from '../../stores/machineStore';
+import { Select } from '../shared/Select';
+
+const LOCAL_MODE = 'local';
+const REMOTE_MODE = 'remote';
 
 export function LaserConnectionMode() {
   const { t } = useTranslation();
@@ -13,25 +17,25 @@ export function LaserConnectionMode() {
   const hostJobHoldsMode = enabled && remoteJobActive(snapshot);
   const locked = busy || hostJobHoldsMode || (!enabled && localSession !== 'disconnected');
   return (
-    <label className="flex flex-col gap-1 text-xs text-bb-text-muted">
-      {t('remote_host.mode')}
-      <select
-        className="rounded border border-bb-border bg-bb-bg px-2 py-1.5 text-bb-text"
-        value={enabled ? 'remote' : 'local'}
+    <div className="flex flex-col gap-1">
+      <Select
+        label={t('remote_host.mode')}
+        value={enabled ? REMOTE_MODE : LOCAL_MODE}
+        options={[
+          { value: LOCAL_MODE, label: t('remote_host.local') },
+          { value: REMOTE_MODE, label: t('remote_host.remote') },
+        ]}
         disabled={locked}
-        onChange={(event) => {
+        onChange={(value) => {
           if (locked) return;
-          useRemoteHostStore.setState({ enabled: event.target.value === 'remote' });
+          useRemoteHostStore.setState({ enabled: value === REMOTE_MODE });
         }}
-      >
-        <option value="local">{t('remote_host.local')}</option>
-        <option value="remote">{t('remote_host.remote')}</option>
-      </select>
+      />
       {hostJobHoldsMode && (
-        <span className="text-bb-warning-fg" role="status">
+        <span className="text-hint text-bb-warning-fg" role="status">
           {t('remote_host.switch_blocked')}
         </span>
       )}
-    </label>
+    </div>
   );
 }

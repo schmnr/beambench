@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Tryck på maskinens fysiska knapp för att starta eller fortsätta.",
         "state": {
-          "idle": "IDLE",
-          "preparing": "FÖRBEREDER",
-          "ready_to_run": "REDO ATT KÖRA",
-          "running": "KÖR",
-          "paused": "PAUSAD",
-          "completed": "KLAR",
-          "failed": "MISSLYCKAD",
-          "cancelled": "AVBRUTEN"
+          "idle": "Idle",
+          "preparing": "Förbereder",
+          "ready_to_run": "Redo att köra",
+          "running": "Kör",
+          "paused": "Pausad",
+          "completed": "Klar",
+          "failed": "Misslyckad",
+          "cancelled": "Avbruten"
         },
         "lines": "{acknowledged} / {total} rader",
         "elapsed": "Förflutet: {time}",

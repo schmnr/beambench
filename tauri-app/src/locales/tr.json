@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Başlatmak veya devam etmek için makinenin fiziksel düğmesine basın.",
         "state": {
-          "idle": "BOŞTA",
-          "preparing": "HAZIRLANIYOR",
-          "ready_to_run": "ÇALIŞTIRMAYA HAZIR",
-          "running": "ÇALIŞIYOR",
-          "paused": "DURAKLATILDI",
-          "completed": "TAMAMLANDI",
-          "failed": "BAŞARISIZ",
-          "cancelled": "İPTAL EDİLDİ"
+          "idle": "Boşta",
+          "preparing": "Hazırlanıyor",
+          "ready_to_run": "Çalıştırmaya hazır",
+          "running": "Çalışıyor",
+          "paused": "Duraklatıldı",
+          "completed": "Tamamlandı",
+          "failed": "Başarısız",
+          "cancelled": "İptal edildi"
         },
         "lines": "{acknowledged} / {total} satır",
         "elapsed": "Geçen: {time}",

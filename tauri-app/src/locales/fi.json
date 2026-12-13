@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Käynnistä tai jatka painamalla koneen fyysistä painiketta.",
         "state": {
-          "idle": "JOUTOKÄYNTI",
-          "preparing": "VALMISTELU",
-          "ready_to_run": "VALMIS AJETTAVAKSI",
-          "running": "KÄYNNISSÄ",
-          "paused": "TAUKO",
-          "completed": "VALMIS",
-          "failed": "EPÄONNISTUI",
-          "cancelled": "PERUTTU"
+          "idle": "Joutokäynti",
+          "preparing": "Valmistelu",
+          "ready_to_run": "Valmis ajettavaksi",
+          "running": "Käynnissä",
+          "paused": "Tauko",
+          "completed": "Valmis",
+          "failed": "Epäonnistui",
+          "cancelled": "Peruttu"
         },
         "lines": "{acknowledged} / {total} riviä",
         "elapsed": "Kulunut: {time}",

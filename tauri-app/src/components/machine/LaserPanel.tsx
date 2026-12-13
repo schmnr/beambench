@@ -1,6 +1,9 @@
 import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { ShieldCheck } from '../../icons';
+import { Pause, Play, RotateCcw, ShieldCheck, Square, TriangleAlert } from '../../icons';
+import { Button } from '../shared/Button';
+import { MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
+import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, useMachineTone } from './stateColors';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
 import { supportsPause } from '../../utils/machineCapabilities';
@@ -53,9 +56,8 @@ import { DEFAULT_PROJECT_OPTIMIZATION } from '../../types/project';
 import { usePanelHost } from '../../panels';
 import { appService } from '../../services/appService';
 
-const PAUSE_ICON = '\u23f8';
-const STOP_ICON = '\u25a0';
-const PLAY_ICON = '\u25b6';
+/** Layout of the continue-job and last-failure blocks; colours come from the banner tones. */
+const NOTICE_BLOCK = 'flex items-start gap-2 rounded-[8px] px-2.5 py-2 text-label';
 
 const START_FROM_OPTIONS: { value: StartFromMode; labelKey: string }[] = [
   { value: 'absolute_coords', labelKey: 'panels.machine.laser.start_from.absolute_coords' },
@@ -296,19 +298,7 @@ function LocalLaserPanel() {
   const hiddenSelectionJobOptionsActive =
     jobOptions.cut_selected_graphics || jobOptions.use_selection_origin;
 
-  const connectionGradient =
-    effectiveSessionState === 'ready' ||
-    effectiveSessionState === 'running' ||
-    effectiveSessionState === 'paused'
-      ? 'from-green-500 to-green-700'
-      : effectiveSessionState === 'connecting' ||
-          effectiveSessionState === 'transport_open' ||
-          effectiveSessionState === 'waiting_for_banner' ||
-          effectiveSessionState === 'validating'
-        ? 'from-yellow-500 to-yellow-700'
-        : effectiveSessionState === 'alarm' || effectiveSessionState === 'error'
-          ? 'from-red-500 to-red-700'
-          : 'from-gray-500 to-gray-700';
+  const machineTone = useMachineTone();
 
   const focus = focusCapabilities(activeProfile);
   const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
@@ -360,15 +350,18 @@ function LocalLaserPanel() {
   const g3StatusOnly = bslSession && !g3Controls;
   const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
   const canStop = isJobActive || bslCanStop;
+  // Red text and edge, not a solid fill: the top bar's emergency Stop is the one solid red control.
   const stopButton = (
-    <button
+    <Button
       data-testid="stop-button"
-      className="py-2.5 text-sm font-medium rounded bg-bb-error text-bb-on-error disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-error-hover"
+      tone="danger"
+      fill
+      icon={<Square size={16} weight="fill" aria-hidden />}
       disabled={!canStop}
       onClick={() => void emergencyStop()}
     >
-      {STOP_ICON} {t('panels.machine.laser.stop')}
-    </button>
+      {t('panels.machine.laser.stop')}
+    </Button>
   );
 
   useEffect(() => {
@@ -531,21 +524,28 @@ function LocalLaserPanel() {
     setShowOptDialog(false);
   };
 
+  // State row: a dot in the machine's colour, the detailed label, and the line count during a job.
   const connectionStatus = (
-    <>
-      {/* 1. Connection gradient bar */}
-      <div
-        className={`h-1.5 rounded-full bg-gradient-to-r ${connectionGradient}`}
-        data-testid="connection-bar"
-      />
-
-      {/* 2. Status label */}
-      <div className="text-center text-bb-text-muted text-xs">
+    <div className="flex min-h-[18px] flex-wrap items-center gap-x-2 gap-y-0.5 text-label" data-testid="connection-bar">
+      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[machineTone]}`} />
+      <span
+        className={`font-medium ${
+          machineTone === 'alarm' || machineTone === 'paused' ? STATE_TONE_TEXT_CLASS[machineTone] : 'text-bb-text'
+        }`}
+      >
         {CONNECTION_LABEL_KEYS[effectiveSessionState]
           ? t(CONNECTION_LABEL_KEYS[effectiveSessionState])
           : effectiveSessionState}
-      </div>
-    </>
+      </span>
+      {jobProgress && (
+        <span className="ml-auto text-hint text-bb-text-muted tabular-nums">
+          {t('panels.machine.job_progress.lines', {
+            acknowledged: jobProgress.acknowledged_lines,
+            total: jobProgress.total_lines,
+          })}
+        </span>
+      )}
+    </div>
   );
   const boardPanel = (effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
     <G3BoardPanel key={activeProfileId} hasBslProfile={!!g3Profile?.galvo}
@@ -565,7 +565,7 @@ function LocalLaserPanel() {
       <section className="flex flex-col gap-2" data-laser-region="job">
         {!galvoTall && connectionStatus}
 
-        {/* 3. Large Pause / Stop / Start buttons (when connected) */}
+        {/* 3. Progress, then Start or Resume, then Pause and Stop (when connected) */}
         <SectionCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {g3StatusOnly && isConnected && (
           <p role="note" className={G3_CARD} data-testid="g3-status-only">
@@ -582,35 +582,47 @@ function LocalLaserPanel() {
             <strong className="text-bb-text">{t(`controller_choice.galvo_source_${jobProgress.planned_laser_source}`)}</strong>
           </div>
         )}
+        {hasJob && <JobProgressBar />}
         {(isConnected || bslCanStop) && !g3StatusOnly && (
-          <div className={pauseAvailable ? 'grid grid-cols-3 gap-1' : 'grid grid-cols-2 gap-1'} data-testid="job-buttons">
-            {pauseAvailable && <button
-              data-testid="pause-button"
-              className="py-2.5 text-sm font-medium rounded bg-bb-warning text-bb-on-warning disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-warning-hover"
-              disabled={!canPause}
-              onClick={pauseJob}
-            >
-              {PAUSE_ICON} {t('panels.machine.laser.pause')}
-            </button>}
-            {stopButton}
+          <div className="flex flex-col gap-1.5">
             {canResume ? (
-              <button
+              <Button
                 data-testid="resume-button"
-                className="py-2.5 text-sm font-medium rounded bg-bb-accent text-bb-on-accent disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-accent-hover"
+                tone="cautionSolid"
+                size="hero"
+                className="w-full"
+                icon={<Play size={16} weight="fill" aria-hidden />}
                 onClick={resumeJob}
               >
-                {PLAY_ICON} {t('panels.machine.laser.resume')}
-              </button>
+                {t('panels.machine.laser.resume')}
+              </Button>
             ) : (
-              <button
+              <Button
                 data-testid="start-button"
-                className="py-2.5 text-sm font-medium rounded bg-bb-success text-bb-on-success disabled:opacity-60 disabled:cursor-not-allowed hover:bg-bb-success-hover"
+                tone="primary"
+                size="hero"
+                className="w-full"
+                icon={<Play size={16} weight="fill" aria-hidden />}
                 disabled={!canStart}
                 onClick={() => void handleStart()}
               >
-                {PLAY_ICON} {t('panels.machine.laser.start')}
-              </button>
+                {t('panels.machine.laser.start')}
+              </Button>
             )}
+            <div className="flex flex-wrap gap-1.5" data-testid="job-buttons">
+              {pauseAvailable && (
+                <Button
+                  data-testid="pause-button"
+                  fill
+                  icon={<Pause size={16} weight="fill" aria-hidden />}
+                  disabled={!canPause}
+                  onClick={pauseJob}
+                >
+                  {t('panels.machine.laser.pause')}
+                </Button>
+              )}
+              {stopButton}
+            </div>
           </div>
         )}
         </SectionCard>
@@ -660,11 +672,13 @@ function LocalLaserPanel() {
           const busy = recoveryPhase !== 'idle' && recoveryPhase !== 'choosing';
           return (
             <div
-              className="flex flex-col gap-2 rounded border border-bb-border bg-bb-bg p-2 text-xs text-bb-text"
+              className={`${NOTICE_BLOCK} ${MACHINE_STATE_BANNER_TONE_CLASS.paused}`}
               data-testid="continue-job-card"
             >
+              <RotateCcw size={16} aria-hidden className="mt-px shrink-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               {named && (
-                <span>
+                <span className="font-semibold">
                   {t('panels.machine.continue_job.summary', {
                     name: recoverySummary.project_name,
                     percent: recoverySummary.percent_done,
@@ -678,38 +692,31 @@ function LocalLaserPanel() {
               {recoveryPhase === 'choosing' && (
                 <span>{t('panels.machine.continue_job.notice')}</span>
               )}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {!blocked && recoveryPhase === 'choosing' && (
-                  <button
-                    type="button"
-                    className="px-2 py-1 rounded border bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover"
-                    onClick={() => void startHere()}
-                  >
+                  <Button fill onClick={() => void startHere()}>
                     {t('panels.machine.continue_job.start_here')}
-                  </button>
+                  </Button>
                 )}
                 {!blocked && recoveryPhase !== 'choosing' && named && isConnected && (
-                  <button
-                    type="button"
-                    className="px-2 py-1 rounded border bg-bb-bg border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                  <Button
+                    tone="primary"
+                    fill
                     disabled={busy || loading}
                     onClick={() => void beginContinue()}
                   >
                     {recoveryPhase === 'homing'
                       ? t('panels.machine.continue_job.homing')
                       : t('panels.machine.continue_job.continue')}
-                  </button>
+                  </Button>
                 )}
                 {!blocked && recoveryPhase !== 'choosing' && named && !isConnected && (
                   <span>{t('panels.machine.continue_job.connect_first')}</span>
                 )}
-                <button
-                  type="button"
-                  className="shrink-0 underline"
-                  onClick={() => void discardRecovery()}
-                >
+                <Button tone="quiet" onClick={() => void discardRecovery()}>
                   {t('panels.machine.continue_job.discard')}
-                </button>
+                </Button>
+              </div>
               </div>
             </div>
           );
@@ -717,18 +724,17 @@ function LocalLaserPanel() {
 
         {lastJobFailure && !hasJob && (
           <div
-            className="flex items-start justify-between gap-2 rounded border border-bb-error/40 bg-bb-error/10 p-2 text-xs text-bb-error-fg"
+            className={`${NOTICE_BLOCK} ${MACHINE_STATE_BANNER_TONE_CLASS.alarm}`}
             data-testid="last-job-failure"
             role="alert"
           >
-            <span>{t('panels.machine.job_progress.last_failure', { message: lastJobFailure })}</span>
-            <button
-              type="button"
-              className="shrink-0 underline"
-              onClick={dismissJobFailure}
-            >
+            <TriangleAlert size={16} aria-hidden className="mt-px shrink-0" />
+            <span className="min-w-0 flex-1 self-center">
+              {t('panels.machine.job_progress.last_failure', { message: lastJobFailure })}
+            </span>
+            <Button tone="quiet" className="-my-1" onClick={dismissJobFailure}>
               {t('notifications.dismiss')}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -1200,9 +1206,6 @@ function LocalLaserPanel() {
           </MovableResizableDialogFrame>
         )}
 
-        {/* Job progress (when job active) */}
-        {hasJob && <JobProgressBar />}
-
         {/* Override controls (when job running/paused) */}
         {isJobActive && capabilities?.can_adjust_overrides === true && <OverrideControls />}
 
@@ -1396,7 +1399,7 @@ export function LaserPanel() {
   const localSession = useMachineStore((s) => s.sessionState);
   return <div className="flex min-w-0 flex-col gap-3">
     <LaserConnectionMode />
-    {!enabled && localSession !== 'disconnected' && <p className="text-xs text-bb-text-muted">{t('remote_host.disconnect_local')}</p>}
+    {!enabled && localSession !== 'disconnected' && <p className="text-hint text-bb-text-muted">{t('remote_host.disconnect_local')}</p>}
     {enabled ? <RemoteHostPanel /> : <LocalLaserPanel />}
   </div>;
 }

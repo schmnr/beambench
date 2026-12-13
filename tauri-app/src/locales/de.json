@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Drücken Sie die physische Taste am Gerät, um zu starten oder fortzusetzen.",
         "state": {
-          "idle": "LEERLAUF",
-          "preparing": "VORBEREITUNG",
-          "ready_to_run": "BEREIT ZUM START",
-          "running": "LÄUFT",
-          "paused": "PAUSIERT",
-          "completed": "ABGESCHLOSSEN",
-          "failed": "FEHLGESCHLAGEN",
-          "cancelled": "ABGEBROCHEN"
+          "idle": "Leerlauf",
+          "preparing": "Vorbereitung",
+          "ready_to_run": "Bereit zum Start",
+          "running": "Läuft",
+          "paused": "Pausiert",
+          "completed": "Abgeschlossen",
+          "failed": "Fehlgeschlagen",
+          "cancelled": "Abgebrochen"
         },
         "lines": "{acknowledged} / {total} Zeilen",
         "elapsed": "Verstrichen: {time}",

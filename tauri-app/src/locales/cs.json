@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Spusťte nebo obnovte úlohu stisknutím fyzického tlačítka stroje.",
         "state": {
-          "idle": "NEČINNÉ",
-          "preparing": "PŘÍPRAVA",
-          "ready_to_run": "PŘIPRAVENO KE SPUŠTĚNÍ",
-          "running": "BĚŽÍ",
-          "paused": "POZASTAVENO",
-          "completed": "DOKONČENO",
-          "failed": "SELHALO",
-          "cancelled": "ZRUŠENO"
+          "idle": "Nečinné",
+          "preparing": "Příprava",
+          "ready_to_run": "Připraveno ke spuštění",
+          "running": "Běží",
+          "paused": "Pozastaveno",
+          "completed": "Dokončeno",
+          "failed": "Selhalo",
+          "cancelled": "Zrušeno"
         },
         "lines": "{acknowledged} / {total} řádků",
         "elapsed": "Uplynulo: {time}",

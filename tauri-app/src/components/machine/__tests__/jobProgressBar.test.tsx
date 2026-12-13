@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { act, render, screen, cleanup } from '@testing-library/react';
 import { JobProgressBar } from '../JobProgressBar';
 import { useMachineStore } from '../../../stores/machineStore';
+import { STATE_TONE_DOT_CLASS } from '../stateColors';
 import { makeJobProgress } from '../../../test-utils/projectFixtures';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
@@ -48,7 +49,7 @@ describe('JobProgressBar', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('shows the finishing label and pulses the bar when running at >= 99.9%', () => {
+  it('shows the finishing label at >= 99.9% without pulsing the fill (the top bar signals running)', () => {
     useMachineStore.setState({
       jobProgress: makeJobProgress({
         state: 'running',
@@ -56,11 +57,44 @@ describe('JobProgressBar', () => {
         acknowledged_lines: 1000,
       }),
     });
-    const { container } = render(<JobProgressBar />);
+    render(<JobProgressBar />);
 
     expect(screen.getByText(FINISHING_KEY)).toBeTruthy();
-    const bar = container.querySelector('.bg-bb-accent');
-    expect(bar?.className).toContain('animate-pulse');
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
+    expect(screen.getByTestId('job-progress-fill').className).not.toContain('animate-pulse');
+  });
+
+  it('shows a large percentage, the times, and a progressbar at the acknowledged share', () => {
+    useMachineStore.setState({
+      jobProgress: makeJobProgress({
+        state: 'running',
+        total_lines: 1000,
+        acknowledged_lines: 385,
+        elapsed_secs: 72,
+        estimated_remaining_secs: 125,
+      }),
+    });
+    render(<JobProgressBar />);
+
+    const bar = screen.getByRole('progressbar');
+    expect(bar.getAttribute('aria-valuenow')).toBe('38');
+    expect(bar.getAttribute('aria-valuemin')).toBe('0');
+    expect(bar.getAttribute('aria-valuemax')).toBe('100');
+    expect(screen.getByText('38%').className).toContain('text-readout');
+    expect(screen.getByText('Elapsed: 1:12')).toBeTruthy();
+    expect(screen.getByText('Remaining: ~2:05')).toBeTruthy();
+    expect(screen.getByText('Running')).toBeTruthy();
+    expect(screen.getByTestId('job-progress-fill').style.width).toBe('38.5%');
+  });
+
+  it('fills teal while running and amber while paused', () => {
+    useMachineStore.setState({ jobProgress: makeJobProgress({ state: 'running', total_lines: 10, acknowledged_lines: 5 }) });
+    const { rerender } = render(<JobProgressBar />);
+    expect(screen.getByTestId('job-progress-fill').className).toContain(STATE_TONE_DOT_CLASS.running);
+    act(() => useMachineStore.setState({ jobProgress: makeJobProgress({ state: 'paused', total_lines: 10, acknowledged_lines: 5 }) }));
+    rerender(<JobProgressBar />);
+    expect(screen.getByTestId('job-progress-fill').className).toContain(STATE_TONE_DOT_CLASS.paused);
+    expect(screen.getByTestId('job-progress-fill').className).not.toContain(STATE_TONE_DOT_CLASS.running);
   });
 
   it('does not show the finishing label mid-job', () => {
@@ -71,11 +105,10 @@ describe('JobProgressBar', () => {
         acknowledged_lines: 500,
       }),
     });
-    const { container } = render(<JobProgressBar />);
+    render(<JobProgressBar />);
 
     expect(screen.queryByText(FINISHING_KEY)).toBeNull();
-    const bar = container.querySelector('.bg-bb-accent');
-    expect(bar?.className).not.toContain('animate-pulse');
+    expect(screen.getByTestId('job-progress-fill').className).not.toContain('animate-pulse');
   });
 
   it('does not show the finishing label when a non-running job sits at 100%', () => {

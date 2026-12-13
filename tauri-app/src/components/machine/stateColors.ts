@@ -80,6 +80,9 @@ export const RUN_STATE_TEXT_CLASSES: Record<MachineRunState, string> = mapValues
 
 export const JOB_STATE_TEXT_CLASSES: Record<JobState, string> = mapValues(JOB_STATE_TONES, STATE_TONE_TEXT_CLASS);
 
+/** Fill of the job progress bar: teal while running, amber while paused. */
+export const JOB_STATE_FILL_CLASSES: Record<JobState, string> = mapValues(JOB_STATE_TONES, STATE_TONE_DOT_CLASS);
+
 export const SESSION_STATE_DOT_CLASSES: Record<SessionState, string> = mapValues(SESSION_TONES, STATE_TONE_DOT_CLASS);
 
 /** Colour role of the machine in the machine store (session and run state). */

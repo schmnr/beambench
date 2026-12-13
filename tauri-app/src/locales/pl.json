@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Naciśnij fizyczny przycisk urządzenia, aby rozpocząć lub wznowić.",
         "state": {
-          "idle": "BEZCZYNNE",
-          "preparing": "PRZYGOTOWANIE",
-          "ready_to_run": "GOTOWE DO URUCHOMIENIA",
-          "running": "URUCHOMIONE",
-          "paused": "WSTRZYMANE",
-          "completed": "UKOŃCZONE",
-          "failed": "BŁĄD",
-          "cancelled": "ANULOWANE"
+          "idle": "Bezczynne",
+          "preparing": "Przygotowanie",
+          "ready_to_run": "Gotowe do uruchomienia",
+          "running": "Uruchomione",
+          "paused": "Wstrzymane",
+          "completed": "Ukończone",
+          "failed": "Błąd",
+          "cancelled": "Anulowane"
         },
         "lines": "{acknowledged} / {total} linii",
         "elapsed": "Upłynęło: {time}",

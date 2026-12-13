@@ -611,7 +611,7 @@ describe('LaserPanel', () => {
     if (input) expect((input as HTMLInputElement).disabled).toBe(true);
   });
 
-  it('renders connection gradient bar', () => {
+  it('renders the connection state row with its label', () => {
     useProjectStore.setState({
       project: makeProject({
         layers: [],
@@ -621,7 +621,7 @@ describe('LaserPanel', () => {
       }),
     });
     render(<LaserPanel />);
-    expect(screen.getByTestId('connection-bar')).toBeDefined();
+    expect(within(screen.getByTestId('connection-bar')).getByText('Disconnected')).toBeDefined();
   });
 
   it('renders profile selection and opens device settings', () => {

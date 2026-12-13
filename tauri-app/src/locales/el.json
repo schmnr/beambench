@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Πατήστε το φυσικό κουμπί του μηχανήματος για έναρξη ή συνέχιση.",
         "state": {
-          "idle": "ΑΔΡΑΝΕΙΑ",
-          "preparing": "ΠΡΟΕΤΟΙΜΑΣΙΑ",
-          "ready_to_run": "ΕΤΟΙΜΟ ΓΙΑ ΕΚΤΕΛΕΣΗ",
-          "running": "ΕΚΤΕΛΕΙΤΑΙ",
-          "paused": "ΠΑΥΣΗ",
-          "completed": "ΟΛΟΚΛΗΡΩΘΗΚΕ",
-          "failed": "ΑΠΕΤΥΧΕ",
-          "cancelled": "ΑΚΥΡΩΘΗΚΕ"
+          "idle": "Αδράνεια",
+          "preparing": "Προετοιμασία",
+          "ready_to_run": "Έτοιμο για εκτέλεση",
+          "running": "Εκτελείται",
+          "paused": "Παύση",
+          "completed": "Ολοκληρώθηκε",
+          "failed": "Απέτυχε",
+          "cancelled": "Ακυρώθηκε"
         },
         "lines": "{acknowledged} / {total} γραμμές",
         "elapsed": "Πέρασε: {time}",
