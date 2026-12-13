@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- G3 fiber jobs sent directly over USB now include the selected pulse
+  frequency. Previously, changing frequency left the job data unchanged.
+  The new frequency command has been checked offline only.
+- G3 jobs now finish the last segment of each stroke before applying the
+  next layer's pulse, power and delay settings.
+
 ## 0.2.51
 
 - Camera: new **Exposure** and **Shadows** sliders next to Opacity brighten
