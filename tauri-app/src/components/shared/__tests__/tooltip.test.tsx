@@ -124,10 +124,10 @@ describe('disabled and pointer focus', () => {
     expect(screen.getByRole('tooltip')).toBeTruthy();
   });
 
-  it('shows on keyboard focus after an earlier pointer press then a key', () => {
+  it('treats a focus long after an unfocused press as keyboard focus', () => {
     const { btn } = setup();
     fireEvent.pointerDown(btn);
-    fireEvent.keyDown(btn, { key: 'Tab' });
+    wait(600);
     fireEvent.focus(btn);
     expect(screen.getByRole('tooltip')).toBeTruthy();
   });

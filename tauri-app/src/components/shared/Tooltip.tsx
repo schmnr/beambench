@@ -11,6 +11,7 @@ import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactElement 
 import { createPortal } from 'react-dom';
 
 const SHOW_DELAY_MS = 400;
+const POINTER_FOCUS_WINDOW_MS = 500;
 const GAP = 6;
 const MARGIN = 4;
 
@@ -42,8 +43,8 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
-  // Set by a pointer press so the focus it causes does not count as keyboard focus.
-  const pointerPressed = useRef(false);
+  // Time of the last pointer press; a focus right after it is mouse focus, not keyboard focus.
+  const pointerPressedAt = useRef<number | null>(null);
   const bubble = useRef<HTMLDivElement | null>(null);
   const child = children as ReactElement<ChildProps>;
   const own = child.props;
@@ -100,25 +101,22 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
     },
     onFocus: (e: FocusEvent<HTMLElement>) => {
       own.onFocus?.(e);
-      if (pointerPressed.current) {
-        pointerPressed.current = false;
-        return;
-      }
+      const pressedAt = pointerPressedAt.current;
+      pointerPressedAt.current = null;
+      if (pressedAt !== null && Date.now() - pressedAt < POINTER_FOCUS_WINDOW_MS) return;
       show(e.currentTarget, 0);
     },
     onBlur: (e: FocusEvent<HTMLElement>) => {
       own.onBlur?.(e);
-      pointerPressed.current = false;
       hide();
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       own.onKeyDown?.(e);
-      pointerPressed.current = false;
       if (e.key === 'Escape') hide();
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       own.onPointerDown?.(e);
-      pointerPressed.current = true;
+      pointerPressedAt.current = Date.now();
       hide();
     },
     'aria-describedby': describedBy,
