@@ -93,7 +93,7 @@ export function FloatingPanel({
 
   // Resize handle
   const handleResizeMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.MouseEvent, axis: 'both' | 'x' | 'y' = 'both') => {
       e.preventDefault();
       e.stopPropagation();
       onFocus();
@@ -104,8 +104,8 @@ export function FloatingPanel({
         const dx = me.clientX - resizeRef.current.startX;
         const dy = me.clientY - resizeRef.current.startY;
         onResize(
-          Math.max(minWidth, resizeRef.current.startW + dx),
-          Math.max(minHeight, resizeRef.current.startH + dy),
+          axis === 'y' ? resizeRef.current.startW : Math.max(minWidth, resizeRef.current.startW + dx),
+          axis === 'x' ? resizeRef.current.startH : Math.max(minHeight, resizeRef.current.startH + dy),
         );
       };
 
@@ -152,11 +152,24 @@ export function FloatingPanel({
       {/* Content */}
       <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
 
-      {/* Resize handle */}
+      {/* Resize from the right edge, the bottom edge or the corner */}
       <div
-        className="absolute bottom-0 right-0 w-2 h-2 cursor-nwse-resize"
-        onMouseDown={handleResizeMouseDown}
+        className="absolute bottom-5 right-0 top-9 w-1.5 cursor-ew-resize"
+        data-testid={`floating-panel-${panelId}-resize-right`}
+        onMouseDown={(e) => handleResizeMouseDown(e, 'x')}
       />
+      <div
+        className="absolute bottom-0 left-0 right-5 h-1.5 cursor-ns-resize"
+        data-testid={`floating-panel-${panelId}-resize-bottom`}
+        onMouseDown={(e) => handleResizeMouseDown(e, 'y')}
+      />
+      <div
+        className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize"
+        data-testid={`floating-panel-${panelId}-resize-handle`}
+        onMouseDown={(e) => handleResizeMouseDown(e, 'both')}
+      >
+        <div className="absolute bottom-1 right-1 h-2.5 w-2.5 border-b border-r border-bb-text-dim" />
+      </div>
     </div>,
     document.body,
   );

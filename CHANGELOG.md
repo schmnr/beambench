@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Floating panels are easier to resize. Drag the right edge, the bottom edge
+  or the corner, which is larger and now shows a small grip mark.
 - Laser setup can save a separate draft profile after a recognized serial
   reply. It keeps the smaller work area on each axis when sizes disagree
   and leaves the active profile unchanged.
