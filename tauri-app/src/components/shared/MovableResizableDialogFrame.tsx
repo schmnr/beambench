@@ -214,9 +214,10 @@ export function MovableResizableDialogFrame({
         // Plain keys pressed in a dialog stay in it, so Delete or an arrow never
         // reaches the canvas shortcuts behind it. Chords with Ctrl, Cmd or Alt
         // pass (save, undo). A plain Space passes too: the trace dialog pans and
-        // the preview window plays with a window-level Space listener.
+        // the preview window plays with a window-level Space listener. F1 passes
+        // so Quick Help still opens.
         if (event.ctrlKey || event.metaKey || event.altKey) return;
-        if (event.key === ' ') return;
+        if (event.key === ' ' || event.key === 'F1') return;
         event.stopPropagation();
       }}
     >

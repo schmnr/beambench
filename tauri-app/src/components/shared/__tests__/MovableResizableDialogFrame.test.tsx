@@ -191,6 +191,22 @@ describe('MovableResizableDialogFrame', () => {
     }
   });
 
+  it('lets a plain F1 through so Quick Help still opens from inside a dialog; a plain letter stays in', () => {
+    const backgroundKeyDown = vi.fn();
+    window.addEventListener('keydown', backgroundKeyDown);
+    try {
+      renderFrame(vi.fn());
+      const done = screen.getByRole('button', { name: 'Done' });
+      fireEvent.keyDown(done, { key: 'F1' });
+      expect(backgroundKeyDown).toHaveBeenCalledTimes(1);
+      expect(backgroundKeyDown.mock.calls[0][0].key).toBe('F1');
+      fireEvent.keyDown(done, { key: 'h' });
+      expect(backgroundKeyDown).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', backgroundKeyDown);
+    }
+  });
+
   it('names the backdrop with backdropTestId when given, and with "<testId>-backdrop" otherwise', () => {
     renderFrame();
     expect(screen.getByTestId('test-dialog-backdrop')).toHaveAttribute('data-bb-dialog-frame');
