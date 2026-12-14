@@ -116,9 +116,13 @@ fn object_edges(object: &ProjectObject) -> Vec<Edge> {
     edges.retain(|edge| {
         !edge.closed || {
             let area = ring_area(&edge.points);
-            !rings
-                .iter()
-                .any(|(ring, other)| *other > area && inside(ring, edge.points[0]))
+            // Most of its points, so a hole that touches the outer edge at
+            // a point or two is still a hole.
+            !rings.iter().any(|(ring, other)| {
+                *other > area
+                    && 2 * edge.points.iter().filter(|p| inside(ring, **p)).count()
+                        > edge.points.len()
+            })
         }
     });
     if edges.is_empty() {
@@ -186,16 +190,14 @@ fn simpler(edge: &Edge, tolerance: f64) -> Edge {
     if points.len() < 3 {
         // Never flatter than a triangle: keep the point that stands farthest
         // off the line the ring was reduced to.
-        let widest = ring
-            .iter()
-            .copied()
-            .max_by(|a, b| {
-                line_distance(*a, ring[0], ring[far])
-                    .total_cmp(&line_distance(*b, ring[0], ring[far]))
+        let at = (1..ring.len())
+            .filter(|&index| index != far)
+            .max_by(|&a, &b| {
+                line_distance(ring[a], ring[0], ring[far])
+                    .total_cmp(&line_distance(ring[b], ring[0], ring[far]))
             })
-            .expect("a ring has points");
-        let at = ring.iter().position(|p| *p == widest).unwrap_or(0);
-        points.insert(if at < far { 1 } else { points.len() }, widest);
+            .expect("a ring has at least three points");
+        points.insert(if at < far { 1 } else { points.len() }, ring[at]);
     }
     Edge {
         points,
@@ -241,46 +243,53 @@ fn stretched_around(object: &ProjectObject) -> Edge {
 
 /// The edges to trace, simplified until one loop holds them all.
 fn edges_within_budget(objects: &[ProjectObject]) -> ServiceResult<Vec<Edge>> {
+    let too_many = || {
+        ServiceError::invalid_state(
+            "[frame_trace_too_many_shapes] This job has too many separate shapes to trace in one loop. Use the Outline or Box frame instead.",
+        )
+        .with_details(serde_json::json!({ "kind": "frame_trace_too_many_shapes" }))
+    };
+    // Even gone around as a whole, an object takes a triangle and its return.
+    if objects.len() * 4 + 1 > LOOP_POINTS {
+        return Err(too_many());
+    }
     let exact: Vec<Vec<Edge>> = objects.iter().map(object_edges).collect();
     // An object with too many edges to follow each one is gone around as a
-    // whole. `whole` marks those; none to begin with.
-    let mut whole: Vec<Option<Edge>> = vec![None; objects.len()];
-    loop {
-        let at = |tolerance: f64| -> Vec<Vec<Edge>> {
-            exact
-                .iter()
-                .zip(&whole)
-                .map(|(edges, whole)| match whole {
-                    Some(around) => vec![around.clone()],
-                    None => edges.iter().map(|edge| simpler(edge, tolerance)).collect(),
-                })
-                .collect()
-        };
-        let mut tolerance = FINE_MM;
-        while tolerance < COARSE_MM {
-            let edges = at(tolerance).concat();
-            if loop_points(&edges) <= LOOP_POINTS {
-                return Ok(edges);
-            }
-            tolerance *= 1.5;
-        }
-        let coarse = at(COARSE_MM);
-        if loop_points(&coarse.concat()) <= LOOP_POINTS {
-            return Ok(coarse.concat());
-        }
-        // Go around the busiest object left and try again.
-        let Some(busiest) = (0..objects.len())
-            .filter(|&index| whole[index].is_none())
+    // whole, the busiest first, until the loop fits at its coarsest.
+    let mut coarse: Vec<Vec<Edge>> = exact
+        .iter()
+        .map(|edges| edges.iter().map(|edge| simpler(edge, COARSE_MM)).collect())
+        .collect();
+    let mut whole = vec![false; objects.len()];
+    while loop_points(&coarse.concat()) > LOOP_POINTS {
+        let busiest = (0..objects.len())
+            .filter(|&index| !whole[index])
             .max_by_key(|&index| loop_points(&coarse[index]))
-        else {
-            break;
-        };
-        whole[busiest] = Some(stretched_around(&objects[busiest]));
+            .ok_or_else(too_many)?;
+        whole[busiest] = true;
+        coarse[busiest] = vec![stretched_around(&objects[busiest])];
     }
-    Err(ServiceError::invalid_state(
-        "[frame_trace_too_many_shapes] This job has too many separate shapes to trace in one loop. Use the Outline or Box frame instead.",
-    )
-    .with_details(serde_json::json!({ "kind": "frame_trace_too_many_shapes" })))
+    // Then the finest tracing of the rest that still fits.
+    let mut tolerance = FINE_MM;
+    while tolerance < COARSE_MM {
+        let edges: Vec<Edge> = (0..objects.len())
+            .flat_map(|index| {
+                if whole[index] {
+                    coarse[index].clone()
+                } else {
+                    exact[index]
+                        .iter()
+                        .map(|edge| simpler(edge, tolerance))
+                        .collect()
+                }
+            })
+            .collect();
+        if loop_points(&edges) <= LOOP_POINTS {
+            return Ok(edges);
+        }
+        tolerance *= 1.5;
+    }
+    Ok(coarse.concat())
 }
 
 /// Where an edge is entered so the hop from `from` is shortest: any point of
@@ -601,5 +610,55 @@ mod tests {
             .collect();
         let error = contour_loop(&many).unwrap_err();
         assert!(error.message.contains("[frame_trace_too_many_shapes]"));
+    }
+    #[test]
+    fn a_barcode_traces_as_one_rectangle_not_its_bars() {
+        let mut barcode = object(
+            (10., 10., 60., 30.),
+            ObjectData::Barcode {
+                barcode_type: beambench_common::BarcodeType::Code128,
+                data: "ABC123".into(),
+                width: 50.,
+                height: 20.,
+                options: Default::default(),
+            },
+        );
+        barcode.transform = Transform2D::rotate(std::f64::consts::FRAC_PI_2);
+        let tour = contour_loop(&[barcode]).unwrap();
+        assert_eq!(tour.len(), 5);
+        // Rotated a quarter turn about its center (35, 20).
+        assert!(has(&tour, 45., -5.) && has(&tour, 25., 45.));
+    }
+
+    #[test]
+    fn a_closed_path_that_is_only_a_line_still_frames() {
+        let flat = path((0., 0., 20., 0.), "M0 0 L10 0 L20 0 Z");
+        let tour = contour_loop(&[flat]).unwrap();
+        assert!(tour.len() >= 4);
+        assert_eq!(tour.first(), tour.last());
+        assert!(follows(&tour, &[((0., 0.), (20., 0.))]));
+        let ring = Edge {
+            points: vec![
+                Point2D::new(0., 0.),
+                Point2D::new(10., 0.),
+                Point2D::new(20., 0.),
+            ],
+            closed: true,
+        };
+        let reduced = simpler(&ring, 100.).points;
+        assert_eq!(reduced.len(), 3);
+        assert!(reduced[0] != reduced[1] && reduced[1] != reduced[2]);
+    }
+
+    #[test]
+    fn a_hole_that_touches_the_outer_edge_is_still_left_out() {
+        // The hole's first point sits on the outer edge.
+        let touching = path(
+            (0., 0., 20., 20.),
+            "M0 0 L20 0 L20 20 L0 20 Z M10 0 L15 10 L10 15 L5 10 Z",
+        );
+        let edges = object_edges(&touching);
+        assert_eq!(edges.len(), 1);
+        assert!((ring_area(&edges[0].points) - 400.).abs() < 1e-6);
     }
 }

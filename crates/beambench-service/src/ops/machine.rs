@@ -7659,6 +7659,24 @@ fn record_frame_attempt(
     result
 }
 
+/// The positioning light of a galvo can follow artwork edges quickly enough
+/// to show them. A moving head cannot. A G3 frames from its own card, and
+/// says so where every frame mode reaches it.
+fn require_galvo_for_traced_frame(session: &MachineSessionHandle) -> ServiceResult<()> {
+    if matches!(
+        session,
+        MachineSessionHandle::Jcz(_)
+            | MachineSessionHandle::Galvo(_)
+            | MachineSessionHandle::Bsl(_)
+    ) {
+        return Ok(());
+    }
+    Err(ServiceError::invalid_state(
+        "[frame_trace_galvo_only] The Trace frame is for galvo lasers. Use the Outline or Box frame instead.",
+    )
+    .with_details(json!({ "kind": "frame_trace_galvo_only" })))
+}
+
 fn start_frame_with_policy(
     ctx: &ServiceContext,
     frame_mode: &str,
@@ -7725,21 +7743,14 @@ fn start_frame_with_policy(
             )
         )
     };
-    if frame_mode == "contour" {
-        // The positioning light of a galvo can follow artwork edges quickly
-        // enough to show them. A moving head cannot.
-        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        if session_lock.as_ref().is_some_and(|session| {
-            !matches!(
-                session,
-                MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_)
-            )
-        }) {
-            return Err(ServiceError::invalid_state(
-                "[frame_trace_galvo_only] The Trace frame is for galvo lasers. Use the Outline or Box frame instead.",
-            )
-            .with_details(json!({ "kind": "frame_trace_galvo_only" })));
-        }
+    if frame_mode == "contour"
+        && let Some(session) = ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .as_ref()
+    {
+        require_galvo_for_traced_frame(session)?;
     }
     let frame_power = if ruida_frame || laser_off_once {
         0.0
@@ -7933,6 +7944,10 @@ fn start_frame_with_policy(
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    if frame_mode == "contour" {
+        // Again, now that the session cannot change under the frame.
+        require_galvo_for_traced_frame(session)?;
+    }
     if profile.rotary_enabled && !matches!(session, MachineSessionHandle::Grbl(_)) {
         return Err(ServiceError::invalid_state(
             "Rotary mode is currently supported only for GRBL-family G-code sessions",
