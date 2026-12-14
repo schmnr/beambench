@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Galvo sub-layers have a folded Timing group with jump speed, jump delay,
+  long jump delay and the distance it starts at, laser on delay, laser off
+  delay and corner delay. A sub-layer you leave alone keeps the machine's
+  timing and marks exactly as before. The values are saved in projects,
+  material presets and copied layer settings, and the time estimate follows
+  them. Not yet confirmed on a physical laser.
+- On galvo lasers with a JCZ controller, a jump delay of zero is now sent to
+  the laser. It used to be left out, so the laser kept the delay of the
+  layer before.
 - Galvo layers have a Global passes setting. It runs all the layer's
   sub-layers in order and then repeats the whole set, up to 500 times, which
   suits deep engraving and cutting metal. Each sub-layer's own Passes still

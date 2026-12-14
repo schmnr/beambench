@@ -24,6 +24,7 @@ import panelComponents from '../../../panels/panelComponents.tsx?raw';
 import subLayerStack from '../../properties/SubLayerStack.tsx?raw';
 import galvoEntryControls from '../../properties/GalvoEntryControls.tsx?raw';
 import galvoCutFields from '../../properties/GalvoCutFields.tsx?raw';
+import galvoTimingFields from '../../properties/GalvoTimingFields.tsx?raw';
 import depthMapFields from '../../properties/DepthMapFields.tsx?raw';
 import fillAngles from '../../properties/FillAngles.tsx?raw';
 import rasterPropertiesPanel from '../../properties/RasterPropertiesPanel.tsx?raw';
@@ -95,6 +96,7 @@ const FILES: Record<string, string> = {
   'SubLayerStack.tsx': subLayerStack,
   'GalvoEntryControls.tsx': galvoEntryControls,
   'GalvoCutFields.tsx': galvoCutFields,
+  'GalvoTimingFields.tsx': galvoTimingFields,
   'DepthMapFields.tsx': depthMapFields,
   'FillAngles.tsx': fillAngles,
   'RasterPropertiesPanel.tsx': rasterPropertiesPanel,

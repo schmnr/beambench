@@ -466,7 +466,9 @@ impl<'a> Builder<'a> {
         } else {
             timing.jump_delay_short_us
         };
-        if delay != 0 && self.jump_delay != Some(delay) {
+        // A delay of zero is stated like any other value. Left unsaid, the
+        // board would keep the delay of the layer before.
+        if self.jump_delay != Some(delay) {
             self.jump_delay = Some(delay);
             let micros = delay.min(u32::from(u16::MAX)) as u16;
             self.push(ListCommand::JumpDelay, &[micros, 0]);
@@ -664,6 +666,76 @@ mod tests {
             .map(|(_, arguments)| arguments[0])
             .collect::<Vec<_>>();
         assert_eq!(ports, vec![0x0100, 0x0000]);
+    }
+
+    #[test]
+    fn layer_timing_reaches_the_board_words() {
+        let mut custom = params();
+        custom.timing = GalvoTiming {
+            jump_speed_mm_min: 240_000.0,
+            jump_delay_short_us: 30,
+            jump_delay_long_us: 450,
+            jump_delay_long_distance_mm: 10.0,
+            laser_on_delay_us: 70,
+            laser_off_delay_us: 180,
+            mark_end_delay_us: 300,
+            polygon_delay_us: 250,
+        };
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::set_parameters(custom),
+                // Half the field away: a long jump.
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Mark(point(0x4100, 0x4000)),
+                // A short hop to the next stroke.
+                GalvoCommand::Jump(point(0x4100, 0x4010)),
+                GalvoCommand::Mark(point(0x4000, 0x4010)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Fiber),
+        )
+        .unwrap();
+        let sent = |command: ListCommand| {
+            decode_packet(&job.packets[0])
+                .into_iter()
+                .take(job.command_count)
+                .filter(|(opcode, _)| *opcode == command.opcode())
+                .map(|(_, arguments)| arguments[0])
+                .collect::<Vec<_>>()
+        };
+        let units = config(JczSourceMode::Fiber).units;
+        assert_eq!(sent(ListCommand::JumpSpeed), vec![units.speed(4000.0)]);
+        assert_eq!(sent(ListCommand::JumpDelay), vec![450, 30]);
+        assert_eq!(sent(ListCommand::LaserOnDelay), vec![70]);
+        assert_eq!(sent(ListCommand::LaserOffDelay), vec![180]);
+        assert_eq!(sent(ListCommand::PolygonDelay), vec![25]);
+    }
+
+    #[test]
+    fn a_jump_delay_of_zero_is_stated_and_replaces_the_one_before() {
+        let mut none = params();
+        none.timing.jump_delay_short_us = 0;
+        none.timing.jump_delay_long_us = 0;
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::set_parameters(params()),
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Mark(point(0xC000, 0x4000)),
+                GalvoCommand::set_parameters(none),
+                GalvoCommand::Jump(point(0x4000, 0x5000)),
+                GalvoCommand::Mark(point(0xC000, 0x5000)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Fiber),
+        )
+        .unwrap();
+        let delays = decode_packet(&job.packets[0])
+            .into_iter()
+            .take(job.command_count)
+            .filter(|(opcode, _)| *opcode == ListCommand::JumpDelay.opcode())
+            .map(|(_, arguments)| arguments[0])
+            .collect::<Vec<_>>();
+        assert_eq!(delays, vec![200, 0]);
     }
 
     #[test]

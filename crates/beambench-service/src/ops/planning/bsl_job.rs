@@ -978,6 +978,70 @@ mod tests {
     }
 
     #[test]
+    fn timing_left_alone_sends_the_same_list_as_the_default_timing_spelled_out() {
+        let untouched = depth_layer();
+        let mut spelled_out = depth_layer();
+        spelled_out.entries[0].galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+            timing: Some(GalvoTiming::default()),
+            ..Default::default()
+        });
+        let calls = |layer: &beambench_core::Layer| {
+            prepared(layer, vec![hatch(layer, None)])
+                .job
+                .groups
+                .into_iter()
+                .map(|group| group.operations)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(calls(&untouched), calls(&spelled_out));
+    }
+
+    #[test]
+    fn layer_timing_reaches_the_list_calls() {
+        let mut layer = depth_layer();
+        layer.entries[0].galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+            timing: Some(GalvoTiming {
+                jump_speed_mm_min: 240_000.0,
+                jump_delay_short_us: 30,
+                jump_delay_long_us: 450,
+                jump_delay_long_distance_mm: 10.0,
+                laser_on_delay_us: 70,
+                laser_off_delay_us: 180,
+                mark_end_delay_us: 300,
+                polygon_delay_us: 250,
+            }),
+            ..Default::default()
+        });
+        let run = prepared(&layer, vec![hatch(&layer, None)]);
+        let calls = &run.job.groups[0].operations;
+        assert!(calls.contains(&ListCall::NSetJumpSpeed {
+            mm_per_second: 4000.0
+        }));
+        assert!(calls.contains(&ListCall::NSetLaserDelays {
+            on_us: 70,
+            off_us: 180
+        }));
+        assert!(calls.iter().any(|call| matches!(
+            call,
+            ListCall::NSetScannerDelays {
+                polygon_us: 250,
+                ..
+            }
+        )));
+        // The first approach is a long jump; the hops between hatch lines
+        // are short ones.
+        let waits = calls
+            .iter()
+            .filter_map(|call| match call {
+                ListCall::NLongDelay { microseconds } => Some(*microseconds),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(waits.first(), Some(&450));
+        assert!(waits.contains(&30));
+    }
+
+    #[test]
     fn repeated_rounds_stay_one_fiber_group_and_run_proportionally_longer() {
         // Global passes reach the job as the same segments again, in order.
         let layer = depth_layer();

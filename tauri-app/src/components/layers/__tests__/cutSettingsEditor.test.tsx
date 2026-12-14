@@ -97,6 +97,8 @@ describe('CutSettingsEditor', () => {
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    // The sub-layer's own timing shows in the folded Timing heading.
+    expect(screen.getByRole('button', { name: 'Timing (changed)' })).toBeInTheDocument();
     const change = (patch: object) => expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id,
       layer.entries[0].id, { galvo: { ...layer.entries[0].galvo, ...patch } });
     const freq = screen.getByRole('spinbutton', { name: 'Frequency (kHz)' });

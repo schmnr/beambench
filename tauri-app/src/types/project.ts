@@ -172,8 +172,27 @@ export interface GalvoEntrySettings {
   source_id?: string | null;
   frequency_khz?: number | null;
   pulse_width_ns?: number | null;
-  timing?: Record<string, number> | null;
+  /** This entry's own timing. Absent means the machine's. Values left out are the built-in ones. */
+  timing?: Partial<GalvoTiming> | null;
   wobble?: GalvoWobble | null;
+}
+
+/** Mirror and laser timing of a galvo machine. Delays are whole microseconds. */
+export interface GalvoTiming {
+  /** Speed of a move with the laser off. */
+  jump_speed_mm_min: number;
+  /** Settling time after a short jump. */
+  jump_delay_short_us: number;
+  /** Settling time after a jump longer than `jump_delay_long_distance_mm`. */
+  jump_delay_long_us: number;
+  jump_delay_long_distance_mm: number;
+  /** Wait between starting a mark and switching the laser on. */
+  laser_on_delay_us: number;
+  /** Wait between ending a mark and switching the laser off. */
+  laser_off_delay_us: number;
+  mark_end_delay_us: number;
+  /** Wait at each corner inside a continuous mark. */
+  polygon_delay_us: number;
 }
 
 /** Small overlapping circles traced along a line, to widen the mark. */

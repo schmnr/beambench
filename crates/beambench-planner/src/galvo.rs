@@ -814,6 +814,32 @@ mod tests {
     }
 
     #[test]
+    fn timing_left_alone_plans_exactly_like_the_machine_timing_spelled_out() {
+        // Both drivers build their output from this program alone, so an
+        // equal program is the same job on the wire.
+        let untouched = line_layer();
+        let spelled_out = with_galvo(
+            line_layer(),
+            GalvoEntrySettings {
+                timing: Some(settings().timing),
+                ..GalvoEntrySettings::default()
+            },
+        );
+        let program = |layer: &Layer| {
+            lower_plan_to_galvo(
+                &plan(vec![
+                    vector(layer, &[(0.0, 0.0), (5.0, 0.0)], false),
+                    vector(layer, &[(0.0, 5.0), (5.0, 5.0), (5.0, 9.0)], false),
+                ]),
+                std::slice::from_ref(layer),
+                &settings(),
+            )
+            .unwrap()
+        };
+        assert_eq!(program(&untouched), program(&spelled_out));
+    }
+
+    #[test]
     fn entry_settings_choose_source_frequency_pulse_width_and_timing() {
         let timing = GalvoTiming {
             polygon_delay_us: 40,

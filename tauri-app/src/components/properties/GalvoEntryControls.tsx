@@ -5,9 +5,11 @@ import { offlineSources, sourceLabels } from '../../canvas/previewSources';
 import type { GalvoProfileSettings } from '../../types/machine';
 import type { GalvoEntrySettings, GalvoWobble } from '../../types/project';
 import type { DisplayUnit } from '../../utils/lengthUnits';
+import type { SpeedTimeUnit } from '../../utils/speedUnits';
 import { displayToMm, labelWithUnit, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { Toggle } from '../shared/Toggle';
 import { GalvoCutFields } from './GalvoCutFields';
+import { GalvoTimingFields } from './GalvoTimingFields';
 import { NumberInput } from '../shared/NumberInput';
 import { IconButton } from '../shared/IconButton';
 import { Select } from '../shared/Select';
@@ -26,7 +28,10 @@ interface Props {
   onChange: (settings: GalvoEntrySettings) => void;
   /** Offer wobble. Only entries that mark along a line can use it. */
   wobble?: boolean;
+  /** Offer the folded Timing group: jump speed and the delays around each mark. */
+  timing?: boolean;
   displayUnit?: DisplayUnit;
+  speedTimeUnit?: SpeedTimeUnit;
 }
 
 /** Starting values and limits, matching the planner's. */
@@ -34,7 +39,7 @@ export const DEFAULT_GALVO_WOBBLE: GalvoWobble = { enabled: false, diameter_mm: 
 const WOBBLE_DIAMETER_MM = { min: 0.01, max: 5 };
 const WOBBLE_STEP_MM = { min: 0.005, max: 5 };
 
-export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, displayUnit = 'mm' }: Props) {
+export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, timing: offerTiming = false, displayUnit = 'mm', speedTimeUnit = 'minutes' }: Props) {
   const { t } = useTranslation();
   const sources = profile?.sources ?? offlineSources;
   const sourceFor = (id?: string | null) =>
@@ -146,6 +151,17 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
             </>
           )}
         </>
+      )}
+      {offerTiming && (
+        <GalvoTimingFields
+          machineTiming={profile?.timing}
+          settings={settings}
+          onChange={onChange}
+          bsl={bsl}
+          fieldWidthClassName={fieldWidthClassName}
+          displayUnit={displayUnit}
+          speedTimeUnit={speedTimeUnit}
+        />
       )}
     </>
   );

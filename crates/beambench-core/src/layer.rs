@@ -1171,6 +1171,11 @@ mod tests {
     fn template_and_patch_carry_galvo_settings() {
         let galvo = GalvoEntrySettings {
             frequency_khz: Some(60.0),
+            // A recipe keeps the sub-layer's own timing with the rest.
+            timing: Some(crate::galvo::GalvoTiming {
+                polygon_delay_us: 250,
+                ..Default::default()
+            }),
             ..GalvoEntrySettings::default()
         };
         let mut entry = CutEntry::defaults_for(OperationType::Line);

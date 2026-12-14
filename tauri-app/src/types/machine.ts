@@ -1,5 +1,5 @@
 import type { CameraAlignment, CameraCalibration } from './camera';
-import type { CutEntry, GalvoEntrySettings } from './project';
+import type { CutEntry, GalvoEntrySettings, GalvoTiming } from './project';
 import { defaultRasterSettings, defaultVectorSettings } from './cutEntryDefaults';
 
 /** Machine connection and job control types — mirrors beambench-common/machine.rs */
@@ -366,6 +366,8 @@ export interface GalvoProfileSettings {
   flip_x: boolean;
   flip_y: boolean;
   sources: GalvoProfileSource[];
+  /** The machine's mirror and laser timing. */
+  timing?: Partial<GalvoTiming>;
   correction_file?: string | null;
   /** This G3's lens settings file on this computer, written by G3 setup. */
   g3_area_profile?: string | null;
