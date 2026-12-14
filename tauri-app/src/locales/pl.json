@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Usuń nakładające się linie",
         "resume": "Wznów",
         "rubber_band_frame": "Rama z gumką",
+        "frame_mode_trace": "Ślad",
+        "trace_frame": "Podążaj za rzeczywistymi krawędziami projektu",
         "save_gcode": "Zapisz GCode",
         "set_user_origin": "Ustaw punkt zerowy użytkownika",
         "show_last_position": "Pokaż ostatnią pozycję",
@@ -3814,6 +3816,8 @@
     "reload": "Załaduj ponownie",
     "user_origin_not_set": "Wybrano punkt zerowy użytkownika, ale go nie ustawiono. Przesuń laser do zamierzonego punktu początkowego i wybierz opcję Ustaw tutaj przed kadrowaniem lub rozpoczęciem.",
     "current_position_unavailable": "Bieżąca pozycja wymaga podłączonej maszyny ze zgłoszoną pozycją.",
+    "frame_trace_too_many_shapes": "To zadanie ma zbyt wiele osobnych kształtów, aby obrysować je w jednej pętli. Użyj zamiast tego ramki Obrys lub Prostokąt.",
+    "frame_trace_galvo_only": "Ramka Ślad jest przeznaczona dla laserów galvo. Użyj zamiast tego ramki Obrys lub Prostokąt.",
     "dxf_no_usable_geometry": "Plik DXF nie zawiera użytecznej geometrii wektorowej 2D.",
     "dxf_no_usable_geometry_with_entities": "Plik DXF nie zawiera użytecznej geometrii wektorowej 2D. Nieobsługiwane lub uszkodzone elementy: {entities}.",
     "camera": {

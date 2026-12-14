@@ -356,6 +356,8 @@ const REPORTED_MESSAGE_CODES = [
   'machine_zero_requires_home',
   'user_origin_not_set',
   'current_position_unavailable',
+  'frame_trace_too_many_shapes',
+  'frame_trace_galvo_only',
   'network_grbl_no_status',
   'controller_output_active',
   'controller_busy_on_connect',

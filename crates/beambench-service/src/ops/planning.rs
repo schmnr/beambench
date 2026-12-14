@@ -1,6 +1,7 @@
 mod bsl_artwork;
 mod bsl_frame;
 mod bsl_job;
+mod contour_frame;
 pub(super) use bsl_artwork::fiber_percent;
 pub use bsl_artwork::{
     BslArtworkSummary, BslFocusSetting, active_bsl_area, rehearse_bsl_artwork_for_profile,
@@ -15,6 +16,7 @@ pub use bsl_job::{
     PreparedBslGroup, PreparedBslRun, prepare_active_bsl_job, prepare_bsl_job,
     prepare_bsl_job_for_profile, prepare_bsl_staging_group,
 };
+pub(crate) use contour_frame::contour_loop;
 
 use beambench_common::geometry::{Bounds, Point2D};
 use beambench_common::{ControllerDriverId, ControllerSelection, StartFromMode};

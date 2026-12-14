@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Odstranite prekrivajoče se črte",
         "resume": "Nadaljevanje",
         "rubber_band_frame": "Okvir iz gumijastega traku",
+        "frame_mode_trace": "Sled",
+        "trace_frame": "Sledi dejanskim robovom motiva",
         "save_gcode": "Shrani GCode",
         "set_user_origin": "Nastavite uporabniško izhodišče",
         "show_last_position": "Prikaži zadnji položaj",
@@ -3814,6 +3816,8 @@
     "reload": "Ponovno naloži",
     "user_origin_not_set": "Uporabniško izhodišče je izbrano, vendar ni nastavljeno. Premaknite laser na predvideno izhodišče in izberite Set here pred okvirjanjem ali začetkom.",
     "current_position_unavailable": "Trenutni položaj potrebuje povezan stroj s prijavljenim položajem.",
+    "frame_trace_too_many_shapes": "To opravilo ima preveč ločenih oblik, da bi jim sledili v enem krogu. Namesto tega uporabite okvir Obris ali Pravokotnik.",
+    "frame_trace_galvo_only": "Okvir Sled je namenjen galvo laserjem. Namesto tega uporabite okvir Obris ali Pravokotnik.",
     "dxf_no_usable_geometry": "Datoteka DXF ne vsebuje uporabne 2D-vektorske geometrije.",
     "dxf_no_usable_geometry_with_entities": "Datoteka DXF ne vsebuje uporabne 2D-vektorske geometrije. Nepodprte ali nepravilne entitete: {entities}.",
     "camera": {

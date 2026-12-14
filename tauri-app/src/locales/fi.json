@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Poista päällekkäiset viivat",
         "resume": "Jatka",
         "rubber_band_frame": "Kuminauhakehys",
+        "frame_mode_trace": "Jäljitys",
+        "trace_frame": "Seuraa kuvion todellisia reunoja",
         "save_gcode": "Tallenna GCode",
         "set_user_origin": "Aseta käyttäjän origo",
         "show_last_position": "Näytä viimeinen sijainti",
@@ -3814,6 +3816,8 @@
     "reload": "Lataa uudelleen",
     "user_origin_not_set": "Käyttäjän origo on valittu, mutta sitä ei ole asetettu. Siirrä laser aiottuun origoon ja valitse Aseta tästä ennen kehystämistä tai aloittamista.",
     "current_position_unavailable": "Nykyinen sijainti tarvitsee yhdistetyn koneen, jolla on raportoitu sijainti.",
+    "frame_trace_too_many_shapes": "Tässä työssä on liian monta erillistä muotoa yhdellä kierroksella jäljitettäväksi. Käytä sen sijaan kehystä Ääriviiva tai Suorakulmio.",
+    "frame_trace_galvo_only": "Kehys Jäljitys on galvolasereille. Käytä sen sijaan kehystä Ääriviiva tai Suorakulmio.",
     "dxf_no_usable_geometry": "DXF-tiedosto ei sisällä käyttökelpoista 2D-vektorigrafiikkaa.",
     "dxf_no_usable_geometry_with_entities": "DXF-tiedosto ei sisällä käyttökelpoista 2D-vektorigrafiikkaa. Tukemattomat tai virheelliset entiteetit: {entities}.",
     "camera": {

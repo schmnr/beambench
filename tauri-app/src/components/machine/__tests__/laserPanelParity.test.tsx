@@ -388,6 +388,8 @@ describe('Laser panel parity: connected and idle', () => {
     fireEvent.click(outline);
     expect(outline).toHaveAttribute('aria-checked', 'true');
     expect(box).toHaveAttribute('aria-checked', 'false');
+    // Trace is for a galvo's positioning light: a moving head is not offered it.
+    expect(within(mode).queryByRole('radio', { name: 'Trace' })).toBeNull();
   });
 
   it('3.8 Overrides section heading in the Laser panel', async () => {
@@ -866,11 +868,10 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     const g3Frame = within(frameCard).getByRole('button', { name: 'Frame' });
     expect(g3Frame.className).toContain('bg-bb-surface-2');
     expect(g3Frame.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
-    expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).toHaveAttribute('aria-pressed', 'false');
-    expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).not.toHaveAttribute('title');
-    expect(within(frameCard).getByRole('button', { name: 'Box: Rectangular frame' })).toBe(
-      within(frameCard).getByTestId('g3-frame-mode-toggle'),
-    );
+    const g3Shape = within(within(frameCard).getByTestId('g3-frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
+    expect(within(g3Shape).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
+    expect(within(g3Shape).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
+    for (const radio of within(g3Shape).getAllByRole('radio')) expect(radio).not.toHaveAttribute('title');
     const autofocus = within(focus).getByRole('button', { name: 'Autofocus · Fiber' });
     expect(autofocus.className).toContain('bg-bb-accent/[0.14]');
     expect(autofocus.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);

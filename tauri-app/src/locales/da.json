@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Fjern overlappende linjer",
         "resume": "Genoptag",
         "rubber_band_frame": "Gummibåndsramme",
+        "frame_mode_trace": "Spor",
+        "trace_frame": "Følg motivets faktiske kanter",
         "save_gcode": "Gem GCode",
         "set_user_origin": "Indstil brugerorigo",
         "show_last_position": "Vis sidste position",
@@ -3814,6 +3816,8 @@
     "reload": "Genindlæs",
     "user_origin_not_set": "Brugerorigo er valgt, men er ikke blevet indstillet. Flyt laseren til det tilsigtede origo, og vælg Indstil her før indramning eller start.",
     "current_position_unavailable": "Aktuel position kræver en tilsluttet maskine med en rapporteret position.",
+    "frame_trace_too_many_shapes": "Dette job har for mange separate former til at følge dem i én omgang. Brug rammen Omrids eller Rektangel i stedet.",
+    "frame_trace_galvo_only": "Rammen Spor er til galvolasere. Brug rammen Omrids eller Rektangel i stedet.",
     "dxf_no_usable_geometry": "DXF-filen indeholder ingen brugbar 2D-vektorgeometri.",
     "dxf_no_usable_geometry_with_entities": "DXF-filen indeholder ingen brugbar 2D-vektorgeometri. Ikke-understøttede eller ugyldige enheder: {entities}.",
     "camera": {

@@ -284,7 +284,7 @@ export const machineService = {
     return invoke<void>('center_g3_mirrors');
   },
 
-  async previewG3Frame(projectId: string, frameMode: 'rectangular' | 'rubber_band' = 'rectangular') {
+  async previewG3Frame(projectId: string, frameMode: FrameMode = 'rectangular') {
     return invoke<void>('preview_g3_frame', { projectId, frameMode });
   },
 

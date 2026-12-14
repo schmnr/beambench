@@ -84,9 +84,10 @@ const START_FROM_OPTIONS: { value: StartFromMode; labelKey: string }[] = [
   { value: 'user_origin', labelKey: 'panels.machine.laser.start_from.user_origin' },
 ];
 
-type FrameMode = 'rectangular' | 'rubber_band';
+type FrameMode = 'rectangular' | 'rubber_band' | 'contour';
 const FRAME_MODE_RECTANGULAR: FrameMode = 'rectangular';
 const FRAME_MODE_RUBBER_BAND: FrameMode = 'rubber_band';
+const FRAME_MODE_CONTOUR: FrameMode = 'contour';
 
 /** Placement selects: up to the mockup's 156px, narrower when the label needs the room. */
 const PLACEMENT_SELECT_CLASS = 'min-w-0 max-w-[156px] flex-1 overflow-hidden';
@@ -272,7 +273,7 @@ function LocalLaserPanel() {
   const optimizationSnapshotRef = useRef<ProjectOptimization>(
     cloneOptimization(projectOptimization),
   );
-  const [frameMode, setFrameMode] = useState<'rectangular' | 'rubber_band'>('rectangular');
+  const [chosenFrameMode, setFrameMode] = useState<FrameMode>('rectangular');
   const [startInFlight, setStartInFlight] = useState(false);
   const [preflightActionBusy, setPreflightActionBusy] = useState(false);
   const [preflightOnly, setPreflightOnly] = useState(false);
@@ -331,6 +332,10 @@ function LocalLaserPanel() {
   // for that and shows each section as a headed card.
   const isGalvo = useActiveMachineIsGalvo();
   const pauseAvailable = useMachineStore(supportsPause);
+  // Only a galvo's positioning light can trace artwork edges: a choice made
+  // on one falls back to the box on a moving-head laser.
+  const frameMode =
+    chosenFrameMode === FRAME_MODE_CONTOUR && !isGalvo ? FRAME_MODE_RECTANGULAR : chosenFrameMode;
   const galvoTall = isGalvo && orientation !== 'wide';
   const profileLaserOnFraming = !laserOffFrameOnly && (activeProfile?.laser_on_when_framing ?? false);
   const laserOnFramingArmed = !laserOffFrameOnly && (frameConfirm
@@ -840,6 +845,18 @@ function LocalLaserPanel() {
                         </Tooltip>
                       ),
                     },
+                    ...(isGalvo
+                      ? [
+                          {
+                            value: FRAME_MODE_CONTOUR,
+                            label: (
+                              <Tooltip label={t('panels.machine.laser.trace_frame')}>
+                                <span>{t('panels.machine.laser.frame_mode_trace')}</span>
+                              </Tooltip>
+                            ),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </div>

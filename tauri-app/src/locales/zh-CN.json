@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "移除重叠线条",
         "resume": "继续",
         "rubber_band_frame": "橡皮筋边框",
+        "frame_mode_trace": "描边",
+        "trace_frame": "沿图稿的真实边缘移动",
         "save_gcode": "保存 G 代码",
         "set_user_origin": "设置用户原点",
         "show_last_position": "显示上次位置",
@@ -3814,6 +3816,8 @@
     "reload": "重新加载",
     "user_origin_not_set": "用户原点已选择但尚未设置。将激光移动到预期原点，并在取景或开始之前选择在此处设置。",
     "current_position_unavailable": "当前位置需要具有报告位置的连接机器。",
+    "frame_trace_too_many_shapes": "此作业的独立形状过多，无法在一圈内描完。请改用“轮廓”或“矩形”边框。",
+    "frame_trace_galvo_only": "“描边”边框仅适用于振镜激光器。请改用“轮廓”或“矩形”边框。",
     "dxf_no_usable_geometry": "DXF 文件不包含可用的二维矢量几何图形。",
     "dxf_no_usable_geometry_with_entities": "DXF 文件不包含可用的二维矢量几何图形。不支持或格式错误的图元：{entities}。",
     "camera": {

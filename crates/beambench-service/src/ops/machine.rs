@@ -7250,6 +7250,13 @@ pub(crate) fn job_rubber_band_points(project: &Project) -> ServiceResult<Vec<Poi
     Ok(rubber_band_points(&physical_objects))
 }
 
+/// The closed loop that traces the real edges of everything a whole-job
+/// frame goes around.
+pub(crate) fn job_contour_loop(project: &Project) -> ServiceResult<Vec<Point2D>> {
+    let (_, physical_objects) = frame_objects(project, &[])?;
+    planning::contour_loop(&physical_objects)
+}
+
 fn world_bounds_of(objects: &[beambench_core::ProjectObject]) -> Option<Bounds> {
     objects
         .iter()
@@ -7718,6 +7725,22 @@ fn start_frame_with_policy(
             )
         )
     };
+    if frame_mode == "contour" {
+        // The positioning light of a galvo can follow artwork edges quickly
+        // enough to show them. A moving head cannot.
+        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        if session_lock.as_ref().is_some_and(|session| {
+            !matches!(
+                session,
+                MachineSessionHandle::Jcz(_) | MachineSessionHandle::Galvo(_)
+            )
+        }) {
+            return Err(ServiceError::invalid_state(
+                "[frame_trace_galvo_only] The Trace frame is for galvo lasers. Use the Outline or Box frame instead.",
+            )
+            .with_details(json!({ "kind": "frame_trace_galvo_only" })));
+        }
+    }
     let frame_power = if ruida_frame || laser_off_once {
         0.0
     } else {
@@ -7729,6 +7752,12 @@ fn start_frame_with_policy(
             let hull_points = rubber_band_points(&physical_objects);
             build_hull_frame_plan(&hull_points, &physical_bounds, frame_power, frame_feed_rate)
         }
+        "contour" => build_hull_frame_plan(
+            &planning::contour_loop(&physical_objects)?,
+            &physical_bounds,
+            frame_power,
+            frame_feed_rate,
+        ),
         _ => build_frame_plan(&physical_bounds, frame_power, frame_feed_rate),
     };
 
@@ -16470,6 +16499,26 @@ pub(crate) mod tests {
         assert_eq!(
             ctx.project.lock().unwrap().as_ref().unwrap().start_from,
             StartFromMode::UserOrigin
+        );
+    }
+
+    #[test]
+    fn traced_frame_is_refused_on_a_moving_head_laser_before_anything_is_sent() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        *ctx.project.lock().unwrap() = Some(frame_project());
+
+        let error = frame_job(&ctx, "contour", &[], false, None).unwrap_err();
+
+        assert!(
+            error.message.contains("[frame_trace_galvo_only]"),
+            "{}",
+            error.message
+        );
+        assert!(ctx.job.lock().unwrap().is_none());
+        assert!(
+            sent_lines(&transport)
+                .iter()
+                .all(|line| !line.contains('X'))
         );
     }
 

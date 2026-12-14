@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Çakışan çizgileri kaldırın",
         "resume": "Devam et",
         "rubber_band_frame": "Lastik bant çerçevesi",
+        "frame_mode_trace": "İzle",
+        "trace_frame": "Tasarımın gerçek kenarlarını izle",
         "save_gcode": "GCode'u kaydet",
         "set_user_origin": "Kullanıcı Orijinini Ayarla",
         "show_last_position": "Son Konumu Göster",
@@ -3814,6 +3816,8 @@
     "reload": "Yeniden yükle",
     "user_origin_not_set": "Kullanıcı Orijini seçili ancak ayarlanmadı. Lazeri istenilen başlangıç ​​noktasına taşıyın ve çerçevelemeden veya başlamadan önce Buraya ayarla seçeneğini seçin.",
     "current_position_unavailable": "Geçerli Konum, rapor edilen konuma sahip bağlı bir makineye ihtiyaç duyar.",
+    "frame_trace_too_many_shapes": "Bu işte tek turda izlenemeyecek kadar çok ayrı şekil var. Bunun yerine Dış hat veya Dikdörtgen çerçevesini kullanın.",
+    "frame_trace_galvo_only": "İzle çerçevesi galvo lazerler içindir. Bunun yerine Dış hat veya Dikdörtgen çerçevesini kullanın.",
     "dxf_no_usable_geometry": "DXF dosyasında kullanılabilir 2B vektör geometrisi yok.",
     "dxf_no_usable_geometry_with_entities": "DXF dosyasında kullanılabilir 2B vektör geometrisi yok. Desteklenmeyen veya hatalı varlıklar: {entities}.",
     "camera": {

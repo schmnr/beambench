@@ -1054,6 +1054,42 @@ mod tests {
     }
 
     #[test]
+    fn a_traced_frame_of_several_shapes_runs_dark_and_stays_a_frame() {
+        use beambench_core::object::{ObjectData, ShapeKind};
+        let shape = |x: f64, kind| {
+            beambench_core::ProjectObject::new(
+                "Shape",
+                beambench_core::LayerId::new(),
+                Bounds::new(Point2D::new(x, 20.0), Point2D::new(x + 20.0, 40.0)),
+                ObjectData::Shape {
+                    kind,
+                    width: 20.0,
+                    height: 20.0,
+                    corner_radius: 0.0,
+                },
+            )
+        };
+        let shapes = [
+            shape(10.0, ShapeKind::Rectangle),
+            shape(60.0, ShapeKind::Ellipse),
+        ];
+        let tour = crate::ops::planning::contour_loop(&shapes).unwrap();
+        let traced = beambench_planner::build_hull_frame_plan(
+            &tour,
+            &Bounds::new(Point2D::new(10.0, 20.0), Point2D::new(80.0, 40.0)),
+            0.0,
+            6000.0,
+        );
+        let board = SharedBoard::new();
+        let mut session = connect(&board);
+        let frame = build_jcz_frame_job(&session.job_inputs(), &traced).unwrap();
+        assert_eq!(frame.job.kind, JczJobKind::Frame);
+        let mut job = session.start_job(frame).unwrap();
+        run_to_end(&mut session, &mut job);
+        assert!(board.with(|board| board.is_dark()));
+    }
+
+    #[test]
     fn a_frame_plan_that_would_mark_is_refused() {
         let board = SharedBoard::new();
         let session = connect(&board);

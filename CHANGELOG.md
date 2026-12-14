@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Galvo lasers have a third frame shape, Trace. The positioning light
+  follows the real outside edges of the artwork, hopping between separate
+  objects, and loops until you finish framing. Images trace as their
+  rectangle. The marking laser stays off, and a trace that would leave the
+  field is refused before anything is sent. Not yet confirmed on physical
+  hardware.
 - The Library opens at once with a large art library loaded. It used to
   wait several seconds while every full-size image was read in.
 - Material library groups can be folded. Click a material's heading to hide
