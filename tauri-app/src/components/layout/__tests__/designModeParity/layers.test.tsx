@@ -50,7 +50,21 @@ afterEach(() => resetDesignStores());
 
 const card = () => screen.getByTestId('layer-block');
 const inCard = () => within(card());
-const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+/** The options of a themed Select trigger (text, value, disabled), read by opening and closing it. */
+function optionsOf(trigger: HTMLElement) {
+  fireEvent.click(trigger);
+  const found = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => ({
+    text: o.textContent,
+    value: o.getAttribute('data-value'),
+    disabled: o.getAttribute('aria-disabled') === 'true',
+  }));
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  return found;
+}
+const optionTexts = (trigger: HTMLElement) => optionsOf(trigger).map((o) => o.text);
+/** The raster block of the first entry, and its raster Mode select. */
+const rasterBlock = () => inCard().getByTestId('raster-settings-entry-1');
+const rasterModeSelect = () => within(rasterBlock()).getByRole('combobox', { name: 'Mode' });
 /** The operation Mode select (the shared Select, named "Mode" since Task 6). */
 const operationSelect = (scope: HTMLElement = card()) =>
   within(within(scope).getAllByTestId('sub-layer-mode-control')[0]).getByRole('combobox', { name: 'Mode' });
@@ -416,8 +430,7 @@ describe('Design parity: core cut fields and mode picker (10.5, 10.9)', () => {
 
   it('10.9 an image layer adds "Image" to the operation options', async () => {
     await renderDesign(imageLayer);
-    expect(operationSelect()).toBeInTheDocument();
-    expect(optionLabels('Mode')).toEqual(['Line', 'Fill', 'Offset Fill', 'Image']);
+    expect(optionTexts(operationSelect())).toEqual(['Line', 'Fill', 'Offset Fill', 'Image']);
   });
 
   it('10.5 the speed-limit status shows when the speed exceeds the profile maximum', async () => {
@@ -467,7 +480,8 @@ describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
     expect(inCard().getByLabelText('Overscan (mm)')).toBeInTheDocument();
     expect(inCard().getByRole('checkbox', { name: 'Bidirectional' })).toBeChecked();
     const angles = inCard().getByRole('combobox', { name: 'Fill angles' });
-    expect(angles).toHaveValue('single');
+    expect(optionsOf(angles).find((o) => o.text === 'Single angle')?.value).toBe('single');
+    expect(angles).toHaveTextContent('Single angle');
     expect(optionTexts(angles)).toEqual(['Single angle', 'Cross-Hatch', 'Multiple angles']);
     expect(inCard().queryByLabelText('Angle count')).toBeNull();
     // A fill layer has no raster Mode select (image only).
@@ -480,7 +494,7 @@ describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
       const layer = useProjectStore.getState().project!.layers[0];
       layer.entries[0].raster_settings = makeRasterSettings({ angle_passes: 2, angle_increment_deg: 90, crosshatch: true });
     });
-    expect(inCard().getByRole('combobox', { name: 'Fill angles' })).toHaveValue('cross');
+    expect(inCard().getByRole('combobox', { name: 'Fill angles' })).toHaveTextContent('Cross-Hatch');
     expect(inCard().getByLabelText('Angle count')).toHaveValue(2);
     expect(inCard().getByLabelText('Angle Increment (°)')).toBeInTheDocument();
     expect(inCard().getByText(/Total sweeps/)).toBeInTheDocument();
@@ -488,13 +502,13 @@ describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
 
   it('10.6 an image layer: raster Mode with every option, overscan, no fill angles', async () => {
     await renderDesign(imageLayer);
-    // Task 7 gives the raster Mode select a name; today it is the select holding floyd_steinberg.
-    const raster = inCard().getAllByRole('combobox').find((s) => (s as HTMLSelectElement).value === 'floyd_steinberg') as HTMLSelectElement;
+    const raster = rasterModeSelect();
+    expect(raster).toHaveTextContent('Floyd-Steinberg');
     expect(optionTexts(raster)).toEqual([
       'Grayscale', 'Threshold', 'Floyd-Steinberg', 'Ordered Dither', 'Stucki', 'Jarvis', 'Sierra',
       'Atkinson', 'Halftone', 'Newsprint', 'Sketch', '3D Sliced (Experimental)',
     ]);
-    expect(within(raster).getAllByRole('option').every((o) => !(o as HTMLOptionElement).disabled)).toBe(true);
+    expect(optionsOf(raster).every((o) => !o.disabled)).toBe(true);
     expect(inCard().getByText('Raster')).toBeInTheDocument();
     expect(inCard().getByLabelText('Line Interval (mm)')).toBeInTheDocument();
     expect(inCard().getByLabelText('Overscan (mm)')).toBeInTheDocument();
@@ -507,8 +521,7 @@ describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
       useProjectStore.getState().project!.layers[0].entries[0].raster_settings = makeRasterSettings({ mode: 'grayscale' });
       useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'jcz', firmware_type: 'jcz', galvo: { field_width_mm: 110, field_height_mm: 110, swap_xy: false, flip_x: false, flip_y: false, sources: [] } } as Partial<MachineProfile>)], activeProfileId: 'jcz' });
     });
-    const grayscale = inCard().getByRole('option', { name: /^Grayscale · Unsupported on this machine$/ }) as HTMLOptionElement;
-    expect(grayscale.disabled).toBe(true);
+    expect(optionsOf(rasterModeSelect())[0]).toEqual({ text: 'Grayscale · Unsupported on this machine', value: 'grayscale', disabled: true });
     expect(inCard().queryByLabelText('Overscan (mm)')).toBeNull();
   });
 
@@ -517,10 +530,24 @@ describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
       depthMapLayer();
       useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'pecker', firmware_type: 'laser_pecker' })], activeProfileId: 'pecker' });
     });
-    expect((inCard().getByRole('option', { name: /3D Sliced \(Experimental\) · Unsupported on this machine/ }) as HTMLOptionElement).disabled).toBe(true);
+    const last = optionsOf(rasterModeSelect()).pop();
+    expect(last).toEqual({ text: '3D Sliced (Experimental) · Unsupported on this machine', value: 'depth_map', disabled: true });
   });
 
-  it.todo('Task 7: the raster Mode select has the accessible name "Mode" and becomes the shared Select');
+  it('Task 7: the raster Mode select has the accessible name "Mode" and becomes the shared Select', async () => {
+    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    await renderDesign(() => {
+      imageLayer();
+      useProjectStore.setState({ updateCutEntry });
+    });
+    // Two selects are named "Mode" on an image layer: the operation (in the stack body) and the raster method.
+    expect(inCard().getAllByRole('combobox', { name: 'Mode' })).toHaveLength(2);
+    expect(within(rasterBlock()).getByRole('heading', { name: 'Raster' })).toBeInTheDocument();
+    expect(rasterBlock().querySelector('select')).toBeNull();
+    fireEvent.click(rasterModeSelect());
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Halftone' }));
+    expect(updateCutEntry).toHaveBeenCalledWith('layer-image', 'entry-1', { raster_settings: { ...makeRasterSettings(), mode: 'halftone' } });
+  });
 });
 
 describe('Design parity: offset fill block (10.7) and vector block (10.8)', () => {
@@ -635,13 +662,17 @@ describe('Design parity: layer tab strip and Cut Settings dialog (10.15, 10.14, 
     expect(tab).toHaveAttribute('role', 'tab');
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(tab.closest('[role="tablist"]')).not.toBeNull();
-    // Task 7 converts the tab title to a Tooltip.
-    expect(tab).toHaveAttribute('title', 'Cut Layer');
+    // Task 7: the tab's native title became an app Tooltip with the same text.
+    expect(tab).not.toHaveAttribute('title');
+    fireEvent.focus(tab);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Cut Layer');
+    fireEvent.blur(tab);
     expect(within(tab).getByRole('img', { name: 'Mode: Line' })).toBeInTheDocument();
     expect(within(tab).getByTestId('tab-mode-icon')).toHaveAttribute('data-operation', 'line');
     expect(within(tab).getByTestId('tab-label')).toHaveTextContent('Cut Layer');
     expect(within(tab).getByTestId('speed-power')).toHaveTextContent('3000/80%');
-    expect(within(tab).getByRole('button', { name: 'Show' })).toBeInTheDocument();
+    // Task 7: the eye is a sibling of the tab button, named for its action and layer.
+    expect(screen.getByRole('button', { name: 'Hide Cut Layer' })).toBeInTheDocument();
     expect(tab.getAttribute('draggable')).toBe('true');
     expect(screen.getByRole('button', { name: 'Add layer' })).toHaveAttribute('data-testid', 'add-layer-tab');
   });
@@ -662,7 +693,7 @@ describe('Design parity: layer tab strip and Cut Settings dialog (10.15, 10.14, 
     await renderDesign(lineLayer);
     fireEvent.doubleClick(screen.getByTestId('layer-tab'));
     const overlay = screen.getByTestId('cut-settings-overlay');
-    expect(within(overlay).getByText('Cut Settings')).toBeInTheDocument();
+    expect(within(overlay).getByText('Cut settings')).toBeInTheDocument();
     expect(within(overlay).getByRole('button', { name: 'Previous layer' })).toBeDisabled();
     expect(within(overlay).getByRole('button', { name: 'Next layer' })).toBeDisabled();
     expect(within(overlay).getByTestId('layer-name-input')).toHaveValue('Cut Layer');
@@ -688,8 +719,62 @@ describe('Design parity: layer tab strip and Cut Settings dialog (10.15, 10.14, 
     expect(screen.queryByTestId('add-layer-tab')).toBeNull();
   });
 
-  it.todo('Task 7: Cut Settings is role="dialog" with a labelled name field that commits on blur');
-  it.todo('Task 7: the tab rename input has an accessible name and the tab Show toggle is not nested in the tab button');
+  it('Task 7: Cut Settings is role="dialog" on the shared frame with a labelled name field (it writes on each keystroke, as before)', async () => {
+    const updateLayer = vi.fn().mockResolvedValue(true);
+    await renderDesign(() => {
+      lineLayer();
+      useProjectStore.setState({ updateLayer });
+    });
+    fireEvent.doubleClick(screen.getByTestId('layer-tab'));
+    const dialog = screen.getByRole('dialog', { name: 'Cut settings' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByTestId('cut-settings-overlay')).toContainElement(dialog);
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveAttribute('data-testid', 'layer-name-input');
+    fireEvent.change(name, { target: { value: 'Engrave' } });
+    expect(updateLayer).toHaveBeenCalledWith('layer-line', { name: 'Engrave' });
+    fireEvent.keyDown(name, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Cut settings' })).toBeNull();
+  });
+
+  it('Task 7: the tab rename input has an accessible name and the tab Show toggle is not nested in the tab button', async () => {
+    const setLayerVisible = vi.spyOn(projectService, 'setLayerVisible').mockResolvedValue(undefined as never);
+    await renderDesign(() => {
+      lineLayer();
+      useProjectStore.setState({ loadProject: vi.fn().mockResolvedValue(undefined) });
+    });
+    const tab = screen.getByTestId('layer-tab');
+    expect(within(tab).queryByRole('button')).toBeNull();
+    const eye = screen.getByRole('button', { name: 'Hide Cut Layer' });
+    expect(tab.contains(eye)).toBe(false);
+    expect(eye.parentElement).toBe(tab.parentElement);
+    expect(eye).not.toHaveAttribute('aria-pressed');
+    await act(async () => { fireEvent.click(eye); });
+    expect(setLayerVisible).toHaveBeenCalledWith('layer-line', false);
+    // The tab keeps its role, drag and handlers on the same element.
+    expect(tab).toHaveAttribute('role', 'tab');
+    expect(tab).toHaveAttribute('draggable', 'true');
+    await act(async () => { fireEvent.contextMenu(tab); });
+    fireEvent.click(screen.getByTestId('context-menu-item-rename'));
+    const rename = screen.getByTestId('tab-rename-input');
+    expect(rename).toHaveAccessibleName('Name');
+    expect(rename).not.toHaveClass('text-xxs');
+  });
+
+  it('Task 7: a hidden inactive layer shows its eye as "Show {name}" and turns it back on', async () => {
+    const setLayerVisible = vi.spyOn(projectService, 'setLayerVisible').mockResolvedValue(undefined as never);
+    await renderDesign(() => {
+      lineLayer();
+      const hidden = lineLayerData({ id: 'layer-hidden', name: 'Hidden Layer', visible: false, color_tag: '#00FF00' });
+      const project = useProjectStore.getState().project!;
+      useProjectStore.setState({ project: { ...project, layers: [...project.layers, hidden] }, loadProject: vi.fn().mockResolvedValue(undefined) });
+    });
+    const eye = screen.getByRole('button', { name: 'Show Hidden Layer' });
+    await act(async () => { fireEvent.click(eye); });
+    expect(setLayerVisible).toHaveBeenCalledWith('layer-hidden', true);
+    // Clicking the eye does not select the layer.
+    expect(useProjectStore.getState().selectedLayerId).toBe('layer-line');
+  });
 });
 
 describe('Design parity: wide bottom dock layout (Part 10 notes)', () => {

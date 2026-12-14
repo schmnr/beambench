@@ -2166,7 +2166,7 @@
       "depth_cleanup_same_as_layer": "Same as layer"
     },
     "cut_settings": {
-      "title": "Cut Settings",
+      "title": "Cut settings",
       "previous_layer": "Previous layer",
       "next_layer": "Next layer"
     },

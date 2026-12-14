@@ -15,6 +15,8 @@ import { PALETTE_COLORS } from '../../constants/palette';
 import { formatSpeedForDisplay } from '../../utils/speedUnits';
 import { useUiStore } from '../../stores/uiStore';
 import { ContextMenu } from '../shared/ContextMenu';
+import { IconButton } from '../shared/IconButton';
+import { Tooltip } from '../shared/Tooltip';
 import { buildLayerContextMenuItems } from './layerMenuItems';
 import { buildLayerListHeaderMenuItems } from './LayerListHeaderMenu';
 import { CutSettingsEditor } from './CutSettingsEditor';
@@ -160,9 +162,20 @@ export function LayerTabs() {
             return source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown');
           }))].join(' / ') : '';
         const hidden = layer.visible === false;
+        const showEye = active || hidden;
+        const name = displayLayerName(layer);
         return (
-          <button
+          // The tab and its eye share one row; the eye is not nested in the tab button.
+          <div
             key={layer.id}
+            role="presentation"
+            className={`relative flex items-center ${active ? 'flex-shrink-0' : 'min-w-0 flex-shrink'}`}
+            // Inactive tabs compress browser-style; active keeps full detail.
+            style={active ? undefined : { maxWidth: '8rem', minWidth: '1.9rem' }}
+          >
+          <Tooltip label={[layer.name, sources].filter(Boolean).join(' · ')}>
+          <button
+            type="button"
             onClick={(e) => handleTabClick(layer.id, e.shiftKey)}
             onDoubleClick={() => {
               if (workspaceMode === 'run') return;
@@ -215,21 +228,16 @@ export function LayerTabs() {
               setDragIndex(null);
               setDropIndex(null);
             }}
-            className={`relative flex h-[26px] items-center gap-1.5 rounded-[6px] border px-2.5 text-label transition-colors ${
+            className={`relative flex h-[26px] min-w-0 flex-1 items-center gap-1.5 rounded-[6px] border pl-2.5 ${showEye ? 'pr-6' : 'pr-2.5'} text-label transition-colors ${
               active
-                ? 'flex-shrink-0 border-bb-button-border bg-bb-surface-2 font-semibold text-bb-text'
-                : `min-w-0 flex-shrink font-medium text-bb-text-muted hover:bg-bb-hover hover:text-bb-text ${
+                ? 'border-bb-button-border bg-bb-surface-2 font-semibold text-bb-text'
+                : `font-medium text-bb-text-muted hover:bg-bb-hover hover:text-bb-text ${
                   layer.is_tool_layer ? 'border-bb-button-border' : 'border-transparent'
                 }`
             } ${layer.is_tool_layer ? 'border-dashed' : ''} ${dragIndex === index ? 'opacity-40' : ''}`}
-            style={{
-              // Inactive tabs compress browser-style; active keeps full detail.
-              ...(active ? {} : { maxWidth: '8rem', minWidth: '1.9rem' }),
-              ...(dropIndex === index
-                ? { outline: '2px solid rgb(var(--bb-accent))', outlineOffset: -2 }
-                : {}),
-            }}
-            title={[layer.name, sources].filter(Boolean).join(' · ')}
+            style={dropIndex === index
+              ? { outline: '2px solid rgb(var(--bb-accent))', outlineOffset: -2 }
+              : undefined}
           >
             <span
               className="h-2 w-2 flex-shrink-0 rounded-full"
@@ -239,14 +247,14 @@ export function LayerTabs() {
               className="flex shrink-0 items-center"
               role="img"
               aria-label={`${t('panels.layers.header.mode')}: ${operationDisplayLabel(operation)}`}
-              title={operationDisplayLabel(operation)}
             >
               <LayerModeIcon operation={operation} size={11} testId="tab-mode-icon" />
             </span>
             {renamingLayerId === layer.id ? (
               <input
                 autoFocus
-                className="w-24 rounded border border-bb-accent bg-bb-input px-0.5 text-xxs text-bb-text"
+                aria-label={t('panels.properties.name')}
+                className="h-5 w-24 rounded-[4px] border border-bb-accent bg-bb-input px-1 text-hint text-bb-text"
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
                 onBlur={() => { void handleCommitRename(); }}
@@ -265,7 +273,7 @@ export function LayerTabs() {
                 data-testid="tab-rename-input"
               />
             ) : (
-              <span className="min-w-0 max-w-32 truncate" data-testid="tab-label">{displayLayerName(layer)}</span>
+              <span className="min-w-0 max-w-32 truncate" data-testid="tab-label">{name}</span>
             )}
             {active && sources && <span className="max-w-32 truncate">{sources}</span>}
             {active && !layer.is_tool_layer && entry && (
@@ -273,40 +281,38 @@ export function LayerTabs() {
                 {formatSpeedForDisplay(entry.speed_mm_min ?? 1000, displayUnit, speedTimeUnit)}/{entry.power_percent ?? 50}%
               </span>
             )}
-            {(active || hidden) && (
-            <span
-              role="button"
-              tabIndex={0}
-              aria-label={t('panels.layers.header.show')}
-              className={`flex-shrink-0 ${hidden ? 'text-bb-text-dim' : ''}`}
-              style={{ opacity: hidden ? 0.6 : 1 }}
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleToggleVisible(layer.id, hidden);
-              }}
+          </button>
+          </Tooltip>
+          {showEye && (
+            <button
+              type="button"
+              aria-label={t(hidden ? 'panels.outliner.show_named' : 'panels.outliner.hide_named', { name })}
+              // While a tab is dragged the eye lets the drag reach the tab under it.
+              className={`absolute right-1 flex h-5 w-5 items-center justify-center rounded-[4px] transition-colors hover:bg-bb-hover hover:text-bb-text ${
+                hidden ? 'text-bb-text-dim opacity-60' : 'text-bb-text-muted'
+              } ${dragIndex !== null ? 'pointer-events-none' : ''}`}
+              onClick={() => void handleToggleVisible(layer.id, hidden)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.stopPropagation();
-                  void handleToggleVisible(layer.id, hidden);
-                }
+                // Keep Enter and Space away from the window's shortcuts; the button still clicks.
+                if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
               }}
             >
-              {hidden ? <EyeOff size={11} /> : <Eye size={11} />}
-            </span>
-            )}
-          </button>
+              {hidden ? <EyeOff size={12} /> : <Eye size={12} />}
+            </button>
+          )}
+          </div>
         );
       })}
       {workspaceMode === 'design' && (
-        <button
-          onClick={() => void handleAddLayer()}
-          aria-label={t('panels.layers.add_layer')}
-          title={t('panels.layers.add_layer')}
-          data-testid="add-layer-tab"
-          className="relative flex h-[26px] w-[26px] flex-shrink-0 items-center justify-center rounded-[6px] text-bb-text-muted transition-colors hover:bg-bb-hover hover:text-bb-text"
-        >
-          <Plus size={12} />
-        </button>
+        <div className="flex flex-shrink-0 items-center">
+          <IconButton
+            size="header"
+            icon={<Plus size={16} />}
+            label={t('panels.layers.add_layer')}
+            onClick={() => void handleAddLayer()}
+            testId="add-layer-tab"
+          />
+        </div>
       )}
 
       {/* Per-layer context menu (ported from the layer table rows) */}

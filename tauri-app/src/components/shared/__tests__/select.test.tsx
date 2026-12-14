@@ -390,6 +390,17 @@ describe('Select', () => {
     expect(label?.className).toContain('sr-only');
   });
 
+  it('truncateLabel lets a long visible label shrink and truncate beside the trigger', () => {
+    const { trigger } = setup({ truncateLabel: true });
+    const label = document.getElementById(trigger.getAttribute('aria-labelledby') ?? '')!;
+    expect(label.className).toContain('truncate');
+    expect(label.className).toContain('min-w-0');
+    expect(label.className).not.toContain('shrink-0');
+    expect(label.parentElement!.className).toContain('min-w-0');
+    expect(label.parentElement!.className).toContain('flex-1');
+    expect(trigger.className).toContain('shrink-0');
+  });
+
   it('shows the label by default', () => {
     const { trigger } = setup();
     const label = document.getElementById(trigger.getAttribute('aria-labelledby') ?? '');

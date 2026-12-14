@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { makeLayer, makeRasterSettings } from '../../../test-utils/projectFixtures';
 import { FocusTestDialog } from '../FocusTestDialog';
@@ -14,6 +14,7 @@ import {
   type QualityTestRequest,
   type SessionState,
 } from '../../../types/machine';
+import { chooseOptionByValueSync, selectedOptionValue } from '../../../test-utils/selectHelpers';
 
 const mockInvoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
@@ -861,14 +862,13 @@ describe('Tests on a galvo laser', () => {
       layers: [makeLayer({ id: 'sample' })],
     } });
     render(<MaterialTestDialog onClose={vi.fn()} />);
-    const angles = screen.getByRole('combobox', { name: 'Fill angles' });
-    fireEvent.change(angles, { target: { value: 'multiple' } });
+    chooseOptionByValueSync('Fill angles', 'multiple');
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     const request = await lastRequest('quality_test_preview');
     expect(request.label_units).toEqual(['mm', 'seconds']);
     expect(request.sample_entry.raster_settings).toMatchObject({ angle_passes: 3, angle_increment_deg: 60 });
     expect(await screen.findByText('A1')).toBeDefined();
-    fireEvent.change(angles, { target: { value: 'single' } });
+    chooseOptionByValueSync('Fill angles', 'single');
     expect(screen.queryByText('A1')).toBeNull();
   });
 
@@ -908,8 +908,7 @@ describe('Tests on a galvo laser', () => {
     render(<Dialog onClose={vi.fn()} />);
     const picker = await screen.findByTestId('qt-preset-picker');
     fireEvent.change(picker, { target: { value: 'p1' } });
-    const source = within(screen.getByTestId(`qt-${tool}-galvo`)).getAllByRole('combobox')[0];
-    await waitFor(() => expect((source as HTMLSelectElement).value).toBe('diode'));
+    await waitFor(() => expect(selectedOptionValue('Galvo source')).toBe('diode'));
     fireEvent.click(screen.getByTestId(`qt-${tool}-preview`));
     const request = await lastRequest('quality_test_preview');
     expect(tool === 'material' ? request.sample_entry.galvo : request.galvo).toEqual(galvo);
@@ -1003,10 +1002,7 @@ describe('Tests on a galvo laser', () => {
     expect(request.x_axis).toMatchObject({ param: 'frequency', min: 20, max: 100 });
 
     // The diode has its own range and no choice of pulse widths.
-    const sourceSelect = within(screen.getByTestId('qt-material-galvo')).getAllByRole(
-      'combobox',
-    )[0];
-    fireEvent.change(sourceSelect, { target: { value: 'diode' } });
+    chooseOptionByValueSync('Galvo source', 'diode');
     expect(axisOptions('y_axis').find((o) => o.value === 'pulse_width')?.disabled).toBe(true);
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     request = await lastRequest('quality_test_preview');
@@ -1028,10 +1024,7 @@ describe('Tests on a galvo laser', () => {
       min: 100,
       max: 350,
     });
-    const sourceSelect = within(screen.getByTestId('qt-material-galvo')).getAllByRole(
-      'combobox',
-    )[0];
-    fireEvent.change(sourceSelect, { target: { value: 'diode' } });
+    chooseOptionByValueSync('Galvo source', 'diode');
     expect((screen.getByTestId('qt-material-x_axis-param') as HTMLSelectElement).value).toBe(
       'power',
     );
@@ -1087,10 +1080,7 @@ describe('Tests on a galvo laser', () => {
     seedActiveProfile(galvoProfile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<IntervalTestDialog onClose={vi.fn()} />);
-    const sourceSelect = within(screen.getByTestId('qt-interval-galvo')).getAllByRole(
-      'combobox',
-    )[0];
-    fireEvent.change(sourceSelect, { target: { value: 'diode' } });
+    chooseOptionByValueSync('Galvo source', 'diode');
     fireEvent.click(screen.getByTestId('qt-interval-preview'));
     const request = await lastRequest('quality_test_preview');
     expect(request.galvo).toMatchObject({ source_id: 'diode' });

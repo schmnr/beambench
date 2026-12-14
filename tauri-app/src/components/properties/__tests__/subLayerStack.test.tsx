@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react';
 import { SubLayerStack } from '../SubLayerStack';
 import { LayerList } from '../../layers/LayerList';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -76,9 +76,10 @@ describe('SubLayerStack', () => {
 
     render(<SubLayerStack layerId="l1" />);
 
-    const modeSelect = screen.getAllByRole('combobox')[1];
-    const options = Array.from(modeSelect.querySelectorAll('option')).map((option) =>
-      option.getAttribute('value'),
+    const rasterBlock = within(screen.getByTestId('raster-settings-entry-1'));
+    fireEvent.click(rasterBlock.getByRole('combobox', { name: 'Mode' }));
+    const options = within(screen.getByRole('listbox')).getAllByRole('option').map((option) =>
+      option.getAttribute('data-value'),
     );
     expect(options).toEqual([
       'grayscale',

@@ -23,6 +23,8 @@ interface SelectProps {
   testId?: string;
   /** Keep the label as the accessible name but do not show it (the trigger stands alone). */
   hideLabel?: boolean;
+  /** Let a long visible label (an object name) shrink and truncate; the trigger keeps its width. */
+  truncateLabel?: boolean;
 }
 
 const ROW_HEIGHT = 28;
@@ -55,7 +57,7 @@ function computePosition(trigger: HTMLElement, optionCount: number): CSSProperti
     : { ...base, top: rect.bottom + GAP };
 }
 
-export function Select({ label, value, options, onChange, disabled, selectClassName, testId, hideLabel }: SelectProps) {
+export function Select({ label, value, options, onChange, disabled, selectClassName, testId, hideLabel, truncateLabel }: SelectProps) {
   const baseId = useId();
   const labelId = `${baseId}-label`;
   const listId = `${baseId}-list`;
@@ -257,10 +259,10 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
   const activeId = open && options[active] ? optionId(active) : undefined;
 
   return (
-    <div className="flex min-h-8 items-center justify-between gap-3 text-xs">
+    <div className={`flex min-h-8 items-center justify-between gap-3 text-xs${truncateLabel ? ' min-w-0 flex-1' : ''}`}>
       <span
         id={labelId}
-        className={hideLabel ? 'sr-only' : 'shrink-0 text-bb-text-muted'}
+        className={hideLabel ? 'sr-only' : truncateLabel ? 'min-w-0 truncate text-bb-text-muted' : 'shrink-0 text-bb-text-muted'}
         onClick={() => triggerRef.current?.focus()}
       >
         {label}
@@ -279,7 +281,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
         onClick={() => (open ? close(false) : openList())}
         onKeyDown={onKeyDown}
         style={selectClassName ? undefined : { minWidth: '6rem' }}
-        className={`${selectClassName ?? ''} inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
+        className={`${selectClassName ?? ''} ${truncateLabel ? 'shrink-0 ' : ''}inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
       >
         {/* Every label is stacked in one cell so the trigger is as wide as the longest and never clips. */}
         <span className="grid min-w-0 flex-1">

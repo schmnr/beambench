@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { CutSettingsEditor } from '../CutSettingsEditor';
-import { selectedOptionLabel } from '../../../test-utils/selectHelpers';
+import '@testing-library/jest-dom/vitest';
+import { chooseOptionByValueSync, optionLabels, optionValues, selectedOptionLabel, selectedOptionValue } from '../../../test-utils/selectHelpers';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useAppStore } from '../../../stores/appStore';
@@ -39,23 +40,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Open the themed Select named `name` and click the option holding `value`. */
-function chooseOptionByValueSync(name: string, value: string) {
-  fireEvent.click(screen.getByRole('combobox', { name }));
-  const option = screen.getByRole('listbox').querySelector(`[role="option"][data-value="${value}"]`);
-  if (!option) throw new Error(`No option ${value}`);
-  fireEvent.click(option);
-}
-
-/** The option values of the themed Select named `name`, in order. */
-function optionValues(name: string): Array<string | null> {
-  const trigger = screen.getByRole('combobox', { name });
-  fireEvent.click(trigger);
-  const values = Array.from(screen.getByRole('listbox').querySelectorAll('[role="option"]')).map((o) => o.getAttribute('data-value'));
-  fireEvent.keyDown(trigger, { key: 'Escape' });
-  return values;
-}
-
 describe('CutSettingsEditor', () => {
   it('displays fractional G3 power and commits the complete value once', () => {
     const layer = makeLayer();
@@ -90,7 +74,7 @@ describe('CutSettingsEditor', () => {
     useMachineStore.setState({ profiles: [], activeProfileId: null });
     useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Galvo source' }), { target: { value: 'diode' } });
+    chooseOptionByValueSync('Galvo source', 'diode');
     expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, {
       galvo: { frequency_khz: 35, source_id: 'diode' },
     });
@@ -122,9 +106,9 @@ describe('CutSettingsEditor', () => {
     change({ frequency_khz: 45.5 });
     fireEvent.click(screen.getByRole('button', { name: 'Use the profile frequency' }));
     change({ frequency_khz: null });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Pulse width (ns)' }), { target: { value: '180' } });
+    chooseOptionByValueSync('Pulse width (ns)', '180');
     change({ pulse_width_ns: 180 });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Galvo source' }), { target: { value: 'diode' } });
+    chooseOptionByValueSync('Galvo source', 'diode');
     change({ source_id: 'diode', pulse_width_ns: null, frequency_khz: null });
     const next = { ...layer, entries: [{ ...layer.entries[0], galvo: { source_id: 'diode' } }] };
     act(() => useProjectStore.setState({ project: makeProject({ layers: [next] }) }));
@@ -179,10 +163,7 @@ describe('CutSettingsEditor', () => {
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
-    const shown = (name: string) => {
-      const select = screen.getByRole('combobox', { name }) as HTMLSelectElement;
-      return [select.selectedOptions[0]?.textContent, [...select.options].map(option => option.textContent)];
-    };
+    const shown = (name: string) => [selectedOptionLabel(name), optionLabels(name)];
     expect(shown('Galvo source')).toEqual(['MOPA fiber', ['MOPA fiber', 'Blue diode']]);
     expect(shown('Pulse width (ns)')).toEqual(['100', ['100', '180']]);
   });
@@ -262,16 +243,15 @@ describe('CutSettingsEditor', () => {
     useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
 
-    const select = screen.getByRole('combobox', { name: 'Pulse width (ns)' }) as HTMLSelectElement;
-    expect([...select.options].map((option) => option.value)).toEqual(['4', '100', '200']);
-    fireEvent.change(select, { target: { value: '100' } });
+    expect(optionValues('Pulse width (ns)')).toEqual(['4', '100', '200']);
+    chooseOptionByValueSync('Pulse width (ns)', '100');
     expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
       galvo: { pulse_width_ns: 100 },
     });
-    fireEvent.change(select, { target: { value: '' } });
-    expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
-      galvo: { pulse_width_ns: null },
-    });
+    // The shown width (the source's first) is already chosen: picking it again writes nothing, as a native select did.
+    updateCutEntry.mockClear();
+    chooseOptionByValueSync('Pulse width (ns)', '4');
+    expect(updateCutEntry).not.toHaveBeenCalled();
   });
 
   it('keeps a saved pulse width visible when the source no longer lists it', () => {
@@ -281,8 +261,7 @@ describe('CutSettingsEditor', () => {
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
-    const select = screen.getByRole('combobox', { name: 'Pulse width (ns)' }) as HTMLSelectElement;
-    expect(select.value).toBe('55');
+    expect(selectedOptionValue('Pulse width (ns)')).toBe('55');
   });
 
   it('shows no galvo frequency or pulse width for a machine without galvo settings', () => {
@@ -687,11 +666,88 @@ describe('CutSettingsEditor', () => {
       />,
     );
 
-    fireEvent.click(screen.getByText('→'));
+    expect(screen.getByRole('button', { name: 'Previous layer' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Next layer' }));
     expect(onSwitchLayer).toHaveBeenCalledWith('layer-2');
 
     fireEvent.click(screen.getByTestId('close-btn'));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('is a modal dialog named Cut Settings on the shared frame', () => {
+    useProjectStore.setState({ project: makeProject({ layers: [makeLayer()], objects: [], assets: [] }) });
+    render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Cut settings' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('data-testid', 'cut-settings-dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Cut settings' })).toBeInTheDocument();
+    expect(screen.getByTestId('cut-settings-overlay')).toContainElement(dialog);
+  });
+
+  it('keeps the controls in order: Previous layer, Name, Next layer, then Close', () => {
+    useProjectStore.setState({ project: makeProject({ layers: [makeLayer()], objects: [], assets: [] }) });
+    render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
+    const dialog = screen.getByRole('dialog', { name: 'Cut settings' });
+    const order = [
+      within(dialog).getByRole('button', { name: 'Previous layer' }),
+      within(dialog).getByRole('textbox', { name: 'Name' }),
+      within(dialog).getByRole('button', { name: 'Next layer' }),
+      within(dialog).getByTestId('close-btn'),
+    ];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(within(dialog).getByTestId('close-btn')).toHaveTextContent('Close');
+  });
+
+  it('the Name field is labelled and writes on every keystroke, as before', () => {
+    const updateLayer = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ project: makeProject({ layers: [makeLayer()], objects: [], assets: [] }), updateLayer });
+    render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    expect(name).toHaveAttribute('data-testid', 'layer-name-input');
+    expect(name).toHaveValue('Test Layer');
+    fireEvent.change(name, { target: { value: 'Te' } });
+    expect(updateLayer).toHaveBeenLastCalledWith('layer-1', { name: 'Te' });
+    fireEvent.change(name, { target: { value: 'Tes' } });
+    expect(updateLayer).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens with focus on Previous layer, or on Name when there is no previous layer', () => {
+    const first = makeLayer({ id: 'layer-1', name: 'First' });
+    const second = makeLayer({ id: 'layer-2', name: 'Second' });
+    useProjectStore.setState({ project: makeProject({ layers: [first, second], objects: [], assets: [] }) });
+    const view = render(<CutSettingsEditor layerId="layer-2" onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Previous layer' }));
+    view.unmount();
+    render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }));
+  });
+
+  it('closes on Escape (from a field or the page) and on a backdrop click, not on a click inside', () => {
+    useProjectStore.setState({ project: makeProject({ layers: [makeLayer()], objects: [], assets: [] }) });
+    const onClose = vi.fn();
+    render(<CutSettingsEditor layerId="layer-1" onClose={onClose} />);
+    fireEvent.click(screen.getByRole('dialog', { name: 'Cut settings' }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByTestId('cut-settings-overlay'));
+    expect(onClose).toHaveBeenCalledTimes(3);
+  });
+
+  it('an open Select keeps Escape for itself and the dialog stays open', () => {
+    useProjectStore.setState({ project: makeProject({ layers: [makeLayer()], objects: [], assets: [] }) });
+    const onClose = vi.fn();
+    render(<CutSettingsEditor layerId="layer-1" onClose={onClose} />);
+    const mode = screen.getByRole('combobox', { name: 'Mode' });
+    fireEvent.click(mode);
+    fireEvent.keyDown(mode, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('discards a half-typed cut setting when another document opens with identical IDs and values', () => {

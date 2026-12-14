@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MovableResizableDialogFrame } from '../MovableResizableDialogFrame';
@@ -153,6 +154,30 @@ describe('MovableResizableDialogFrame', () => {
     expect(onRequestClose).toHaveBeenCalledTimes(1);
     expect(backgroundKeyDown).not.toHaveBeenCalled();
     window.removeEventListener('keydown', backgroundKeyDown);
+  });
+
+  it('names the backdrop with backdropTestId when given, and with "<testId>-backdrop" otherwise', () => {
+    renderFrame();
+    expect(screen.getByTestId('test-dialog-backdrop')).toHaveAttribute('data-bb-dialog-frame');
+    cleanup();
+    render(
+      <MovableResizableDialogFrame
+        title="Other"
+        titleId="other-title"
+        testId="other-dialog"
+        backdropTestId="other-overlay"
+        initialWidth={320}
+        initialHeight={240}
+        minWidth={160}
+        minHeight={120}
+        footer={null}
+      >
+        <div>Body</div>
+      </MovableResizableDialogFrame>,
+    );
+    expect(screen.getByTestId('other-overlay')).toHaveAttribute('data-bb-dialog-frame');
+    expect(screen.queryByTestId('other-dialog-backdrop')).toBeNull();
+    expect(screen.getByTestId('other-dialog')).toHaveAttribute('role', 'dialog');
   });
 
   it('keeps wheel events from reaching the workspace behind the dialog', () => {

@@ -21,6 +21,14 @@ import textEditOverlay from '../../canvas/TextEditOverlay.tsx?raw';
 import importDropZone from '../../import/ImportDropZone.tsx?raw';
 import layerList from '../../layers/LayerList.tsx?raw';
 import panelComponents from '../../../panels/panelComponents.tsx?raw';
+import subLayerStack from '../../properties/SubLayerStack.tsx?raw';
+import galvoEntryControls from '../../properties/GalvoEntryControls.tsx?raw';
+import galvoCutFields from '../../properties/GalvoCutFields.tsx?raw';
+import depthMapFields from '../../properties/DepthMapFields.tsx?raw';
+import fillAngles from '../../properties/FillAngles.tsx?raw';
+import rasterPropertiesPanel from '../../properties/RasterPropertiesPanel.tsx?raw';
+import cutSettingsEditor from '../../layers/CutSettingsEditor.tsx?raw';
+import layerTabs from '../../layers/LayerTabs.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -56,6 +64,16 @@ const FILES: Record<string, string> = {
   // Task 5: the layer card (title row, switches, colour picker, empty states)
   'LayerList.tsx': layerList,
   'panelComponents.tsx': panelComponents,
+  // Task 6 and 7: the sub-layer stack, its mode blocks, the Cut Settings dialog, the layer tabs
+  // and the image object panel
+  'SubLayerStack.tsx': subLayerStack,
+  'GalvoEntryControls.tsx': galvoEntryControls,
+  'GalvoCutFields.tsx': galvoCutFields,
+  'DepthMapFields.tsx': depthMapFields,
+  'FillAngles.tsx': fillAngles,
+  'RasterPropertiesPanel.tsx': rasterPropertiesPanel,
+  'CutSettingsEditor.tsx': cutSettingsEditor,
+  'LayerTabs.tsx': layerTabs,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -68,6 +86,14 @@ const ALLOWED: Record<string, string[]> = {
   'panelComponents.tsx': [
     // The Properties panel's no-project text: Task 8 converts it to EmptyState and removes this entry.
     "return <div className=\"text-xs text-bb-text-dim italic px-2 py-2\">{t('panels.empty.nothing_selected')}</div>;",
+  ],  'SubLayerStack.tsx': [
+    // Add sub-layer is disabled at 11 entries; a disabled button gets no mouse events, so
+    // the shared Tooltip cannot show and the native title says why (both layouts).
+    'title={maxTitle}',
+    // The three Offset Fill placeholders (two checkboxes and a number box) are always
+    // disabled; the wrapper's native title explains why, as a disabled control cannot
+    // show the shared Tooltip.
+    'title={offsetFillUnsupportedHelp}',
   ],
 };
 
@@ -78,6 +104,8 @@ const HEADING_TITLE_TAGS = new Set([
   'DeviceSection',
   // The floating panel's title bar heading (Task 2).
   'FloatingPanel',
+  // The heading of a cut settings mode block and of the galvo source group (Task 7).
+  'ModeBlock', 'GalvoEntryControls',
 ]);
 
 function violations(file: string, src: string): string[] {

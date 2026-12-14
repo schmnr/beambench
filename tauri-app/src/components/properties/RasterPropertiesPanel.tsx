@@ -5,11 +5,18 @@ import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
 import type { ObjectData } from '../../types/project';
 import { INSPECTOR_SECTION_HEADER_CLASS } from '../shared/panelAppearance';
+import { Button } from '../shared/Button';
+import { Select } from '../shared/Select';
+import { Tooltip } from '../shared/Tooltip';
 
 interface RasterPropertiesPanelProps {
   objectId: string;
   data: Extract<ObjectData, { type: 'raster_image' }>;
 }
+
+type MaskPolarity = NonNullable<Extract<ObjectData, { type: 'raster_image' }>['masks']>[number]['polarity'];
+
+const ACTION_ICON_CLASS = 'shrink-0 text-bb-accent';
 
 export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelProps) {
   const { t } = useTranslation();
@@ -18,74 +25,74 @@ export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelP
   const removeImageMask = useProjectStore((s) => s.removeImageMask);
   const masks = data.masks ?? [];
   const imageTitle = t('panels.layers.mode.image');
+  const removeMaskTitle = t('panels.raster_properties.remove_mask_title');
+  const polarityOptions = [
+    { value: 'keep_inside', label: t('panels.raster_properties.keep_inside') },
+    { value: 'keep_outside', label: t('panels.raster_properties.keep_outside') },
+  ];
 
   return (
     <div className="flex flex-col gap-1.5 pt-1 border-t border-bb-border">
       <div className={INSPECTOR_SECTION_HEADER_CLASS}>{imageTitle}</div>
       <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={imageTitle}>
-        <button
-          type="button"
-          className="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-bb-border bg-bb-surface px-2 text-[11px] font-medium text-bb-text outline-none transition-colors hover:bg-bb-hover focus-visible:ring-1 focus-visible:ring-bb-accent"
+        <Button
+          icon={<SlidersHorizontal size={16} className={ACTION_ICON_CLASS} />}
           onClick={() => void executeAppCommand(APP_COMMANDS.TOOLS_ADJUST_IMAGE)}
+          wrap
         >
-          <SlidersHorizontal size={14} className="shrink-0 text-bb-accent" />
           {t('menus.tools.adjust_image')}
-        </button>
-        <button
-          type="button"
-          className="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-bb-border bg-bb-surface px-2 text-[11px] font-medium text-bb-text outline-none transition-colors hover:bg-bb-hover focus-visible:ring-1 focus-visible:ring-bb-accent"
+        </Button>
+        <Button
+          icon={<ScanLine size={16} className={ACTION_ICON_CLASS} />}
           onClick={() => void executeAppCommand(APP_COMMANDS.TOOLS_TRACE_IMAGE)}
+          wrap
         >
-          <ScanLine size={14} className="shrink-0 text-bb-accent" />
           {t('menus.tools.trace_image')}
-        </button>
-        <button
-          type="button"
-          className="col-span-2 flex h-8 items-center justify-center gap-1.5 rounded-lg border border-bb-border bg-bb-surface px-2 text-[11px] font-medium text-bb-text outline-none transition-colors hover:bg-bb-hover focus-visible:ring-1 focus-visible:ring-bb-accent"
+        </Button>
+        <Button
+          icon={<ImageDown size={16} className={ACTION_ICON_CLASS} />}
+          className="col-span-2"
           onClick={() => void executeAppCommand(APP_COMMANDS.FILE_SAVE_PROCESSED_BITMAP)}
+          wrap
         >
-          <ImageDown size={14} className="shrink-0 text-bb-accent" />
           {t('menus.file.export_processed_image')}
-        </button>
+        </Button>
       </div>
       {masks.length > 0 && (
-        <div className="rounded border border-bb-border bg-bb-surface-2 px-2 py-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-bb-text">{t('panels.raster_properties.masks_count', { count: masks.length })}</span>
-            <button
-              type="button"
-              className="text-[10px] text-bb-accent hover:underline"
-              onClick={() => void removeImageMask(objectId)}
-            >
+        <div className="rounded-bb-control border border-bb-border bg-bb-surface-2 px-2 py-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-label font-medium text-bb-text">{t('panels.raster_properties.masks_count', { count: masks.length })}</span>
+            <Button tone="quiet" onClick={() => void removeImageMask(objectId)}>
               {t('panels.raster_properties.clear')}
-            </button>
+            </Button>
           </div>
           <div className="mt-1 flex flex-col gap-1">
             {masks.map((mask) => {
               const maskObject = project?.objects.find((o) => o.id === mask.object_id);
+              const maskName = maskObject?.name ?? t('panels.raster_properties.missing_mask');
               return (
-                <div key={mask.object_id} className="flex items-center gap-1 text-[11px]">
-                  <span className="min-w-0 flex-1 truncate text-bb-text-dim">
-                    {maskObject?.name ?? t('panels.raster_properties.missing_mask')}
-                  </span>
-                  <select
-                    className="bg-bb-surface border border-bb-border rounded px-1 py-0.5 text-bb-text"
+                <div key={mask.object_id} className="flex items-center gap-1 text-label">
+                  {/* The mask's name is the select's visible label (it had no name before). */}
+                  <Select
+                    label={maskName}
+                    truncateLabel
                     value={mask.polarity}
-                    onChange={(event) => {
-                      void setImageMaskPolarity(objectId, mask.object_id, event.target.value as typeof mask.polarity);
+                    options={polarityOptions}
+                    onChange={(value) => {
+                      // Like a native select, picking the shown polarity again changes nothing.
+                      if (value === mask.polarity) return;
+                      void setImageMaskPolarity(objectId, mask.object_id, value as MaskPolarity);
                     }}
-                  >
-                    <option value="keep_inside">{t('panels.raster_properties.keep_inside')}</option>
-                    <option value="keep_outside">{t('panels.raster_properties.keep_outside')}</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="px-1 text-bb-text-dim hover:text-bb-text"
-                    onClick={() => void removeImageMask(objectId, mask.object_id)}
-                    title={t('panels.raster_properties.remove_mask_title')}
-                  >
-                    {t('panels.raster_properties.remove')}
-                  </button>
+                  />
+                  <Tooltip label={removeMaskTitle}>
+                    <Button
+                      tone="quiet"
+                      aria-label={removeMaskTitle}
+                      onClick={() => void removeImageMask(objectId, mask.object_id)}
+                    >
+                      {t('panels.raster_properties.remove')}
+                    </Button>
+                  </Tooltip>
                 </div>
               );
             })}
