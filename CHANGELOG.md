@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Material library groups can be folded. Click a material's heading to hide
+  or show its presets, or use Collapse all. Groups are listed in name order
+  with a count, and the library remembers which ones you folded.
 - Deleting a material preset now shows a notice with Undo, so a slip no longer
   loses it. A new preset opens straight in its editor with the name selected
   and is scrolled into view.

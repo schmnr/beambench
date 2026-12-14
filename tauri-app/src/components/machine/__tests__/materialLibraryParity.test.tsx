@@ -104,7 +104,7 @@ const presets: MaterialPreset[] = [
     speed_mm_min: 600, power_percent: 80, passes: 2, notes: '', category: '',
   },
   {
-    id: 'p3', name: 'Acrylic 5mm', material: 'Plastic', thickness_mm: 5, operation: 'line',
+    id: 'p3', name: 'Acrylic 5mm', material: 'Zinc', thickness_mm: 5, operation: 'line',
     speed_mm_min: 800, power_percent: 60, passes: 2, notes: '', category: '', device_profile: 'Diode 10W',
   },
 ];
@@ -222,8 +222,8 @@ describe.each(HOSTS)('Material library in the %s', (_host, host) => {
     const groups = screen.getAllByTestId('material-group');
     expect(groups).toHaveLength(2);
     expect(within(groups[0]).getByText('Wood')).toBeInTheDocument();
-    expect(within(groups[1]).getByText('Plastic')).toBeInTheDocument();
-    // Wood has two thicknesses, so each gets a sub-heading; Plastic has one, so none.
+    expect(within(groups[1]).getByText('Zinc')).toBeInTheDocument();
+    // Wood has two thicknesses, so each gets a sub-heading; Zinc has one, so none.
     const woodThicknesses = within(groups[0]).getAllByTestId('thickness-group');
     expect(woodThicknesses).toHaveLength(2);
     expect(within(woodThicknesses[0]).getByText('3mm')).toBeInTheDocument();
@@ -231,7 +231,7 @@ describe.each(HOSTS)('Material library in the %s', (_host, host) => {
     expect(within(groups[1]).queryByText('5mm')).toBeNull();
     expect(within(woodThicknesses[0]).getByText('Plywood 3mm')).toBeInTheDocument();
     expect(within(woodThicknesses[0]).getByText(/Wood - 3mm \| Fill 1000 mm\/min 50%/)).toBeInTheDocument();
-    expect(within(groups[1]).getByText(/Plastic - 5mm \| Line 800 mm\/min 60%/)).toBeInTheDocument();
+    expect(within(groups[1]).getByText(/Zinc - 5mm \| Line 800 mm\/min 60%/)).toBeInTheDocument();
     for (const name of ROW_ACTIONS) expect(ui.rowActions(name)).toHaveLength(3);
     // At rest no notice shows (the dirty-edit prompt appears only when switching with unsaved edits).
     expect(screen.queryByRole('status')).toBeNull();

@@ -3198,6 +3198,8 @@
         "laser_not_listed": "Mojega laserja ni na seznamu"
       },
       "material_library": {
+        "collapse_all": "Strni vse",
+        "expand_all": "Razširi vse",
         "deleted_notice": "Izbrisano: {name}",
         "operation": {
           "line": "Linija",

@@ -3198,6 +3198,8 @@
         "laser_not_listed": "A lézerem nincs a listán"
       },
       "material_library": {
+        "collapse_all": "Összes összecsukása",
+        "expand_all": "Összes kibontása",
         "deleted_notice": "Törölve: {name}",
         "operation": {
           "line": "Vonal",

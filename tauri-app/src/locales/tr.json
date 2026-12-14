@@ -3198,6 +3198,8 @@
         "laser_not_listed": "Lazerim listede yok"
       },
       "material_library": {
+        "collapse_all": "Tümünü daralt",
+        "expand_all": "Tümünü genişlet",
         "deleted_notice": "{name} silindi",
         "operation": {
           "line": "Hat",

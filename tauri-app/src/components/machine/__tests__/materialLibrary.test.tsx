@@ -85,7 +85,7 @@ const samplePresets: MaterialPreset[] = [
   {
     id: 'p2',
     name: 'Acrylic 5mm',
-    material: 'Plastic',
+    material: 'Zinc',
     thickness_mm: 5,
     operation: 'line',
     speed_mm_min: 800,
@@ -289,6 +289,47 @@ describe('MaterialLibrary', () => {
     expect(name.value).toBe('New Preset');
     expect(document.activeElement).toBe(name);
     expect((screen.getByPlaceholderText('Search materials...') as HTMLInputElement).value).toBe('');
+  });
+
+  it('lists material groups in name order with a count, whatever order they were saved in', () => {
+    seedStores({ presets: [...samplePresets].reverse() });
+    render(<MaterialLibrary />);
+    const groups = screen.getAllByTestId('material-group');
+    expect(groups.map((group) => within(group).getByRole('heading').textContent)).toEqual(['Wood1', 'Zinc1']);
+  });
+
+  it('folds and unfolds a material group, and remembers it', () => {
+    localStorage.clear();
+    seedStores();
+    const first = render(<MaterialLibrary />);
+    const wood = screen.getByRole('button', { name: /Wood/ });
+    expect(wood).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(wood);
+    expect(wood).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Plywood 3mm')).toBeNull();
+    expect(screen.getByText('Acrylic 5mm')).toBeInTheDocument();
+    first.unmount();
+    render(<MaterialLibrary />);
+    expect(screen.queryByText('Plywood 3mm')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Wood/ }));
+    expect(screen.getByText('Plywood 3mm')).toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it('Collapse all folds every group, Expand all opens them, and a search shows matches in a folded group', () => {
+    localStorage.clear();
+    seedStores();
+    render(<MaterialLibrary />);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByText('Plywood 3mm')).toBeNull();
+    expect(screen.queryByText('Acrylic 5mm')).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText('Search materials...'), { target: { value: 'Acrylic' } });
+    expect(screen.getByText('Acrylic 5mm')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Search materials...'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByText('Plywood 3mm')).toBeInTheDocument();
+    expect(screen.getByText('Acrylic 5mm')).toBeInTheDocument();
+    localStorage.clear();
   });
 
   it('duplicate preserves phase 4 raster fields', () => {

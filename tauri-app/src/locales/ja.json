@@ -3198,6 +3198,8 @@
         "laser_not_listed": "自分のレーザーが一覧にありません"
       },
       "material_library": {
+        "collapse_all": "すべて折りたたむ",
+        "expand_all": "すべて展開",
         "deleted_notice": "{name} を削除しました",
         "operation": {
           "line": "ライン",

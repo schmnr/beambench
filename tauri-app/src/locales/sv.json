@@ -3198,6 +3198,8 @@
         "laser_not_listed": "Min laser finns inte i listan"
       },
       "material_library": {
+        "collapse_all": "Fäll ihop alla",
+        "expand_all": "Fäll ut alla",
         "deleted_notice": "Tog bort {name}",
         "operation": {
           "line": "Linje",

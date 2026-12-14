@@ -3198,6 +3198,8 @@
         "laser_not_listed": "Mein Laser ist nicht aufgeführt"
       },
       "material_library": {
+        "collapse_all": "Alle einklappen",
+        "expand_all": "Alle ausklappen",
         "deleted_notice": "{name} gelöscht",
         "operation": {
           "line": "Linie",

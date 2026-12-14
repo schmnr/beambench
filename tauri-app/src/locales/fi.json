@@ -3198,6 +3198,8 @@
         "laser_not_listed": "Laserini ei ole luettelossa"
       },
       "material_library": {
+        "collapse_all": "Tiivistä kaikki",
+        "expand_all": "Laajenna kaikki",
         "deleted_notice": "Poistettu: {name}",
         "operation": {
           "line": "rivi",

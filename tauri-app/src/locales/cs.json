@@ -3198,6 +3198,8 @@
         "laser_not_listed": "Můj laser není v seznamu"
       },
       "material_library": {
+        "collapse_all": "Sbalit vše",
+        "expand_all": "Rozbalit vše",
         "deleted_notice": "Odstraněno: {name}",
         "operation": {
           "line": "Linka",

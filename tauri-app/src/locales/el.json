@@ -3198,6 +3198,8 @@
         "laser_not_listed": "Το λέιζέρ μου δεν είναι στη λίστα"
       },
       "material_library": {
+        "collapse_all": "Σύμπτυξη όλων",
+        "expand_all": "Ανάπτυξη όλων",
         "deleted_notice": "Διαγράφηκε: {name}",
         "operation": {
           "line": "Γραμμή",

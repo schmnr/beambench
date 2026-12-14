@@ -3198,6 +3198,8 @@
         "laser_not_listed": "我的雷射機不在清單中"
       },
       "material_library": {
+        "collapse_all": "全部收合",
+        "expand_all": "全部展開",
         "deleted_notice": "已刪除 {name}",
         "operation": {
           "line": "線",
