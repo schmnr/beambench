@@ -4094,7 +4094,11 @@ async function importArtworkBatch(
   const { project } = useProjectStore.getState();
   if (project) {
     // Reload full project to get assets list and layers in sync
-    const refreshed = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
+    // The notice stays up until the imported artwork is back from the backend.
+    const refreshed = requireCurrentDocument(
+      generation,
+      await withBusy('importing', busyName, () => getProjectForCurrentDocument(generation)),
+    );
     if (refreshed) {
       // Compute the union of destination layer ids the backend
       // actually routed the objects to. A mixed raster+vector batch

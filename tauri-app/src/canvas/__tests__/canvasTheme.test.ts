@@ -117,6 +117,14 @@ describe('canvas theme objects', () => {
     expect(DARK_APP_WHITE_BED_THEME.canvasBg).not.toBe(LIGHT_APP_WHITE_BED_THEME.canvasBg);
   });
 
+  it('keeps dark artwork visible beside a white bed, and the bed distinct from its surround', () => {
+    for (const theme of [DARK_APP_WHITE_BED_THEME, LIGHT_APP_WHITE_BED_THEME]) {
+      expect(contrast('#000000', theme.canvasBg), theme.id).toBeGreaterThanOrEqual(3);
+      expect(contrast(theme.bedFill, theme.canvasBg), theme.id).toBeGreaterThanOrEqual(1.4);
+    }
+    expect(contrast(DARK_APP_WHITE_BED_THEME.bedFill, DARK_APP_WHITE_BED_THEME.canvasBg)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('uses white handles with an accent edge in every look', () => {
     for (const theme of ALL_THEMES) {
       expect(theme.handleFill).toBe('#ffffff');

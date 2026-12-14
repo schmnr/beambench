@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In the dark theme with a white bed, the area around the bed is now a mid
+  grey, not near black, so artwork parked beside the bed stays visible.
 - Opening, importing or saving a large file now shows a small notice with the
   file name above the status bar while Beam Bench works on it. Quick files do
   not show it.
