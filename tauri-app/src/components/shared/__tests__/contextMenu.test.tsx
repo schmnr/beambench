@@ -1,5 +1,6 @@
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import {
   ContextMenu,
   type ContextMenuEntry,
@@ -190,118 +191,255 @@ describe('ContextMenu check items', () => {
 });
 
 describe('ContextMenu keyboard navigation', () => {
-  // Helper: get the inner container that has onKeyDown
+  // Keys are fired on the first item; they bubble to the role="menu" container.
   function getKeyTarget() {
     const menu = screen.getByTestId('context-menu');
-    // The onKeyDown handler is on the first child div inside the menu
     return menu.firstElementChild as HTMLElement;
   }
 
-  it('ArrowDown moves focus to first item', () => {
-    const items = makeItems();
-    const onClose = vi.fn();
-    render(<ContextMenu x={100} y={100} items={items} onClose={onClose} />);
+  it('opening moves focus to the first enabled item', () => {
+    render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-cut'));
+  });
 
+  it('opening skips a disabled first item', () => {
+    const items: ContextMenuEntry[] = [
+      { id: 'off', label: 'Off', disabled: true, onClick: vi.fn() },
+      { id: 'on', label: 'On', onClick: vi.fn() },
+    ];
+    render(<ContextMenu x={100} y={100} items={items} onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-on'));
+  });
+
+  it('ArrowDown moves focus to the next item', () => {
+    render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
     fireEvent.keyDown(getKeyTarget(), { key: 'ArrowDown' });
-
-    const cutBtn = screen.getByTestId('context-menu-item-cut');
-    expect(document.activeElement).toBe(cutBtn);
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-copy'));
   });
 
   it('ArrowDown skips separators', () => {
-    const items = makeItems();
-    const onClose = vi.fn();
-    render(<ContextMenu x={100} y={100} items={items} onClose={onClose} />);
-
+    render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
     const target = getKeyTarget();
-    // Move to cut (index 0)
+    // cut (focused on open) -> copy -> past the separator to paste
     fireEvent.keyDown(target, { key: 'ArrowDown' });
-    // Move to copy (index 1)
     fireEvent.keyDown(target, { key: 'ArrowDown' });
-    // Move past separator to paste (index 3)
-    fireEvent.keyDown(target, { key: 'ArrowDown' });
-
-    const pasteBtn = screen.getByTestId('context-menu-item-paste');
-    expect(document.activeElement).toBe(pasteBtn);
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-paste'));
   });
 
-  it('Enter activates focused item', () => {
+  it('ArrowUp wraps to the last item, Home and End jump to the ends', () => {
+    render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
+    const target = getKeyTarget();
+    fireEvent.keyDown(target, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-delete'));
+    fireEvent.keyDown(target, { key: 'Home' });
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-cut'));
+    fireEvent.keyDown(target, { key: 'End' });
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-delete'));
+  });
+
+  it('typing a letter moves to the next item that starts with it, and does not reach window shortcuts', () => {
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    try {
+      render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
+      fireEvent.keyDown(getKeyTarget(), { key: 'd' });
+      expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-delete'));
+      fireEvent.keyDown(document.activeElement!, { key: 'c' });
+      expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-cut'));
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+      expect(windowKeys).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', windowKeys);
+    }
+  });
+
+  it('Enter activates the focused item', () => {
     const items = makeItems();
     const onClose = vi.fn();
     render(<ContextMenu x={100} y={100} items={items} onClose={onClose} />);
-
-    const target = getKeyTarget();
-    // Move to cut
-    fireEvent.keyDown(target, { key: 'ArrowDown' });
-    // Activate
-    fireEvent.keyDown(target, { key: 'Enter' });
-
+    fireEvent.keyDown(getKeyTarget(), { key: 'Enter' });
     const cutItem = items[0] as unknown as { onClick: ReturnType<typeof vi.fn> };
     expect(cutItem.onClick).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('ArrowRight opens submenu on focused submenu item', async () => {
-    const items = makeSubmenuItems();
+  it('Space activates the focused item', () => {
+    const items = makeItems();
     const onClose = vi.fn();
     render(<ContextMenu x={100} y={100} items={items} onClose={onClose} />);
+    fireEvent.keyDown(getKeyTarget(), { key: ' ' });
+    expect((items[0] as unknown as { onClick: ReturnType<typeof vi.fn> }).onClick).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 
+  it('Enter on a disabled item does nothing', () => {
+    const items = makeItems();
+    const onClose = vi.fn();
+    render(<ContextMenu x={100} y={100} items={items} onClose={onClose} />);
     const target = getKeyTarget();
-    // Move to submenu item (first item)
     fireEvent.keyDown(target, { key: 'ArrowDown' });
-    // Open submenu
-    fireEvent.keyDown(target, { key: 'ArrowRight' });
+    fireEvent.keyDown(target, { key: 'ArrowDown' });
+    fireEvent.keyDown(target, { key: 'Enter' });
+    expect((items[3] as unknown as { onClick: ReturnType<typeof vi.fn> }).onClick).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 
+  it('closing returns focus to the element that had it before the menu opened', () => {
+    function Harness({ open }: { open: boolean }) {
+      return (
+        <>
+          <button data-testid="opener">opener</button>
+          {open && <ContextMenu x={10} y={10} items={makeItems()} onClose={vi.fn()} />}
+        </>
+      );
+    }
+    const { rerender } = render(<Harness open={false} />);
+    const opener = screen.getByTestId('opener');
+    opener.focus();
+    rerender(<Harness open />);
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-cut'));
+    rerender(<Harness open={false} />);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('ArrowRight opens submenu on focused submenu item', async () => {
+    render(<ContextMenu x={100} y={100} items={makeSubmenuItems()} onClose={vi.fn()} />);
+    fireEvent.keyDown(getKeyTarget(), { key: 'ArrowRight' });
     await waitFor(() => {
       expect(screen.getByTestId('context-submenu')).toBeDefined();
     });
   });
 
   it('ArrowRight into submenu auto-focuses first child', async () => {
-    const items = makeSubmenuItems();
-    const onClose = vi.fn();
-    render(<ContextMenu x={100} y={100} items={items} onClose={onClose} />);
-
-    const target = getKeyTarget();
-    // Move to submenu item and open via keyboard
-    fireEvent.keyDown(target, { key: 'ArrowDown' });
-    fireEvent.keyDown(target, { key: 'ArrowRight' });
-
+    render(<ContextMenu x={100} y={100} items={makeSubmenuItems()} onClose={vi.fn()} />);
+    fireEvent.keyDown(getKeyTarget(), { key: 'ArrowRight' });
     await waitFor(() => {
       expect(screen.getByTestId('context-submenu')).toBeDefined();
     });
-
-    // First child (Panel A) should be focused
-    const panelABtn = screen.getByTestId('context-menu-item-panel-a');
-    expect(document.activeElement).toBe(panelABtn);
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-panel-a'));
   });
 
   it('ArrowLeft in submenu closes it and returns focus to parent', async () => {
-    const items = makeSubmenuItems();
-    const onClose = vi.fn();
-    render(<ContextMenu x={100} y={100} items={items} onClose={onClose} />);
-
-    const target = getKeyTarget();
-    // Open submenu via keyboard
-    fireEvent.keyDown(target, { key: 'ArrowDown' });
-    fireEvent.keyDown(target, { key: 'ArrowRight' });
-
+    render(<ContextMenu x={100} y={100} items={makeSubmenuItems()} onClose={vi.fn()} />);
+    fireEvent.keyDown(getKeyTarget(), { key: 'ArrowRight' });
     await waitFor(() => {
       expect(screen.getByTestId('context-submenu')).toBeDefined();
     });
-
-    // ArrowLeft inside the submenu
     const submenu = screen.getByTestId('context-submenu');
-    const submenuKeyTarget = submenu.firstElementChild as HTMLElement;
-    fireEvent.keyDown(submenuKeyTarget, { key: 'ArrowLeft' });
-
-    // Submenu should be closed
+    fireEvent.keyDown(submenu.firstElementChild as HTMLElement, { key: 'ArrowLeft' });
     await waitFor(() => {
       expect(screen.queryByTestId('context-submenu')).toBeNull();
     });
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-windows'));
+  });
 
-    // Focus returns to the parent submenu trigger
-    const windowsBtn = screen.getByTestId('context-menu-item-windows');
-    expect(document.activeElement).toBe(windowsBtn);
+  it('Escape in a submenu closes only the submenu and returns focus to its parent', async () => {
+    const onClose = vi.fn();
+    render(<ContextMenu x={100} y={100} items={makeSubmenuItems()} onClose={onClose} />);
+    fireEvent.keyDown(getKeyTarget(), { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(screen.getByTestId('context-submenu')).toBeDefined();
+    });
+    fireEvent.keyDown(screen.getByTestId('context-menu-item-panel-a'), { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('context-submenu')).toBeNull();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-windows'));
+  });
+
+  it('Escape in the root menu closes the menu', () => {
+    const onClose = vi.fn();
+    render(<ContextMenu x={100} y={100} items={makeItems()} onClose={onClose} />);
+    fireEvent.keyDown(getKeyTarget(), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('ContextMenu roles', () => {
+  it('the menu, its items, check items, submenu parents and separators carry menu roles', async () => {
+    const items: ContextMenuEntry[] = [
+      ...makeSubmenuItems(),
+      { type: 'check', id: 'check-on', label: 'Checked', checked: true, onClick: vi.fn() },
+      { type: 'check', id: 'check-off', label: 'Unchecked', checked: false, onClick: vi.fn() },
+    ];
+    render(<ContextMenu x={100} y={100} items={items} onClose={vi.fn()} />);
+    const menu = screen.getByTestId('context-menu');
+    expect(menu).toHaveAttribute('role', 'menu');
+    expect(screen.getByRole('menuitem', { name: 'Action' })).toBe(screen.getByTestId('context-menu-item-action'));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Checked/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: /Unchecked/ })).toHaveAttribute('aria-checked', 'false');
+    const parent = screen.getByTestId('context-menu-item-windows');
+    expect(parent).toHaveAttribute('role', 'menuitem');
+    expect(parent).toHaveAttribute('aria-haspopup', 'menu');
+    expect(parent).toHaveAttribute('aria-expanded', 'false');
+    expect(within(menu).getAllByRole('separator')).toHaveLength(1);
+
+    fireEvent.keyDown(parent, { key: 'ArrowRight' });
+    await waitFor(() => expect(screen.getByTestId('context-submenu')).toBeDefined());
+    expect(parent).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('context-submenu')).toHaveAttribute('role', 'menu');
+    expect(screen.getByRole('menu', { name: 'Windows' })).toBe(screen.getByTestId('context-submenu'));
+  });
+
+  it('uses the new look: panel radius, elevated surface, 30 px items with a 6 px radius', () => {
+    render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
+    const menu = screen.getByTestId('context-menu').className.split(/\s+/);
+    expect(menu).toEqual(expect.arrayContaining(['rounded-bb-panel', 'bg-bb-surface-elevated', 'shadow-bb-popover']));
+    expect(menu).not.toContain('rounded-[9px]');
+    const row = screen.getByTestId('context-menu-item-copy').className.split(/\s+/);
+    expect(row).toEqual(expect.arrayContaining(['h-[30px]', 'rounded-[6px]', 'text-label', 'text-bb-text-soft']));
+    // The focused row is highlighted with the soft accent.
+    expect(screen.getByTestId('context-menu-item-cut').className).toContain('bg-bb-accent/15');
+    expect(screen.getByText('Ctrl+X').className).toContain('text-hint');
+  });
+});
+
+describe('ContextMenu disabled submenu', () => {
+  function disabledSubmenu(extra: Partial<ContextMenuSubmenu> = {}): ContextMenuEntry[] {
+    return [
+      { id: 'first', label: 'First', onClick: vi.fn() },
+      {
+        type: 'submenu',
+        id: 'similar',
+        label: 'Similar',
+        children: [{ id: 'child', label: 'Child', onClick: vi.fn() }],
+        ...extra,
+      },
+    ];
+  }
+
+  it('a disabled submenu parent is disabled and does not open by hover, click or key', async () => {
+    render(<ContextMenu x={100} y={100} items={disabledSubmenu({ disabled: true })} onClose={vi.fn()} />);
+    const parent = screen.getByTestId('context-menu-item-similar');
+    expect(parent).toBeDisabled();
+    fireEvent.mouseEnter(parent.parentElement!);
+    fireEvent.click(parent);
+    fireEvent.keyDown(screen.getByTestId('context-menu-item-first'), { key: 'ArrowDown' });
+    fireEvent.keyDown(screen.getByTestId('context-menu-item-first'), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByTestId('context-menu-item-first'), { key: 'Enter' });
+    await new Promise((r) => setTimeout(r, 150));
+    expect(screen.queryByTestId('context-submenu')).toBeNull();
+    expect(screen.queryByText('Child')).toBeNull();
+  });
+
+  it('a submenu parent whose children are all disabled is disabled', () => {
+    render(
+      <ContextMenu
+        x={100}
+        y={100}
+        items={disabledSubmenu({ children: [{ id: 'child', label: 'Child', disabled: true, onClick: vi.fn() }] })}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('context-menu-item-similar')).toBeDisabled();
+  });
+
+  it('an enabled submenu parent opens on click', async () => {
+    render(<ContextMenu x={100} y={100} items={disabledSubmenu()} onClose={vi.fn()} />);
+    const parent = screen.getByTestId('context-menu-item-similar');
+    expect(parent).toBeEnabled();
+    fireEvent.click(parent);
+    await waitFor(() => expect(screen.getByTestId('context-submenu')).toBeDefined());
   });
 });

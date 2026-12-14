@@ -85,8 +85,8 @@ describe('Design parity: canvas right-click menu (13.5, 13.6)', () => {
     for (const id of ['cut', 'copy', 'duplicate', 'delete']) expect(item(id), id).toBeDisabled();
     expect(item('paste')).toBeEnabled();
     expect(item('select-all')).toBeEnabled();
-    // Task 3 disables Select Similar with nothing selected; today the renderer ignores the flag.
-    expect(item('select-similar')).toBeEnabled();
+    // Task 3: Select Similar honours its disabled state with nothing selected.
+    expect(item('select-similar')).toBeDisabled();
   });
 
   it('13.5 submenus: Windows with Side Panels and panels; Select Similar with six entries', async () => {
@@ -134,7 +134,30 @@ describe('Design parity: canvas right-click menu (13.5, 13.6)', () => {
     expect(item('extract-nodes-to-path')).toHaveTextContent('Extract Selected Nodes to New Path');
   });
 
-  it.todo('Task 3: menus get role="menu"/"menuitem", Select Similar is disabled with nothing selected, and Extract Nodes uses a locale key');
+  it('Task 3: menus get role="menu"/"menuitem", Select Similar is disabled with nothing selected, and Extract Nodes uses a locale key', async () => {
+    await openCanvasMenu(lineLayer);
+    const menu = screen.getByRole('menu');
+    expect(menu).toBe(screen.getByTestId('context-menu'));
+    expect(within(menu).getByRole('menuitem', { name: /^Cut/ })).toBe(item('cut'));
+    expect(item('windows')).toHaveAttribute('aria-haspopup', 'menu');
+    expect(item('select-similar')).toBeDisabled();
+    await act(async () => { fireEvent.mouseEnter(item('select-similar').parentElement!); await new Promise((r) => setTimeout(r, 150)); });
+    expect(screen.queryByTestId('context-submenu')).toBeNull();
+    await act(async () => { fireEvent.mouseEnter(item('windows').parentElement!); await new Promise((r) => setTimeout(r, 150)); });
+    expect(within(screen.getByTestId('context-submenu')).getByRole('menuitemcheckbox', { name: /Side Panels/ })).toHaveAttribute('aria-checked');
+  });
+
+  it('Task 3: Extract Selected Nodes uses the menus.edit locale key, so it follows the language', async () => {
+    const i18n = (await import('../../../../i18n')).default;
+    await act(async () => { await i18n.changeLanguage('de'); });
+    try {
+      await openCanvasMenu(() => { rectSelected(); useUiStore.getState().setActiveTool('node'); });
+      expect(item('extract-nodes-to-path')).toHaveTextContent(i18n.t('menus.edit.extract_selected_nodes_to_path'));
+      expect(item('extract-nodes-to-path')).toHaveTextContent('Ausgewählte Knoten in neuen Pfad extrahieren');
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en'); });
+    }
+  });
 });
 
 describe('Design parity: canvas overlays (13.2, 13.3, 13.4)', () => {

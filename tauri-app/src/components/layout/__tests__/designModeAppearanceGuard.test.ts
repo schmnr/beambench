@@ -8,6 +8,7 @@ import zoneSplitter from '../ZoneSplitter.tsx?raw';
 import panelResizer from '../PanelResizer.tsx?raw';
 import appShell from '../AppShell.tsx?raw';
 import tabBar from '../../shared/TabBar.tsx?raw';
+import contextMenu from '../../shared/ContextMenu.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -26,6 +27,8 @@ const FILES: Record<string, string> = {
   'PanelResizer.tsx': panelResizer,
   'AppShell.tsx': appShell,
   'TabBar.tsx': tabBar,
+  // Task 3: the shared context menu
+  'ContextMenu.tsx': contextMenu,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */

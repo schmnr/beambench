@@ -203,7 +203,7 @@ export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext,
     ...(nodeMode
       ? [{
           id: 'extract-nodes-to-path',
-          label: 'Extract Selected Nodes to New Path',
+          label: t('menus.edit.extract_selected_nodes_to_path'),
           disabled: !ctx.canMutate,
           onClick: () => runNodeEditAction('extract'),
         } as ContextMenuEntry]

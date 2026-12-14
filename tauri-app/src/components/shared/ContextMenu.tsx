@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useId, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 
 const SUBMENU_ARROW = '▸';
@@ -20,6 +20,8 @@ export interface ContextMenuSubmenu {
   type: 'submenu';
   id: string;
   label: string;
+  /** Disables the parent. A parent whose children are all disabled is disabled too. */
+  disabled?: boolean;
   children: ContextMenuEntry[];
 }
 
@@ -49,6 +51,17 @@ export function isCheckItem(entry: ContextMenuEntry): entry is ContextMenuCheckI
   return 'type' in entry && entry.type === 'check';
 }
 
+/**
+ * Whether an entry cannot be activated. Separators never can. A submenu parent
+ * is disabled by its own flag or when none of its children can be activated.
+ */
+export function isEntryDisabled(entry: ContextMenuEntry): boolean {
+  if (isSeparator(entry)) return true;
+  if (isCheckItem(entry)) return false;
+  if (isSubmenu(entry)) return Boolean(entry.disabled) || entry.children.every(isEntryDisabled);
+  return Boolean(entry.disabled);
+}
+
 export interface ContextMenuProps {
   x: number;
   y: number;
@@ -56,16 +69,33 @@ export interface ContextMenuProps {
   onClose: () => void;
 }
 
+/** How long typed letters keep adding to one typeahead search. */
+const TYPEAHEAD_RESET_MS = 500;
+
+/** Menu surface (mockup `.menu`): elevated, panel radius, 4 px padding, ring in the popover shadow. */
+const MENU_SURFACE_CLASS = 'fixed min-w-[180px] rounded-bb-panel bg-bb-surface-elevated p-1 shadow-bb-popover';
+
+/** Menu row (mockup `.menu` items): 30 px high, 8 px padding, 6 px radius, soft text, soft accent highlight. */
+function menuRowClass(highlighted: boolean, disabled: boolean): string {
+  const base = 'w-full h-[30px] text-left px-2 rounded-[6px] text-label flex items-center';
+  if (disabled) return `${base} text-bb-text-dim cursor-default${highlighted ? ' bg-bb-hover' : ''}`;
+  return `${base} ${
+    highlighted ? 'bg-bb-accent/15 text-bb-text' : 'text-bb-text-soft hover:bg-bb-accent/15 hover:text-bb-text'
+  }`;
+}
+
 /** Renders a single submenu panel, positioned relative to the parent item. */
 function SubmenuPanel({
   items,
   parentRect,
+  labelledBy,
   onClose,
   onCloseSubmenu,
   autoFocus,
 }: {
   items: ContextMenuEntry[];
   parentRect: DOMRect;
+  labelledBy: string;
   onClose: () => void;
   onCloseSubmenu: () => void;
   autoFocus: boolean;
@@ -95,55 +125,69 @@ function SubmenuPanel({
   }, [parentRect]);
 
   return (
-    <div
-      ref={ref}
-      className="fixed rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-[101]"
+    <MenuList
+      containerRef={ref}
+      className={`${MENU_SURFACE_CLASS} z-[101]`}
       style={{ left: pos.left, top: pos.top }}
-      data-testid="context-submenu"
-    >
-      <MenuItems
-        items={items}
-        onClose={onClose}
-        onCloseSubmenu={onCloseSubmenu}
-        autoFocus={autoFocus}
-      />
-    </div>
+      testId="context-submenu"
+      labelledBy={labelledBy}
+      items={items}
+      onClose={onClose}
+      onCloseSubmenu={onCloseSubmenu}
+      autoFocus={autoFocus}
+    />
   );
 }
 
-/** Renders a list of context menu entries. Shared between root and submenus. */
-function MenuItems({
+/**
+ * A role="menu" list of entries, shared between the root menu and submenus.
+ * Keys pressed on any item bubble to this container, which handles them and
+ * stops them there so canvas and app shortcuts do not also act on them.
+ */
+function MenuList({
+  containerRef,
+  className,
+  style,
+  testId,
+  labelledBy,
+  onContextMenu,
   items,
   onClose,
   onCloseSubmenu,
   autoFocus,
 }: {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  className: string;
+  style: React.CSSProperties;
+  testId: string;
+  labelledBy?: string;
+  onContextMenu?: (e: React.MouseEvent) => void;
   items: ContextMenuEntry[];
   onClose: () => void;
-  /** Called when ArrowLeft is pressed — closes this submenu and returns focus to parent. */
+  /** Called by ArrowLeft or Escape: closes this submenu and returns focus to its parent. */
   onCloseSubmenu?: () => void;
-  /** When true, auto-focus the first focusable item on mount. */
+  /** When true, focus the first enabled item on mount. */
   autoFocus?: boolean;
 }) {
+  const idPrefix = useId();
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const [openSubmenuIndex, setOpenSubmenuIndex] = useState<number | null>(null);
   // Whether the submenu was opened via keyboard (so it should auto-focus)
   const [submenuKeyboardOpened, setSubmenuKeyboardOpened] = useState(false);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const submenuTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typeaheadRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
 
-  // Find focusable indices (skip separators)
+  // Separators are skipped by the arrow keys; disabled items are not, as before.
   const isFocusable = useCallback(
     (i: number) => !isSeparator(items[i]),
     [items],
   );
 
-  const findFirstFocusable = useCallback(() => {
-    for (let i = 0; i < items.length; i++) {
-      if (isFocusable(i)) return i;
-    }
-    return -1;
-  }, [items.length, isFocusable]);
+  const firstEnabledIndex = useCallback(() => {
+    const enabled = items.findIndex((entry) => !isEntryDisabled(entry));
+    return enabled >= 0 ? enabled : items.findIndex((entry) => !isSeparator(entry));
+  }, [items]);
 
   const moveFocus = useCallback(
     (dir: 1 | -1) => {
@@ -159,78 +203,132 @@ function MenuItems({
     [items.length, isFocusable],
   );
 
-  // Auto-focus first item on mount when requested (keyboard-opened submenu)
+  const focusEdge = useCallback(
+    (edge: 'first' | 'last') => {
+      const order = items.map((_, i) => i);
+      if (edge === 'last') order.reverse();
+      const found = order.find(isFocusable);
+      if (found !== undefined) setFocusedIndex(found);
+    },
+    [items, isFocusable],
+  );
+
+  const typeahead = useCallback(
+    (char: string) => {
+      const now = Date.now();
+      const state = typeaheadRef.current;
+      const single = char.toLowerCase();
+      const joined = now - state.at < TYPEAHEAD_RESET_MS ? state.text + single : single;
+      const find = (text: string) => {
+        // A new search starts after the current item; a longer one may stay on it.
+        const startOffset = text.length === 1 ? 1 : 0;
+        for (let step = 0; step < items.length; step++) {
+          const i = (Math.max(focusedIndex, 0) + startOffset + step) % items.length;
+          const entry = items[i];
+          if (!isSeparator(entry) && entry.label.toLowerCase().startsWith(text)) return i;
+        }
+        return -1;
+      };
+      // When the joined text matches nothing, the letter starts a new search.
+      let text = joined;
+      let found = find(joined);
+      if (found < 0 && joined !== single) {
+        text = single;
+        found = find(single);
+      }
+      typeaheadRef.current = { text, at: now };
+      if (found >= 0) setFocusedIndex(found);
+    },
+    [focusedIndex, items],
+  );
+
+  // Focus the first enabled item on mount when requested (root menu, keyboard-opened submenu)
   useEffect(() => {
     if (autoFocus) {
-      const first = findFirstFocusable();
+      const first = firstEnabledIndex();
       if (first >= 0) setFocusedIndex(first);
     }
-  }, [autoFocus, findFirstFocusable]);
+  }, [autoFocus, firstEnabledIndex]);
 
   // Keep DOM focus in sync
   useEffect(() => {
     if (focusedIndex >= 0 && itemRefs.current[focusedIndex]) {
-      itemRefs.current[focusedIndex]?.focus();
+      itemRefs.current[focusedIndex]?.focus({ preventScroll: true });
     }
   }, [focusedIndex]);
 
   const openSubmenuViaKeyboard = useCallback((index: number) => {
+    if (isEntryDisabled(items[index])) return;
     setSubmenuKeyboardOpened(true);
     setOpenSubmenuIndex(index);
-  }, []);
+  }, [items]);
+
+  const activate = useCallback(
+    (index: number) => {
+      const entry = items[index];
+      if (!entry || isEntryDisabled(entry)) return;
+      if (isSubmenu(entry)) {
+        openSubmenuViaKeyboard(index);
+      } else if (!isSeparator(entry)) {
+        entry.onClick();
+        onClose();
+      }
+    },
+    [items, onClose, openSubmenuViaKeyboard],
+  );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      const consume = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
       switch (e.key) {
         case 'ArrowDown':
-          e.preventDefault();
-          e.stopPropagation();
+          consume();
           moveFocus(1);
-          break;
+          return;
         case 'ArrowUp':
-          e.preventDefault();
-          e.stopPropagation();
+          consume();
           moveFocus(-1);
-          break;
+          return;
+        case 'Home':
+          consume();
+          focusEdge('first');
+          return;
+        case 'End':
+          consume();
+          focusEdge('last');
+          return;
         case 'ArrowRight':
-          if (focusedIndex >= 0 && isSubmenu(items[focusedIndex])) {
-            e.preventDefault();
-            e.stopPropagation();
-            openSubmenuViaKeyboard(focusedIndex);
-          }
-          break;
+          consume();
+          if (focusedIndex >= 0 && isSubmenu(items[focusedIndex])) openSubmenuViaKeyboard(focusedIndex);
+          return;
         case 'ArrowLeft':
-          // Close this submenu and return focus to parent
-          if (onCloseSubmenu) {
-            e.preventDefault();
-            e.stopPropagation();
-            onCloseSubmenu();
-          }
-          break;
+          consume();
+          onCloseSubmenu?.();
+          return;
         case 'Enter':
-          e.preventDefault();
-          e.stopPropagation();
-          if (focusedIndex >= 0) {
-            const entry = items[focusedIndex];
-            if (isSubmenu(entry)) {
-              openSubmenuViaKeyboard(focusedIndex);
-            } else if (isCheckItem(entry)) {
-              entry.onClick();
-              onClose();
-            } else if (!isSeparator(entry) && !entry.disabled) {
-              entry.onClick();
-              onClose();
-            }
-          }
-          break;
+        case ' ':
+          consume();
+          if (focusedIndex >= 0) activate(focusedIndex);
+          return;
         case 'Escape':
-          e.preventDefault();
-          e.stopPropagation();
+          consume();
+          if (onCloseSubmenu) onCloseSubmenu();
+          else onClose();
+          return;
+        case 'Tab':
+          consume();
           onClose();
-          break;
+          return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        consume();
+        typeahead(e.key);
       }
     },
-    [focusedIndex, items, moveFocus, onClose, onCloseSubmenu, openSubmenuViaKeyboard],
+    [activate, focusEdge, focusedIndex, items, moveFocus, onClose, onCloseSubmenu, openSubmenuViaKeyboard, typeahead],
   );
 
   const scheduleSubmenuOpen = useCallback((index: number) => {
@@ -253,55 +351,81 @@ function MenuItems({
     }
   }, []);
 
-  /** Called when child submenu's ArrowLeft fires — close submenu and re-focus parent item. */
+  useEffect(() => cancelSubmenuTimer, [cancelSubmenuTimer]);
+
+  /** Called when the child submenu closes by key: close it and re-focus the parent item. */
   const handleChildSubmenuClose = useCallback(() => {
     setOpenSubmenuIndex(null);
     setSubmenuKeyboardOpened(false);
-    // Re-focus the parent submenu trigger button
     if (focusedIndex >= 0 && itemRefs.current[focusedIndex]) {
-      itemRefs.current[focusedIndex]?.focus();
+      itemRefs.current[focusedIndex]?.focus({ preventScroll: true });
     }
   }, [focusedIndex]);
 
   return (
-    <div onKeyDown={handleKeyDown}>
+    <div
+      ref={containerRef}
+      role="menu"
+      aria-orientation="vertical"
+      aria-labelledby={labelledBy}
+      className={className}
+      style={style}
+      onContextMenu={onContextMenu}
+      onKeyDown={handleKeyDown}
+      data-testid={testId}
+    >
       {items.map((entry, i) => {
         if (isSeparator(entry)) {
-          return <div key={`sep-${i}`} className="mx-1 my-1 border-t border-bb-border" />;
+          return <div key={`sep-${i}`} role="separator" className="mx-1 my-1 border-t border-bb-border" />;
         }
 
+        const isFocused = focusedIndex === i;
+        const disabled = isEntryDisabled(entry);
+
         if (isSubmenu(entry)) {
-          const isFocused = focusedIndex === i;
-          const isOpen = openSubmenuIndex === i;
+          const isOpen = openSubmenuIndex === i && !disabled;
+          const triggerId = `${idPrefix}-${i}`;
           return (
             <div
               key={entry.id}
+              role="none"
               className="relative"
               onMouseEnter={() => {
                 setFocusedIndex(i);
-                scheduleSubmenuOpen(i);
+                if (disabled) cancelSubmenuTimer();
+                else scheduleSubmenuOpen(i);
               }}
-              onMouseLeave={scheduleSubmenuClose}
+              onMouseLeave={disabled ? undefined : scheduleSubmenuClose}
             >
               <button
                 ref={(el) => { itemRefs.current[i] = el; }}
-                className={`w-full h-7 text-left px-2 rounded-bb-control text-label flex items-center justify-between ${
-                  isFocused ? 'bg-bb-hover text-bb-text' : 'text-bb-text hover:bg-bb-hover'
-                }`}
+                id={triggerId}
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={isOpen}
+                disabled={disabled}
+                className={`${menuRowClass(isFocused, disabled)} justify-between`}
                 data-testid={`context-menu-item-${entry.id}`}
                 tabIndex={-1}
+                onClick={disabled ? undefined : () => {
+                  cancelSubmenuTimer();
+                  setSubmenuKeyboardOpened(false);
+                  setOpenSubmenuIndex(i);
+                }}
                 onFocus={() => setFocusedIndex(i)}
               >
                 <span className="flex items-center gap-1">
-                  <span className="inline-block w-4" />
+                  <span className="inline-block w-4" aria-hidden="true" />
                   {entry.label}
                 </span>
-                <span className="text-bb-text-muted text-hint ml-4">{SUBMENU_ARROW}</span>
+                <span className="text-bb-text-muted text-hint ml-4" aria-hidden="true">{SUBMENU_ARROW}</span>
               </button>
               {isOpen && itemRefs.current[i] && (
                 <SubmenuPanel
                   items={entry.children}
                   parentRect={itemRefs.current[i]!.getBoundingClientRect()}
+                  labelledBy={triggerId}
                   onClose={onClose}
                   onCloseSubmenu={handleChildSubmenuClose}
                   autoFocus={submenuKeyboardOpened}
@@ -312,14 +436,14 @@ function MenuItems({
         }
 
         if (isCheckItem(entry)) {
-          const isFocused = focusedIndex === i;
           return (
             <button
               key={entry.id}
               ref={(el) => { itemRefs.current[i] = el; }}
-              className={`w-full h-7 text-left px-2 rounded-bb-control text-label flex items-center ${
-                isFocused ? 'bg-bb-hover text-bb-text' : 'text-bb-text hover:bg-bb-hover'
-              }`}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={entry.checked}
+              className={menuRowClass(isFocused, false)}
               onClick={() => {
                 entry.onClick();
                 onClose();
@@ -332,7 +456,7 @@ function MenuItems({
               tabIndex={-1}
               onFocus={() => setFocusedIndex(i)}
             >
-              <span className="inline-block w-4 text-center text-bb-accent">
+              <span className="inline-block w-4 text-center text-bb-accent" aria-hidden="true">
                 {entry.checked ? CHECK_GLYPH : ''}
               </span>
               <span className="ml-1">{entry.label}</span>
@@ -341,27 +465,22 @@ function MenuItems({
         }
 
         // Normal item
-        const isFocused = focusedIndex === i;
         return (
           <button
             key={entry.id}
             ref={(el) => { itemRefs.current[i] = el; }}
-            className={`w-full h-7 text-left px-2 rounded-bb-control text-label flex items-center justify-between ${
-              entry.disabled
-                ? 'text-bb-text-dim cursor-default'
-                : isFocused
-                  ? 'bg-bb-hover text-bb-text'
-                  : 'text-bb-text hover:bg-bb-hover'
-            }`}
+            type="button"
+            role="menuitem"
+            className={`${menuRowClass(isFocused, disabled)} justify-between`}
             onClick={
-              entry.disabled
+              disabled
                 ? undefined
                 : () => {
                     entry.onClick();
                     onClose();
                   }
             }
-            disabled={entry.disabled}
+            disabled={disabled}
             onMouseEnter={() => {
               setFocusedIndex(i);
               cancelSubmenuTimer();
@@ -371,7 +490,7 @@ function MenuItems({
             onFocus={() => setFocusedIndex(i)}
           >
             <span className="flex items-center gap-1">
-              <span className="inline-block w-4" />
+              <span className="inline-block w-4" aria-hidden="true" />
               {entry.label}
             </span>
             {entry.shortcut && (
@@ -386,6 +505,10 @@ function MenuItems({
 
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  // Where focus was before the menu took it, so closing can give it back.
+  const [focusBeforeOpen] = useState<Element | null>(() =>
+    typeof document === 'undefined' ? null : document.activeElement,
+  );
 
   // Viewport-edge clamping
   useEffect(() => {
@@ -406,6 +529,15 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     el.style.top = `${top}px`;
   }, [x, y]);
 
+  // Give focus back on close, unless something else (a dialog the item opened) has taken it.
+  useEffect(() => () => {
+    const active = document.activeElement;
+    const focusWasLost = active === null || active === document.body || !active.isConnected;
+    if (focusWasLost && focusBeforeOpen instanceof HTMLElement && focusBeforeOpen.isConnected) {
+      focusBeforeOpen.focus({ preventScroll: true });
+    }
+  }, [focusBeforeOpen]);
+
   // Click-outside dismissal
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {
@@ -417,7 +549,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     return () => document.removeEventListener('mousedown', handleMouseDown);
   }, [onClose]);
 
-  // Escape key dismissal
+  // Escape key dismissal (also when focus is outside the menu)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -436,15 +568,16 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   }, [onClose]);
 
   return createPortal(
-    <div
-      ref={menuRef}
-      className="fixed rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-[100]"
+    <MenuList
+      containerRef={menuRef}
+      className={`${MENU_SURFACE_CLASS} z-[100]`}
       style={{ left: x, top: y }}
       onContextMenu={(e) => e.preventDefault()}
-      data-testid="context-menu"
-    >
-      <MenuItems items={items} onClose={onClose} />
-    </div>,
+      testId="context-menu"
+      items={items}
+      onClose={onClose}
+      autoFocus
+    />,
     document.body,
   );
 }
