@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { IconButton, iconButtonClass } from '../IconButton';
 
 afterEach(cleanup);
@@ -8,6 +8,15 @@ afterEach(cleanup);
 const icon = <svg aria-hidden="true" />;
 
 describe('IconButton', () => {
+  it('is a plain button so it never submits a surrounding form', () => {
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(<form onSubmit={onSubmit}><IconButton icon={icon} label="Plain" onClick={vi.fn()} /></form>);
+    const button = screen.getByRole('button', { name: 'Plain' });
+    expect(button).toHaveAttribute('type', 'button');
+    fireEvent.click(button);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('has no aria-pressed unless pressed is given', () => {
     render(<IconButton icon={icon} label="Plain" onClick={vi.fn()} active />);
     expect(screen.getByRole('button', { name: 'Plain' })).not.toHaveAttribute('aria-pressed');

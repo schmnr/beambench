@@ -529,6 +529,28 @@ describe('ArtLibraryPanel behaviour (characterisation, Task 13)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('rename: plain keys typed in the name field stay in the dialog, modifier chords pass', async () => {
+    const library = makeLibrary();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id } as never);
+    fireEvent.contextMenu(screen.getByTestId('art-item-item-1'));
+    await waitFor(() => expect(screen.getByTestId('context-menu-item-art-rename')).toBeDefined());
+    fireEvent.click(screen.getByTestId('context-menu-item-art-rename'));
+    const input = screen.getByTestId('art-library-rename-input');
+    const appKeys = vi.fn();
+    window.addEventListener('keydown', appKeys);
+    try {
+      for (const key of ['Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'Home', 'x']) {
+        fireEvent.keyDown(input, { key });
+      }
+      expect(appKeys).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeDefined();
+      fireEvent.keyDown(input, { key: 'z', ctrlKey: true });
+      expect(appKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', appKeys);
+    }
+  });
+
   it('library menu: rename, save as and delete call the store with the library', async () => {
     const library = makeLibrary();
     const renameLibrary = vi.fn().mockResolvedValue(true);

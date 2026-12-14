@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { FocusEvent, KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { layerAirAssist } from '../../utils/airAssist';
@@ -99,6 +99,16 @@ export function LayerList() {
     event.preventDefault();
     event.stopPropagation();
     closeColorPicker();
+  };
+
+  /**
+   * Focus moving to something outside the picker (keyboard or assistive
+   * technology) closes it and leaves focus where it went. Focus lost to nowhere
+   * (the window losing focus, a click on the backdrop) is left to the backdrop.
+   */
+  const handleColorPickerBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && !event.currentTarget.contains(next)) setColorPicker(null);
   };
 
   /** Arrow keys move between swatches in the six-column grid. */
@@ -413,6 +423,7 @@ export function LayerList() {
             data-testid="layer-color-picker"
             onKeyDownCapture={handleColorPickerKeyDownCapture}
             onKeyDown={handleColorPickerKeyDown}
+            onBlur={handleColorPickerBlur}
           >
             <div ref={colorGridRef} className="grid grid-cols-6 gap-2">
               {PALETTE_COLORS.filter((c) => {

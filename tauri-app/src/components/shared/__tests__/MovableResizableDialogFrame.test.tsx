@@ -156,6 +156,41 @@ describe('MovableResizableDialogFrame', () => {
     window.removeEventListener('keydown', backgroundKeyDown);
   });
 
+  it('keeps plain keys pressed inside the dialog away from canvas shortcuts, modifier chords pass', () => {
+    const onRequestClose = vi.fn();
+    const backgroundKeyDown = vi.fn();
+    window.addEventListener('keydown', backgroundKeyDown);
+    try {
+      renderFrame(onRequestClose);
+      const done = screen.getByRole('button', { name: 'Done' });
+      for (const key of ['Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'PageDown', 'Enter', 'a', 'Tab']) {
+        fireEvent.keyDown(done, { key });
+      }
+      fireEvent.keyDown(screen.getByTestId('test-dialog-backdrop'), { key: 'Delete' });
+      fireEvent.keyDown(screen.getByText('Dialog body'), { key: 'ArrowLeft', shiftKey: true });
+      expect(backgroundKeyDown).not.toHaveBeenCalled();
+      expect(onRequestClose).not.toHaveBeenCalled();
+      fireEvent.keyDown(done, { key: 's', ctrlKey: true });
+      fireEvent.keyDown(done, { key: 'z', metaKey: true });
+      fireEvent.keyDown(done, { key: 'F4', altKey: true });
+      expect(backgroundKeyDown).toHaveBeenCalledTimes(3);
+    } finally {
+      window.removeEventListener('keydown', backgroundKeyDown);
+    }
+  });
+
+  it('lets a plain Space through for the dialogs that use it window-wide (trace panning, preview playback)', () => {
+    const backgroundKeyDown = vi.fn();
+    window.addEventListener('keydown', backgroundKeyDown);
+    try {
+      renderFrame(vi.fn());
+      fireEvent.keyDown(screen.getByText('Dialog body'), { key: ' ', code: 'Space' });
+      expect(backgroundKeyDown).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', backgroundKeyDown);
+    }
+  });
+
   it('names the backdrop with backdropTestId when given, and with "<testId>-backdrop" otherwise', () => {
     renderFrame();
     expect(screen.getByTestId('test-dialog-backdrop')).toHaveAttribute('data-bb-dialog-frame');

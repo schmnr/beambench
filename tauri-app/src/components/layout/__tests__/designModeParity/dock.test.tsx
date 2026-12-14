@@ -199,6 +199,19 @@ describe('Design parity: resizers and recovery strips (sections 3, 4)', () => {
     }
   });
 
+  it('final fix D6: the right dock resizer reports the dock width, and the keyboard narrows it without collapsing it', async () => {
+    await renderDesign(lineLayer);
+    const separator = screen.getByRole('separator', { name: 'Resize right dock' });
+    expect(separator).toHaveAttribute('aria-valuenow', String(useUiStore.getState().panelLayout.rightPanelWidth));
+    separator.focus();
+    for (let i = 0; i < 40; i += 1) fireEvent.keyDown(separator, { key: 'ArrowRight' });
+    expect(useUiStore.getState().panelLayout.rightPanelWidth).toBe(180);
+    const after = screen.getByRole('separator', { name: 'Resize right dock' });
+    expect(after).toBe(separator);
+    expect(document.activeElement).toBe(separator);
+    expect(after).toHaveAttribute('aria-valuenow', '180');
+  });
+
   it('4 the empty left dock shows "Open left dock"; opening it shows the empty-zone picker', async () => {
     await renderDesign(lineLayer);
     const open = screen.getByTestId('open-left-dock');

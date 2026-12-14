@@ -670,6 +670,22 @@ describe('LayerList', () => {
     expect(screen.queryByTestId('layer-color-picker')).toBeNull();
   });
 
+  it('the colour picker closes when focus moves outside it, and stays open while it moves between swatches', () => {
+    const layer = makeLayer({ id: 'l1', color_tag: '#FF0000' });
+    useProjectStore.setState({ project: makeProject({ layers: [layer], objects: [] }) });
+    render(<LayerList />);
+    fireEvent.click(screen.getByTestId('quick-edit-color'));
+    const buttons = screen.getByTestId('layer-color-picker').querySelectorAll('button');
+    fireEvent.blur(buttons[0], { relatedTarget: buttons[1] });
+    expect(screen.getByTestId('layer-color-picker')).toBeDefined();
+    // Losing focus to nowhere (the window losing focus) keeps it open.
+    fireEvent.blur(buttons[1], { relatedTarget: null });
+    expect(screen.getByTestId('layer-color-picker')).toBeDefined();
+    const outside = screen.getByTestId('show-toggle');
+    fireEvent.blur(buttons[1], { relatedTarget: outside });
+    expect(screen.queryByTestId('layer-color-picker')).toBeNull();
+  });
+
   it('shows empty state when no layers', () => {
     useProjectStore.setState({
       project: makeProject({ layers: [], objects: [] }),

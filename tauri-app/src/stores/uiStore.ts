@@ -401,6 +401,12 @@ const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
 const FLASH_DURATION_MS = 600;
 const DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT = 200;
 const BOTTOM_DOCK_COLLAPSE_THRESHOLD = 32;
+/** Dock sizes below these collapse the dock; the largest sizes a dock can reach. */
+export const DOCK_SIZE_LIMITS = {
+  right: { min: 180, max: 600 },
+  left: { min: 150, max: 600 },
+  bottom: { min: BOTTOM_DOCK_COLLAPSE_THRESHOLD, max: 500 },
+} as const;
 
 function revealPhysicalDock(
   layout: PanelLayoutState,
@@ -908,20 +914,23 @@ export const useUiStore = create<UiStoreState>((set) => ({
     set((s) => ({
       panelLayout: {
         ...s.panelLayout,
-        rightPanelWidth: width < 180 ? 0 : Math.min(600, width),
+        rightPanelWidth: width < DOCK_SIZE_LIMITS.right.min ? 0 : Math.min(DOCK_SIZE_LIMITS.right.max, width),
       },
     })),
 
   setLeftPanelWidth: (width) =>
     set((s) => ({
-      panelLayout: { ...s.panelLayout, leftPanelWidth: width < 150 ? 0 : Math.min(600, width) },
+      panelLayout: {
+        ...s.panelLayout,
+        leftPanelWidth: width < DOCK_SIZE_LIMITS.left.min ? 0 : Math.min(DOCK_SIZE_LIMITS.left.max, width),
+      },
     })),
 
   setBottomPanelHeight: (height) =>
     set((s) => ({
       panelLayout: {
         ...s.panelLayout,
-        bottomPanelHeight: height < BOTTOM_DOCK_COLLAPSE_THRESHOLD ? 0 : Math.min(500, height),
+        bottomPanelHeight: height < DOCK_SIZE_LIMITS.bottom.min ? 0 : Math.min(DOCK_SIZE_LIMITS.bottom.max, height),
       },
     })),
 
