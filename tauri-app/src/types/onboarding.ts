@@ -161,6 +161,13 @@ export type ControllerSetup =
   | { kind: 'usb'; driver: 'lihuiyu' | 'jcz_galvo'; device?: ObservedUsbDevice }
   | { kind: 'discovery' };
 
+export function isProbedSerialDriver(
+  model: string | null | undefined,
+): model is Extract<ControllerSetup, { kind: 'serial' }>['driver'] {
+  return model === 'grbl' || model === 'fluid_nc' || model === 'grbl_hal'
+    || model === 'marlin' || model === 'snapmaker' || model === 'smoothieware';
+}
+
 export function controllerSetup(
   triage: OnboardingTriageResult,
   probedPort: string | null,
@@ -177,8 +184,7 @@ export function controllerSetup(
   }
   const port = triage.diff.serial_ports.find((candidate) => candidate.port_name === probedPort);
   const reply = triage.probe_transcript.find((step) => step.outcome === 'recognized');
-  if (port && reply && (model === 'grbl' || model === 'fluid_nc' || model === 'grbl_hal'
-    || model === 'marlin' || model === 'snapmaker' || model === 'smoothieware')) {
+  if (port && reply && isProbedSerialDriver(model)) {
     return { kind: 'serial', driver: model, port, baud: reply.baud };
   }
   // Boards configured through discovery have no serial connection form.

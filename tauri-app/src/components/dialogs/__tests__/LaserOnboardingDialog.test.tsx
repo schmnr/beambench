@@ -472,6 +472,48 @@ describe('LaserOnboardingDialog', () => {
     useOnboardingStore.setState({ step: 'found', probedPort: 'COM5', triage, rawDiff: triage.diff });
   }
 
+  it('keeps private draft edits across Back without filling in cleared dimensions or report fields', () => {
+    knownController();
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    fireEvent.change(screen.getByLabelText('Brand and model'), { target: { value: ' My draft ' } });
+    fireEvent.change(screen.getByLabelText('Width'), { target: { value: '120.5' } });
+    fireEvent.change(screen.getByLabelText('Height'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(useOnboardingStore.getState().dossier).toMatchObject({ brand_and_model: '', workspace_mm: null });
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    expect((screen.getByLabelText('Brand and model') as HTMLInputElement).value).toBe(' My draft ');
+    expect((screen.getByLabelText('Width') as HTMLInputElement).value).toBe('120.5');
+    expect((screen.getByLabelText('Height') as HTMLInputElement).value).toBe('');
+    expect((screen.getByTestId('draft-save') as HTMLButtonElement).disabled).toBe(true);
+    expect(onboardingService.createDraftProfile).not.toHaveBeenCalled();
+  });
+
+  it.each(['probe', 'selection', 'dossier', 'session'])('clears draft edits after a new %s', async (change) => {
+    knownController();
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    fireEvent.change(screen.getByLabelText('Width'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const store = useOnboardingStore.getState();
+    await act(async () => {
+      if (change === 'probe') {
+        vi.mocked(onboardingService.runSafeProbe).mockResolvedValueOnce({ ...store.triage! });
+        await store.runSafeProbe('COM5');
+      } else if (change === 'selection') {
+        vi.mocked(onboardingService.setExcludedDevices).mockResolvedValueOnce({ ...store.triage! });
+        await store.toggleItemIncluded('usb:other');
+      } else if (change === 'dossier') {
+        store.updateDossier({ workspace_mm: [150, 120] });
+      } else {
+        store.reset();
+        knownController();
+      }
+    });
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    expect((screen.getByLabelText('Width') as HTMLInputElement).value).toBe(change === 'dossier' ? '150' : '300');
+  });
+
   it('shows the conservative sizes and sends only the selected controller and explicit profile details', async () => {
     knownController();
     const load = vi.spyOn(useMachineStore.getState(), 'loadProfiles').mockResolvedValue(undefined);

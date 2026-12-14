@@ -36,6 +36,14 @@ interface OnboardingStoreState {
   excludedItemKeys: string[];
   networkOnly: boolean;
   dossier: OnboardingDossierInput;
+  draftInput: {
+    triage: OnboardingTriageResult;
+    probedPort: string;
+    dossier: OnboardingDossierInput;
+    model: string;
+    width: string;
+    height: string;
+  } | null;
   replyToEmail: string;
   session: number;
   delivering: boolean;
@@ -75,6 +83,7 @@ function initialState() {
     excludedItemKeys: [],
     networkOnly: false,
     dossier: { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } },
+    draftInput: null,
     replyToEmail: '',
     busy: false,
     probing: false,

@@ -1,4 +1,4 @@
-import type { ControllerSetup } from '../../types/onboarding';
+import { isProbedSerialDriver, type ControllerSetup } from '../../types/onboarding';
 import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
 import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
@@ -455,7 +455,8 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
           setNetworkPort(8080);
         }
       } else {
-        setControllerSelection({ mode: 'known_driver', driver: 'grbl' });
+        const firmware = activeProfile.firmware_type;
+        setControllerSelection({ mode: 'known_driver', driver: isProbedSerialDriver(firmware) ? firmware : 'grbl' });
         if (isXtoolF1Preset(activeProfile.preset_id)) {
           setTransportKind(NETWORK_TRANSPORT);
           setNetworkHost(XTOOL_F1_HOST);

@@ -1200,6 +1200,30 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.queryByText('No controller info available')).toBeNull();
   });
 
+  it.each(['grbl', 'fluid_nc', 'grbl_hal', 'marlin', 'snapmaker', 'smoothieware'])(
+    'offers the confirmed %s draft driver without connecting', (driver) => {
+      const profile = makeProfile({ firmware_type: driver, default_baud_rate: 250000, connection_preference: null });
+      const connect = vi.fn();
+      useMachineStore.setState({
+        profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+        availablePorts: [{ port_name: 'COM3', description: '', manufacturer: '', vid: null, pid: null }],
+        controllerSelection: { mode: 'auto_detect' }, connect, refreshPorts: vi.fn(),
+      });
+      render(<DeviceSettingsDialog onClose={vi.fn()} />);
+      expect(selectedOptionValue('Connection')).toBe('serial');
+      expect(selectedOptionValue('Controller')).toBe(driver);
+      expect(selectedOptionValue('Baud Rate')).toBe('250000');
+      expect(connect).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not select an unknown firmware string as a serial driver', () => {
+    const profile = makeProfile({ firmware_type: 'unrecognized' });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id, refreshPorts: vi.fn() });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(useMachineStore.getState().controllerSelection).toEqual({ mode: 'known_driver', driver: 'grbl' });
+  });
+
   it('only reconnects a saved serial port while it is present in discovery', () => {
     const connect = vi.fn();
     const disconnect = vi.fn();
@@ -1207,6 +1231,7 @@ describe('DeviceSettingsDialog', () => {
       port_name, description: '', manufacturer: '', vid: null, pid: null,
     });
     const profile = makeProfile({
+      firmware_type: 'marlin',
       connection_preference: {
         type: 'serial', port_name: 'COM3', baud_rate: 115200,
         controller_selection: { mode: 'known_driver', driver: 'grbl' },
@@ -1227,6 +1252,7 @@ describe('DeviceSettingsDialog', () => {
 
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     const connectButton = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement;
+    expect(selectedOptionValue('Controller')).toBe('grbl');
     expect(connectButton.disabled).toBe(true);
     fireEvent.click(connectButton);
     expect(connect).not.toHaveBeenCalled();

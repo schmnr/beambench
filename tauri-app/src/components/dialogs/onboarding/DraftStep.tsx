@@ -31,19 +31,28 @@ const control = 'h-bb-control rounded-bb-control border border-bb-border bg-bb-b
 
 export function DraftStep({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  const { triage, probedPort, dossier, goToStep, delivering, setError } = useOnboardingStore();
+  const { triage, probedPort, dossier, draftInput, goToStep, delivering, setError } = useOnboardingStore();
   const settings = triage?.parsed_grbl_settings;
   const x = travel(settings?.travel_x_mm);
   const y = travel(settings?.travel_y_mm);
-  const [model, setModel] = useState(dossier.brand_and_model);
-  const [width, setWidth] = useState(String(dossier.workspace_mm?.[0] ?? x ?? ''));
-  const [height, setHeight] = useState(String(dossier.workspace_mm?.[1] ?? y ?? ''));
+  // A new probe, device selection or report edit replaces the corresponding snapshot.
+  const prior = draftInput && draftInput.triage === triage && draftInput.probedPort === probedPort
+    && draftInput.dossier === dossier ? draftInput : null;
+  const [model, setModel] = useState(prior?.model ?? dossier.brand_and_model);
+  const [width, setWidth] = useState(prior?.width ?? String(dossier.workspace_mm?.[0] ?? x ?? ''));
+  const [height, setHeight] = useState(prior?.height ?? String(dossier.workspace_mm?.[1] ?? y ?? ''));
   const [saved, setSaved] = useState<Awaited<ReturnType<typeof onboardingService.createDraftProfile>> | null>(null);
   const target = triage && controllerSetup(triage, probedPort);
   if (!target || !canDraft(target, settings)) return null;
   const w = travel(Number(width));
   const h = travel(Number(height));
   const differs = w && h && ((x !== null && w !== x) || (y !== null && h !== y));
+
+  function back() {
+    if (!triage || !probedPort) return;
+    useOnboardingStore.setState({ draftInput: { triage, probedPort, dossier, model, width, height } });
+    goToStep('found');
+  }
 
   async function save() {
     if (!target || target.kind !== 'serial' || !model.trim() || !w || !h || saved) return;
@@ -106,7 +115,7 @@ export function DraftStep({ onClose }: { onClose: () => void }) {
       )}
       <p className="text-xs text-bb-text-muted">{t('dialog.onboarding.draft_review')}</p>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button disabled={delivering} onClick={() => goToStep('found')}>{t('dialog.onboarding.back_button')}</Button>
+        <Button disabled={delivering} onClick={back}>{t('dialog.onboarding.back_button')}</Button>
         <Button type="submit" tone="primary" data-testid="draft-save" disabled={!model.trim() || !w || !h} busy={delivering}>
           {t('common.save')}
         </Button>
