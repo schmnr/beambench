@@ -5,6 +5,7 @@
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.
+
 - The tool settings in Properties (Node Edit, Measure, Tabs, Warp, Radius Tool)
   and the Offset, Grid array and Circular array settings have the refreshed
   look: each sits under a plain heading that still folds the section away, with
