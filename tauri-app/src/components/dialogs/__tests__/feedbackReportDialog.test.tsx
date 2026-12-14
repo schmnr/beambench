@@ -101,7 +101,8 @@ describe('FeedbackReportDialog', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Manufacturer and exact model'));
     const close = screen.getByRole('button', { name: 'Close' });
     const send = screen.getByRole('button', { name: 'Send to Beam Bench' });
-    close.focus();
+    // Close shows its tooltip on focus (a state update), so focus it inside act.
+    act(() => close.focus());
     fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(send);
     fireEvent.keyDown(send, { key: 'Tab' });

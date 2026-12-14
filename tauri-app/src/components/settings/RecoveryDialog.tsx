@@ -75,7 +75,7 @@ export function RecoveryDialog({
                 <Button tone="tint" onClick={() => onRestore(r.path)}>
                   {t('dialog.recovery.restore')}
                 </Button>
-                <Button tone="quiet" onClick={() => onDiscard(r.path)}>
+                <Button onClick={() => onDiscard(r.path)}>
                   {t('dialog.recovery.discard')}
                 </Button>
               </div>

@@ -30,6 +30,7 @@ import {
   labelWithUnit,
 } from '../../utils/lengthUnits';
 import { usePanelHost } from '../../panels';
+import { Button } from '../shared/Button';
 
 const OPERATION_OPTIONS: Array<{ value: OperationType; labelKey: string }> = [
   { value: 'line', labelKey: 'panels.machine.material_library.operation.line' },
@@ -338,21 +339,17 @@ export function MaterialLibrary() {
             {t('panels.machine.material_library.discard_unsaved_changes')}
           </div>
           <div className="flex justify-end gap-2">
-            <button
-              className="rounded border border-bb-border px-2 py-0.5 text-bb-text-muted hover:bg-bb-hover"
-              onClick={() => setPendingEditPreset(null)}
-            >
+            <Button tone="quiet" onClick={() => setPendingEditPreset(null)}>
               {t('dialog.machine_profile.keep_editing')}
-            </button>
-            <button
-              className="rounded bg-bb-warning px-2 py-0.5 font-medium text-bb-on-warning hover:bg-bb-warning-hover"
+            </Button>
+            <Button
               onClick={() => {
                 const preset = pendingEditPreset;
                 if (preset) beginEditing(preset);
               }}
             >
               {t('dialog.machine_profile.discard')}
-            </button>
+            </Button>
           </div>
         </div>
       )}

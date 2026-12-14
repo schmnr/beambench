@@ -147,6 +147,10 @@ describe('MacrosWindow', () => {
     expect(screen.getByText('Discard unsaved macro changes?')).toBeDefined();
     expect(screen.getByDisplayValue('Dirty Macro')).toBeDefined();
 
+    // Same as the other discard prompts: Keep Editing is quiet, Discard the neutral secondary tone.
+    expect(screen.getByRole('button', { name: 'Keep Editing' }).className).toContain('bg-transparent');
+    expect(screen.getByRole('button', { name: 'Discard' }).className).toContain('bg-bb-surface-2');
+
     fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }));
     expect(screen.queryByText('Discard unsaved macro changes?')).toBeNull();
     expect(screen.getByDisplayValue('Dirty Macro')).toBeDefined();

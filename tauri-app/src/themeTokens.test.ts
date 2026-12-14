@@ -238,7 +238,6 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
     'to-gray-700', 'to-green-700', 'to-red-700', 'to-yellow-700',
   ],
   './components/machine/MovePanel.tsx': ['bg-amber-500', 'bg-green-500', 'bg-red-500/5', 'border-red-500/50'],
-  './components/machine/PreflightDialog.tsx': ['bg-black/50'],
   './components/panels/ArtLibraryPanel.tsx': ['bg-white'],
   // Artwork previews keep a white background regardless of the surrounding theme.
   './components/panels/CraftgineerPanel.tsx': ['bg-white'],
@@ -315,5 +314,40 @@ describe('wide bottom dock columns', () => {
     const block = rule(".bb-bottom-move > [data-bottom-section]");
     expect(block).toMatch(/border-top:\s*0;/);
     expect(block).toMatch(/box-shadow:\s*none;/);
+  });
+});
+
+describe('forced colours (Windows high contrast)', () => {
+  // Only a Windows machine with a contrast theme on can show this; jsdom has no forced colours.
+  function forcedColorsBlock(): string {
+    const start = themeCss.indexOf('@media (forced-colors: active)');
+    if (start < 0) throw new Error('Missing @media (forced-colors: active) block');
+    let depth = 0;
+    for (let index = themeCss.indexOf('{', start); index < themeCss.length; index += 1) {
+      if (themeCss[index] === '{') depth += 1;
+      if (themeCss[index] === '}') depth -= 1;
+      if (depth === 0) return themeCss.slice(start, index + 1);
+    }
+    throw new Error('Unclosed forced-colors block');
+  }
+
+  it('edges cards, fields, switches and the selected tab with a 1px CanvasText border', () => {
+    const block = forcedColorsBlock();
+    const edged = block.match(/([^{}]+)\{\s*border:\s*1px solid CanvasText;/)?.[1] ?? '';
+    for (const selector of [
+      '.rounded-bb-panel',
+      'select',
+      'textarea',
+      "[role='combobox']",
+      "[role='switch']",
+      "[role='tab'][aria-selected='true']",
+    ]) {
+      expect(edged).toContain(selector);
+    }
+    expect(edged).toMatch(/input:not\(\[type='checkbox'\]\)/);
+  });
+
+  it('draws the focus outline in Highlight', () => {
+    expect(forcedColorsBlock()).toMatch(/\*:focus-visible\s*\{\s*outline-color:\s*Highlight !important;/);
   });
 });

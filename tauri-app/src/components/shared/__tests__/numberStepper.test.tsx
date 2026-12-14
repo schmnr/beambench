@@ -200,3 +200,16 @@ it('names step controls and supports assistive activation without double pointer
   fireEvent.click(increase, {detail:1});
   expect(onChange).toHaveBeenCalledTimes(1);
 });
+
+it('follows its label when the label text changes (a unit switch)', () => {
+  const onChange = vi.fn();
+  const { getByRole, rerender } = render(
+    <label>Width (mm)<NumberStepper value={5} onChange={onChange} /></label>,
+  );
+  expect(getByRole('spinbutton', { name: 'Width (mm)' })).toBeTruthy();
+  expect(getByRole('button', { name: 'Increase Width (mm)' })).toBeTruthy();
+  rerender(<label>Width (in)<NumberStepper value={0.2} onChange={onChange} /></label>);
+  expect(getByRole('spinbutton', { name: 'Width (in)' })).toBeTruthy();
+  expect(getByRole('button', { name: 'Increase Width (in)' })).toBeTruthy();
+  expect(getByRole('button', { name: 'Decrease Width (in)' })).toBeTruthy();
+});

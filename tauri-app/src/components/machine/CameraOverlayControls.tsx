@@ -452,7 +452,6 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
       {showDiscard && (
         <Button
           fill
-          tone="quiet"
           disabled={!controlsEnabled}
           onClick={() => discardDraftOverlay()}
         >

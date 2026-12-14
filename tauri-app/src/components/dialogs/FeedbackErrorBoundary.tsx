@@ -1,6 +1,9 @@
 import React from 'react';
 import { openFeedbackReport } from '../../feedbackEvents';
 import i18n from '../../i18n';
+// Only parts that need nothing but their props: this screen shows when the
+// app itself has failed, so it must not depend on stores or hooks.
+import { Button } from '../shared/Button';
 
 interface FeedbackErrorBoundaryProps {
   children: React.ReactNode;
@@ -28,20 +31,15 @@ export class FeedbackErrorBoundary extends React.Component<FeedbackErrorBoundary
 
     return (
       <div className="flex h-screen items-center justify-center bg-bb-bg px-4 text-bb-text">
-        <div className="w-[460px] max-w-full rounded-lg border border-bb-border bg-bb-panel p-5 shadow-2xl">
-          <h1 className="text-base font-semibold">{i18n.t('errors.ui_error_title')}</h1>
-          <p className="mt-2 text-sm text-bb-text-dim">{error.message}</p>
+        <div className="w-[460px] max-w-full rounded-bb-panel border border-bb-border bg-bb-panel p-5 shadow-bb-popover">
+          <h1 className="text-title">{i18n.t('errors.ui_error_title')}</h1>
+          <p className="mt-2 text-label text-bb-text-muted">{error.message}</p>
           <div className="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              className="rounded border border-bb-border px-3 py-1.5 text-xs hover:bg-bb-hover"
-              onClick={() => window.location.reload()}
-            >
+            <Button onClick={() => window.location.reload()}>
               {i18n.t('errors.reload')}
-            </button>
-            <button
-              type="button"
-              className="rounded bg-bb-accent px-3 py-1.5 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover"
+            </Button>
+            <Button
+              tone="primary"
               onClick={() => openFeedbackReport({
                 kind: 'crash',
                 title: i18n.t('feedback.ui_error_title'),
@@ -56,7 +54,7 @@ export class FeedbackErrorBoundary extends React.Component<FeedbackErrorBoundary
               })}
             >
               {i18n.t('notifications.report')}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

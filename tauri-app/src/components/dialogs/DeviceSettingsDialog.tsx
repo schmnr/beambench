@@ -258,7 +258,7 @@ export function DeviceSettingsDialog({
                   >
                     {t('dialog.device_settings.keep_editing')}
                   </DialogButton>
-                  <DialogButton tone={DIALOG_TONE.danger} onClick={handleDiscardAndClose}>
+                  <DialogButton tone={DIALOG_TONE.secondary} onClick={handleDiscardAndClose}>
                     {t('dialog.device_settings.discard')}
                   </DialogButton>
                   <DialogButton
@@ -2246,7 +2246,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
                 <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setPendingDiscardAction(null)}>
                   {t('dialog.device_settings.keep_editing')}
                 </DialogButton>
-                <DialogButton tone={DIALOG_TONE.danger} onClick={handleConfirmDiscard}>
+                <DialogButton tone={DIALOG_TONE.secondary} onClick={handleConfirmDiscard}>
                   {t('dialog.device_settings.discard')}
                 </DialogButton>
               </>
@@ -2397,16 +2397,17 @@ function ProfilesTab({ onConnect, onOnboard }: {
                 value={editingProfile.notes}
                 onChange={(v) => updateField('notes', v)}
               />
-              <div className="pt-3">
+              </div>
+              <DeviceSection testId="machine-preset-section" title={t('panels.machine.preset.title')}>
                 <MachinePresetPanel
+                  inSection
                   onOnboard={onboardFromProfile}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}
                   onApplied={handlePresetApplied}
                 />
-              </div>
-              </div>
+              </DeviceSection>
               <DeviceSection title={t('dialog.device_settings.camera_metadata')}>
                   <TextInput
                     label={t('dialog.device_settings.selected_camera')}

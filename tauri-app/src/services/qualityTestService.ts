@@ -199,7 +199,7 @@ export function formatQualityTestWarning(w: QualityTestWarning): string {
     case 'bounds_exceeded':
       return `Generated geometry (${w.bbox_w_mm.toFixed(1)}×${w.bbox_h_mm.toFixed(1)} mm) exceeds bed (${w.bed_w_mm.toFixed(1)}×${w.bed_h_mm.toFixed(1)} mm).`;
     case 'font_fallback':
-      return `Font "${w.requested_family}" not found — using bundled fallback for labels.`;
+      return `Font "${w.requested_family}" not found. Using the bundled fallback for labels.`;
     default:
       return 'Unknown quality-test warning.';
   }

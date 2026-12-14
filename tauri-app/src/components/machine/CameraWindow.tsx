@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { CameraLiveView } from './CameraLiveView';
-import { X } from '../../icons';
+import { CameraOff, X } from '../../icons';
 import { useCameraStore } from '../../stores/cameraStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -14,7 +14,20 @@ import {
   CameraOverlaySetupControls,
   CameraOverlayStatus,
   CameraStillPreview,
+  RescanCamerasButton,
 } from './CameraOverlayControls';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DIALOG_TONE, DialogButton, DialogFooter } from '../shared/DialogPrimitives';
+import { Button } from '../shared/Button';
+import { IconButton } from '../shared/IconButton';
+import { EmptyState } from '../shared/EmptyState';
+import { Select } from '../shared/Select';
+
+/** About the size of the old window (at least 420 wide, at most 70% of the screen tall). */
+const INITIAL_WIDTH = 460;
+const INITIAL_HEIGHT = 620;
+const MIN_WIDTH = 420;
+const MIN_HEIGHT = 320;
 
 export function CameraWindow() {
   const { t } = useTranslation();
@@ -52,7 +65,10 @@ export function CameraWindow() {
   const hasActiveProfile = activeProfileId !== null;
   const cameraControlsEnabled = hasActiveProfile && !!selectedCameraId;
   const canAlignCamera = cameraControlsEnabled && Boolean(overlayState?.frame) && !loading;
-  const cameraStatusText = selectedDevice?.status_text ?? overlayState?.frame?.captured_at
+  const statusOverride = selectedDevice?.status_text ?? overlayState?.frame?.captured_at;
+  // The case that reads "No cameras found": shown as an empty state with Rescan, as in the Camera panel.
+  const noCamerasFound = statusOverride == null && devices.length === 0;
+  const cameraStatusText = statusOverride
     ?? (devices.length > 0
       ? t('panels.machine.camera.status.cameras_available', { count: devices.length })
       : t('panels.machine.camera.status.no_cameras_found'));
@@ -60,140 +76,146 @@ export function CameraWindow() {
     ? t('panels.machine.camera.choose_camera')
     : t('panels.machine.camera.no_camera');
 
-  const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) {
-      toggleCameraWindow();
-    }
-  };
+  const rescan = () => void refreshDevices();
+  const capture = () => void captureFrame(project?.workspace ?? null);
 
-  return createPortal(
-    <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      onClick={handleOverlayClick}
+  // Escape never closed this window, so the frame keeps it that way. The
+  // alignment dialog opens on top as its own dialog.
+  return <>
+    {createPortal(
+    <MovableResizableDialogFrame
+      title={t('panels.machine.camera.title')}
+      titleId="camera-window-title"
+      testId="camera-window"
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={toggleCameraWindow}
+      closeOnBackdropClick
+      closeOnEscape={false}
+      headerActions={(
+        <IconButton size="header" icon={<X size={14} />} label={t('common.close')} onClick={toggleCameraWindow} />
+      )}
+      footer={(
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={toggleCameraWindow}>
+            {t('common.close')}
+          </DialogButton>
+        </DialogFooter>
+      )}
     >
-      <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 min-w-[420px] max-h-[70vh] flex flex-col">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-semibold text-bb-text">{t('panels.machine.camera.title')}</h2>
-          <button
-            onClick={toggleCameraWindow}
-            aria-label={t('common.close')}
-            className="text-bb-text-muted hover:text-bb-text text-sm px-1"
-          >
-            <X size={14} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto text-xs space-y-3">
-          {/* Header with status + actions */}
-      {hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native' &&
-        <CameraLiveView key={activeProfileId + ':' + selectedDevice.camera_id} device={selectedDevice} devices={devices} />}
-          <div className="flex items-center justify-between gap-2">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3 text-label">
+        {/* Header with status + actions */}
+        {hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native' &&
+          <CameraLiveView key={activeProfileId + ':' + selectedDevice.camera_id} device={selectedDevice} devices={devices} />}
+        {noCamerasFound ? (
+          <>
+            <EmptyState
+              icon={<CameraOff size={24} />}
+              title={cameraStatusText}
+              hint={t('panels.camera.no_camera_hint')}
+              action={<RescanCamerasButton onRescan={rescan} />}
+            />
+            <CameraCaptureActions
+              controlsEnabled={cameraControlsEnabled}
+              onRescan={rescan}
+              onCapture={capture}
+              showRescan={false}
+            />
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-bb-text-muted">
               {cameraStatusText}
             </div>
             <CameraCaptureActions
               controlsEnabled={cameraControlsEnabled}
-              onRescan={() => void refreshDevices()}
-              onCapture={() => void captureFrame(project?.workspace ?? null)}
+              onRescan={rescan}
+              onCapture={capture}
             />
           </div>
+        )}
 
-          {/* Device selector */}
-          <label className="flex items-center justify-between gap-2">
-            <span className="text-bb-text-muted shrink-0">{t('panels.machine.camera.device')}</span>
-            <select
-              value={selectedCameraId ?? ''}
-              onChange={(e) => void selectCamera(e.target.value || null)}
-              disabled={!hasActiveProfile || loading}
-              className="w-40 px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text focus:outline-none focus:border-bb-accent"
-            >
-              <option value="">{emptyDeviceLabel}</option>
-              {devices.map((device) => (
-                <option key={device.camera_id} value={device.camera_id}>
-                  {device.display_name}
-                </option>
-              ))}
-            </select>
-          </label>
+        {/* Device selector */}
+        <Select
+          label={t('panels.machine.camera.device')}
+          value={selectedCameraId ?? ''}
+          options={[
+            { value: '', label: emptyDeviceLabel },
+            ...devices.map((device) => ({ value: device.camera_id, label: device.display_name })),
+          ]}
+          onChange={(value) => void selectCamera(value || null)}
+          disabled={!hasActiveProfile || loading}
+        />
 
-          {!hasActiveProfile && (
-            <div className="text-bb-text-muted">
-              {t('panels.machine.camera.select_profile_for_camera')}
-            </div>
-          )}
-
-          {/* Status grid */}
-          <CameraOverlayStatus />
-
-          <CameraStillPreview frame={overlayState?.frame} />
-          <CameraOverlayControls />
-          <CameraOverlaySetupControls controlsEnabled={cameraControlsEnabled && !loading} />
-
-          {/* Action buttons */}
-          <div className="flex gap-1 flex-wrap">
-            {calibration && !alignment && (
-              <button
-                className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
-                disabled={!cameraControlsEnabled || loading}
-                onClick={() => void resetCalibration()}
-              >
-                {t('panels.machine.camera.reset_calibration')}
-              </button>
-            )}
-            <button
-              className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
-              disabled={!cameraControlsEnabled || !alignment || loading}
-              onClick={() => void resetAlignment()}
-            >
-              {t('panels.machine.camera.reset_alignment')}
-            </button>
+        {!hasActiveProfile && (
+          <div className="text-hint text-bb-text-muted">
+            {t('panels.machine.camera.select_profile_for_camera')}
           </div>
+        )}
 
-          <details className="text-bb-text-muted">
-            <summary className="cursor-pointer select-none hover:text-bb-text">
-              {t('panels.machine.camera.advanced_actions')}
-            </summary>
-            <button
-              type="button"
-              className="mt-1 px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
+        {/* Status grid */}
+        <CameraOverlayStatus />
+
+        <CameraStillPreview frame={overlayState?.frame} />
+        <CameraOverlayControls />
+        <CameraOverlaySetupControls controlsEnabled={cameraControlsEnabled && !loading} />
+
+        {/* Action buttons */}
+        <div className="flex flex-wrap gap-1.5">
+          {calibration && !alignment && (
+            <Button
+              fill
+              disabled={!cameraControlsEnabled || loading}
+              onClick={() => void resetCalibration()}
+            >
+              {t('panels.machine.camera.reset_calibration')}
+            </Button>
+          )}
+          <Button
+            fill
+            disabled={!cameraControlsEnabled || !alignment || loading}
+            onClick={() => void resetAlignment()}
+          >
+            {t('panels.machine.camera.reset_alignment')}
+          </Button>
+        </div>
+
+        <details className="text-bb-text-soft">
+          <summary className="cursor-pointer select-none font-medium hover:text-bb-text">
+            {t('panels.machine.camera.advanced_actions')}
+          </summary>
+          <div className="mt-1.5">
+            <Button
               disabled={!cameraControlsEnabled || loading}
               onClick={() => void refreshOverlayState()}
             >
               {t('panels.machine.camera.reload_camera_state')}
-            </button>
-          </details>
-
-          <div className="flex gap-1">
-            <button
-              className="px-2 py-1 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
-              disabled={!canAlignCamera}
-              onClick={() => setShowAlignmentDialog(true)}
-            >
-              {t('panels.machine.camera.align_camera')}
-            </button>
+            </Button>
           </div>
-          {cameraControlsEnabled && !overlayState?.frame && (
-            <div className="text-bb-text-muted">
-              {t('panels.machine.camera.capture_before_alignment')}
-            </div>
-          )}
-        </div>
+        </details>
 
-        {/* Close button */}
-        <div className="flex justify-end mt-4">
-          <button
-            onClick={toggleCameraWindow}
-            className="px-3 py-1 text-xs font-medium rounded bg-bb-bg hover:bg-bb-hover text-bb-text transition-colors"
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            tone="primary"
+            disabled={!canAlignCamera}
+            onClick={() => setShowAlignmentDialog(true)}
           >
-            {t('common.close')}
-          </button>
+            {t('panels.machine.camera.align_camera')}
+          </Button>
         </div>
+        {cameraControlsEnabled && !overlayState?.frame && (
+          <div className="text-hint text-bb-text-muted">
+            {t('panels.machine.camera.capture_before_alignment')}
+          </div>
+        )}
       </div>
-
-      {showAlignmentDialog && selectedCameraId && (
-        <CameraAlignmentDialog onClose={() => setShowAlignmentDialog(false)} />
-      )}
-    </div>,
-    document.body
-  );
+    </MovableResizableDialogFrame>,
+    document.body,
+    )}
+    {showAlignmentDialog && selectedCameraId && (
+      <CameraAlignmentDialog onClose={() => setShowAlignmentDialog(false)} />
+    )}
+  </>;
 }

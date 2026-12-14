@@ -26,8 +26,12 @@ import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLab
 import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
 import { useAppStore } from '../../stores/appStore';
 import { SERIAL_BAUD_RATE_OPTIONS } from '../../constants/serial';
-import { Download, Plus, Save, Trash2, Upload } from '../../icons';
-import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
+import { Download, Plus, Save, Trash2, Upload, X } from '../../icons';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, dialogControlClassName } from '../shared/DialogPrimitives';
+import { Section } from '../shared/Panel';
+import { IconButton } from '../shared/IconButton';
+import { Tooltip } from '../shared/Tooltip';
+import { Button } from '../shared/Button';
 
 interface MachineProfileDialogProps {
   onClose: () => void;
@@ -329,7 +333,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
         <DialogFooter
           leading={editingProfile ? (
             <DialogButton
-              tone={DIALOG_TONE.danger}
+              tone={DIALOG_TONE.secondary}
               icon={<Trash2 size={13} />}
               onClick={handleDelete}
               disabled={!editingProfileExists || editingProfile.id === activeProfileId}
@@ -338,7 +342,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
             </DialogButton>
           ) : undefined}
         >
-          <DialogButton tone={DIALOG_TONE.quiet} onClick={handleRequestClose}>{t('common.close')}</DialogButton>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={handleRequestClose}>{t('common.close')}</DialogButton>
           {editingProfile && (
             <>
               <DialogButton
@@ -356,21 +360,23 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
         </DialogFooter>
       )}
     >
-      <div className="flex min-h-0 flex-1 flex-col bg-bb-bg/20 p-4">
+      <div className="flex min-h-0 flex-1 flex-col px-[18px] py-3">
         {closePromptVisible && (
+          <div className="mb-3">
           <DialogNotice
             tone={DIALOG_TONE.warning}
             role="alert"
             actions={(
               <>
                 <DialogButton tone={DIALOG_TONE.quiet} onClick={() => { setConnectAfterClose(null); setClosePromptVisible(false); }}>{t('dialog.machine_profile.keep_editing')}</DialogButton>
-                <DialogButton tone={DIALOG_TONE.danger} onClick={handleDiscardAndClose}>{t('dialog.machine_profile.discard')}</DialogButton>
+                <DialogButton tone={DIALOG_TONE.secondary} onClick={handleDiscardAndClose}>{t('dialog.machine_profile.discard')}</DialogButton>
                 <DialogButton tone={DIALOG_TONE.primary} onClick={() => void handleSaveAndClose()}>{t('dialog.machine_profile.save_and_close')}</DialogButton>
               </>
             )}
           >
             {t('dialog.machine_profile.save_before_closing')}
           </DialogNotice>
+          </div>
         )}
         {pendingDiscardAction && (
           <div className="mb-3">
@@ -380,7 +386,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
               actions={(
                 <>
                   <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setPendingDiscardAction(null)}>{t('dialog.machine_profile.keep_editing')}</DialogButton>
-                  <DialogButton tone={DIALOG_TONE.danger} onClick={handleConfirmDiscard}>{t('dialog.machine_profile.discard')}</DialogButton>
+                  <DialogButton tone={DIALOG_TONE.secondary} onClick={handleConfirmDiscard}>{t('dialog.machine_profile.discard')}</DialogButton>
                 </>
               )}
             >
@@ -390,30 +396,35 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
         )}
         <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
           {/* Left column: Profile list */}
-          <div className="flex w-44 flex-col gap-2 rounded-xl border border-bb-border bg-bb-panel p-2">
-            <div className="flex-1 space-y-1 overflow-y-auto">
-              {profiles.map((profile) => (
-                <div
-                  key={profile.id}
-                  onClick={() => handleSelectProfile(profile)}
-                  className={`px-2 py-1 text-xs cursor-pointer rounded ${
-                    editingProfile?.id === profile.id
-                      ? 'border border-bb-accent/35 bg-bb-accent/10 text-bb-text'
-                      : 'border border-transparent text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-                  }`}
-                >
-                  {profile.name}
-                  {profile.id === activeProfileId && (
-                      <span className="ml-1 text-xs">{t('dialog.machine_profile.active_marker')}</span>
-                  )}
-                </div>
-              ))}
-            </div>
+          <div className="flex w-44 shrink-0 flex-col gap-1.5 border-r border-bb-border pr-3">
+            <ul className="flex-1 space-y-0.5 overflow-y-auto">
+              {profiles.map((profile) => {
+                const selected = editingProfile?.id === profile.id;
+                return (
+                  <li key={profile.id}>
+                    {/* The selected profile is the teal selected value. */}
+                    <Button
+                      tone={selected ? 'tint' : 'quiet'}
+                      wrap
+                      aria-current={selected || undefined}
+                      onClick={() => handleSelectProfile(profile)}
+                      className="w-full"
+                    >
+                      <span className="min-w-0 flex-1 text-left">
+                        {profile.name}
+                        {profile.id === activeProfileId && (
+                          <span className="ml-1 text-hint font-normal text-bb-text-muted">{t('dialog.machine_profile.active_marker')}</span>
+                        )}
+                      </span>
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
             <DialogButton
               icon={<Plus size={13} />}
               onClick={handleNewProfile}
               tone={DIALOG_TONE.primary}
-              className="w-full"
             >
               {t('dialog.machine_profile.new')}
             </DialogButton>
@@ -438,11 +449,12 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
 
           {/* Right column: Edit form */}
           <div
-            className="scrollbar-safe-edge flex-1 overflow-y-auto rounded-xl border border-bb-border bg-bb-panel p-3"
+            className="scrollbar-safe-edge min-w-0 flex-1 overflow-y-auto"
             data-testid="machine-profile-editor-scroll-region"
           >
             {editingProfile ? (
-              <div className="space-y-2">
+              <div>
+                <Section>
                 <TextInput
                     label={t('dialog.machine_profile.name')}
                   value={editingProfile.name}
@@ -488,13 +500,11 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                   min={1}
                   step={1}
                 />
-                <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.homing')}</span>
-                  <Toggle
-                    checked={editingProfile.homing_enabled}
-                    onChange={(v) => updateField('homing_enabled', v)}
-                  />
-                </div>
+                <Toggle
+                  label={t('dialog.machine_profile.homing')}
+                  checked={editingProfile.homing_enabled}
+                  onChange={(v) => updateField('homing_enabled', v)}
+                />
               <HomeOnConnectSetting value={editingProfile.home_on_connect ?? false} onChange={(v) => updateField('home_on_connect', v)} />
                 <Select
                     label={t('dialog.machine_profile.baud_rate')}
@@ -528,9 +538,8 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                   dirty={isDirty}
                   onApplied={handlePresetApplied}
                 />
-                <div className="mt-3 overflow-hidden rounded-xl border border-bb-border bg-bb-surface/20 p-3">
-                    <div className="-mx-3 -mt-3 mb-3 border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">{t('dialog.machine_profile.camera_metadata')}</div>
-                  <div className="space-y-2">
+                </Section>
+                <Section title={t('dialog.machine_profile.camera_metadata')}>
                     <TextInput
                         label={t('dialog.machine_profile.selected_camera')}
                       value={editingProfile.selected_camera_id ?? ''}
@@ -546,40 +555,29 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                       present={editingProfile.camera_alignment !== null}
                       onClear={() => updateField('camera_alignment', null)}
                     />
-                  </div>
-                </div>
+                </Section>
                 {!features.galvo && (<>
-                <div className="mt-3 overflow-hidden rounded-xl border border-bb-border bg-bb-surface/20 p-3">
-                    <div className="-mx-3 -mt-3 mb-3 border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">{t('dialog.machine_profile.output_policy')}</div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.constant_power')}</span>
-                      <Toggle
-                        checked={editingProfile.use_constant_power ?? false}
-                        onChange={(v) => updateField('use_constant_power', v)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.emit_s_every_g1')}</span>
-                      <Toggle
-                        checked={editingProfile.emit_s_every_g1 ?? false}
-                        onChange={(v) => updateField('emit_s_every_g1', v)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.laser_on_framing')}</span>
-                      <Toggle
-                        checked={editingProfile.laser_on_when_framing ?? false}
-                        onChange={(v) => updateField('laser_on_when_framing', v)}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.enable_laser_fire_button')}</span>
-                      <Toggle
-                        checked={editingProfile.enable_laser_fire_button ?? false}
-                        onChange={(v) => updateField('enable_laser_fire_button', v)}
-                      />
-                    </div>
+                <Section title={t('dialog.machine_profile.output_policy')}>
+                    <Toggle
+                      label={t('dialog.machine_profile.constant_power')}
+                      checked={editingProfile.use_constant_power ?? false}
+                      onChange={(v) => updateField('use_constant_power', v)}
+                    />
+                    <Toggle
+                      label={t('dialog.machine_profile.emit_s_every_g1')}
+                      checked={editingProfile.emit_s_every_g1 ?? false}
+                      onChange={(v) => updateField('emit_s_every_g1', v)}
+                    />
+                    <Toggle
+                      label={t('dialog.machine_profile.laser_on_framing')}
+                      checked={editingProfile.laser_on_when_framing ?? false}
+                      onChange={(v) => updateField('laser_on_when_framing', v)}
+                    />
+                    <Toggle
+                      label={t('dialog.machine_profile.enable_laser_fire_button')}
+                      checked={editingProfile.enable_laser_fire_button ?? false}
+                      onChange={(v) => updateField('enable_laser_fire_button', v)}
+                    />
                     {(editingProfile.enable_laser_fire_button ?? false) && (
                       <NumberInput
                           label={t('dialog.machine_profile.default_fire_power_percent')}
@@ -590,13 +588,11 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                         step={0.1}
                       />
                     )}
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.use_g0_for_overscan')}</span>
-                      <Toggle
-                        checked={editingProfile.use_g0_for_overscan ?? true}
-                        onChange={(v) => updateField('use_g0_for_overscan', v)}
-                      />
-                    </div>
+                    <Toggle
+                      label={t('dialog.machine_profile.use_g0_for_overscan')}
+                      checked={editingProfile.use_g0_for_overscan ?? true}
+                      onChange={(v) => updateField('use_g0_for_overscan', v)}
+                    />
                     {airAssistMode(editingProfile) === 'gcode' && (
                       <>
                         <Select
@@ -640,7 +636,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                       monospace
                       describedBy={START_END_GCODE_HELP_ID}
                     />
-                    <div id={START_END_GCODE_HELP_ID} className="text-[11px] text-bb-text-muted">
+                    <div id={START_END_GCODE_HELP_ID} className="text-hint text-bb-text-muted">
                         {t('dialog.machine_profile.header_footer_help')}
                     </div>
                     <Select
@@ -650,15 +646,12 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                       onChange={(v) => updateField('transfer_mode', v as MachineProfile['transfer_mode'])}
                     />
                     {(editingProfile.transfer_mode ?? 'buffered') === 'synchronous' && (
-                      <div className="text-[11px] text-bb-warning-fg">
+                      <div className="text-hint text-bb-warning-fg">
                           {t('dialog.machine_profile.synchronous_warning')}
                       </div>
                     )}
-                  </div>
-                </div>
-                <div className="mt-3 overflow-hidden rounded-xl border border-bb-border bg-bb-surface/20 p-3">
-                    <div className="-mx-3 -mt-3 mb-3 border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">{t('dialog.machine_profile.capabilities')}</div>
-                  <div className="space-y-2">
+                </Section>
+                <Section title={t('dialog.machine_profile.capabilities')}>
                     {isRuidaProfile ? (
                       <>
                         <Select
@@ -686,15 +679,15 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                       </>
                     ) : (
                       <>
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-bb-text-muted shrink-0" title={t('dialog.machine_profile.supports_z_title')}>
-                          {t('dialog.machine_profile.supports_z_moves')}
-                        </span>
-                        <Toggle
-                          checked={editingProfile.supports_z_moves ?? false}
-                          onChange={(v) => updateField('supports_z_moves', v)}
-                        />
-                        </div>
+                        <Tooltip label={t('dialog.machine_profile.supports_z_title')}>
+                          <div>
+                            <Toggle
+                              label={t('dialog.machine_profile.supports_z_moves')}
+                              checked={editingProfile.supports_z_moves ?? false}
+                              onChange={(v) => updateField('supports_z_moves', v)}
+                            />
+                          </div>
+                        </Tooltip>
                         {(editingProfile.supports_z_moves ?? false) && (
                           <NumberInput
                             label={labelWithUnit(t('dialog.machine_profile.z_feed'), speedUnitLabel(displayUnit, speedTimeUnit))}
@@ -706,12 +699,9 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                         )}
                       </>
                     )}
-                  </div>
-                </div>
+                </Section>
                 </>)}
-                <div className="mt-3 overflow-hidden rounded-xl border border-bb-border bg-bb-surface/20 p-3">
-                    <div className="-mx-3 -mt-3 mb-3 border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">{t('dialog.machine_profile.calibration')}</div>
-                  <div className="space-y-2">
+                <Section title={t('dialog.machine_profile.calibration')}>
                     <Toggle
                       label={t('dialog.machine_profile.enable_dot_width')}
                       checked={editingProfile.enable_dot_width ?? false}
@@ -730,13 +720,11 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                       />
                     )}
                     {!features.galvo && (<>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-bb-text-muted shrink-0">{t('dialog.machine_profile.enable_scanning_offset')}</span>
-                      <Toggle
-                        checked={editingProfile.enable_scanning_offset ?? false}
-                        onChange={(v) => updateField('enable_scanning_offset', v)}
-                      />
-                    </div>
+                    <Toggle
+                      label={t('dialog.machine_profile.enable_scanning_offset')}
+                      checked={editingProfile.enable_scanning_offset ?? false}
+                      onChange={(v) => updateField('enable_scanning_offset', v)}
+                    />
                     {(editingProfile.enable_scanning_offset ?? false) && (
                       <ScanningOffsetTable
                         speedTimeUnit={speedTimeUnit}
@@ -745,11 +733,10 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                       />
                     )}
                     </>)}
-                  </div>
-                </div>
+                </Section>
               </div>
             ) : (
-              <div className="text-xs text-bb-text-muted text-center mt-8">
+              <div className="mt-8 text-center text-label text-bb-text-muted">
                   {t('dialog.machine_profile.select_profile')}
               </div>
             )}
@@ -799,42 +786,38 @@ function ScanningOffsetTable({
   };
 
   return (
-    <div className="space-y-1" data-testid="machine-profile-scanning-offset-table">
-      <div className="flex gap-2 text-xs text-bb-text-muted font-medium">
+    <div className="space-y-1 pb-1" data-testid="machine-profile-scanning-offset-table">
+      <div className="flex gap-2 text-hint font-medium text-bb-text-muted">
         <span className="flex-1">{labelWithUnit(t('dialog.machine_profile.speed'), speedUnitLabel(displayUnit, speedTimeUnit))}</span>
         <span className="flex-1">{labelWithUnit(t('dialog.machine_profile.offset'), lengthUnitLabel(displayUnit))}</span>
-        <span className="w-8" />
+        <span className="w-7" />
       </div>
       {entries.map((entry, i) => (
-        <div key={i} className="flex gap-2 items-center">
+        <div key={i} className="flex items-center gap-2">
           <NumberStepper
             value={speedInputValue(entry.speed_mm_min, displayUnit, speedTimeUnit)}
             onChange={(e) => handleUpdate(i, 'speed_mm_min', displaySpeedToMmMin(parseFloat(e.target.value) || 0, displayUnit, speedTimeUnit))}
-            className="flex-1 px-1.5 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text focus:outline-none focus:border-bb-accent w-0"
+            containerClassName="min-w-0 flex-1"
+            className={`${dialogControlClassName} w-full text-right tabular-nums`}
             min={0}
             step={speedStepForUnit(displayUnit, speedTimeUnit)}
           />
           <NumberStepper
             value={roundDisplayLength(mmToDisplay(entry.offset_mm, displayUnit), displayUnit)}
             onChange={(e) => handleUpdate(i, 'offset_mm', displayToMm(parseFloat(e.target.value) || 0, displayUnit))}
-            className="flex-1 px-1.5 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text focus:outline-none focus:border-bb-accent w-0"
+            containerClassName="min-w-0 flex-1"
+            className={`${dialogControlClassName} w-full text-right tabular-nums`}
             step={lengthStep(displayUnit, 0.01, 0.001)}
           />
-          <button
+          <IconButton
+            size="xs"
+            icon={<X size={14} />}
+            label={t('dialog.machine_profile.remove_entry')}
             onClick={() => handleRemove(i)}
-            className="w-8 text-xs text-bb-error-fg hover:text-bb-error"
-            title={t('dialog.machine_profile.remove_entry')}
-          >
-            ×
-          </button>
+          />
         </div>
       ))}
-      <button
-        onClick={handleAdd}
-        className="px-2 py-0.5 text-xs rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover"
-      >
-        {t('dialog.machine_profile.add_entry')}
-      </button>
+      <DialogButton onClick={handleAdd}>{t('dialog.machine_profile.add_entry')}</DialogButton>
     </div>
   );
 }
@@ -850,19 +833,16 @@ function CameraMetadataRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between gap-2 text-xs">
-      <span className="text-bb-text-muted shrink-0">{label}</span>
+    <div className="flex min-h-8 items-center justify-between gap-3 text-label">
+      <span className="shrink-0 text-bb-text-muted">{label}</span>
       <div className="flex items-center gap-2">
         <span className={present ? 'text-bb-text' : 'text-bb-text-muted'}>
           {present ? t('dialog.machine_profile.saved') : t('dialog.machine_profile.none')}
         </span>
         {present && (
-          <button
-            className="rounded border border-bb-border px-2 py-0.5 text-bb-text hover:bg-bb-hover"
-            onClick={onClear}
-          >
+          <DialogButton tone={DIALOG_TONE.quiet} onClick={onClear}>
             {t('dialog.machine_profile.clear')}
-          </button>
+          </DialogButton>
         )}
       </div>
     </div>

@@ -36,7 +36,19 @@ interface MovableResizableDialogFrameProps {
   backdropClassName?: string;
   headerActions?: ReactNode;
   children: ReactNode;
-  footer: ReactNode;
+  /**
+   * The bar under the body. Leave it out for a dialog whose actions sit in its
+   * body (a wizard step); null still draws the empty bar.
+   */
+  footer?: ReactNode;
+  /**
+   * Picks the element to focus when the frame opens, in place of the backdrop.
+   * Called once on open with the dialog element (role "dialog"), after the body
+   * and footer are in the page, so it can return a ref's element or query the
+   * dialog. Returning nothing keeps the default: the backdrop is focused, so
+   * Escape works at once.
+   */
+  initialFocus?: (dialog: HTMLElement) => HTMLElement | null | undefined;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -78,6 +90,7 @@ export function MovableResizableDialogFrame({
   headerActions,
   children,
   footer,
+  initialFocus,
 }: MovableResizableDialogFrameProps) {
   const [frame, setFrame] = useState(() =>
     initialFrame(initialWidth, initialHeight, minWidth, minHeight),
@@ -93,8 +106,14 @@ export function MovableResizableDialogFrame({
     height: number;
   } | null>(null);
 
+  const dialogRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
-    backdropRef.current?.focus();
+    const dialog = dialogRef.current;
+    const target = initialFocus && dialog ? initialFocus(dialog) : null;
+    (target ?? backdropRef.current)?.focus();
+    // Only on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -114,8 +133,8 @@ export function MovableResizableDialogFrame({
     return () => document.removeEventListener('keydown', handleDocumentKeyDown);
   }, [onRequestClose, closeOnEscape]);
 
-  // Runs after the backdrop-focus effect above, so the backdrop keeps initial
-  // focus (Escape works immediately) while Tab cycling stays inside the dialog.
+  // Runs after the initial-focus effect above, so the backdrop (or the
+  // initialFocus element) keeps focus while Tab cycling stays inside the dialog.
   useFocusTrap(backdropRef, true);
 
   useEffect(() => {
@@ -229,6 +248,7 @@ export function MovableResizableDialogFrame({
       }}
     >
       <section
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -259,7 +279,7 @@ export function MovableResizableDialogFrame({
           )}
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
-        <div className="border-t border-bb-border">{footer}</div>
+        {footer !== undefined && <div className="border-t border-bb-border">{footer}</div>}
         <div
           className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize"
           data-testid={testId ? `${testId}-resize-handle` : undefined}

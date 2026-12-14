@@ -747,7 +747,7 @@ function LocalLaserPanel() {
                 {!blocked && recoveryPhase !== 'choosing' && named && !isConnected && (
                   <span>{t('panels.machine.continue_job.connect_first')}</span>
                 )}
-                <Button tone="quiet" onClick={() => void discardRecovery()}>
+                <Button onClick={() => void discardRecovery()}>
                   {t('panels.machine.continue_job.discard')}
                 </Button>
               </div>

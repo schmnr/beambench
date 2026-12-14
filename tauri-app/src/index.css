@@ -175,6 +175,27 @@ textarea.border-bb-border {
   outline-offset: 2px !important;
 }
 
+/*
+ * Windows high contrast removes shadows, and cards, fields, switches and the
+ * selected tab draw their edges with shadows. Give them a plain system-colour
+ * edge there, and draw the focus ring in the system highlight colour.
+ */
+@media (forced-colors: active) {
+  .rounded-bb-panel,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='hidden']),
+  select,
+  textarea,
+  [role='combobox'],
+  [role='switch'],
+  [role='tab'][aria-selected='true'] {
+    border: 1px solid CanvasText;
+  }
+
+  *:focus-visible {
+    outline-color: Highlight !important;
+  }
+}
+
 /* The canvas caret is the focus cue while editing text in place. */
 .text-edit-overlay:focus-visible {
   outline: none !important;
@@ -498,17 +519,17 @@ input[type='number'] {
   gap: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.5rem;
+  padding: 0.25rem 0;
 }
 
+/* Each region's sections carry their own inset, as in the Run panels. */
 .bb-bottom-diagnostics > [data-diagnostics-region] {
   min-height: 0;
   overflow-y: auto;
-  padding: 0 0.75rem;
   border-left: 1px solid rgb(var(--bb-border));
 }
 
-.bb-bottom-diagnostics > [data-diagnostics-region='summary'] { padding-left: 0; border-left: 0; }
+.bb-bottom-diagnostics > [data-diagnostics-region='summary'] { border-left: 0; }
 
 .bb-wide-layer-card {
   display: grid;

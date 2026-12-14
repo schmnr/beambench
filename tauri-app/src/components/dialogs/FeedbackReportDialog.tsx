@@ -1,5 +1,6 @@
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { wrapBackendError } from '../../i18n/errors';
 import { Copy, Eye, EyeOff, FolderOpen, Save, Send, X } from '../../icons';
 import { useTranslation } from 'react-i18next';
@@ -20,9 +21,16 @@ import {
 } from '../../types/feedback';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { FeedbackReportOpenDetail } from '../../feedbackEvents';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
+import { IconButton } from '../shared/IconButton';
+import { Button } from '../shared/Button';
+import { TextInput } from '../shared/TextInput';
+import { TextArea } from '../shared/TextArea';
 
 const PRIVACY_POLICY_URL = 'https://beambench.com/privacy#post-job-feedback';
+const TITLE_ID = 'feedback-report-heading';
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export interface FeedbackReportDialogProps {
   kind: FeedbackKind;
@@ -69,11 +77,12 @@ export function FeedbackReportDialog({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<SuccessState | null>(null);
   const previewRequestVersion = useRef(0);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, true);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const isJobCompatibility = presentation === 'job_compatibility';
   const isMachineReport = presentation === 'machine_request' || presentation === 'machine_test';
+
+  const doneRef = useRef<HTMLButtonElement>(null);
   const requiresDescription = kind === 'bug' || kind === 'crash';
   const requiresConnectionNote = kind === 'connectivity' && !isJobCompatibility;
   const busy = busyAction !== null;
@@ -206,272 +215,265 @@ export function FeedbackReportDialog({
     }
   };
 
-  if (success?.type === 'saved') {
-    return (
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="feedback-report-heading" className="fixed inset-0 z-[9800] flex items-center justify-center bg-black/35 px-4">
-        <div className="w-[520px] max-w-full rounded-lg border border-bb-border bg-bb-panel shadow-2xl">
-          <div className="flex items-center justify-between border-b border-bb-border px-5 py-3">
-            <h2 id="feedback-report-heading" className="text-sm font-semibold text-bb-text">{t('dialog.feedback.report_saved')}</h2>
-            <button type="button" aria-label={t('common.close')} onClick={onClose} className="rounded p-1 text-bb-text-dim hover:bg-bb-hover">
-              <X size={16} />
-            </button>
-          </div>
-          <div className="space-y-4 px-5 py-4 text-sm text-bb-text">
-            <div className="rounded border border-bb-border bg-bb-bg p-3 font-mono text-xs break-all">
-              {success.report.path}
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded border border-bb-border px-3 py-1.5 text-xs hover:bg-bb-hover"
-                onClick={() => { void feedbackService.revealReport(success.report.path); }}
-              >
-                <FolderOpen size={14} /> {t('dialog.feedback.reveal')}
-              </button>
-              <button
-                type="button"
-                className="rounded bg-bb-accent px-3 py-1.5 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover"
-                onClick={onClose}
-              >
-                {t('dialog.feedback.done')}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const notifyError = (reportError: unknown) => {
+    useNotificationStore.getState().push(wrapBackendError(String(reportError)), 'error');
+  };
 
-  if (success?.type === 'submitted') {
-    return (
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="feedback-report-heading" className="fixed inset-0 z-[9800] flex items-center justify-center bg-black/35 px-4">
-        <div className="w-[520px] max-w-full rounded-lg border border-bb-border bg-bb-panel shadow-2xl">
-          <div className="flex items-center justify-between border-b border-bb-border px-5 py-3">
-            <h2 id="feedback-report-heading" className="text-sm font-semibold text-bb-text">{t('dialog.feedback.report_submitted')}</h2>
-            <button type="button" aria-label={t('common.close')} onClick={onClose} className="rounded p-1 text-bb-text-dim hover:bg-bb-hover">
-              <X size={16} />
-            </button>
-          </div>
-          <div className="space-y-4 px-5 py-4 text-sm text-bb-text">
-            <p>{t('dialog.feedback.report_id_intro')}</p>
-            <div className="rounded border border-bb-border bg-bb-bg p-3 font-mono text-lg font-semibold break-all">
-              {success.report.report_id}
-            </div>
-            <p className="text-xs text-bb-text-dim">
-              {t('dialog.feedback.report_id_help')}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded border border-bb-border px-3 py-1.5 text-xs hover:bg-bb-hover"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(success.report.report_id);
-                }}
-              >
-                <Copy size={14} /> {t('dialog.feedback.copy')}
-              </button>
-              <button
-                type="button"
-                className="rounded bg-bb-accent px-3 py-1.5 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover"
-                onClick={onClose}
-              >
-                {t('dialog.feedback.done')}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const formTitle = isMachineReport
+    ? t(presentation === 'machine_request'
+      ? 'dialog.feedback.title_machine_request'
+      : 'dialog.feedback.title_machine_test')
+    : isJobCompatibility
+      ? t('dialog.feedback.title_job_compatibility')
+      : kind === 'connectivity'
+        ? t('dialog.feedback.title_connectivity')
+        : t('dialog.feedback.title_bug');
 
-  return (
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="feedback-report-heading" className="fixed inset-0 z-[9800] flex items-center justify-center bg-black/35 px-4">
-      <div className="flex max-h-[90vh] w-[680px] max-w-full flex-col rounded-lg border border-bb-border bg-bb-panel shadow-2xl">
-        <div className="flex items-center justify-between border-b border-bb-border px-5 py-3">
-          <h2 id="feedback-report-heading" className="text-sm font-semibold text-bb-text">
-            {isMachineReport
-              ? t(presentation === 'machine_request'
-                ? 'dialog.feedback.title_machine_request'
-                : 'dialog.feedback.title_machine_test')
-              : isJobCompatibility
-                ? t('dialog.feedback.title_job_compatibility')
-                : kind === 'connectivity'
-                  ? t('dialog.feedback.title_connectivity')
-                  : t('dialog.feedback.title_bug')}
-          </h2>
-          <button type="button" aria-label={t('common.close')} onClick={onClose} className="rounded p-1 text-bb-text-dim hover:bg-bb-hover">
-            <X size={16} />
-          </button>
-        </div>
+  const frameTitle = success?.type === 'saved'
+    ? t('dialog.feedback.report_saved')
+    : success?.type === 'submitted'
+      ? t('dialog.feedback.report_submitted')
+      : formTitle;
 
-        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-          <div className="grid gap-3">
-            {isMachineReport && (
-              <p className="rounded border border-bb-border bg-bb-bg/60 p-3 text-xs text-bb-text-muted">
-                {t(presentation === 'machine_request'
-                  ? 'dialog.feedback.machine_request_help'
-                  : 'dialog.feedback.machine_test_help')}
-              </p>
-            )}
-            {isJobCompatibility && (
-              <div className="rounded border border-bb-border bg-bb-bg/60 p-3 text-xs text-bb-text-dim">
-                <p>{t('dialog.feedback.job_compatibility_help')}</p>
-                <button
-                  type="button"
-                  className="mt-2 text-bb-accent underline underline-offset-2 hover:text-bb-accent-hover"
-                  onClick={() => {
-                    void appService.openExternalUrl(PRIVACY_POLICY_URL).catch((openError) => {
-                      useNotificationStore.getState().push(wrapBackendError(String(openError)), 'error');
-                    });
-                  }}
-                >
-                  {t('dialog.feedback.privacy_policy')}
-                </button>
-              </div>
-            )}
-            <label className="grid gap-1 text-xs text-bb-text">
-              <span className="font-medium">{t(isMachineReport
-                ? 'dialog.feedback.field_machine_model'
-                : 'dialog.feedback.field_title')}</span>
-              <input
-                value={title}
-                required={isMachineReport}
-                autoFocus={isMachineReport}
-                maxLength={MAX_FEEDBACK_TITLE_CHARS}
-                onChange={(event) => setTitle(event.target.value)}
-                className="rounded border border-bb-border bg-bb-bg px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-bb-accent"
-              />
-            </label>
-
-            <label className="grid gap-1 text-xs text-bb-text">
-              <span className="font-medium">{isMachineReport
-                ? t(presentation === 'machine_request'
-                  ? 'dialog.feedback.field_machine_request'
-                  : 'dialog.feedback.field_machine_test')
-                : isJobCompatibility
-                  ? t('dialog.feedback.field_optional_comment')
-                  : kind === 'connectivity'
-                    ? t('dialog.feedback.field_connection_details')
-                    : t('dialog.feedback.field_description')}</span>
-              <textarea
-                value={kind === 'connectivity' ? notes : description}
-                maxLength={MAX_FEEDBACK_DESCRIPTION_CHARS}
-                required={requiresDescription || requiresConnectionNote}
-                rows={5}
-                onChange={(event) => {
-                  if (kind === 'connectivity') setNotes(event.target.value);
-                  else setDescription(event.target.value);
-                }}
-                className="resize-none rounded border border-bb-border bg-bb-bg px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-bb-accent"
-              />
-            </label>
-
-            <label className="grid gap-1 text-xs text-bb-text">
-              <span className="font-medium">{t(isMachineReport
-                ? 'dialog.feedback.field_optional_reply_to'
-                : 'dialog.feedback.field_reply_to')}</span>
-              <input
-                value={replyToEmail}
-                maxLength={MAX_FEEDBACK_REPLY_TO_EMAIL_CHARS}
-                onChange={(event) => setReplyToEmail(event.target.value)}
-                className="rounded border border-bb-border bg-bb-bg px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-bb-accent"
-              />
-            </label>
-
-            {!isJobCompatibility && !isMachineReport && (
-              <label className={`flex items-start gap-2 rounded border border-bb-border bg-bb-bg/50 p-2 text-xs ${projectTooLarge ? 'text-bb-text-dim' : 'text-bb-text'}`}>
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={includeProjectFile}
-                  disabled={projectTooLarge}
-                  onChange={(event) => setIncludeProjectFile(event.target.checked)}
-                />
-                <span>
-                  {t('dialog.feedback.include_project_file')}
-                  <span className="block text-bb-text-dim">
-                    {projectTooLarge && projectSize !== null
-                      ? t('dialog.feedback.validation_project_too_large', {
-                          size: byteLabel(projectSize),
-                          limit: byteLabel(MAX_PROJECT_ATTACHMENT_RAW_BYTES),
-                        })
-                      : t('dialog.feedback.include_project_file_help')}
-                  </span>
-                </span>
-              </label>
-            )}
-
-            <div className="rounded border border-bb-border">
-              <button
-                type="button"
-                disabled={busy}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-bb-text hover:bg-bb-hover disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => {
-                  if (previewOpen) setPreviewOpen(false);
-                  else void loadPreview();
-                }}
-              >
-                <span>{t('dialog.feedback.what_gets_sent')}</span>
-                {previewOpen ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-              {(!isMachineReport || previewOpen) && (
-                <div className="border-t border-bb-border px-3 py-2 text-xs text-bb-text-dim">
-                  {!isMachineReport && (
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                      {[...SUBMIT_FEEDBACK_DISCLOSURE_FIELDS, ...DIAGNOSTIC_BUNDLE_DISCLOSURE_FIELDS.map((field) => `bundle.${field}`)]
-                        .map((field) => <div key={field}>{fieldLabel(field)}</div>)}
-                    </div>
-                  )}
-                  {previewOpen && (
-                    <pre className="mt-3 max-h-64 overflow-auto rounded bg-bb-bg p-3 text-[11px] text-bb-text">
-                      {preview ? JSON.stringify(preview, null, 2) : t('dialog.feedback.loading')}
-                    </pre>
-                  )}
-                </div>
-              )}
-            </div>
-
-          </div>
-        </div>
-
-        <div className="border-t border-bb-border px-5 py-3">
+  const footer = success?.type === 'saved' ? (
+    <DialogFooter>
+      <DialogButton
+        tone={DIALOG_TONE.secondary}
+        icon={<FolderOpen size={14} />}
+        onClick={() => { void feedbackService.revealReport(success.report.path); }}
+      >
+        {t('dialog.feedback.reveal')}
+      </DialogButton>
+      <DialogButton ref={doneRef} tone={DIALOG_TONE.primary} onClick={onClose}>
+        {t('dialog.feedback.done')}
+      </DialogButton>
+    </DialogFooter>
+  ) : success?.type === 'submitted' ? (
+    <DialogFooter>
+      <DialogButton
+        tone={DIALOG_TONE.secondary}
+        icon={<Copy size={14} />}
+        onClick={() => {
+          void navigator.clipboard?.writeText(success.report.report_id);
+        }}
+      >
+        {t('dialog.feedback.copy')}
+      </DialogButton>
+      <DialogButton ref={doneRef} tone={DIALOG_TONE.primary} onClick={onClose}>
+        {t('dialog.feedback.done')}
+      </DialogButton>
+    </DialogFooter>
+  ) : (
+    <>
+      {(error || busyAction) && (
+        <div className="space-y-2 px-[18px] pt-3">
           {error && (
-            <div role="alert" className="mb-2 rounded border border-bb-error-border bg-bb-error-bg p-2 text-xs text-bb-error-fg">
+            <DialogNotice tone={DIALOG_TONE.error} role="alert">
               {error}
-            </div>
+            </DialogNotice>
           )}
           {busyAction && (
-            <div role="status" className="mb-2 rounded border border-bb-border bg-bb-bg/70 p-2 text-xs text-bb-text-dim">
+            <DialogNotice tone={DIALOG_TONE.info}>
               {busyAction === 'submit'
                 ? t('dialog.feedback.submitting_report')
                 : busyAction === 'save'
                   ? t('dialog.feedback.saving_report')
                   : t('dialog.feedback.building_preview')}
-            </div>
+            </DialogNotice>
           )}
-          <div className="flex justify-end gap-2">
-            <button type="button" className="rounded border border-bb-border px-3 py-1.5 text-xs text-bb-text hover:bg-bb-hover" onClick={onClose}>
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              className="inline-flex items-center gap-1 rounded border border-bb-border px-3 py-1.5 text-xs text-bb-text hover:bg-bb-hover disabled:cursor-not-allowed disabled:opacity-50"
-              onClick={() => { void saveReport().catch((reportError) => useNotificationStore.getState().push(wrapBackendError(String(reportError)), 'error')); }}
-            >
-              <Save size={14} /> {busyAction === 'save' ? t('dialog.feedback.saving') : t('dialog.feedback.save_report_to_file')}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              className="inline-flex items-center gap-1 rounded bg-bb-accent px-3 py-1.5 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-              onClick={() => { void submitReport().catch((reportError) => useNotificationStore.getState().push(wrapBackendError(String(reportError)), 'error')); }}
-            >
-              <Send size={14} /> {busyAction === 'submit' ? t('dialog.feedback.submitting') : kind === 'connectivity' ? t('dialog.feedback.send_to_beam_bench') : t('dialog.feedback.submit')}
-            </button>
-          </div>
         </div>
+      )}
+      <DialogFooter>
+        <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
+          {t('common.cancel')}
+        </DialogButton>
+        <DialogButton
+          tone={DIALOG_TONE.secondary}
+          disabled={busy}
+          icon={<Save size={14} />}
+          onClick={() => { void saveReport().catch(notifyError); }}
+        >
+          {busyAction === 'save' ? t('dialog.feedback.saving') : t('dialog.feedback.save_report_to_file')}
+        </DialogButton>
+        <DialogButton
+          tone={DIALOG_TONE.primary}
+          disabled={busy}
+          icon={<Send size={14} />}
+          onClick={() => { void submitReport().catch(notifyError); }}
+        >
+          {busyAction === 'submit' ? t('dialog.feedback.submitting') : kind === 'connectivity' ? t('dialog.feedback.send_to_beam_bench') : t('dialog.feedback.submit')}
+        </DialogButton>
+      </DialogFooter>
+    </>
+  );
+
+  const content = success?.type === 'saved' ? (
+    <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">
+      <div className="break-all rounded-bb-control border border-bb-border bg-bb-bg p-3 font-mono text-label text-bb-text">
+        {success.report.path}
       </div>
     </div>
+  ) : success?.type === 'submitted' ? (
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3 text-label text-bb-text">
+      <p>{t('dialog.feedback.report_id_intro')}</p>
+      <div className="break-all rounded-bb-control border border-bb-border bg-bb-bg p-3 font-mono text-readout font-semibold">
+        {success.report.report_id}
+      </div>
+      <p className="text-hint text-bb-text-muted">
+        {t('dialog.feedback.report_id_help')}
+      </p>
+    </div>
+  ) : (
+    <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">
+      <div className="grid gap-3">
+        {isMachineReport && (
+          <DialogNotice role="none">
+            {t(presentation === 'machine_request'
+              ? 'dialog.feedback.machine_request_help'
+              : 'dialog.feedback.machine_test_help')}
+          </DialogNotice>
+        )}
+        {isJobCompatibility && (
+          <DialogNotice role="none">
+            <p>{t('dialog.feedback.job_compatibility_help')}</p>
+            <div className="mt-2">
+              <Button
+                tone="quiet"
+                onClick={() => {
+                  void appService.openExternalUrl(PRIVACY_POLICY_URL).catch(notifyError);
+                }}
+              >
+                {t('dialog.feedback.privacy_policy')}
+              </Button>
+            </div>
+          </DialogNotice>
+        )}
+        <TextInput
+          stacked
+          label={t(isMachineReport
+            ? 'dialog.feedback.field_machine_model'
+            : 'dialog.feedback.field_title')}
+          value={title}
+          required={isMachineReport}
+          inputRef={titleInputRef}
+          maxLength={MAX_FEEDBACK_TITLE_CHARS}
+          onChange={setTitle}
+        />
+
+        <TextArea
+          label={isMachineReport
+            ? t(presentation === 'machine_request'
+              ? 'dialog.feedback.field_machine_request'
+              : 'dialog.feedback.field_machine_test')
+            : isJobCompatibility
+              ? t('dialog.feedback.field_optional_comment')
+              : kind === 'connectivity'
+                ? t('dialog.feedback.field_connection_details')
+                : t('dialog.feedback.field_description')}
+          value={kind === 'connectivity' ? notes : description}
+          maxLength={MAX_FEEDBACK_DESCRIPTION_CHARS}
+          required={requiresDescription || requiresConnectionNote}
+          rows={5}
+          onChange={(value) => {
+            if (kind === 'connectivity') setNotes(value);
+            else setDescription(value);
+          }}
+        />
+
+        <TextInput
+          stacked
+          label={t(isMachineReport
+            ? 'dialog.feedback.field_optional_reply_to'
+            : 'dialog.feedback.field_reply_to')}
+          value={replyToEmail}
+          maxLength={MAX_FEEDBACK_REPLY_TO_EMAIL_CHARS}
+          onChange={setReplyToEmail}
+        />
+
+        {!isJobCompatibility && !isMachineReport && (
+          <label className={`flex items-start gap-2 rounded-bb-control border border-bb-border bg-bb-bg/50 p-2 text-label ${projectTooLarge ? 'text-bb-text-muted' : 'text-bb-text'}`}>
+            <input type="checkbox" className="mt-0.5" checked={includeProjectFile} disabled={projectTooLarge}
+              onChange={(event) => setIncludeProjectFile(event.target.checked)}
+            />
+            <span>
+              {t('dialog.feedback.include_project_file')}
+              <span className="block text-hint text-bb-text-muted">
+                {projectTooLarge && projectSize !== null
+                  ? t('dialog.feedback.validation_project_too_large', {
+                      size: byteLabel(projectSize),
+                      limit: byteLabel(MAX_PROJECT_ATTACHMENT_RAW_BYTES),
+                    })
+                  : t('dialog.feedback.include_project_file_help')}
+              </span>
+            </span>
+          </label>
+        )}
+
+        <section className="overflow-hidden rounded-bb-panel border border-bb-border">
+          <DialogButton
+            tone={DIALOG_TONE.quiet}
+            disabled={busy}
+            className="w-full justify-between"
+            onClick={() => {
+              if (previewOpen) setPreviewOpen(false);
+              else void loadPreview();
+            }}
+          >
+            <span>{t('dialog.feedback.what_gets_sent')}</span>
+            {previewOpen ? <EyeOff size={14} /> : <Eye size={14} />}
+          </DialogButton>
+          {(!isMachineReport || previewOpen) && (
+            <div className="border-t border-bb-border px-3 py-2 text-hint text-bb-text-muted">
+              {!isMachineReport && (
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                  {[...SUBMIT_FEEDBACK_DISCLOSURE_FIELDS, ...DIAGNOSTIC_BUNDLE_DISCLOSURE_FIELDS.map((field) => `bundle.${field}`)]
+                    .map((field) => <div key={field}>{fieldLabel(field)}</div>)}
+                </div>
+              )}
+              {previewOpen && (
+                <pre className="mt-3 max-h-64 overflow-auto rounded-bb-control bg-bb-bg p-3 text-hint text-bb-text">
+                  {preview ? JSON.stringify(preview, null, 2) : t('dialog.feedback.loading')}
+                </pre>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+
+  const compact = success !== null;
+  // The saved and sent windows open on Done. The form has always opened on the
+  // machine model field for a machine report and on its first control (Close)
+  // otherwise.
+  const initialFocus = (dialog: HTMLElement) =>
+    compact
+      ? doneRef.current
+      : isMachineReport && titleInputRef.current
+        ? titleInputRef.current
+        : dialog.querySelector<HTMLElement>(FOCUSABLE);
+  return createPortal(
+    <MovableResizableDialogFrame
+      // The saved and sent screens open as their own smaller window, as they did before.
+      key={success?.type ?? 'form'}
+      title={frameTitle}
+      titleId={TITLE_ID}
+      testId="feedback-report-dialog"
+      initialWidth={compact ? 520 : 680}
+      initialHeight={compact ? 280 : 640}
+      minWidth={compact ? 380 : 440}
+      minHeight={compact ? 220 : 360}
+      onRequestClose={onClose}
+      closeOnEscape={false}
+      initialFocus={initialFocus}
+      zIndexClassName="z-[9800]"
+      headerActions={(
+        <IconButton size="header" icon={<X size={14} />} label={t('common.close')} onClick={onClose} />
+      )}
+      footer={footer}
+    >
+      {content}
+    </MovableResizableDialogFrame>,
+    document.body,
   );
 }

@@ -66,6 +66,7 @@ import {
   notifyTransformLocked,
 } from './utils/transformLocks';
 import { matchesHotkey } from './utils/hotkeyMatch';
+import { shouldCanvasHandleTab } from './utils/canvasTabKey';
 import { createSelectionContext, isBooleanCompatible } from './commands/selectionContext';
 import {
   BOOLEAN_ASSISTANT_OPEN_EVENT,
@@ -1648,7 +1649,7 @@ function App() {
         }
       }
       // --- Selection cycling (by creation order) ---
-      else if (e.key === 'Tab' && !ctrl && !isInput) {
+      else if (e.key === 'Tab' && !ctrl && !isInput && !e.defaultPrevented && shouldCanvasHandleTab(e.target)) {
         e.preventDefault();
         const project = ps.project;
         if (project && project.objects.length > 0) {

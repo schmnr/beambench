@@ -59,6 +59,12 @@ describe('formatQualityTestError', () => {
     );
   });
 
+  it('words the font fallback warning without an em dash', () => {
+    const text = formatQualityTestWarning({ kind: 'font_fallback', requested_family: 'Roboto' });
+    expect(text).toBe('Font "Roboto" not found. Using the bundled fallback for labels.');
+    expect(text).not.toContain('\u2014');
+  });
+
   it('falls back for unknown warning shapes', () => {
     expect(formatQualityTestWarning({ kind: 'future_warning' } as never)).toBe(
       'Unknown quality-test warning.',

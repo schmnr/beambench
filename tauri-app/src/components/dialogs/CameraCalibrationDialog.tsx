@@ -4,6 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { useCameraStore } from '../../stores/cameraStore';
 import type { CalibrationPoint, CameraCalibration } from '../../types/camera';
 import { NumberInput } from '../shared/NumberInput';
+import { Button } from '../shared/Button';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogSection } from '../shared/DialogPrimitives';
+
+/** About the size of the old dialog (at least 640 wide); the points scroll inside. */
+const INITIAL_WIDTH = 660;
+const INITIAL_HEIGHT = 620;
+const MIN_WIDTH = 520;
+const MIN_HEIGHT = 360;
 
 interface CameraCalibrationDialogProps {
   cameraId: string;
@@ -88,65 +97,74 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
     }
   };
 
+  // Escape never closed this dialog, so the frame keeps it that way.
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 min-w-[640px] max-h-[80vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-3">
-          <h2 id="dialog-title" className="text-sm font-semibold text-bb-text">{t('dialog.camera_calibration.title')}</h2>
-          <button className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border" onClick={onClose}>
+    <MovableResizableDialogFrame
+      title={t('dialog.camera_calibration.title')}
+      titleId="camera-calibration-dialog-title"
+      testId="camera-calibration-dialog"
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={onClose}
+      closeOnBackdropClick
+      closeOnEscape={false}
+      footer={(
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
             {t('common.close')}
-          </button>
-        </div>
-
-        <div className="text-xs text-bb-text-muted mb-3">
+          </DialogButton>
+        </DialogFooter>
+      )}
+    >
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3 text-label">
+        <p className="text-bb-text-muted">
           {t('dialog.camera_calibration.help')}
-        </div>
+        </p>
 
-        <div className="text-xs text-bb-text-muted mb-3">
+        <p className="text-hint text-bb-text-muted">
           {t('dialog.camera_calibration.frame_size', { width: imageWidth, height: imageHeight })}
-        </div>
+        </p>
 
         <div className="space-y-3">
           {points.map((point, index) => (
-            <div key={index} className="border border-bb-border rounded p-2">
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-xs font-medium text-bb-text">{t('dialog.camera_calibration.point', { index: index + 1 })}</div>
-                {points.length > 3 && (
-                  <button
-                    className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border"
-                    onClick={() => removePoint(index)}
-                  >
-                    {t('dialog.camera_calibration.remove')}
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
+            <DialogSection
+              key={index}
+              title={t('dialog.camera_calibration.point', { index: index + 1 })}
+              actions={points.length > 3 ? (
+                <Button tone="quiet" onClick={() => removePoint(index)}>
+                  {t('dialog.camera_calibration.remove')}
+                </Button>
+              ) : undefined}
+            >
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                 <NumberInput label={t('dialog.camera_calibration.image_x')} value={point.image_x} onChange={(value) => updatePoint(index, { image_x: value })} step={1} />
                 <NumberInput label={t('dialog.camera_calibration.image_y')} value={point.image_y} onChange={(value) => updatePoint(index, { image_y: value })} step={1} />
                 <NumberInput label={t('dialog.camera_calibration.ref_x')} value={point.reference_x} onChange={(value) => updatePoint(index, { reference_x: value })} step={0.1} />
                 <NumberInput label={t('dialog.camera_calibration.ref_y')} value={point.reference_y} onChange={(value) => updatePoint(index, { reference_y: value })} step={0.1} />
               </div>
-            </div>
+            </DialogSection>
           ))}
         </div>
 
-        <div className="flex gap-2 mt-3">
-          <button className="px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border" onClick={addPoint}>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={addPoint}>
             {t('dialog.camera_calibration.add_point')}
-          </button>
-          <button className="px-2 py-1 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60" disabled={!canSolve} onClick={() => void handleSolve()}>
+          </Button>
+          <Button tone="primary" disabled={!canSolve} onClick={() => void handleSolve()}>
             {t('dialog.camera_calibration.solve')}
-          </button>
-          <button className="px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={!solvedCalibration} onClick={() => void handleSave()}>
+          </Button>
+          <Button disabled={!solvedCalibration} onClick={() => void handleSave()}>
             {t('dialog.camera_calibration.save_calibration')}
-          </button>
-          <button className="px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={!calibration} onClick={() => void handleReset()}>
+          </Button>
+          <Button disabled={!calibration} onClick={() => void handleReset()}>
             {t('dialog.camera_calibration.reset_saved')}
-          </button>
+          </Button>
         </div>
 
         {solvedCalibration && (
-          <div className="mt-4 text-xs bg-bb-bg border border-bb-border rounded p-3 text-bb-text-muted">
+          <div className="space-y-0.5 rounded-bb-panel bg-bb-panel p-3 text-bb-text-muted shadow-bb-panel">
             <div>{t('dialog.camera_calibration.quality', { value: (solvedCalibration.quality_score * 100).toFixed(1) })}</div>
             <div>{t('dialog.camera_calibration.rmse', { value: solvedCalibration.rmse_px.toFixed(3) })}</div>
             <div>{t('dialog.camera_calibration.scale', { value: solvedCalibration.transform.scale.toFixed(5) })}</div>
@@ -157,7 +175,7 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
           </div>
         )}
       </div>
-    </div>,
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }

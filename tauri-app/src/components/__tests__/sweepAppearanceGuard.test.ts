@@ -26,6 +26,21 @@ import aboutDialog from '../settings/AboutDialog.tsx?raw';
 import updateDialog from '../settings/UpdateDialog.tsx?raw';
 import adjustImageDialog from '../dialogs/AdjustImageDialog.tsx?raw';
 import traceImageDialog from '../dialogs/TraceImageDialog.tsx?raw';
+import machineProfileDialog from '../machine/MachineProfileDialog.tsx?raw';
+import preflightDialog from '../machine/PreflightDialog.tsx?raw';
+import connectionDiagnosticsPanel from '../panels/ConnectionDiagnosticsPanel.tsx?raw';
+import cameraWindow from '../machine/CameraWindow.tsx?raw';
+import cameraAlignmentDialog from '../dialogs/CameraAlignmentDialog.tsx?raw';
+import cameraCalibrationDialog from '../dialogs/CameraCalibrationDialog.tsx?raw';
+import patternPhoto from '../dialogs/PatternPhoto.tsx?raw';
+import feedbackReportDialog from '../dialogs/FeedbackReportDialog.tsx?raw';
+import feedbackErrorBoundary from '../dialogs/FeedbackErrorBoundary.tsx?raw';
+import laserOnboardingDialog from '../dialogs/LaserOnboardingDialog.tsx?raw';
+import onboardingScanStep from '../dialogs/onboarding/ScanStep.tsx?raw';
+import onboardingFoundStep from '../dialogs/onboarding/FoundStep.tsx?raw';
+import onboardingDossierStep from '../dialogs/onboarding/DossierStep.tsx?raw';
+import onboardingReviewStep from '../dialogs/onboarding/ReviewStep.tsx?raw';
+import onboardingSentStep from '../dialogs/onboarding/SentStep.tsx?raw';
 
 /**
  * The stage 4 sweep dialogs keep to the stage 1 appearance rules plus two
@@ -56,6 +71,21 @@ const FILES: Record<string, string> = {
   'UpdateDialog.tsx': updateDialog,
   'AdjustImageDialog.tsx': adjustImageDialog,
   'TraceImageDialog.tsx': traceImageDialog,
+  'MachineProfileDialog.tsx': machineProfileDialog,
+  'PreflightDialog.tsx': preflightDialog,
+  'ConnectionDiagnosticsPanel.tsx': connectionDiagnosticsPanel,
+  'CameraWindow.tsx': cameraWindow,
+  'CameraAlignmentDialog.tsx': cameraAlignmentDialog,
+  'CameraCalibrationDialog.tsx': cameraCalibrationDialog,
+  'PatternPhoto.tsx': patternPhoto,
+  'FeedbackReportDialog.tsx': feedbackReportDialog,
+  'FeedbackErrorBoundary.tsx': feedbackErrorBoundary,
+  'LaserOnboardingDialog.tsx': laserOnboardingDialog,
+  'ScanStep.tsx': onboardingScanStep,
+  'FoundStep.tsx': onboardingFoundStep,
+  'DossierStep.tsx': onboardingDossierStep,
+  'ReviewStep.tsx': onboardingReviewStep,
+  'SentStep.tsx': onboardingSentStep,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -67,6 +97,25 @@ const ALLOWED: Record<string, string[]> = {
   // panels (icon, placeholder, no visible label); TextInput has a visible label
   // and no placeholder.
   'HotkeySettingsPanel.tsx': ["<input aria-label={t('dialog.hotkey_editor.search')}"],
+  'CameraAlignmentDialog.tsx': [
+    // The camera photo is the click target that places a point (pointer
+    // handling kept as it was); a shared Button would pad and size it.
+    '<button type="button" onClick={pickImagePoint}',
+    // Numbered bed points drawn at their position on the bed diagram.
+    '<button key={index} type="button"',
+    // The check mark sits on a camera photo, so it is white with a black ring
+    // to show on any picture, whatever the theme.
+    'className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ring-1 ring-black"',
+  ],
+  // The pattern photo is the click target that places a mark (pointer handling kept as it was).
+  'PatternPhoto.tsx': ['<button type="button" className="cursor-crosshair p-0" style={style}'],
+  // Width and height start empty and stay empty until both are typed (an
+  // empty or partial pair means "not given"); the controlled NumberInput
+  // cannot hold an empty value.
+  'DossierStep.tsx': [
+    '<input type="number" min={1} value={widthText}',
+    '<input type="number" min={1} value={heightText}',
+  ],
 };
 
 /** Components whose `title` prop is a heading, not a native tooltip. */

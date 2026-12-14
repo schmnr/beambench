@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 import { TextInput } from '../TextInput';
+import { TextArea } from '../TextArea';
+import { Field } from '../Field';
 
 afterEach(cleanup);
 
@@ -57,5 +60,60 @@ describe('TextInput autoFocus', () => {
     unmount();
     render(<TextInput label="Name" value="" onChange={vi.fn()} />);
     expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: 'Name' }));
+  });
+});
+
+describe('TextInput form options', () => {
+  it('passes type, placeholder, length limit, required and a ref to the input', () => {
+    const ref = createRef<HTMLInputElement>();
+    render(<TextInput label="Email" value="" onChange={vi.fn()} type="email" placeholder="you@example.com"
+      maxLength={20} required inputRef={ref} />);
+    const input = screen.getByLabelText('Email');
+    expect(input).toHaveProperty('type', 'email');
+    expect(input.getAttribute('placeholder')).toBe('you@example.com');
+    expect(input.getAttribute('maxlength')).toBe('20');
+    expect(input).toHaveProperty('required', true);
+    expect(ref.current).toBe(input);
+  });
+
+  it('keeps the plain row field when no option is given', () => {
+    render(<TextInput label="Name" value="" onChange={vi.fn()} />);
+    const input = screen.getByLabelText('Name');
+    expect(input).toHaveProperty('type', 'text');
+    expect(input.hasAttribute('placeholder')).toBe(false);
+    expect(input.hasAttribute('maxlength')).toBe(false);
+    expect(input.className).toContain('w-32');
+  });
+
+  it('stacks the label above a full-width field', () => {
+    render(<TextInput label="Title" value="" onChange={vi.fn()} stacked />);
+    const input = screen.getByLabelText('Title');
+    expect(input.className).toContain('w-full');
+  });
+
+  it('inside a Field renders only the input, named and described by the Field', () => {
+    const change = vi.fn();
+    render(
+      <Field label="Brand and model" error="Enter the model.">
+        <TextInput label="Brand and model" value="" onChange={change} inputWidthClassName="w-64" />
+      </Field>,
+    );
+    const input = screen.getByRole('textbox', { name: 'Brand and model' });
+    expect(screen.getAllByText('Brand and model')).toHaveLength(1);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+    expect(input.className).toContain('w-64');
+    fireEvent.change(input, { target: { value: 'Acme' } });
+    expect(change).toHaveBeenCalledExactlyOnceWith('Acme');
+  });
+});
+
+describe('TextArea form options', () => {
+  it('passes placeholder, length limit and required to the text area', () => {
+    render(<TextArea label="Notes" value="" onChange={vi.fn()} placeholder="Anything else" maxLength={50} required />);
+    const area = screen.getByLabelText('Notes');
+    expect(area.getAttribute('placeholder')).toBe('Anything else');
+    expect(area.getAttribute('maxlength')).toBe('50');
+    expect(area).toHaveProperty('required', true);
   });
 });

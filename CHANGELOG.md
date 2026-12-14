@@ -17,12 +17,40 @@
   mode, Move and Laser Control show a plain title instead of a single tab, and
   Laser Control starts taller so more of it fits without scrolling. A layout
   you saved keeps its own sizes.
+- Every Discard button now has the same neutral colour. Devices showed it in
+  red, Macros and the material library in amber, and some were faint. A dropdown value or option too long
+  for its box ends in an ellipsis and shows its full text when you point at
+  it. In Windows high contrast mode, cards, fields, switches and the selected
+  tab have a visible edge. The laser setup step list shows only the steps your
+  path takes, so a Wi-Fi or network laser no longer lists What was found. The
+  bug report's saved and sent windows open with keyboard focus on Done. In
+  Devices, the machine preset has its own section heading. Number fields keep
+  their spoken name in step with a mm/in switch.
+- Tab and Shift+Tab now move between buttons and fields when one of them
+  has focus, and still step through artwork when the canvas has focus.
+- The bug report window, the "My laser is not listed" setup and the screen
+  shown after a display error have the refreshed look. The bug report and the
+  laser setup can now be moved and resized, and the laser setup shows its
+  steps in a header above the step you are on. What a report contains, what
+  is saved or sent, the privacy wording and how each window closes are
+  unchanged.
 - Preferences, Edit Hotkeys, About and the update window have the refreshed
   look. Preferences now has its tabs across the top, as Devices does, and the
   units are picked with segmented buttons. The hotkey list shows each key as a
   key chip. Every setting, button and message is where it was, and each window
   closes the same way as before. The Reset Prefs to Defaults button is no
   longer red.
+- Camera Alignment and Camera Mapping have the refreshed look and can be moved
+  and resized. "Laser a pattern" shows its steps in a header above the step
+  you are on. When and how the laser is used, what is sent to the machine and
+  how points and rings are marked on the photo are unchanged, and each window
+  still closes the same way as before.
+- Machine Profiles, the Preflight Check and the Connection Diagnostics panel
+  have the refreshed look. The Preflight Check can now be moved and resized,
+  shows a failed check in red, and still closes the same way as before. Its
+  checks and when a job may start are unchanged. Every switch in Machine
+  Profiles now reads its name to screen readers, and the Delete and Discard
+  buttons are no longer red.
 - Fourteen small windows have the refreshed look: Unsaved Changes, Delete
   Duplicates, Dock, Resize Slots, Close Selected Paths, Artwork Outside the
   Workspace, Nest, Copy Along Path, Print, Create Barcode, Personalize Text,

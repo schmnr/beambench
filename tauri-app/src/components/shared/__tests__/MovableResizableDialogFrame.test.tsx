@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MovableResizableDialogFrame } from '../MovableResizableDialogFrame';
 
 type FrameSnapshot = {
@@ -273,5 +273,53 @@ describe('MovableResizableDialogFrame', () => {
 
     expect(backgroundWheel).not.toHaveBeenCalled();
     window.removeEventListener('wheel', backgroundWheel);
+  });
+
+  it('draws the footer bar for a footer, even an empty one, and none when the footer is left out', () => {
+    const frame = (footer?: React.ReactNode) => (
+      <MovableResizableDialogFrame title="F" titleId="f-title" testId="f-dialog"
+        initialWidth={320} initialHeight={240} minWidth={160} minHeight={120}
+        {...(footer === undefined ? {} : { footer })}>
+        <div>Body</div>
+      </MovableResizableDialogFrame>
+    );
+    const bars = () => screen.getByTestId('f-dialog').querySelectorAll(':scope > .border-t').length;
+    render(frame(<button type="button">Done</button>));
+    expect(bars()).toBe(1);
+    cleanup();
+    render(frame(null));
+    expect(bars()).toBe(1);
+    cleanup();
+    render(frame());
+    expect(bars()).toBe(0);
+    expect(screen.getByText('Body')).toBeInTheDocument();
+  });
+
+  describe('initial focus', () => {
+    const frame = (initialFocus?: (dialog: HTMLElement) => HTMLElement | null | undefined) => (
+      <MovableResizableDialogFrame title="F" titleId="f-title" testId="f-dialog"
+        initialWidth={320} initialHeight={240} minWidth={160} minHeight={120}
+        {...(initialFocus ? { initialFocus } : {})}
+        footer={<button type="button">Done</button>}>
+        <button type="button">First</button>
+      </MovableResizableDialogFrame>
+    );
+
+    it('focuses the backdrop on open by default', () => {
+      render(frame());
+      expect(document.activeElement).toBe(screen.getByTestId('f-dialog-backdrop'));
+    });
+
+    it('focuses the element initialFocus returns, given the dialog', () => {
+      const pick = vi.fn((dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Done' }));
+      render(frame(pick));
+      expect(pick).toHaveBeenCalledWith(screen.getByTestId('f-dialog'));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }));
+    });
+
+    it('falls back to the backdrop when initialFocus finds nothing', () => {
+      render(frame(() => null));
+      expect(document.activeElement).toBe(screen.getByTestId('f-dialog-backdrop'));
+    });
   });
 });

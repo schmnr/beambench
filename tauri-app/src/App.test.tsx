@@ -1422,6 +1422,107 @@ describe('Keyboard shortcuts', () => {
     expect(selectObjects).toHaveBeenCalledWith(['o1']);
   });
 
+  describe('Tab key focus rules', () => {
+    function setUpTwoObjects(selectObjects: (objectIds: string[]) => void) {
+      useProjectStore.setState({
+        project: makeProject({
+          metadata: { format_version: '1', app_version: '0.1.0', project_id: 'p1', project_name: 'Test', created_at: '', modified_at: '' },
+          workspace: { bed_width_mm: 400, bed_height_mm: 400, origin: 'top_left' },
+          layers: [],
+          objects: [
+            makeProjectObject({ id: 'o2', name: 'B', bounds: { min: { x: 0, y: 0 }, max: { x: 5, y: 5 } }, layer_id: 'l1', z_index: 1, data: { type: 'shape', kind: 'rectangle', width: 5, height: 5, corner_radius: 0 }, created_at: '2026-03-01T00:00:01Z' }),
+            makeProjectObject({ id: 'o1', name: 'A', bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }, layer_id: 'l1', z_index: 0, data: { type: 'shape', kind: 'rectangle', width: 10, height: 10, corner_radius: 0 }, created_at: '2026-03-01T00:00:00Z' }),
+          ],
+          assets: [],
+        }),
+        selectedObjectIds: ['o1'],
+        selectObjects,
+      });
+    }
+
+    it('does not cycle or prevent default when a button has focus', async () => {
+      const selectObjects = vi.fn();
+      setUpTwoObjects(selectObjects);
+      await renderApp();
+      const button = document.createElement('button');
+      document.body.appendChild(button);
+      button.focus();
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      await act(async () => {
+        button.dispatchEvent(event);
+        await Promise.resolve();
+      });
+      button.remove();
+      expect(selectObjects).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    async function tabFrom(el: HTMLElement, init: KeyboardEventInit = {}, prevent = false) {
+      document.body.appendChild(el);
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true, ...init });
+      if (prevent) el.addEventListener('keydown', (e) => e.preventDefault());
+      await act(async () => {
+        el.dispatchEvent(event);
+        await Promise.resolve();
+      });
+      el.remove();
+      return event;
+    }
+
+    it('leaves Shift+Tab alone on a focused button', async () => {
+      const selectObjects = vi.fn();
+      setUpTwoObjects(selectObjects);
+      await renderApp();
+      const event = await tabFrom(document.createElement('button'), { shiftKey: true });
+      expect(selectObjects).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('leaves Tab alone on a button inside a dialog', async () => {
+      const selectObjects = vi.fn();
+      setUpTwoObjects(selectObjects);
+      await renderApp();
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      dialog.appendChild(document.createElement('button'));
+      const event = await tabFrom(dialog.firstElementChild as HTMLElement);
+      expect(selectObjects).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('leaves Tab alone when the dialog frame backdrop has focus', async () => {
+      const selectObjects = vi.fn();
+      setUpTwoObjects(selectObjects);
+      await renderApp();
+      const backdrop = document.createElement('div');
+      backdrop.setAttribute('data-bb-dialog-frame', '');
+      backdrop.tabIndex = -1;
+      await tabFrom(backdrop);
+      expect(selectObjects).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when another handler already took the key', async () => {
+      const selectObjects = vi.fn();
+      setUpTwoObjects(selectObjects);
+      await renderApp();
+      await tabFrom(document.createElement('div'), {}, true);
+      expect(selectObjects).not.toHaveBeenCalled();
+    });
+
+    it('still cycles and prevents default when the body has focus', async () => {
+      const selectObjects = vi.fn();
+      setUpTwoObjects(selectObjects);
+      await renderApp();
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      await act(async () => {
+        document.body.dispatchEvent(event);
+        await Promise.resolve();
+      });
+      expect(selectObjects).toHaveBeenCalledWith(['o2']);
+      expect(event.defaultPrevented).toBe(true);
+    });
+  });
+
   it('Alt+Shift+T sets the tabs tool without colliding with app switching', async () => {
     await renderApp();
     await dispatchKeyDown(window, { key: 'T', altKey: true, shiftKey: true });

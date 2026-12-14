@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
+import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 
@@ -15,18 +16,14 @@ export function ScanStep() {
   return (
     <div className="space-y-4" data-testid="onboarding-scan-step">
       {remoteMode && (
-        <div
-          role="alert"
-          data-testid="onboarding-remote-mode-warning"
-          className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg"
-        >
+        <DialogNotice tone={DIALOG_TONE.warning} role="alert" testId="onboarding-remote-mode-warning">
           {t('dialog.onboarding.remote_mode_blocked')}
-        </div>
+        </DialogNotice>
       )}
 
       {scanPhase === 'before' ? (
         <div className="space-y-3">
-          <p className="text-sm text-bb-text">
+          <p className="text-label text-bb-text">
             {t('dialog.onboarding.scan_before_prompt')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -43,7 +40,7 @@ export function ScanStep() {
         </div>
       ) : (
         <div className="space-y-3">
-          <p className="text-sm text-bb-text">
+          <p className="text-label text-bb-text">
             {t('dialog.onboarding.scan_after_prompt')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -61,15 +58,15 @@ export function ScanStep() {
       )}
 
       <div className="border-t border-bb-border pt-3">
-        <button
-          type="button"
-          className="text-xs text-bb-accent underline underline-offset-2 hover:text-bb-accent-hover"
+        <Button
+          tone="quiet"
+          wrap
           disabled={busy}
           onClick={skipToNetworkDossier}
           data-testid="onboarding-network-skip-btn"
         >
           {t('dialog.onboarding.network_laser_link')}
-        </button>
+        </Button>
       </div>
     </div>
   );

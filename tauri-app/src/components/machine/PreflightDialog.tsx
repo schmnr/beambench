@@ -1,5 +1,4 @@
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { PreflightReport } from '../../types/machine';
@@ -8,6 +7,29 @@ import { useAppStore } from '../../stores/appStore';
 import { formatLength, preflightDetailText } from '../../i18n/preflightText';
 import { lengthUnitLabel } from '../../utils/lengthUnits';
 import { speedMmMinToDisplay, speedUnitLabel } from '../../utils/speedUnits';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
+import { Button } from '../shared/Button';
+import { MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
+import { STATE_TONE_TEXT_CLASS } from './stateColors';
+
+/** About the size of the old dialog (at most 480 wide); the list scrolls inside. */
+const INITIAL_WIDTH = 480;
+const INITIAL_HEIGHT = 460;
+const MIN_WIDTH = 320;
+const MIN_HEIGHT = 240;
+
+/** Outcome badge: green pass, amber warnings, red fail, the machine state colours. */
+const OUTCOME_BADGE_CLASS: Record<PreflightReport['outcome'], string> = {
+  pass: 'bg-bb-success text-bb-on-success',
+  pass_with_warnings: 'bg-bb-warning text-bb-on-warning',
+  fail: 'bg-bb-error text-bb-on-error',
+};
+const OUTCOME_LABEL_KEY: Record<PreflightReport['outcome'], string> = {
+  pass: 'dialog.preflight.outcome_pass',
+  pass_with_warnings: 'dialog.preflight.outcome_warnings',
+  fail: 'dialog.preflight.outcome_fail',
+};
 
 interface PreflightDialogProps {
   report: PreflightReport;
@@ -32,23 +54,6 @@ export function PreflightDialog({
   const settings = useAppStore((s) => s.settings);
   const displayUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
   const speedTimeUnit = useSpeedTimeUnit();
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [busy, onClose]);
-
-  const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!busy && e.target === e.currentTarget) {
-      onClose();
-    }
-  };
-
   const overscanAdvisory = report.advisories?.find((item) => item.code === 'raster_overscan');
   const recommendedSpeed = report.advisories
     ?.map((item) => item.recommended_speed_mm_min)
@@ -95,148 +100,122 @@ export function PreflightDialog({
     return key ? t(`dialog.preflight.messages.${key}`, { defaultValue: message }) : message;
   };
 
-  const getOutcomeBadge = () => {
-    switch (report.outcome) {
-      case 'pass':
-        return (
-          <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-bb-success text-bb-on-success">
-            {t('dialog.preflight.outcome_pass')}
-          </span>
-        );
-      case 'pass_with_warnings':
-        return (
-          <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-bb-warning text-bb-on-warning">
-            {t('dialog.preflight.outcome_warnings')}
-          </span>
-        );
-      case 'fail':
-        return (
-          <span className="rounded-full px-2 py-0.5 text-xs font-medium bg-bb-error text-bb-on-error">
-            {t('dialog.preflight.outcome_fail')}
-          </span>
-        );
-    }
-  };
+  const warnings = report.outcome === 'pass_with_warnings';
+  // Escape and a backdrop click close the check, never while a correction or
+  // the start is in progress.
+  const requestClose = busy ? undefined : onClose;
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dialog-title"
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      onClick={handleOverlayClick}
-    >
-      <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 min-w-[320px] max-w-[480px] max-h-[60vh] flex flex-col">
-        <div className="flex items-center gap-2 mb-3">
-          <h2 id="dialog-title" className="text-sm font-semibold text-bb-text">
-            {t('dialog.preflight.title')}
-          </h2>
-          {getOutcomeBadge()}
-        </div>
-
-        <div className="overflow-y-auto flex-1 space-y-2">
-          {report.checks.map((check, index) => (
-            <div key={index} className="flex items-start gap-2">
-              <span className={check.passed ? 'text-bb-success-fg' : 'text-bb-error-fg'}>
-                {/* eslint-disable-next-line i18next/no-literal-string */}
-                {check.passed ? '✓' : '✗'}
-              </span>
-              <div className="flex-1">
-                <div className="text-xs text-bb-text-muted">{localizeCategory(check.category)}</div>
-                <div className="text-sm text-bb-text">{localizeDescription(check.description)}</div>
-                {check.message && (
-                  <div className="text-xs text-bb-text-dim italic mt-0.5">
-                    {check.detail
-                      ? preflightDetailText(check.detail, check.passed, displayUnit, startFrom)
-                      : localizeMessage(check.message)}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          {report.advisories?.map((advisory) => (
-            <div
-              key={advisory.code}
-              className="flex items-start gap-2 rounded border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5"
-            >
-              <span className="text-bb-warning-fg" aria-hidden="true">
-                !
-              </span>
-              <div className="flex-1">
-                <div className="text-xs font-medium text-bb-warning-fg">
-                  {t(`dialog.preflight.advisories.${advisory.code}.title`, {
-                    defaultValue: advisory.description,
-                  })}
-                </div>
-                <div className="mt-0.5 text-xs text-bb-text-muted">
-                  {t(`dialog.preflight.advisories.${advisory.code}.message`, {
-                    defaultValue: advisory.message,
-                  })}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {report.outcome === 'pass_with_warnings' && (
-          <div className="mt-3 text-xs text-bb-warning-fg">
-            {t('dialog.preflight.advisory_choice')}
-          </div>
-        )}
-
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          {report.outcome === 'pass_with_warnings' &&
+    <MovableResizableDialogFrame
+      title={t('dialog.preflight.title')}
+      titleId="preflight-dialog-title"
+      testId="preflight-dialog"
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={requestClose}
+      closeOnBackdropClick
+      headerActions={(
+        <span className={`rounded-full px-2 py-0.5 text-hint font-medium ${OUTCOME_BADGE_CLASS[report.outcome]}`}>
+          {t(OUTCOME_LABEL_KEY[report.outcome])}
+        </span>
+      )}
+      footer={(
+        <DialogFooter>
+          {warnings &&
             overscanAdvisory?.recommended_overscan_mm != null &&
             onApplyOverscan && (
-              <button
-                type="button"
+              <DialogButton
+                tone={DIALOG_TONE.secondary}
                 disabled={busy}
                 onClick={() => onApplyOverscan(overscanAdvisory.recommended_overscan_mm!)}
-                className="rounded border border-bb-border bg-bb-surface-2 px-3 py-1.5 text-xs font-medium text-bb-text hover:bg-bb-hover disabled:cursor-wait disabled:opacity-60"
               >
                 {t('dialog.preflight.apply_overscan', {
                   value: formatLength(overscanAdvisory.recommended_overscan_mm, displayUnit),
                   unit: lengthUnitLabel(displayUnit),
                 })}
-              </button>
+              </DialogButton>
             )}
-          {report.outcome === 'pass_with_warnings' &&
+          {warnings &&
             recommendedSpeed != null &&
             Number.isFinite(recommendedSpeed) &&
             onReduceSpeed && (
-              <button
-                type="button"
+              <DialogButton
+                tone={DIALOG_TONE.secondary}
                 disabled={busy}
                 onClick={() => onReduceSpeed(recommendedSpeed)}
-                className="rounded border border-bb-border bg-bb-surface-2 px-3 py-1.5 text-xs font-medium text-bb-text hover:bg-bb-hover disabled:cursor-wait disabled:opacity-60"
               >
                 {t('dialog.preflight.reduce_speed', {
                   value: Math.round(speedMmMinToDisplay(recommendedSpeed, displayUnit, speedTimeUnit) * 10) / 10,
                   unit: speedUnitLabel(displayUnit, speedTimeUnit),
                 })}
-              </button>
+              </DialogButton>
             )}
-          {report.outcome === 'pass_with_warnings' && onContinue && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onContinue}
-              className="rounded border border-bb-warning bg-transparent px-3 py-1.5 text-xs font-medium text-bb-warning-fg hover:bg-bb-warning-bg disabled:cursor-wait disabled:opacity-60"
-            >
+          {/* Starting despite an advisory is a deliberate, amber choice; Close stays the teal default. */}
+          {warnings && onContinue && (
+            <Button tone="caution" disabled={busy} onClick={onContinue}>
               {t('dialog.preflight.continue_anyway')}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onClose}
-            className="px-3 py-1.5 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent transition-colors disabled:cursor-wait disabled:opacity-60"
-          >
+          <DialogButton tone={DIALOG_TONE.primary} disabled={busy} onClick={onClose}>
             {t('common.close')}
-          </button>
-        </div>
+          </DialogButton>
+        </DialogFooter>
+      )}
+    >
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-[18px] pt-3 pb-2" data-testid="preflight-checks">
+        {report.checks.map((check, index) => (
+          <div
+            key={index}
+            data-check-passed={check.passed}
+            className={`flex items-start gap-2 rounded-[8px] px-2.5 py-1.5 ${
+              check.passed ? '' : MACHINE_STATE_BANNER_TONE_CLASS.alarm
+            }`}
+          >
+            <span className={check.passed ? STATE_TONE_TEXT_CLASS.ready : STATE_TONE_TEXT_CLASS.alarm}>
+              {/* eslint-disable-next-line i18next/no-literal-string */}
+              {check.passed ? '✓' : '✗'}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-hint text-bb-text-muted">{localizeCategory(check.category)}</div>
+              <div className="text-label text-bb-text">{localizeDescription(check.description)}</div>
+              {check.message && (
+                <div className="mt-0.5 text-hint italic text-bb-text-dim">
+                  {check.detail
+                    ? preflightDetailText(check.detail, check.passed, displayUnit, startFrom)
+                    : localizeMessage(check.message)}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+        {report.advisories?.map((advisory) => (
+          <DialogNotice
+            key={advisory.code}
+            tone={DIALOG_TONE.warning}
+            testId={`preflight-advisory-${advisory.code}`}
+            icon={<span aria-hidden="true">!</span>}
+          >
+            <div className="font-medium">
+              {t(`dialog.preflight.advisories.${advisory.code}.title`, {
+                defaultValue: advisory.description,
+              })}
+            </div>
+            <div className="mt-0.5 text-bb-text-muted">
+              {t(`dialog.preflight.advisories.${advisory.code}.message`, {
+                defaultValue: advisory.message,
+              })}
+            </div>
+          </DialogNotice>
+        ))}
       </div>
-    </div>,
+      {warnings && (
+        <div className="shrink-0 px-[18px] pb-3 text-label text-bb-warning-fg">
+          {t('dialog.preflight.advisory_choice')}
+        </div>
+      )}
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }

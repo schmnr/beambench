@@ -18,7 +18,7 @@ export function SentStep({ onDone }: SentStepProps) {
 
   return (
     <div className="space-y-4" data-testid="onboarding-sent-step">
-      <p className="text-sm text-bb-text">
+      <p className="text-label text-bb-text">
         {savedReportPath
           ? t('dialog.onboarding.saved_local')
           : remembered
@@ -27,13 +27,13 @@ export function SentStep({ onDone }: SentStepProps) {
       </p>
 
       {submittedReportId && (
-        <div className="rounded border border-bb-border bg-bb-bg p-3 font-mono text-sm font-semibold text-bb-text break-all">
+        <div className="break-all rounded-bb-control border border-bb-border bg-bb-bg p-3 font-mono text-title text-bb-text">
           {submittedReportId}
         </div>
       )}
 
       {savedReportPath && (
-        <div className="rounded border border-bb-border bg-bb-bg p-3 font-mono text-xs text-bb-text break-all">
+        <div className="break-all rounded-bb-control border border-bb-border bg-bb-bg p-3 font-mono text-label text-bb-text">
           {savedReportPath}
         </div>
       )}
