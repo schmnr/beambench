@@ -62,6 +62,8 @@ const localMachineCommands = new Set([
   'onboarding_capture_baseline',
   'onboarding_capture_attached',
   'onboarding_run_safe_probe',
+  'onboarding_create_draft_profile',
+  'onboarding_news',
 ]);
 
 const failures: { command: string; message: string; at: number }[] = [];

@@ -14,6 +14,7 @@ pub mod job_recovery;
 pub mod machine;
 pub mod nesting;
 pub mod onboarding;
+pub mod onboarding_progress;
 pub mod output;
 pub mod persistence;
 pub mod planning;

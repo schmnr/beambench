@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useMachineStore } from '../../../stores/machineStore';
 import { LaserOnboardingDialog } from '../LaserOnboardingDialog';
 import { onboardingService } from '../../../services/onboardingService';
 import { feedbackService } from '../../../services/feedbackService';
@@ -10,6 +11,7 @@ import type { OnboardingTriageResult } from '../../../types/onboarding';
 vi.mock('../../../services/onboardingService', () => ({
   onboardingService: {
     captureBaseline: vi.fn(),
+    createDraftProfile: vi.fn(),
     captureAttached: vi.fn(),
     setExcludedDevices: vi.fn(),
     stageDossier: vi.fn(),
@@ -221,7 +223,7 @@ describe('LaserOnboardingDialog', () => {
     }).mockResolvedValueOnce({
       ...serialDiffTriage, tier: 'known_protocol', summary_code: 'onboarding.triage.known_protocol',
     });
-    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()} />);
     fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
     expect((await screen.findByRole('alert')).textContent).toContain('Could not open COM5');
     expect(screen.queryByTestId('onboarding-probe-summary')).toBeNull();
@@ -459,5 +461,78 @@ describe('LaserOnboardingDialog', () => {
     expect(preview.textContent).toContain('reply@example.org');
     expect(preview.textContent).toContain('recent_logs');
     expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  function knownController(power = 1000) {
+    const triage: OnboardingTriageResult = {
+      ...serialDiffTriage, tier: 'known_protocol', matched_adapter: 'grbl',
+      parsed_grbl_settings: { travel_x_mm: 300, travel_y_mm: 200, s_value_max: power },
+      probe_transcript: [{ baud: 115200, sent: '?', reply_hex: '', reply_printable: 'Idle', outcome: 'recognized' }],
+    };
+    useOnboardingStore.setState({ step: 'found', probedPort: 'COM5', triage, rawDiff: triage.diff });
+  }
+
+  it('shows the conservative sizes and sends only the selected controller and explicit profile details', async () => {
+    knownController();
+    const load = vi.spyOn(useMachineStore.getState(), 'loadProfiles').mockResolvedValue(undefined);
+    const create = vi.mocked(onboardingService.createDraftProfile);
+    create.mockResolvedValue({ id: 'new', name: 'Demo (draft)', bed_width_mm: 250, bed_height_mm: 200 });
+    const onSetup = vi.fn();
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={onSetup} />);
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    const save = screen.getByTestId('draft-save');
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Brand and model'), { target: { value: 'Demo' } });
+    fireEvent.change(screen.getByLabelText('Width'), { target: { value: '250' } });
+    fireEvent.change(screen.getByLabelText('Height'), { target: { value: '400' } });
+    expect(screen.getByTestId('draft-size-warning').textContent).toContain('250 × 200');
+    fireEvent.click(save);
+    expect(await screen.findByText('Demo (draft)')).toBeTruthy();
+    expect(load).toHaveBeenCalledOnce();
+    load.mockRestore();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      brand_and_model: 'Demo', workspace_mm: [250, 400],
+    }), expect.objectContaining({ driver: 'grbl', baud: 115200, port: expect.objectContaining({ port_name: 'COM5' }) }));
+    expect(onSetup).not.toHaveBeenCalled();
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it('keeps manual setup available if the probe did not find a GRBL power scale', () => {
+    knownController(0);
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()} />);
+    expect(screen.queryByTestId('onboarding-draft-btn')).toBeNull();
+    expect((screen.getByTestId('onboarding-setup-known-btn') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('allows stopping the simulation and never treats simulated results as real checks', () => {
+    knownController();
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-simulate-btn'));
+    fireEvent.click(screen.getByTestId('simulation-run'));
+    fireEvent.click(screen.getByTestId('simulation-stop'));
+    expect(screen.getByTestId('simulation-stopped')).toBeTruthy();
+    expect(screen.queryByTestId('simulation-run')).toBeNull();
+    expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it('walks five simulated checks, one at a time, without a physical device', () => {
+    vi.useFakeTimers();
+    try {
+      render(<LaserOnboardingDialog onClose={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('onboarding-simulate-btn'));
+      for (const answer of ['no', 'yes', 'no', 'yes', 'yes']) {
+        fireEvent.click(screen.getByTestId('simulation-run'));
+        act(() => vi.runAllTimers());
+        fireEvent.click(screen.getByTestId('simulation-' + answer));
+      }
+      expect(screen.getByTestId('simulation-complete')).toBeTruthy();
+      expect(onboardingService.captureBaseline).not.toHaveBeenCalled();
+      expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
+      expect(feedbackService.submitReport).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

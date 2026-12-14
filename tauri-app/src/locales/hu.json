@@ -1540,7 +1540,26 @@
       "sent_remembered": "Köszönjük. A Beam Bench megjegyzi ezt a lézert. Ha egy új verzió többre képes vele, itt fogod látni.",
       "saved_local": "Mentve erre a számítógépre. Semmit nem küldtünk el. Ha újra van internetkapcsolat, ellenőrizze és küldje el a jelentést.",
       "remember_failed": "A Beam Bench nem tudta megjegyezni ezt a lézert ezen a számítógépen.",
-      "sent_network_only": "Köszönjük. Megkaptuk a lézered adatait és áttekintjük őket."
+      "sent_network_only": "Köszönjük. Megkaptuk a lézered adatait és áttekintjük őket.",
+      "draft": "Profilvázlat létrehozása",
+      "draft_review": "A profil használata előtt ellenőrizd a munkaterületet és a teljesítménybeállításokat. Az aktív profilod marad kijelölve.",
+      "draft_smaller": "A méretek eltérnek. A vázlat mindkét tengelyen a kisebb határértéket használja ({size} mm).",
+      "simulate": "Ellenőrzések szimulálása",
+      "simulation_note": "Ez csak szimuláció. A lézer nem kap parancsokat. Az eredmények itt maradnak.",
+      "read_status": "Állapot lekérdezése",
+      "wait_job": "Várakozás mozgás nélkül",
+      "beam_off_job": "Négyzet körvonalának bejárása kikapcsolt lézersugárral",
+      "low_power_mark": "Négyzet és F betű jelölése",
+      "moved": "Elmozdult a fej, vagy bekapcsolt a lézersugár?",
+      "idle": "Visszatért a vezérlő üresjáratba?",
+      "square": "A fej kikapcsolt lézersugárral járta be egy négyzet körvonalát?",
+      "mark": "Látsz egy négyzetet, amelynek bal felső sarkában egy álló F betű van?",
+      "yes": "Igen",
+      "no": "Nem",
+      "stopped": "Szimuláció leállítva",
+      "complete": "A szimuláció befejeződött",
+      "news": "Most valami újat is kipróbálhatsz a(z) {model} modellel.",
+      "later": "Később"
     }
   },
   "toolbars": {

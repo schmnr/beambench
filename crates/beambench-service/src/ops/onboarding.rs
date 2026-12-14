@@ -16,6 +16,7 @@ use beambench_common::onboarding::{
     OnboardingProbeStep, OnboardingTier, OnboardingTriageResult, ParsedGrblSettings, ProbeOutcome,
     RememberedLaser,
 };
+use beambench_core::MachineProfile;
 use beambench_discovery::hardware_snapshot::{
     classify_hardware_diff, diff_snapshots, filter_diff_excluding, is_generic_usb_serial_bridge,
     sanitize_device_string,
@@ -652,6 +653,132 @@ pub fn clear_onboarding_session(ctx: &ServiceContext) {
     }
 }
 
+/// Save a new, inactive draft. The caller's connection details are a stale
+/// selection check only. The probe in the current session supplies the values.
+pub fn create_draft_profile_from_session(
+    ctx: &ServiceContext,
+    dossier: &OnboardingDossierInput,
+    expected_port: &str,
+    expected_adapter: ControllerModel,
+    expected_baud: u32,
+) -> ServiceResult<MachineProfile> {
+    let guard = ctx
+        .onboarding_session
+        .lock()
+        .map_err(|e| lock_err("onboarding_session", e))?;
+    let session = guard.as_ref().ok_or_else(stale_scan)?;
+    let triage = session.triage.as_ref().ok_or_else(stale_scan)?;
+    if session.probed_port.as_deref() != Some(expected_port)
+        || !triage
+            .diff
+            .serial_ports
+            .iter()
+            .any(|port| port.port_name == expected_port)
+        || triage.tier != OnboardingTier::KnownProtocol
+        || triage.matched_adapter != Some(expected_adapter)
+    {
+        return Err(stale_scan());
+    }
+    let profile = draft_profile(dossier, triage)?;
+    if profile.default_baud_rate != expected_baud {
+        return Err(stale_scan());
+    }
+    drop(guard);
+    super::profiles::insert_draft_profile(ctx, profile)
+}
+
+fn draft_axis(reported: Option<f64>, stated: Option<f64>) -> ServiceResult<f64> {
+    let range = 20.0..=3000.0;
+    let invalid = || {
+        ServiceError::invalid_input(
+            "[onboarding_draft_workspace] Enter a work area between 20 and 3000 mm on each axis.",
+        )
+    };
+    if stated.is_some_and(|size| !range.contains(&size)) {
+        return Err(invalid());
+    }
+    // Controller travel can be an unconfigured default. Never expand the
+    // stated area, and never substitute a generic bed when both are missing.
+    match (reported.filter(|size| range.contains(size)), stated) {
+        (Some(a), Some(b)) => Ok(a.min(b)),
+        (Some(size), None) | (None, Some(size)) => Ok(size),
+        (None, None) => Err(invalid()),
+    }
+}
+
+fn draft_profile(
+    dossier: &OnboardingDossierInput,
+    triage: &OnboardingTriageResult,
+) -> ServiceResult<MachineProfile> {
+    let model = dossier.brand_and_model.trim();
+    if model.is_empty() || model.chars().count() > 128 || model.chars().any(char::is_control) {
+        return Err(ServiceError::invalid_input(
+            "[onboarding_draft_model] Enter a single-line model name of up to 128 characters.",
+        ));
+    }
+    let adapter = triage.matched_adapter.ok_or_else(stale_scan)?;
+    let (firmware, query) = match adapter {
+        ControllerModel::Grbl => ("grbl", "?"),
+        ControllerModel::FluidNc => ("fluid_nc", "?"),
+        ControllerModel::GrblHal => ("grbl_hal", "?"),
+        ControllerModel::Marlin => ("marlin", "M115"),
+        ControllerModel::Snapmaker => ("snapmaker", "M115"),
+        ControllerModel::Smoothieware => ("smoothieware", "M115"),
+        _ => return Err(stale_scan()),
+    };
+    let reply = triage
+        .probe_transcript
+        .iter()
+        .find(|step| step.sent == query && step.outcome == ProbeOutcome::Recognized)
+        .ok_or_else(stale_scan)?;
+    let settings = triage
+        .parsed_grbl_settings
+        .as_ref()
+        .filter(|_| query == "?");
+    // M115 identifies firmware only. Use those adapters' draft defaults,
+    // never a GRBL power scale. A GRBL response needs a usable $30.
+    let s_value_max = match adapter {
+        ControllerModel::Marlin | ControllerModel::Snapmaker => {
+            beambench_marlin::MarlinPowerScale::default().maximum()
+        }
+        ControllerModel::Smoothieware => {
+            beambench_smoothieware::SmoothiewarePowerScale::default().maximum_s_value as u32
+        }
+        _ => settings
+            .and_then(|s| s.s_value_max)
+            .filter(|v| *v > 0)
+            .ok_or_else(|| {
+                ServiceError::invalid_input(
+                    "[onboarding_draft_power] The controller did not report a usable power maximum.",
+                )
+            })?,
+    };
+    // $32 is a controller setting. Preserve the observation without changing
+    // power commands, inferring a non-laser machine, or writing any settings.
+    let notes = settings
+        .and_then(|s| s.laser_mode)
+        .map(|enabled| format!("$32={}", u8::from(enabled)))
+        .unwrap_or_default();
+    Ok(MachineProfile {
+        name: model.to_owned(),
+        firmware_type: firmware.to_owned(),
+        default_baud_rate: reply.baud,
+        bed_width_mm: draft_axis(
+            settings.and_then(|s| s.travel_x_mm),
+            dossier.workspace_mm.map(|size| size[0]),
+        )?,
+        bed_height_mm: draft_axis(
+            settings.and_then(|s| s.travel_y_mm),
+            dossier.workspace_mm.map(|size| size[1]),
+        )?,
+        s_value_max,
+        notes,
+        air_assist_on_gcode: String::new(),
+        air_assist_off_gcode: String::new(),
+        ..MachineProfile::default()
+    })
+}
+
 /// Remember a laser across port moves. Shared bridges require matching model evidence.
 pub fn remember_laser(
     _ctx: &ServiceContext,
@@ -1122,16 +1249,16 @@ fn parse_grbl_settings(text: &str) -> Option<ParsedGrblSettings> {
             }
             "$30" => {
                 if let Ok(v) = val.parse::<f64>()
-                    && v.is_finite()
-                    && v >= 0.0
+                    && (1.0..=f64::from(u32::MAX)).contains(&v)
+                    && v.fract() == 0.0
                 {
-                    parsed.s_value_max = Some(v.round() as u32);
+                    parsed.s_value_max = Some(v as u32);
                     found_any = true;
                 }
             }
             "$32" => {
-                if let Ok(v) = val.parse::<u32>() {
-                    parsed.laser_mode = Some(v != 0);
+                if let Ok(v @ 0..=1) = val.parse::<u32>() {
+                    parsed.laser_mode = Some(v == 1);
                     found_any = true;
                 }
             }
@@ -1960,6 +2087,253 @@ mod tests {
             Duration::from_millis(5),
             Duration::from_secs(2),
         )
+    }
+
+    mod draft {
+        use super::*;
+        use crate::ops::profiles;
+        use crate::test_support::{PersistTestGuard, make_config_dir_unwritable};
+
+        fn probed(settings: &'static str) -> ServiceContext {
+            probed_with_info("", settings)
+        }
+
+        fn probed_with_info(info: &'static str, settings: &'static str) -> ServiceContext {
+            let ctx = ServiceContext::with_settings(Default::default());
+            mock_scan(&ctx, vec![sample_serial("COM5", None, None)]);
+            let opener = MockProbeOpener {
+                dtr_calls: Default::default(),
+                sent: Default::default(),
+                responder: Arc::new(move |baud, data| match (baud, data) {
+                    (57_600, b"?") => b"<Idle|MPos:0,0,0>".to_vec(),
+                    (57_600, b"$I\n") => info.as_bytes().to_vec(),
+                    (57_600, b"$$\n") => settings.as_bytes().to_vec(),
+                    _ => vec![],
+                }),
+            };
+            probe_fixture(&ctx, &opener).unwrap();
+            ctx
+        }
+
+        fn create(
+            ctx: &ServiceContext,
+            dossier: &OnboardingDossierInput,
+        ) -> ServiceResult<MachineProfile> {
+            create_draft_profile_from_session(ctx, dossier, "COM5", ControllerModel::Grbl, 57_600)
+        }
+
+        #[test]
+        fn optional_features_stay_off() {
+            let _guard = PersistTestGuard::new();
+            let ctx = probed("$30=255.000\n$32=0\n$130=20\n$131=3000");
+            let mut dossier = sample_dossier("  Example  ");
+            dossier.workspace_mm = None;
+            dossier.peripherals = OnboardingPeripherals {
+                homing: true,
+                autofocus: true,
+                air_assist: true,
+                camera: true,
+                rotary: true,
+                door_interlock: true,
+            };
+            let p = create(&ctx, &dossier).unwrap();
+            assert_eq!(p.name, "Example (draft)");
+            assert_eq!(p.firmware_type, "grbl");
+            assert_eq!(p.default_baud_rate, 57_600);
+            assert_eq!((p.bed_width_mm, p.bed_height_mm), (20., 3000.));
+            assert_eq!(p.s_value_max, 255);
+            assert_eq!(p.notes, "$32=0");
+            assert!(p.connection_preference.is_none() && p.selected_camera_id.is_none());
+            assert!(
+                !p.homing_enabled && !p.home_on_connect && !p.rotary_enabled && !p.supports_z_moves
+            );
+            assert!(
+                !p.enable_laser_fire_button && !p.laser_on_when_framing && !p.use_constant_power
+            );
+            assert!(p.air_assist_on_gcode.is_empty() && p.air_assist_off_gcode.is_empty());
+            assert!(p.job_header_gcode.is_empty() && p.job_footer_gcode.is_empty());
+            assert_eq!(profiles::get_active_profile_id(&ctx).unwrap(), None);
+        }
+
+        #[test]
+        fn nonsense_travel_values_fall_back_to_the_stated_size() {
+            let _guard = PersistTestGuard::new();
+            for settings in [
+                "$30=1000\n$130=19\n$131=3001",
+                "$30=1000\n$130=NaN\n$131=inf",
+            ] {
+                let ctx = probed(settings);
+                let mut dossier = sample_dossier("Example");
+                let p = create(&ctx, &dossier).unwrap();
+                assert_eq!((p.bed_width_mm, p.bed_height_mm), (400., 400.));
+                dossier.workspace_mm = None;
+                assert!(create(&ctx, &dossier).is_err());
+            }
+        }
+
+        #[test]
+        fn two_sizes_that_disagree_use_the_smaller() {
+            let _guard = PersistTestGuard::new();
+            let ctx = probed("$30=1000\n$32=1\n$130=200\n$131=500");
+            let p = create(&ctx, &sample_dossier("Example")).unwrap();
+            assert_eq!((p.bed_width_mm, p.bed_height_mm), (200., 400.));
+            assert_eq!(p.notes, "$32=1");
+        }
+
+        #[test]
+        fn grbl_variants_retain_their_identity_and_partial_travel() {
+            let _guard = PersistTestGuard::new();
+            for (info, model, firmware) in [
+                (
+                    "[VER:3.9 FluidNC v3.9.9:OEM]",
+                    ControllerModel::FluidNc,
+                    "fluid_nc",
+                ),
+                ("[FIRMWARE:grblHAL]", ControllerModel::GrblHal, "grbl_hal"),
+            ] {
+                let ctx = probed_with_info(info, "$30=800\n$32=2\n$130=210");
+                let profile = create_draft_profile_from_session(
+                    &ctx,
+                    &sample_dossier("Example"),
+                    "COM5",
+                    model,
+                    57_600,
+                )
+                .unwrap();
+                assert_eq!(profile.firmware_type, firmware);
+                assert_eq!(profile.s_value_max, 800);
+                assert_eq!((profile.bed_width_mm, profile.bed_height_mm), (210., 400.));
+                assert!(profile.notes.is_empty());
+            }
+        }
+
+        #[test]
+        fn an_existing_profile_with_the_same_name_is_kept() {
+            let _guard = PersistTestGuard::new();
+            let ctx = probed("$30=1000");
+            let dossier = sample_dossier("Example");
+            let first = create(&ctx, &dossier).unwrap();
+            ctx.settings.lock().unwrap().active_profile_id = Some(first.id);
+            let second = create(&ctx, &dossier).unwrap();
+            assert_ne!(second.id, first.id);
+            assert_eq!(second.name, "Example (draft 2)");
+            let saved = persist::load_settings();
+            assert_eq!(saved.active_profile_id, Some(first.id));
+            assert_eq!(saved.machine_profiles, [first, second]);
+            assert_eq!(
+                profiles::list_profiles(&ctx).unwrap(),
+                saved.machine_profiles
+            );
+            let _blocker = make_config_dir_unwritable();
+            assert!(create(&ctx, &dossier).is_err());
+            assert_eq!(
+                profiles::list_profiles(&ctx).unwrap(),
+                saved.machine_profiles
+            );
+        }
+
+        #[test]
+        fn requires_a_current_recognized_probe_of_the_selected_serial_port() {
+            let _guard = PersistTestGuard::new();
+            let ctx = ServiceContext::with_settings(Default::default());
+            let dossier = sample_dossier("Example");
+            assert!(create(&ctx, &dossier).is_err());
+            mock_scan(&ctx, vec![sample_serial("COM5", None, None)]);
+            assert!(create(&ctx, &dossier).is_err());
+            let ctx = probed("$30=1000");
+            for (port, model, baud) in [
+                ("COM6", ControllerModel::Grbl, 57_600),
+                ("COM5", ControllerModel::Marlin, 57_600),
+                ("COM5", ControllerModel::Grbl, 115_200),
+            ] {
+                assert!(
+                    create_draft_profile_from_session(&ctx, &dossier, port, model, baud).is_err()
+                );
+            }
+            set_excluded_devices(&ctx, vec!["serial:COM5".into()]).unwrap();
+            assert!(create(&ctx, &dossier).is_err());
+            assert!(profiles::list_profiles(&ctx).unwrap().is_empty());
+        }
+
+        #[test]
+        fn invalid_model_workspace_or_power_cannot_create_a_profile() {
+            let _guard = PersistTestGuard::new();
+            let ctx = probed("$30=1000\n$130=200\n$131=200");
+            for model in ["  ", "Line\nbreak", &"x".repeat(129)] {
+                assert!(create(&ctx, &sample_dossier(model)).is_err());
+            }
+            for bad in [f64::NAN, f64::INFINITY, 0., 19.99, 3000.01] {
+                let mut dossier = sample_dossier("Example");
+                dossier.workspace_mm = Some([bad, 300.]);
+                assert!(create(&ctx, &dossier).is_err());
+            }
+            assert!(profiles::list_profiles(&ctx).unwrap().is_empty());
+            for settings in [
+                "",
+                "$30=0",
+                "$30=-2",
+                "$30=1.7",
+                "$30=4294967296",
+                "$30=NaN",
+            ] {
+                assert!(
+                    create(&probed(settings), &sample_dossier("Example")).is_err(),
+                    "{settings}"
+                );
+            }
+        }
+
+        #[test]
+        fn m115_uses_the_identified_adapter_and_its_default_scale() {
+            let _guard = PersistTestGuard::new();
+            for (reply, model, firmware, scale) in [
+                (
+                    "FIRMWARE_NAME:Marlin 2.1.3",
+                    ControllerModel::Marlin,
+                    "marlin",
+                    255,
+                ),
+                (
+                    "FIRMWARE_NAME:Marlin SM2-4.7.2",
+                    ControllerModel::Snapmaker,
+                    "snapmaker",
+                    255,
+                ),
+                (
+                    "FIRMWARE_NAME:Smoothieware",
+                    ControllerModel::Smoothieware,
+                    "smoothieware",
+                    1,
+                ),
+            ] {
+                let ctx = ServiceContext::with_settings(Default::default());
+                mock_scan(&ctx, vec![sample_serial("COM5", None, None)]);
+                let opener = MockProbeOpener {
+                    dtr_calls: Default::default(),
+                    sent: Default::default(),
+                    responder: Arc::new(move |_, data| {
+                        if data == b"M115\n" {
+                            reply.as_bytes().to_vec()
+                        } else {
+                            vec![]
+                        }
+                    }),
+                };
+                probe_fixture(&ctx, &opener).unwrap();
+                let p = create_draft_profile_from_session(
+                    &ctx,
+                    &sample_dossier("Example"),
+                    "COM5",
+                    model,
+                    250_000,
+                )
+                .unwrap();
+                assert_eq!(p.firmware_type, firmware);
+                assert_eq!(p.s_value_max, scale);
+                assert_eq!(p.default_baud_rate, 250_000);
+                assert!(p.notes.is_empty());
+            }
+        }
     }
 
     #[test]

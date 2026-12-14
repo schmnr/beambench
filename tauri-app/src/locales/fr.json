@@ -1540,7 +1540,26 @@
       "sent_remembered": "Merci. Beam Bench retiendra ce laser. Lorsqu'une nouvelle version pourra faire davantage avec lui, vous le verrez ici.",
       "saved_local": "Enregistré sur cet ordinateur. Rien n’a été envoyé. Une fois en ligne, vérifiez et envoyez le rapport.",
       "remember_failed": "Beam Bench n’a pas pu mémoriser ce laser sur cet ordinateur.",
-      "sent_network_only": "Merci. Nous avons reçu les informations de votre laser et allons les examiner."
+      "sent_network_only": "Merci. Nous avons reçu les informations de votre laser et allons les examiner.",
+      "draft": "Créer un brouillon de profil",
+      "draft_review": "Vérifiez la zone de travail et les réglages de puissance avant d’utiliser ce profil. Votre profil actif reste sélectionné.",
+      "draft_smaller": "Les dimensions diffèrent. Le brouillon retient la plus petite limite pour chaque axe ({size} mm).",
+      "simulate": "Simuler les vérifications",
+      "simulation_note": "Il s’agit uniquement d’une simulation. Aucune commande n’est envoyée à votre laser. Les résultats restent ici.",
+      "read_status": "Lire l’état",
+      "wait_job": "Attendre sans bouger",
+      "beam_off_job": "Suivre le contour d’un carré avec le faisceau éteint",
+      "low_power_mark": "Marquer un carré et la lettre F",
+      "moved": "La tête a-t-elle bougé ou le faisceau s’est-il allumé ?",
+      "idle": "Le contrôleur est-il de nouveau inactif ?",
+      "square": "La tête a-t-elle suivi le contour d’un carré avec le faisceau éteint ?",
+      "mark": "Voyez-vous un carré avec un F à l’endroit dans le coin supérieur gauche ?",
+      "yes": "Oui",
+      "no": "Non",
+      "stopped": "Simulation arrêtée",
+      "complete": "Simulation terminée",
+      "news": "Vous pouvez essayer quelque chose de nouveau avec votre {model}.",
+      "later": "Plus tard"
     }
   },
   "toolbars": {

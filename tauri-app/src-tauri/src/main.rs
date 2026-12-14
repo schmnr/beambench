@@ -343,6 +343,8 @@ fn main() {
             commands::onboarding::onboarding_capture_baseline,
             commands::onboarding::onboarding_capture_attached,
             commands::onboarding::onboarding_set_excluded_devices,
+            commands::onboarding::onboarding_create_draft_profile,
+            commands::onboarding::onboarding_news,
             commands::onboarding::onboarding_stage_dossier,
             commands::onboarding::onboarding_run_safe_probe,
             commands::onboarding::onboarding_remember_laser,

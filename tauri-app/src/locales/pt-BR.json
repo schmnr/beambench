@@ -1540,7 +1540,26 @@
       "sent_remembered": "Obrigado. O Beam Bench lembrará deste laser. Quando uma nova versão puder fazer mais com ele, você verá aqui.",
       "saved_local": "Salvo neste computador. Nada foi enviado. Quando estiver online, revise e envie o relatório.",
       "remember_failed": "O Beam Bench não conseguiu memorizar este laser neste computador.",
-      "sent_network_only": "Obrigado. Recebemos os detalhes do seu laser e vamos analisá-los."
+      "sent_network_only": "Obrigado. Recebemos os detalhes do seu laser e vamos analisá-los.",
+      "draft": "Criar rascunho de perfil",
+      "draft_review": "Confira a área de trabalho e as configurações de potência antes de usar este perfil. O perfil ativo continuará selecionado.",
+      "draft_smaller": "As dimensões não coincidem. O rascunho usa o menor limite de cada eixo ({size} mm).",
+      "simulate": "Simular verificações",
+      "simulation_note": "É apenas uma simulação. Nenhum comando é enviado ao laser. Os resultados ficam aqui.",
+      "read_status": "Ler status",
+      "wait_job": "Aguardar sem movimento",
+      "beam_off_job": "Percorrer o contorno de um quadrado com o feixe desligado",
+      "low_power_mark": "Marcar um quadrado e a letra F",
+      "moved": "O cabeçote se moveu ou o feixe foi ativado?",
+      "idle": "O controlador voltou ao estado ocioso?",
+      "square": "O cabeçote percorreu o contorno de um quadrado com o feixe desligado?",
+      "mark": "Você vê um quadrado com a letra F de pé no canto superior esquerdo?",
+      "yes": "Sim",
+      "no": "Não",
+      "stopped": "Simulação interrompida",
+      "complete": "Simulação concluída",
+      "news": "Há algo novo para testar com seu {model}.",
+      "later": "Mais tarde"
     }
   },
   "toolbars": {

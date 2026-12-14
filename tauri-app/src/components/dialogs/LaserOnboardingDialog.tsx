@@ -4,7 +4,10 @@ import { X } from '../../icons';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { wrapBackendError } from '../../i18n/errors';
 import { useOnboardingStore } from '../../stores/onboardingStore';
-import { controllerSetup, type ControllerSetup } from '../../types/onboarding';
+import { controllerSetup, type ControllerSetup, type RememberedLaser } from '../../types/onboarding';
+import type { LaserNews } from '../../services/onboardingNews';
+import { DraftStep } from './onboarding/DraftStep';
+import { TryStep } from './onboarding/TryStep';
 import { DossierStep } from './onboarding/DossierStep';
 import { FoundStep } from './onboarding/FoundStep';
 import { ReviewStep } from './onboarding/ReviewStep';
@@ -13,11 +16,15 @@ import { SentStep } from './onboarding/SentStep';
 
 export interface LaserOnboardingDialogProps {
   onClose: () => void;
+  resumeLaser?: RememberedLaser;
+  news?: LaserNews;
   onSetupKnownController?: (target: ControllerSetup) => void;
 }
 
 export function LaserOnboardingDialog({
   onClose,
+  resumeLaser,
+  news,
   onSetupKnownController,
 }: LaserOnboardingDialogProps) {
   const { t } = useTranslation();
@@ -57,16 +64,22 @@ export function LaserOnboardingDialog({
     onSetupKnownController?.(target);
   };
 
-  const stepHeading =
-    step === 'scan'
-      ? t('dialog.onboarding.title_scan')
-      : step === 'found'
-        ? t('dialog.onboarding.title_found')
-        : step === 'dossier'
-          ? t('dialog.onboarding.title_dossier')
-          : step === 'review'
-            ? t('dialog.onboarding.title_review')
-            : saved ? t('dialog.feedback.report_saved') : t('dialog.onboarding.title_sent');
+  const stepHeading = {
+    scan: t('dialog.onboarding.title_scan'),
+    found: t('dialog.onboarding.title_found'),
+    draft: t('dialog.onboarding.draft'),
+    simulate: t('dialog.onboarding.simulate'),
+    dossier: t('dialog.onboarding.title_dossier'),
+    review: t('dialog.onboarding.title_review'),
+    sent: saved ? t('dialog.feedback.report_saved') : t('dialog.onboarding.title_sent'),
+  }[step];
+
+  // A remembered device may have moved. Reconfirm it before offering any action.
+  const next = news?.new_steps[0];
+  const request = news?.new_recording_requests[0];
+  const nextTitle = next === 'stop' ? t('dialog.quality_test.stop')
+    : next ? t(`dialog.onboarding.${next === 'cold_start_status' ? 'read_status' : next}`)
+    : request ? t(request.title_key) : null;
 
   return (
     <div
@@ -105,8 +118,15 @@ export function LaserOnboardingDialog({
             </div>
           )}
 
+          {step === 'scan' && resumeLaser && news?.laser_id === resumeLaser.id && nextTitle && (
+            <div className="mb-4 border-b border-bb-border pb-3 text-sm text-bb-text" data-testid="onboarding-next">
+              {resumeLaser.brand_and_model} · {nextTitle}
+            </div>
+          )}
           {step === 'scan' && <ScanStep />}
-          {step === 'found' && <FoundStep onSetupKnownController={handleSetupKnown} />}
+          {step === 'draft' && <DraftStep onClose={handleClose} />}
+          {step === 'simulate' && <TryStep />}
+          {step === 'found' && <FoundStep onSetupKnownController={onSetupKnownController && handleSetupKnown} />}
           {step === 'dossier' && <DossierStep />}
           {step === 'review' && <ReviewStep />}
           {step === 'sent' && <SentStep onDone={handleClose} />}

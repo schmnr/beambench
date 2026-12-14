@@ -6,7 +6,7 @@ import type {
   OnboardingTriageResult,
 } from '../types/onboarding';
 
-export type OnboardingWizardStep = 'scan' | 'found' | 'dossier' | 'review' | 'sent';
+export type OnboardingWizardStep = 'scan' | 'found' | 'dossier' | 'review' | 'sent' | 'draft' | 'simulate';
 export type OnboardingScanPhase = 'before' | 'after';
 
 const INITIAL_DOSSIER: OnboardingDossierInput = {

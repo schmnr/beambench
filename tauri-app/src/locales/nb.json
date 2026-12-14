@@ -1540,7 +1540,26 @@
       "sent_remembered": "Takk. Beam Bench vil huske denne laseren. Når en ny versjon kan gjøre mer med den, ser du det her.",
       "saved_local": "Lagret på denne datamaskinen. Ingenting ble sendt. Når du er på nett, kan du se gjennom og sende rapporten.",
       "remember_failed": "Beam Bench kunne ikke huske laseren på denne datamaskinen.",
-      "sent_network_only": "Takk. Vi mottok detaljene om laseren din og vil se gjennom dem."
+      "sent_network_only": "Takk. Vi mottok detaljene om laseren din og vil se gjennom dem.",
+      "draft": "Opprett profilutkast",
+      "draft_review": "Kontroller arbeidsområdet og effektinnstillingene før du bruker denne profilen. Den aktive profilen din forblir valgt.",
+      "draft_smaller": "Målene er forskjellige. Utkastet bruker den laveste grensen for hver akse ({size} mm).",
+      "simulate": "Simuler kontroller",
+      "simulation_note": "Dette er bare en simulering. Ingen kommandoer sendes til laseren din. Resultatene blir her.",
+      "read_status": "Les av status",
+      "wait_job": "Vent uten bevegelse",
+      "beam_off_job": "Følg omrisset av et kvadrat med strålen av",
+      "low_power_mark": "Merk et kvadrat og en F",
+      "moved": "Beveget hodet seg, eller ble strålen slått på?",
+      "idle": "Gikk kontrolleren tilbake til tomgang?",
+      "square": "Fulgte hodet omrisset av et kvadrat med strålen av?",
+      "mark": "Ser du et kvadrat med en oppreist F i øvre venstre hjørne?",
+      "yes": "Ja",
+      "no": "Nei",
+      "stopped": "Simulering stoppet",
+      "complete": "Simulering fullført",
+      "news": "Du kan prøve noe nytt med din {model}.",
+      "later": "Senere"
     }
   },
   "toolbars": {

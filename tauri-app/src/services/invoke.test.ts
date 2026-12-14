@@ -101,6 +101,8 @@ describe('remote mode', () => {
       'onboarding_capture_baseline',
       'onboarding_capture_attached',
       'onboarding_run_safe_probe',
+      'onboarding_create_draft_profile',
+      'onboarding_news',
     ]) {
       await expect(invoke(command)).rejects.toThrow('[remote_mode_local_control]');
     }

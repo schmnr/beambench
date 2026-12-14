@@ -1540,7 +1540,26 @@
       "sent_remembered": "Gracias. Beam Bench recordará este láser. Cuando una nueva versión pueda hacer más con él, lo verás aquí.",
       "saved_local": "Guardado en esta computadora. No se envió nada. Cuando tengas conexión, revisa y envía el informe.",
       "remember_failed": "Beam Bench no pudo recordar este láser en esta computadora.",
-      "sent_network_only": "Gracias. Recibimos los detalles de tu láser y los revisaremos."
+      "sent_network_only": "Gracias. Recibimos los detalles de tu láser y los revisaremos.",
+      "draft": "Crear borrador de perfil",
+      "draft_review": "Revisa el área de trabajo y los ajustes de potencia antes de usar este perfil. Tu perfil activo seguirá seleccionado.",
+      "draft_smaller": "Las dimensiones no coinciden. El borrador usa el límite menor de cada eje ({size} mm).",
+      "simulate": "Simular pruebas",
+      "simulation_note": "Es solo una simulación. No se envían comandos al láser. Los resultados se quedan aquí.",
+      "read_status": "Leer estado",
+      "wait_job": "Esperar sin movimiento",
+      "beam_off_job": "Recorrer un cuadrado con el haz apagado",
+      "low_power_mark": "Marcar un cuadrado y una F",
+      "moved": "¿Se movió el cabezal o se encendió el haz?",
+      "idle": "¿Volvió el controlador al estado inactivo?",
+      "square": "¿Recorrió el cabezal un cuadrado con el haz apagado?",
+      "mark": "¿Ves un cuadrado con una F en posición vertical en la esquina superior izquierda?",
+      "yes": "Sí",
+      "no": "No",
+      "stopped": "Simulación detenida",
+      "complete": "Simulación completada",
+      "news": "Hay algo nuevo para probar con tu {model}.",
+      "later": "Más tarde"
     }
   },
   "toolbars": {

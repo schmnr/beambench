@@ -1540,7 +1540,26 @@
       "sent_remembered": "Grazie. Beam Bench ricorderà questo laser. Quando una nuova versione potrà fare di più, lo vedrai qui.",
       "saved_local": "Salvato su questo computer. Non è stato inviato nulla. Quando sei online, controlla e invia il rapporto.",
       "remember_failed": "Beam Bench non ha potuto memorizzare questo laser su questo computer.",
-      "sent_network_only": "Grazie. Abbiamo ricevuto i dettagli del tuo laser e li esamineremo."
+      "sent_network_only": "Grazie. Abbiamo ricevuto i dettagli del tuo laser e li esamineremo.",
+      "draft": "Crea bozza di profilo",
+      "draft_review": "Controlla l’area di lavoro e le impostazioni di potenza prima di usare questo profilo. Il profilo attivo rimane selezionato.",
+      "draft_smaller": "Le dimensioni non coincidono. La bozza usa il limite più basso per ciascun asse ({size} mm).",
+      "simulate": "Simula verifiche",
+      "simulation_note": "È solo una simulazione. Nessun comando viene inviato al laser. I risultati restano qui.",
+      "read_status": "Leggi stato",
+      "wait_job": "Attendi senza muovere la testa",
+      "beam_off_job": "Segui il contorno di un quadrato con il fascio spento",
+      "low_power_mark": "Marca un quadrato e una F",
+      "moved": "La testa si è mossa o il fascio si è acceso?",
+      "idle": "Il controller è tornato in stato di inattività?",
+      "square": "La testa ha seguito il contorno di un quadrato con il fascio spento?",
+      "mark": "Vedi un quadrato con una F diritta nell’angolo in alto a sinistra?",
+      "yes": "Sì",
+      "no": "No",
+      "stopped": "Simulazione interrotta",
+      "complete": "Simulazione completata",
+      "news": "C’è qualcosa di nuovo da provare con il tuo {model}.",
+      "later": "Più tardi"
     }
   },
   "toolbars": {
