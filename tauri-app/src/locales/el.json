@@ -1741,12 +1741,10 @@
       "collapse_layer": "Σύμπτυξη στρώματος",
       "expand_group": "Αναπτύξτε την ομάδα",
       "collapse_group": "Σύμπτυξη ομάδας",
-      "show_layer": "Εμφάνιση επιπέδου",
-      "hide_layer": "Απόκρυψη στρώματος",
-      "show_object": "Εμφάνιση αντικειμένου",
-      "hide_object": "Απόκρυψη αντικειμένου",
-      "lock_object": "Αντικείμενο κλειδώματος",
-      "unlock_object": "Ξεκλείδωμα αντικειμένου"
+      "hide_named": "Απόκρυψη {name}",
+      "show_named": "Εμφάνιση {name}",
+      "lock_named": "Κλείδωμα {name}",
+      "unlock_named": "Ξεκλείδωμα {name}"
     },
     "registry": {
       "outliner": "Περίγραμμα",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Απομόνωση ομάδας",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

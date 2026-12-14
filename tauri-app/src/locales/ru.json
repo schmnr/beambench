@@ -1741,12 +1741,10 @@
       "collapse_layer": "Свернуть слой",
       "expand_group": "Развернуть группу",
       "collapse_group": "Свернуть группу",
-      "show_layer": "Показать слой",
-      "hide_layer": "Скрыть слой",
-      "show_object": "Показать объект",
-      "hide_object": "Скрыть объект",
-      "lock_object": "Заблокировать объект",
-      "unlock_object": "Разблокировать объект"
+      "hide_named": "Скрыть {name}",
+      "show_named": "Показать {name}",
+      "lock_named": "Заблокировать {name}",
+      "unlock_named": "Разблокировать {name}"
     },
     "registry": {
       "outliner": "Планировщик",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Изоляция группы",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

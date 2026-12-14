@@ -13,6 +13,12 @@ import creationToolbar from '../CreationToolbar.tsx?raw';
 import modifiersToolbar from '../ModifiersToolbar.tsx?raw';
 import toolbarSubmenuButton from '../../shared/ToolbarSubmenuButton.tsx?raw';
 import iconButton from '../../shared/IconButton.tsx?raw';
+import outlinerPanel from '../../panels/OutlinerPanel.tsx?raw';
+import iconToggleButton from '../../shared/IconToggleButton.tsx?raw';
+import selectionIsolationBreadcrumb from '../../canvas/SelectionIsolationBreadcrumb.tsx?raw';
+import selectionPickerPopover from '../../canvas/SelectionPickerPopover.tsx?raw';
+import textEditOverlay from '../../canvas/TextEditOverlay.tsx?raw';
+import importDropZone from '../../import/ImportDropZone.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -38,6 +44,13 @@ const FILES: Record<string, string> = {
   'ModifiersToolbar.tsx': modifiersToolbar,
   'ToolbarSubmenuButton.tsx': toolbarSubmenuButton,
   'IconButton.tsx': iconButton,
+  // Task 12: the Outliner, its row toggles and the canvas overlays
+  'OutlinerPanel.tsx': outlinerPanel,
+  'IconToggleButton.tsx': iconToggleButton,
+  'SelectionIsolationBreadcrumb.tsx': selectionIsolationBreadcrumb,
+  'SelectionPickerPopover.tsx': selectionPickerPopover,
+  'TextEditOverlay.tsx': textEditOverlay,
+  'ImportDropZone.tsx': importDropZone,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */

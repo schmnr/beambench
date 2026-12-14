@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Slash } from '../../icons';
 import { Tooltip } from './Tooltip';
 import { CommandTooltip } from './CommandTooltip';
@@ -8,10 +8,25 @@ interface IconToggleButtonProps {
   label: string;
   icon: ReactNode;
   inactiveIcon?: ReactNode;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   testId?: string;
+  /**
+   * `row`: a 22 px quiet toggle for dense list and tree rows (the Outliner's eye
+   * and lock): no fill until pressed, then the soft accent tint.
+   */
+  size?: 'md' | 'row';
   /** Command whose keyboard shortcut is shown in the tooltip. */
   commandId?: string;
+}
+
+/** Mockup `--accent-soft`: 0.14 in dark, 0.10 in light (as the shared context menu). */
+const ACCENT_SOFT = "bg-bb-accent/[0.14] [html[data-theme='light']_&]:bg-bb-accent/10";
+
+function rowClass(active: boolean): string {
+  const base = 'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] transition-colors';
+  return active
+    ? `${base} ${ACCENT_SOFT} text-bb-accent`
+    : `${base} bg-transparent text-bb-text-muted hover:bg-bb-hover hover:text-bb-text`;
 }
 
 /** Compact icon-first boolean control used by dense inspector rows. */
@@ -23,6 +38,7 @@ export function IconToggleButton({
   onClick,
   testId,
   commandId,
+  size = 'md',
 }: IconToggleButtonProps) {
   const button = (
     <button
@@ -31,7 +47,7 @@ export function IconToggleButton({
       aria-label={label}
       aria-pressed={active}
       data-testid={testId}
-      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-bb-control transition-colors active:brightness-95 ${
+      className={size === 'row' ? rowClass(active) : `flex h-7 w-7 shrink-0 items-center justify-center rounded-bb-control transition-colors active:brightness-95 ${
         active
           ? 'bg-bb-accent/15 text-bb-accent shadow-[inset_0_0_0_1px_rgb(var(--bb-accent)/0.45)] hover:bg-bb-accent/20'
           : 'bg-bb-surface-2 text-bb-text-muted shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] hover:bg-bb-surface-3 hover:text-bb-text'

@@ -1741,12 +1741,10 @@
       "collapse_layer": "Laag samenvouwen",
       "expand_group": "Groep uitvouwen",
       "collapse_group": "Groep samenvouwen",
-      "show_layer": "Laat laag zien",
-      "hide_layer": "Laag verbergen",
-      "show_object": "Object tonen",
-      "hide_object": "Object verbergen",
-      "lock_object": "Object vergrendelen",
-      "unlock_object": "Ontgrendel voorwerp"
+      "hide_named": "{name} verbergen",
+      "show_named": "{name} tonen",
+      "lock_named": "{name} vergrendelen",
+      "unlock_named": "{name} ontgrendelen"
     },
     "registry": {
       "outliner": "Omlijner",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Groepsisolatie",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

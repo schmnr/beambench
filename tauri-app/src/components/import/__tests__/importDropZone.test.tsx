@@ -206,6 +206,24 @@ describe('ImportDropZone', () => {
     expect(queryByText('Drop files to import')).toBeNull();
   });
 
+  it('shows the drop overlay on a file drag: token frame, elevated label, never catching the pointer', () => {
+    setProject();
+    const { getByText, getByTestId } = render(
+      <ImportDropZone>
+        <div>content</div>
+      </ImportDropZone>,
+    );
+    const dataTransfer = { files: [new File(['<svg/>'], 'logo.svg')], items: [], types: ['Files'] };
+    fireEvent.dragEnter(getByText('content'), { dataTransfer });
+    const overlay = getByTestId('import-drop-overlay');
+    expect(overlay.className).toContain('pointer-events-none');
+    expect(overlay.className).toContain('rounded-bb-panel');
+    const label = getByText('Drop files to import');
+    expect(label.className).toContain('bg-bb-surface-elevated');
+    expect(label.className).toContain('text-title');
+    expect(label.className).not.toContain('text-bb-accent');
+  });
+
   it('clears a late file-overlay event when an asynchronous DXF drop completes', async () => {
     setProject();
     let finishImport: ((value: Array<{ id: string }>) => void) | undefined;

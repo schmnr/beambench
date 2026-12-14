@@ -257,12 +257,13 @@ describe('Design parity: Outliner (12.7)', () => {
     expect(layerRow).toHaveAttribute('role', 'treeitem');
     expect(within(layerRow).getByRole('button', { name: 'Collapse layer' })).toBeInTheDocument();
     expect(within(layerRow).getByRole('img', { name: 'Mode: Line' })).toBeInTheDocument();
-    expect(within(layerRow).getByRole('button', { name: 'Hide layer' })).toBeInTheDocument();
+    // Task 12 names the eye and lock toggles by action and object ("Hide {name}"), with aria-pressed.
+    expect(within(layerRow).getByRole('button', { name: 'Hide Cut Layer' })).toHaveAttribute('aria-pressed', 'false');
     const group = within(tree).getByTestId('outliner-object-obj-group');
     expect(group).toHaveAttribute('aria-selected', 'true');
     expect(within(group).getByRole('button', { name: 'Expand group' })).toBeInTheDocument();
-    expect(within(group).getByRole('button', { name: 'Hide object' })).toBeInTheDocument();
-    expect(within(group).getByRole('button', { name: 'Lock object' })).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Hide Group 1' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(group).getByRole('button', { name: 'Lock Group 1' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('12.7 double-click renames a layer and an object inline', async () => {

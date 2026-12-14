@@ -1741,12 +1741,10 @@
       "collapse_layer": "레이어 축소",
       "expand_group": "그룹 펼치기",
       "collapse_group": "그룹 축소",
-      "show_layer": "레이어 표시",
-      "hide_layer": "레이어 숨기기",
-      "show_object": "개체 표시",
-      "hide_object": "개체 숨기기",
-      "lock_object": "객체 잠금",
-      "unlock_object": "개체 잠금 해제"
+      "hide_named": "{name} 숨기기",
+      "show_named": "{name} 표시",
+      "lock_named": "{name} 잠금",
+      "unlock_named": "{name} 잠금 해제"
     },
     "registry": {
       "outliner": "아웃라이너",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "그룹 격리",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

@@ -1741,12 +1741,10 @@
       "collapse_layer": "Tiivistä kerros",
       "expand_group": "Laajenna ryhmää",
       "collapse_group": "Tiivistä ryhmä",
-      "show_layer": "Näytä taso",
-      "hide_layer": "Piilota kerros",
-      "show_object": "Näytä objekti",
-      "hide_object": "Piilota objekti",
-      "lock_object": "Lukitse kohde",
-      "unlock_object": "Avaa objektin lukitus"
+      "hide_named": "Piilota {name}",
+      "show_named": "Näytä {name}",
+      "lock_named": "Lukitse {name}",
+      "unlock_named": "Avaa lukitus: {name}"
     },
     "registry": {
       "outliner": "Outliner",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Ryhmän eristys",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

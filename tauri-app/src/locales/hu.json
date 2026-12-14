@@ -1741,12 +1741,10 @@
       "collapse_layer": "Réteg összecsukása",
       "expand_group": "Csoport bővítése",
       "collapse_group": "Csoport összecsukása",
-      "show_layer": "Réteg megjelenítése",
-      "hide_layer": "Réteg elrejtése",
-      "show_object": "Objektum megjelenítése",
-      "hide_object": "Objektum elrejtése",
-      "lock_object": "Objektum zárolása",
-      "unlock_object": "Oldja fel az objektumot"
+      "hide_named": "{name} elrejtése",
+      "show_named": "{name} megjelenítése",
+      "lock_named": "{name} zárolása",
+      "unlock_named": "{name} zárolásának feloldása"
     },
     "registry": {
       "outliner": "Körvonalazó",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Csoport elkülönítése",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

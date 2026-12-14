@@ -1741,12 +1741,10 @@
       "collapse_layer": "Strni plast",
       "expand_group": "Razširi skupino",
       "collapse_group": "Strni skupino",
-      "show_layer": "Pokaži plast",
-      "hide_layer": "Skrij plast",
-      "show_object": "Prikaži predmet",
-      "hide_object": "Skrij predmet",
-      "lock_object": "Zakleni predmet",
-      "unlock_object": "Odkleni predmet"
+      "hide_named": "Skrij {name}",
+      "show_named": "Prikaži {name}",
+      "lock_named": "Zakleni {name}",
+      "unlock_named": "Odkleni {name}"
     },
     "registry": {
       "outliner": "Orisovalnik",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Izolacija skupine",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

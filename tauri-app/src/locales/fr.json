@@ -1741,12 +1741,10 @@
       "collapse_layer": "Réduire le calque",
       "expand_group": "Agrandir le groupe",
       "collapse_group": "Réduire le groupe",
-      "show_layer": "Afficher le calque",
-      "hide_layer": "Masquer le calque",
-      "show_object": "Afficher l'objet",
-      "hide_object": "Masquer l'objet",
-      "lock_object": "Verrouiller l'objet",
-      "unlock_object": "Déverrouiller l'objet"
+      "hide_named": "Masquer {name}",
+      "show_named": "Afficher {name}",
+      "lock_named": "Verrouiller {name}",
+      "unlock_named": "Déverrouiller {name}"
     },
     "registry": {
       "outliner": "Aperçu",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Isolement du groupe",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

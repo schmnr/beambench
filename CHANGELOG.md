@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The Outliner has the refreshed look: compact rounded rows, the selected row
+  in soft teal, a plain heading with the help line under it, and quiet eye and
+  lock buttons that tell screen readers which object they hide or lock. The eye
+  and lock buttons now also work with Enter and Space when focused. The group
+  path shown while editing inside a group, the overlapping-object chooser, the
+  "Drop files to import" label and the text box frame have the new look too.
+
 - The drawing tools and modifiers at the left of Design mode have the refreshed
   look: new two-tone icons, the armed tool highlighted in soft teal, thin
   dividers, and tooltips that show each tool's keyboard shortcut. The shapes

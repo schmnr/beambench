@@ -1893,12 +1893,10 @@
       "collapse_layer": "Collapse layer",
       "expand_group": "Expand group",
       "collapse_group": "Collapse group",
-      "show_layer": "Show layer",
-      "hide_layer": "Hide layer",
-      "show_object": "Show object",
-      "hide_object": "Hide object",
-      "lock_object": "Lock object",
-      "unlock_object": "Unlock object"
+      "hide_named": "Hide {name}",
+      "show_named": "Show {name}",
+      "lock_named": "Lock {name}",
+      "unlock_named": "Unlock {name}"
     },
     "registry": {
       "outliner": "Outliner",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Group isolation",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

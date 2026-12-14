@@ -191,7 +191,9 @@ describe('TextEditOverlay', () => {
     expect(textarea.className).toContain('border-none');
     expect(textarea.className).toContain('text-edit-overlay');
     expect(frame.className).toContain('border-dashed');
-    expect(frame.className).toContain('border-bb-accent/70');
+    // Task 12: the frame is the full accent outline (was accent at 70 %).
+    expect(frame.className).toContain('border-bb-accent');
+    expect(frame.className).not.toContain('border-bb-accent/70');
     expect(frame.style.width).toBe('60px');
     expect(frame.style.height).toBe('60px');
     expect(screen.getByTestId('text-area-resize-handle')).toBeTruthy();

@@ -27,6 +27,9 @@ import { useUiStore } from '../../stores/uiStore';
 import type { Layer, Project, ProjectObject } from '../../types/project';
 import { INSPECTOR_CARD_CLASS, INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { WIDE_INSPECTOR_CARD_CLASS } from '../shared/panelAppearance';
+import { EmptyState } from '../shared/EmptyState';
+import { IconToggleButton } from '../shared/IconToggleButton';
+import { Tooltip } from '../shared/Tooltip';
 import { usePanelHost } from '../../panels';
 import {
   displayLayerName,
@@ -142,6 +145,28 @@ function ObjectTypeIcon({ object }: { object: ProjectObject }) {
   }
 }
 
+/** Mockup `--accent-soft`: 0.14 in dark, 0.10 in light (as the shared context menu). */
+const ACCENT_SOFT = "bg-bb-accent/[0.14] [html[data-theme='light']_&]:bg-bb-accent/10";
+
+/** Mockup `.tree div`: 26 px rows, 6 px radius, 7 px gap, inset from the card edge. */
+const ROW_CLASS = 'group relative mx-1.5 flex h-[26px] items-center gap-[7px] rounded-[6px] pr-1.5 text-label transition-colors';
+
+/** Mockup `.o` rows start 30 px in: 8 px row padding plus 22 px per level. */
+const objectIndent = (depth: number) => `${8 + depth * 22}px`;
+
+/** Before/after drop line on a row: 2 px in the accent colour. */
+function DropLine({ edge }: { edge: 'before' | 'after' }) {
+  return (
+    <span
+      data-outliner-drop-line
+      className={`absolute left-2 right-2 h-0.5 bg-bb-accent ${edge === 'before' ? 'top-0' : 'bottom-0'}`}
+    />
+  );
+}
+
+/** Group and layer expand chevron: a quiet 22 px button sized to fit the 26 px row. */
+const CHEVRON_CLASS = 'flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded-[6px] text-bb-text-muted hover:bg-bb-hover hover:text-bb-text';
+
 function dropEdgeForRow(event: React.DragEvent<HTMLElement>): 'before' | 'after' {
   const bounds = event.currentTarget.getBoundingClientRect();
   return event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
@@ -177,7 +202,7 @@ export function OutlinerPanel() {
   );
 
   if (!project) {
-    return <div className="px-3 py-4 text-center text-xs italic text-bb-text-dim">{t('panels.empty.no_project')}</div>;
+    return <div className="m-2"><EmptyState title={t('panels.empty.no_project')} /></div>;
   }
 
   const toggleExpanded = (current: Set<string>, id: string, setter: (next: Set<string>) => void) => {
@@ -216,7 +241,7 @@ export function OutlinerPanel() {
   const renameInput = (target: Exclude<RenameState, null>) => (
     <input
       autoFocus
-      className="h-6 min-w-0 flex-1 rounded border border-bb-accent bg-bb-input px-1.5 text-xs text-bb-text outline-none"
+      className="h-[22px] min-w-0 flex-1 rounded-[6px] bg-bb-input px-1.5 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-accent))] outline-none"
       value={target.value}
       aria-label={`${t('common.rename')}: ${target.value}`}
       data-testid={`outliner-${target.kind}-rename-input`}
@@ -288,12 +313,12 @@ export function OutlinerPanel() {
     return (
       <div key={object.id}>
         <div
-          className={`group relative flex h-8 items-center gap-1 pr-1 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-bb-accent ${
+          className={`${ROW_CLASS} ${
             selected
-              ? 'bg-bb-accent/15 text-bb-text'
+              ? `${ACCENT_SOFT} text-bb-text`
               : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
           } ${drag?.kind === 'object' && drag.rootId === object.id ? 'opacity-45' : ''}`}
-          style={{ paddingLeft: `${8 + depth * 16}px` }}
+          style={{ paddingLeft: objectIndent(depth) }}
           role="treeitem"
           aria-selected={selected}
           aria-expanded={isGroup ? expanded : undefined}
@@ -329,6 +354,8 @@ export function OutlinerPanel() {
             else selectObjects([object.id]);
           }}
           onKeyDown={(event) => {
+            // Keys pressed on the row's own buttons (expand, eye, lock) belong to them.
+            if (event.target !== event.currentTarget) return;
             if (event.key === 'F2' && editable) {
               event.preventDefault();
               setRename({ kind: 'object', id: object.id, value: object.name });
@@ -343,12 +370,12 @@ export function OutlinerPanel() {
             }
           }}
         >
-          {dropOnObject && <span className={`absolute left-2 right-2 h-0.5 bg-bb-accent ${drop.edge === 'before' ? 'top-0' : 'bottom-0'}`} />}
+          {dropOnObject && <DropLine edge={drop.edge} />}
           {editable && topLevel ? <GripVertical size={13} className="shrink-0 text-bb-text-dim/60" /> : <span className="w-[13px] shrink-0" />}
           {isGroup ? (
             <button
               type="button"
-              className="flex h-6 w-5 shrink-0 items-center justify-center rounded text-bb-text-dim hover:bg-bb-hover hover:text-bb-text"
+              className={CHEVRON_CLASS}
               aria-label={expanded ? t('panels.outliner.collapse_group') : t('panels.outliner.expand_group')}
               onClick={(event) => {
                 event.stopPropagation();
@@ -357,50 +384,49 @@ export function OutlinerPanel() {
             >
               {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             </button>
-          ) : <span className="w-5 shrink-0" />}
-          <span className="shrink-0 text-bb-text-dim"><ObjectTypeIcon object={object} /></span>
+          ) : <span className="w-[18px] shrink-0" />}
+          <span className="shrink-0 text-bb-text-muted"><ObjectTypeIcon object={object} /></span>
           {rename?.kind === 'object' && rename.id === object.id
             ? renameInput(rename)
             : (
-              <span
-                className={`min-w-0 flex-1 truncate ${object.visible ? '' : 'opacity-55'}`}
-                title={editable ? `${object.name} · ${t('common.rename')}` : object.name}
-                onDoubleClick={(event) => {
-                  if (!editable) return;
-                  event.stopPropagation();
-                  setRename({ kind: 'object', id: object.id, value: object.name });
-                }}
-              >
-                {object.name}
-              </span>
+              <Tooltip label={editable ? `${object.name} · ${t('common.rename')}` : object.name}>
+                <span
+                  className={`min-w-0 flex-1 truncate ${object.visible ? '' : 'opacity-55'}`}
+                  onDoubleClick={(event) => {
+                    if (!editable) return;
+                    event.stopPropagation();
+                    setRename({ kind: 'object', id: object.id, value: object.name });
+                  }}
+                >
+                  {object.name}
+                </span>
+              </Tooltip>
             )}
           {editable && (
             <div className={`flex shrink-0 items-center ${selected || !object.visible || object.locked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
-              <button
-                type="button"
-                className={`flex h-6 w-6 items-center justify-center rounded hover:bg-bb-hover ${object.visible ? 'text-bb-text-dim hover:text-bb-text' : 'text-bb-accent'}`}
-                aria-label={object.visible ? t('panels.outliner.hide_object') : t('panels.outliner.show_object')}
-                title={object.visible ? t('panels.outliner.hide_object') : t('panels.outliner.show_object')}
+              <IconToggleButton
+                size="row"
+                active={!object.visible}
+                label={t(object.visible ? 'panels.outliner.hide_named' : 'panels.outliner.show_named', { name: object.name })}
+                icon={<EyeOff size={13} />}
+                inactiveIcon={<Eye size={13} />}
                 onClick={(event) => {
                   event.stopPropagation();
                   void updateObject(object.id, { visible: !object.visible });
                 }}
-              >
-                {object.visible ? <Eye size={13} /> : <EyeOff size={13} />}
-              </button>
-              <button
-                type="button"
-                className={`flex h-6 w-6 items-center justify-center rounded hover:bg-bb-hover ${object.locked ? 'text-bb-accent' : 'text-bb-text-dim hover:text-bb-text'}`}
-                aria-label={object.locked ? t('panels.outliner.unlock_object') : t('panels.outliner.lock_object')}
-                title={object.locked ? t('panels.outliner.unlock_object') : t('panels.outliner.lock_object')}
+              />
+              <IconToggleButton
+                size="row"
+                active={object.locked}
+                label={t(object.locked ? 'panels.outliner.unlock_named' : 'panels.outliner.lock_named', { name: object.name })}
+                icon={<Lock size={13} />}
+                inactiveIcon={<Unlock size={13} />}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (object.locked) void unlockObjects(descendantIds);
                   else void lockObjects(descendantIds);
                 }}
-              >
-                {object.locked ? <Lock size={13} /> : <Unlock size={13} />}
-              </button>
+              />
             </div>
           )}
         </div>
@@ -419,24 +445,24 @@ export function OutlinerPanel() {
       data-testid="outliner-panel"
     >
       {drop?.kind === 'blocked' && (
-        <div role="status" className="pointer-events-none absolute inset-x-0 top-0 z-10 border-b border-bb-border bg-bb-surface px-3 py-1 text-xs text-bb-text">
+        <div role="status" className="pointer-events-none absolute inset-x-2 top-2 z-10 rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2.5 py-1.5 text-label text-bb-warning-fg shadow-bb-popover">
           {t(drop.message)}
         </div>
       )}
-      <div className="flex h-9 items-center border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-bb-surface/30 px-3">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-bb-text-dim">
+      <header className="flex flex-col gap-0.5 px-3.5 pb-1.5 pt-[9px]">
+        <h4 className="m-0 text-label font-medium text-bb-text-muted">
           {t('panels.outliner.summary', { layers: project.layers.length, objects: project.objects.length })}
-        </span>
-      </div>
-      {editable && orientation !== 'wide' && (
-        <div className={`border-b border-bb-border px-3 py-2 ${INSPECTOR_HELP_TEXT_CLASS}`} data-testid="outliner-help">
-          {t('panels.outliner.help', {
-            defaultValue: 'Drag to reorder or move. Double-click to rename. Hidden objects stay here so you can restore them.',
-          })}
-        </div>
-      )}
+        </h4>
+        {editable && orientation !== 'wide' && (
+          <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`} data-testid="outliner-help">
+            {t('panels.outliner.help', {
+              defaultValue: 'Drag to reorder or move. Double-click to rename. Hidden objects stay here so you can restore them.',
+            })}
+          </p>
+        )}
+      </header>
       <div
-        className={orientation === 'wide' ? 'bb-bottom-outliner-tree min-h-0 flex-1' : 'min-h-0 flex-1 overflow-auto py-1'}
+        className={orientation === 'wide' ? 'bb-bottom-outliner-tree min-h-0 flex-1' : 'min-h-0 flex-1 overflow-auto pb-1.5'}
         role="tree"
         onDragOver={() => setDrop(null)}
         onDragLeave={(event) => {
@@ -454,9 +480,9 @@ export function OutlinerPanel() {
           return (
             <div key={layer.id} data-outliner-layer-group>
               <div
-                className={`group relative flex h-9 items-center gap-1 px-1 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-bb-accent ${
-                  active ? 'bg-bb-accent/10 text-bb-text' : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-                } ${drag?.kind === 'layer' && drag.layerId === layer.id ? 'opacity-45' : ''} ${dropOnLayer && drop.edge === 'inside' ? 'bg-bb-accent/15 ring-1 ring-inset ring-bb-accent/60' : ''}`}
+                className={`${ROW_CLASS} pl-2 ${
+                  active ? `${ACCENT_SOFT} text-bb-text` : 'text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
+                } ${drag?.kind === 'layer' && drag.layerId === layer.id ? 'opacity-45' : ''} ${dropOnLayer && drop.edge === 'inside' ? `${ACCENT_SOFT} shadow-[inset_0_0_0_1px_rgb(var(--bb-accent))]` : ''}`}
                 role="treeitem"
                 data-testid={`outliner-layer-${layer.id}`}
                 aria-expanded={expanded}
@@ -510,6 +536,8 @@ export function OutlinerPanel() {
                 }}
                 onClick={() => selectLayer(layer.id)}
                 onKeyDown={(event) => {
+                  // Keys pressed on the row's own buttons (expand, eye) belong to them.
+                  if (event.target !== event.currentTarget) return;
                   if (event.key === 'F2' && editable) {
                     event.preventDefault();
                     setRename({ kind: 'layer', id: layer.id, value: visibleName });
@@ -521,11 +549,11 @@ export function OutlinerPanel() {
                   }
                 }}
               >
-                {dropOnLayer && drop.edge !== 'inside' && <span className={`absolute left-2 right-2 h-0.5 bg-bb-accent ${drop.edge === 'before' ? 'top-0' : 'bottom-0'}`} />}
+                {dropOnLayer && drop.edge !== 'inside' && <DropLine edge={drop.edge} />}
                 {editable ? <GripVertical size={13} className="shrink-0 text-bb-text-dim/60" /> : <span className="w-[13px] shrink-0" />}
                 <button
                   type="button"
-                  className="flex h-6 w-5 shrink-0 items-center justify-center rounded text-bb-text-dim hover:bg-bb-hover hover:text-bb-text"
+                  className={CHEVRON_CLASS}
                   aria-label={expanded ? t('panels.outliner.collapse_layer') : t('panels.outliner.expand_layer')}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -534,51 +562,56 @@ export function OutlinerPanel() {
                 >
                   {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 </button>
-                <span className="h-3 w-3 shrink-0 rounded-sm border border-bb-border" style={{ backgroundColor: layer.color_tag }} />
+                {/* Mockup colour mark: 9 px, 3 px radius, control-border ring. Layer colour is data. */}
                 <span
-                  className="flex shrink-0 items-center text-bb-text-dim"
-                  role="img"
-                  aria-label={`${t('panels.layers.header.mode')}: ${operationDisplayLabel(operation)}`}
-                  title={operationDisplayLabel(operation)}
-                >
-                  <LayerModeIcon operation={operation} size={14} testId={`outliner-mode-${operation}`} />
-                </span>
+                  className="h-[9px] w-[9px] shrink-0 rounded-[3px] shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
+                  style={{ backgroundColor: layer.color_tag }}
+                />
+                <Tooltip label={operationDisplayLabel(operation)}>
+                  <span
+                    className="flex shrink-0 items-center text-bb-text-muted"
+                    role="img"
+                    aria-label={`${t('panels.layers.header.mode')}: ${operationDisplayLabel(operation)}`}
+                  >
+                    <LayerModeIcon operation={operation} size={14} testId={`outliner-mode-${operation}`} />
+                  </span>
+                </Tooltip>
                 {rename?.kind === 'layer' && rename.id === layer.id
                   ? renameInput(rename)
                   : (
-                    <span
-                      className={`min-w-0 flex-1 truncate font-medium ${layer.visible ? '' : 'opacity-55'}`}
-                      title={editable ? `${visibleName} · ${t('common.rename')}` : visibleName}
-                      onDoubleClick={(event) => {
-                        if (!editable) return;
-                        event.stopPropagation();
-                        setRename({ kind: 'layer', id: layer.id, value: visibleName });
-                      }}
-                    >
-                      {visibleName}
-                    </span>
+                    <Tooltip label={editable ? `${visibleName} · ${t('common.rename')}` : visibleName}>
+                      <span
+                        className={`min-w-0 flex-1 truncate font-medium ${layer.visible ? '' : 'opacity-55'}`}
+                        onDoubleClick={(event) => {
+                          if (!editable) return;
+                          event.stopPropagation();
+                          setRename({ kind: 'layer', id: layer.id, value: visibleName });
+                        }}
+                      >
+                        {visibleName}
+                      </span>
+                    </Tooltip>
                   )}
-                <span className="shrink-0 rounded bg-bb-bg px-1.5 py-0.5 text-[10px] tabular-nums text-bb-text-dim">{objects.length}</span>
+                <span className="shrink-0 rounded-full bg-bb-track px-1.5 text-hint leading-4 tabular-nums text-bb-text-muted">{objects.length}</span>
                 {editable && (
-                  <button
-                    type="button"
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-bb-hover ${layer.visible ? 'text-bb-text-dim hover:text-bb-text' : 'text-bb-accent'}`}
-                    aria-label={layer.visible ? t('panels.outliner.hide_layer') : t('panels.outliner.show_layer')}
-                    title={layer.visible ? t('panels.outliner.hide_layer') : t('panels.outliner.show_layer')}
+                  <IconToggleButton
+                    size="row"
+                    active={!layer.visible}
+                    label={t(layer.visible ? 'panels.outliner.hide_named' : 'panels.outliner.show_named', { name: visibleName })}
+                    icon={<EyeOff size={14} />}
+                    inactiveIcon={<Eye size={14} />}
                     onClick={(event) => {
                       event.stopPropagation();
                       void updateLayer(layer.id, { visible: !layer.visible });
                     }}
-                  >
-                    {layer.visible ? <Eye size={14} /> : <EyeOff size={14} />}
-                  </button>
+                  />
                 )}
               </div>
               {expanded && (
                 <div role="group">
                   {objects.length > 0
                     ? objects.map((object) => renderObject(object, layer, 1, true))
-                    : <div className="h-7 pl-14 text-[11px] italic leading-7 text-bb-text-dim">{t('panels.outliner.empty_layer')}</div>}
+                    : <div className="mx-1.5 h-[26px] pl-[75px] text-hint leading-[26px] text-bb-text-dim">{t('panels.outliner.empty_layer')}</div>}
                 </div>
               )}
             </div>

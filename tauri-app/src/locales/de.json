@@ -1741,12 +1741,10 @@
       "collapse_layer": "Ebene reduzieren",
       "expand_group": "Gruppe erweitern",
       "collapse_group": "Gruppe einklappen",
-      "show_layer": "Ebene anzeigen",
-      "hide_layer": "Ebene ausblenden",
-      "show_object": "Objekt anzeigen",
-      "hide_object": "Objekt ausblenden",
-      "lock_object": "Objekt sperren",
-      "unlock_object": "Objekt entsperren"
+      "hide_named": "{name} ausblenden",
+      "show_named": "{name} anzeigen",
+      "lock_named": "{name} sperren",
+      "unlock_named": "{name} entsperren"
     },
     "registry": {
       "outliner": "Outliner",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Gruppenisolierung",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",
