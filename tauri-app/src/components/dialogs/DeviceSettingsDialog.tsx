@@ -803,10 +803,11 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
         <>
           <label className="flex min-h-8 items-center justify-between gap-3 text-label">
             <span className="shrink-0 text-bb-text-muted">{t('controller_choice.network_host')}</span>
-            <input
-              type="text"
+            <TextInput
+              labelHidden
+              label={t('controller_choice.network_host')}
               value={networkHost}
-              onChange={(event) => setNetworkHost(event.target.value)}
+              onChange={setNetworkHost}
               disabled={isConnected || connectionPending}
               placeholder={
                 ruidaSelected
@@ -817,7 +818,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
                       ? xtoolM1Host
                       : xtoolD1Selected ? '192.168.1.100' : GCODE_HOST_PLACEHOLDER
               }
-              className={`${dialogControlClassName} min-w-[12rem]`}
+              inputWidthClassName="min-w-[12rem]"
               data-testid="device-settings-network-host"
             />
           </label>

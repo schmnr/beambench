@@ -11,6 +11,7 @@ import {
   panelTabIcon,
 } from '../../panels';
 import type { ColumnDockZone, PanelColumnSide } from '../../panels';
+import { Button } from '../shared/Button';
 import { TabBar } from '../shared/TabBar';
 import { Select } from '../shared/Select';
 import { Tooltip } from '../shared/Tooltip';
@@ -210,9 +211,8 @@ export function PanelColumn({ side, showMachineProfile = false }: {
     >
       {showProfileChip && (
         <Tooltip label={manageProfilesLabel}>
-          <button
-            type="button"
-            className={`${canSplit ? '' : 'mb-2 '}flex max-w-full items-center gap-1.5 self-start rounded-[6px] bg-bb-surface-2 py-[3px] pl-[9px] pr-[7px] text-label font-medium text-bb-text-soft shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] transition-colors hover:bg-bb-surface-3 hover:text-bb-text`}
+          <Button
+            className={`${canSplit ? '' : 'mb-2 '}max-w-full self-start`}
             onClick={() => setShowProfiles(true)}
             aria-label={t('panels.machine.laser.profile_chip_label', { name: profileName })}
             data-testid="machine-profile-chip"
@@ -222,8 +222,8 @@ export function PanelColumn({ side, showMachineProfile = false }: {
               className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[machineTone]}`}
               data-testid="machine-profile-chip-state"
             />
-            <span className="truncate">{profileName}</span>
-          </button>
+            <span className="min-w-0 truncate">{profileName}</span>
+          </Button>
         </Tooltip>
       )}
 

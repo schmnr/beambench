@@ -11,6 +11,11 @@ import { DialogButton, DialogNotice } from '../DialogPrimitives';
 import { createRef } from 'react';
 
 describe('standard parts', () => {
+  it('Button: passes a ref to the button element', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<Button ref={ref}>Open</Button>);
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Open' }));
+  });
   it('Button: primary is the only solid accent tone', () => {
     render(<><Button tone="primary">Start</Button><Button tone="tint">Go</Button></>);
     expect(screen.getByRole('button', { name: 'Start' }).className).toContain('bg-bb-accent');

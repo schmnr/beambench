@@ -120,6 +120,30 @@ describe('TextInput form options', () => {
   });
 });
 
+describe('TextInput password, autocomplete and hidden label', () => {
+  it('passes a password type and an autocomplete hint to the input', () => {
+    render(<TextInput label="Token" value="" onChange={() => {}} type="password" autoComplete="off" />);
+    const input = screen.getByLabelText('Token');
+    expect(input).toHaveAttribute('type', 'password');
+    expect(input).toHaveAttribute('autocomplete', 'off');
+  });
+
+  it('leaves autocomplete unset when not given', () => {
+    render(<TextInput label="Name" value="" onChange={() => {}} />);
+    expect(screen.getByRole('textbox', { name: 'Name' })).not.toHaveAttribute('autocomplete');
+  });
+
+  it('renders only the field, named by its label, when the label is hidden', () => {
+    const { container } = render(
+      <TextInput label="Command" value="" onChange={() => {}} placeholder="Command" labelHidden inputWidthClassName="flex-1" />,
+    );
+    const input = screen.getByRole('textbox', { name: 'Command' });
+    expect(container.querySelector('label')).toBeNull();
+    expect(container.firstElementChild).toBe(input);
+    expect(input).toHaveClass('flex-1');
+  });
+});
+
 describe('TextArea form options', () => {
   it('passes placeholder, length limit and required to the text area', () => {
     render(<TextArea label="Notes" value="" onChange={vi.fn()} placeholder="Anything else" maxLength={50} required />);

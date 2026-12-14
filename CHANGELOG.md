@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- More buttons and fields share the refreshed look: the notification buttons,
+  the grid spacing menu, the zoom buttons in the status bar, the machine
+  profile chip, the connection button in the top bar, the remote host fields,
+  the console command field, the saved position name, the font picker and the
+  G3 setup and focus cards. The status bar zoom buttons now show minus and
+  plus icons and are named Zoom out and Zoom in for screen readers. Nothing
+  moved and every control works as before.
 - Adjust Image and Trace Image have the refreshed look. Their settings sit in
   headed sections, the switches are plain checkboxes and the buttons match
   the rest of the app. Every slider, field, preset and preview control is

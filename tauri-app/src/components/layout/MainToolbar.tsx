@@ -20,6 +20,7 @@ import { DeviceSettingsDialog } from '../dialogs/DeviceSettingsDialog';
 import { ROTARY_SETUP_OPEN_EVENT } from '../../rotaryEvents';
 import { MACHINE_PROFILES_OPEN_EVENT } from '../../feedbackEvents';
 import { DockDialog } from '../dialogs/DockDialog';
+import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { Tooltip } from '../shared/Tooltip';
 import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, movingRunState, stateTone } from '../machine/stateColors';
@@ -237,6 +238,7 @@ export function MainToolbar() {
   const showEmergencyStop = remoteEnabled
     ? remoteStopOffered(remoteConfigured, remoteSnapshot)
     : normalizedSessionState !== 'disconnected';
+  const openRunMode = () => setWorkspaceMode('run');
   // The remote host reports no run state, so its pill follows the session alone.
   const tone = stateTone(normalizedSessionState, remoteEnabled ? null : runState);
   // A ready machine that is moving shows teal, so its label names the run state.
@@ -249,11 +251,11 @@ export function MainToolbar() {
       });
 
   return (
-    <div className="no-select relative flex flex-wrap items-center min-h-11 shrink-0 py-1 bg-bb-bg-alt px-3 gap-0.5 text-xs border-b border-bb-border">
+    <div className="no-select relative flex flex-wrap items-center min-h-11 shrink-0 py-1 bg-bb-bg-alt px-3 gap-0.5 text-label border-b border-bb-border">
       {/* Brand + project identity */}
       <span
         aria-hidden="true"
-        className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-[6px] bg-bb-accent text-[13px] font-extrabold text-bb-on-accent"
+        className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-[6px] bg-bb-accent text-title font-extrabold text-bb-on-accent"
       >
         B
       </span>
@@ -407,9 +409,9 @@ export function MainToolbar() {
         </button>
       )}
       <Tooltip label={t('toolbars.main.mode_run_hint')}>
-        <button
-          className="flex h-7 flex-shrink-0 items-center gap-2 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-3 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-border))] transition-colors hover:bg-bb-hover"
-          onClick={() => setWorkspaceMode('run')}
+        <Button
+          className="gap-2 pr-3"
+          onClick={openRunMode}
           data-testid="connection-pill"
           data-tone={tone}
         >
@@ -418,7 +420,7 @@ export function MainToolbar() {
             {remoteEnabled ? t('remote_host.host_title', { state: remoteOnline ? connectionLabel : t('remote_host.connection_lost') }) : connectionLabel}
             {!remoteEnabled && normalizedSessionState !== 'disconnected' && activeProfileName ? ` · ${activeProfileName}` : ''}
           </span>
-        </button>
+        </Button>
       </Tooltip>
 
       {/* The sweep marks a job, not a jog or homing move of a ready machine. */}

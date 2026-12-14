@@ -10,6 +10,7 @@ import { ContextMenu } from '../shared/ContextMenu';
 import type { ContextMenuEntry } from '../shared/ContextMenu';
 import { IconButton } from '../shared/IconButton';
 import { EmptyState } from '../shared/EmptyState';
+import { TextInput } from '../shared/TextInput';
 import { Tooltip } from '../shared/Tooltip';
 import { DialogButton, DialogFooter, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -470,10 +471,9 @@ export function ArtLibraryPanel() {
               </div>
               <div className="flex min-w-[150px] flex-[1_1_220px] items-center justify-end gap-2">
                 <label htmlFor={iconSizeId} className="shrink-0 text-label text-bb-text-soft">{t('panels.art_library.icon_size')}</label>
-                <input
+                <input type="range"
                   id={iconSizeId}
                   data-testid="art-library-icon-size"
-                  type="range"
                   min={MIN_ICON_SIZE}
                   max={MAX_ICON_SIZE}
                   step={8}
@@ -659,13 +659,13 @@ export function ArtLibraryPanel() {
             </>
           )}
         >
-          <input
-            ref={renameInputRef}
-            type="text"
-            aria-label={renameDialog.target === 'library' ? t('context_menu.rename_library') : t('panels.art_library.rename_item')}
-            className={`w-full ${fieldClass}`}
+          <TextInput
+            inputRef={renameInputRef}
+            labelHidden
+            label={renameDialog.target === 'library' ? t('context_menu.rename_library') : t('panels.art_library.rename_item')}
+            inputWidthClassName="w-full"
             value={renameDialog.value}
-            onChange={(e) => setRenameDialog({ ...renameDialog, value: e.target.value })}
+            onChange={(value) => setRenameDialog({ ...renameDialog, value })}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleRenameSubmit();
               if (e.key === 'Escape') setRenameDialog(null);

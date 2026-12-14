@@ -143,9 +143,9 @@ describe('StatusBar', () => {
   it('explains the zoom buttons with app tooltips instead of native titles', () => {
     render(<StatusBar />);
 
-    const zoomOut = screen.getByRole('button', { name: '-' });
+    const zoomOut = screen.getByRole('button', { name: i18n.t('status.zoom_out') });
     const zoomFit = screen.getByRole('button', { name: /%$/ });
-    const zoomIn = screen.getByRole('button', { name: '+' });
+    const zoomIn = screen.getByRole('button', { name: i18n.t('status.zoom_in') });
     for (const [button, key] of [[zoomOut, 'status.zoom_out'], [zoomFit, 'status.zoom_to_fit'], [zoomIn, 'status.zoom_in']] as const) {
       expect(button.hasAttribute('title')).toBe(false);
       fireEvent.focus(button);

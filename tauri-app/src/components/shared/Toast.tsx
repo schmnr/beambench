@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import type { Notification, NotificationType } from '../../stores/notificationStore';
 import { MACHINE_PROFILES_OPEN_EVENT, openFeedbackReport } from '../../feedbackEvents';
 import { useUiStore } from '../../stores/uiStore';
-import { CircleCheck, CircleX, Info, TriangleAlert } from '../../icons';
+import { CircleCheck, CircleX, Info, TriangleAlert, X } from '../../icons';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
 import type { IconProps, IconWeight } from '../../icons/makeIcon';
 
 /** Status colour: the leading bar and the icon. */
@@ -23,9 +25,6 @@ const ICONS: Record<NotificationType, FC<IconProps>> = {
 
 const STATUS_ICON_WEIGHT: IconWeight = 'fill';
 
-const ACTION_CLASS =
-  'shrink-0 rounded-bb-control px-2 py-0.5 text-hint font-medium text-bb-text-soft shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] transition-colors hover:bg-bb-hover hover:text-bb-text';
-
 export function Toast({
   notification,
   onDismiss,
@@ -34,6 +33,10 @@ export function Toast({
   onDismiss: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const openDiagnostics = () => {
+    useUiStore.getState().showPanel('connection_diagnostics');
+    onDismiss(notification.id);
+  };
   const isConnectionError =
     notification.type === 'error' &&
     /\b(connect|connection|serial|port|grbl|baud|usb)\b/i.test(notification.message);
@@ -42,35 +45,33 @@ export function Toast({
 
   return (
     <div
-      className="relative flex max-w-sm items-start gap-2.5 overflow-hidden rounded-[10px] bg-bb-surface-elevated py-2.5 pl-3.5 pr-3 text-xs text-bb-text shadow-bb-popover"
+      className="relative flex max-w-sm items-start gap-2.5 overflow-hidden rounded-[10px] bg-bb-surface-elevated py-2.5 pl-3.5 pr-3 text-label text-bb-text shadow-bb-popover"
       role="alert"
     >
       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-[3px] ${STATUS[notification.type].bar}`} />
       <StatusIcon size={16} weight={STATUS_ICON_WEIGHT} aria-hidden={true} className={`mt-px shrink-0 ${STATUS[notification.type].icon}`} />
       <span className="flex-1 break-words">{notification.message}</span>
       {notification.actionLabel && notification.onAction ? (
-        <button
+        <Button
           onClick={() => {
             notification.onAction?.();
             onDismiss(notification.id);
           }}
-          className={ACTION_CLASS}
         >
           {notification.actionLabel}
-        </button>
+        </Button>
       ) : notification.type === 'error' && notification.message === t('errors.no_active_machine_profile') ? (
-        <button
+        <Button
           onClick={() => {
             window.dispatchEvent(new Event(MACHINE_PROFILES_OPEN_EVENT));
             onDismiss(notification.id);
           }}
-          className={ACTION_CLASS}
         >
           {t('dialog.machine_profile.title')}
-        </button>
+        </Button>
       ) : null}
       {notification.type === 'error' && notification.reportable !== false ? (
-        <button
+        <Button
           onClick={() => {
             openFeedbackReport({
               kind: 'bug',
@@ -86,29 +87,21 @@ export function Toast({
             });
             onDismiss(notification.id);
           }}
-          className={ACTION_CLASS}
         >
           {t('notifications.report')}
-        </button>
+        </Button>
       ) : null}
       {isConnectionError ? (
-        <button
-          onClick={() => {
-            useUiStore.getState().showPanel('connection_diagnostics');
-            onDismiss(notification.id);
-          }}
-          className={ACTION_CLASS}
-        >
+        <Button onClick={openDiagnostics}>
           {t('notifications.open_diagnostics')}
-        </button>
+        </Button>
       ) : null}
-      <button
+      <IconButton
+        size="xs"
+        icon={<X size={14} />}
+        label={t('notifications.dismiss')}
         onClick={() => onDismiss(notification.id)}
-        className="ml-1 shrink-0 text-xs leading-none text-bb-text-muted transition-colors hover:text-bb-text"
-        aria-label={t('notifications.dismiss')}
-      >
-        &times;
-      </button>
+      />
     </div>
   );
 }

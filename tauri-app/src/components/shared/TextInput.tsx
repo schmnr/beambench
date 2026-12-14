@@ -13,7 +13,14 @@ interface TextInputProps {
   autoFocus?: boolean;
   'data-testid'?: string;
   /** Native type for text-like values (the keyboard and validation follow it). Default text. */
-  type?: 'text' | 'email' | 'url';
+  type?: 'text' | 'email' | 'url' | 'password';
+  /** Native autocomplete hint, such as `off` for an address or token the browser should not offer. */
+  autoComplete?: string;
+  /**
+   * No visible label: the field alone, named by `label` (its placeholder usually
+   * says the same), for a field whose row already says what it is for.
+   */
+  labelHidden?: boolean;
   placeholder?: string;
   maxLength?: number;
   required?: boolean;
@@ -50,6 +57,8 @@ export function TextInput({
   inputRef,
   stacked = false,
   inputWidthClassName = 'w-32',
+  autoComplete,
+  labelHidden = false,
 }: TextInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const field = useFieldControl();
@@ -76,11 +85,13 @@ export function TextInput({
       placeholder={placeholder}
       maxLength={maxLength}
       required={required}
+      autoComplete={autoComplete}
+      aria-label={labelHidden && !field ? label : undefined}
       data-testid={testId}
       className={`${FIELD_CLASS} ${className}`}
     />
   );
-  if (field) return input(inputWidthClassName);
+  if (field || labelHidden) return input(inputWidthClassName);
   if (stacked) {
     return (
       <label className="grid gap-1 text-label">

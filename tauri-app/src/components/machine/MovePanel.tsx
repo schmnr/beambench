@@ -28,6 +28,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { NumberInput } from '../shared/NumberInput';
+import { TextInput } from '../shared/TextInput';
 import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { Tooltip } from '../shared/Tooltip';
@@ -1041,13 +1042,13 @@ export function MovePanel(): React.ReactElement {
                     onClick={() => setSaveModalOpen(false)}
                   />
                 </div>
-                <input
-                  type="text"
-                  className="h-bb-control w-full rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-label text-bb-text transition-colors hover:border-bb-text-muted"
-                  value={positionName}
-                  onChange={(event) => setPositionName(event.target.value)}
+                <TextInput
+                  labelHidden
+                  label={t('panels.move.position_name')}
                   placeholder={t('panels.move.position_name')}
-                  aria-label={t('panels.move.position_name')}
+                  value={positionName}
+                  onChange={setPositionName}
+                  inputWidthClassName="w-full"
                 />
                 <div className="flex">
                   <Button tone="primary" onClick={() => void handleSaveCurrent()}>

@@ -194,8 +194,7 @@ export function CameraOverlayControls() {
       />
       <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
         <span className="shrink-0">{t('panels.machine.camera.opacity')}</span>
-        <input
-          type="range"
+        <input type="range"
           min={0}
           max={1}
           step={0.05}
@@ -209,8 +208,7 @@ export function CameraOverlayControls() {
       </label>
       <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
         <span className="shrink-0">{t('panels.machine.camera.exposure')}</span>
-        <input
-          type="range"
+        <input type="range"
           min={-1}
           max={1}
           step={0.05}
@@ -225,8 +223,7 @@ export function CameraOverlayControls() {
       </label>
       <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
         <span className="shrink-0">{t('panels.machine.camera.shadows')}</span>
-        <input
-          type="range"
+        <input type="range"
           min={0}
           max={1}
           step={0.05}

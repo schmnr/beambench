@@ -11,8 +11,9 @@ import type { PortInfo } from '../../types/machine';
 import { PreviewWindow } from '../dialogs/PreviewWindow';
 import { ChevronRight, Square } from '../../icons';
 import { Button } from '../shared/Button';
-import { dialogControlClassName } from '../shared/DialogPrimitives';
+import { NumberInput } from '../shared/NumberInput';
 import { Select } from '../shared/Select';
+import { TextInput } from '../shared/TextInput';
 import { Toggle } from '../shared/Toggle';
 import { CONNECTION_LABEL_KEYS } from './connectionLabels';
 import { JOB_STATE_FILL_CLASSES, STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, stateTone } from './stateColors';
@@ -43,8 +44,6 @@ const HOST_PATH = {
   RELEASE: 'remote/release',
 } as const;
 
-const FIELD = `${dialogControlClassName} w-full min-w-0`;
-const FIELD_LABEL = 'flex flex-col gap-1 text-bb-text-muted';
 // Button cannot draw solid red: this is the one solid red control in the panel.
 const STOP_BUTTON =
   'inline-flex min-h-bb-control w-full items-center justify-center gap-1.5 rounded-bb-control bg-bb-error px-2.5 py-1 text-label font-semibold text-bb-on-error transition-colors hover:bg-bb-error-hover disabled:cursor-not-allowed disabled:bg-bb-surface disabled:text-bb-text-disabled';
@@ -141,28 +140,24 @@ export function RemoteHostPanel() {
       )}
       {(!state.configured || showSettings) && (
         <>
-          <label className={FIELD_LABEL}>
-            {t('remote_host.address')}
-            <input
-              className={FIELD}
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder={t('remote_host.address')}
-              disabled={active || busy}
-              autoComplete="off"
-            />
-          </label>
-          <label className={FIELD_LABEL}>
-            {t('remote_host.token')}
-            <input
-              type="password"
-              className={FIELD}
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              disabled={active || busy}
-              autoComplete="off"
-            />
-          </label>
+          <TextInput
+            stacked
+            label={t('remote_host.address')}
+            value={address}
+            onChange={setAddress}
+            placeholder={t('remote_host.address')}
+            disabled={active || busy}
+            autoComplete="off"
+          />
+          <TextInput
+            stacked
+            type="password"
+            label={t('remote_host.token')}
+            value={token}
+            onChange={setToken}
+            disabled={active || busy}
+            autoComplete="off"
+          />
           <div className="flex flex-wrap gap-1.5">
             <Button
               fill
@@ -339,18 +334,15 @@ export function RemoteHostPanel() {
                     ...ports.map((p) => ({ value: p.port_name, label: p.port_name })),
                   ]}
                 />
-                <label className="flex min-h-8 items-center justify-between gap-3">
-                  <span className="text-bb-text-muted">{t('remote_host.baud')}</span>
-                  <input
-                    className={`${dialogControlClassName} w-28`}
-                    type="number"
-                    min="1"
-                    max="4000000"
-                    value={baud}
-                    disabled={!ready}
-                    onChange={(e) => setBaud(Number(e.target.value))}
-                  />
-                </label>
+                <NumberInput
+                  label={t('remote_host.baud')}
+                  min={1}
+                  max={4000000}
+                  value={baud}
+                  disabled={!ready}
+                  onChange={setBaud}
+                  inputWidthClassName="w-28"
+                />
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Button fill wrap disabled={!ready} onClick={() => void run(listPorts)}>

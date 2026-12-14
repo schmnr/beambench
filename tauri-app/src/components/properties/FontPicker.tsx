@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Clock3, Search, Star } from '../../icons';
+import { Button } from '../shared/Button';
 import { EmptyState } from '../shared/EmptyState';
 import { IconToggleButton } from '../shared/IconToggleButton';
 
@@ -184,19 +185,18 @@ export function FontPicker({
   return (
     <label className="flex min-h-bb-control items-center justify-between gap-2 text-label">
       <span className="min-w-0 text-bb-text-muted">{label}</span>
-      <button
+      <Button
         ref={buttonRef}
-        type="button"
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${label}: ${value}`}
         onClick={() => setOpen((current) => !current)}
-        className="inline-flex h-bb-control w-40 min-w-0 shrink-0 items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-40 min-w-0 pr-2"
       >
-        <span className="truncate" style={{ fontFamily: value }}>{value}</span>
+        <span className="min-w-0 flex-1 truncate text-left font-normal" style={{ fontFamily: value }}>{value}</span>
         <ChevronDown size={12} className="shrink-0 text-bb-text-muted" aria-hidden />
-      </button>
+      </Button>
 
       {open && createPortal(
         <div
