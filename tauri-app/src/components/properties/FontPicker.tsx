@@ -209,9 +209,8 @@ export function FontPicker({
           <div className="p-1.5 shadow-[inset_0_-1px_0_rgb(var(--bb-border))]">
             <div className="flex h-bb-control items-center gap-2 rounded-bb-control bg-bb-input px-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
               <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
-              <input
+              <input role="combobox"
                 ref={searchRef}
-                role="combobox"
                 aria-label={searchLabel}
                 aria-expanded="true"
                 aria-controls="font-picker-options"
@@ -260,10 +259,9 @@ export function FontPicker({
                       className={`group flex min-h-8 items-center gap-1 rounded-[6px] px-2 ${index === activeIndex ? ACCENT_SOFT : ''}`}
                       onMouseEnter={() => setActiveIndex(index)}
                     >
-                      <button
+                      <button onClick={() => chooseFont(font)}
                         type="button"
                         className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                        onClick={() => chooseFont(font)}
                       >
                         <span className="flex w-4 shrink-0 text-bb-accent">{font === value ? <Check size={14} aria-hidden /> : null}</span>
                         <span className="truncate text-title font-normal text-bb-text" style={{ fontFamily: font }}>{font}</span>

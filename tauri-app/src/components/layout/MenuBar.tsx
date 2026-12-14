@@ -1662,7 +1662,8 @@ function MenuCheckItem({
   onClick: () => void;
 }) {
   return (
-    <button className={menuItemClass(disabled)} onClick={disabled ? undefined : onClick} disabled={disabled}>
+    <button className={menuItemClass(disabled)} onClick={disabled ? undefined : onClick}
+      disabled={disabled}>
       <span>
         <span className="inline-block w-4 text-center">{checked ? CHECK_MARK : ''}</span>
         {label}

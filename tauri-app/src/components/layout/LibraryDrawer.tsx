@@ -77,10 +77,9 @@ export function LibraryDrawer() {
           }}
         >
           {tabs.map((value) => (
-            <button
+            <button data-testid={`library-tab-${value.id}`}
               key={value.id}
               id={`library-tab-${value.id}`}
-              data-testid={`library-tab-${value.id}`}
               className={`${tabButtonClass(tab === value.id)} min-w-0 justify-center text-center`}
               onClick={() => setTab(value.id)}
               role="tab"
@@ -116,8 +115,7 @@ export function LibraryDrawer() {
                   aria-label={t('connected_library.manage')}
                 >
                   {providers.map((value) => (
-                    <button
-                      key={value}
+                    <button key={value}
                       type="button"
                       aria-pressed={provider === value}
                       className={`grid place-items-center whitespace-nowrap rounded-[5px] px-2 text-label transition-colors ${provider === value ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised' : 'text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text'}`}

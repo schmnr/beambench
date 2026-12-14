@@ -11,7 +11,7 @@ import type { PortInfo } from '../../types/machine';
 import { PreviewWindow } from '../dialogs/PreviewWindow';
 import { ChevronRight, Square } from '../../icons';
 import { Button } from '../shared/Button';
-import { NumberInput } from '../shared/NumberInput';
+import { dialogControlClassName } from '../shared/DialogPrimitives';
 import { Select } from '../shared/Select';
 import { TextInput } from '../shared/TextInput';
 import { Toggle } from '../shared/Toggle';
@@ -239,8 +239,7 @@ export function RemoteHostPanel() {
           </div>
         );
       })()}
-      <button
-        type="button"
+      <button type="button"
         className={STOP_BUTTON}
         disabled={!state.configured}
         onClick={() => {
@@ -334,15 +333,17 @@ export function RemoteHostPanel() {
                     ...ports.map((p) => ({ value: p.port_name, label: p.port_name })),
                   ]}
                 />
-                <NumberInput
-                  label={t('remote_host.baud')}
-                  min={1}
-                  max={4000000}
-                  value={baud}
-                  disabled={!ready}
-                  onChange={setBaud}
-                  inputWidthClassName="w-28"
-                />
+                <label className="flex min-h-8 items-center justify-between gap-3">
+                  <span className="text-bb-text-muted">{t('remote_host.baud')}</span>
+                  <input type="number"
+                    className={`${dialogControlClassName} w-28`}
+                    min="1"
+                    max="4000000"
+                    value={baud}
+                    disabled={!ready}
+                    onChange={(e) => setBaud(Number(e.target.value))}
+                  />
+                </label>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Button fill wrap disabled={!ready} onClick={() => void run(listPorts)}>

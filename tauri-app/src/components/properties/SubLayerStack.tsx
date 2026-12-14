@@ -427,8 +427,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         {entries.map((entry, index) => {
           const selected = entry.id === expandedId;
           return (
-            <button
-              key={entry.id}
+            <button key={entry.id}
               ref={(el) => {
                 tabRefs.current[index] = el;
               }}
@@ -1037,8 +1036,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 )}
                 {orientation === 'wide' && (
                   <Tooltip label={addTitle}>
-                    <button
-                      type="button"
+                    <button type="button"
                       className="bb-bottom-sub-layer-button"
                       onClick={addEntry}
                       disabled={atMaxEntries}

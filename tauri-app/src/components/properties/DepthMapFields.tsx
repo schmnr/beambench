@@ -240,8 +240,7 @@ function CleanupFrequency({
 
   return (
     <Field label={t('panels.sub_layer_stack.depth_cleanup_frequency')}>
-      <input
-        type="number"
+      <input type="number"
         className={`${NULLABLE_NUMBER_CLASS} ${fieldWidthClassName}`}
         value={draft ?? (saved === null ? '' : String(saved))}
         min={source?.frequency_khz_min}

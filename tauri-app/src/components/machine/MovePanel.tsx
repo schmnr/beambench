@@ -858,9 +858,8 @@ export function MovePanel(): React.ReactElement {
           </div>
         )}
         {jogging && continuousJogSupported && (
-          <button
+          <button data-testid="stop-jog-button"
             type="button"
-            data-testid="stop-jog-button"
             className="inline-flex h-bb-control w-full items-center justify-center gap-1.5 rounded-bb-control bg-bb-error px-2.5 text-label font-semibold text-bb-on-error hover:bg-bb-error-hover"
             onClick={() => void handleStopJog()}
           >
@@ -995,10 +994,9 @@ export function MovePanel(): React.ReactElement {
 
       <Section bottomSection="saved">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
-          <button
+          <button onClick={() => setSavedOpen(!savedOpen)}
             type="button"
             aria-expanded={savedOpen}
-            onClick={() => setSavedOpen(!savedOpen)}
             className="-ml-1 inline-flex min-h-[22px] items-center gap-1.5 whitespace-nowrap rounded-bb-control px-1 text-label font-medium text-bb-text-soft hover:text-bb-text"
           >
             <ChevronRight

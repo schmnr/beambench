@@ -1652,8 +1652,7 @@ function GrblTab() {
                 <span className="font-mono text-bb-text-muted">{key}</span>
                 {editKey === key ? (
                   <div className="flex items-center gap-1">
-                    <input
-                      type="text"
+                    <input type="text"
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
                       className={`${dialogControlClassName} w-24 font-mono`}
@@ -2265,10 +2264,9 @@ function ProfilesTab({ onConnect, onOnboard }: {
               const selected = editingProfile?.id === profile.id;
               return (
                 <li key={profile.id}>
-                  <button
+                  <button onClick={() => handleSelectProfile(profile)}
                     type="button"
                     aria-current={selected ? 'true' : undefined}
-                    onClick={() => handleSelectProfile(profile)}
                     className={`w-full rounded-bb-control px-2 py-1.5 text-left text-label transition-colors ${
                       selected
                         ? 'bg-bb-accent/[0.14] font-medium text-bb-accent'

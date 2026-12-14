@@ -122,8 +122,7 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
           )}
           <h2 className="min-w-0 text-title text-bb-text">
             {/* Focusable like the tab it replaces, so the panel menu stays on the keyboard. */}
-            <button
-              type="button"
+            <button type="button"
               className="block max-w-full truncate rounded-bb-control px-2.5 py-[4px] text-left"
               onMouseDown={(event) => {
                 if (event.button !== 0) return; // left button only, as on a tab

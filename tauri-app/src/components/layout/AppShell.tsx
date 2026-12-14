@@ -60,7 +60,7 @@ function EmptyDockRecovery({ side, onOpen }: {
 
   return (
     <Tooltip label={label}>
-      <button
+      <button data-testid={`open-${side}-dock`}
         ref={recoveryRef}
         type="button"
         onClick={onOpen}
@@ -68,7 +68,6 @@ function EmptyDockRecovery({ side, onOpen }: {
           isDropTarget ? 'bg-bb-accent/15 text-bb-accent' : 'bg-bb-bg text-bb-text-muted hover:text-bb-text'
         }`}
         aria-label={label}
-        data-testid={`open-${side}-dock`}
       >
         <span className="flex h-14 w-2 items-center justify-center rounded-bb-panel bg-bb-panel shadow-bb-panel transition-colors group-hover:bg-bb-surface-2">
           <Icon size={9} strokeWidth={2.5} />
@@ -93,7 +92,7 @@ function BottomDockRecovery({ onOpen }: { onOpen: () => void }) {
 
   return (
     <Tooltip label={label}>
-      <button
+      <button data-testid="open-bottom-dock"
         ref={recoveryRef}
         type="button"
         onClick={onOpen}
@@ -101,7 +100,6 @@ function BottomDockRecovery({ onOpen }: { onOpen: () => void }) {
           isDropTarget ? 'bg-bb-accent/15' : 'bg-bb-bg'
         }`}
         aria-label={label}
-        data-testid="open-bottom-dock"
       >
         <span className={`h-1 w-14 rounded-bb-panel shadow-bb-panel transition-colors ${
           isDropTarget ? 'bg-bb-accent' : 'bg-bb-panel group-hover:bg-bb-surface-3'

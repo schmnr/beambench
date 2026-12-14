@@ -274,20 +274,18 @@ export function MainToolbar() {
         data-testid="mode-switch"
       >
         <Tooltip label={t('toolbars.main.mode_design_hint')}>
-          <button
+          <button data-testid="mode-design"
             className={modeButtonClass(workspaceMode === 'design')}
             onClick={() => setWorkspaceMode('design')}
-            data-testid="mode-design"
           >
             <PenLine size={20} />
             {t('toolbars.main.mode_design')}
           </button>
         </Tooltip>
         <Tooltip label={t('toolbars.main.mode_run_hint')}>
-          <button
+          <button data-testid="mode-run"
             className={modeButtonClass(workspaceMode === 'run')}
             onClick={() => setWorkspaceMode('run')}
-            data-testid="mode-run"
           >
             <Zap size={20} />
             {t('toolbars.main.mode_run')}
@@ -400,10 +398,9 @@ export function MainToolbar() {
       {/* Right side: emergency stop (whenever a machine session exists) + connection pill */}
       <div className="flex-1" />
       {showEmergencyStop && (
-        <button
+        <button data-testid="toolbar-emergency-stop"
           className="mr-1.5 flex h-7 flex-shrink-0 items-center gap-1.5 rounded-bb-control bg-bb-error px-3 text-label font-semibold text-bb-on-error shadow-bb-raised hover:bg-bb-error-hover"
           onClick={() => void emergencyStop()}
-          data-testid="toolbar-emergency-stop"
         >
           {EMERGENCY_STOP_SYMBOL} {t('panels.machine.laser.stop')}
         </button>

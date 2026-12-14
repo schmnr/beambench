@@ -243,12 +243,11 @@ export function OutlinerPanel() {
   };
 
   const renameInput = (target: Exclude<RenameState, null>) => (
-    <input
+    <input data-testid={`outliner-${target.kind}-rename-input`}
       autoFocus
       className="h-[22px] min-w-0 flex-1 rounded-[6px] bg-bb-input px-1.5 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-accent))] outline-none"
       value={target.value}
       aria-label={`${t('common.rename')}: ${target.value}`}
-      data-testid={`outliner-${target.kind}-rename-input`}
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => setRename({ ...target, value: event.target.value })}
       onClick={(event) => event.stopPropagation()}
@@ -377,10 +376,9 @@ export function OutlinerPanel() {
           {dropOnObject && <DropLine edge={drop.edge} />}
           {editable && topLevel ? <GripVertical size={13} className="shrink-0 text-bb-text-dim/60" /> : <span className="w-[13px] shrink-0" />}
           {isGroup ? (
-            <button
+            <button aria-label={expanded ? t('panels.outliner.collapse_group') : t('panels.outliner.expand_group')}
               type="button"
               className={CHEVRON_CLASS}
-              aria-label={expanded ? t('panels.outliner.collapse_group') : t('panels.outliner.expand_group')}
               onClick={(event) => {
                 event.stopPropagation();
                 toggleExpanded(expandedGroups, object.id, setExpandedGroups);
@@ -557,10 +555,9 @@ export function OutlinerPanel() {
               >
                 {dropOnLayer && drop.edge !== 'inside' && <DropLine edge={drop.edge} />}
                 {editable ? <GripVertical size={13} className="shrink-0 text-bb-text-dim/60" /> : <span className="w-[13px] shrink-0" />}
-                <button
+                <button aria-label={expanded ? t('panels.outliner.collapse_layer') : t('panels.outliner.expand_layer')}
                   type="button"
                   className={CHEVRON_CLASS}
-                  aria-label={expanded ? t('panels.outliner.collapse_layer') : t('panels.outliner.expand_layer')}
                   onClick={(event) => {
                     event.stopPropagation();
                     toggleExpanded(collapsedLayers, layer.id, setCollapsedLayers);

@@ -117,8 +117,7 @@ export function JogDial({ disabled, labels, onPressStart, onPressEnd, onPressCan
     const isPressed = pressed === dir;
     return (
       <Tooltip key={dir} label={labels[dir]}>
-        <button
-          type="button"
+        <button type="button"
           aria-label={labels[dir]}
           disabled={disabled}
           data-pressed={isPressed || undefined}
