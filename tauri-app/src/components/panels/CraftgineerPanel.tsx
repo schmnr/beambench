@@ -8,8 +8,14 @@ import {
 } from '../../services/connectedLibraryService';
 import { libraryStore } from '../../stores/connectedLibraryStore';
 import { useProjectStore } from '../../stores/projectStore';
-const button =
-  'rounded border border-bb-border px-3 py-1.5 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-50';
+import { ArrowLeft, Search } from '../../icons';
+import { Button } from '../shared/Button';
+import { EmptyState } from '../shared/EmptyState';
+import { Toggle } from '../shared/Toggle';
+import { DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
+/** One result: a pack or a file (mockup panel card on the input well). */
+const card =
+  'flex min-w-0 flex-col gap-2 rounded-bb-control bg-bb-surface-2 p-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-border))]';
 function Preview({ file, provider }: { file: LibraryFile; provider: LibraryProvider }) {
   const [src, setSrc] = useState<string>();
   const node = useRef<HTMLDivElement>(null);
@@ -36,7 +42,7 @@ function Preview({ file, provider }: { file: LibraryFile; provider: LibraryProvi
   return (
     <div
       ref={node}
-      className="flex h-28 items-center justify-center overflow-hidden rounded bg-white"
+      className="flex h-28 items-center justify-center overflow-hidden rounded-bb-control bg-white"
     >
       {src && <img src={src} alt="" className="max-h-full max-w-full object-contain" />}
     </div>
@@ -210,101 +216,101 @@ export function CraftgineerPanel({
     }
   };
   return (
-    <section className="space-y-3 p-3 text-xs text-bb-text" aria-label={t(`${prefix}.title`)}>
+    <section className="flex flex-col gap-3 px-3.5 py-3 text-label text-bb-text" aria-label={t(`${prefix}.title`)}>
       {connections && (
         <>
-          <h2 className="font-semibold">{t(`${prefix}.title`)}</h2>
+          <h2 className="m-0 text-title text-bb-text">{t(`${prefix}.title`)}</h2>
           {(!compactConnection || !account) && (
-            <p className="text-bb-text-muted">{t(`${prefix}.${compactConnection ? 'connect_help' : 'disclosure'}`)}</p>
+            <p className="m-0 text-hint text-bb-text-muted">{t(`${prefix}.${compactConnection ? 'connect_help' : 'disclosure'}`)}</p>
           )}
           {account && (
-            <p className="break-words text-bb-text-muted">
+            <p className="m-0 break-words text-bb-text-soft">
               {t(`${prefix}.account`, { account: account.account.displayName ?? account.account.id })}
             </p>
           )}
           {account && !status?.walletUnavailable && (
-            <p className="text-bb-text-muted">
+            <p className="m-0 text-hint text-bb-text-muted">
               {t(status?.remembered ? 'connected_accounts.remembered' : 'connected_accounts.session_only')}
             </p>
           )}
           {!account && !needsCleanup && (
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={rememberChoice}
-                disabled={busy}
-                onChange={(e) => setRememberChoice(e.target.checked)}
-              />
-              {t(`${prefix}.remember`)}
-            </label>
+            <Toggle
+              label={t(`${prefix}.remember`)}
+              checked={rememberChoice}
+              disabled={busy}
+              onChange={setRememberChoice}
+            />
           )}
           <div className="flex flex-wrap gap-2">
             {account || needsCleanup ? (
-              <button className={button} disabled={busy} onClick={() => void disconnect()}>
+              <Button disabled={busy} onClick={() => void disconnect()}>
                 {t(`${prefix}.disconnect`)}
-              </button>
+              </Button>
             ) : (
-              <button
-                className={button}
-                disabled={busy}
-                onClick={() => void connect(rememberChoice)}
-              >
+              <Button tone="primary" disabled={busy} onClick={() => void connect(rememberChoice)}>
                 {t(`${prefix}.connect`)}
-              </button>
+              </Button>
             )}
             {busy && connecting && (
-              <button className={button} onClick={() => void cancel()}>
-                {t('common.cancel')}
-              </button>
+              <Button onClick={() => void cancel()}>{t('common.cancel')}</Button>
             )}
             {account && onBrowseLibrary && (
-              <button
-                className={button}
-                onClick={onBrowseLibrary}
-              >
-                {t(`${prefix}.browse`)}
-              </button>
+              <Button onClick={onBrowseLibrary}>{t(`${prefix}.browse`)}</Button>
             )}
             {!account && error && (
-              <button className={button} disabled={busy} onClick={() => void restore()}>
+              <Button disabled={busy} onClick={() => void restore()}>
                 {t(`${prefix}.refresh`)}
-              </button>
+              </Button>
             )}
           </div>
-          {account && status?.walletUnavailable && <p role="status">{t(`${prefix}.session_only`)}</p>}
+          {account && status?.walletUnavailable && (
+            <DialogNotice tone={DIALOG_TONE.warning}>{t(`${prefix}.session_only`)}</DialogNotice>
+          )}
         </>
       )}
       {!connections && account && (
-        <p className="break-words text-bb-text-muted">
+        <p className="m-0 break-words text-hint text-bb-text-muted">
           {t(`${prefix}.account`, { account: account.account.displayName ?? account.account.id })}
         </p>
       )}
       {account?.access === 'subscription_required' && (
-        <p>{t(`${prefix}.errors.subscription_required`)}</p>
+        <p className="m-0 rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-bb-warning-fg">
+          {t(`${prefix}.errors.subscription_required`)}
+        </p>
       )}
-      {(error || message) && <p role="alert">{showError(error ?? message!)}</p>}
-      {busy && <p role="status">{t(connecting ? `${prefix}.waiting` : 'common.loading')}</p>}
+      {(error || message) && (
+        <DialogNotice tone={DIALOG_TONE.error} role="alert">{showError(error ?? message!)}</DialogNotice>
+      )}
+      {busy && (
+        <p role="status" className="m-0 text-hint text-bb-text-muted">
+          {t(connecting ? `${prefix}.waiting` : 'common.loading')}
+        </p>
+      )}
       {!connections && account?.access === 'active' && (
         <>
           {collection && (
-            <div className="space-y-2">
-              <button className={button} onClick={() => setCollection(null)}>
+            <div className="flex flex-col items-start gap-2">
+              <Button tone="quiet" icon={<ArrowLeft size={16} />} onClick={() => setCollection(null)}>
                 {t(`${prefix}.back_to_packs`)}
-              </button>
-              <h2 className="font-semibold">{collection.name}</h2>
+              </Button>
+              <h2 className="m-0 text-title text-bb-text">{collection.name}</h2>
             </div>
           )}
           <div className="flex gap-2">
-            <input
-              aria-label={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}
-              placeholder={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}
-              value={query}
-              onChange={(e) => (packs ? setPackQuery(e.target.value) : setQ(e.target.value))}
-              maxLength={120}
-              className="min-w-0 flex-1 rounded border border-bb-border bg-bb-surface px-2 py-1.5"
-            />
-            <button
-              className={button}
+            <div className="flex h-bb-control min-w-0 flex-1 items-center gap-2 rounded-bb-control bg-bb-input px-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
+              <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
+              <input
+                aria-label={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}
+                placeholder={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}
+                value={query}
+                onChange={(e) => (packs ? setPackQuery(e.target.value) : setQ(e.target.value))}
+                // Keys typed here belong to the field: none reach the canvas or app shortcuts.
+                onKeyDown={(e) => e.stopPropagation()}
+                maxLength={120}
+                className="min-w-0 flex-1 bg-transparent text-label text-bb-text placeholder:text-bb-text-muted"
+              />
+            </div>
+            <Button
               disabled={loading}
               onClick={() => {
                 void restore();
@@ -312,71 +318,63 @@ export function CraftgineerPanel({
               }}
             >
               {t(`${prefix}.refresh`)}
-            </button>
+            </Button>
           </div>
-          {!hasProject && !packs && <p>{t(`${prefix}.open_project`)}</p>}
+          {!hasProject && !packs && <p className="m-0 text-hint text-bb-text-muted">{t(`${prefix}.open_project`)}</p>}
           {!loading &&
             !(packs ? collections.length : files.length + unavailable.length) &&
-            !message && <p>{t(`${prefix}.${packs ? 'empty_packs' : 'empty'}`)}</p>}
+            !message && <EmptyState title={t(`${prefix}.${packs ? 'empty_packs' : 'empty'}`)} />}
           <div className="grid grid-cols-2 gap-3">
             {collections.map((item) => (
-              <div key={item.id} className="min-w-0 space-y-2 rounded border border-bb-border p-2">
+              <div key={item.id} className={card}>
                 {item.preview && <Preview provider={provider} file={item.preview} />}
-                <p className="break-words">{item.name}</p>
-                <p className="text-bb-text-muted">
+                <p className="m-0 break-words">{item.name}</p>
+                <p className="m-0 text-hint text-bb-text-muted">
                   {t(`${prefix}.file_count`, { count: item.fileCount })}
                 </p>
-                <button
-                  className={button}
+                <Button
                   onClick={() => {
                     setCollection(item);
                     setQ('');
                   }}
                 >
                   {t('menus.file.open')}
-                </button>
+                </Button>
               </div>
             ))}
             {files.map((file) => (
-              <div
-                key={`${generation}:${file.id}:${file.revision}`}
-                className="min-w-0 space-y-2 rounded border border-bb-border p-2"
-              >
+              <div key={`${generation}:${file.id}:${file.revision}`} className={card}>
                 <Preview provider={provider} file={file} />
-                <p className="break-words">{file.name}</p>
-                <button
-                  className={button}
-                  disabled={loading || !hasProject}
-                  onClick={() => void insert(file)}
-                >
+                <p className="m-0 break-words">{file.name}</p>
+                <Button tone="tint" disabled={loading || !hasProject} onClick={() => void insert(file)}>
                   {t(`${prefix}.insert`)}
-                </button>
+                </Button>
               </div>
             ))}
             {unavailable.map((file) => (
-              <div key={file.id} className="min-w-0 space-y-2 rounded border border-bb-border p-2">
-                <p className="break-words">{file.name}</p>
-                <p className="text-bb-text-muted">
+              <div key={file.id} className={card}>
+                <p className="m-0 break-words">{file.name}</p>
+                <p className="m-0 text-hint text-bb-text-muted">
                   {file.reason === 'file_too_large'
                     ? t(`${prefix}.errors.file_too_large`)
                     : t(`${prefix}.unavailable_file`)}
                 </p>
-                <button className={button} onClick={openWebsite}>
+                <Button tone="quiet" wrap onClick={openWebsite}>
                   {t(`${prefix}.website`)}
-                </button>
+                </Button>
               </div>
             ))}
           </div>
-          {loading && <p role="status">{t('common.loading')}</p>}
+          {loading && <p role="status" className="m-0 text-hint text-bb-text-muted">{t('common.loading')}</p>}
           {cursor && (
-            <button className={button} disabled={loading} onClick={() => void more()}>
+            <Button className="self-start" disabled={loading} onClick={() => void more()}>
               {t(`${prefix}.more`)}
-            </button>
+            </Button>
           )}
           {provider === 'printcutcarve' && (
-            <button className={button} onClick={openWebsite}>
+            <Button className="self-start" tone="quiet" onClick={openWebsite}>
               {t(`${prefix}.website`)}
-            </button>
+            </Button>
           )}
         </>
       )}

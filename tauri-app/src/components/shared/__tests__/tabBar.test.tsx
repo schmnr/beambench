@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { TabBar } from '../TabBar';
+import { TabBar, tabButtonClass } from '../TabBar';
 
 afterEach(cleanup);
 
@@ -60,5 +60,13 @@ describe('TabBar', () => {
     const strip = screen.getByTestId('tab-bar');
     expect(strip.className).not.toMatch(/\bborder-b\b|\bbg-bb-panel\b/);
     expect(strip.className).toContain('overflow-x-auto');
+  });
+
+  it('exports the tab look so a differently laid out tab strip can share it', () => {
+    setup();
+    expect(screen.getByRole('tab', { name: 'Layers' }).className).toBe(`${tabButtonClass(true)} whitespace-nowrap`);
+    expect(screen.getByRole('tab', { name: 'Notes' }).className).toBe(`${tabButtonClass(false)} whitespace-nowrap`);
+    expect(tabButtonClass(true)).toContain('bg-bb-surface-2');
+    expect(tabButtonClass(false)).toContain('text-bb-text-muted');
   });
 });

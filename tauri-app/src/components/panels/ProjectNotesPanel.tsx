@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
+import { Button } from '../shared/Button';
+import { EmptyState } from '../shared/EmptyState';
 
 export function ProjectNotesPanel() {
   const { t } = useTranslation();
@@ -33,8 +35,8 @@ export function ProjectNotesPanel() {
 
   if (!projectId) {
     return (
-      <div className="px-3 py-3 text-xs italic text-bb-text-dim">
-        {t('panels.empty.no_project')}
+      <div className="m-2">
+        <EmptyState title={t('panels.empty.no_project')} />
       </div>
     );
   }
@@ -53,20 +55,22 @@ export function ProjectNotesPanel() {
             event.preventDefault();
             void saveNotes();
           }
+          // Keys typed in the notes belong to them: none reach the canvas or app shortcuts.
+          event.stopPropagation();
         }}
-        className="min-h-[88px] flex-1 resize-none rounded border border-bb-border bg-bb-bg px-2.5 py-2 text-xs leading-relaxed text-bb-text outline-none transition-colors focus:border-bb-accent"
+        className="min-h-[88px] flex-1 resize-none rounded-bb-control bg-bb-input px-2.5 py-2 text-label leading-relaxed text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors placeholder:text-bb-text-muted hover:shadow-[inset_0_0_0_1px_rgb(var(--bb-text-muted))]"
         placeholder={t('dialog.notes.placeholder')}
       />
       <div className="flex justify-end">
-        <button
+        <Button
+          tone="primary"
           data-testid="notes-save"
-          type="button"
-          disabled={!dirty || saving}
+          disabled={!dirty}
+          busy={saving}
           onClick={() => void saveNotes()}
-          className="rounded bg-bb-accent px-3 py-1.5 text-xs font-medium text-bb-on-accent transition-colors hover:bg-bb-accent-hover disabled:cursor-default disabled:opacity-40"
         >
           {t('common.save')}
-        </button>
+        </Button>
       </div>
     </div>
   );
