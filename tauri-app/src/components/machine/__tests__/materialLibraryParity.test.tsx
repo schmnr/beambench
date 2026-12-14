@@ -294,10 +294,13 @@ describe.each(HOSTS)('Material library in the %s', (_host, host) => {
     expect(screen.queryByText('Plywood 3mm')).toBeNull();
   });
 
-  it('Add saves a new preset with the defaults', () => {
+  it('Add saves a new preset with the defaults', async () => {
     seed();
     mount();
-    fireEvent.click(ui.button('+ Add'));
+    // Add opens the new preset's editor once the save settles.
+    await act(async () => {
+      fireEvent.click(ui.button('+ Add'));
+    });
     expect(store.savePreset).toHaveBeenCalledTimes(1);
     expect(store.savePreset).toHaveBeenCalledWith(withMaterialEntries({
       id: '00000000-0000-4000-8000-000000000001',
