@@ -1725,6 +1725,14 @@
       "close_tooltip": "パネルを閉じる",
       "float_tooltip": "パネルをフロート"
     },
+    "dock": {
+      "open_left": "左のドック領域を開く",
+      "open_right": "右のドック領域を開く",
+      "open_bottom": "下のドック領域を開く",
+      "resize_left": "左のドック領域のサイズを変更",
+      "resize_right": "右のドック領域のサイズを変更",
+      "resize_bottom": "下のドック領域のサイズを変更"
+    },
     "outliner": {
       "help": "ドラッグして並べ替えまたは移動します。ダブルクリックして名前を変更します。非表示のオブジェクトは、復元できるようここに残ります。",
       "summary": "{layers} レイヤー · {objects} オブジェクト",

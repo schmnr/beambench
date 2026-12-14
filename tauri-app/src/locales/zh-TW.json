@@ -1725,6 +1725,14 @@
       "close_tooltip": "關閉面板",
       "float_tooltip": "浮動面板"
     },
+    "dock": {
+      "open_left": "開啟左側停駐區",
+      "open_right": "開啟右側停駐區",
+      "open_bottom": "開啟底部停駐區",
+      "resize_left": "調整左側停駐區大小",
+      "resize_right": "調整右側停駐區大小",
+      "resize_bottom": "調整底部停駐區大小"
+    },
     "outliner": {
       "help": "拖曳可重新排序或移動。按兩下可重新命名。隱藏的物件會保留在這裡，以便還原。",
       "summary": "{layers} 個圖層 · {objects} 個物件",

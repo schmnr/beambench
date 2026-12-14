@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { collapseWhitespace, findAppearanceViolations } from '../../../test-utils/appearanceRules';
+import panelColumn from '../PanelColumn.tsx?raw';
+import bottomPanel from '../BottomPanel.tsx?raw';
+import floatingPanel from '../FloatingPanel.tsx?raw';
+import floatingPanelLayer from '../FloatingPanelLayer.tsx?raw';
+import zoneSplitter from '../ZoneSplitter.tsx?raw';
+import panelResizer from '../PanelResizer.tsx?raw';
+import appShell from '../AppShell.tsx?raw';
+import tabBar from '../../shared/TabBar.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -8,7 +16,17 @@ import { collapseWhitespace, findAppearanceViolations } from '../../../test-util
  * converts here (imported with `?raw`). A line a Decision keeps is allowed by
  * its exact content (trimmed), with the reason next to it.
  */
-const FILES: Record<string, string> = {};
+const FILES: Record<string, string> = {
+  // Task 2: dock chrome
+  'PanelColumn.tsx': panelColumn,
+  'BottomPanel.tsx': bottomPanel,
+  'FloatingPanel.tsx': floatingPanel,
+  'FloatingPanelLayer.tsx': floatingPanelLayer,
+  'ZoneSplitter.tsx': zoneSplitter,
+  'PanelResizer.tsx': panelResizer,
+  'AppShell.tsx': appShell,
+  'TabBar.tsx': tabBar,
+};
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
 const ALLOWED: Record<string, string[]> = {};
@@ -18,6 +36,8 @@ const HEADING_TITLE_TAGS = new Set([
   'Section', 'SectionCard', 'PlainSection', 'GalvoCard', 'G3Result', 'MachineStateBanner',
   'MovableResizableDialogFrame', 'PreviewWindow', 'DialogSectionHeader', 'EmptyState',
   'DeviceSection',
+  // The floating panel's title bar heading (Task 2).
+  'FloatingPanel',
 ]);
 
 function violations(file: string, src: string): string[] {

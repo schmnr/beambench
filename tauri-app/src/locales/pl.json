@@ -1725,6 +1725,14 @@
       "close_tooltip": "Zamknij panel",
       "float_tooltip": "Odłącz panel"
     },
+    "dock": {
+      "open_left": "Otwórz lewy obszar dokowania",
+      "open_right": "Otwórz prawy obszar dokowania",
+      "open_bottom": "Otwórz dolny obszar dokowania",
+      "resize_left": "Zmień rozmiar lewego obszaru dokowania",
+      "resize_right": "Zmień rozmiar prawego obszaru dokowania",
+      "resize_bottom": "Zmień rozmiar dolnego obszaru dokowania"
+    },
     "outliner": {
       "help": "Przeciągnij, aby zmienić kolejność lub położenie. Kliknij dwukrotnie, aby zmienić nazwę. Ukryte obiekty pozostają tutaj, aby można je było przywrócić.",
       "summary": "{layers} warstwy · {objects} obiekty",

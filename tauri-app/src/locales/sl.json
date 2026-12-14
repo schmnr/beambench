@@ -1725,6 +1725,14 @@
       "close_tooltip": "Zapri podokno",
       "float_tooltip": "Odpni podokno"
     },
+    "dock": {
+      "open_left": "Odpri levo območje podoken",
+      "open_right": "Odpri desno območje podoken",
+      "open_bottom": "Odpri spodnje območje podoken",
+      "resize_left": "Spremeni velikost levega območja podoken",
+      "resize_right": "Spremeni velikost desnega območja podoken",
+      "resize_bottom": "Spremeni velikost spodnjega območja podoken"
+    },
     "outliner": {
       "help": "Povlecite za prerazporeditev ali premik. Dvokliknite za preimenovanje. Skriti predmeti ostanejo tukaj, da jih lahko obnovite.",
       "summary": "{layers} plasti · {objects} predmetov",

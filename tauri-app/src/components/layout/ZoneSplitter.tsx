@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUiStore } from '../../stores/uiStore';
 import { appService } from '../../services/appService';
@@ -15,12 +15,14 @@ export function ZoneSplitter({ containerRef, edge, onBeforeDrag, onDragRatio, te
   const { t } = useTranslation();
   const setUpperSplitRatio = useUiStore((s) => s.setUpperSplitRatio);
   const dragging = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const onMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       onBeforeDrag?.();
       dragging.current = true;
+      setIsDragging(true);
 
       const onMouseMove = (ev: MouseEvent) => {
         if (!dragging.current || !containerRef.current) return;
@@ -32,6 +34,7 @@ export function ZoneSplitter({ containerRef, edge, onBeforeDrag, onDragRatio, te
 
       const onMouseUp = () => {
         dragging.current = false;
+        setIsDragging(false);
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
         // Persist layout after drag ends
@@ -51,9 +54,15 @@ export function ZoneSplitter({ containerRef, edge, onBeforeDrag, onDragRatio, te
       aria-label={t('context_menu.panels')}
       className="group flex h-2 shrink-0 cursor-row-resize items-center justify-center"
       onMouseDown={onMouseDown}
+      data-dragging={isDragging ? 'true' : undefined}
       data-testid={testId ?? (edge ? `right-panel-${edge}-reveal-handle` : 'right-panel-splitter')}
     >
-      <div className="h-0.5 w-12 rounded-full bg-bb-border transition-colors group-hover:bg-bb-accent/70" />
+      {/* A hairline that thickens on hover and while dragging; the 8 px hit area is the gap between cards. */}
+      <div
+        className={`w-12 rounded-full transition-all ${
+          isDragging ? 'h-[3px] bg-bb-accent/70' : 'h-px bg-bb-border group-hover:h-[3px] group-hover:bg-bb-accent/70'
+        }`}
+      />
     </div>
   );
 }

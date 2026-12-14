@@ -46,3 +46,4 @@ export type {
 export { PANEL_COMPONENTS, getPanelComponent } from './panelComponents';
 export { PanelHost, usePanelHost } from './PanelHost';
 export type { PanelHostContextValue, PanelHostPlacement } from './PanelHost';
+export { PANEL_TAB_ICONS, panelTabIcon } from './panelIcons';

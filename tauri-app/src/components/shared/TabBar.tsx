@@ -1,8 +1,11 @@
 import { useRef, useCallback } from 'react';
+import type { ReactNode } from 'react';
 
 interface Tab {
   id: string;
   label: string;
+  /** Optional icon drawn before the label (decorative; the label stays the tab name). */
+  icon?: ReactNode;
 }
 
 interface TabBarProps {
@@ -49,7 +52,7 @@ export function TabBar({
   return (
     <div
       ref={scrollRef}
-      className="flex items-center gap-0.5 h-8 bg-bb-panel border-b border-bb-border overflow-x-auto scrollbar-none px-1"
+      className="flex shrink-0 items-center gap-0.5 overflow-x-auto scrollbar-none px-[9px] pt-[7px]"
       data-testid="tab-bar"
       role="tablist"
       onPointerDown={handlePointerDown}
@@ -65,7 +68,7 @@ export function TabBar({
       {tabs.map((tab, i) => (
         <div
           key={tab.id}
-          className="relative flex items-center h-full group"
+          className="relative flex shrink-0 items-center group"
           onContextMenu={(e) => {
             if (onTabContextMenu) {
               e.preventDefault();
@@ -88,12 +91,17 @@ export function TabBar({
             onClick={() => onTabChange(tab.id)}
             role="tab"
             aria-selected={activeTab === tab.id}
-            className={`h-6 rounded-[6px] px-2.5 text-label font-medium whitespace-nowrap transition-colors ${
+            className={`flex items-center gap-1.5 rounded-[6px] px-2.5 py-[5px] text-label font-medium whitespace-nowrap transition-colors ${
               activeTab === tab.id
                 ? 'bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]'
                 : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
             }`}
           >
+            {tab.icon && (
+              <span aria-hidden="true" className="flex shrink-0">
+                {tab.icon}
+              </span>
+            )}
             {tab.label}
           </button>
         </div>

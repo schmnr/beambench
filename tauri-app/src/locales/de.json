@@ -1725,6 +1725,14 @@
       "close_tooltip": "Bereich schließen",
       "float_tooltip": "Bereich lösen"
     },
+    "dock": {
+      "open_left": "Linken Andockbereich öffnen",
+      "open_right": "Rechten Andockbereich öffnen",
+      "open_bottom": "Unteren Andockbereich öffnen",
+      "resize_left": "Größe des linken Andockbereichs ändern",
+      "resize_right": "Größe des rechten Andockbereichs ändern",
+      "resize_bottom": "Größe des unteren Andockbereichs ändern"
+    },
     "outliner": {
       "help": "Ziehen zum Sortieren oder Verschieben. Doppelklicken zum Umbenennen. Ausgeblendete Objekte bleiben hier, damit sie wieder eingeblendet werden können.",
       "summary": "{layers} Ebenen · {objects} Objekte",

@@ -1725,6 +1725,14 @@
       "close_tooltip": "Cerrar panel",
       "float_tooltip": "Desacoplar panel"
     },
+    "dock": {
+      "open_left": "Abrir el área de acoplamiento izquierda",
+      "open_right": "Abrir el área de acoplamiento derecha",
+      "open_bottom": "Abrir el área de acoplamiento inferior",
+      "resize_left": "Cambiar el tamaño del área de acoplamiento izquierda",
+      "resize_right": "Cambiar el tamaño del área de acoplamiento derecha",
+      "resize_bottom": "Cambiar el tamaño del área de acoplamiento inferior"
+    },
     "outliner": {
       "help": "Arrastra para reordenar o mover. Haz doble clic para cambiar el nombre. Los objetos ocultos permanecen aquí para que puedas restaurarlos.",
       "summary": "{layers} capas · {objects} objetos",

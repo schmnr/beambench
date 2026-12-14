@@ -1725,6 +1725,14 @@
       "close_tooltip": "Close panel",
       "float_tooltip": "Float panel"
     },
+    "dock": {
+      "open_left": "Open left dock",
+      "open_right": "Open right dock",
+      "open_bottom": "Open bottom dock",
+      "resize_left": "Resize left dock",
+      "resize_right": "Resize right dock",
+      "resize_bottom": "Resize bottom dock"
+    },
     "diagnostics": {
       "brltty_message": "BRLTTY is running and the USB serial port is unavailable. It may be claiming the adapter; check the log to confirm.",
       "brltty_help": "Troubleshoot BRLTTY",

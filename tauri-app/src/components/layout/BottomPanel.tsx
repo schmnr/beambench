@@ -1,9 +1,10 @@
 import { useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUiStore } from '../../stores/uiStore';
-import { getPanelById, getPanelComponent, getWorkspacePanelLayout, PanelHost } from '../../panels';
+import { getPanelById, getPanelComponent, getWorkspacePanelLayout, PanelHost, panelTabIcon } from '../../panels';
 import type { PhysicalDockZone } from '../../panels';
 import { TabBar } from '../shared/TabBar';
+import { Select } from '../shared/Select';
 import { appService } from '../../services/appService';
 import { usePanelDnd } from '../../panels/DndContext';
 import { ContextMenu } from '../shared/ContextMenu';
@@ -31,7 +32,7 @@ export function BottomPanel() {
   const tabs = visiblePanelIds.map((id) => {
     const def = getPanelById(id);
     const suffix = id.includes('::') ? ` ${id.split('::').slice(-1)[0]}` : '';
-    return { id, label: def ? `${t(def.titleKey)}${suffix}` : id };
+    return { id, label: def ? `${t(def.titleKey)}${suffix}` : id, icon: panelTabIcon(id) };
   });
 
   const activeTab = visiblePanelIds.includes(zoneState.activeTab)
@@ -65,20 +66,22 @@ export function BottomPanel() {
         onContextMenu={(e) => e.preventDefault()}
         data-testid="empty-bottom-panel-zone"
       >
-        <select
-          value=""
-          onChange={(event) => {
-            if (event.target.value) addPanelInstance(event.target.value, zone);
-          }}
-          className="w-full max-w-md rounded-lg border border-dashed border-bb-border bg-bb-surface px-2 py-2 text-xs text-bb-text-muted outline-none hover:border-bb-accent/60 hover:text-bb-text focus:border-bb-accent"
-          aria-label={t('context_menu.panels')}
-          data-testid="empty-bottom-panel-picker"
-        >
-          <option value="">+ {t('context_menu.panels')}</option>
-          {panelsForActiveMachine(galvo).map((panel) => (
-            <option key={panel.id} value={panel.id}>{t(panel.titleKey)}</option>
-          ))}
-        </select>
+        <div className="w-full max-w-md">
+          <Select
+            label={t('context_menu.panels')}
+            hideLabel
+            value=""
+            options={[
+              { value: '', label: `+ ${t('context_menu.panels')}` },
+              ...panelsForActiveMachine(galvo).map((panel) => ({ value: panel.id, label: t(panel.titleKey) })),
+            ]}
+            onChange={(panelId) => {
+              if (panelId) addPanelInstance(panelId, zone);
+            }}
+            selectClassName="w-full"
+            testId="empty-bottom-panel-picker"
+          />
+        </div>
       </div>
     );
   }

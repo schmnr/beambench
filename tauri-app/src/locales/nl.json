@@ -1725,6 +1725,14 @@
       "close_tooltip": "Paneel sluiten",
       "float_tooltip": "Paneel losmaken"
     },
+    "dock": {
+      "open_left": "Linker paneelgebied openen",
+      "open_right": "Rechter paneelgebied openen",
+      "open_bottom": "Onderste paneelgebied openen",
+      "resize_left": "Grootte van linker paneelgebied wijzigen",
+      "resize_right": "Grootte van rechter paneelgebied wijzigen",
+      "resize_bottom": "Grootte van onderste paneelgebied wijzigen"
+    },
     "outliner": {
       "help": "Sleep om te herschikken of te verplaatsen. Dubbelklik om de naam te wijzigen. Verborgen objecten blijven hier zodat u ze kunt herstellen.",
       "summary": "{layers} lagen · {objects} objecten",

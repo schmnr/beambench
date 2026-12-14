@@ -1725,6 +1725,14 @@
       "close_tooltip": "Stäng panel",
       "float_tooltip": "Frigör panel"
     },
+    "dock": {
+      "open_left": "Öppna vänster dockningsområde",
+      "open_right": "Öppna höger dockningsområde",
+      "open_bottom": "Öppna nedre dockningsområde",
+      "resize_left": "Ändra storlek på vänster dockningsområde",
+      "resize_right": "Ändra storlek på höger dockningsområde",
+      "resize_bottom": "Ändra storlek på nedre dockningsområde"
+    },
     "outliner": {
       "help": "Dra för att ändra ordning eller flytta. Dubbelklicka för att byta namn. Dolda objekt finns kvar här så att du kan återställa dem.",
       "summary": "{layers} lager · {objects} objekt",

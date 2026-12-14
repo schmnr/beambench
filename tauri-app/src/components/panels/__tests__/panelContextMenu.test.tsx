@@ -214,7 +214,7 @@ describe('Floating panel title bar context menu', () => {
 
     await act(async () => { renderWithDnd(<FloatingPanelLayer />); });
     // Click the x button
-    const closeBtn = screen.getByTitle('Close panel');
+    const closeBtn = screen.getByRole('button', { name: 'Close panel' });
     fireEvent.click(closeBtn);
     expect(useUiStore.getState().cameraWindowOpen).toBe(false);
   });

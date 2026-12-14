@@ -125,7 +125,9 @@ import {
   SquaresFour as PhSquaresFour,
   Stack as PhStack,
   Star as PhStar,
+  Swatches as PhSwatches,
   Target as PhTarget,
+  TerminalWindow as PhTerminalWindow,
   TextAlignCenter as PhTextAlignCenter,
   TextAlignLeft as PhTextAlignLeft,
   TextAlignRight as PhTextAlignRight,
@@ -270,8 +272,10 @@ export const Sparkles = makeIcon(PhSparkle);
 export const Split = makeIcon(PhSplitHorizontal);
 export const Square = makeIcon(PhSquare);
 export const Star = makeIcon(PhStar);
+export const Swatches = makeIcon(PhSwatches);
 export const StepBack = makeIcon(PhCaretLineLeft);
 export const StepForward = makeIcon(PhCaretLineRight);
+export const Terminal = makeIcon(PhTerminalWindow);
 export const Trash2 = makeIcon(PhTrash);
 export const Triangle = makeIcon(PhTriangle);
 export const TriangleAlert = makeIcon(PhWarning);

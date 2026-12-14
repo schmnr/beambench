@@ -1725,6 +1725,14 @@
       "close_tooltip": "패널 닫기",
       "float_tooltip": "패널 분리"
     },
+    "dock": {
+      "open_left": "왼쪽 도킹 영역 열기",
+      "open_right": "오른쪽 도킹 영역 열기",
+      "open_bottom": "아래쪽 도킹 영역 열기",
+      "resize_left": "왼쪽 도킹 영역 크기 조정",
+      "resize_right": "오른쪽 도킹 영역 크기 조정",
+      "resize_bottom": "아래쪽 도킹 영역 크기 조정"
+    },
     "outliner": {
       "help": "드래그하여 순서를 바꾸거나 이동하세요. 두 번 클릭하여 이름을 바꾸세요. 숨긴 객체는 복원할 수 있도록 여기에 남아 있습니다.",
       "summary": "{layers}개 레이어 · {objects}개 객체",

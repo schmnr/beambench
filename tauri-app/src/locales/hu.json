@@ -1725,6 +1725,14 @@
       "close_tooltip": "Panel bezárása",
       "float_tooltip": "Panel leválasztása"
     },
+    "dock": {
+      "open_left": "Bal oldali dokkolási terület megnyitása",
+      "open_right": "Jobb oldali dokkolási terület megnyitása",
+      "open_bottom": "Alsó dokkolási terület megnyitása",
+      "resize_left": "Bal oldali dokkolási terület átméretezése",
+      "resize_right": "Jobb oldali dokkolási terület átméretezése",
+      "resize_bottom": "Alsó dokkolási terület átméretezése"
+    },
     "outliner": {
       "help": "Húzással átrendezheti vagy mozgathatja. Dupla kattintással átnevezheti. A rejtett objektumok itt maradnak, hogy visszaállíthassa őket.",
       "summary": "{layers} réteg · {objects} objektum",

@@ -1725,6 +1725,14 @@
       "close_tooltip": "Paneli kapat",
       "float_tooltip": "Paneli ayır"
     },
+    "dock": {
+      "open_left": "Sol yerleştirme alanını aç",
+      "open_right": "Sağ yerleştirme alanını aç",
+      "open_bottom": "Alt yerleştirme alanını aç",
+      "resize_left": "Sol yerleştirme alanını yeniden boyutlandır",
+      "resize_right": "Sağ yerleştirme alanını yeniden boyutlandır",
+      "resize_bottom": "Alt yerleştirme alanını yeniden boyutlandır"
+    },
     "outliner": {
       "help": "Yeniden sıralamak veya taşımak için sürükleyin. Yeniden adlandırmak için çift tıklayın. Gizli nesneler geri yükleyebilmeniz için burada kalır.",
       "summary": "{layers} katman · {objects} nesne",

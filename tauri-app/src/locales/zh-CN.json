@@ -1725,6 +1725,14 @@
       "close_tooltip": "关闭面板",
       "float_tooltip": "浮动面板"
     },
+    "dock": {
+      "open_left": "打开左侧停靠区",
+      "open_right": "打开右侧停靠区",
+      "open_bottom": "打开底部停靠区",
+      "resize_left": "调整左侧停靠区大小",
+      "resize_right": "调整右侧停靠区大小",
+      "resize_bottom": "调整底部停靠区大小"
+    },
     "outliner": {
       "help": "拖动可重新排序或移动。双击可重命名。隐藏的对象会保留在这里，以便恢复。",
       "summary": "{layers} 个图层 · {objects} 个对象",

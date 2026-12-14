@@ -1725,6 +1725,14 @@
       "close_tooltip": "Luk panel",
       "float_tooltip": "Frigør panel"
     },
+    "dock": {
+      "open_left": "Åbn venstre panelområde",
+      "open_right": "Åbn højre panelområde",
+      "open_bottom": "Åbn nederste panelområde",
+      "resize_left": "Tilpas størrelsen på venstre panelområde",
+      "resize_right": "Tilpas størrelsen på højre panelområde",
+      "resize_bottom": "Tilpas størrelsen på nederste panelområde"
+    },
     "outliner": {
       "help": "Træk for at ændre rækkefølge eller flytte. Dobbeltklik for at omdøbe. Skjulte objekter bliver her, så du kan gendanne dem.",
       "summary": "{layers} lag · {objects} objekter",

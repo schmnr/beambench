@@ -1725,6 +1725,14 @@
       "close_tooltip": "Fermer le panneau",
       "float_tooltip": "Détacher le panneau"
     },
+    "dock": {
+      "open_left": "Ouvrir la zone d'ancrage gauche",
+      "open_right": "Ouvrir la zone d'ancrage droite",
+      "open_bottom": "Ouvrir la zone d'ancrage inférieure",
+      "resize_left": "Redimensionner la zone d'ancrage gauche",
+      "resize_right": "Redimensionner la zone d'ancrage droite",
+      "resize_bottom": "Redimensionner la zone d'ancrage inférieure"
+    },
     "outliner": {
       "help": "Faites glisser pour réorganiser ou déplacer. Double-cliquez pour renommer. Les objets masqués restent ici afin de pouvoir les restaurer.",
       "summary": "{layers} calques · {objects} objets",

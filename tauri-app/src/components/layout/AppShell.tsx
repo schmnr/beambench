@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from '../../icons';
+import { Tooltip } from '../shared/Tooltip';
 import { useUiStore } from '../../stores/uiStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { appService } from '../../services/appService';
@@ -42,9 +44,10 @@ function EmptyDockRecovery({ side, onOpen }: {
   side: 'left' | 'right';
   onOpen: () => void;
 }) {
+  const { t } = useTranslation();
   const { dragState, registerDropZone } = usePanelDnd();
   const recoveryRef = useRef<HTMLButtonElement>(null);
-  const label = side === 'left' ? 'Open left dock' : 'Open right dock';
+  const label = side === 'left' ? t('panels.dock.open_left') : t('panels.dock.open_right');
   const Icon = side === 'left' ? ChevronRight : ChevronLeft;
   const zone = side === 'left' ? 'top-left' : 'top-right';
   const isDropTarget = dragState?.activeDropTarget?.type === 'zone'
@@ -56,30 +59,32 @@ function EmptyDockRecovery({ side, onOpen }: {
   }, [registerDropZone, zone]);
 
   return (
-    <button
-      ref={recoveryRef}
-      type="button"
-      onClick={onOpen}
-      className={`group flex w-3 shrink-0 items-center justify-center bg-bb-bg text-bb-text-dim outline-none hover:text-bb-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-bb-accent ${
-        isDropTarget ? 'bg-bb-accent/15 text-bb-accent' : ''
-      }`}
-      aria-label={label}
-      title={label}
-      data-testid={`open-${side}-dock`}
-    >
-      <span className="flex h-14 w-2 items-center justify-center rounded-full border border-bb-border bg-bb-panel transition-colors group-hover:border-bb-accent/60">
-        <Icon size={9} strokeWidth={2.5} />
-      </span>
-    </button>
+    <Tooltip label={label}>
+      <button
+        ref={recoveryRef}
+        type="button"
+        onClick={onOpen}
+        className={`group flex w-3 shrink-0 items-center justify-center ${
+          isDropTarget ? 'bg-bb-accent/15 text-bb-accent' : 'bg-bb-bg text-bb-text-muted hover:text-bb-text'
+        }`}
+        aria-label={label}
+        data-testid={`open-${side}-dock`}
+      >
+        <span className="flex h-14 w-2 items-center justify-center rounded-bb-panel bg-bb-panel shadow-bb-panel transition-colors group-hover:bg-bb-surface-2">
+          <Icon size={9} strokeWidth={2.5} />
+        </span>
+      </button>
+    </Tooltip>
   );
 }
 
 function BottomDockRecovery({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation();
   const { dragState, registerDropZone } = usePanelDnd();
   const recoveryRef = useRef<HTMLButtonElement>(null);
   const isDropTarget = dragState?.activeDropTarget?.type === 'zone'
     && dragState.activeDropTarget.zone === 'bottom';
-  const label = 'Open bottom dock';
+  const label = t('panels.dock.open_bottom');
 
   useEffect(() => {
     registerDropZone('bottom', recoveryRef.current);
@@ -87,21 +92,22 @@ function BottomDockRecovery({ onOpen }: { onOpen: () => void }) {
   }, [registerDropZone]);
 
   return (
-    <button
-      ref={recoveryRef}
-      type="button"
-      onClick={onOpen}
-      className={`group flex h-3 shrink-0 items-center justify-center bg-bb-bg outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-bb-accent ${
-        isDropTarget ? 'bg-bb-accent/15' : ''
-      }`}
-      aria-label={label}
-      title={label}
-      data-testid="open-bottom-dock"
-    >
-      <span className={`h-1 w-14 rounded-full border border-bb-border bg-bb-panel transition-colors group-hover:border-bb-accent/60 ${
-        isDropTarget ? 'border-bb-accent' : ''
-      }`} />
-    </button>
+    <Tooltip label={label}>
+      <button
+        ref={recoveryRef}
+        type="button"
+        onClick={onOpen}
+        className={`group flex h-3 shrink-0 items-center justify-center ${
+          isDropTarget ? 'bg-bb-accent/15' : 'bg-bb-bg'
+        }`}
+        aria-label={label}
+        data-testid="open-bottom-dock"
+      >
+        <span className={`h-1 w-14 rounded-bb-panel shadow-bb-panel transition-colors ${
+          isDropTarget ? 'bg-bb-accent' : 'bg-bb-panel group-hover:bg-bb-surface-3'
+        }`} />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -218,7 +224,7 @@ export function AppShell() {
               {!runMode && (
               <>
               {(toolbarVisibility.tools || toolbarVisibility.modifiers) && (
-                <div className="my-2 ml-2 flex flex-col flex-shrink-0 self-start overflow-hidden rounded-xl border border-bb-border bg-bb-panel shadow-lg">
+                <div className="my-2 ml-2 flex flex-col flex-shrink-0 self-start overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel">
                   {toolbarVisibility.tools && <CreationToolbar />}
                   {toolbarVisibility.modifiers && <ModifiersToolbar />}
                 </div>

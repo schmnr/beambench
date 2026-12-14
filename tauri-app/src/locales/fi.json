@@ -1725,6 +1725,14 @@
       "close_tooltip": "Sulje paneeli",
       "float_tooltip": "Irrota paneeli"
     },
+    "dock": {
+      "open_left": "Avaa vasen paneelialue",
+      "open_right": "Avaa oikea paneelialue",
+      "open_bottom": "Avaa alempi paneelialue",
+      "resize_left": "Muuta vasemman paneelialueen kokoa",
+      "resize_right": "Muuta oikean paneelialueen kokoa",
+      "resize_bottom": "Muuta alemman paneelialueen kokoa"
+    },
     "outliner": {
       "help": "Vedä järjestääksesi uudelleen tai siirtääksesi. Kaksoisnapsauta nimetäksesi uudelleen. Piilotetut objektit säilyvät täällä, jotta voit palauttaa ne.",
       "summary": "{layers} tasoa · {objects} objektia",

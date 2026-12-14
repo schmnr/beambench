@@ -1725,6 +1725,14 @@
       "close_tooltip": "Zavřít panel",
       "float_tooltip": "Uvolnit panel"
     },
+    "dock": {
+      "open_left": "Otevřít levou oblast ukotvení",
+      "open_right": "Otevřít pravou oblast ukotvení",
+      "open_bottom": "Otevřít dolní oblast ukotvení",
+      "resize_left": "Změnit velikost levé oblasti ukotvení",
+      "resize_right": "Změnit velikost pravé oblasti ukotvení",
+      "resize_bottom": "Změnit velikost dolní oblasti ukotvení"
+    },
     "outliner": {
       "help": "Přetažením změňte pořadí nebo umístění. Dvojitým kliknutím přejmenujte. Skryté objekty zde zůstávají, abyste je mohli obnovit.",
       "summary": "{layers} vrstev · {objects} objektů",

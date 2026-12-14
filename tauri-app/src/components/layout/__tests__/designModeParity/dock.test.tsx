@@ -12,6 +12,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useUiStore } from '../../../../stores/uiStore';
 import { bslProfile, button, lineLayer, renderDesign, resetDesignStores, wideBottomDock } from './fixtures';
 import { useMachineStore } from '../../../../stores/machineStore';
+import { chooseOption, optionLabels } from '../../../../test-utils/selectHelpers';
+import i18next from 'i18next';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null), convertFileSrc: (p: string) => p }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -28,15 +30,14 @@ vi.mock('../../../dialogs/DeviceSettingsDialog', () => ({
 
 afterEach(() => resetDesignStores());
 
-const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
-
 describe('Design parity: right column (section 1)', () => {
   it('1 machine profile chip shows the profile name, opens Devices, and is absent in Run', async () => {
     await renderDesign(lineLayer);
     const chip = screen.getByTestId('machine-profile-chip');
     expect(chip).toHaveTextContent('Diode');
-    // Task 2 converts this title to a Tooltip; the accessible name is the visible text today.
-    expect(chip).toHaveAttribute('title', 'Manage Machine Profiles...');
+    // Task 2 turned the title into a Tooltip; the chip is named by the old title text.
+    expect(chip).toHaveAccessibleName('Manage Machine Profiles...');
+    expect(chip).not.toHaveAttribute('title');
     fireEvent.click(chip);
     expect(screen.getByTestId('devices-dialog')).toBeInTheDocument();
     await act(async () => {
@@ -80,14 +81,14 @@ describe('Design parity: right column (section 1)', () => {
     expect(screen.getByTestId('panel-column-right-splitter-0')).toHaveAttribute('role', 'separator');
     expect(screen.getByTestId('empty-panel-zone-middle-right')).toBeInTheDocument();
     const picker = screen.getByTestId('empty-zone-panel-picker-middle-right');
-    // Task 2 converts this native select to the shared Select.
+    // Task 2 converted this native select to the shared Select.
     expect(picker).toHaveAccessibleName('Panels');
-    const options = optionTexts(picker);
+    const options = optionLabels('Panels');
     expect(options[0]).toBe('+ Panels');
     for (const title of ['Layers', 'Properties', 'Outliner', 'Material Library', 'Art Library', 'Project Notes']) {
       expect(options, title).toContain(title);
     }
-    fireEvent.change(picker, { target: { value: 'notes' } });
+    await chooseOption('Panels', 'Project Notes');
     expect(screen.getByTestId('panel-zone-middle-right')).toBeInTheDocument();
   });
 
@@ -99,7 +100,8 @@ describe('Design parity: right column (section 1)', () => {
         panelLayout: { ...s.panelLayout, columnRatios: { ...s.panelLayout.columnRatios, right: [0.5, 0.5, 0] } },
       }));
     });
-    const options = optionTexts(screen.getByTestId('empty-zone-panel-picker-middle-right'));
+    expect(screen.getByTestId('empty-zone-panel-picker-middle-right')).toHaveAccessibleName('Panels');
+    const options = optionLabels('Panels');
     expect(options).not.toContain('Console');
     expect(options).toContain('Layers');
   });
@@ -141,11 +143,10 @@ describe('Design parity: floating panels (section 2)', () => {
   it('2 a floating panel with its title bar, Dock and Close, and a resize corner', async () => {
     const panel = await renderFloatingOutliner();
     expect(within(panel).getByText('Outliner')).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: 'Dock' })).toBeInTheDocument();
-    // Task 2 gives Close an accessible name; today it is only the title.
-    expect(within(panel).getByTitle('Close panel')).toBeInTheDocument();
-    expect(within(panel).getByTitle('Dock panel')).toBeInTheDocument();
-    // Task 2 keeps these hooks or adds test ids before restyling.
+    // Task 2 made Dock an icon button named by its old title "Dock panel".
+    expect(within(panel).getByRole('button', { name: 'Dock panel' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Close panel' })).toBeInTheDocument();
+    // Task 2 kept these hooks while restyling.
     expect(panel.querySelector('.cursor-move')).not.toBeNull();
     expect(panel.querySelector('.cursor-nwse-resize')).not.toBeNull();
   });
@@ -161,24 +162,40 @@ describe('Design parity: floating panels (section 2)', () => {
 
   it('2 Dock returns the panel to a zone and Close hides it', async () => {
     const panel = await renderFloatingOutliner();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Dock' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Dock panel' }));
     expect(screen.queryByTestId('floating-panel-outliner')).toBeNull();
     act(() => useUiStore.getState().floatPanel('outliner', 100, 100, 384, 300));
-    fireEvent.click(within(screen.getByTestId('floating-panel-outliner')).getByTitle('Close panel'));
+    fireEvent.click(within(screen.getByTestId('floating-panel-outliner')).getByRole('button', { name: 'Close panel' }));
     expect(screen.queryByTestId('floating-panel-outliner')).toBeNull();
   });
 
-  it.todo('Task 2: floating panel Close is a named button "Close panel" and Dock is named "Dock panel"');
+  it('Task 2: floating panel Close is a named button "Close panel" and Dock is named "Dock panel"', async () => {
+    const panel = await renderFloatingOutliner();
+    for (const name of ['Close panel', 'Dock panel']) {
+      const control = within(panel).getByRole('button', { name });
+      expect(control, name).not.toHaveAttribute('title');
+    }
+  });
 });
 
 describe('Design parity: resizers and recovery strips (sections 3, 4)', () => {
   it('3 the right dock resizer sits between canvas and dock', async () => {
     await renderDesign(lineLayer);
-    // Task 2 gives the dock resizers role="separator" and a name; today they are found by cursor class.
     expect(document.querySelectorAll('.cursor-col-resize')).toHaveLength(1);
   });
 
-  it.todo('Task 2: the left, right and bottom dock resizers are role="separator" with aria-orientation and a name');
+  it('Task 2: the left, right and bottom dock resizers are role="separator" with aria-orientation and a name', async () => {
+    await renderDesign(lineLayer);
+    fireEvent.click(screen.getByTestId('open-left-dock'));
+    fireEvent.click(button('Open bottom dock'));
+    for (const [name, orientation] of [
+      ['Resize left dock', 'vertical'],
+      ['Resize right dock', 'vertical'],
+      ['Resize bottom dock', 'horizontal'],
+    ] as const) {
+      expect(screen.getByRole('separator', { name }), name).toHaveAttribute('aria-orientation', orientation);
+    }
+  });
 
   it('4 the empty left dock shows "Open left dock"; opening it shows the empty-zone picker', async () => {
     await renderDesign(lineLayer);
@@ -205,19 +222,42 @@ describe('Design parity: resizers and recovery strips (sections 3, 4)', () => {
     expect(screen.getByTestId('empty-bottom-panel-zone')).toBeInTheDocument();
     const picker = screen.getByTestId('empty-bottom-panel-picker');
     expect(picker).toHaveAccessibleName('Panels');
-    expect(optionTexts(picker)).toContain('Layers');
-    expect(document.querySelectorAll('.cursor-row-resize:not([role="separator"])')).toHaveLength(1);
+    expect(optionLabels('Panels')).toContain('Layers');
+    // Task 2 gave the bottom resizer role="separator" and a name; it was found by cursor class before.
+    expect(screen.getByRole('separator', { name: 'Resize bottom dock' })).toHaveClass('cursor-row-resize');
   });
 
   it('4 the rail card holds the tool rail and the modifiers rail', async () => {
     await renderDesign(lineLayer);
     const select = button('Select');
     const offset = button('Offset');
-    // Task 2 restyles the card; it has no test id, so it is found as the rails' common parent.
+    // The card has no test id, so it is found as the rails' common parent.
     expect(select.closest('.overflow-hidden')).toBe(offset.closest('.overflow-hidden'));
   });
 
-  it.todo('Task 2: the dock recovery strips read "Open left dock", "Open right dock", "Open bottom dock" from locale keys');
+  it('Task 2: the dock recovery strips read "Open left dock", "Open right dock", "Open bottom dock" from locale keys', async () => {
+    const hideRight = () => {
+      lineLayer();
+      useUiStore.setState((s) => ({ panelLayout: { ...s.panelLayout, rightPanelWidth: 0 } }));
+    };
+    await renderDesign(hideRight);
+    expect(screen.getByTestId('open-left-dock')).toHaveAccessibleName('Open left dock');
+    expect(screen.getByTestId('open-right-dock')).toHaveAccessibleName('Open right dock');
+    expect(screen.getByTestId('open-bottom-dock')).toHaveAccessibleName('Open bottom dock');
+    for (const id of ['open-left-dock', 'open-right-dock', 'open-bottom-dock']) {
+      expect(screen.getByTestId(id), id).not.toHaveAttribute('title');
+    }
+    resetDesignStores();
+    await act(async () => { await i18next.changeLanguage('de'); });
+    try {
+      await renderDesign(hideRight);
+      expect(screen.getByTestId('open-left-dock')).toHaveAccessibleName('Linken Andockbereich öffnen');
+      expect(screen.getByTestId('open-right-dock')).toHaveAccessibleName('Rechten Andockbereich öffnen');
+      expect(screen.getByTestId('open-bottom-dock')).toHaveAccessibleName('Unteren Andockbereich öffnen');
+    } finally {
+      await act(async () => { await i18next.changeLanguage('en'); });
+    }
+  });
 });
 
 describe('Design parity: bottom dock (section 6, wide layout)', () => {

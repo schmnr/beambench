@@ -1725,6 +1725,14 @@
       "close_tooltip": "Chiudi pannello",
       "float_tooltip": "Sgancia pannello"
     },
+    "dock": {
+      "open_left": "Apri l'area di aggancio sinistra",
+      "open_right": "Apri l'area di aggancio destra",
+      "open_bottom": "Apri l'area di aggancio inferiore",
+      "resize_left": "Ridimensiona l'area di aggancio sinistra",
+      "resize_right": "Ridimensiona l'area di aggancio destra",
+      "resize_bottom": "Ridimensiona l'area di aggancio inferiore"
+    },
     "outliner": {
       "help": "Trascina per riordinare o spostare. Fai doppio clic per rinominare. Gli oggetti nascosti restano qui per poterli ripristinare.",
       "summary": "{layers} livelli · {objects} oggetti",

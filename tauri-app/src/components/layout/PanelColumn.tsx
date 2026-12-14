@@ -8,9 +8,13 @@ import {
   getPanelById,
   getWorkspacePanelLayout,
   PanelHost,
+  panelTabIcon,
 } from '../../panels';
 import type { ColumnDockZone, PanelColumnSide } from '../../panels';
 import { TabBar } from '../shared/TabBar';
+import { Select } from '../shared/Select';
+import { Tooltip } from '../shared/Tooltip';
+import { STATE_TONE_DOT_CLASS, useMachineTone } from '../machine/stateColors';
 import { ZoneSplitter } from './ZoneSplitter';
 import { appService } from '../../services/appService';
 import { usePanelDnd } from '../../panels/DndContext';
@@ -19,7 +23,6 @@ import { usePanelTabContextMenu } from '../panels/usePanelTabContextMenu';
 import { DeviceSettingsDialog } from '../dialogs/DeviceSettingsDialog';
 import { panelsForActiveMachine, panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 
-const MACHINE_PROFILE_SYMBOL = '⌗';
 const TOP_PANEL_EDGE = 'top' as const;
 const BOTTOM_PANEL_EDGE = 'bottom' as const;
 
@@ -40,7 +43,11 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
   const tabs = visiblePanelIds.map((panelId) => {
     const definition = getPanelById(panelId);
     const instanceSuffix = panelId.includes('::') ? ` ${panelId.split('::').slice(-1)[0]}` : '';
-    return { id: panelId, label: definition ? `${t(definition.titleKey)}${instanceSuffix}` : panelId };
+    return {
+      id: panelId,
+      label: definition ? `${t(definition.titleKey)}${instanceSuffix}` : panelId,
+      icon: panelTabIcon(panelId),
+    };
   });
   const activeTab = visiblePanelIds.includes(zoneState.activeTab)
     ? zoneState.activeTab
@@ -68,20 +75,22 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
         onContextMenu={(event) => event.preventDefault()}
         data-testid={`empty-panel-zone-${zone}`}
       >
-        <select
-          value=""
-          onChange={(event) => {
-            if (event.target.value) addPanelInstance(event.target.value, zone);
-          }}
-          className="w-full rounded-lg border border-dashed border-bb-border bg-bb-surface px-2 py-2 text-xs text-bb-text-muted outline-none hover:border-bb-accent/60 hover:text-bb-text focus:border-bb-accent"
-          aria-label={t('context_menu.panels')}
-          data-testid={`empty-zone-panel-picker-${zone}`}
-        >
-          <option value="">+ {t('context_menu.panels')}</option>
-          {panelsForActiveMachine(galvo).map((panel) => (
-            <option key={panel.id} value={panel.id}>{t(panel.titleKey)}</option>
-          ))}
-        </select>
+        <div className="w-full">
+          <Select
+            label={t('context_menu.panels')}
+            hideLabel
+            value=""
+            options={[
+              { value: '', label: `+ ${t('context_menu.panels')}` },
+              ...panelsForActiveMachine(galvo).map((panel) => ({ value: panel.id, label: t(panel.titleKey) })),
+            ]}
+            onChange={(panelId) => {
+              if (panelId) addPanelInstance(panelId, zone);
+            }}
+            selectClassName="w-full"
+            testId={`empty-zone-panel-picker-${zone}`}
+          />
+        </div>
       </div>
     );
   }
@@ -134,6 +143,8 @@ export function PanelColumn({ side, showMachineProfile = false }: {
     .map((ratio, index) => ratio > 0 ? index : -1)
     .filter((index) => index >= 0);
   const showProfileChip = showMachineProfile && workspaceMode !== 'run';
+  const machineTone = useMachineTone();
+  const manageProfilesLabel = t('panels.machine.laser.manage_machine_profiles');
   const activeProfile = useMachineStore(
     (state) => (state.profiles ?? []).find((profile) => profile.id === state.activeProfileId) ?? null,
   );
@@ -150,14 +161,22 @@ export function PanelColumn({ side, showMachineProfile = false }: {
       data-testid={`panel-column-${side}`}
     >
       {showProfileChip && (
-        <button
-          className="z-10 -mb-px self-start rounded-t-lg bg-bb-accent px-3 py-1 text-xxs font-bold text-bb-on-accent hover:bg-bb-accent-hover"
-          onClick={() => setShowProfiles(true)}
-          title={t('panels.machine.laser.manage_machine_profiles')}
-          data-testid="machine-profile-chip"
-        >
-          {MACHINE_PROFILE_SYMBOL} {activeProfile?.name ?? t('panels.machine.laser.no_machine')}
-        </button>
+        <Tooltip label={manageProfilesLabel}>
+          <button
+            type="button"
+            className={`${canSplit ? '' : 'mb-2 '}flex max-w-full items-center gap-1.5 self-start rounded-[6px] bg-bb-surface-2 py-[3px] pl-[9px] pr-[7px] text-label font-medium text-bb-text-soft shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] transition-colors hover:bg-bb-surface-3 hover:text-bb-text`}
+            onClick={() => setShowProfiles(true)}
+            aria-label={manageProfilesLabel}
+            data-testid="machine-profile-chip"
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[machineTone]}`}
+              data-testid="machine-profile-chip-state"
+            />
+            <span className="truncate">{activeProfile?.name ?? t('panels.machine.laser.no_machine')}</span>
+          </button>
+        </Tooltip>
       )}
 
       {canSplit && (
@@ -173,11 +192,7 @@ export function PanelColumn({ side, showMachineProfile = false }: {
       {activeIndices.map((zoneIndex, visibleIndex) => (
         <div key={zones[zoneIndex]} className="contents">
           <div
-            className={`flex min-h-0 flex-col overflow-hidden bg-bb-panel shadow-bb-panel ${
-              showProfileChip && visibleIndex === 0
-                ? 'rounded-b-bb-panel rounded-tr-bb-panel'
-                : 'rounded-bb-panel'
-            }`}
+            className="flex min-h-0 flex-col overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel"
             style={{ flex: ratios[zoneIndex] }}
           >
             <DockZonePanel zone={zones[zoneIndex]} />
