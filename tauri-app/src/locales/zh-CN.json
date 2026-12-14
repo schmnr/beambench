@@ -1560,7 +1560,12 @@
       "no": "否",
       "stopped": "模拟已停止",
       "complete": "模拟已完成",
-      "news": "您的 {model} 有新功能可以试用了。",
+      "try_again": "重试",
+      "laser_mode_off": "激光模式已关闭（$32=0）。保存草稿不会更改此设置。",
+      "missing_power": "创建草稿需要有效的最大功率值（$30）。您仍可手动设置。",
+      "check_unavailable": "此版本暂时无法在您的激光设备上执行此项检查。",
+      "recording_unavailable": "此版本不支持录制。",
+      "news": "您的 {model} 有新消息。",
       "later": "稍后",
       "cold_start_status": "读取通电后的状态",
       "different_laser": "此控制器与已记住的激光机不匹配。"

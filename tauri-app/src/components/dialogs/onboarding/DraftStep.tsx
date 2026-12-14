@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { onboardingService } from '../../../services/onboardingService';
 import { useMachineStore } from '../../../stores/machineStore';
-import { useOnboardingStore } from '../../../stores/onboardingStore';
+import { scanFailure, useOnboardingStore } from '../../../stores/onboardingStore';
 import { controllerSetup, type ControllerSetup, type ParsedGrblSettings } from '../../../types/onboarding';
 import { Button } from '../../shared/Button';
 import { dialogControlClassName } from '../../shared/DialogPrimitives';
@@ -31,7 +31,7 @@ function travel(value?: number | null) {
 
 export function DraftStep({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  const { triage, probedPort, dossier, draftInput, goToStep, delivering, setError } = useOnboardingStore();
+  const { triage, probedPort, dossier, draftInput, goToStep, delivering } = useOnboardingStore();
   const settings = triage?.parsed_grbl_settings;
   const x = travel(settings?.travel_x_mm);
   const y = travel(settings?.travel_y_mm);
@@ -61,21 +61,20 @@ export function DraftStep({ onClose }: { onClose: () => void }) {
   async function save() {
     if (!target || target.kind !== 'serial' || !model.trim() || !w || !h || saved) return;
     const store = useOnboardingStore;
-    if (store.getState().delivering) return;
+    const { session, delivering } = store.getState();
+    if (delivering) return;
     store.setState({ delivering: true, error: null });
     try {
       const profile = await onboardingService.createDraftProfile({
         ...dossier, brand_and_model: model.trim(), workspace_mm: [w, h],
       }, target);
+      if (session !== store.getState().session) return;
       setSaved(profile);
       void useMachineStore.getState().loadProfiles();
     } catch (error) {
-      setError(String(error));
-      if (String(error).includes('[onboarding_no_baseline]')) {
-        store.setState({ step: 'scan', scanPhase: 'before', rawDiff: null, triage: null, probedPort: null });
-      }
+      if (session === store.getState().session) store.setState(scanFailure(error));
     } finally {
-      store.setState({ delivering: false });
+      if (session === store.getState().session) store.setState({ delivering: false });
     }
   }
 
@@ -94,8 +93,11 @@ export function DraftStep({ onClose }: { onClose: () => void }) {
       <p className="text-label text-bb-text">
         {t(`controller_choice.${names[target.driver]}`)} · {target.port.port_name} · {target.baud}
         {settings?.s_value_max != null && ` · $30=${settings.s_value_max}`}
-        {settings?.laser_mode != null && ` · $32=${Number(settings.laser_mode)}`}
+        {settings?.laser_mode && ` · $32=${Number(settings.laser_mode)}`}
       </p>
+      {settings?.laser_mode === false && (
+        <p role="status" className="text-hint text-bb-warning-fg">{t('dialog.onboarding.laser_mode_off')}</p>
+      )}
       <Field label={t('dialog.onboarding.field_brand_model')}>
         <TextInput
           label={t('dialog.onboarding.field_brand_model')}

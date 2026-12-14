@@ -1560,7 +1560,12 @@
       "no": "Nei",
       "stopped": "Simulering stoppet",
       "complete": "Simulering fullført",
-      "news": "Du kan prøve noe nytt med din {model}.",
+      "try_again": "Prøv igjen",
+      "laser_mode_off": "Lasermodus er av ($32=0). Innstillingen endres ikke når du lagrer utkastet.",
+      "missing_power": "Et utkast krever gyldig maksimal effekt ($30). Du kan fortsatt konfigurere manuelt.",
+      "check_unavailable": "Denne versjonen kan ennå ikke utføre denne testen på laseren din.",
+      "recording_unavailable": "Opptak er ikke tilgjengelig i denne versjonen.",
+      "news": "Det er nytt om din {model}.",
       "later": "Senere",
       "cold_start_status": "Les av status etter oppstart",
       "different_laser": "Denne kontrolleren samsvarer ikke med den lagrede laseren."

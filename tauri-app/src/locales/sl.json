@@ -1560,7 +1560,12 @@
       "no": "Ne",
       "stopped": "Simulacija ustavljena",
       "complete": "Simulacija končana",
-      "news": "Z modelom {model} lahko preizkusiš nekaj novega.",
+      "try_again": "Poskusi znova",
+      "laser_mode_off": "Laserski način je izklopljen ($32=0). Če shraniš osnutek, se ta nastavitev ne spremeni.",
+      "missing_power": "Za osnutek je potrebna veljavna največja moč ($30). Laser lahko še vedno nastaviš ročno.",
+      "check_unavailable": "Ta različica še ne more izvesti tega preverjanja na tvojem laserju.",
+      "recording_unavailable": "Snemanje v tej različici ni na voljo.",
+      "news": "Na voljo so novosti za model {model}.",
       "later": "Pozneje",
       "cold_start_status": "Preberi stanje po vklopu",
       "different_laser": "Ta krmilnik se ne ujema s shranjenim laserjem."

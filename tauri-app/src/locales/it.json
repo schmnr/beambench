@@ -1560,7 +1560,12 @@
       "no": "No",
       "stopped": "Simulazione interrotta",
       "complete": "Simulazione completata",
-      "news": "C’è qualcosa di nuovo da provare con il tuo {model}.",
+      "try_again": "Riprova",
+      "laser_mode_off": "La modalità laser è disattivata ($32=0). Salvare la bozza non cambia questa impostazione.",
+      "missing_power": "La bozza richiede una potenza massima valida ($30). Puoi comunque procedere alla configurazione manuale.",
+      "check_unavailable": "Questa versione non può ancora eseguire questa verifica sul tuo laser.",
+      "recording_unavailable": "La registrazione non è disponibile in questa versione.",
+      "news": "Ci sono novità per il tuo {model}.",
       "later": "Più tardi",
       "cold_start_status": "Leggi lo stato dopo l’accensione",
       "different_laser": "Questo controller non corrisponde al laser memorizzato."

@@ -4,7 +4,7 @@ import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 
-export function ScanStep() {
+export function ScanStep({ resuming = false }: { resuming?: boolean }) {
   const { t } = useTranslation();
   const remoteMode = useRemoteHostStore((s) => s.enabled);
   const goToStep = useOnboardingStore((s) => s.goToStep);
@@ -37,13 +37,15 @@ export function ScanStep() {
             >
               {t('dialog.onboarding.scan_button')}
             </Button>
-            <Button
-              disabled={busy}
-              onClick={() => goToStep('simulate')}
-              data-testid="onboarding-simulate-btn"
-            >
-              {t('dialog.onboarding.simulate')}
-            </Button>
+            {!resuming && (
+              <Button
+                disabled={busy}
+                onClick={() => goToStep('simulate')}
+                data-testid="onboarding-simulate-btn"
+              >
+                {t('dialog.onboarding.simulate')}
+              </Button>
+            )}
           </div>
         </div>
       ) : (
@@ -65,17 +67,19 @@ export function ScanStep() {
         </div>
       )}
 
-      <div className="border-t border-bb-border pt-3">
-        <Button
-          tone="quiet"
-          wrap
-          disabled={busy}
-          onClick={skipToNetworkDossier}
-          data-testid="onboarding-network-skip-btn"
-        >
-          {t('dialog.onboarding.network_laser_link')}
-        </Button>
-      </div>
+      {!resuming && (
+        <div className="border-t border-bb-border pt-3">
+          <Button
+            tone="quiet"
+            wrap
+            disabled={busy}
+            onClick={skipToNetworkDossier}
+            data-testid="onboarding-network-skip-btn"
+          >
+            {t('dialog.onboarding.network_laser_link')}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

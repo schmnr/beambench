@@ -1,3 +1,4 @@
+import { canProbeSerial, matchesLaserPort, type ResumeMatch } from '../../../services/onboardingNews';
 import { simulationController } from '../../../services/onboardingSimulation';
 import { canDraft } from './DraftStep';
 import { useState } from 'react';
@@ -13,9 +14,12 @@ import {
   serialPortItemKey,
   usbDeviceItemKey,
   type HardwareDiff,
+  type RememberedLaser,
 } from '../../../types/onboarding';
 
 interface FoundStepProps {
+  resumeLaser?: RememberedLaser;
+  match?: ResumeMatch;
   onSetupKnownController?: () => void;
 }
 
@@ -73,13 +77,14 @@ function collectDisplayItems(
   return items;
 }
 
-export function FoundStep({ onSetupKnownController }: FoundStepProps) {
+export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundStepProps) {
   const { t } = useTranslation();
   const rawDiff = useOnboardingStore((s) => s.rawDiff);
   const triage = useOnboardingStore((s) => s.triage);
   const excludedItemKeys = useOnboardingStore((s) => s.excludedItemKeys);
   const busy = useOnboardingStore((s) => s.busy);
   const probing = useOnboardingStore((s) => s.probing);
+  const reset = useOnboardingStore((s) => s.reset);
   const captureAttached = useOnboardingStore((s) => s.captureAttached);
   const toggleItemIncluded = useOnboardingStore((s) => s.toggleItemIncluded);
   const runSafeProbe = useOnboardingStore((s) => s.runSafeProbe);
@@ -92,12 +97,13 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
   const target = controllerSetup(triage, probedPort);
   const draft = canDraft(target, triage.parsed_grbl_settings);
   const items = rawDiff ? collectDisplayItems(rawDiff, t) : [];
-  const ports = triage.diff.serial_ports;
+  const ports = resumeLaser && match === 'pending'
+    ? triage.diff.serial_ports.filter((port) => matchesLaserPort(resumeLaser, port))
+    : triage.diff.serial_ports;
   const portName = ports.length === 1 ? ports[0].port_name
     : ports.find((port) => port.port_name === selectedPort)?.port_name;
   const unavailable = triage.summary_code === 'onboarding.triage.serial_unavailable';
-  const canProbeSerial = ports.length > 0 && (unavailable ||
-    (triage.summary_code === 'onboarding.triage.serial_needs_probe' && !triage.probe_transcript.length));
+  const probe = canProbeSerial(triage) && match !== 'mismatch';
 
   return (
     <div className="space-y-4" data-testid="onboarding-found-step">
@@ -158,11 +164,20 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
         </div>
       )}
 
-      {triage.tier === 'known_protocol' && (
+      {match === 'mismatch' && (
+        <Button disabled={busy} onClick={reset} data-testid="onboarding-rescan-btn">
+          {t('dialog.onboarding.scan_again_button')}
+        </Button>
+      )}
+
+      {triage.tier === 'known_protocol' && (!resumeLaser || match === 'matched') && (
         <div className="space-y-3">
           <p className="text-label text-bb-text">
             {t('dialog.onboarding.found_known')}
           </p>
+          {target.kind === 'serial' && !draft && (
+            <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.missing_power')}</p>
+          )}
           <div className="flex flex-wrap gap-2">
             {draft && (
               <Button tone="primary" disabled={busy} onClick={() => goToStep('draft')} data-testid="onboarding-draft-btn">
@@ -184,19 +199,21 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
                 {t('dialog.onboarding.simulate')}
               </Button>
             )}
-            <Button
-              tone="default"
-              disabled={busy}
-              onClick={() => goToStep('dossier')}
-              data-testid="onboarding-send-details-anyway-btn"
-            >
-              {t('dialog.onboarding.continue_to_dossier')}
-            </Button>
+            {!resumeLaser && (
+              <Button
+                tone="default"
+                disabled={busy}
+                onClick={() => goToStep('dossier')}
+                data-testid="onboarding-send-details-anyway-btn"
+              >
+                {t('dialog.onboarding.continue_to_dossier')}
+              </Button>
+            )}
           </div>
         </div>
       )}
 
-      {canProbeSerial && (
+      {probe && (
         <div className="space-y-3">
           {unavailable && probedPort && (
             <p role="alert" className="text-label text-bb-error-fg">
@@ -229,20 +246,31 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
             >
               {t('dialog.onboarding.ask_laser_button')}
             </Button>
-            <Button
-              tone="default"
-              disabled={busy}
-              onClick={() => goToStep('dossier')}
-              data-testid="onboarding-skip-probe-btn"
-            >
-              {t('dialog.onboarding.continue_to_dossier')}
-            </Button>
+            {!resumeLaser && (
+              <Button
+                tone="default"
+                disabled={busy}
+                onClick={() => goToStep('dossier')}
+                data-testid="onboarding-skip-probe-btn"
+              >
+                {t('dialog.onboarding.continue_to_dossier')}
+              </Button>
+            )}
           </div>
         </div>
       )}
 
-      {(triage.tier === 'unknown_protocol' ||
-        (triage.tier === 'known_transport_needs_review' && !canProbeSerial)) && (
+      {match === 'matched' && triage.tier !== 'known_protocol' && (
+        <div className="space-y-3">
+          <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.simulation_note')}</p>
+          <Button disabled={busy} onClick={() => goToStep('simulate')} data-testid="onboarding-simulate-btn">
+            {t('dialog.onboarding.simulate')}
+          </Button>
+        </div>
+      )}
+
+      {!resumeLaser && (triage.tier === 'unknown_protocol' ||
+        (triage.tier === 'known_transport_needs_review' && !probe)) && (
         <div className="space-y-3">
           <p className="text-label text-bb-text">
             {t('dialog.onboarding.found_unknown')}

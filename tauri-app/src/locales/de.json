@@ -1560,7 +1560,12 @@
       "no": "Nein",
       "stopped": "Simulation gestoppt",
       "complete": "Simulation abgeschlossen",
-      "news": "Mit Ihrem Modell {model} können Sie etwas Neues ausprobieren.",
+      "try_again": "Erneut versuchen",
+      "laser_mode_off": "Der Lasermodus ist deaktiviert ($32=0). Beim Speichern des Entwurfs bleibt diese Einstellung unverändert.",
+      "missing_power": "Ein Entwurf erfordert einen gültigen Höchstwert für die Leistung ($30). Die manuelle Einrichtung ist weiterhin möglich.",
+      "check_unavailable": "Diese Version kann die Prüfung an Ihrem Laser noch nicht ausführen.",
+      "recording_unavailable": "Die Aufzeichnung ist in dieser Version nicht verfügbar.",
+      "news": "Es gibt Neuigkeiten zu Ihrem Modell {model}.",
       "later": "Später",
       "cold_start_status": "Status nach dem Einschalten auslesen",
       "different_laser": "Diese Steuerung passt nicht zum gespeicherten Laser."

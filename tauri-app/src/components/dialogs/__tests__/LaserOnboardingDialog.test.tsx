@@ -500,6 +500,36 @@ describe('LaserOnboardingDialog', () => {
     useOnboardingStore.setState({ step: 'found', probedPort: 'COM5', triage, rawDiff: triage.diff });
   }
 
+  it('discards the expired scan and draft while preserving typed laser details', async () => {
+    knownController();
+    useOnboardingStore.getState().updateDossier({ brand_and_model: 'Demo' });
+    useOnboardingStore.setState({ baselineCount: 3, scanPhase: 'after', excludedItemKeys: ['usb:other'] });
+    vi.mocked(onboardingService.createDraftProfile).mockRejectedValueOnce('[onboarding_no_baseline] Device changed');
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(useOnboardingStore.getState().draftInput).toBeTruthy();
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    fireEvent.click(screen.getByTestId('draft-save'));
+    await waitFor(() => expect(useOnboardingStore.getState().step).toBe('scan'));
+    expect(useOnboardingStore.getState()).toMatchObject({
+      baselineCount: null, scanPhase: 'before', excludedItemKeys: [], rawDiff: null, triage: null,
+      probedPort: null, draftInput: null, delivering: false, dossier: { brand_and_model: 'Demo' },
+    });
+  });
+
+  it('explains disabled laser mode before saving without changing the controller', () => {
+    knownController();
+    const triage = useOnboardingStore.getState().triage!;
+    useOnboardingStore.setState({
+      triage: { ...triage, parsed_grbl_settings: { ...triage.parsed_grbl_settings, laser_mode: false } },
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    expect(screen.getByText(/Laser mode is off/)).toBeTruthy();
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+  });
+
   it('keeps private draft edits across Back without filling in cleared dimensions or report fields', () => {
     knownController();
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
@@ -575,6 +605,7 @@ describe('LaserOnboardingDialog', () => {
     knownController(0);
     render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()} />);
     expect(screen.queryByTestId('onboarding-draft-btn')).toBeNull();
+    expect(screen.getByText(/valid \$30/)).toBeTruthy();
     expect((screen.getByTestId('onboarding-setup-known-btn') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -586,8 +617,33 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByTestId('simulation-stop'));
     expect(screen.getByTestId('simulation-stopped')).toBeTruthy();
     expect(screen.queryByTestId('simulation-run')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('1 / 5')).toBeTruthy();
+    expect(screen.getByTestId('simulation-run')).toBeTruthy();
     expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
     expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it('clears a failed rehearsal and keeps the chosen controller on retry', () => {
+    vi.useFakeTimers();
+    try {
+      knownController();
+      const triage = useOnboardingStore.getState().triage!;
+      useOnboardingStore.setState({ step: 'simulate', triage: { ...triage, matched_adapter: 'marlin' } });
+      render(<LaserOnboardingDialog onClose={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('simulation-run'));
+      act(() => vi.runAllTimers());
+      fireEvent.click(screen.getByTestId('simulation-yes'));
+      expect(screen.getByTestId('simulation-failed')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(screen.queryByText(/M115/)).toBeNull();
+      fireEvent.click(screen.getByTestId('simulation-run'));
+      act(() => vi.runAllTimers());
+      expect(screen.getByText(/M115.*Marlin/)).toBeTruthy();
+      expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('walks five simulated checks, one at a time, without a physical device', () => {
@@ -601,6 +657,9 @@ describe('LaserOnboardingDialog', () => {
         fireEvent.click(screen.getByTestId('simulation-' + answer));
       }
       expect(screen.getByTestId('simulation-complete')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(screen.getByText('1 / 5')).toBeTruthy();
+      expect(screen.getByTestId('simulation-run')).toBeTruthy();
       expect(onboardingService.captureBaseline).not.toHaveBeenCalled();
       expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
       expect(feedbackService.submitReport).not.toHaveBeenCalled();
@@ -621,14 +680,107 @@ describe('LaserOnboardingDialog', () => {
     expect((screen.getByLabelText('Height') as HTMLInputElement).value).toBe('100');
   });
 
-  it('keeps the requested check with its remembered laser after confirming the fingerprint', () => {
-    const laser = {
-      id: 'sample', brand_and_model: 'Sample', fingerprint: unknownUsbTriage.fingerprint!,
-      first_seen: '2026-01-01', recordings_sent: [], steps_passed: [], wave_done: 1,
-    };
+  const remembered = {
+    id: 'sample', brand_and_model: 'Sample', fingerprint: unknownUsbTriage.fingerprint!,
+    first_seen: '2026-01-01', recordings_sent: [], steps_passed: [], wave_done: 1,
+  };
+  const notice = { laser_id: remembered.id, new_steps: ['low_power_mark' as const], new_recording_requests: [] };
+
+  it('offers a simulation from the first check after matching an unsupported laser', () => {
     useOnboardingStore.setState({ step: 'found', triage: unknownUsbTriage, rawDiff: unknownUsbTriage.diff });
-    render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={laser}
-      news={{ laser_id: laser.id, new_steps: ['cold_start_status'], new_recording_requests: [] }} />);
+    render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={remembered} news={notice} />);
+    expect(screen.getByTestId('onboarding-next').textContent).toContain('cannot run this check');
+    const list = within(screen.getByText('1. Find your laser').closest('ol')!);
+    expect(list.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByTestId('onboarding-continue-dossier-btn')).toBeNull();
+    fireEvent.click(screen.getByTestId('onboarding-simulate-btn'));
+    expect(screen.getByText('Read status')).toBeTruthy();
+    expect(screen.getByText(/Simulation only/)).toBeTruthy();
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
+  });
+
+  it('labels a recording request as unavailable without sending users to another report', () => {
+    useOnboardingStore.setState({ step: 'found', triage: unknownUsbTriage, rawDiff: unknownUsbTriage.diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={remembered} news={{
+      ...notice, new_steps: [], new_recording_requests: [{
+        id: 'request', title_key: 'dialog.onboarding.read_status', instruction_key: 'instructions', max_seconds: 10,
+      }],
+    }} />);
+    expect(screen.getByTestId('onboarding-next').textContent).toContain('Recording is not available');
+    expect(screen.queryByTestId('onboarding-continue-dossier-btn')).toBeNull();
+    expect(screen.queryByText('instructions')).toBeNull();
+  });
+
+  it('finds a remembered serial port behind another adapter and still requires a matching probe', async () => {
+    const port = serialDiffTriage.diff.serial_ports[0];
+    const diff = { ...serialDiffTriage.diff, serial_ports: [{ ...port, port_name: 'COM4', pid: 1 }, port] };
+    const fingerprint = { ...serialDiffTriage.fingerprint!, reply_signature: '[VER:1.1h:]' };
+    const first = { ...serialDiffTriage.fingerprint!, product_id: 1, key: 'serial:1a86:0001' };
+    knownController();
+    const confirmed = { ...useOnboardingStore.getState().triage!, fingerprint, diff };
+    vi.mocked(onboardingService.runSafeProbe).mockResolvedValueOnce(confirmed);
+    useOnboardingStore.setState({
+      triage: { ...serialDiffTriage, diff, fingerprint: first }, rawDiff: diff, probedPort: null,
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()}
+      resumeLaser={{ ...remembered, fingerprint }} news={notice} />);
+    expect(screen.queryByTestId('onboarding-setup-known-btn')).toBeNull();
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    expect(await screen.findByTestId('onboarding-setup-known-btn')).toBeTruthy();
+    expect(onboardingService.runSafeProbe).toHaveBeenCalledExactlyOnceWith('COM5');
+  });
+
+  it.each([null, ' ', '[VER:1.0:]'])('rejects an unconfirmed shared bridge signature %s', (reply_signature) => {
+    knownController();
+    const triage = useOnboardingStore.getState().triage!;
+    const fingerprint = { ...serialDiffTriage.fingerprint!, reply_signature: '[VER:1.1h:]' };
+    useOnboardingStore.setState({ triage: { ...triage, fingerprint: { ...fingerprint, reply_signature } } });
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()}
+      resumeLaser={{ ...remembered, fingerprint }} news={notice} />);
+    expect(screen.queryByTestId('onboarding-next')).toBeNull();
+    expect(screen.queryByTestId('onboarding-setup-known-btn')).toBeNull();
+    expect(screen.queryByTestId('onboarding-draft-btn')).toBeNull();
+    expect(screen.queryByTestId('onboarding-simulate-btn')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('does not match');
+    fireEvent.click(screen.getByTestId('onboarding-rescan-btn'));
+    expect(screen.getByTestId('onboarding-scan-before-btn')).toBeTruthy();
+  });
+
+  it('offers discovery for a matching USB controller with no connection form', () => {
+    const setup = vi.fn();
+    const board = { ...unknownUsbTriage.diff.usb_devices[0], known_hint: 'bsl_sea_laser' };
+    const diff = { ...unknownUsbTriage.diff, usb_devices: [board] };
+    useOnboardingStore.setState({
+      step: 'found', rawDiff: diff,
+      triage: { ...unknownUsbTriage, diff, tier: 'known_protocol', matched_adapter: 'bsl' },
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup}
+      resumeLaser={remembered} news={notice} />);
+    fireEvent.click(screen.getByTestId('onboarding-setup-known-btn'));
+    expect(setup).toHaveBeenCalledExactlyOnceWith({ kind: 'discovery' });
+  });
+
+  it('rejects a different known USB controller in the same scan as the remembered laser', () => {
+    const diff = {
+      ...unknownUsbTriage.diff,
+      usb_devices: [...unknownUsbTriage.diff.usb_devices,
+        { ...unknownUsbTriage.diff.usb_devices[0], known_hint: 'jcz_lmc', product_id: 0x1111 }],
+    };
+    useOnboardingStore.setState({
+      step: 'found', rawDiff: diff,
+      triage: { ...unknownUsbTriage, diff, tier: 'known_protocol', matched_adapter: 'jcz_lmc' },
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()}
+      resumeLaser={remembered} news={notice} />);
+    expect(screen.queryByTestId('onboarding-setup-known-btn')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('does not match');
+  });
+
+  it('keeps the requested check with its remembered laser after confirming the fingerprint', () => {
+    useOnboardingStore.setState({ step: 'found', triage: unknownUsbTriage, rawDiff: unknownUsbTriage.diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={remembered}
+      news={{ ...notice, new_steps: ['cold_start_status'] }} />);
     const next = screen.getByTestId('onboarding-next');
     expect(next.textContent).toContain('Sample');
     expect(next.textContent).toContain('Read status after power-up');

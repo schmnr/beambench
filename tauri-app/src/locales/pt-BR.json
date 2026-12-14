@@ -1560,7 +1560,12 @@
       "no": "Não",
       "stopped": "Simulação interrompida",
       "complete": "Simulação concluída",
-      "news": "Há algo novo para testar com seu {model}.",
+      "try_again": "Tentar novamente",
+      "laser_mode_off": "O modo laser está desativado ($32=0). Salvar o rascunho não altera essa configuração.",
+      "missing_power": "O rascunho exige uma potência máxima válida ($30). Você ainda pode configurar manualmente.",
+      "check_unavailable": "Esta versão ainda não pode executar este teste no seu laser.",
+      "recording_unavailable": "A gravação não está disponível nesta versão.",
+      "news": "Há novidades para seu {model}.",
       "later": "Mais tarde",
       "cold_start_status": "Ler status após ligar o laser",
       "different_laser": "Este controlador não corresponde ao laser salvo."

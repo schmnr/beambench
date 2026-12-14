@@ -1560,7 +1560,12 @@
       "no": "Hayır",
       "stopped": "Simülasyon durduruldu",
       "complete": "Simülasyon tamamlandı",
-      "news": "{model} modelinizle deneyebileceğiniz yeni bir şey var.",
+      "try_again": "Tekrar dene",
+      "laser_mode_off": "Lazer modu kapalı ($32=0). Taslağı kaydetmek bu ayarı değiştirmez.",
+      "missing_power": "Taslak için geçerli bir maksimum güç değeri ($30) gerekir. Kurulumu elle de yapabilirsiniz.",
+      "check_unavailable": "Bu sürüm henüz lazerinizde bu denetimi gerçekleştiremiyor.",
+      "recording_unavailable": "Bu sürümde kayıt özelliği kullanılamıyor.",
+      "news": "{model} modelinizle ilgili bir yenilik var.",
       "later": "Daha sonra",
       "cold_start_status": "Güç açıldıktan sonra durumu oku",
       "different_laser": "Bu denetleyici kayıtlı lazerle eşleşmiyor."

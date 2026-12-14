@@ -42,6 +42,9 @@ const SAFE_PROBE_BAUDS: &[u32] = &[115_200, 250_000, 921_600, 57_600, 38_400, 19
 const MARLIN_FALLBACK_BAUDS: &[u32] = &[250_000, 115_200];
 const DEFAULT_STEP_TIMEOUT: Duration = Duration::from_millis(350);
 const TOTAL_PROBE_BUDGET: Duration = Duration::from_secs(12);
+// Verbose settings can place $30 and the travel limits past the transcript.
+// Only the parser sees this temporary buffer, under the same read deadline.
+const MAX_SETTINGS_BYTES: usize = 16 * 1024;
 
 /// Optional subsystems can be unavailable (for example a missing camera backend).
 /// Only compare a category if both listings succeeded.
@@ -215,6 +218,8 @@ pub struct OnboardingSessionState {
     pub triage: Option<OnboardingTriageResult>,
     pub excluded_item_keys: HashSet<String>,
     pub probed_port: Option<String>,
+    // Only populated by the probe, never from a supplied fingerprint.
+    pub(super) verified_signature: Option<String>,
     pub staged_dossier: Option<OnboardingDossierInput>,
     pub recordings: Vec<LaserRecordingSummary>,
 }
@@ -320,6 +325,7 @@ pub fn capture_attached_and_triage_with(
     session.raw_diff = Some(raw_diff);
     session.excluded_item_keys.clear();
     session.probed_port = None;
+    session.verified_signature = None;
     session.triage = Some(triage.clone());
     Ok(triage)
 }
@@ -381,6 +387,8 @@ pub fn set_excluded_devices(
         if let (Some(fp), Some(old)) = (&mut triage.fingerprint, &previous.fingerprint) {
             fp.reply_signature.clone_from(&old.reply_signature);
         }
+    } else {
+        session.verified_signature = None;
     }
 
     session.revision = Uuid::new_v4();
@@ -544,12 +552,7 @@ fn run_safe_probe_with(
             // A timeout or the probe byte limit can split a number. Only trust
             // complete lines from the raw reply. The printable transcript replaces
             // invalid bytes with dots, which could turn noise into a decimal point.
-            let settings_step = classify_probe_reply(baud, "$$", &settings_bytes, |text| {
-                ["$130=", "$131=", "$30=", "$32="]
-                    .iter()
-                    .any(|key| text.contains(key))
-            });
-            if settings_step.outcome == ProbeOutcome::Recognized
+            if !is_mostly_unreadable(&settings_bytes)
                 && let Some(end) = settings_bytes
                     .iter()
                     .rposition(|b| matches!(b, b'\r' | b'\n'))
@@ -557,9 +560,13 @@ fn run_safe_probe_with(
             {
                 parsed_grbl_settings = parse_grbl_settings(text);
             }
-            transcript.push(settings_step);
+            transcript.push(classify_probe_reply(baud, "$$", &settings_bytes, |_| {
+                parsed_grbl_settings.is_some()
+            }));
             matched_adapter = Some(model);
-            reply_signature = sig;
+            if lossless_ascii(&status_bytes) && lossless_ascii(&info_bytes) {
+                reply_signature = sig;
+            }
             let _ = transport.close();
             break;
         }
@@ -606,7 +613,9 @@ fn run_safe_probe_with(
 
             if let Some((model, sig)) = identified {
                 matched_adapter = Some(model);
-                reply_signature = sig;
+                if lossless_ascii(&m115_bytes) && matches!(m115_bytes.last(), Some(b'\n' | b'\r')) {
+                    reply_signature = sig;
+                }
                 break;
             }
         }
@@ -638,8 +647,8 @@ fn run_safe_probe_with(
         triage.tier = OnboardingTier::UnknownProtocol;
         triage.summary_code = "onboarding.triage.serial_silent".to_owned();
     }
-    if let (Some(fp), Some(sig)) = (triage.fingerprint.as_mut(), reply_signature) {
-        fp.reply_signature = Some(sig);
+    if let Some(fp) = triage.fingerprint.as_mut() {
+        fp.reply_signature.clone_from(&reply_signature);
     }
 
     let mut guard = ctx
@@ -652,6 +661,7 @@ fn run_safe_probe_with(
         .ok_or_else(stale_scan)?;
     session.revision = Uuid::new_v4();
     session.probed_port = Some(port_name.to_owned());
+    session.verified_signature = reply_signature;
     session.triage = Some(triage.clone());
 
     Ok(triage)
@@ -935,7 +945,10 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
 
     if let Some(triage) = &session.triage {
         let mut fingerprint = triage.fingerprint.clone();
-        if let Some(fp) = &mut fingerprint {
+        if let Some(fp) = &mut fingerprint
+            && (triage.tier != OnboardingTier::KnownProtocol
+                || fp.reply_signature != session.verified_signature)
+        {
             fp.reply_signature = None;
         }
         push_json(json!({
@@ -1057,11 +1070,16 @@ fn send_and_collect(
     let mut collected = Vec::new();
     let mut last_rx = Instant::now();
     let idle_grace = Duration::from_millis(40).min(timeout / 2);
+    let limit = if payload == b"$$\n" {
+        MAX_SETTINGS_BYTES
+    } else {
+        MAX_ONBOARDING_PROBE_REPLY_BYTES
+    };
 
-    while Instant::now() < deadline && collected.len() < MAX_ONBOARDING_PROBE_REPLY_BYTES {
+    while Instant::now() < deadline && collected.len() < limit {
         match transport.read_available() {
             Ok(bytes) if !bytes.is_empty() => {
-                let remaining = MAX_ONBOARDING_PROBE_REPLY_BYTES - collected.len();
+                let remaining = limit - collected.len();
                 collected.extend_from_slice(&bytes[..bytes.len().min(remaining)]);
                 last_rx = Instant::now();
             }
@@ -1077,12 +1095,18 @@ fn send_and_collect(
     collected
 }
 
+// A dot inserted by printable_reply must never become a version separator.
+fn lossless_ascii(bytes: &[u8]) -> bool {
+    bytes
+        .iter()
+        .all(|b| matches!(b, 0x20..=0x7e | b'\r' | b'\n'))
+}
+
 fn printable_reply(bytes: &[u8]) -> String {
     bytes
         .iter()
         .map(|&b| match b {
-            b'\r' => ' ',
-            b'\n' => '\n',
+            b'\r' | b'\n' => '\n',
             0x20..=0x7e => b as char,
             _ => '.',
         })
@@ -1125,8 +1149,9 @@ fn classify_probe_reply(
             outcome: ProbeOutcome::Silent,
         };
     }
-    let reply_printable = printable_reply(bytes);
-    let reply_hex = hex_reply(bytes);
+    let retained = &bytes[..bytes.len().min(MAX_ONBOARDING_PROBE_REPLY_BYTES)];
+    let reply_printable = printable_reply(retained);
+    let reply_hex = hex_reply(retained);
     let outcome = if is_mostly_unreadable(bytes) {
         ProbeOutcome::UnreadableBytes
     } else if recognized(&reply_printable) {
@@ -1197,6 +1222,7 @@ fn is_grbl_status_or_banner(text: &str) -> bool {
 }
 
 fn identify_grbl_family(info: &str, status: &str) -> (ControllerModel, Option<String>) {
+    use beambench_common::GrblFamilyIdentityStatus;
     let mut detector = beambench_grbl::GrblFamilyIdentityDetector::default();
     for line in status.lines().chain(info.lines()) {
         detector.observe_line(line);
@@ -1206,15 +1232,54 @@ fn identify_grbl_family(info: &str, status: &str) -> (ControllerModel, Option<St
         ControllerModel::Unknown => ControllerModel::Grbl,
         other => other,
     };
-    // Keep only a version, never positions, custom build strings or raw IDs.
+    // A compatible banner alone isn't proof of a firmware release. Require a
+    // single, closed controller-info record and discard its entire OEM field.
+    if matches!(
+        identity.status,
+        GrblFamilyIdentityStatus::Conflicting | GrblFamilyIdentityStatus::Provisional
+    ) || status.matches("[VER:").count() + info.matches("[VER:").count() != 1
+        || status
+            .lines()
+            .chain(info.lines())
+            .map(str::trim)
+            .any(|line| {
+                line.starts_with("FIRMWARE_NAME:")
+                    || (line.starts_with("[FIRMWARE:") && line != "[FIRMWARE:grblHAL]")
+            })
+    {
+        return (model, None);
+    }
     let version = info.lines().find_map(|line| {
-        let v = line.trim().strip_prefix("[VER:")?.split_once(':')?.0;
-        (v.len() <= 32
-            && v.starts_with(|c: char| c.is_ascii_digit())
-            && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '.'))
-        .then(|| format!("[VER:{v}:]"))
+        let body = line.trim().strip_prefix("[VER:")?.strip_suffix(']')?;
+        let (version, _) = body.split_once(':')?;
+        if model == ControllerModel::FluidNc {
+            // The detector can include a branch name, commit and platform.
+            let release = identity
+                .firmware_version
+                .as_deref()?
+                .split_ascii_whitespace()
+                .next()?;
+            return is_release(release).then(|| format!("FluidNC:{release}"));
+        }
+        static GRBL: LazyLock<regex::Regex> = LazyLock::new(|| {
+            regex::Regex::new(concat!(
+                r"^[0-9]{1,2}\.[0-9]{1,2}[a-z]?",
+                r"(\.20[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01]))?$"
+            ))
+            .expect("valid GRBL release pattern")
+        });
+        GRBL.is_match(version).then(|| match model {
+            ControllerModel::GrblHal => format!("grblHAL:{version}"),
+            _ => format!("[VER:{version}:]"),
+        })
     });
-    (model, version.or(identity.firmware_version))
+    (model, version)
+}
+
+fn is_release(version: &str) -> bool {
+    static RELEASE: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"^[0-9]{1,2}(\.[0-9]{1,2}){2,3}$").unwrap());
+    RELEASE.is_match(version)
 }
 
 fn identify_m115_firmware(text: &str) -> Option<(ControllerModel, Option<String>)> {
@@ -1228,13 +1293,29 @@ fn identify_m115_firmware(text: &str) -> Option<(ControllerModel, Option<String>
         .identity()
         .positive_identity()
         .or_else(|| smoothie.identity().positive_identity())?;
-    Some((identity.model, identity.firmware_version))
+    let version = identity.firmware_version.as_deref().and_then(|v| {
+        if text.matches("FIRMWARE_NAME:").count() != 1
+            || text.matches("FIRMWARE_VERSION:").count()
+                != usize::from(identity.model == ControllerModel::Smoothieware)
+        {
+            return None;
+        }
+        match identity.model {
+            ControllerModel::Marlin if is_release(v) => Some(format!("Marlin:{v}")),
+            ControllerModel::Snapmaker if is_release(v.strip_prefix("SM2-")?) => {
+                Some(format!("Snapmaker:{v}"))
+            }
+            ControllerModel::Smoothieware if is_release(v) => Some(format!("Smoothieware:{v}")),
+            _ => None,
+        }
+    });
+    Some((identity.model, version))
 }
 
 fn parse_grbl_settings(text: &str) -> Option<ParsedGrblSettings> {
     let mut parsed = ParsedGrblSettings::default();
     let mut found_any = false;
-    for line in text.lines() {
+    for line in text.split(['\r', '\n']) {
         let trimmed = line.trim();
         let Some((key, raw_val)) = trimmed.split_once('=') else {
             continue;
@@ -1258,13 +1339,19 @@ fn parse_grbl_settings(text: &str) -> Option<ParsedGrblSettings> {
                 }
             }
             "$30" => {
-                if let Ok(v) = val.parse::<f64>()
-                    && (1.0..=f64::from(u32::MAX)).contains(&v)
-                    && v.fract() == 0.0
-                {
-                    parsed.s_value_max = Some(v as u32);
-                    found_any = true;
+                // Parse as an integer with optional decimal zeroes. Rounding
+                // a malformed fraction through f64 could invent a power scale.
+                static POWER: LazyLock<regex::Regex> = LazyLock::new(|| {
+                    regex::Regex::new(r"^([0-9]+)(?:\.0+)?(?:[ \t]+\([^()]*\))?$")
+                        .expect("valid GRBL power setting pattern")
+                });
+                let captures = POWER.captures(raw_val.trim())?;
+                let value = captures[1].parse::<u32>().ok()?;
+                if value == 0 || parsed.s_value_max.is_some_and(|previous| previous != value) {
+                    return None;
                 }
+                parsed.s_value_max = Some(value);
+                found_any = true;
             }
             "$32" => {
                 if let Ok(v @ 0..=1) = val.parse::<u32>() {
@@ -2099,6 +2186,168 @@ mod tests {
         )
     }
 
+    fn probe_bridge(
+        status: &'static [u8],
+        info: &'static [u8],
+        m115: &'static [u8],
+    ) -> (ServiceContext, LaserFingerprint) {
+        let ctx = ServiceContext::with_settings(Default::default());
+        mock_scan(
+            &ctx,
+            vec![sample_serial("COM5", Some(0x1a86), Some(0x7523))],
+        );
+        let opener = MockProbeOpener {
+            dtr_calls: Default::default(),
+            sent: Default::default(),
+            responder: Arc::new(move |_, data| match data {
+                b"?" => status.to_vec(),
+                b"$I\n" => info.to_vec(),
+                b"M115\n" => m115.to_vec(),
+                _ => vec![],
+            }),
+        };
+        let triage = probe_fixture(&ctx, &opener).unwrap();
+        (ctx, triage.fingerprint.unwrap())
+    }
+
+    fn report_fingerprint(ctx: &ServiceContext) -> LaserFingerprint {
+        let guard = ctx.onboarding_session.lock().unwrap();
+        let entries = format_log_entries(guard.as_ref().unwrap(), "ts");
+        for entry in &entries {
+            for private in [
+                "reply_printable",
+                "reply_hex",
+                "private",
+                "MPos:",
+                "FIRMWARE_NAME:",
+            ] {
+                assert!(!entry.message.contains(private), "{}", entry.message);
+            }
+        }
+        let triage: serde_json::Value = serde_json::from_str(&entries[0].message).unwrap();
+        serde_json::from_value(triage["fingerprint"].clone()).unwrap()
+    }
+
+    #[test]
+    fn reported_version_matches_the_remembered_bridge_only_with_the_same_signature() {
+        use crate::ops::onboarding_progress::news_for;
+        use beambench_common::onboarding::{OnboardingStepKind, ProgressEntry};
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let (ctx, local) = probe_bridge(
+            b"<Idle|MPos:0,0,0>",
+            b"[VER:1.1h.20190825:private]\r\n",
+            b"",
+        );
+        let saved = remember_laser(&ctx, local, &sample_dossier("Sample"), true).unwrap();
+        let reported = report_fingerprint(&ctx);
+        assert!(reported.generic_bridge);
+        assert_eq!(
+            reported.reply_signature.as_deref(),
+            Some("[VER:1.1h.20190825:]")
+        );
+        let mut row = ProgressEntry {
+            fingerprint_key: reported.key,
+            reply_signature: reported.reply_signature,
+            controller_label: "Sample".into(),
+            wave: 1,
+            steps: vec![OnboardingStepKind::ReadStatus],
+            recording_requests: vec![],
+        };
+        assert!(news_for(&saved, std::slice::from_ref(&row), "1").is_some());
+        row.reply_signature = Some("[VER:1.1f:]".into());
+        assert!(news_for(&saved, &[row], "1").is_none());
+
+        // Even plausible replacement text didn't come from this probe.
+        let mut guard = ctx.onboarding_session.lock().unwrap();
+        let triage = guard.as_mut().unwrap().triage.as_mut().unwrap();
+        triage.fingerprint.as_mut().unwrap().reply_signature = Some("[VER:1.1f:]".into());
+        drop(guard);
+        assert_eq!(report_fingerprint(&ctx).reply_signature, None);
+    }
+
+    #[test]
+    fn report_versions_exclude_custom_builds_and_device_fields() {
+        for (info, expected) in [
+            ("[VER:1.1h:private]", "[VER:1.1h:]"),
+            ("[VER:1.1h:]\r[FIRMWARE:grblHAL]\r", "grblHAL:1.1h"),
+            (
+                "[FIRMWARE:grblHAL]\n[VER:1.1f.20260709:private]",
+                "grblHAL:1.1f.20260709",
+            ),
+            (
+                "[VER:3.9 FluidNC v3.9.9 (private-deadbee) (esp32-wifi) :private]",
+                "FluidNC:3.9.9",
+            ),
+        ] {
+            let (ctx, local) = probe_bridge(b"<Idle|MPos:0,0,0>", info.as_bytes(), b"");
+            assert_eq!(local.reply_signature.as_deref(), Some(expected));
+            assert_eq!(report_fingerprint(&ctx), local);
+        }
+        for (reply, expected) in [
+            (
+                "FIRMWARE_NAME:Marlin 2.1.3 MACHINE_TYPE:private\n",
+                "Marlin:2.1.3",
+            ),
+            (
+                "FIRMWARE_NAME:Marlin SM2-4.7.2 UUID:private\n",
+                "Snapmaker:SM2-4.7.2",
+            ),
+            (
+                "FIRMWARE_NAME:Smoothieware, FIRMWARE_VERSION:1.2.3, UUID:private\n",
+                "Smoothieware:1.2.3",
+            ),
+        ] {
+            let (ctx, local) = probe_bridge(b"", b"", reply.as_bytes());
+            assert_eq!(local.reply_signature.as_deref(), Some(expected));
+            assert_eq!(report_fingerprint(&ctx), local);
+        }
+    }
+
+    #[test]
+    fn untrusted_replies_supply_no_signature_locally_or_in_reports() {
+        let status = b"<Idle|MPos:0,0,0>".as_slice();
+        for (question, info, m115) in [
+            (
+                b"private [VER:1.1h:]".as_slice(),
+                b"".as_slice(),
+                b"".as_slice(),
+            ),
+            (status, b"[VER:1.private:]", b""),
+            (status, b"[VER:1.1h.20260709:private", b""),
+            (status, b"[VER:1\xff1h:]", b""),
+            (status, b"[VER:1.1h:]\n[VER:1.1f:]", b""),
+            (status, b"[VER:1.1h:]\n[FIRMWARE:Other]", b""),
+            (status, b"[VER:1.1h.12345678:]", b""),
+            (status, b"[VER:3.9 FluidNC v3.9.9-private:]", b""),
+            (
+                status,
+                b"[FIRMWARE:grblHAL]\n[VER:3.9 FluidNC v3.9.9:]",
+                b"",
+            ),
+            (b"", b"", b"FIRMWARE_NAME:Marlin 2.1.3-private\n"),
+            (b"", b"", b"FIRMWARE_NAME:Marlin 2.1.3"),
+            (
+                b"",
+                b"",
+                b"FIRMWARE_NAME:Marlin 2.1.3 FIRMWARE_VERSION:2.1.4\n",
+            ),
+            (
+                b"",
+                b"",
+                b"FIRMWARE_NAME:Smoothieware, FIRMWARE_VERSION:private\n",
+            ),
+            (
+                b"",
+                b"",
+                b"FIRMWARE_NAME:Marlin 2.1.3\nFIRMWARE_NAME:Marlin 2.1.4\n",
+            ),
+        ] {
+            let (ctx, local) = probe_bridge(question, info, m115);
+            assert_eq!(local.reply_signature, None);
+            assert_eq!(report_fingerprint(&ctx).reply_signature, None);
+        }
+    }
+
     mod draft {
         use super::*;
         use crate::ops::profiles;
@@ -2141,12 +2390,36 @@ mod tests {
             let _guard = PersistTestGuard::new();
             let mut noise = vec![0xff; 50];
             noise.extend_from_slice(b"\n$30=255\r\n");
-            let mut capped = vec![b'\n'; MAX_ONBOARDING_PROBE_REPLY_BYTES - 7];
+            let mut capped = vec![b'\n'; MAX_SETTINGS_BYTES - 7];
             capped.extend_from_slice(b"$30=1000\r\n");
             for bytes in [noise, capped, b"$30=25".to_vec(), b"$30=1\xff0\n".to_vec()] {
                 let ctx = probe_bytes("", bytes);
                 assert!(create(&ctx, &sample_dossier("Example")).is_err());
             }
+        }
+
+        #[test]
+        fn verbose_settings_are_parsed_beyond_the_bounded_transcript() {
+            let _guard = PersistTestGuard::new();
+            let mut bytes = b"$100=250.00\r\n".repeat(128);
+            bytes.extend_from_slice(
+                b"$30=1000.000 (max RPM)\r\n$32=0\r\n$130=310.50\r\n$131=220\r\nok\r\n",
+            );
+            let ctx = probe_bytes("", bytes);
+            let p = create(&ctx, &sample_dossier("Example")).unwrap();
+            assert_eq!(p.s_value_max, 1000);
+            assert_eq!(p.notes, "$32=0");
+            assert_eq!((p.bed_width_mm, p.bed_height_mm), (310.5, 220.));
+            let guard = ctx.onboarding_session.lock().unwrap();
+            let triage = guard.as_ref().unwrap().triage.as_ref().unwrap();
+            let step = triage.probe_transcript.last().unwrap();
+            assert_eq!(step.outcome, ProbeOutcome::Recognized);
+            assert!(step.reply_printable.len() <= MAX_ONBOARDING_PROBE_REPLY_BYTES);
+            assert_eq!(
+                step.reply_hex.split_ascii_whitespace().count(),
+                MAX_ONBOARDING_PROBE_REPLY_BYTES
+            );
+            assert!(!step.reply_printable.contains("$30="));
         }
 
         #[test]
@@ -2300,6 +2573,12 @@ mod tests {
                 "$30=0",
                 "$30=-2",
                 "$30=1.7",
+                "$30=1.0000000000000001",
+                "$30=1e3",
+                "$30=100 malformed",
+                "$30=100\n$30=1000",
+                "$30=100\n$30=0",
+                "$30=1.5\n$30=100",
                 "$30=4294967296",
                 "$30=NaN",
             ] {

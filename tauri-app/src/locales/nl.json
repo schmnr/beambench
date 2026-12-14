@@ -1560,7 +1560,12 @@
       "no": "Nee",
       "stopped": "Simulatie gestopt",
       "complete": "Simulatie voltooid",
-      "news": "U kunt iets nieuws proberen met uw {model}.",
+      "try_again": "Opnieuw proberen",
+      "laser_mode_off": "De lasermodus staat uit ($32=0). Deze instelling blijft gelijk als u het concept opslaat.",
+      "missing_power": "Een concept vereist een geldig maximumvermogen ($30). U kunt de laser nog steeds handmatig instellen.",
+      "check_unavailable": "Deze versie kan deze controle nog niet op uw laser uitvoeren.",
+      "recording_unavailable": "Opnemen is niet beschikbaar in deze versie.",
+      "news": "Er is nieuws over uw {model}.",
       "later": "Later",
       "cold_start_status": "Status uitlezen na het inschakelen",
       "different_laser": "Deze controller komt niet overeen met de opgeslagen laser."

@@ -1560,7 +1560,12 @@
       "no": "No",
       "stopped": "Simulation stopped",
       "complete": "Simulation complete",
-      "news": "There is something new to try with your {model}.",
+      "try_again": "Try again",
+      "laser_mode_off": "Laser mode is off ($32=0). Saving a draft leaves this setting unchanged.",
+      "missing_power": "A draft needs a valid $30 power maximum. You can still set up manually.",
+      "check_unavailable": "This version cannot run this check on your laser yet.",
+      "recording_unavailable": "Recording is not available in this version.",
+      "news": "There is an update for your {model}.",
       "later": "Later",
       "cold_start_status": "Read status after power-up",
       "different_laser": "This controller does not match the remembered laser."

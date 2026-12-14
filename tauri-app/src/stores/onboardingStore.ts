@@ -73,7 +73,7 @@ interface OnboardingStoreState {
   setError: (error: string | null) => void;
 }
 
-function initialState() {
+function initialScan() {
   return {
     step: 'scan' as const,
     scanPhase: 'before' as const,
@@ -82,12 +82,26 @@ function initialState() {
     triage: null,
     excludedItemKeys: [],
     networkOnly: false,
-    dossier: { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } },
     draftInput: null,
-    replyToEmail: '',
-    busy: false,
     probing: false,
     probedPort: null,
+  };
+}
+
+export function scanFailure(error: unknown) {
+  const message = String(error);
+  return {
+    ...(message.includes('[onboarding_no_baseline]') ? initialScan() : {}),
+    error: message,
+  };
+}
+
+function initialState() {
+  return {
+    ...initialScan(),
+    dossier: { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } },
+    replyToEmail: '',
+    busy: false,
     delivering: false,
     error: null,
     submittedReportId: null,
@@ -117,15 +131,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       return true;
     } catch (err) {
       if (session === get().session) {
-        const stale = String(err).includes('[onboarding_no_baseline]');
-        set({
-          ...rollback,
-          ...(stale ? {
-            step: 'scan' as const, scanPhase: 'before' as const, baselineCount: null,
-            rawDiff: null, triage: null, excludedItemKeys: [], probedPort: null,
-          } : {}),
-          busy: false, probing: false, error: String(err),
-        });
+        set({ ...rollback, ...scanFailure(err), busy: false, probing: false });
       }
       return false;
     }
@@ -141,8 +147,9 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
 
     captureBaseline: async () => {
       await run(async () => ({
+        ...initialScan(),
         baselineCount: await onboardingService.captureBaseline(),
-        scanPhase: 'after', probedPort: null, rawDiff: null, triage: null, excludedItemKeys: [], networkOnly: false,
+        scanPhase: 'after',
       }));
     },
 
@@ -174,13 +181,8 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     skipToNetworkDossier: () => {
       if (get().busy) return;
       set({
+        ...initialScan(),
         networkOnly: true,
-        scanPhase: 'before',
-        baselineCount: null,
-        probedPort: null,
-        rawDiff: null,
-        triage: null,
-        excludedItemKeys: [],
         step: 'dossier',
         error: null,
       });

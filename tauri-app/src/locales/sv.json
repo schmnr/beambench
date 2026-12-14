@@ -1560,7 +1560,12 @@
       "no": "Nej",
       "stopped": "Simuleringen stoppades",
       "complete": "Simuleringen är klar",
-      "news": "Det finns något nytt att prova med din {model}.",
+      "try_again": "Försök igen",
+      "laser_mode_off": "Laserläget är avstängt ($32=0). Inställningen ändras inte när du sparar utkastet.",
+      "missing_power": "Ett utkast kräver en giltig maxeffekt ($30). Du kan fortfarande konfigurera manuellt.",
+      "check_unavailable": "Den här versionen kan ännu inte utföra kontrollen på din laser.",
+      "recording_unavailable": "Inspelning är inte tillgänglig i den här versionen.",
+      "news": "Det finns nyheter om din {model}.",
       "later": "Senare",
       "cold_start_status": "Läs av status efter att strömmen slagits på",
       "different_laser": "Den här styrenheten matchar inte den sparade lasern."

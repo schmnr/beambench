@@ -29,7 +29,7 @@ import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { MachinePresetPanel } from '../machine/MachinePresetPanel';
-import { LaserOnboardingDialog } from './LaserOnboardingDialog';
+import { useOnboardingHost } from './LaserOnboardingDialog';
 import { ControllerChoiceControls } from '../machine/ControllerChoiceControls';
 import {
   EMPTY_GALVO_CONNECTION_OPTIONS,
@@ -154,13 +154,13 @@ export function DeviceSettingsDialog({
   const { t } = useTranslation();
   const showGrbl = useMachineStore(s => activeCapabilities(s).grbl);
   const [selectedTab, setActiveTab] = useState<TabId>(initialTab);
-  const [setupKnown, setSetupKnown] = useState<((target: ControllerSetup) => void) | null>(null);
+  const onboarding = useOnboardingHost();
   const [setup, setSetup] = useState({ target: initialSetup, revision: 0 });
   const connect = (target?: ControllerSetup) => {
     setSetup((previous) => ({ target, revision: previous.revision + 1 }));
     setActiveTab(target?.kind === 'discovery' ? 'discovery' : 'connection');
   };
-  const openOnboarding = () => setSetupKnown(() => connect);
+  const openOnboarding = () => onboarding.open(connect);
   const activeTab = !showGrbl && selectedTab === 'grbl' ? 'machine' : selectedTab;
   const tabIdPrefix = `device-settings-${useId().replace(/:/g, '')}`;
   const [machineCloseGuard, setMachineCloseGuard] = useState<CloseGuard | null>(null);
@@ -225,7 +225,6 @@ export function DeviceSettingsDialog({
   ];
 
   return createPortal(
-    <>
     <MovableResizableDialogFrame
       title={t('dialog.device_settings.title')}
       titleId="dialog-title"
@@ -291,7 +290,7 @@ export function DeviceSettingsDialog({
           {/* Sections sit directly on the dialog surface, one column. The tab names the panel. */}
           <div className="mx-auto max-w-3xl">
             <div className="pb-2">
-              <ConnectionTab key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !setupKnown} />
+              <ConnectionTab key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !onboarding.active} />
               <MachineTab
                 active={activeTab === 'machine'}
                 onCloseGuardChange={setMachineCloseGuard}
@@ -299,16 +298,12 @@ export function DeviceSettingsDialog({
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
               {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onG3Added={connect} />}
-              {activeTab === 'profiles' && <ProfilesTab onConnect={connect} onOnboard={(setup) => setSetupKnown(() => setup)} />}
+              {activeTab === 'profiles' && <ProfilesTab onConnect={connect} onOnboard={onboarding.open} />}
             </div>
           </div>
         </div>
       </div>
-    </MovableResizableDialogFrame>
-    {setupKnown && (
-      <LaserOnboardingDialog onClose={() => setSetupKnown(null)} onSetupKnownController={setupKnown} />
-    )}
-    </>,
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }
