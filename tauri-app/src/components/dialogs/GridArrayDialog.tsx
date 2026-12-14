@@ -204,6 +204,9 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
   const fromDisplay = (value: number) => displayToMm(value, displayUnit);
   const lengthStepValue = lengthStep(displayUnit, 0.5, 0.02);
 
+  // In Properties these sections sit inside the tool's own section heading.
+  const sectionHeadingLevel = presentation === 'properties' ? 5 : 4;
+
   return (
     <ContextualToolPresentation
       presentation={presentation}
@@ -220,7 +223,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
         applyTestId: GRID_ARRAY_SUBMIT_TEST_ID,
       }}
     >
-      <Section title={t('dialog.grid_array.section_grid_size')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_grid_size')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Select
           label={t('dialog.grid_array.x_axis_mode')}
           value={sizingModeX}
@@ -245,7 +248,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
         <NumberInput label={labelWithUnit(t('dialog.grid_array.total_height'), lengthUnitLabel(displayUnit))} value={toDisplay(totalHeight)} onChange={(v) => setTotalHeight(fromDisplay(v))} min={mmToDisplay(0.01, displayUnit)} step={lengthStepValue} disabled={sizingModeY === 'count'} />
       </Section>
 
-      <Section title={t('dialog.grid_array.section_spacing')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_spacing')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <NumberInput label={labelWithUnit(t('dialog.grid_array.h_spacing'), lengthUnitLabel(displayUnit))} value={toDisplay(hSpacing)} onChange={(v) => setHSpacing(fromDisplay(v))} min={0} step={lengthStepValue} />
         <NumberInput label={labelWithUnit(t('dialog.grid_array.v_spacing'), lengthUnitLabel(displayUnit))} value={toDisplay(vSpacing)} onChange={(v) => setVSpacing(fromDisplay(v))} min={0} step={lengthStepValue} />
         <Select
@@ -258,11 +261,15 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
           onChange={(value) => setSpacingMode(value as GridSpacingMode)}
         />
         <p className="m-0 text-label tabular-nums text-bb-text-soft">
-          {t('dialog.grid_array.footprint', { width: toDisplay(footprint.width), height: toDisplay(footprint.height) })} {lengthUnitLabel(displayUnit)}
+          {t('dialog.grid_array.footprint', {
+            width: toDisplay(footprint.width),
+            height: toDisplay(footprint.height),
+            unit: lengthUnitLabel(displayUnit),
+          })}
         </p>
       </Section>
 
-      <Section title={t('dialog.grid_array.section_layout')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_layout')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Toggle label={t('dialog.grid_array.mirror_cols')} checked={mirrorAlternateCols} onChange={setMirrorAlternateCols} />
         <Toggle label={t('dialog.grid_array.mirror_rows')} checked={mirrorAlternateRows} onChange={setMirrorAlternateRows} />
         <NumberInput label={labelWithUnit(t('dialog.grid_array.x_col_shift'), lengthUnitLabel(displayUnit))} value={toDisplay(xColShift)} onChange={(v) => setXColShift(fromDisplay(v))} step={lengthStepValue} />
@@ -272,7 +279,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
         <Toggle label={t('dialog.grid_array.reverse_v')} checked={reverseV} onChange={setReverseV} />
       </Section>
 
-      <Section title={t('dialog.grid_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Toggle label={t('dialog.grid_array.random_orientation')} checked={randomOrientation} onChange={setRandomOrientation} />
         {randomOrientation && (
           <NumberInput label={t('dialog.grid_array.random_seed')} value={randomSeed} onChange={setRandomSeed} min={0} />

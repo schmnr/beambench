@@ -167,7 +167,7 @@ export function PanelColumn({ side, showMachineProfile = false }: {
             type="button"
             className={`${canSplit ? '' : 'mb-2 '}flex max-w-full items-center gap-1.5 self-start rounded-[6px] bg-bb-surface-2 py-[3px] pl-[9px] pr-[7px] text-label font-medium text-bb-text-soft shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] transition-colors hover:bg-bb-surface-3 hover:text-bb-text`}
             onClick={() => setShowProfiles(true)}
-            aria-label={`${profileName}. ${manageProfilesLabel}`}
+            aria-label={t('panels.machine.laser.profile_chip_label', { name: profileName })}
             data-testid="machine-profile-chip"
           >
             <span

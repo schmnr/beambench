@@ -206,6 +206,10 @@ describe('Design parity: layer card (10.2)', () => {
     // The visible caption is the switch's label: clicking it flips the same switch.
     fireEvent.click(controls.getByText('Output'));
     expect(updateLayer).toHaveBeenCalledTimes(2);
+    // Each label is only as wide as its switch and caption, so blank space beside it toggles nothing.
+    for (const sw of [show, output, air]) {
+      expect(sw.closest('label')!.className.split(/\s+/)).not.toContain('flex-1');
+    }
     await act(async () => { fireEvent.click(show); });
     expect(setLayerVisible).toHaveBeenCalledWith('layer-line', false);
   });
@@ -281,9 +285,13 @@ describe('Design parity: layer colour picker (10.3)', () => {
 describe('Design parity: sub-layer stack chrome (10.4)', () => {
   it('10.4 one sub-layer: Output switch, reset and "+ Sub-layer"', async () => {
     await renderDesign(lineLayer);
-    // The layer Output switch (role="switch", Task 5) and the sub-layer Output switch share the name "Output".
+    // The layer Output switch (role="switch", Task 5) and the sub-layer switch have distinct names (final fix I2).
     expect(inCard().getByRole('switch', { name: 'Output' })).toHaveAttribute('data-testid', 'output-toggle');
-    expect(inCard().getAllByRole('button', { name: 'Output' })).toHaveLength(1);
+    const subOutput = inCard().getByRole('switch', { name: 'Sub-layer output' });
+    expect(subOutput).toHaveAttribute('aria-checked', 'true');
+    expect(subOutput).not.toHaveAttribute('aria-pressed');
+    expect(subOutput.closest('label')).toHaveTextContent('Sub-layer output');
+    expect(inCard().queryByRole('button', { name: 'Output' })).toBeNull();
     // A named IconButton (Task 6).
     expect(inCard().getByRole('button', { name: 'Reset this sub-layer to built-in defaults for its operation' }))
       .toHaveAttribute('data-testid', 'sub-layer-reset-entry-1');
@@ -305,8 +313,10 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     const first = inCard().getByTestId('sub-layer-card-0');
     expect(within(first).getByText(/1 · Line/)).toBeInTheDocument();
     expect(within(first).getByText(/80% · 1 pass/)).toBeInTheDocument();
-    expect(within(first).getByRole('button', { name: 'Output' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(first).getByTestId('sub-layer-expand-entry-1')).toBeInTheDocument();
+    const subOutput = within(first).getByRole('switch', { name: 'Sub-layer output' });
+    expect(subOutput).toHaveAttribute('aria-checked', 'true');
+    expect(subOutput).not.toHaveAttribute('aria-pressed');
+    expect(within(first).queryByTestId('sub-layer-expand-entry-1')).toBeNull();
     expect(within(first).getByTestId('sub-layer-up-entry-1')).toBeDisabled();
     expect(within(first).getByTestId('sub-layer-down-entry-1')).toBeEnabled();
     expect(within(first).getByTestId('sub-layer-reset-entry-1')).toHaveAccessibleName('Reset this sub-layer to built-in defaults for its operation');
@@ -342,13 +352,14 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     const addCutEntry = vi.fn().mockResolvedValue(undefined);
     act(() => useProjectStore.setState({ reorderCutEntry, removeCutEntry, resetCutEntryToDefaults, addCutEntry }));
     const first = within(inCard().getByTestId('sub-layer-card-0'));
-    const collapse = first.getByRole('button', { name: 'Collapse sub-layer' });
-    expect(collapse).toHaveAttribute('data-testid', 'sub-layer-expand-entry-1');
+    // The tabs switch sub-layers; there is no expand or collapse button.
+    expect(first.queryByRole('button', { name: /collapse|expand/i })).toBeNull();
+    expect(first.queryByTestId('sub-layer-expand-entry-1')).toBeNull();
     expect(first.getByRole('button', { name: 'Move up' })).toHaveAttribute('data-testid', 'sub-layer-up-entry-1');
     expect(first.getByRole('button', { name: 'Move up' })).toBeDisabled();
     const down = first.getByRole('button', { name: 'Move down' });
     expect(down).toHaveAttribute('data-testid', 'sub-layer-down-entry-1');
-    for (const id of ['sub-layer-expand-entry-1', 'sub-layer-up-entry-1', 'sub-layer-down-entry-1', 'sub-layer-reset-entry-1', 'sub-layer-delete-entry-1']) {
+    for (const id of ['sub-layer-up-entry-1', 'sub-layer-down-entry-1', 'sub-layer-reset-entry-1', 'sub-layer-delete-entry-1']) {
       const glyph = first.getByTestId(id);
       expect(glyph.textContent, id).toBe('');
       expect(glyph.querySelector('svg'), id).not.toBeNull();
@@ -367,9 +378,6 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     fireEvent.click(second.getByRole('button', { name: 'Move up' }));
     expect(reorderCutEntry).toHaveBeenLastCalledWith('layer-line', 'entry-2', 0);
     expect(second.getByRole('button', { name: 'Move down' })).toBeDisabled();
-    // Collapsing falls back to the first sub-layer, as before.
-    fireEvent.click(second.getByRole('button', { name: 'Collapse sub-layer' }));
-    expect(inCard().getByTestId('sub-layer-card-0')).toBeInTheDocument();
   });
 
   it('Task 6: the sub-layer tabs are a tab list with the selected tab marked, and arrow keys move between them', async () => {
@@ -675,6 +683,20 @@ describe('Design parity: layer tab strip and Cut Settings dialog (10.15, 10.14, 
     expect(screen.getByRole('button', { name: 'Hide Cut Layer' })).toBeInTheDocument();
     expect(tab.getAttribute('draggable')).toBe('true');
     expect(screen.getByRole('button', { name: 'Add layer' })).toHaveAttribute('data-testid', 'add-layer-tab');
+  });
+
+  it('final fix D8: hovering the tab\'s mode icon shows the mode name as the hint, as its native title did', async () => {
+    await renderDesign(lineLayer);
+    const tab = screen.getByTestId('layer-tab');
+    fireEvent.focus(tab);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Cut Layer');
+    const icon = within(tab).getByRole('img', { name: 'Mode: Line' });
+    // The pointer moves from the tab onto the icon and back onto the tab.
+    fireEvent.mouseOut(tab, { relatedTarget: icon });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/^Line$/);
+    fireEvent.mouseOut(icon, { relatedTarget: tab });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Cut Layer');
+    fireEvent.blur(tab);
   });
 
   it('10.15 a galvo tab shows its source names', async () => {

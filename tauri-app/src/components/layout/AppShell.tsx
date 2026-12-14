@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight } from '../../icons';
 import { Tooltip } from '../shared/Tooltip';
-import { useUiStore } from '../../stores/uiStore';
+import { DOCK_SIZE_LIMITS, useUiStore } from '../../stores/uiStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { appService } from '../../services/appService';
 import { MenuBar } from './MenuBar';
@@ -243,6 +243,9 @@ export function AppShell() {
                 <PanelResizer
                   direction="left"
                   onResize={(delta) => handleLeftResize(delta)}
+                  size={effectiveLeftWidth}
+                  minSize={DOCK_SIZE_LIMITS.left.min}
+                  maxSize={DOCK_SIZE_LIMITS.left.max}
                 />
               </>
             ) : sideDocksEnabled ? (
@@ -271,6 +274,9 @@ export function AppShell() {
                 <PanelResizer
                   direction="right"
                   onResize={(delta) => handleRightResize(delta)}
+                  size={rightPanelWidth}
+                  minSize={DOCK_SIZE_LIMITS.right.min}
+                  maxSize={DOCK_SIZE_LIMITS.right.max}
                 />
                 <div className="flex-shrink-0" style={{ width: rightPanelWidth }}>
                   <RightPanel />
@@ -282,7 +288,13 @@ export function AppShell() {
           </div>
           {bottomDockOpen ? (
             <>
-              <PanelResizer direction="bottom" onResize={handleBottomResize} />
+              <PanelResizer
+                direction="bottom"
+                onResize={handleBottomResize}
+                size={bottomPanelHeight}
+                minSize={DOCK_SIZE_LIMITS.bottom.min}
+                maxSize={DOCK_SIZE_LIMITS.bottom.max}
+              />
               <div className="min-h-0 shrink-0" style={{ height: bottomPanelHeight }} data-testid="bottom-dock">
                 <BottomPanel />
               </div>

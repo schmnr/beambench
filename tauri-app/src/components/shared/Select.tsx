@@ -254,10 +254,15 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
         close(false);
         break;
       default:
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          e.preventDefault();
+        // While the list is open every other key stays in it too (ArrowLeft nudging the
+        // selection, Delete deleting it). Chords with Ctrl, Cmd or Alt pass, as in the
+        // shared context menu.
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
           e.stopPropagation();
-          typeAhead(e.key);
+          if (e.key.length === 1) {
+            e.preventDefault();
+            typeAhead(e.key);
+          }
         }
     }
   };

@@ -63,7 +63,9 @@ export function NinePointPicker({ value, onChange, disabled = false, labels, siz
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = STEP[event.key];
     if (!step) return;
+    // A handled arrow stays here, even at an edge, so it never nudges the canvas selection.
     event.preventDefault();
+    event.stopPropagation();
     const row = Math.floor(index / 3) + step.row;
     const col = (index % 3) + step.col;
     if (row < 0 || row > 2 || col < 0 || col > 2) return;

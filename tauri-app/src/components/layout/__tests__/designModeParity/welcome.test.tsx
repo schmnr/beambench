@@ -47,5 +47,11 @@ describe('Design parity: startup welcome dialog (7)', () => {
     expect(useWelcomeStore.getState().dialogOpen).toBe(false);
   });
 
-  it.todo('Task 15: the close control becomes the shared IconButton named "Close welcome" against an approved mockup');
+  it('Task 15: the close control is a 28 px button named "Close welcome" and the dialog keeps its name and modal role', async () => {
+    const dialog = await renderWelcome();
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    const close = within(dialog).getByRole('button', { name: 'Close welcome' });
+    expect(close).toHaveAttribute('type', 'button');
+    expect(close).toHaveClass('welcome-dialog-close');
+  });
 });

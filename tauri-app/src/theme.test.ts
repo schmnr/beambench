@@ -4,6 +4,8 @@ import {
   createUiThemeController,
   parseUiThemeCache,
   readUiThemeCache,
+  uiThemeController,
+  useResolvedUiThemeStore,
   type UiThemeRuntime,
 } from './theme';
 
@@ -138,5 +140,70 @@ describe('UI theme controller', () => {
     expect(mediaQuery.removeEventListener).toHaveBeenCalledOnce();
     emitChange(true);
     expect(runtime.root.dataset.theme).toBe('dark');
+  });
+
+  it('reports the resolved theme on a setting change and on an OS change under System', () => {
+    const { runtime, mediaQuery, emitChange } = makeRuntime({ prefersLight: false });
+    const onResolvedChange = vi.fn();
+    runtime.onResolvedChange = onResolvedChange;
+    const controller = createUiThemeController(runtime);
+
+    controller.sync('light');
+    expect(onResolvedChange).toHaveBeenLastCalledWith('light');
+
+    controller.sync('system');
+    expect(onResolvedChange).toHaveBeenLastCalledWith('dark');
+    // The DOM attribute is already applied when the store hears about it.
+    onResolvedChange.mockImplementation(() => {
+      expect(runtime.root.dataset.theme).toBe('light');
+    });
+    emitChange(true);
+    expect(onResolvedChange).toHaveBeenLastCalledWith('light');
+    expect(mediaQuery.addEventListener).toHaveBeenCalledOnce();
+
+    controller.dispose();
+    expect(mediaQuery.removeEventListener).toHaveBeenCalledOnce();
+    const calls = onResolvedChange.mock.calls.length;
+    emitChange(false);
+    expect(onResolvedChange.mock.calls.length).toBe(calls);
+  });
+});
+
+describe('resolved UI theme store', () => {
+  afterEach(() => {
+    uiThemeController.sync('dark');
+  });
+
+  it('follows the app theme setting', () => {
+    uiThemeController.sync('light');
+    expect(useResolvedUiThemeStore.getState().resolved).toBe('light');
+    uiThemeController.sync('dark');
+    expect(useResolvedUiThemeStore.getState().resolved).toBe('dark');
+  });
+
+  it('follows the OS appearance under System', async () => {
+    let listener: ((event: MediaQueryListEvent) => void) | null = null;
+    const mediaQuery = {
+      matches: true,
+      addEventListener: vi.fn((_type: 'change', next: (event: MediaQueryListEvent) => void) => {
+        listener = next;
+      }),
+      removeEventListener: vi.fn(() => {
+        listener = null;
+      }),
+    };
+    vi.stubGlobal('matchMedia', vi.fn(() => mediaQuery));
+    vi.resetModules();
+    const fresh = await import('./theme');
+    try {
+      fresh.uiThemeController.sync('system');
+      expect(fresh.useResolvedUiThemeStore.getState().resolved).toBe('light');
+      (listener as ((event: MediaQueryListEvent) => void) | null)?.({ matches: false } as MediaQueryListEvent);
+      expect(fresh.useResolvedUiThemeStore.getState().resolved).toBe('dark');
+    } finally {
+      fresh.uiThemeController.sync('dark');
+      vi.unstubAllGlobals();
+    }
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 });

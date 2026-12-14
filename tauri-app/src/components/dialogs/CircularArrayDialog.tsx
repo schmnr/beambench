@@ -109,6 +109,9 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
   const toDisplay = (valueMm: number) => roundDisplayLength(mmToDisplay(valueMm, displayUnit), displayUnit);
   const centerStep = lengthStep(displayUnit, 1, 0.05);
 
+  // In Properties these sections sit inside the tool's own section heading.
+  const sectionHeadingLevel = presentation === 'properties' ? 5 : 4;
+
   return (
     <ContextualToolPresentation
       presentation={presentation}
@@ -120,12 +123,12 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
       onClose={onClose}
       actions={{ onCancel: onClose, onApply: () => void handleSubmit(), applyTestId: CIRCULAR_ARRAY_SUBMIT_TEST_ID }}
     >
-      <Section title={t('dialog.circular_array.section_array')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_array')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <NumberInput label={t('dialog.circular_array.count')} value={count} onChange={setCount} min={2} max={100} />
         <NumberInput label={labelWithUnit(t('dialog.circular_array.radius'), lengthUnitLabel(displayUnit))} value={toDisplay(radius)} onChange={(v) => setRadius(displayToMm(v, displayUnit))} min={mmToDisplay(0.1, displayUnit)} step={centerStep} />
       </Section>
 
-      <Section title={t('dialog.circular_array.section_center')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_center')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Select
           label={t('dialog.circular_array.center_mode')}
           value={centerMode}
@@ -157,7 +160,7 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
         )}
       </Section>
 
-      <Section title={t('dialog.circular_array.section_angles')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_angles')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <NumberInput label={t('dialog.circular_array.start_angle')} value={startAngle} onChange={setStartAngle} min={-360} max={360} step={15} />
         <NumberInput label={t('dialog.circular_array.end_angle')} value={endAngle} onChange={setEndAngle} min={-360} max={720} step={15} />
         <div className="flex min-h-8 items-center justify-between gap-3 text-label">
@@ -167,7 +170,7 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
         <Toggle label={t('dialog.circular_array.rotate_copies')} checked={rotateCopies} onChange={setRotateCopies} />
       </Section>
 
-      <Section title={t('dialog.circular_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Toggle label={t('dialog.circular_array.group_results')} checked={groupResults} onChange={setGroupResults} />
         <Toggle label={t('dialog.circular_array.create_virtual')} checked={createVirtual} onChange={setCreateVirtual} />
       </Section>

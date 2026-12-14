@@ -2,11 +2,33 @@
 
 ## Unreleased
 
+- The sub-layer header no longer has a "Collapse" button. It never hid
+  anything. The numbered tabs above it switch between sub-layers.
 - Laser setup now waits for your device selection, asks which serial port to
   check when several appear, and keeps unrelated devices and raw replies out
   of reports. It distinguishes saved files from sent reports and remembers
   different laser models that use the same USB adapter. Tested with simulated
   devices. Physical laser checks are still pending.
+- Keys pressed while a dropdown list, a right-click menu or a dialog is open no
+  longer move or delete the selected artwork. Shortcuts with Ctrl, Cmd or Alt
+  still work. The sub-layer output switch is now labelled "Sub-layer output",
+  so it is no longer confused with the layer's own Output switch.
+
+- The startup screen has the refreshed frame in both themes, and keeps keyboard
+  focus inside while it is open and returns it when it closes. The two cards
+  look the same as before.
+- The canvas has the refreshed look. The work area sits on a soft shadow, the
+  area around it and the rulers follow the app appearance (light, dark or
+  System, including a live change of the system setting), and "Dark workspace
+  background" still decides whether the work area itself is white or dark.
+  Ruler numbers use the app typeface. Selection outlines, handles, rotate
+  arrows and snap guides use the teal accent. A selection box dragged from
+  left to right is teal; one dragged from right to left (which also picks
+  objects it only touches) stays green. The laser position marker is a ring
+  with a centre dot and four ticks, coloured by the machine state (green
+  ready, teal running with a soft glow, amber paused, red alarm, grey
+  disconnected), in shades chosen to stand out on a white or a dark work area.
+  Sizes, click areas and what each part does are unchanged.
 
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not

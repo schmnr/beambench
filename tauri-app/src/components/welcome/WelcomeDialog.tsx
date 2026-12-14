@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from '../../icons';
@@ -66,13 +66,41 @@ export function WelcomeDialog() {
   const pushNotification = useNotificationStore((s) => s.push);
 
   useEffect(() => {
+    // Remember what had focus so closing the dialog can hand it back.
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     overlayRef.current?.focus();
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeDialog();
     };
     window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      if (previouslyFocused && previouslyFocused.isConnected) previouslyFocused.focus();
+    };
   }, [closeDialog]);
+
+  // Keys typed inside the dialog stay inside it: Escape closes, Tab cycles
+  // through the dialog's own controls, and nothing reaches canvas shortcuts.
+  // Chords with Ctrl, Cmd or Alt pass, so app shortcuts such as open work at launch.
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) event.stopPropagation();
+    if (event.key === 'Escape') {
+      closeDialog();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const overlay = overlayRef.current;
+    if (!overlay) return;
+    const controls = Array.from(overlay.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'));
+    if (controls.length === 0) return;
+    event.preventDefault();
+    const index = controls.indexOf(document.activeElement as HTMLElement);
+    const step = event.shiftKey ? -1 : 1;
+    const next = index === -1
+      ? (event.shiftKey ? controls.length - 1 : 0)
+      : (index + step + controls.length) % controls.length;
+    controls[next].focus();
+  };
 
   const openExternal = (url: string) => {
     // Keep the panel open so the user can visit both products.
@@ -90,12 +118,14 @@ export function WelcomeDialog() {
       aria-labelledby="welcome-dialog-title"
       tabIndex={-1}
       className="welcome-dialog-backdrop fixed inset-0 z-[9000] flex items-center justify-center"
+      onKeyDown={handleKeyDown}
       onClick={(e) => {
         if (e.target === e.currentTarget) closeDialog();
       }}
     >
       <div className="welcome-dialog-shell">
         <button
+          type="button"
           onClick={closeDialog}
           aria-label={t('dialog.welcome.close_aria')}
           className="welcome-dialog-close"
@@ -151,6 +181,7 @@ export function WelcomeDialog() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => openExternal(CRAFTGINEER_URL)}
                   className="welcome-brand-cta welcome-cg-cta"
                 >
@@ -184,6 +215,7 @@ export function WelcomeDialog() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => openExternal(PRINTCUTCARVE_URL)}
                   className="welcome-brand-cta welcome-pcc-cta"
                 >

@@ -51,6 +51,40 @@ describe('PanelResizer', () => {
     expect(onResize).not.toHaveBeenCalled();
   });
 
+  it('reports its dock size through aria-valuenow, aria-valuemin and aria-valuemax', () => {
+    render(<PanelResizer direction="right" onResize={vi.fn()} size={320} minSize={180} maxSize={600} />);
+    const separator = screen.getByRole('separator');
+    expect(separator).toHaveAttribute('aria-valuenow', '320');
+    expect(separator).toHaveAttribute('aria-valuemin', '180');
+    expect(separator).toHaveAttribute('aria-valuemax', '600');
+  });
+
+  it.each([
+    ['right', 'ArrowRight', 190, -10],
+    ['left', 'ArrowLeft', 160, -10],
+    ['bottom', 'ArrowDown', 40, -8],
+  ] as const)('%s resizer: %s stops at the smallest open size, so the keyboard never collapses the dock', (direction, key, size, delta) => {
+    const min = { right: 180, left: 150, bottom: 32 }[direction];
+    const onResize = vi.fn();
+    const outer = vi.fn();
+    const { rerender } = render(
+      <div onKeyDown={outer}><PanelResizer direction={direction} onResize={onResize} size={size} minSize={min} maxSize={600} /></div>,
+    );
+    fireEvent.keyDown(screen.getByRole('separator'), { key });
+    expect(onResize).toHaveBeenCalledWith(delta);
+    rerender(<div onKeyDown={outer}><PanelResizer direction={direction} onResize={onResize} size={min} minSize={min} maxSize={600} /></div>);
+    fireEvent.keyDown(screen.getByRole('separator'), { key });
+    expect(onResize).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it('stops growing at the largest size', () => {
+    const onResize = vi.fn();
+    render(<PanelResizer direction="right" onResize={onResize} size={590} minSize={180} maxSize={600} />);
+    fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowLeft' });
+    expect(onResize).toHaveBeenCalledWith(10);
+  });
+
   it('still resizes by mouse drag', () => {
     const onResize = vi.fn();
     render(<PanelResizer direction="right" onResize={onResize} />);

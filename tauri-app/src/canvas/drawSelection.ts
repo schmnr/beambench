@@ -19,8 +19,8 @@ import {
   ROTATION_CORNER_OFFSET,
   SHEAR_HANDLE_OFFSET,
   ROTATION_ARC_RADIUS,
-  RUBBER_BAND_STROKE,
-  RUBBER_BAND_FILL,
+  SELECTION_LINE_WIDTH,
+  HANDLE_STROKE_WIDTH,
   SHAPE_PREVIEW_STROKE,
   SHAPE_PREVIEW_FILL,
   NODE_SIZE,
@@ -86,7 +86,7 @@ export function drawSelectionHighlight(
       ctx.globalAlpha = 0.5;
     }
     ctx.strokeStyle = theme.selectionStroke;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = SELECTION_LINE_WIDTH;
     ctx.setLineDash(SELECTION_DASH);
     ctx.lineDashOffset = dashOffset ?? 0;
     if (hasOrientedTransform(obj)) {
@@ -124,18 +124,18 @@ function drawHandle(ctx: CanvasRenderingContext2D, handle: HandleInfo, theme: Ca
 
   if (handle.id.startsWith('rotate_')) {
     // Rotation handle: arc with arrowhead
-    drawRotationArrow(ctx, handle);
+    drawRotationArrow(ctx, handle, theme);
   } else {
     // Resize, center, shear handles: squares
     ctx.fillStyle = theme.handleFill;
     ctx.fillRect(handle.screenX - half, handle.screenY - half, HANDLE_SIZE, HANDLE_SIZE);
     ctx.strokeStyle = theme.handleStroke;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = HANDLE_STROKE_WIDTH;
     ctx.strokeRect(handle.screenX - half, handle.screenY - half, HANDLE_SIZE, HANDLE_SIZE);
   }
 }
 
-function drawRotationArrow(ctx: CanvasRenderingContext2D, handle: HandleInfo): void {
+function drawRotationArrow(ctx: CanvasRenderingContext2D, handle: HandleInfo, theme: CanvasTheme): void {
   const r = ROTATION_ARC_RADIUS;
   const PI = Math.PI;
 
@@ -152,7 +152,7 @@ function drawRotationArrow(ctx: CanvasRenderingContext2D, handle: HandleInfo): v
   const spread = 0.45;
 
   ctx.save();
-  ctx.strokeStyle = '#888888';
+  ctx.strokeStyle = theme.accent;
   ctx.lineWidth = 1.5;
   ctx.lineCap = 'round';
 
@@ -461,17 +461,19 @@ export function drawRubberBand(
   ctx: CanvasRenderingContext2D,
   startScreen: Point2D,
   endScreen: Point2D,
-  crossing?: boolean,
+  crossing: boolean | undefined,
+  theme: CanvasTheme,
 ): void {
   const x = Math.min(startScreen.x, endScreen.x);
   const y = Math.min(startScreen.y, endScreen.y);
   const w = Math.abs(endScreen.x - startScreen.x);
   const h = Math.abs(endScreen.y - startScreen.y);
 
-  ctx.fillStyle = crossing ? CROSSING_RUBBER_BAND_FILL : RUBBER_BAND_FILL;
+  // A crossing selection keeps its own green so it stays distinct from a window selection.
+  ctx.fillStyle = crossing ? CROSSING_RUBBER_BAND_FILL : theme.rubberBandFill;
   ctx.fillRect(x, y, w, h);
 
-  ctx.strokeStyle = crossing ? CROSSING_RUBBER_BAND_STROKE : RUBBER_BAND_STROKE;
+  ctx.strokeStyle = crossing ? CROSSING_RUBBER_BAND_STROKE : theme.rubberBandStroke;
   ctx.lineWidth = 1;
   ctx.setLineDash(crossing ? [6, 3] : [4, 3]);
   ctx.strokeRect(x, y, w, h);
@@ -482,15 +484,16 @@ export function drawRubberBand(
 export function drawLasso(
   ctx: CanvasRenderingContext2D,
   points: Point2D[],
+  theme: CanvasTheme,
 ): void {
   if (points.length === 0) return;
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
   for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
   if (points.length > 2) ctx.closePath();
-  ctx.fillStyle = RUBBER_BAND_FILL;
+  ctx.fillStyle = theme.rubberBandFill;
   if (points.length > 2) ctx.fill();
-  ctx.strokeStyle = RUBBER_BAND_STROKE;
+  ctx.strokeStyle = theme.rubberBandStroke;
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 3]);
   ctx.stroke();

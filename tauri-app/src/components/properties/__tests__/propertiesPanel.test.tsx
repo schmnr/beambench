@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { PropertiesPanel } from '../PropertiesPanel';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useUiStore } from '../../../stores/uiStore';
@@ -157,7 +157,10 @@ describe('PropertiesPanel', () => {
       const button = screen.getByRole('button', { name: label });
       expect(button.querySelector('svg')).not.toBeNull();
     });
-    expect(section.querySelectorAll('[role="toolbar"] > div').length).toBe(5);
+    // A plain named group: each mode is its own tab stop, so it is not a toolbar (final fix M4).
+    const modes = within(section).getByRole('group', { name: 'Node Edit' });
+    expect(modes.querySelectorAll(':scope > div').length).toBe(5);
+    expect(section.querySelector('[role="toolbar"]')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Align to Angle (A)' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Insert Midpoint (M)' }));
