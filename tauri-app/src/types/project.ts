@@ -173,6 +173,16 @@ export interface GalvoEntrySettings {
   frequency_khz?: number | null;
   pulse_width_ns?: number | null;
   timing?: Record<string, number> | null;
+  wobble?: GalvoWobble | null;
+}
+
+/** Small overlapping circles traced along a line, to widen the mark. */
+export interface GalvoWobble {
+  enabled: boolean;
+  /** Diameter of each circle. */
+  diameter_mm: number;
+  /** Distance between successive circle centres along the path. */
+  step_mm: number;
 }
 
 /**

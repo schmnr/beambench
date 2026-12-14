@@ -2608,6 +2608,45 @@ fn apply_flood_fill(processed: &mut beambench_raster::ProcessedRaster) {
     }
 }
 
+/// Replace the path of each vector segment with its wobble. `used` counts
+/// the wobble points of the whole job: a job that would pass the limit is
+/// refused before its points are built.
+fn apply_galvo_wobble(
+    segments: &mut [PlanSegment],
+    wobble: &beambench_core::galvo::GalvoWobble,
+    used: &mut usize,
+) -> Result<(), PlannerError> {
+    use crate::wobble::{MAX_WOBBLE_POINTS_PER_JOB, wobble_point_count, wobble_polyline};
+    if wobble.validate().is_err() {
+        return Err(PlannerError::InvalidSettings(
+            "[galvo_wobble_invalid] The wobble diameter or step is outside the allowed range."
+                .into(),
+        ));
+    }
+    for segment in segments {
+        let PlanSegment::Vector {
+            polyline, closed, ..
+        } = segment
+        else {
+            continue;
+        };
+        let length = crate::plan::vector_path_length(polyline, *closed);
+        *used = used.saturating_add(wobble_point_count(length, wobble));
+        if *used > MAX_WOBBLE_POINTS_PER_JOB {
+            return Err(PlannerError::InvalidSettings(
+                "[galvo_wobble_too_long] Wobble would make this job too large. Increase the step, reduce the passes, or shorten the path."
+                    .into(),
+            ));
+        }
+        if let Some(path) = wobble_polyline(polyline, *closed, wobble) {
+            *polyline = path;
+            // The wobble of a closed path already returns to its start.
+            *closed = false;
+        }
+    }
+    Ok(())
+}
+
 /// Build an execution plan from a project.
 ///
 /// Reads the project's persisted [`beambench_core::ProjectOptimization`]
@@ -2839,6 +2878,7 @@ fn build_plan_inner(
     let layer_order: Vec<String> = enabled_layers.iter().map(|l| l.id.to_string()).collect();
 
     let mut all_segments = Vec::new();
+    let mut wobble_points_used = 0usize;
     // Start index of every layer entry and every pass. Travel optimization
     // may reorder only within one of these runs: across them it would change
     // layer order (cut before engrave) or interleave passes.
@@ -4080,6 +4120,23 @@ fn build_plan_inner(
                                 all_segments.drain(pre_vector_count..).collect();
                             apply_tabs(&mut layer_segments, tab_count, tab_width);
                             all_segments.extend(layer_segments);
+                        }
+
+                        // 5g. Galvo wobble. Runs last, so kerf offset, ordering
+                        // and tabs all work on the clean geometry.
+                        if input.depth_map_output == crate::DepthMapOutput::Galvo
+                            && let Some(wobble) = layer
+                                .primary_entry()
+                                .galvo
+                                .as_ref()
+                                .and_then(|galvo| galvo.wobble.as_ref())
+                            && wobble.enabled
+                        {
+                            apply_galvo_wobble(
+                                &mut all_segments[pre_vector_count..],
+                                wobble,
+                                &mut wobble_points_used,
+                            )?;
                         }
                     }
                 }
@@ -11056,5 +11113,132 @@ mod tests {
             .unwrap()
             .ramp_length_mm = -1.0;
         assert_eq!(effective_layer_ramp_length_mm(&layer), 0.0);
+    }
+
+    // ---- Galvo wobble ----
+
+    fn wobble_project(
+        wobble: Option<beambench_core::galvo::GalvoWobble>,
+        edit: impl FnOnce(&mut beambench_core::layer::VectorSettings),
+    ) -> Project {
+        let mut project = create_test_project();
+        let mut layer = Layer::new("Cut", OperationType::Line);
+        layer.primary_entry_mut().galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+            wobble,
+            ..Default::default()
+        });
+        edit(layer.primary_entry_mut().vector_settings.as_mut().unwrap());
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        project.objects.push(ProjectObject::new(
+            "Square",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(50.0, 50.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 40.0,
+                height: 40.0,
+                corner_radius: 0.0,
+            },
+        ));
+        project
+    }
+
+    fn wobble_on(diameter_mm: f64, step_mm: f64) -> Option<beambench_core::galvo::GalvoWobble> {
+        Some(beambench_core::galvo::GalvoWobble {
+            enabled: true,
+            diameter_mm,
+            step_mm,
+        })
+    }
+
+    fn vector_paths(plan: &ExecutionPlan) -> Vec<(Vec<Point2D>, bool)> {
+        plan.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Vector {
+                    polyline, closed, ..
+                } => Some((polyline.clone(), *closed)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn wobble_replaces_every_pass_with_loops_and_widens_bounds_and_time() {
+        let plain = depth_plan(&wobble_project(None, |s| s.passes = 3)).unwrap();
+        let wobbled = depth_plan(&wobble_project(wobble_on(0.2, 0.05), |s| s.passes = 3)).unwrap();
+        let plain_paths = vector_paths(&plain);
+        let paths = vector_paths(&wobbled);
+        assert_eq!(plain_paths.len(), 3);
+        assert_eq!(paths.len(), 3);
+        for (path, closed) in &paths {
+            assert!(!closed, "the wobble closes itself");
+            assert_eq!(path.first(), path.last());
+            // 160 mm at 0.05 mm per turn.
+            assert_eq!(
+                path.len(),
+                crate::wobble::wobble_point_count(160.0, &wobble_on(0.2, 0.05).unwrap())
+            );
+        }
+        // Circles are drawn as short straight pieces, so the extreme of a loop
+        // can fall up to the chord tolerance inside the true circle.
+        assert!((wobbled.bounds.min.x - (plain.bounds.min.x - 0.1)).abs() < 0.006);
+        assert!((wobbled.bounds.max.x - (plain.bounds.max.x + 0.1)).abs() < 0.006);
+        assert!((wobbled.bounds.min.y - (plain.bounds.min.y - 0.1)).abs() < 0.006);
+        assert!((wobbled.bounds.max.y - (plain.bounds.max.y + 0.1)).abs() < 0.006);
+        // Each turn is close to one circumference: pi * 0.2 / 0.05 = 12.6.
+        let ratio = wobbled.total_distance_mm / plain.total_distance_mm;
+        assert!((11.5..13.5).contains(&ratio), "{ratio}");
+        assert!(wobbled.estimated_duration_secs > plain.estimated_duration_secs * 10.0);
+    }
+
+    #[test]
+    fn wobble_is_ignored_when_off_and_on_gantry_machines() {
+        let plain = vector_paths(&depth_plan(&wobble_project(None, |_| {})).unwrap());
+        let mut off = wobble_on(0.2, 0.05);
+        off.as_mut().unwrap().enabled = false;
+        assert_eq!(
+            vector_paths(&depth_plan(&wobble_project(off, |_| {})).unwrap()),
+            plain
+        );
+        let gantry = build_plan(&wobble_project(wobble_on(0.2, 0.05), |_| {})).unwrap();
+        assert_eq!(vector_paths(&gantry), plain);
+    }
+
+    #[test]
+    fn wobble_follows_tabs_and_leaves_their_gaps_open() {
+        let tabs = |s: &mut beambench_core::layer::VectorSettings| {
+            s.tab_count = 2;
+            s.tab_width_mm = 3.0;
+        };
+        let plain = vector_paths(&depth_plan(&wobble_project(None, tabs)).unwrap());
+        let paths = vector_paths(&depth_plan(&wobble_project(wobble_on(0.2, 0.05), tabs)).unwrap());
+        assert!(plain.len() >= 2, "{}", plain.len());
+        assert_eq!(paths.len(), plain.len());
+        for ((path, _), (original, _)) in paths.iter().zip(&plain) {
+            assert!(path.len() > original.len());
+            // Each piece starts one radius from where the clean piece starts.
+            let offset = path[0].distance_to(&original[0]);
+            assert!((offset - 0.1).abs() < 1e-9, "{offset}");
+        }
+    }
+
+    #[test]
+    fn wobble_outside_its_range_or_too_large_for_one_job_is_refused() {
+        let error = depth_plan(&wobble_project(wobble_on(0.0, 0.05), |_| {})).unwrap_err();
+        assert!(
+            error.to_string().contains("[galvo_wobble_invalid]"),
+            "{error}"
+        );
+        // 160 mm at 0.005 mm per turn is 32,000 turns a pass.
+        let error =
+            depth_plan(&wobble_project(wobble_on(0.2, 0.005), |s| s.passes = 10)).unwrap_err();
+        assert!(
+            error.to_string().contains("[galvo_wobble_too_long]"),
+            "{error}"
+        );
+        // One pass of the same job fits.
+        depth_plan(&wobble_project(wobble_on(0.2, 0.005), |_| {})).unwrap();
     }
 }

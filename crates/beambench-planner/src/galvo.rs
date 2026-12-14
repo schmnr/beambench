@@ -826,6 +826,7 @@ mod tests {
                 frequency_khz: Some(45.0),
                 pulse_width_ns: Some(200),
                 timing: Some(timing),
+                wobble: None,
             },
         );
         let diode_layer = with_galvo(

@@ -590,6 +590,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     profile={activeProfile?.galvo}
                     bsl={isBslGalvo}
                     settings={entry.galvo}
+                    wobble={usesLineSurface(entry.operation)}
+                    displayUnit={displayUnit}
                     onChange={galvo => void updateCutEntry(layer.id, entry.id, { galvo })}
                   />
                 )}

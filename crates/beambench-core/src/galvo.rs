@@ -417,6 +417,52 @@ pub struct GalvoEntrySettings {
     /// Timing for this entry in place of the profile's timing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timing: Option<GalvoTiming>,
+    /// Wobble for Line entries. Unset means off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wobble: Option<GalvoWobble>,
+}
+
+/// Smallest and largest wobble circle diameter, in millimetres.
+pub const GALVO_WOBBLE_DIAMETER_MM_RANGE: (f64, f64) = (0.01, 5.0);
+/// Smallest and largest distance between wobble circle centres, in millimetres.
+pub const GALVO_WOBBLE_STEP_MM_RANGE: (f64, f64) = (0.005, 5.0);
+
+/// Wobble traces small overlapping circles along a vector path so the mark
+/// is wider than the beam. The artwork is not changed: the circles are
+/// generated when the toolpath is planned.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoWobble {
+    pub enabled: bool,
+    /// Diameter of each circle.
+    pub diameter_mm: f64,
+    /// Distance between successive circle centres along the path.
+    pub step_mm: f64,
+}
+
+impl Default for GalvoWobble {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            diameter_mm: 0.2,
+            step_mm: 0.05,
+        }
+    }
+}
+
+impl GalvoWobble {
+    /// Check the values. Nothing is adjusted: a value that is out of range
+    /// is an error for the caller to report.
+    pub fn validate(&self) -> Result<(), GalvoSettingsError> {
+        let inside = |value: f64, (min, max): (f64, f64)| value >= min && value <= max;
+        if !inside(self.diameter_mm, GALVO_WOBBLE_DIAMETER_MM_RANGE) {
+            return Err(GalvoSettingsError::InvalidWobble { field: "diameter" });
+        }
+        if !inside(self.step_mm, GALVO_WOBBLE_STEP_MM_RANGE) {
+            return Err(GalvoSettingsError::InvalidWobble { field: "step" });
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Error)]
@@ -435,6 +481,8 @@ pub enum GalvoSettingsError {
     InvalidSourceOutput,
     #[error("galvo timing value `{field}` is not valid")]
     InvalidTiming { field: &'static str },
+    #[error("the wobble {field} is outside the allowed range")]
+    InvalidWobble { field: &'static str },
     #[error("galvo source `{id}` is not valid: {reason}")]
     InvalidSource { id: String, reason: &'static str },
 }
@@ -643,6 +691,11 @@ mod tests {
                 laser_on_delay_us: -50,
                 ..GalvoTiming::default()
             }),
+            wobble: Some(GalvoWobble {
+                enabled: true,
+                diameter_mm: 0.3,
+                step_mm: 0.04,
+            }),
         };
         let json = serde_json::to_string(&entry).unwrap();
         assert_eq!(
@@ -669,6 +722,50 @@ mod tests {
         let entry: GalvoEntrySettings = serde_json::from_str("{}").unwrap();
         assert_eq!(entry, GalvoEntrySettings::default());
         assert_eq!(serde_json::to_string(&entry).unwrap(), "{}");
+    }
+
+    #[test]
+    fn wobble_is_off_and_unwritten_unless_set_and_partial_values_take_defaults() {
+        let old: GalvoEntrySettings =
+            serde_json::from_str(r#"{"source_id":"fiber","frequency_khz":45.0}"#).unwrap();
+        assert_eq!(old.wobble, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("wobble"));
+        let partial: GalvoEntrySettings =
+            serde_json::from_str(r#"{"wobble":{"enabled":true}}"#).unwrap();
+        assert_eq!(
+            partial.wobble,
+            Some(GalvoWobble {
+                enabled: true,
+                diameter_mm: 0.2,
+                step_mm: 0.05,
+            })
+        );
+        assert!(!GalvoWobble::default().enabled);
+    }
+
+    #[test]
+    fn wobble_values_outside_the_range_are_reported_not_adjusted() {
+        assert_eq!(GalvoWobble::default().validate(), Ok(()));
+        for diameter_mm in [0.0, 0.009, 5.01, -1.0, f64::NAN, f64::INFINITY] {
+            let wobble = GalvoWobble {
+                diameter_mm,
+                ..GalvoWobble::default()
+            };
+            assert_eq!(
+                wobble.validate(),
+                Err(GalvoSettingsError::InvalidWobble { field: "diameter" })
+            );
+        }
+        for step_mm in [0.0, 0.004, 5.01, f64::NAN] {
+            let wobble = GalvoWobble {
+                step_mm,
+                ..GalvoWobble::default()
+            };
+            assert_eq!(
+                wobble.validate(),
+                Err(GalvoSettingsError::InvalidWobble { field: "step" })
+            );
+        }
     }
 
     #[test]

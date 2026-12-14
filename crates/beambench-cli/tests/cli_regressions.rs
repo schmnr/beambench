@@ -1179,6 +1179,7 @@ fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
             laser_on_delay_us: -42,
             ..Default::default()
         }),
+        wobble: None,
     });
     entries.insert(2, extra);
     sandbox.save_project(&project);

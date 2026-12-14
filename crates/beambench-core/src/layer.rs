@@ -1068,6 +1068,7 @@ mod tests {
             frequency_khz: Some(45.0),
             pulse_width_ns: Some(100),
             timing: None,
+            wobble: None,
         });
         let json = serde_json::to_string(&entry).unwrap();
         assert!(json.contains("\"galvo\":{\"source_id\":\"fiber\""));
