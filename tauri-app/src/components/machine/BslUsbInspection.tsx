@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { G3Result } from './G3Result';
-import { G3_BTN, useG3ResultsSlot } from './g3Ui';
+import { Button } from '../shared/Button';
+import { useG3ResultsSlot } from './g3Ui';
 
 /** An explicit descriptor read after the regular scan identified a BSL USB ID. */
 export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: boolean; showDescriptors?: boolean }) {
@@ -51,22 +52,22 @@ export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: b
   }
 
   return (
-    <div className={inTools ? 'contents' : 'mt-2 space-y-1 text-xs'}>
-      {showDescriptors && <button
-        className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60"
+    <div className={inTools ? 'contents' : 'mt-2 space-y-1 text-label'}>
+      {showDescriptors && <Button
+        wrap
         disabled={busy}
         onClick={() => void inspect()}
       >
         {busy ? t('common.loading') : t('dialog.device_settings.inspect_bsl_usb')}
-      </button>}
+      </Button>}
       {hasSdk && (
-        <button
-          className={inTools ? G3_BTN : 'rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover disabled:opacity-60'}
+        <Button
+          wrap
           disabled={busy}
           onClick={() => void readBoardStatus()}
         >
           {t('dialog.device_settings.read_bsl_board_status')}
-        </button>
+        </Button>
       )}
       {(report || error) && <G3Result title={t('dialog.device_settings.read_bsl_board_status')}>
         {report && <div role="status">

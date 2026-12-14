@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Naciśnij fizyczny przycisk urządzenia, aby rozpocząć lub wznowić.",
         "state": {
-          "idle": "BEZCZYNNE",
-          "preparing": "PRZYGOTOWANIE",
-          "ready_to_run": "GOTOWE DO URUCHOMIENIA",
-          "running": "URUCHOMIONE",
-          "paused": "WSTRZYMANE",
-          "completed": "UKOŃCZONE",
-          "failed": "BŁĄD",
-          "cancelled": "ANULOWANE"
+          "idle": "Bezczynne",
+          "preparing": "Przygotowanie",
+          "ready_to_run": "Gotowe do uruchomienia",
+          "running": "Uruchomione",
+          "paused": "Wstrzymane",
+          "completed": "Ukończone",
+          "failed": "Błąd",
+          "cancelled": "Anulowane"
         },
         "lines": "{acknowledged} / {total} linii",
         "elapsed": "Upłynęło: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Czekam..."
         }
       },
-      "job_control": {
-        "cancel": "Anuluj",
-        "pause": "Pauza",
-        "resume": "Wznów",
-        "start": "Zacznij"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Dolny środek",
@@ -2329,6 +2323,8 @@
         "planned_source": "Planowane źródło",
         "section_job": "Zadanie",
         "section_light_door": "Światło i drzwi",
+        "section_placement": "Rozmieszczenie",
+        "frame_mode": "Kształt ramki",
         "frame_mode_rect": "Box",
         "frame_warning": "Rama przesunie głowicę lasera wokół granic projektu przy wyłączonym laserze. Upewnij się, że miejsce pracy jest czyste.",
         "go_to_user_origin": "Przejdź do Pochodzenia użytkownika",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Klawisz skrótu (np. Ctrl+1)",
         "toolbar": "Pasek narzędzi",
         "run": "Uruchomić",
-        "run_short": "R",
         "edit": "Redagować",
-        "edit_short": "E",
-        "delete": "Usuwać",
-        "delete_short": "X"
+        "delete": "Usuwać"
       },
       "continue_job": {
         "continue": "Kontynuuj od miejsca zatrzymania",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Dodaj elementy do biblioteki grafik",
       "filter_library": "Biblioteka grafik Beam Bench",
       "filter_artwork": "Grafika"
+    },
+    "camera": {
+      "no_camera_hint": "Podłącz kamerę, a następnie wyszukaj ponownie."
+    },
+    "macros": {
+      "empty_title": "Brak makr",
+      "empty_hint": "Zapisz często wysyłany G-code i uruchamiaj go jednym kliknięciem."
+    },
+    "console": {
+      "empty": "Tutaj pojawią się polecenia i odpowiedzi."
     }
   },
   "warp_tool": {

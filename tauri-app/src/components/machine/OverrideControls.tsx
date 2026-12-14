@@ -4,11 +4,64 @@ import { useMachineStore } from '../../stores/machineStore';
 import { machineService } from '../../services/machineService';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
+import { Button } from '../shared/Button';
+import { Section } from '../shared/Panel';
+import { Tooltip } from '../shared/Tooltip';
 
-const DECREASE_10_LABEL = '-10%';
-const DECREASE_1_LABEL = '-1%';
-const INCREASE_1_LABEL = '+1%';
-const INCREASE_10_LABEL = '+10%';
+const DECREASE_STEPS: { action: OverrideAction; label: string }[] = [
+  { action: 'decrease_10', label: '-10%' },
+  { action: 'decrease_1', label: '-1%' },
+];
+const INCREASE_STEPS: { action: OverrideAction; label: string }[] = [
+  { action: 'increase_1', label: '+1%' },
+  { action: 'increase_10', label: '+10%' },
+];
+const RESET_ACTION: OverrideAction = 'reset';
+
+/** 24px buttons with no side padding, so five fit beside the row label at panel width. */
+const STEP_BUTTON_CLASS = '!h-6 w-full !px-0';
+
+function OverrideRow({
+  label,
+  percent,
+  resetLabel,
+  onAction,
+}: {
+  label: string;
+  percent: number;
+  resetLabel: string;
+  onAction: (action: OverrideAction) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="grid grid-cols-[minmax(44px,max-content)_repeat(5,minmax(0,1fr))] items-center gap-1"
+    >
+      <span className="pr-1 text-bb-text-soft">{label}</span>
+      {DECREASE_STEPS.map((step) => (
+        <Button key={step.action} className={STEP_BUTTON_CLASS} onClick={() => onAction(step.action)}>
+          {step.label}
+        </Button>
+      ))}
+      <Tooltip label={resetLabel}>
+        <Button
+          tone="tint"
+          className={`${STEP_BUTTON_CLASS} tabular-nums`}
+          aria-label={`${percent}% ${resetLabel}`}
+          onClick={() => onAction(RESET_ACTION)}
+        >
+          {percent}%
+        </Button>
+      </Tooltip>
+      {INCREASE_STEPS.map((step) => (
+        <Button key={step.action} className={STEP_BUTTON_CLASS} onClick={() => onAction(step.action)}>
+          {step.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 export function OverrideControls() {
   const { t } = useTranslation();
@@ -40,65 +93,29 @@ export function OverrideControls() {
     }
   };
 
-  const btnClass =
-    'px-1.5 py-0.5 text-xs rounded bg-bb-hover text-bb-text hover:bg-bb-border';
+  const resetLabel = t('panels.machine.overrides.reset_to_100');
 
   return (
-    <div className="flex flex-col gap-1.5 text-xs">
-      <div className="text-bb-text-muted font-medium">{t('panels.machine.overrides.title')}</div>
-
-      <div className="flex items-center gap-1">
-        <span className="w-12 text-bb-text-muted">{t('panels.machine.overrides.feed')}</span>
-        <button className={btnClass} onClick={() => handleFeed('decrease_10')}>
-          {DECREASE_10_LABEL}
-        </button>
-        <button className={btnClass} onClick={() => handleFeed('decrease_1')}>
-          {DECREASE_1_LABEL}
-        </button>
-        <button
-          className={btnClass}
-          onClick={() => handleFeed('reset')}
-          title={t('panels.machine.overrides.reset_to_100')}
-        >
-          {feedPercent}%
-        </button>
-        <button className={btnClass} onClick={() => handleFeed('increase_1')}>
-          {INCREASE_1_LABEL}
-        </button>
-        <button className={btnClass} onClick={() => handleFeed('increase_10')}>
-          {INCREASE_10_LABEL}
-        </button>
-      </div>
-
-      <div className="flex items-center gap-1">
-        <span className="w-12 text-bb-text-muted">{t('panels.machine.overrides.power')}</span>
-        <button className={btnClass} onClick={() => handleSpindle('decrease_10')}>
-          {DECREASE_10_LABEL}
-        </button>
-        <button className={btnClass} onClick={() => handleSpindle('decrease_1')}>
-          {DECREASE_1_LABEL}
-        </button>
-        <button
-          className={btnClass}
-          onClick={() => handleSpindle('reset')}
-          title={t('panels.machine.overrides.reset_to_100')}
-        >
-          {spindlePercent}%
-        </button>
-        <button className={btnClass} onClick={() => handleSpindle('increase_1')}>
-          {INCREASE_1_LABEL}
-        </button>
-        <button className={btnClass} onClick={() => handleSpindle('increase_10')}>
-          {INCREASE_10_LABEL}
-        </button>
-      </div>
-
-      <button
-        className="text-xs px-2 py-0.5 rounded bg-bb-hover text-bb-text-muted hover:bg-bb-border hover:text-bb-text"
-        onClick={handleResetAll}
-      >
-        {t('panels.machine.overrides.reset_all')}
-      </button>
-    </div>
+    <Section
+      title={t('panels.machine.overrides.title')}
+      actions={
+        <Button tone="quiet" className="-my-1" onClick={() => void handleResetAll()}>
+          {t('panels.machine.overrides.reset_all')}
+        </Button>
+      }
+    >
+      <OverrideRow
+        label={t('panels.machine.overrides.feed')}
+        percent={feedPercent}
+        resetLabel={resetLabel}
+        onAction={(action) => void handleFeed(action)}
+      />
+      <OverrideRow
+        label={t('panels.machine.overrides.power')}
+        percent={spindlePercent}
+        resetLabel={resetLabel}
+        onAction={(action) => void handleSpindle(action)}
+      />
+    </Section>
   );
 }

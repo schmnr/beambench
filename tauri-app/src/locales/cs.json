@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Spusťte nebo obnovte úlohu stisknutím fyzického tlačítka stroje.",
         "state": {
-          "idle": "NEČINNÉ",
-          "preparing": "PŘÍPRAVA",
-          "ready_to_run": "PŘIPRAVENO KE SPUŠTĚNÍ",
-          "running": "BĚŽÍ",
-          "paused": "POZASTAVENO",
-          "completed": "DOKONČENO",
-          "failed": "SELHALO",
-          "cancelled": "ZRUŠENO"
+          "idle": "Nečinné",
+          "preparing": "Příprava",
+          "ready_to_run": "Připraveno ke spuštění",
+          "running": "Běží",
+          "paused": "Pozastaveno",
+          "completed": "Dokončeno",
+          "failed": "Selhalo",
+          "cancelled": "Zrušeno"
         },
         "lines": "{acknowledged} / {total} řádků",
         "elapsed": "Uplynulo: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "čekání..."
         }
       },
-      "job_control": {
-        "cancel": "Zrušit",
-        "pause": "Pauza",
-        "resume": "Pokračovat",
-        "start": "Začněte"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Spodní střed",
@@ -2329,6 +2323,8 @@
         "planned_source": "Plánovaný zdroj",
         "section_job": "Úloha",
         "section_light_door": "Světlo a dvířka",
+        "section_placement": "Umístění",
+        "frame_mode": "Tvar rámu",
         "frame_mode_rect": "Box",
         "frame_warning": "Rám bude pohybovat laserovou hlavou kolem hranic projektu s vypnutým laserem. Zajistěte, aby byl pracovní prostor volný.",
         "go_to_user_origin": "Přejděte na stránku User Origin",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Klávesová zkratka (např. Ctrl+1)",
         "toolbar": "Panel nástrojů",
         "run": "Běh",
-        "run_short": "R",
         "edit": "Upravit",
-        "edit_short": "E",
-        "delete": "Vymazat",
-        "delete_short": "X"
+        "delete": "Vymazat"
       },
       "continue_job": {
         "continue": "Pokračovat tam, kde se zastavila",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Přidat položky do knihovny grafiky",
       "filter_library": "Knihovna grafiky Beam Bench",
       "filter_artwork": "Grafika"
+    },
+    "camera": {
+      "no_camera_hint": "Připojte kameru a pak hledejte znovu."
+    },
+    "macros": {
+      "empty_title": "Zatím žádná makra",
+      "empty_hint": "Uložte G-kód, který často posíláte, a spouštějte ho jedním kliknutím."
+    },
+    "console": {
+      "empty": "Zde se zobrazí příkazy a odpovědi."
     }
   },
   "warp_tool": {

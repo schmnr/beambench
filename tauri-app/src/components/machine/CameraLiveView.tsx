@@ -7,6 +7,7 @@ import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { drawCameraWorkArea, drawCorrectedCameraImage } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { useCameraToneFilter } from './CameraToneFilter';
+import { Button } from '../shared/Button';
 
 /** Widest corrected picture drawn per frame. The panel shows it smaller. */
 const CORRECTED_VIEW_MAX_WIDTH_PX = 1280;
@@ -162,11 +163,10 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
   return <div className="relative space-y-1">
     {tone.defs}
     <div className="flex items-center gap-2">
-      <button type="button" className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-60"
-        disabled={!watching && busy} onClick={() => watching ? owner.current?.abort() : void start()}>
+      <Button disabled={!watching && busy} onClick={() => watching ? owner.current?.abort() : void start()}>
         {t(watching ? 'panels.machine.camera.stop_live_view' : 'panels.machine.camera.start_live_view')}
-      </button>
-      {watching && <span className="text-bb-text-muted">
+      </Button>
+      {watching && <span className="text-hint tabular-nums text-bb-text-muted">
         {fps === null ? t('panels.machine.camera.capture_stage.opening') :
           fps === 0 ? t('panels.machine.camera.waiting_live_frames') : `${fps} fps`}
       </span>}
@@ -175,10 +175,10 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
     <video ref={video} hidden={!watching} autoPlay muted playsInline style={tone.style}
       aria-label={showCorrected ? undefined : device.display_name} aria-hidden={showCorrected || undefined}
       className={showCorrected ? 'pointer-events-none absolute h-px w-px opacity-0'
-        : 'max-h-64 w-full rounded bg-bb-bg object-contain'} />
+        : 'max-h-64 w-full rounded-bb-control bg-bb-track object-contain'} />
     <canvas ref={corrected} hidden={!showCorrected} role="img" style={tone.style}
       aria-label={showCorrected ? device.display_name : undefined}
-      className="max-h-64 w-full rounded bg-bb-bg object-contain" />
+      className="max-h-64 w-full rounded-bb-control bg-bb-track object-contain" />
     {error && <p role="alert">{error}</p>}
   </div>;
 }

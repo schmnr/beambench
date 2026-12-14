@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Premi il pulsante fisico della macchina per avviare o riprendere.",
         "state": {
-          "idle": "INATTIVO",
-          "preparing": "PREPARAZIONE",
-          "ready_to_run": "PRONTO",
-          "running": "IN ESECUZIONE",
-          "paused": "IN PAUSA",
-          "completed": "COMPLETATO",
-          "failed": "NON RIUSCITO",
-          "cancelled": "ANNULLATO"
+          "idle": "Inattivo",
+          "preparing": "Preparazione",
+          "ready_to_run": "Pronto",
+          "running": "In esecuzione",
+          "paused": "In pausa",
+          "completed": "Completato",
+          "failed": "Non riuscito",
+          "cancelled": "Annullato"
         },
         "lines": "{acknowledged} / {total} righe",
         "elapsed": "Trascorso: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "In attesa..."
         }
       },
-      "job_control": {
-        "cancel": "Annulla",
-        "pause": "Pausa",
-        "resume": "Riprendi",
-        "start": "Inizia"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "In basso al centro",
@@ -2329,6 +2323,8 @@
         "planned_source": "Sorgente prevista",
         "section_job": "Lavoro",
         "section_light_door": "Luce e sportello",
+        "section_placement": "Posizionamento",
+        "frame_mode": "Forma della cornice",
         "frame_mode_rect": "Box",
         "frame_warning": "Il telaio sposterà la testa del laser attorno ai limiti del progetto con il laser spento. Assicurarsi che l'area di lavoro sia libera.",
         "go_to_user_origin": "Vai a Origine utente",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Tasto di scelta rapida (ad esempio Ctrl+1)",
         "toolbar": "Barra degli strumenti",
         "run": "Correre",
-        "run_short": "R",
         "edit": "Modificare",
-        "edit_short": "E",
-        "delete": "Eliminare",
-        "delete_short": "X"
+        "delete": "Eliminare"
       },
       "continue_job": {
         "continue": "Continua da dove si è fermato",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Aggiungi elementi alla libreria grafica",
       "filter_library": "Libreria grafica Beam Bench",
       "filter_artwork": "Grafica"
+    },
+    "camera": {
+      "no_camera_hint": "Collegane una, poi cerca di nuovo."
+    },
+    "macros": {
+      "empty_title": "Ancora nessuna macro",
+      "empty_hint": "Salva il G-code che invii spesso ed eseguilo con un clic."
+    },
+    "console": {
+      "empty": "Comandi e risposte compaiono qui."
     }
   },
   "warp_tool": {

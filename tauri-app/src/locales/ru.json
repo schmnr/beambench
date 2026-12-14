@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Нажмите физическую кнопку станка, чтобы запустить или продолжить работу.",
         "state": {
-          "idle": "ОЖИДАНИЕ",
-          "preparing": "ПОДГОТОВКА",
-          "ready_to_run": "ГОТОВО К ЗАПУСКУ",
-          "running": "ВЫПОЛНЯЕТСЯ",
-          "paused": "ПАУЗА",
-          "completed": "ЗАВЕРШЕНО",
-          "failed": "ОШИБКА",
-          "cancelled": "ОТМЕНЕНО"
+          "idle": "Ожидание",
+          "preparing": "Подготовка",
+          "ready_to_run": "Готово к запуску",
+          "running": "Выполняется",
+          "paused": "Пауза",
+          "completed": "Завершено",
+          "failed": "Ошибка",
+          "cancelled": "Отменено"
         },
         "lines": "{acknowledged} / {total} строк",
         "elapsed": "Прошло: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Ожидание..."
         }
       },
-      "job_control": {
-        "cancel": "Отмена",
-        "pause": "Пауза",
-        "resume": "Продолжить",
-        "start": "Старт"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Нижний центр",
@@ -2329,6 +2323,8 @@
         "planned_source": "Запланированный источник",
         "section_job": "Задание",
         "section_light_door": "Свет и дверца",
+        "section_placement": "Размещение",
+        "frame_mode": "Форма рамки",
         "frame_mode_rect": "Box",
         "frame_warning": "Рамка будет перемещать лазерную головку по границам проекта при выключенном лазере. Убедитесь, что рабочая зона свободна.",
         "go_to_user_origin": "Перейти к происхождению пользователя",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Горячая клавиша (например, Ctrl+1)",
         "toolbar": "Панель инструментов",
         "run": "Бегать",
-        "run_short": "R",
         "edit": "Редактировать",
-        "edit_short": "E",
-        "delete": "Удалить",
-        "delete_short": "X"
+        "delete": "Удалить"
       },
       "continue_job": {
         "continue": "Продолжить с места остановки",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Добавить элементы в библиотеку графики",
       "filter_library": "Библиотека графики Beam Bench",
       "filter_artwork": "Графика"
+    },
+    "camera": {
+      "no_camera_hint": "Подключите камеру и выполните поиск снова."
+    },
+    "macros": {
+      "empty_title": "Макросов пока нет",
+      "empty_hint": "Сохраните G-код, который часто отправляете, и запускайте его одним щелчком."
+    },
+    "console": {
+      "empty": "Здесь появятся команды и ответы."
     }
   },
   "warp_tool": {

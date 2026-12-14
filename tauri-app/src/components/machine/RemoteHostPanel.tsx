@@ -9,6 +9,13 @@ import { sessionJobOptions } from '../../types/jobOptions';
 import type { StartFromMode, AnchorPoint } from '../../types/project';
 import type { PortInfo } from '../../types/machine';
 import { PreviewWindow } from '../dialogs/PreviewWindow';
+import { ChevronRight, Square } from '../../icons';
+import { Button } from '../shared/Button';
+import { dialogControlClassName } from '../shared/DialogPrimitives';
+import { Select } from '../shared/Select';
+import { Toggle } from '../shared/Toggle';
+import { CONNECTION_LABEL_KEYS } from './connectionLabels';
+import { JOB_STATE_FILL_CLASSES, STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, stateTone } from './stateColors';
 
 const START_FROM_MODES = ['absolute_coords', 'current_position', 'user_origin'] as const;
 const JOB_ANCHORS = [
@@ -23,11 +30,26 @@ const JOB_ANCHORS = [
   'bottom_right',
 ] as const;
 
-const field =
-  'w-full min-w-0 rounded border border-bb-border bg-bb-bg px-2 py-1.5 text-xs text-bb-text';
-const control =
-  'rounded border px-2 py-1.5 text-xs disabled:opacity-50 disabled:cursor-not-allowed';
-const button = `${control} border-bb-border bg-bb-bg text-bb-text hover:bg-bb-hover`;
+/** Host requests the panel's controls send. */
+const HOST_PATH = {
+  CONNECT: 'remote/connect',
+  HOME: 'machine/home',
+  UNLOCK: 'machine/unlock',
+  ORIGIN: 'remote/origin',
+  FRAME: 'remote/frame',
+  START: 'remote/start',
+  PAUSE: 'jobs/pause',
+  RESUME: 'jobs/resume',
+  RELEASE: 'remote/release',
+} as const;
+
+const FIELD = `${dialogControlClassName} w-full min-w-0`;
+const FIELD_LABEL = 'flex flex-col gap-1 text-bb-text-muted';
+// Button cannot draw solid red: this is the one solid red control in the panel.
+const STOP_BUTTON =
+  'inline-flex min-h-bb-control w-full items-center justify-center gap-1.5 rounded-bb-control bg-bb-error px-2.5 py-1 text-label font-semibold text-bb-on-error transition-colors hover:bg-bb-error-hover disabled:cursor-not-allowed disabled:bg-bb-surface disabled:text-bb-text-disabled';
+const SUMMARY =
+  'flex cursor-pointer select-none list-none items-center gap-1.5 py-1 text-label font-medium text-bb-text-soft hover:text-bb-text [&::-webkit-details-marker]:hidden';
 export function RemoteHostPanel() {
   const { t } = useTranslation();
   const state = useRemoteHostStore();
@@ -107,22 +129,22 @@ export function RemoteHostPanel() {
   };
   const progress = snapshot?.progress;
   return (
-    <div className="flex min-w-0 flex-col gap-3 text-xs" data-testid="remote-host-panel">
+    <div className="flex min-w-0 flex-col gap-3 text-label" data-testid="remote-host-panel">
       <p className="text-bb-text-muted">{t('remote_host.independent')}</p>
       {state.configured && (
         <div className="flex items-center justify-between gap-2">
           <span className="min-w-0 break-all font-medium">{state.url}</span>
-          <button className={button} onClick={() => setShowSettings((s) => !s)}>
+          <Button onClick={() => setShowSettings((s) => !s)}>
             {t('remote_host.settings')}
-          </button>
+          </Button>
         </div>
       )}
       {(!state.configured || showSettings) && (
         <>
-          <label className="flex flex-col gap-1">
+          <label className={FIELD_LABEL}>
             {t('remote_host.address')}
             <input
-              className={field}
+              className={FIELD}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder={t('remote_host.address')}
@@ -130,20 +152,21 @@ export function RemoteHostPanel() {
               autoComplete="off"
             />
           </label>
-          <label className="flex flex-col gap-1">
+          <label className={FIELD_LABEL}>
             {t('remote_host.token')}
             <input
               type="password"
-              className={field}
+              className={FIELD}
               value={token}
               onChange={(e) => setToken(e.target.value)}
               disabled={active || busy}
               autoComplete="off"
             />
           </label>
-          <div className="flex flex-wrap gap-1">
-            <button
-              className={button}
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              fill
+              wrap
               disabled={active || busy || !address.trim() || token.length < 32}
               onClick={() =>
                 void run(async () => {
@@ -157,10 +180,11 @@ export function RemoteHostPanel() {
               }
             >
               {t('remote_host.save')}
-            </button>
+            </Button>
             {state.configured && (
-              <button
-                className={button}
+              <Button
+                fill
+                wrap
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -170,15 +194,15 @@ export function RemoteHostPanel() {
                 }
               >
                 {t('remote_host.connect')}
-              </button>
+              </Button>
             )}
           </div>
         </>
       )}
       {state.configured && !showSettings && (
-        <button className={button} disabled={busy} onClick={() => void run(claim)}>
+        <Button wrap disabled={busy} onClick={() => void run(claim)}>
           {t('remote_host.connect')}
-        </button>
+        </Button>
       )}
       {!state.configured && <p className="text-bb-text-muted">{t('remote_host.setup')}</p>}
       {state.configured && (
@@ -204,8 +228,25 @@ export function RemoteHostPanel() {
       {online && !snapshot?.owned && (
         <p className="text-bb-warning-fg">{t('remote_host.owned_elsewhere')}</p>
       )}
+      {online && snapshot?.machine && (() => {
+        // The host machine's state, so an alarm on the host shows here as on the local panel.
+        // Offline, the last snapshot is stale; the "Host state unknown" line covers that instead.
+        const session = snapshot.machine.session_state;
+        const tone = stateTone(session, null);
+        return (
+          <div className="flex min-h-[18px] flex-wrap items-center gap-x-2 gap-y-0.5" data-testid="remote-connection-state">
+            <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[tone]}`} />
+            <span
+              className={`font-medium ${tone === 'alarm' || tone === 'paused' ? STATE_TONE_TEXT_CLASS[tone] : 'text-bb-text'}`}
+            >
+              {CONNECTION_LABEL_KEYS[session] ? t(CONNECTION_LABEL_KEYS[session]) : session}
+            </span>
+          </div>
+        );
+      })()}
       <button
-        className="rounded bg-bb-error px-2 py-2 font-medium text-bb-on-error disabled:opacity-50"
+        type="button"
+        className={STOP_BUTTON}
         disabled={!state.configured}
         onClick={() => {
           // Stop must remain available while another command is pending.
@@ -221,6 +262,7 @@ export function RemoteHostPanel() {
             .catch((e) => useRemoteHostStore.setState({ error: String(e) }));
         }}
       >
+        <Square size={14} weight="fill" aria-hidden />
         {t('remote_host.stop')}
       </button>
       {progress && (
@@ -237,10 +279,10 @@ export function RemoteHostPanel() {
             aria-valuemin={0}
             aria-valuemax={progress.total_lines}
             aria-valuenow={progress.acknowledged_lines}
-            className="h-1.5 overflow-hidden rounded bg-bb-surface-3"
+            className="h-[5px] overflow-hidden rounded-[3px] bg-bb-track shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
           >
             <div
-              className="h-full bg-bb-accent"
+              className={`h-full rounded-[3px] transition-[width] ${JOB_STATE_FILL_CLASSES[progress.state] ?? 'bg-bb-text-dim'}`}
               style={{
                 width: `${Math.min(100, (100 * progress.acknowledged_lines) / Math.max(1, progress.total_lines))}%`,
               }}
@@ -251,63 +293,56 @@ export function RemoteHostPanel() {
       )}
       {snapshot && (
         <>
-          <label className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              checked={motion}
-              disabled={busy || !online}
-              onChange={(e) => setMotion(e.target.checked)}
-            />
-            {t('remote_host.motion_confirm')}
-          </label>
-          <details open={snapshot.machine.session_state === 'disconnected'}>
-            <summary className="cursor-pointer py-1 text-bb-text-muted">
+          <Toggle
+            label={t('remote_host.motion_confirm')}
+            checked={motion}
+            disabled={busy || !online}
+            onChange={setMotion}
+          />
+          <details
+            className="group"
+            open={snapshot.machine.session_state === 'disconnected' || snapshot.machine.session_state === 'alarm'}
+          >
+            <summary className={SUMMARY}>
+              <ChevronRight
+                size={12}
+                aria-hidden
+                className="shrink-0 text-bb-text-muted transition-transform motion-reduce:transition-none group-open:rotate-90"
+              />
               {t('remote_host.laser_setup')}
             </summary>
             <div className="mt-2 flex flex-col gap-2">
-              <label className="flex flex-col gap-1">
-                {t('remote_host.host_profile')}
-                <select
-                  className={field}
-                  value={profileId || snapshot.active_profile_id || ''}
-                  disabled={!ready}
-                  onChange={(e) => {
-                    setProfileId(e.target.value);
-                    useRemoteHostStore.setState({ review: null });
-                  }}
-                >
-                  <option value="">{t('remote_host.choose_profile')}</option>
-                  {snapshot.profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                label={t('remote_host.host_profile')}
+                value={profileId || snapshot.active_profile_id || ''}
+                disabled={!ready}
+                onChange={(value) => {
+                  setProfileId(value);
+                  useRemoteHostStore.setState({ review: null });
+                }}
+                options={[
+                  { value: '', label: t('remote_host.choose_profile') },
+                  ...snapshot.profiles.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
               {snapshot.profiles.length === 0 && (
                 <p className="text-bb-text-muted">{t('remote_host.no_profiles')}</p>
               )}
-              <div className="grid grid-cols-2 gap-2">
-                <label className="flex min-w-0 flex-col gap-1">
-                  {t('remote_host.port')}
-                  <select
-                    className={field}
-                    value={port}
-                    disabled={!ready}
-                    onChange={(e) => setPort(e.target.value)}
-                  >
-                    <option value="">{t('remote_host.port')}</option>
-                    {ports.map((p) => (
-                      <option key={p.port_name} value={p.port_name}>
-                        {p.port_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex min-w-0 flex-col gap-1">
-                  {t('remote_host.baud')}
+              <div className="flex flex-col">
+                <Select
+                  label={t('remote_host.port')}
+                  value={port}
+                  disabled={!ready}
+                  onChange={setPort}
+                  options={[
+                    { value: '', label: t('remote_host.port') },
+                    ...ports.map((p) => ({ value: p.port_name, label: p.port_name })),
+                  ]}
+                />
+                <label className="flex min-h-8 items-center justify-between gap-3">
+                  <span className="text-bb-text-muted">{t('remote_host.baud')}</span>
                   <input
-                    className={field}
+                    className={`${dialogControlClassName} w-28`}
                     type="number"
                     min="1"
                     max="4000000"
@@ -317,16 +352,17 @@ export function RemoteHostPanel() {
                   />
                 </label>
               </div>
-              <div className="flex flex-wrap gap-1">
-                <button className={button} disabled={!ready} onClick={() => void run(listPorts)}>
+              <div className="flex flex-wrap gap-1.5">
+                <Button fill wrap disabled={!ready} onClick={() => void run(listPorts)}>
                   {t('remote_host.refresh_ports')}
-                </button>
-                <button
-                  className={button}
+                </Button>
+                <Button
+                  fill
+                  wrap
                   disabled={!ready || !motion || !port || !Number.isInteger(baud) || baud <= 0}
                   onClick={() =>
                     void run(async () => {
-                      await remoteHostService.request('remote/connect', {
+                      await remoteHostService.request(HOST_PATH.CONNECT, {
                         port,
                         baud_rate: baud,
                         profile_id: profileId || snapshot.active_profile_id,
@@ -337,56 +373,48 @@ export function RemoteHostPanel() {
                   }
                 >
                   {t('remote_host.connect_laser')}
-                </button>
-                <button
-                  className={button}
+                </Button>
+                <Button
+                  fill
+                  wrap
                   disabled={!ready || !motion}
-                  onClick={() => void action('machine/home', { confirm_motion: motion })}
+                  onClick={() => void action(HOST_PATH.HOME, { confirm_motion: motion })}
                 >
                   {t('remote_host.home')}
-                </button>
-                <button
-                  className={button}
+                </Button>
+                <Button
+                  fill
+                  wrap
                   disabled={!ready}
-                  onClick={() => void action('machine/unlock')}
+                  onClick={() => void action(HOST_PATH.UNLOCK)}
                 >
                   {t('remote_host.unlock')}
-                </button>
+                </Button>
               </div>
             </div>
           </details>
           {project && (
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex min-w-0 flex-col gap-1">
-                {t('panels.machine.laser.start_from_label')}
-                <select
-                  className={field}
-                  value={project.start_from}
-                  disabled={busy}
-                  onChange={(e) => void setStartFrom(e.target.value as StartFromMode)}
-                >
-                  {START_FROM_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {t(`panels.machine.laser.start_from.${mode}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex min-w-0 flex-col gap-1">
-                {t('panels.machine.laser.job_origin')}
-                <select
-                  className={field}
-                  value={project.job_origin}
-                  disabled={busy || project.start_from === 'absolute_coords'}
-                  onChange={(e) => void setJobOrigin(e.target.value as AnchorPoint)}
-                >
-                  {JOB_ANCHORS.map((anchor) => (
-                    <option key={anchor} value={anchor}>
-                      {t(`panels.machine.laser.anchor.${anchor}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div className="flex flex-col">
+              <Select
+                label={t('panels.machine.laser.start_from_label')}
+                value={project.start_from}
+                disabled={busy}
+                onChange={(value) => void setStartFrom(value as StartFromMode)}
+                options={START_FROM_MODES.map((mode) => ({
+                  value: mode,
+                  label: t(`panels.machine.laser.start_from.${mode}`),
+                }))}
+              />
+              <Select
+                label={t('panels.machine.laser.job_origin')}
+                value={project.job_origin}
+                disabled={busy || project.start_from === 'absolute_coords'}
+                onChange={(value) => void setJobOrigin(value as AnchorPoint)}
+                options={JOB_ANCHORS.map((anchor) => ({
+                  value: anchor,
+                  label: t(`panels.machine.laser.anchor.${anchor}`),
+                }))}
+              />
             </div>
           )}
           {project?.start_from === 'user_origin' && (
@@ -399,13 +427,12 @@ export function RemoteHostPanel() {
                     })
                   : t('panels.machine.laser.user_origin_not_set')}
               </span>
-              <button
-                className={button}
+              <Button
                 disabled={!ready}
                 onClick={() =>
                   void run(async () => {
                     const result = await remoteHostService.request<{ position: [number, number] }>(
-                      'remote/origin',
+                      HOST_PATH.ORIGIN,
                       {},
                     );
                     await setUserOrigin(...result.position);
@@ -414,11 +441,12 @@ export function RemoteHostPanel() {
                 }
               >
                 {t('panels.machine.laser.set_user_origin_here')}
-              </button>
+              </Button>
             </div>
           )}
-          <button
-            className={`${control} border-bb-accent bg-bb-bg text-bb-accent hover:bg-bb-hover`}
+          <Button
+            tone="tint"
+            wrap
             disabled={!ready || !project || !(profileId || snapshot.active_profile_id)}
             onClick={() =>
               void run(async () => {
@@ -433,7 +461,7 @@ export function RemoteHostPanel() {
             }
           >
             {t('remote_host.prepare')}
-          </button>
+          </Button>
           <p className="text-bb-text-muted">{t('remote_host.new_edits')}</p>
           {snapshot.project_name && (
             <p className="font-medium">
@@ -441,8 +469,8 @@ export function RemoteHostPanel() {
             </p>
           )}
           {snapshot.transfer_id && (
-            <button
-              className={button}
+            <Button
+              wrap
               disabled={!ready}
               onClick={() =>
                 void run(async () =>
@@ -451,13 +479,13 @@ export function RemoteHostPanel() {
               }
             >
               {t('remote_host.review')}
-            </button>
+            </Button>
           )}
           {currentReview && (
             <>
-              <button className={button} onClick={() => setShowPreview(true)}>
+              <Button wrap onClick={() => setShowPreview(true)}>
                 {t('remote_host.preview')}
-              </button>
+              </Button>
               <p className="text-bb-text-muted">{t('remote_host.prepared')}</p>
               <ul className="space-y-1" aria-label={t('remote_host.prepared')}>
                 {currentReview.preflight.checks.map((c, i) => (
@@ -473,67 +501,67 @@ export function RemoteHostPanel() {
               </ul>
             </>
           )}
-          <label className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              checked={laser}
-              disabled={busy || !online}
-              onChange={(e) => setLaser(e.target.checked)}
-            />
-            {t('remote_host.laser_confirm')}
-          </label>
+          <Toggle
+            label={t('remote_host.laser_confirm')}
+            checked={laser}
+            disabled={busy || !online}
+            onChange={setLaser}
+          />
           {!!currentReview?.preflight.advisories?.length && (
-            <label className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                checked={advisories}
-                onChange={(e) => setAdvisories(e.target.checked)}
-              />
-              {t('remote_host.advisory_confirm')}
-            </label>
+            <Toggle
+              label={t('remote_host.advisory_confirm')}
+              checked={advisories}
+              onChange={setAdvisories}
+            />
           )}
-          <div className="grid grid-cols-2 gap-1">
-            <button
-              className={button}
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button
+              wrap
+              className="w-full"
               disabled={!ready || !profileMatches || !currentReview || snapshot.consumed || !motion}
-              onClick={() => void action('remote/frame', receiptBody)}
+              onClick={() => void action(HOST_PATH.FRAME, receiptBody)}
             >
               {t('remote_host.frame')}
-            </button>
-            <button
-              className={`${control} border-bb-accent bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover`}
+            </Button>
+            <Button
+              tone="primary"
+              wrap
+              className="w-full"
               disabled={!canStart}
               onClick={() => {
                 // Treat even a lost Start response as consumed until the host says otherwise.
                 useRemoteHostStore.setState({ snapshot: { ...snapshot, consumed: true } });
-                void action('remote/start', receiptBody);
+                void action(HOST_PATH.START, receiptBody);
               }}
             >
               {t('remote_host.start')}
-            </button>
-            <button
-              className={button}
+            </Button>
+            <Button
+              wrap
+              className="w-full"
               disabled={!owned || busy || progress?.state !== 'running'}
-              onClick={() => void action('jobs/pause')}
+              onClick={() => void action(HOST_PATH.PAUSE)}
             >
               {t('remote_host.pause')}
-            </button>
-            <button
-              className={button}
+            </Button>
+            <Button
+              tone="caution"
+              wrap
+              className="w-full"
               disabled={!owned || busy || progress?.state !== 'paused'}
-              onClick={() => void action('jobs/resume')}
+              onClick={() => void action(HOST_PATH.RESUME)}
             >
               {t('remote_host.resume')}
-            </button>
+            </Button>
           </div>
           {owned && (
-            <button
-              className={button}
+            <Button
+              wrap
               disabled={!ready}
-              onClick={() => void action('remote/release')}
+              onClick={() => void action(HOST_PATH.RELEASE)}
             >
               {t('remote_host.release')}
-            </button>
+            </Button>
           )}
         </>
       )}

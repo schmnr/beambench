@@ -1208,11 +1208,11 @@
       "laser_on_framing": "Laser-On Framing",
       "tab_pulse_width": "Tab Pulse Width (ms)",
       "cnc_machine": "CNC Machine",
-      "camera_metadata": "Camera Metadata",
+      "camera_metadata": "Camera metadata",
       "selected_camera": "Selected Camera",
       "calibration": "Calibration",
       "alignment": "Alignment",
-      "output_policy": "Output Policy",
+      "output_policy": "Output policy",
       "constant_power": "Constant Power (M3)",
       "emit_s_every_g1": "Emit S on Every G1",
       "s_value_max": "S-value Max",
@@ -1236,7 +1236,7 @@
       "loading_controller_info": "Loading controller info...",
       "no_controller_info": "No controller info available",
       "waiting_for_connection": "Waiting for connection...",
-      "device_discovery": "Device Discovery",
+      "device_discovery": "Device discovery",
       "refresh": "Refresh",
       "scan": "Scan",
       "discovery_counts": "Serial {serial} / TCP {tcp} / USB {usb}",
@@ -1382,7 +1382,7 @@
       "set_active": "Set Active",
       "enable_laser_fire_button": "Enable Fire button",
       "default_fire_power_percent": "Fire Power (%)",
-      "rotary_attachment": "Rotary Attachment",
+      "rotary_attachment": "Rotary attachment",
       "enable_rotary": "Enable Rotary Mode",
       "rotary_safety": "Use Start From Current Position. G-code export requires a connected, supported GRBL machine. Do not home the machine while the rotary is connected.",
       "rotary_type": "Rotary Type",
@@ -2358,14 +2358,14 @@
       "job_progress": {
         "physical_start": "Press the machine's physical button to start or resume.",
         "state": {
-          "idle": "IDLE",
-          "preparing": "PREPARING",
-          "ready_to_run": "READY TO RUN",
-          "running": "RUNNING",
-          "paused": "PAUSED",
-          "completed": "COMPLETED",
-          "failed": "FAILED",
-          "cancelled": "CANCELLED"
+          "idle": "Idle",
+          "preparing": "Preparing",
+          "ready_to_run": "Ready to run",
+          "running": "Running",
+          "paused": "Paused",
+          "completed": "Completed",
+          "failed": "Failed",
+          "cancelled": "Cancelled"
         },
         "last_failure": "The last job stopped: {message}",
         "lines": "{acknowledged} / {total} lines",
@@ -2422,12 +2422,6 @@
           "waiting_for_banner": "Waiting..."
         }
       },
-      "job_control": {
-        "cancel": "Cancel",
-        "pause": "Pause",
-        "resume": "Resume",
-        "start": "Start"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Bottom center",
@@ -2481,6 +2475,8 @@
         "planned_source": "Planned source",
         "section_job": "Job",
         "section_light_door": "Light and door",
+        "section_placement": "Placement",
+        "frame_mode": "Frame shape",
         "frame_mode_rect": "Box",
         "frame_warning": "Frame will move laser head around project bounds with the laser off. Ensure work area is clear.",
         "go_to_user_origin": "Go to User Origin",
@@ -2612,7 +2608,7 @@
         "failed_to_preview": "Failed to preview preset: {detail}",
         "applied": "Machine preset applied",
         "failed_to_apply": "Failed to apply preset: {detail}",
-        "title": "Machine Preset",
+        "title": "Machine preset",
         "preview": "Preview",
         "no_changes": "No changes.",
         "catalog": {
@@ -3422,11 +3418,8 @@
         "hotkey_placeholder": "Hotkey (e.g. Ctrl+1)",
         "toolbar": "Toolbar",
         "run": "Run",
-        "run_short": "R",
         "edit": "Edit",
-        "edit_short": "E",
-        "delete": "Delete",
-        "delete_short": "X"
+        "delete": "Delete"
       },
       "continue_job": {
         "continue": "Continue where it stopped",
@@ -3454,6 +3447,16 @@
         "nothing_left": "Nothing is left to burn.",
         "connect_first": "Connect the laser to continue."
       }
+    },
+    "camera": {
+      "no_camera_hint": "Plug one in, then rescan."
+    },
+    "macros": {
+      "empty_title": "No macros yet",
+      "empty_hint": "Save G-code you send often and run it with one click."
+    },
+    "console": {
+      "empty": "Commands and replies appear here."
     }
   },
   "warp_tool": {

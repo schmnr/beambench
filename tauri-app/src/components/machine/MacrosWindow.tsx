@@ -9,6 +9,14 @@ import { wrapBackendError } from '../../i18n/errors';
 import type { MacroDefinition } from '../../types/macro';
 import { hotkeysConflict } from '../../utils/hotkeyMatch';
 import { usePanelHost } from '../../panels';
+import { Command, Pencil, Play, Trash2, TriangleAlert } from '../../icons';
+import { Button } from '../shared/Button';
+import { EmptyState } from '../shared/EmptyState';
+import { IconButton } from '../shared/IconButton';
+import { TextArea } from '../shared/TextArea';
+import { TextInput } from '../shared/TextInput';
+import { Toggle } from '../shared/Toggle';
+import { MachineStateBanner } from './MachineStateBanner';
 
 /** Built-in keyboard shortcuts that macros should not override. */
 const BUILTIN_HOTKEYS = [
@@ -144,153 +152,148 @@ export function MacrosWindow(): React.ReactElement {
     }
   }
 
+  const macroList = macros ?? [];
+  const addMacroButton = (
+    <Button tone="primary" onClick={handleAdd} className="w-full">
+      {t('panels.machine.macros.add_macro')}
+    </Button>
+  );
+
   return (
-    <div className={orientation === 'wide' ? 'bb-bottom-worklist' : 'space-y-1 px-2 pb-2'}>
-      <div className="space-y-1" data-worklist-tools>
+    <div className={orientation === 'wide' ? 'bb-bottom-worklist text-label' : 'space-y-1.5 px-2 pb-2 text-label'}>
+      <div className="space-y-1.5" data-worklist-tools>
       {pendingEditMacro && (
-        <div className="rounded border border-bb-warning-border bg-bb-warning-bg p-2 text-xs text-bb-text">
-          <div className="mb-2 text-bb-warning-fg">
-            {t('panels.machine.macros.discard_unsaved_changes')}
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              className="rounded border border-bb-border px-2 py-0.5 text-bb-text-muted hover:bg-bb-hover"
-              onClick={() => setPendingEditMacro(null)}
-            >
+        <MachineStateBanner
+          tone="paused"
+          icon={<TriangleAlert size={14} />}
+          title={t('panels.machine.macros.discard_unsaved_changes')}
+        >
+          <span className="mt-2 flex flex-wrap justify-end gap-1.5">
+            <Button onClick={() => setPendingEditMacro(null)}>
               {t('panels.machine.macros.keep_editing')}
-            </button>
-            <button
-              className="rounded bg-bb-warning px-2 py-0.5 font-medium text-bb-on-warning hover:bg-bb-warning-hover"
+            </Button>
+            <Button
+              tone="caution"
               onClick={() => {
                 const macro = pendingEditMacro;
                 if (macro) beginEditing(macro);
               }}
             >
               {t('panels.machine.macros.discard')}
-            </button>
-          </div>
-        </div>
+            </Button>
+          </span>
+        </MachineStateBanner>
       )}
-      <button
-        className="w-full px-2 py-1 text-xs bg-bb-accent text-bb-on-accent rounded hover:bg-bb-accent-hover"
-        onClick={handleAdd}
-      >
-        {t('panels.machine.macros.add_macro')}
-      </button>
-      <div className="flex gap-1">
-        <button
+      {macroList.length > 0 && addMacroButton}
+      <div className="flex flex-wrap gap-1.5">
+        <Button
+          fill
           data-testid="import-macros"
-          className="flex-1 px-2 py-1 text-xs bg-bb-bg border border-bb-border text-bb-text rounded hover:bg-bb-hover"
           onClick={() => void handleImportMacros()}
         >
           {t('panels.machine.macros.import')}
-        </button>
-        <button
+        </Button>
+        <Button
+          fill
           data-testid="export-macros"
-          className="flex-1 px-2 py-1 text-xs bg-bb-bg border border-bb-border text-bb-text rounded hover:bg-bb-hover"
           onClick={() => void handleExportMacros()}
         >
           {t('panels.machine.macros.export')}
-        </button>
+        </Button>
       </div>
       </div>
-      <div className="space-y-1" data-worklist-content>
-      {(macros ?? []).map((macro) => (
+      <div className="space-y-1.5" data-worklist-content>
+      {macroList.length === 0 && (
+        <EmptyState
+          icon={<Command size={24} />}
+          title={t('panels.macros.empty_title')}
+          hint={t('panels.macros.empty_hint')}
+          action={<div className="mt-1 w-full">{addMacroButton}</div>}
+        />
+      )}
+      {macroList.map((macro) => (
         <div
           key={macro.id}
-          className="flex items-center gap-1 p-1 bg-bb-bg border border-bb-border rounded text-xs"
+          className="flex items-center gap-1 rounded-bb-control bg-bb-surface-2 p-1 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
         >
           {editingId === macro.id ? (
-            <div className="flex-1 space-y-1">
-              <input
+            <div className="flex-1 space-y-1 px-1">
+              <TextInput
+                label={t('panels.machine.macros.name')}
                 value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs"
-                placeholder={t('panels.machine.macros.name')}
+                onChange={setEditName}
               />
-              <input
+              <TextInput
+                label={t('panels.machine.macros.description')}
                 value={editDesc}
-                onChange={(e) => setEditDesc(e.target.value)}
-                className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs"
-                placeholder={t('panels.machine.macros.description')}
+                onChange={setEditDesc}
               />
-              <textarea
+              <TextArea
+                label={t('panels.machine.macros.gcode_placeholder')}
                 value={editCommands}
-                onChange={(e) => setEditCommands(e.target.value)}
-                className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs font-mono h-16"
-                placeholder={t('panels.machine.macros.gcode_placeholder')}
+                onChange={setEditCommands}
+                rows={4}
+                monospace
               />
-              <div className="flex gap-2 items-center">
-                <input
-                  value={editHotkey}
-                  onChange={(e) => setEditHotkey(e.target.value)}
-                  className="flex-1 px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs"
-                  placeholder={t('panels.machine.macros.hotkey_placeholder')}
-                  data-testid="hotkey-input"
-                />
-                {getHotkeyConflict(editHotkey) && (
-                  <span className="text-xs text-bb-error-fg" data-testid="hotkey-conflict">
-                    {getHotkeyConflict(editHotkey)}
-                  </span>
-                )}
-                <label className="flex items-center gap-1 text-xs whitespace-nowrap">
-                  <input
-                    type="checkbox"
-                    checked={editToolbar}
-                    onChange={(e) => setEditToolbar(e.target.checked)}
-                    className="accent-bb-accent"
-                    data-testid="toolbar-checkbox"
-                  />
-                  {t('panels.machine.macros.toolbar')}
-                </label>
-              </div>
-              <div className="flex gap-1">
-                <button
-                  className="px-2 py-0.5 bg-bb-accent text-bb-on-accent rounded text-xs hover:bg-bb-accent-hover"
-                  onClick={() => void handleSave()}
-                >
+              <TextInput
+                label={t('panels.machine.macros.hotkey_placeholder')}
+                value={editHotkey}
+                onChange={setEditHotkey}
+                data-testid="hotkey-input"
+              />
+              {getHotkeyConflict(editHotkey) && (
+                <p className="text-hint text-bb-error-fg" data-testid="hotkey-conflict">
+                  {getHotkeyConflict(editHotkey)}
+                </p>
+              )}
+              <Toggle
+                label={t('panels.machine.macros.toolbar')}
+                checked={editToolbar}
+                onChange={setEditToolbar}
+                testId="toolbar-checkbox"
+              />
+              <div className="flex flex-wrap gap-1.5 pb-1">
+                <Button tone="primary" fill onClick={() => void handleSave()}>
                   {t('common.save')}
-                </button>
-                <button
-                  className="px-2 py-0.5 bg-bb-bg border border-bb-border rounded text-xs hover:bg-bb-border"
-                  onClick={handleCancel}
-                >
+                </Button>
+                <Button fill onClick={handleCancel}>
                   {t('common.cancel')}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
             <>
-              <button
-                title={t('panels.machine.macros.run')}
-                className="px-1 hover:text-bb-accent"
+              <IconButton
+                size="xs"
+                icon={<Play size={14} />}
+                label={t('panels.machine.macros.run')}
                 onClick={() => runMacro(macro.id)}
-              >
-                {t('panels.machine.macros.run_short')}
-              </button>
-              <div className="flex-1 truncate">
-                <span className="font-medium">{macro.name}</span>
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate font-medium text-bb-text">{macro.name}</span>
+                  {macro.hotkey && (
+                    <kbd className="ml-auto shrink-0 rounded-[4px] bg-bb-track px-1 font-mono text-hint text-bb-text-muted">
+                      {macro.hotkey}
+                    </kbd>
+                  )}
+                </div>
                 {macro.description && (
-                  <span className="text-bb-text-muted ml-1">-- {macro.description}</span>
-                )}
-                {macro.hotkey && (
-                  <span className="text-bb-text-muted ml-1">[{macro.hotkey}]</span>
+                  <div className="truncate text-hint text-bb-text-muted">{macro.description}</div>
                 )}
               </div>
-              <button
-                title={t('panels.machine.macros.edit')}
-                className="px-1 hover:text-bb-accent"
+              <IconButton
+                size="xs"
+                icon={<Pencil size={14} />}
+                label={t('panels.machine.macros.edit')}
                 onClick={() => handleEdit(macro)}
-              >
-                {t('panels.machine.macros.edit_short')}
-              </button>
-              <button
-                title={t('panels.machine.macros.delete')}
-                className="px-1 hover:text-bb-error-fg"
+              />
+              <IconButton
+                size="xs"
+                icon={<Trash2 size={14} />}
+                label={t('panels.machine.macros.delete')}
                 onClick={() => deleteMacro(macro.id)}
-              >
-                {t('panels.machine.macros.delete_short')}
-              </button>
+              />
             </>
           )}
         </div>

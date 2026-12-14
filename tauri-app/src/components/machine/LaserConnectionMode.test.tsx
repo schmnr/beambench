@@ -9,6 +9,7 @@ import {
   type RemoteSnapshot,
 } from '../../stores/remoteHostStore';
 import { makeJobProgress } from '../../test-utils/projectFixtures';
+import { chooseOption } from '../../test-utils/selectHelpers';
 
 const idleHost = {
   boot_id: 'boot-1',
@@ -42,19 +43,22 @@ describe('laser connection mode during a remote host job', () => {
   });
   afterEach(cleanup);
 
-  it('allows leaving remote mode while the host is idle', () => {
+  it('allows leaving remote mode while the host is idle', async () => {
     render(<LaserConnectionMode />);
-    expect(screen.getByRole('combobox')).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: 'Laser connection' })).toBeEnabled();
     expect(screen.queryByText(BLOCKED)).not.toBeInTheDocument();
+    await chooseOption('Laser connection', 'This computer');
+    expect(useRemoteHostStore.getState().enabled).toBe(false);
   });
 
   it('holds remote mode while the host job is running, so Stop keeps reaching the host', () => {
     useRemoteHostStore.setState({ snapshot: runningHost });
     render(<LaserConnectionMode />);
-    const select = screen.getByRole('combobox');
+    const select = screen.getByRole('combobox', { name: 'Laser connection' });
     expect(select).toBeDisabled();
     expect(screen.getByText(BLOCKED)).toBeInTheDocument();
-    fireEvent.change(select, { target: { value: 'local' } });
+    fireEvent.click(select);
+    expect(screen.queryByRole('listbox')).toBeNull();
     expect(useRemoteHostStore.getState().enabled).toBe(true);
   });
 

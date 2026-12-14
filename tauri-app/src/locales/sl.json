@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Za začetek ali nadaljevanje pritisnite fizični gumb na stroju.",
         "state": {
-          "idle": "MIROVANJE",
-          "preparing": "PRIPRAVA",
-          "ready_to_run": "PRIPRAVLJENO ZA ZAGON",
-          "running": "TEČE",
-          "paused": "ZAUSTAVLJENO",
-          "completed": "DOKONČANO",
-          "failed": "NEUSPELO",
-          "cancelled": "PREKLICANO"
+          "idle": "Mirovanje",
+          "preparing": "Priprava",
+          "ready_to_run": "Pripravljeno za zagon",
+          "running": "Teče",
+          "paused": "Zaustavljeno",
+          "completed": "Dokončano",
+          "failed": "Neuspelo",
+          "cancelled": "Preklicano"
         },
         "lines": "{acknowledged} / {total} vrstic",
         "elapsed": "Preteklo: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "čakanje ..."
         }
       },
-      "job_control": {
-        "cancel": "Prekliči",
-        "pause": "Premor",
-        "resume": "Nadaljevanje",
-        "start": "Začetek"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Spodaj na sredini",
@@ -2329,6 +2323,8 @@
         "planned_source": "Predvideni vir",
         "section_job": "Opravilo",
         "section_light_door": "Luč in vrata",
+        "section_placement": "Postavitev",
+        "frame_mode": "Oblika okvirja",
         "frame_mode_rect": "Box",
         "frame_warning": "Okvir bo premaknil lasersko glavo okoli meja projekta, ko je laser izklopljen. Zagotovite, da je delovno območje prosto.",
         "go_to_user_origin": "Pojdite na Izvor uporabnika",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Bližnjica (npr. Ctrl+1)",
         "toolbar": "Orodna vrstica",
         "run": "Teči",
-        "run_short": "R",
         "edit": "Uredi",
-        "edit_short": "E",
-        "delete": "Izbriši",
-        "delete_short": "X"
+        "delete": "Izbriši"
       },
       "continue_job": {
         "continue": "Nadaljuj, kjer se je ustavilo",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Dodaj elemente v knjižnico grafik",
       "filter_library": "Knjižnica grafik Beam Bench",
       "filter_artwork": "Grafika"
+    },
+    "camera": {
+      "no_camera_hint": "Priključite kamero in nato znova poiščite."
+    },
+    "macros": {
+      "empty_title": "Še ni makrov",
+      "empty_hint": "Shranite G-kodo, ki jo pogosto pošiljate, in jo zaženite z enim klikom."
+    },
+    "console": {
+      "empty": "Tukaj se prikažejo ukazi in odgovori."
     }
   },
   "warp_tool": {

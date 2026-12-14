@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Drücken Sie die physische Taste am Gerät, um zu starten oder fortzusetzen.",
         "state": {
-          "idle": "LEERLAUF",
-          "preparing": "VORBEREITUNG",
-          "ready_to_run": "BEREIT ZUM START",
-          "running": "LÄUFT",
-          "paused": "PAUSIERT",
-          "completed": "ABGESCHLOSSEN",
-          "failed": "FEHLGESCHLAGEN",
-          "cancelled": "ABGEBROCHEN"
+          "idle": "Leerlauf",
+          "preparing": "Vorbereitung",
+          "ready_to_run": "Bereit zum Start",
+          "running": "Läuft",
+          "paused": "Pausiert",
+          "completed": "Abgeschlossen",
+          "failed": "Fehlgeschlagen",
+          "cancelled": "Abgebrochen"
         },
         "lines": "{acknowledged} / {total} Zeilen",
         "elapsed": "Verstrichen: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Warten..."
         }
       },
-      "job_control": {
-        "cancel": "Abbrechen",
-        "pause": "Pause",
-        "resume": "Fortsetzen",
-        "start": "Starten"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Unten in der Mitte",
@@ -2329,6 +2323,8 @@
         "planned_source": "Geplante Laserquelle",
         "section_job": "Auftrag",
         "section_light_door": "Licht und Tür",
+        "section_placement": "Platzierung",
+        "frame_mode": "Rahmenform",
         "frame_mode_rect": "Box",
         "frame_warning": "Der Rahmen bewegt den Laserkopf bei ausgeschaltetem Laser um die Projektgrenzen herum. Stellen Sie sicher, dass der Arbeitsbereich frei ist.",
         "go_to_user_origin": "Gehen Sie zu Benutzerursprung",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Hotkey (z. B. Strg+1)",
         "toolbar": "Symbolleiste",
         "run": "Laufen",
-        "run_short": "R",
         "edit": "Bearbeiten",
-        "edit_short": "E",
-        "delete": "Löschen",
-        "delete_short": "X"
+        "delete": "Löschen"
       },
       "continue_job": {
         "continue": "Dort fortsetzen, wo es gestoppt hat",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Kunstbibliothek-Elemente hinzufügen",
       "filter_library": "Beam Bench Kunstbibliothek",
       "filter_artwork": "Grafik"
+    },
+    "camera": {
+      "no_camera_hint": "Schließen Sie eine an und suchen Sie dann erneut."
+    },
+    "macros": {
+      "empty_title": "Noch keine Makros",
+      "empty_hint": "Speichern Sie oft gesendeten G-Code und führen Sie ihn mit einem Klick aus."
+    },
+    "console": {
+      "empty": "Befehle und Antworten erscheinen hier."
     }
   },
   "warp_tool": {

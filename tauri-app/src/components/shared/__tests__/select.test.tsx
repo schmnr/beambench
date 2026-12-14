@@ -40,6 +40,14 @@ describe('Select', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
+  it('puts an optional test id on the trigger and none without it', () => {
+    const { trigger } = setup({ testId: 'port-select' });
+    expect(screen.getByTestId('port-select')).toBe(trigger);
+    cleanup();
+    const plain = setup().trigger;
+    expect(plain.hasAttribute('data-testid')).toBe(false);
+  });
+
   it('draws the trigger edge with the 3:1 field-border token like other form controls', () => {
     const { trigger } = setup();
     expect(trigger.className).toContain('rgb(var(--bb-control-border))');

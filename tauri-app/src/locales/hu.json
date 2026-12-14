@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Az indításhoz vagy folytatáshoz nyomja meg a gép fizikai gombját.",
         "state": {
-          "idle": "ÜRESJÁRAT",
-          "preparing": "ELŐKÉSZÍTÉS",
-          "ready_to_run": "FUTTATÁSRA KÉSZ",
-          "running": "FUT",
-          "paused": "SZÜNETEL",
-          "completed": "BEFEJEZVE",
-          "failed": "SIKERTELEN",
-          "cancelled": "MEGSZAKÍTVA"
+          "idle": "Üresjárat",
+          "preparing": "Előkészítés",
+          "ready_to_run": "Futtatásra kész",
+          "running": "Fut",
+          "paused": "Szünetel",
+          "completed": "Befejezve",
+          "failed": "Sikertelen",
+          "cancelled": "Megszakítva"
         },
         "lines": "{acknowledged} / {total} sor",
         "elapsed": "Eltelt: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Várakozás..."
         }
       },
-      "job_control": {
-        "cancel": "Mégsem",
-        "pause": "Szünet",
-        "resume": "Folytatás",
-        "start": "Indítsa el"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Alul középen",
@@ -2329,6 +2323,8 @@
         "planned_source": "Tervezett forrás",
         "section_job": "Munka",
         "section_light_door": "Világítás és ajtó",
+        "section_placement": "Elhelyezés",
+        "frame_mode": "Keret alakja",
         "frame_mode_rect": "Box",
         "frame_warning": "A keret a lézerfejet a projekt határain mozgatja kikapcsolt lézer mellett. Győződjön meg arról, hogy a munkaterület tiszta.",
         "go_to_user_origin": "Lépjen a Felhasználói eredetre",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Gyorsbillentyű (pl. Ctrl+1)",
         "toolbar": "Eszköztár",
         "run": "Fut",
-        "run_short": "R",
         "edit": "Szerkesztés",
-        "edit_short": "E",
-        "delete": "Töröl",
-        "delete_short": "X"
+        "delete": "Töröl"
       },
       "continue_job": {
         "continue": "Folytatás ott, ahol leállt",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Elemek hozzáadása a grafikakönyvtárhoz",
       "filter_library": "Beam Bench grafikakönyvtár",
       "filter_artwork": "Grafika"
+    },
+    "camera": {
+      "no_camera_hint": "Csatlakoztasson egyet, majd keressen újra."
+    },
+    "macros": {
+      "empty_title": "Még nincsenek makrók",
+      "empty_hint": "Mentse el a gyakran küldött G-kódot, és futtassa egy kattintással."
+    },
+    "console": {
+      "empty": "A parancsok és válaszok itt jelennek meg."
     }
   },
   "warp_tool": {

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConsoleStore } from '../../stores/consoleStore';
 import { usePanelHost } from '../../panels';
+import { Button } from '../shared/Button';
 
 export function ConsoleWindow(): React.ReactElement {
   const { t } = useTranslation();
@@ -53,15 +54,24 @@ export function ConsoleWindow(): React.ReactElement {
     }
   }
 
+  const logEntries = entries ?? [];
+  const placeholder = t('panels.machine.console.gcode_placeholder');
+
   return (
-    <div className={wide ? 'flex h-full min-h-0 flex-col gap-1 p-2' : 'flex flex-col gap-1 px-2 pb-2'}>
+    <div className={wide ? 'flex h-full min-h-0 flex-col gap-1.5 p-2' : 'flex flex-1 flex-col gap-1.5 p-2'}>
       <div
         ref={logRef}
         onScroll={handleScroll}
         data-testid="console-log"
-        className={`${wide ? 'min-h-0 flex-1' : 'h-40'} overflow-y-auto bg-bb-bg border border-bb-border rounded p-1 text-xs font-mono space-y-0.5`}
+        // Grows to fill the panel; a zero basis keeps long logs scrolling inside instead of stretching it.
+        className={`${wide ? 'min-h-0' : 'min-h-[10rem]'} flex-[1_1_0px] select-text space-y-0.5 overflow-y-auto rounded-bb-control bg-bb-track p-1.5 font-mono text-label shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]`}
       >
-        {(entries ?? []).map((entry, i) => (
+        {logEntries.length === 0 && (
+          <div className="flex h-full items-center justify-center text-center font-sans text-hint text-bb-text-muted">
+            {t('panels.console.empty')}
+          </div>
+        )}
+        {logEntries.map((entry, i) => (
           <div
             key={i}
             // backend ConsoleEntry has no is_error field — derive
@@ -77,26 +87,21 @@ export function ConsoleWindow(): React.ReactElement {
           </div>
         ))}
       </div>
-      <div className="flex gap-1">
+      <div className="flex gap-1.5">
         <input
-          placeholder={t('panels.machine.console.gcode_placeholder')}
-          className="flex-1 px-1.5 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text font-mono focus:outline-none focus:border-bb-accent"
+          placeholder={placeholder}
+          aria-label={placeholder}
+          className="h-bb-control min-w-0 flex-1 rounded-bb-control border border-bb-control-border bg-bb-input px-2 font-mono text-label text-bb-text transition-colors hover:border-bb-text-muted"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={handleKeyDown}
         />
-        <button
-          className="px-2 py-0.5 text-xs bg-bb-accent text-bb-on-accent rounded hover:bg-bb-accent-hover"
-          onClick={() => { void handleSubmit(); }}
-        >
+        <Button tone="primary" onClick={() => { void handleSubmit(); }}>
           {t('panels.machine.console.send')}
-        </button>
-        <button
-          className="px-2 py-0.5 text-xs bg-bb-bg border border-bb-border rounded hover:bg-bb-hover text-bb-text"
-          onClick={() => { void clearLog(); }}
-        >
+        </Button>
+        <Button tone="quiet" onClick={() => { void clearLog(); }}>
           {t('panels.machine.console.clear')}
-        </button>
+        </Button>
       </div>
     </div>
   );

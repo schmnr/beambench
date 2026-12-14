@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Tryk på maskinens fysiske knap for at starte eller fortsætte.",
         "state": {
-          "idle": "TOMGANG",
-          "preparing": "FORBEREDER",
-          "ready_to_run": "KLAR TIL KØRSEL",
-          "running": "KØRER",
-          "paused": "PAUSET",
-          "completed": "FULDFØRT",
-          "failed": "MISLYKKET",
-          "cancelled": "ANNULLERET"
+          "idle": "Tomgang",
+          "preparing": "Forbereder",
+          "ready_to_run": "Klar til kørsel",
+          "running": "Kører",
+          "paused": "Pauset",
+          "completed": "Fuldført",
+          "failed": "Mislykket",
+          "cancelled": "Annulleret"
         },
         "lines": "{acknowledged} / {total} linjer",
         "elapsed": "Forløbet: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Venter..."
         }
       },
-      "job_control": {
-        "cancel": "Annuller",
-        "pause": "Pause",
-        "resume": "Genoptag",
-        "start": "Start"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Nederst i midten",
@@ -2329,6 +2323,8 @@
         "planned_source": "Planlagt kilde",
         "section_job": "Job",
         "section_light_door": "Lys og låge",
+        "section_placement": "Placering",
+        "frame_mode": "Rammeform",
         "frame_mode_rect": "Box",
         "frame_warning": "Rammen vil flytte laserhovedet rundt om projektets grænser med laseren slukket. Sørg for, at arbejdsområdet er frit.",
         "go_to_user_origin": "Gå til Brugeroprindelse",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Genvejstast (f.eks. Ctrl+1)",
         "toolbar": "Værktøjslinje",
         "run": "Løbe",
-        "run_short": "R",
         "edit": "Redigere",
-        "edit_short": "E",
-        "delete": "Slet",
-        "delete_short": "X"
+        "delete": "Slet"
       },
       "continue_job": {
         "continue": "Fortsæt hvor det stoppede",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Tilføj elementer til grafikbiblioteket",
       "filter_library": "Beam Bench grafikbibliotek",
       "filter_artwork": "Grafik"
+    },
+    "camera": {
+      "no_camera_hint": "Tilslut et, og scan derefter igen."
+    },
+    "macros": {
+      "empty_title": "Ingen makroer endnu",
+      "empty_hint": "Gem G-kode, du ofte sender, og kør den med ét klik."
+    },
+    "console": {
+      "empty": "Kommandoer og svar vises her."
     }
   },
   "warp_tool": {

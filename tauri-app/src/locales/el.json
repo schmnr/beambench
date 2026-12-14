@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Πατήστε το φυσικό κουμπί του μηχανήματος για έναρξη ή συνέχιση.",
         "state": {
-          "idle": "ΑΔΡΑΝΕΙΑ",
-          "preparing": "ΠΡΟΕΤΟΙΜΑΣΙΑ",
-          "ready_to_run": "ΕΤΟΙΜΟ ΓΙΑ ΕΚΤΕΛΕΣΗ",
-          "running": "ΕΚΤΕΛΕΙΤΑΙ",
-          "paused": "ΠΑΥΣΗ",
-          "completed": "ΟΛΟΚΛΗΡΩΘΗΚΕ",
-          "failed": "ΑΠΕΤΥΧΕ",
-          "cancelled": "ΑΚΥΡΩΘΗΚΕ"
+          "idle": "Αδράνεια",
+          "preparing": "Προετοιμασία",
+          "ready_to_run": "Έτοιμο για εκτέλεση",
+          "running": "Εκτελείται",
+          "paused": "Παύση",
+          "completed": "Ολοκληρώθηκε",
+          "failed": "Απέτυχε",
+          "cancelled": "Ακυρώθηκε"
         },
         "lines": "{acknowledged} / {total} γραμμές",
         "elapsed": "Πέρασε: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Αναμονή..."
         }
       },
-      "job_control": {
-        "cancel": "Ακύρωση",
-        "pause": "Παύση",
-        "resume": "Συνέχιση",
-        "start": "Έναρξη"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Κάτω κέντρο",
@@ -2329,6 +2323,8 @@
         "planned_source": "Προγραμματισμένη πηγή",
         "section_job": "Εργασία",
         "section_light_door": "Φως και πόρτα",
+        "section_placement": "Τοποθέτηση",
+        "frame_mode": "Σχήμα πλαισίου",
         "frame_mode_rect": "Box",
         "frame_warning": "Το πλαίσιο θα μετακινήσει την κεφαλή λέιζερ γύρω από τα όρια του έργου με το λέιζερ απενεργοποιημένο. Βεβαιωθείτε ότι ο χώρος εργασίας είναι καθαρός.",
         "go_to_user_origin": "Μεταβείτε στην Προέλευση χρήστη",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Πλήκτρο συντόμευσης (π.χ. Ctrl+1)",
         "toolbar": "Γραμμή εργαλείων",
         "run": "Τρέξιμο",
-        "run_short": "R",
         "edit": "Εκδίδω",
-        "edit_short": "E",
-        "delete": "Διαγράφω",
-        "delete_short": "X"
+        "delete": "Διαγράφω"
       },
       "continue_job": {
         "continue": "Συνέχεια από εκεί που σταμάτησε",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Προσθήκη στοιχείων στη βιβλιοθήκη γραφικών",
       "filter_library": "Βιβλιοθήκη γραφικών Beam Bench",
       "filter_artwork": "Γραφικό"
+    },
+    "camera": {
+      "no_camera_hint": "Συνδέστε μία και μετά κάντε νέα σάρωση."
+    },
+    "macros": {
+      "empty_title": "Δεν υπάρχουν ακόμη μακροεντολές",
+      "empty_hint": "Αποθηκεύστε G-code που στέλνετε συχνά και εκτελέστε τον με ένα κλικ."
+    },
+    "console": {
+      "empty": "Οι εντολές και οι απαντήσεις εμφανίζονται εδώ."
     }
   },
   "warp_tool": {

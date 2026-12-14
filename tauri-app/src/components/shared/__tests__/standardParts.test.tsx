@@ -14,6 +14,31 @@ describe('standard parts', () => {
     expect(screen.getByRole('button', { name: 'Start' }).className).toContain('bg-bb-accent');
     expect(screen.getByRole('button', { name: 'Go' }).className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
   });
+  it('Button: a disabled primary keeps a muted recessed fill and edge so it never vanishes', () => {
+    render(<Button tone="primary" size="hero" disabled>Start</Button>);
+    const button = screen.getByRole('button', { name: 'Start' });
+    expect(button).toBeDisabled();
+    const cls = button.className;
+    expect(cls).toContain('disabled:bg-bb-track');
+    expect(cls).toContain('disabled:text-bb-text-soft');
+    expect(cls).toContain('disabled:shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]');
+    expect(cls).toContain('disabled:cursor-not-allowed');
+    // One disabled look per tone, so the generic surface fill cannot fight the muted fill.
+    expect(cls).not.toContain('disabled:bg-bb-surface');
+    expect(cls).not.toContain('disabled:shadow-none');
+    expect(cls).not.toContain('disabled:text-bb-text-disabled');
+  });
+  it('Button: other tones keep the plain disabled look', () => {
+    const tones = ['default', 'tint', 'quiet', 'danger', 'caution', 'cautionSolid'] as const;
+    render(<>{tones.map((tone) => <Button key={tone} tone={tone} disabled>{tone}</Button>)}</>);
+    for (const tone of tones) {
+      const cls = screen.getByRole('button', { name: tone }).className;
+      expect(cls, tone).toContain('disabled:bg-bb-surface');
+      expect(cls, tone).toContain('disabled:text-bb-text-disabled');
+      expect(cls, tone).toContain('disabled:shadow-none');
+      expect(cls, tone).not.toContain('disabled:bg-bb-track');
+    }
+  });
   it('Button: caution is amber text with an amber edge on the raised background', () => {
     render(<><Button tone="caution">Hold to Fire</Button><Button>Plain</Button></>);
     const cls = screen.getByRole('button', { name: 'Hold to Fire' }).className;
@@ -23,6 +48,21 @@ describe('standard parts', () => {
     expect(cls).toContain('hover:bg-bb-warning/10');
     expect(cls).not.toMatch(/bb-error|bb-accent/);
     expect(screen.getByRole('button', { name: 'Plain' }).className).not.toContain('bb-warning');
+  });
+  it('Button: cautionSolid is a solid amber fill with the on-warning text', () => {
+    render(<Button tone="cautionSolid" size="hero">Resume</Button>);
+    const cls = screen.getByRole('button', { name: 'Resume' }).className;
+    expect(cls).toContain('bg-bb-warning');
+    expect(cls).toContain('text-bb-on-warning');
+    expect(cls).toContain('hover:bg-bb-warning-hover');
+    expect(cls).not.toMatch(/bb-error|bb-accent|bb-success/);
+  });
+  it('Button: danger is a red outline, never a solid red fill', () => {
+    render(<Button tone="danger">Stop</Button>);
+    const cls = screen.getByRole('button', { name: 'Stop' }).className;
+    expect(cls).toContain('text-bb-error-fg');
+    expect(cls).toContain('shadow-[inset_0_0_0_1px_rgb(var(--bb-error)/0.55)]');
+    expect(cls).not.toMatch(/(^|\s)bg-bb-error(\s|$)/);
   });
   it('Button: busy disables and announces', () => {
     const onClick = vi.fn();
@@ -39,6 +79,18 @@ describe('standard parts', () => {
     expect(cls).toContain('whitespace-nowrap');
     expect(cls).toContain('min-w-max');
     expect(cls).not.toContain('truncate');
+  });
+  it('Button: wrap lets a long label take more lines instead of overflowing a narrow card', () => {
+    render(<><Button fill wrap>Проверить остановку во время 12-секундной паузы</Button><Button>Plain</Button></>);
+    const wrapped = screen.getByRole('button', { name: /Проверить/ }).className;
+    expect(wrapped).toContain('whitespace-normal');
+    expect(wrapped).toContain('min-h-bb-control');
+    expect(wrapped).not.toContain('whitespace-nowrap');
+    expect(wrapped).not.toContain('min-w-max');
+    expect(wrapped).not.toMatch(/(^|\s)h-bb-control(\s|$)/);
+    const plain = screen.getByRole('button', { name: 'Plain' }).className;
+    expect(plain).toContain('whitespace-nowrap');
+    expect(plain).toMatch(/(^|\s)h-bb-control(\s|$)/);
   });
   it('Button: defaults to type=button and fires onClick', () => {
     const onClick = vi.fn();

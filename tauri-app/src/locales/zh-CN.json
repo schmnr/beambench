@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "等待..."
         }
       },
-      "job_control": {
-        "cancel": "取消",
-        "pause": "暂停",
-        "resume": "继续",
-        "start": "开始"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "底部中心",
@@ -2329,6 +2323,8 @@
         "planned_source": "计划使用的光源",
         "section_job": "作业",
         "section_light_door": "灯光和舱门",
+        "section_placement": "放置",
+        "frame_mode": "框选形状",
         "frame_mode_rect": "Box",
         "frame_warning": "激光关闭时，框架将围绕项目边界移动激光头。确保工作区域畅通无阻。",
         "go_to_user_origin": "Go to User Origin",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "热键（例如 Ctrl+1）",
         "toolbar": "工具栏",
         "run": "跑步",
-        "run_short": "R",
         "edit": "编辑",
-        "edit_short": "E",
-        "delete": "删除",
-        "delete_short": "X"
+        "delete": "删除"
       },
       "continue_job": {
         "continue": "从停止处继续",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "添加图库项目",
       "filter_library": "Beam Bench 图库",
       "filter_artwork": "图稿"
+    },
+    "camera": {
+      "no_camera_hint": "请连接一个摄像头，然后重新扫描。"
+    },
+    "macros": {
+      "empty_title": "暂无宏",
+      "empty_hint": "保存常用的 G 代码，一键即可运行。"
+    },
+    "console": {
+      "empty": "命令和回复会显示在这里。"
     }
   },
   "warp_tool": {

@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Başlatmak veya devam etmek için makinenin fiziksel düğmesine basın.",
         "state": {
-          "idle": "BOŞTA",
-          "preparing": "HAZIRLANIYOR",
-          "ready_to_run": "ÇALIŞTIRMAYA HAZIR",
-          "running": "ÇALIŞIYOR",
-          "paused": "DURAKLATILDI",
-          "completed": "TAMAMLANDI",
-          "failed": "BAŞARISIZ",
-          "cancelled": "İPTAL EDİLDİ"
+          "idle": "Boşta",
+          "preparing": "Hazırlanıyor",
+          "ready_to_run": "Çalıştırmaya hazır",
+          "running": "Çalışıyor",
+          "paused": "Duraklatıldı",
+          "completed": "Tamamlandı",
+          "failed": "Başarısız",
+          "cancelled": "İptal edildi"
         },
         "lines": "{acknowledged} / {total} satır",
         "elapsed": "Geçen: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Bekleniyor..."
         }
       },
-      "job_control": {
-        "cancel": "İptal",
-        "pause": "Duraklat",
-        "resume": "Devam et",
-        "start": "Başlat"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Alt orta",
@@ -2329,6 +2323,8 @@
         "planned_source": "Planlanan kaynak",
         "section_job": "İş",
         "section_light_door": "Işık ve kapak",
+        "section_placement": "Yerleşim",
+        "frame_mode": "Çerçeve şekli",
         "frame_mode_rect": "Box",
         "frame_warning": "Çerçeve, lazer kapalıyken lazer kafasını proje sınırları etrafında hareket ettirecektir. Çalışma alanının temiz olduğundan emin olun.",
         "go_to_user_origin": "Kullanıcı Kaynağına Git",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Kısayol tuşu (örn. Ctrl+1)",
         "toolbar": "Araç Çubuğu",
         "run": "Koşmak",
-        "run_short": "R",
         "edit": "Düzenlemek",
-        "edit_short": "E",
-        "delete": "Silmek",
-        "delete_short": "X"
+        "delete": "Silmek"
       },
       "continue_job": {
         "continue": "Durduğu yerden devam et",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Grafik kitaplığına öğe ekle",
       "filter_library": "Beam Bench grafik kitaplığı",
       "filter_artwork": "Grafik"
+    },
+    "camera": {
+      "no_camera_hint": "Bir kamera takın, ardından yeniden tarayın."
+    },
+    "macros": {
+      "empty_title": "Henüz makro yok",
+      "empty_hint": "Sık gönderdiğiniz G kodunu kaydedin ve tek tıklamayla çalıştırın."
+    },
+    "console": {
+      "empty": "Komutlar ve yanıtlar burada görünür."
     }
   },
   "warp_tool": {

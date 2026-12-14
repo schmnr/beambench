@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight } from '../../icons';
 import { sourceLabels } from '../../canvas/previewSources';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useAppStore } from '../../stores/appStore';
@@ -36,7 +37,7 @@ export function MarkingSettings({ entry, profile }: { entry: CutEntryTemplate; p
   const frequency = settings?.frequency_khz;
   const width = settings?.pulse_width_ns;
   return (
-    <span className="break-words text-xs">
+    <span className="break-words text-label">
       {profile.galvo && <>
         <strong>{source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown')}</strong>
         {!entry.galvo?.source_id && ' (' + inherited + ')'} · {' '}
@@ -80,12 +81,15 @@ export function MarkingSummary({ layers, profile, preview, objects }: {
     offsets.add(entry.z_offset_mm ?? 0);
   }
   return (
-    <div className={'min-w-0 rounded border border-bb-border px-2 py-1 text-xs' + (preview ? ' mx-3 mb-2' : '')}
+    <div className={'min-w-0 rounded-bb-control bg-bb-track px-2.5 py-1.5 text-label' + (preview ? ' mx-3 mb-2' : '')}
       data-testid="marking-summary">
-      <details open={rows.length === 1}>
-        <summary className="cursor-pointer break-words text-bb-text-muted">
+      <details className="group" open={rows.length === 1}>
+        <summary className="flex cursor-pointer list-none items-start gap-1.5 break-words font-medium text-bb-text-soft hover:text-bb-text [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={12} aria-hidden className="mt-0.5 shrink-0 text-bb-text-muted transition-transform motion-reduce:transition-none group-open:rotate-90" />
+          <span className="min-w-0">
           {features.galvo ? <>{t('panels.machine.laser.planned_source')} · {' '}
             <strong className="text-bb-text">{[...names].join(' / ')}</strong></> : t('marking.angles')}
+          </span>
         </summary>
         <div className="max-h-32 overflow-auto">
           {rows.map(({ layer, entry }) => (

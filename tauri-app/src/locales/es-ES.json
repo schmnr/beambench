@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Pulsa el botón físico de la máquina para iniciar o reanudar.",
         "state": {
-          "idle": "INACTIVO",
-          "preparing": "PREPARANDO",
-          "ready_to_run": "LISTO PARA EJECUTAR",
-          "running": "EJECUTANDO",
-          "paused": "PAUSADO",
-          "completed": "COMPLETADO",
-          "failed": "FALLIDO",
-          "cancelled": "CANCELADO"
+          "idle": "Inactivo",
+          "preparing": "Preparando",
+          "ready_to_run": "Listo para ejecutar",
+          "running": "Ejecutando",
+          "paused": "Pausado",
+          "completed": "Completado",
+          "failed": "Fallido",
+          "cancelled": "Cancelado"
         },
         "lines": "{acknowledged} / {total} líneas",
         "elapsed": "Transcurrido: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Esperando..."
         }
       },
-      "job_control": {
-        "cancel": "Cancelar",
-        "pause": "Pausa",
-        "resume": "Reanudar",
-        "start": "Empezar"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Centro inferior",
@@ -2329,6 +2323,8 @@
         "planned_source": "Fuente prevista",
         "section_job": "Trabajo",
         "section_light_door": "Luz y puerta",
+        "section_placement": "Ubicación",
+        "frame_mode": "Forma del marco",
         "frame_mode_rect": "Box",
         "frame_warning": "El marco moverá el cabezal del láser alrededor de los límites del proyecto con el láser apagado. Asegúrese de que el área de trabajo esté despejada.",
         "go_to_user_origin": "Ir al origen del usuario",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Tecla de acceso rápido (por ejemplo, Ctrl+1)",
         "toolbar": "Barra de herramientas",
         "run": "Correr",
-        "run_short": "R",
         "edit": "Editar",
-        "edit_short": "E",
-        "delete": "Borrar",
-        "delete_short": "X"
+        "delete": "Borrar"
       },
       "continue_job": {
         "continue": "Continuar donde se detuvo",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Añadir elementos a la biblioteca de arte",
       "filter_library": "Biblioteca de arte de Beam Bench",
       "filter_artwork": "Ilustración"
+    },
+    "camera": {
+      "no_camera_hint": "Conecta una y vuelve a buscar."
+    },
+    "macros": {
+      "empty_title": "Aún no hay macros",
+      "empty_hint": "Guarda el G-code que envías a menudo y ejecútalo con un clic."
+    },
+    "console": {
+      "empty": "Los comandos y las respuestas aparecen aquí."
     }
   },
   "warp_tool": {

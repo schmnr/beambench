@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Tryck på maskinens fysiska knapp för att starta eller fortsätta.",
         "state": {
-          "idle": "IDLE",
-          "preparing": "FÖRBEREDER",
-          "ready_to_run": "REDO ATT KÖRA",
-          "running": "KÖR",
-          "paused": "PAUSAD",
-          "completed": "KLAR",
-          "failed": "MISSLYCKAD",
-          "cancelled": "AVBRUTEN"
+          "idle": "Idle",
+          "preparing": "Förbereder",
+          "ready_to_run": "Redo att köra",
+          "running": "Kör",
+          "paused": "Pausad",
+          "completed": "Klar",
+          "failed": "Misslyckad",
+          "cancelled": "Avbruten"
         },
         "lines": "{acknowledged} / {total} rader",
         "elapsed": "Förflutet: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Väntar..."
         }
       },
-      "job_control": {
-        "cancel": "Avbryt",
-        "pause": "Pausa",
-        "resume": "Återuppta",
-        "start": "Starta"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Nedre mitten",
@@ -2329,6 +2323,8 @@
         "planned_source": "Planerad källa",
         "section_job": "Jobb",
         "section_light_door": "Ljus och lucka",
+        "section_placement": "Placering",
+        "frame_mode": "Ramform",
         "frame_mode_rect": "Box",
         "frame_warning": "Ram kommer att flytta laserhuvudet runt projektets gränser med lasern avstängd. Se till att arbetsområdet är fritt.",
         "go_to_user_origin": "Gå till User Origin",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Snabbtangent (t.ex. Ctrl+1)",
         "toolbar": "Verktygsfält",
         "run": "Sikt",
-        "run_short": "R",
         "edit": "Redigera",
-        "edit_short": "E",
-        "delete": "Radera",
-        "delete_short": "X"
+        "delete": "Radera"
       },
       "continue_job": {
         "continue": "Fortsätt där det stannade",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Lägg till objekt i grafikbiblioteket",
       "filter_library": "Beam Bench grafikbibliotek",
       "filter_artwork": "Grafik"
+    },
+    "camera": {
+      "no_camera_hint": "Anslut en och sök sedan igen."
+    },
+    "macros": {
+      "empty_title": "Inga makron än",
+      "empty_hint": "Spara G-kod som du ofta skickar och kör den med ett klick."
+    },
+    "console": {
+      "empty": "Kommandon och svar visas här."
     }
   },
   "warp_tool": {

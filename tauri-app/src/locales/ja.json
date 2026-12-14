@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "待っています..."
         }
       },
-      "job_control": {
-        "cancel": "キャンセル",
-        "pause": "一時停止",
-        "resume": "再開",
-        "start": "スタート"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "中央下",
@@ -2329,6 +2323,8 @@
         "planned_source": "使用予定の光源",
         "section_job": "ジョブ",
         "section_light_door": "ライトとドア",
+        "section_placement": "配置",
+        "frame_mode": "フレームの形状",
         "frame_mode_rect": "Box",
         "frame_warning": "フレームは、レーザーをオフにして、プロジェクト境界の周りでレーザー ヘッドを移動します。作業エリアに何もないことを確認してください。",
         "go_to_user_origin": "ユーザーオリジンに移動",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "ホットキー (例: Ctrl+1)",
         "toolbar": "ツールバー",
         "run": "走る",
-        "run_short": "R",
         "edit": "編集",
-        "edit_short": "E",
-        "delete": "消去",
-        "delete_short": "X"
+        "delete": "消去"
       },
       "continue_job": {
         "continue": "停止した位置から続行",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "アートライブラリ項目を追加",
       "filter_library": "Beam Bench アートライブラリ",
       "filter_artwork": "アートワーク"
+    },
+    "camera": {
+      "no_camera_hint": "カメラを接続してから、再スキャンしてください。"
+    },
+    "macros": {
+      "empty_title": "マクロはまだありません",
+      "empty_hint": "よく送信する G-code を保存して、ワンクリックで実行できます。"
+    },
+    "console": {
+      "empty": "コマンドと応答がここに表示されます。"
     }
   },
   "warp_tool": {

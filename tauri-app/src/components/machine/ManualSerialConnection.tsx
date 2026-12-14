@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
+import { DialogButton } from '../shared/DialogPrimitives';
 
 /**
  * A way around a serial connection that fails during detection: connect at
@@ -45,8 +46,8 @@ export function ManualSerialConnection({
     powerConfirmed;
 
   return (
-    <details className="rounded border border-bb-border px-3 py-2 text-xs text-bb-text">
-      <summary className="cursor-pointer font-medium">{t('controller_choice.manual.title')}</summary>
+    <details className="rounded-bb-control px-3 py-2 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
+      <summary className="cursor-pointer font-medium text-bb-text-soft hover:text-bb-text">{t('controller_choice.manual.title')}</summary>
       <div className="mt-2 flex flex-col gap-2">
         <p className="text-bb-text-muted">
           {t('controller_choice.manual.intro', {
@@ -102,16 +103,15 @@ export function ManualSerialConnection({
 
         <p className="text-bb-text-muted">{t('controller_choice.manual.safety_note')}</p>
 
-        <button
-          type="button"
+        <DialogButton
           disabled={!canConnect}
           onClick={() => {
             if (maxPower !== undefined) void connectManually(portName, baudRate, maxPower);
           }}
-          className="w-full rounded border border-bb-border bg-bb-bg px-3 py-1.5 text-xs text-bb-text hover:bg-bb-accent-hover hover:text-bb-on-accent disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full"
         >
           {t('controller_choice.manual.connect')}
-        </button>
+        </DialogButton>
       </div>
     </details>
   );

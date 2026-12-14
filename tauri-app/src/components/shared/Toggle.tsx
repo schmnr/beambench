@@ -6,6 +6,10 @@ interface ToggleProps {
   className?: string;
   /** Kept for call-site compatibility; label-first is now the default layout. */
   labelFirst?: boolean;
+  /** Test id for the checkbox input. */
+  testId?: string;
+  /** Id of the element that describes the checkbox (aria-describedby). */
+  describedBy?: string;
 }
 
 /**
@@ -19,10 +23,12 @@ export function Toggle({
   onChange,
   disabled,
   className = '',
+  testId,
+  describedBy,
 }: ToggleProps) {
   return (
     <label
-      className={`flex min-h-8 items-center justify-between gap-3 text-xs ${
+      className={`flex min-h-8 items-center justify-between gap-3 text-label ${
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       } ${className}`}
     >
@@ -31,6 +37,8 @@ export function Toggle({
       <span className="relative inline-flex shrink-0">
         <input
           type="checkbox"
+          data-testid={testId}
+          aria-describedby={describedBy}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           disabled={disabled}

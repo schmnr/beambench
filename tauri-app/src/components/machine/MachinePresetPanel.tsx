@@ -6,6 +6,8 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { openFeedbackReport } from '../../feedbackEvents';
 import type { MachineProfile, MachineProfilePreset, ProfileFieldDiff } from '../../types/machine';
+import { Select } from '../shared/Select';
+import { DialogButton } from '../shared/DialogPrimitives';
 
 interface MachinePresetPanelProps {
   profile: MachineProfile;
@@ -114,69 +116,60 @@ export function MachinePresetPanel({
   };
 
   return (
-    <div className="border-t border-bb-border pt-2 mt-3" data-testid="machine-preset-panel">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="text-xs font-semibold text-bb-text">{t('panels.machine.preset.title')}</div>
-        {profile.preset_id && (
-          <div className="text-[11px] text-bb-text-muted">
-            {profile.preset_id}
-            {profile.preset_version ? ` v${profile.preset_version}` : ''}
-          </div>
-        )}
-      </div>
+    <div className="space-y-2 border-t border-bb-border pt-3" data-testid="machine-preset-panel">
+      {/* The panel's heading is the preset picker's own label. */}
+      <Select
+        label={t('panels.machine.preset.title')}
+        value={selectedPresetId}
+        options={presets.map((preset) => ({ value: preset.id, label: preset.name }))}
+        onChange={setSelectedPresetId}
+        disabled={presets.length === 0 || loading}
+        selectClassName="min-w-[12rem]"
+        testId="machine-preset-select"
+      />
+      {profile.preset_id && (
+        <div className="text-right text-hint text-bb-text-muted">
+          {profile.preset_id}
+          {profile.preset_version ? ` v${profile.preset_version}` : ''}
+        </div>
+      )}
       <div className="space-y-2">
-        <div className="flex items-center gap-2">
-          <select
-            className="min-w-0 flex-1 rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text focus:border-bb-accent focus:outline-none"
-            value={selectedPresetId}
-            disabled={presets.length === 0 || loading}
-            onChange={(e) => setSelectedPresetId(e.target.value)}
-            data-testid="machine-preset-select"
-          >
-            {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name}
-              </option>
-            ))}
-          </select>
-          <button
-            className="rounded border border-bb-border px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:cursor-not-allowed disabled:opacity-50"
+        <div className="flex flex-wrap justify-end gap-1.5">
+          <DialogButton
             disabled={!selectedPresetId || loading || Boolean(disabledReason)}
             onClick={() => void loadDiff()}
             data-testid="machine-preset-preview"
           >
             {t('panels.machine.preset.preview')}
-          </button>
-          <button
-            className="rounded bg-bb-accent px-2 py-1 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          </DialogButton>
+          <DialogButton
+            tone="primary"
             disabled={!selectedPresetId || loading || Boolean(disabledReason) || diff === null}
             onClick={() => void applyPreset()}
             data-testid="machine-preset-apply"
           >
             {t('common.apply')}
-          </button>
+          </DialogButton>
         </div>
         {selectedPreset && (
-          <div className="text-[11px] text-bb-text-muted">
+          <div className="text-hint text-bb-text-muted">
             {t(`panels.machine.preset.catalog.${selectedPreset.id}.description`, {
               defaultValue: selectedPreset.description,
             })}
           </div>
         )}
         {selectedPreset?.advisory_text && (
-          <div className="rounded border border-bb-warning-border bg-bb-warning-bg px-2 py-1 text-[11px] text-bb-warning-fg">
+          <div className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2.5 py-1.5 text-hint text-bb-warning-fg">
             {t(`panels.machine.preset.catalog.${selectedPreset.id}.advisory`, {
               defaultValue: selectedPreset.advisory_text,
             })}
           </div>
         )}
-        {disabledReason && <div className="text-[11px] text-bb-warning-fg">{disabledReason}</div>}
+        {disabledReason && <div className="text-hint text-bb-warning-fg">{disabledReason}</div>}
         <div className="space-y-1 border-t border-bb-border pt-2">
-          <p className="text-[11px] text-bb-text-muted">{t('panels.machine.preset.community_help')}</p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="rounded border border-bb-border px-2 py-1 text-xs text-bb-text hover:bg-bb-hover focus-visible:outline focus-visible:outline-bb-accent"
+          <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.community_help')}</p>
+          <div className="flex flex-wrap gap-1.5">
+            <DialogButton
               onClick={() => openFeedbackReport({
                 kind: 'connectivity',
                 presentation: 'machine_request',
@@ -184,10 +177,8 @@ export function MachinePresetPanel({
               })}
             >
               {t('dialog.feedback.title_machine_request')}
-            </button>
-            <button
-              type="button"
-              className="rounded border border-bb-border px-2 py-1 text-xs text-bb-text hover:bg-bb-hover focus-visible:outline focus-visible:outline-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
+            </DialogButton>
+            <DialogButton
               disabled={!canShareTest}
               onClick={() => {
                 if (!canShareTest) return;
@@ -200,19 +191,19 @@ export function MachinePresetPanel({
               }}
             >
               {t('dialog.feedback.title_machine_test')}
-            </button>
+            </DialogButton>
           </div>
-          {!canShareTest && <p className="text-[11px] text-bb-text-muted">{t('panels.machine.preset.report_active_profile')}</p>}
+          {!canShareTest && <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.report_active_profile')}</p>}
         </div>
-        {error && <div className="text-[11px] text-bb-error-fg">{error}</div>}
+        {error && <div className="text-hint text-bb-error-fg">{error}</div>}
         {diff && (
-          <div className="max-h-32 overflow-y-auto rounded border border-bb-border">
+          <div className="max-h-32 overflow-y-auto rounded-bb-control border border-bb-border">
             {diff.length === 0 ? (
-              <div className="px-2 py-1 text-[11px] text-bb-text-muted">
+              <div className="px-2 py-1 text-hint text-bb-text-muted">
                 {t('panels.machine.preset.no_changes')}
               </div>
             ) : (
-              <table className="w-full text-left text-[11px] text-bb-text-muted">
+              <table className="w-full text-left text-hint text-bb-text-muted">
                 <tbody>
                   {diff.map((entry) => (
                     <tr key={entry.field} className="border-t border-bb-border first:border-t-0">

@@ -5,6 +5,9 @@ import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
 import type { GalvoSourceLimitsInput, MachineProfile } from '../../types/machine';
 import { NumberInput } from '../shared/NumberInput';
+import { Toggle } from '../shared/Toggle';
+import { DialogButton } from '../shared/DialogPrimitives';
+import { DeviceSection } from './DeviceSection';
 
 function limitsOf(profile: MachineProfile): GalvoSourceLimitsInput[] {
   return (profile.galvo?.sources ?? []).map((source) => ({
@@ -60,18 +63,18 @@ export function GalvoSourceLimits({ profile }: { profile: MachineProfile }) {
   }
 
   return (
-    <div className="border-t border-bb-border pt-2 mt-3" data-testid="galvo-source-limits">
-      <div className="text-xs font-semibold text-bb-text mb-1">
-        {t('dialog.device_settings.galvo_sources_title')}
-      </div>
-      <p className="text-xs text-bb-text-muted mb-2">{t('dialog.device_settings.galvo_sources_hint')}</p>
+    <DeviceSection
+      testId="galvo-source-limits"
+      title={t('dialog.device_settings.galvo_sources_title')}
+      description={t('dialog.device_settings.galvo_sources_hint')}
+    >
       {sources.map((source) => {
         const entry = limits.find((candidate) => candidate.id === source.id);
         if (!entry) return null;
         return (
-          <div key={source.id} className="space-y-2 mb-2">
+          <div key={source.id} className="space-y-1 pb-2">
             {sources.length > 1 && (
-              <div className="text-xs text-bb-text">
+              <div className="text-label font-medium text-bb-text">
                 {t(sourceLabels[source.kind])}
                 {source.id !== source.kind ? ` (${source.id})` : ''}
               </div>
@@ -106,43 +109,35 @@ export function GalvoSourceLimits({ profile }: { profile: MachineProfile }) {
               commit="blur"
             />
             {source.kind === 'fiber' && (
-              <label className="flex items-center gap-2 text-xs text-bb-text">
-                <input
-                  type="checkbox"
-                  checked={entry.adjustable_pulse_width}
-                  onChange={(event) => update(source.id, { adjustable_pulse_width: event.target.checked })}
-                />
-                <span>{t('dialog.device_settings.galvo_source_adjustable_pulse_width')}</span>
-              </label>
+              <Toggle
+                label={t('dialog.device_settings.galvo_source_adjustable_pulse_width')}
+                checked={entry.adjustable_pulse_width}
+                onChange={(checked) => update(source.id, { adjustable_pulse_width: checked })}
+              />
             )}
           </div>
         );
       })}
       {connected && (
-        <p className="text-xs text-bb-text-muted">
+        <p className="text-hint text-bb-text-muted">
           {t('dialog.device_settings.galvo_sources_disconnect_first')}
         </p>
       )}
-      <div className="flex items-center justify-end gap-2 mt-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
         {saved && (
-          <span role="status" className="text-xs text-bb-text-muted">
+          <span role="status" className="text-label text-bb-text-muted">
             {t('dialog.device_settings.galvo_sources_saved')}
           </span>
         )}
-        <button
-          type="button"
-          className="rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text hover:bg-bb-hover disabled:opacity-60"
-          disabled={busy || connected}
-          onClick={() => void save()}
-        >
+        <DialogButton disabled={busy || connected} onClick={() => void save()}>
           {t('dialog.device_settings.galvo_sources_save')}
-        </button>
+        </DialogButton>
       </div>
       {error && (
-        <p role="alert" className="text-xs text-bb-warning-fg mt-1">
+        <p role="alert" className="text-label text-bb-warning-fg">
           {error}
         </p>
       )}
-    </div>
+    </DeviceSection>
   );
 }

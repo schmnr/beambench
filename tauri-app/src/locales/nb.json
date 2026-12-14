@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Trykk på maskinens fysiske knapp for å starte eller fortsette.",
         "state": {
-          "idle": "TOMGANG",
-          "preparing": "FORBEREDER",
-          "ready_to_run": "KLAR TIL KJØRING",
-          "running": "KJØRER",
-          "paused": "PAUSET",
-          "completed": "FULLFØRT",
-          "failed": "FEILET",
-          "cancelled": "AVBRUTT"
+          "idle": "Tomgang",
+          "preparing": "Forbereder",
+          "ready_to_run": "Klar til kjøring",
+          "running": "Kjører",
+          "paused": "Pauset",
+          "completed": "Fullført",
+          "failed": "Feilet",
+          "cancelled": "Avbrutt"
         },
         "lines": "{acknowledged} / {total} linjer",
         "elapsed": "Forløpt: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Venter..."
         }
       },
-      "job_control": {
-        "cancel": "Avbryt",
-        "pause": "Pause",
-        "resume": "Fortsett",
-        "start": "Start"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Nederst i midten",
@@ -2329,6 +2323,8 @@
         "planned_source": "Planlagt kilde",
         "section_job": "Jobb",
         "section_light_door": "Lys og dør",
+        "section_placement": "Plassering",
+        "frame_mode": "Rammeform",
         "frame_mode_rect": "Box",
         "frame_warning": "Rammen vil flytte laserhodet rundt prosjektgrensene med laseren av. Sørg for at arbeidsområdet er klart.",
         "go_to_user_origin": "Gå til brukeropprinnelse",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Hurtigtast (f.eks. Ctrl+1)",
         "toolbar": "Verktøylinje",
         "run": "Løp",
-        "run_short": "R",
         "edit": "Redigere",
-        "edit_short": "E",
-        "delete": "Slett",
-        "delete_short": "X"
+        "delete": "Slett"
       },
       "continue_job": {
         "continue": "Fortsett der det stoppet",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Legg til elementer i grafikkbiblioteket",
       "filter_library": "Beam Bench grafikkbibliotek",
       "filter_artwork": "Grafikk"
+    },
+    "camera": {
+      "no_camera_hint": "Koble til et, og søk deretter på nytt."
+    },
+    "macros": {
+      "empty_title": "Ingen makroer ennå",
+      "empty_hint": "Lagre G-kode du ofte sender, og kjør den med ett klikk."
+    },
+    "console": {
+      "empty": "Kommandoer og svar vises her."
     }
   },
   "warp_tool": {

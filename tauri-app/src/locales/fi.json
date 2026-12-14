@@ -2206,14 +2206,14 @@
       "job_progress": {
         "physical_start": "Käynnistä tai jatka painamalla koneen fyysistä painiketta.",
         "state": {
-          "idle": "JOUTOKÄYNTI",
-          "preparing": "VALMISTELU",
-          "ready_to_run": "VALMIS AJETTAVAKSI",
-          "running": "KÄYNNISSÄ",
-          "paused": "TAUKO",
-          "completed": "VALMIS",
-          "failed": "EPÄONNISTUI",
-          "cancelled": "PERUTTU"
+          "idle": "Joutokäynti",
+          "preparing": "Valmistelu",
+          "ready_to_run": "Valmis ajettavaksi",
+          "running": "Käynnissä",
+          "paused": "Tauko",
+          "completed": "Valmis",
+          "failed": "Epäonnistui",
+          "cancelled": "Peruttu"
         },
         "lines": "{acknowledged} / {total} riviä",
         "elapsed": "Kulunut: {time}",
@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "Odotetaan..."
         }
       },
-      "job_control": {
-        "cancel": "Peruuta",
-        "pause": "Tauko",
-        "resume": "Jatka",
-        "start": "Aloita"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "Alhaalla keskellä",
@@ -2329,6 +2323,8 @@
         "planned_source": "Suunniteltu lähde",
         "section_job": "Työ",
         "section_light_door": "Valo ja luukku",
+        "section_placement": "Sijoitus",
+        "frame_mode": "Kehyksen muoto",
         "frame_mode_rect": "Box",
         "frame_warning": "Kehys liikuttaa laserpäätä projektin rajojen ympäri laserin ollessa pois päältä. Varmista, että työalue on vapaa.",
         "go_to_user_origin": "Siirry kohtaan User Origin",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "Pikanäppäin (esim. Ctrl+1)",
         "toolbar": "Työkalupalkki",
         "run": "Juokse",
-        "run_short": "R",
         "edit": "Muokata",
-        "edit_short": "E",
-        "delete": "Poistaa",
-        "delete_short": "X"
+        "delete": "Poistaa"
       },
       "continue_job": {
         "continue": "Jatka siitä, mihin se pysähtyi",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "Lisää kohteita grafiikkakirjastoon",
       "filter_library": "Beam Bench -grafiikkakirjasto",
       "filter_artwork": "Kuvitus"
+    },
+    "camera": {
+      "no_camera_hint": "Liitä kamera ja hae sitten uudelleen."
+    },
+    "macros": {
+      "empty_title": "Ei vielä makroja",
+      "empty_hint": "Tallenna usein lähettämäsi G-koodi ja suorita se yhdellä napsautuksella."
+    },
+    "console": {
+      "empty": "Komennot ja vastaukset näkyvät tässä."
     }
   },
   "warp_tool": {

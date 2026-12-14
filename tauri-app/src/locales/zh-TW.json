@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "等待..."
         }
       },
-      "job_control": {
-        "cancel": "取消",
-        "pause": "暫停",
-        "resume": "繼續",
-        "start": "開始"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "底部中心",
@@ -2329,6 +2323,8 @@
         "planned_source": "預計使用的光源",
         "section_job": "工作",
         "section_light_door": "燈光與艙門",
+        "section_placement": "放置",
+        "frame_mode": "框選形狀",
         "frame_mode_rect": "Box",
         "frame_warning": "雷射關閉時，框架將圍繞專案邊界移動雷射頭。確保工作區域暢通無阻。",
         "go_to_user_origin": "转到用户来源",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "熱鍵（例如 Ctrl+1）",
         "toolbar": "工具列",
         "run": "跑步",
-        "run_short": "R",
         "edit": "編輯",
-        "edit_short": "E",
-        "delete": "刪除",
-        "delete_short": "X"
+        "delete": "刪除"
       },
       "continue_job": {
         "continue": "從停止處繼續",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "新增圖庫項目",
       "filter_library": "Beam Bench 圖庫",
       "filter_artwork": "圖稿"
+    },
+    "camera": {
+      "no_camera_hint": "請連接一個攝影機，然後重新掃描。"
+    },
+    "macros": {
+      "empty_title": "尚無巨集",
+      "empty_hint": "儲存常用的 G 代碼，一鍵即可執行。"
+    },
+    "console": {
+      "empty": "命令和回覆會顯示在這裡。"
     }
   },
   "warp_tool": {

@@ -17,6 +17,7 @@ import { ConnectionDiagnosticsPanel } from '../components/panels/ConnectionDiagn
 import { ProjectNotesPanel } from '../components/panels/ProjectNotesPanel';
 import { OutlinerPanel } from '../components/panels/OutlinerPanel';
 import { INSPECTOR_CARD_CLASS } from '../components/shared/panelAppearance';
+import { EmptyState } from '../components/shared/EmptyState';
 import { getPanelTypeId } from './panelRegistry';
 import { usePanelHost } from './PanelHost';
 
@@ -26,11 +27,14 @@ function CutsLayersContent() {
   return hasProject ? <LayerList /> : <div className="text-xs text-bb-text-dim italic px-2 py-2">{t('panels.empty.no_project')}</div>;
 }
 
-function RunInspectorCard({ children }: { children: ReactNode }) {
+/** `fill`: the card is at least as tall as the panel, so content such as the console log can grow into it. */
+function RunInspectorCard({ children, fill = false }: { children: ReactNode; fill?: boolean }) {
   const { orientation } = usePanelHost();
   return (
     <div
-      className={orientation === 'wide' ? 'bb-wide-inspector-card' : INSPECTOR_CARD_CLASS}
+      className={orientation === 'wide'
+        ? 'bb-wide-inspector-card'
+        : fill ? `${INSPECTOR_CARD_CLASS} flex min-h-[calc(100%-1rem)] flex-col` : INSPECTOR_CARD_CLASS}
       data-testid="run-inspector-card"
     >
       {children}
@@ -41,7 +45,9 @@ function RunInspectorCard({ children }: { children: ReactNode }) {
 function LocalMachineContent({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const remote = useRemoteHostStore((s) => s.enabled);
-  return remote ? <p className="p-2 text-xs text-bb-text-muted">{t('remote_host.remote_controls')}</p> : children;
+  return remote
+    ? <div className="p-3"><EmptyState title={t('remote_host.remote_controls')} /></div>
+    : children;
 }
 
 function MoveContent() {
@@ -61,7 +67,7 @@ function MacrosContent() {
 }
 
 function ConsoleContent() {
-  return <RunInspectorCard><LocalMachineContent><ConsoleWindow /></LocalMachineContent></RunInspectorCard>;
+  return <RunInspectorCard fill><LocalMachineContent><ConsoleWindow /></LocalMachineContent></RunInspectorCard>;
 }
 
 function PropertiesContent() {

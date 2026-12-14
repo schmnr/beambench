@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, LoaderCircle, RefreshCw } from '../../icons';
+import { Camera, RefreshCw } from '../../icons';
 import { useMachineStore } from '../../stores/machineStore';
 import { G3_FACTORY_CAMERA_NAME, useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -11,6 +11,8 @@ import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { useCameraToneFilter } from './CameraToneFilter';
 import { rangeTrackBackground } from '../shared/RangeInput';
 import { NumberInput } from '../shared/NumberInput';
+import { Button } from '../shared/Button';
+import { Toggle } from '../shared/Toggle';
 import { useAppStore } from '../../stores/appStore';
 import {
   displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength,
@@ -20,12 +22,26 @@ interface CameraCaptureActionsProps {
   controlsEnabled: boolean;
   onRescan: () => void;
   onCapture: () => void;
+  /** False while the no-camera empty state carries the Rescan button. */
+  showRescan?: boolean;
+}
+
+/** Looks for cameras again. */
+export function RescanCamerasButton({ onRescan }: { onRescan: () => void }) {
+  const { t } = useTranslation();
+  const loading = useCameraStore((s) => s.loading);
+  return (
+    <Button onClick={onRescan} disabled={loading} icon={<RefreshCw size={14} aria-hidden={true} />}>
+      {t('panels.machine.camera.rescan_cameras')}
+    </Button>
+  );
 }
 
 export function CameraCaptureActions({
   controlsEnabled,
   onRescan,
   onCapture,
+  showRescan = true,
 }: CameraCaptureActionsProps) {
   const { t } = useTranslation();
   const loading = useCameraStore((s) => s.loading);
@@ -44,41 +60,30 @@ export function CameraCaptureActions({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex gap-1 justify-end">
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
-          onClick={onRescan}
-          disabled={loading}
-        >
-          <RefreshCw size={12} aria-hidden={true} />
-          {t('panels.machine.camera.rescan_cameras')}
-        </button>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
-          disabled={!controlsEnabled || loading}
+      <div className="flex flex-wrap justify-end gap-1.5">
+        {showRescan && <RescanCamerasButton onRescan={onRescan} />}
+        <Button
+          tone="primary"
+          disabled={!controlsEnabled}
+          busy={loading}
           onClick={onCapture}
-          aria-busy={loading}
+          icon={<Camera size={14} aria-hidden={true} />}
         >
-          {loading
-            ? <LoaderCircle size={12} className="motion-safe:animate-spin" aria-hidden={true} />
-            : <Camera size={12} aria-hidden={true} />}
           {loading && stageKey
             ? t(stageKey)
             : t('panels.machine.camera.capture_new_image')}
-        </button>
+        </Button>
       </div>
       {hasBslProfile && hasG3Camera && (
-        <p className="max-w-sm text-bb-text-muted">{t('panels.machine.camera.g3_manual_focus')}</p>
+        <p className="max-w-sm text-hint text-bb-text-muted">{t('panels.machine.camera.g3_manual_focus')}</p>
       )}
       {loading && stageKey && (
-        <div role="status" aria-live="polite" className="text-right text-bb-text-muted">
+        <div role="status" aria-live="polite" className="text-right text-hint text-bb-text-muted">
           {t(stageKey)}
         </div>
       )}
       {captureStage === 'error' && error && hasPreviousFrame && (
-        <div role="status" className="max-w-[34rem] text-right text-bb-warning-fg">
+        <div role="status" className="max-w-[34rem] text-right text-hint text-bb-warning-fg">
           {t('panels.machine.camera.capture_failed_preserved')}
         </div>
       )}
@@ -136,13 +141,13 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
 
   return (
     <div className="space-y-1">
-      <div className="text-bb-text-muted">
+      <div className="text-hint text-bb-text-muted">
         {t('panels.machine.camera.latest_capture', { width: frame.width_px, height: frame.height_px })}
         {capturedTime && (
           <span> · {t('panels.machine.camera.captured_at', { time: capturedTime })}</span>
         )}
       </div>
-      <div className="h-32 rounded border border-bb-border bg-bb-bg overflow-hidden">
+      <div className="h-32 overflow-hidden rounded-bb-control bg-bb-track shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]">
         {tone.defs}
         <img
           ref={image}
@@ -166,6 +171,9 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
   );
 }
 
+/** The shared slider look (`bb-range`), sized to share a row with its label and value. */
+const CAMERA_RANGE_CLASS = 'bb-range min-w-0 flex-1 disabled:cursor-not-allowed disabled:opacity-50';
+
 export function CameraOverlayControls() {
   const { t } = useTranslation();
   const hasActiveProfile = useMachineStore((s) => s.activeProfileId !== null);
@@ -178,17 +186,13 @@ export function CameraOverlayControls() {
 
   return (
     <div className="space-y-2">
-      <label className="flex items-center justify-between gap-2 text-bb-text-muted">
-        <span>{t('panels.machine.camera.overlay')}</span>
-        <input
-          type="checkbox"
-          disabled={!hasActiveProfile}
-          checked={hasActiveProfile && overlayVisible}
-          onChange={(event) => setOverlayVisible(event.currentTarget.checked)}
-          className="accent-bb-accent"
-        />
-      </label>
-      <label className="flex items-center gap-2 text-bb-text-muted">
+      <Toggle
+        label={t('panels.machine.camera.overlay')}
+        disabled={!hasActiveProfile}
+        checked={hasActiveProfile && overlayVisible}
+        onChange={setOverlayVisible}
+      />
+      <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
         <span className="shrink-0">{t('panels.machine.camera.opacity')}</span>
         <input
           type="range"
@@ -198,12 +202,12 @@ export function CameraOverlayControls() {
           disabled={!hasActiveProfile}
           value={overlayOpacity}
           onChange={(event) => setOverlayOpacity(Number(event.currentTarget.value))}
-          className="bb-range min-w-0 flex-1"
+          className={CAMERA_RANGE_CLASS}
           style={{ background: rangeTrackBackground(overlayOpacity, 0, 1) }}
         />
-        <span className="w-8 text-right">{Math.round(overlayOpacity * 100)}%</span>
+        <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayOpacity * 100)}%</span>
       </label>
-      <label className="flex items-center gap-2 text-bb-text-muted">
+      <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
         <span className="shrink-0">{t('panels.machine.camera.exposure')}</span>
         <input
           type="range"
@@ -214,12 +218,12 @@ export function CameraOverlayControls() {
           value={overlayTone.exposure}
           onChange={(event) => setOverlayTone({ exposure: Number(event.currentTarget.value) })}
           onDoubleClick={() => setOverlayTone({ exposure: 0 })}
-          className="bb-range min-w-0 flex-1"
+          className={CAMERA_RANGE_CLASS}
           style={{ background: rangeTrackBackground(overlayTone.exposure, -1, 1) }}
         />
-        <span className="w-8 text-right">{Math.round(overlayTone.exposure * 100)}</span>
+        <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayTone.exposure * 100)}</span>
       </label>
-      <label className="flex items-center gap-2 text-bb-text-muted">
+      <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
         <span className="shrink-0">{t('panels.machine.camera.shadows')}</span>
         <input
           type="range"
@@ -230,10 +234,10 @@ export function CameraOverlayControls() {
           value={overlayTone.shadows}
           onChange={(event) => setOverlayTone({ shadows: Number(event.currentTarget.value) })}
           onDoubleClick={() => setOverlayTone({ shadows: 0 })}
-          className="bb-range min-w-0 flex-1"
+          className={CAMERA_RANGE_CLASS}
           style={{ background: rangeTrackBackground(overlayTone.shadows, 0, 1) }}
         />
-        <span className="w-8 text-right">{Math.round(overlayTone.shadows * 100)}</span>
+        <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayTone.shadows * 100)}</span>
       </label>
       <MaterialThicknessField />
     </div>
@@ -320,10 +324,10 @@ function MaterialThicknessField() {
         onChange={change}
       />
       {!usable && (
-        <p className="text-bb-text-muted">{t('panels.machine.camera.material_thickness_needs_pattern')}</p>
+        <p className="text-hint text-bb-text-muted">{t('panels.machine.camera.material_thickness_needs_pattern')}</p>
       )}
       {usable && savedMm > 0 && (
-        <p className="text-bb-text-muted">{t('panels.machine.camera.material_thickness_estimate')}</p>
+        <p className="text-hint text-bb-text-muted">{t('panels.machine.camera.material_thickness_estimate')}</p>
       )}
     </div>
   );
@@ -370,20 +374,20 @@ export function CameraOverlayStatus() {
       : t('panels.machine.camera.alignment.none');
 
   return (
-    <div className="grid grid-cols-2 gap-2 text-bb-text-muted">
-      <div>{t('panels.machine.camera.overlay_status', { status: overlayStatus })}</div>
-      <div>
+    <ul className="m-0 grid list-none gap-0.5 rounded-[9px] bg-bb-track px-2.5 py-1.5 text-hint text-bb-text-soft shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]">
+      <li>{t('panels.machine.camera.overlay_status', { status: overlayStatus })}</li>
+      <li>
         {t('panels.machine.camera.frame_status', {
           frame: frame ? `${frame.width_px}x${frame.height_px}` : t('panels.machine.camera.alignment.none'),
         })}
-      </div>
-      <div>
+      </li>
+      <li>
         {t('dialog.camera_calibration.title')}: {savedMapping
           ? `${Math.round(savedMapping.quality_score * 100)}%`
           : t('panels.machine.camera.alignment.none')}
-      </div>
-      <div>{t('panels.machine.camera.alignment_status', { alignment: alignmentText })}</div>
-    </div>
+      </li>
+      <li>{t('panels.machine.camera.alignment_status', { alignment: alignmentText })}</li>
+    </ul>
   );
 }
 
@@ -414,9 +418,9 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
   const showDiscard = !hasSavedTransform && hasDraft;
 
   return (
-    <div className="flex gap-1 flex-wrap">
-      <button
-        className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
+    <div className="flex flex-wrap gap-1.5">
+      <Button
+        fill
         disabled={!canAdjust}
         onClick={() => {
           if (overlayAdjustMode) {
@@ -429,29 +433,31 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
         {overlayAdjustMode
           ? t('panels.machine.camera.done_adjusting')
           : t('panels.machine.camera.adjust_overlay')}
-      </button>
-      <button
-        className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
+      </Button>
+      <Button
+        fill
         disabled={!canFit}
         onClick={() => fitDraftOverlayToWorkspace(workspace)}
       >
         {t('panels.machine.camera.fit_to_bed')}
-      </button>
-      <button
-        className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
+      </Button>
+      <Button
+        fill
+        tone="primary"
         disabled={!canSave}
         onClick={() => void saveDraftAlignment()}
       >
         {t('panels.machine.camera.save_alignment')}
-      </button>
+      </Button>
       {showDiscard && (
-        <button
-          className="px-2 py-1 rounded bg-bb-bg border border-bb-border text-bb-text hover:bg-bb-hover disabled:opacity-60"
+        <Button
+          fill
+          tone="quiet"
           disabled={!controlsEnabled}
           onClick={() => discardDraftOverlay()}
         >
           {t('panels.machine.camera.discard_preview')}
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -2270,12 +2270,6 @@
           "waiting_for_banner": "기다리는 중..."
         }
       },
-      "job_control": {
-        "cancel": "취소",
-        "pause": "일시중지",
-        "resume": "재개",
-        "start": "시작"
-      },
       "laser": {
         "anchor": {
           "bottom_center": "하단 중앙",
@@ -2329,6 +2323,8 @@
         "planned_source": "사용 예정 광원",
         "section_job": "작업",
         "section_light_door": "조명 및 도어",
+        "section_placement": "배치",
+        "frame_mode": "프레임 모양",
         "frame_mode_rect": "Box",
         "frame_warning": "프레임은 레이저가 꺼진 상태에서 프로젝트 경계 주위로 레이저 헤드를 이동합니다. 작업 공간이 깨끗한지 확인하세요.",
         "go_to_user_origin": "사용자 출처로 이동",
@@ -3270,11 +3266,8 @@
         "hotkey_placeholder": "단축키(예: Ctrl+1)",
         "toolbar": "툴바",
         "run": "달리다",
-        "run_short": "R",
         "edit": "편집하다",
-        "edit_short": "E",
-        "delete": "삭제",
-        "delete_short": "X"
+        "delete": "삭제"
       },
       "continue_job": {
         "continue": "중지된 곳에서 계속",
@@ -3454,6 +3447,16 @@
       "dialog_add_items": "아트 라이브러리 항목 추가",
       "filter_library": "Beam Bench 아트 라이브러리",
       "filter_artwork": "아트워크"
+    },
+    "camera": {
+      "no_camera_hint": "카메라를 연결한 다음 다시 검색하세요."
+    },
+    "macros": {
+      "empty_title": "아직 매크로가 없습니다",
+      "empty_hint": "자주 보내는 G-code를 저장하고 한 번의 클릭으로 실행하세요."
+    },
+    "console": {
+      "empty": "명령과 응답이 여기에 표시됩니다."
     }
   },
   "warp_tool": {

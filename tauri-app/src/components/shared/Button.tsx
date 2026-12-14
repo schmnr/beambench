@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-export type ButtonTone = 'default' | 'primary' | 'tint' | 'quiet' | 'danger' | 'caution';
+export type ButtonTone = 'default' | 'primary' | 'tint' | 'quiet' | 'danger' | 'caution' | 'cautionSolid';
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> {
   tone?: ButtonTone;
@@ -11,6 +11,11 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   busy?: boolean;
   /** Grows to share a row; never shrinks below its text. */
   fill?: boolean;
+  /**
+   * Lets a long label wrap onto more lines and the button grow taller, for
+   * labels that can be wider than a narrow card. A short label looks the same.
+   */
+  wrap?: boolean;
   className?: string;
 }
 
@@ -27,7 +32,18 @@ const TONES: Record<ButtonTone, string> = {
   /** Amber: held or cautionary actions such as Hold to Fire and Resume. */
   caution:
     'bg-bb-surface-2 text-bb-warning shadow-[inset_0_0_0_1px_rgb(var(--bb-warning)/0.55)] hover:bg-bb-warning/10',
+  /** Solid amber: the one amber main action, Resume in place of Start. */
+  cautionSolid:
+    'bg-bb-warning text-bb-on-warning font-semibold shadow-bb-raised hover:bg-bb-warning-hover',
 };
+
+const DISABLED = 'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none';
+/**
+ * A disabled main action (Start while a job runs) keeps a recessed fill and the
+ * control edge, so it stays in place in both themes without looking clickable.
+ */
+const DISABLED_PRIMARY =
+  'disabled:bg-bb-track disabled:text-bb-text-soft disabled:shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]';
 
 export function Button({
   tone = 'default',
@@ -35,6 +51,7 @@ export function Button({
   icon,
   busy = false,
   fill = false,
+  wrap = false,
   className,
   children,
   disabled,
@@ -44,15 +61,18 @@ export function Button({
   const sizeClass =
     size === 'hero'
       ? 'h-[38px] px-4 text-[14px] gap-2 rounded-[9px] font-semibold'
-      : 'h-bb-control px-2.5 text-label gap-1.5 rounded-bb-control';
+      : wrap
+        ? 'min-h-bb-control py-1 px-2.5 text-label gap-1.5 rounded-bb-control'
+        : 'h-bb-control px-2.5 text-label gap-1.5 rounded-bb-control';
   const classes = [
-    'inline-flex items-center justify-center whitespace-nowrap font-medium select-none',
+    `inline-flex items-center justify-center ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
     'transition-colors active:translate-y-[0.5px] active:brightness-95',
-    'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none disabled:active:translate-y-0 disabled:active:brightness-100',
+    'disabled:active:translate-y-0 disabled:active:brightness-100',
+    tone === 'primary' ? DISABLED_PRIMARY : DISABLED,
     busy ? 'cursor-progress disabled:cursor-progress' : 'disabled:cursor-not-allowed',
     sizeClass,
     TONES[tone],
-    fill ? 'flex-auto min-w-max' : 'shrink-0',
+    fill ? (wrap ? 'flex-auto min-w-0' : 'flex-auto min-w-max') : wrap ? 'min-w-0' : 'shrink-0',
     className ?? '',
   ]
     .filter(Boolean)

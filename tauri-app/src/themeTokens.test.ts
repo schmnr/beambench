@@ -315,3 +315,19 @@ describe('raw UI colors', () => {
     expect(violations).toEqual([]);
   });
 });
+
+describe('wide bottom dock columns', () => {
+  function rule(selector: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const block = themeCss.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1];
+    if (!block) throw new Error(`Missing rule ${selector}`);
+    return block;
+  }
+
+  it('cancels the Section divider on Move columns, which divide with a left border instead', () => {
+    // Section draws its divider as an inset box-shadow; a column must not get a stray top hairline.
+    const block = rule(".bb-bottom-move > [data-bottom-section]");
+    expect(block).toMatch(/border-top:\s*0;/);
+    expect(block).toMatch(/box-shadow:\s*none;/);
+  });
+});
