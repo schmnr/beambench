@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { Button } from '../Button';
 import { Section, Panel } from '../Panel';
 import { Field, useFieldControl } from '../Field';
@@ -113,6 +113,14 @@ describe('standard parts', () => {
     rerender(<Section title="Arrange" testId="arrange"><p>x</p></Section>);
     expect(screen.getByTestId('arrange')).toHaveTextContent('Arrange');
   });
+  it('Section: headerTestId marks the heading row, and is absent by default', () => {
+    const { container, rerender } = render(<Section title="Text" actions={<button type="button">Edit</button>}><p>x</p></Section>);
+    expect(container.querySelector('[data-testid]')).toBeNull();
+    rerender(<Section title="Text" headerTestId="text-header" actions={<button type="button">Edit</button>}><p>body</p></Section>);
+    const header = screen.getByTestId('text-header');
+    expect(header).toHaveTextContent('TextEdit');
+    expect(header).not.toHaveTextContent('body');
+  });
   it('Section: heading is sentence case, not transformed', () => {
     render(<Section title="Go to position"><p>x</p></Section>);
     expect(screen.getByText('Go to position').className).not.toContain('uppercase');
@@ -186,6 +194,20 @@ describe('standard parts', () => {
     render(<SegmentedControl label="Default" value="a" onChange={vi.fn()} options={options} />);
     expect(screen.getByRole('radiogroup', { name: 'Default' })).toHaveClass('h-bb-control');
     expect(screen.getByRole('radio', { name: 'A' })).toHaveClass('text-label');
+  });
+  it('SegmentedControl: ariaLabel names an icon option and shows as its tooltip; plain options are unchanged', () => {
+    vi.useFakeTimers();
+    try {
+      render(<SegmentedControl label="Align" value="l" onChange={vi.fn()} options={[{ value: 'l', label: <svg />, ariaLabel: 'Left' }, { value: 'r', label: 'R' }]} />);
+      const left = screen.getByRole('radio', { name: 'Left' });
+      expect(left).toHaveAttribute('aria-label', 'Left');
+      expect(screen.getByRole('radio', { name: 'R' })).not.toHaveAttribute('aria-label');
+      fireEvent.mouseEnter(left);
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Left');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('SegmentedControl: disabled blocks changes', () => {
     const onChange = vi.fn();

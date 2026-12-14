@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../stores/projectStore';
 import { LayerList } from '../components/layers/LayerList';
 import { PropertiesPanel } from '../components/properties/PropertiesPanel';
-import { TextDefaultsSection } from '../components/properties/TextDefaultsSection';
-import { useUiStore } from '../stores/uiStore';
 import { MovePanel } from '../components/machine/MovePanel';
 import { ConsoleWindow } from '../components/machine/ConsoleWindow';
 import { MacrosWindow } from '../components/machine/MacrosWindow';
@@ -73,16 +71,11 @@ function ConsoleContent() {
 function PropertiesContent() {
   const { t } = useTranslation();
   const hasProject = useProjectStore((s) => s.project !== null);
-  const hasSelection = useProjectStore((s) => s.selectedObjectIds.length > 0);
-  const textToolActive = useUiStore((s) => s.activeTool === 'text');
   if (!hasProject) {
     return <div className="m-2"><EmptyState title={t('panels.empty.nothing_selected')} /></div>;
   }
-  // Text tool armed with nothing selected: edit the defaults for the next
-  // text object (previously lived in the properties toolbar).
-  if (!hasSelection && textToolActive) {
-    return <TextDefaultsSection />;
-  }
+  // With the text tool armed and nothing selected, PropertiesPanel shows the
+  // defaults for the next text object in the same card as a selected text object.
   return <PropertiesPanel />;
 }
 

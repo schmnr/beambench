@@ -5,6 +5,16 @@
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.
+- The text settings in Properties have the refreshed look, for a selected text
+  object and for the Text tool's settings for the next text alike (both now sit
+  in the same card). Point or Box, alignment, direction and circle placement are
+  small switches, and Bold and Italic are two toggles you can combine. The font
+  list opens on a raised card with a named search field, each font shown in its
+  own face, and an empty-state box when nothing matches; keys typed there no
+  longer reach the canvas, and Escape only closes the list. Picking the shape
+  that is already shown changes nothing. The text box resize handle on the
+  canvas is now named "Box width" instead of showing an internal name.
+
 - The Transform section in Properties has the refreshed look: a plain
   "Transform" heading with small icon buttons, the reference point as a compact
   grid of dots and mm | in as a small switch beside it, and the X, Y, W, H,

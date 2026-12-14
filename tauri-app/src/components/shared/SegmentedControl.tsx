@@ -1,10 +1,15 @@
 import { useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { Tooltip } from './Tooltip';
 
 interface SegmentedControlProps<T extends string> {
   label: string;
   value: T;
-  options: ReadonlyArray<{ value: T; label: ReactNode }>;
+  /**
+   * `ariaLabel` names an option whose label is an icon; it also shows as the
+   * option's tooltip.
+   */
+  options: ReadonlyArray<{ value: T; label: ReactNode; ariaLabel?: string }>;
   onChange: (v: T) => void;
   disabled?: boolean;
   /** `sm`: a 22 px tall switch for a section heading row (the Transform mm | in). */
@@ -64,7 +69,7 @@ export function SegmentedControl<T extends string>({
     >
       {options.map((option, index) => {
         const selected = option.value === value;
-        return (
+        const button = (
           <button
             key={option.value}
             ref={(el) => {
@@ -73,6 +78,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={option.ariaLabel}
             disabled={disabled}
             tabIndex={index === selectedIndex ? 0 : -1}
             onClick={() => onChange(option.value)}
@@ -86,6 +92,9 @@ export function SegmentedControl<T extends string>({
             {option.label}
           </button>
         );
+        return option.ariaLabel
+          ? <Tooltip key={option.value} label={option.ariaLabel}>{button}</Tooltip>
+          : button;
       })}
     </div>
   );

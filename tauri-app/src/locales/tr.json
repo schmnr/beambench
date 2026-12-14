@@ -1989,7 +1989,7 @@
       "width_mode": "Mod",
       "auto_width": "Nokta",
       "fixed_width": "Kutu",
-      "width": "Kutu genişliği",
+      "box_width": "Metin kutusu genişliği",
       "squeeze_to_fit": "Sığdırmak için sıkıştırın",
       "advanced_shape": "Gelişmiş metin şekli",
       "transform": "Zarf",

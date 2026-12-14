@@ -1989,7 +1989,7 @@
       "width_mode": "Način",
       "auto_width": "točka",
       "fixed_width": "Škatla",
-      "width": "Širina škatle",
+      "box_width": "Širina besedilnega polja",
       "squeeze_to_fit": "Stisnite, da se prilega",
       "advanced_shape": "Napredna oblika besedila",
       "transform": "ovojnica",

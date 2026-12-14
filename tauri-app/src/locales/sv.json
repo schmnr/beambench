@@ -1989,7 +1989,7 @@
       "width_mode": "Läge",
       "auto_width": "Peka",
       "fixed_width": "Box",
-      "width": "Box bredd",
+      "box_width": "Textrutans bredd",
       "squeeze_to_fit": "Kläm för att passa",
       "advanced_shape": "Avancerad textform",
       "transform": "Kuvert",

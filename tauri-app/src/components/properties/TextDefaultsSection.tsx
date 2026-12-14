@@ -1,11 +1,16 @@
 import { useTranslation } from 'react-i18next';
-import { MousePointer2, Type } from '../../icons';
+import { MousePointer2 } from '../../icons';
+import { Section } from '../shared/Panel';
+import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { useUiStore } from '../../stores/uiStore';
 import { TextControls, type TextControlValue } from './TextControls';
 import { patchForTextShape } from './textShapeMode';
 
-/** Settings for the next text object, shown before anything is placed. */
-export function TextDefaultsSection() {
+/**
+ * Settings for the next text object, shown before anything is placed. The same
+ * text controls as a selected text object, in the same Section treatment.
+ */
+export function TextDefaultsSection({ className }: { className?: string }) {
   const { t } = useTranslation();
   const textDefaults = useUiStore((state) => state.textDefaults);
   const updateTextDefaults = useUiStore((state) => state.updateTextDefaults);
@@ -18,21 +23,17 @@ export function TextDefaultsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-2.5 px-3 py-2.5">
-      <div className="flex items-center gap-2 text-xs font-semibold text-bb-text">
-        <Type size={15} className="text-bb-accent" />
-        {t('panels.text_properties.tool_title')}
-      </div>
-      <div className="flex gap-2 rounded bg-bb-bg px-2.5 py-2 text-[11px] leading-4 text-bb-text-muted">
-        <MousePointer2 size={14} className="mt-0.5 shrink-0 text-bb-accent" />
+    <Section title={t('panels.text_properties.tool_title')} testId="text-defaults-section" className={className}>
+      <p className={`m-0 flex gap-2 ${INSPECTOR_HELP_TEXT_CLASS}`}>
+        <MousePointer2 size={16} className="shrink-0 text-bb-text-dim" aria-hidden />
         <span>{t('panels.text_properties.creation_hint')}</span>
-      </div>
+      </p>
       <TextControls
         value={value}
         creationMode
         onPatch={(patch) => updateTextDefaults(patch)}
         onShapeChange={(shape) => updateTextDefaults(patchForTextShape(value, shape))}
       />
-    </div>
+    </Section>
   );
 }

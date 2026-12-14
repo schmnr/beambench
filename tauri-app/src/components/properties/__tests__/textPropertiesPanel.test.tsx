@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { TextPropertiesPanel } from '../TextPropertiesPanel';
 import { TextDefaultsSection } from '../TextDefaultsSection';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -7,7 +7,6 @@ import { useUiStore } from '../../../stores/uiStore';
 import { useAppStore } from '../../../stores/appStore';
 import type { ObjectData } from '../../../types/project';
 import { setAppCommandDialogActions } from '../../../commands/appCommands';
-import { INSPECTOR_TITLE_BAR_CLASS } from '../../shared/panelAppearance';
 import { makeProject, makeProjectObject, makeAppSettings } from '../../../test-utils/projectFixtures';
 import { chooseOption } from '../../../test-utils/selectHelpers';
 import {
@@ -91,11 +90,14 @@ describe('TextPropertiesPanel', () => {
     } finally { cleanup(); unregister(); useProjectStore.setState(prior, true); }
   });
 
-  it('uses the contextual tool title treatment', () => {
+  it('heads the section with a plain sentence-case title and the Edit on canvas action', () => {
     render(<TextPropertiesPanel objectId="t1" data={makeTextData()} />);
 
-    const header = screen.getByTestId('text-properties-header');
-    expect(header.className).toBe(INSPECTOR_TITLE_BAR_CLASS);
+    const header = within(screen.getByTestId('text-properties-header'));
+    const title = header.getByRole('heading', { name: 'Text' });
+    expect(title.className).toContain('text-label');
+    expect(title.className).not.toMatch(/uppercase|text-bb-accent/);
+    expect(header.getByRole('button', { name: 'Edit on canvas' })).toBeDefined();
   });
 
   it('bold toggle commits updated text data', () => {
@@ -191,8 +193,8 @@ describe('TextDefaultsSection', () => {
   it('makes Point the default and requires Box mode for wrapping text', () => {
     render(<TextDefaultsSection />);
 
-    expect(screen.getByRole('button', { name: 'Point' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Box' }));
+    expect(screen.getByRole('radio', { name: 'Point' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Box' }));
 
     expect(useUiStore.getState().textDefaults.max_width).toBeGreaterThan(0);
     expect(screen.getByLabelText('Box width (mm)')).toBeDefined();
@@ -219,7 +221,7 @@ describe('TextDefaultsSection', () => {
     });
     expect(screen.getByLabelText('Bend Radius (mm)')).toBeDefined();
     expect(screen.getByLabelText('Baseline Offset (mm)')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Reverse' })).toBeDefined();
+    expect(screen.getByRole('radio', { name: 'Reverse' })).toBeDefined();
     expect(screen.getByLabelText('Distort')).toHaveProperty('disabled', false);
   });
 
@@ -228,8 +230,8 @@ describe('TextDefaultsSection', () => {
     await chooseOption('Shape', 'Circle');
 
     expect(screen.getByLabelText('Arc Span')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Bottom' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Inside' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Bottom' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Inside' }));
 
     expect(useUiStore.getState().textDefaults).toMatchObject({
       layout_mode: 'straight',

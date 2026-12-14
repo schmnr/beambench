@@ -1989,7 +1989,7 @@
       "width_mode": "Modo",
       "auto_width": "Ponto",
       "fixed_width": "Caixa",
-      "width": "Largura da caixa",
+      "box_width": "Largura da caixa de texto",
       "squeeze_to_fit": "Aperte para caber",
       "advanced_shape": "Formato de texto avançado",
       "transform": "Envelope",

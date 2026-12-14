@@ -2115,7 +2115,7 @@
       "width_mode": "Mode",
       "auto_width": "Point",
       "fixed_width": "Box",
-      "width": "Box width",
+      "box_width": "Box width",
       "squeeze_to_fit": "Squeeze to fit",
       "advanced_shape": "Advanced text shape",
       "transform": "Envelope",

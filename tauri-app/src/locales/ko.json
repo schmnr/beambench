@@ -1989,7 +1989,7 @@
       "width_mode": "모드",
       "auto_width": "포인트",
       "fixed_width": "상자",
-      "width": "상자 너비",
+      "box_width": "텍스트 상자 너비",
       "squeeze_to_fit": "꼭 맞게 짜주세요",
       "advanced_shape": "고급 텍스트 모양",
       "transform": "봉투",

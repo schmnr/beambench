@@ -30,9 +30,11 @@ interface SectionProps extends PartProps {
   hint?: ReactNode;
   /** Test id for the section. */
   testId?: string;
+  /** Test id for the heading row (title, hint and actions). */
+  headerTestId?: string;
 }
 
-export function Section({ title, actions, hint, bottomSection, testId, children, className }: SectionProps) {
+export function Section({ title, actions, hint, bottomSection, testId, headerTestId, children, className }: SectionProps) {
   return (
     <div
       data-bottom-section={bottomSection}
@@ -40,7 +42,7 @@ export function Section({ title, actions, hint, bottomSection, testId, children,
       className={`flex flex-col gap-[7px] px-3.5 py-[9px] [&+&]:shadow-[inset_0_1px_0_rgb(var(--bb-border))] ${className ?? ''}`}
     >
       {title !== undefined || actions || hint ? (
-        <div className="flex min-h-[18px] flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+        <div data-testid={headerTestId} className="flex min-h-[18px] flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           {title !== undefined ? (
             <h4 className="m-0 text-label font-medium text-bb-text-muted">{title}</h4>
           ) : null}

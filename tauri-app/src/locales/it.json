@@ -1989,7 +1989,7 @@
       "width_mode": "Modalità",
       "auto_width": "Punto",
       "fixed_width": "Scatola",
-      "width": "Larghezza della scatola",
+      "box_width": "Larghezza della casella di testo",
       "squeeze_to_fit": "Stringere per adattarlo",
       "advanced_shape": "Forma di testo avanzata",
       "transform": "Busta",

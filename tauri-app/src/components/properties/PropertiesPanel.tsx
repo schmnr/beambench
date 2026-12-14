@@ -50,6 +50,8 @@ const BOOLEAN_BUTTON_SIZE = 'sm' as const;
 const BOOLEAN_ICON_SIZE = 24;
 const MASK_KEEP_INSIDE = 'keep_inside' as const;
 const MASK_KEEP_OUTSIDE = 'keep_outside' as const;
+/** A tool card's one Section sits flush in the card flow (no hairline above it). */
+const TOOL_CARD_SECTION_CLASS = '!p-0';
 
 export function PropertiesPanel() {
   const { t } = useTranslation();
@@ -243,7 +245,9 @@ export function PropertiesPanel() {
     if (activeTool === 'text') {
       return (
         <div className={cardClass} data-testid="text-defaults-card">
-          <TextDefaultsSection />
+          <div className={flowClass}>
+            <TextDefaultsSection className={wide ? sectionClass : TOOL_CARD_SECTION_CLASS} />
+          </div>
         </div>
       );
     }

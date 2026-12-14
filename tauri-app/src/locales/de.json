@@ -1989,7 +1989,7 @@
       "width_mode": "Modus",
       "auto_width": "Punkt",
       "fixed_width": "Kiste",
-      "width": "Kastenbreite",
+      "box_width": "Textfeldbreite",
       "squeeze_to_fit": "Passend zusammendrücken",
       "advanced_shape": "Erweiterte Textform",
       "transform": "Umschlag",

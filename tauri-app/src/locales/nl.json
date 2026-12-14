@@ -1989,7 +1989,7 @@
       "width_mode": "Modus",
       "auto_width": "Punt",
       "fixed_width": "Doos",
-      "width": "Breedte doos",
+      "box_width": "Breedte tekstvak",
       "squeeze_to_fit": "Knijp om te passen",
       "advanced_shape": "Geavanceerde tekstvorm",
       "transform": "Envelop",

@@ -1989,7 +1989,7 @@
       "width_mode": "tilstand",
       "auto_width": "Punkt",
       "fixed_width": "æske",
-      "width": "Kassens bredde",
+      "box_width": "Tekstfeltets bredde",
       "squeeze_to_fit": "Klem for at passe",
       "advanced_shape": "Avanceret tekstform",
       "transform": "Konvolut",

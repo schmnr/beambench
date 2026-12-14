@@ -1989,7 +1989,7 @@
       "width_mode": "Modus",
       "auto_width": "Pek",
       "fixed_width": "Boks",
-      "width": "Boksbredde",
+      "box_width": "Tekstboksbredde",
       "squeeze_to_fit": "Klem for å passe",
       "advanced_shape": "Avansert tekstform",
       "transform": "Konvolutt",

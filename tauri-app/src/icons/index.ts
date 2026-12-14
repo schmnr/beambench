@@ -133,6 +133,8 @@ import {
   TextAlignLeft as PhTextAlignLeft,
   TextAlignRight as PhTextAlignRight,
   TextT as PhTextT,
+  TextB as PhTextB,
+  TextItalic as PhTextItalic,
   Trash as PhTrash,
   WebcamSlash as PhWebcamSlash,
   TreeStructure as PhTreeStructure,
@@ -290,6 +292,8 @@ export const Triangle = makeIcon(PhTriangle);
 export const TriangleAlert = makeIcon(PhWarning);
 export const TriangleRight = makeIcon(PhAngle);
 export const Type = makeIcon(PhTextT);
+export const Bold = makeIcon(PhTextB);
+export const Italic = makeIcon(PhTextItalic);
 export const Undo2 = makeIcon(PhArrowUUpLeft);
 export const Ungroup = makeIcon(PhSelectionSlash);
 export const Unlink2 = makeIcon(PhLinkBreak);

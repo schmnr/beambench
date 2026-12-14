@@ -287,7 +287,7 @@ describe('PropertiesPanel', () => {
 
     expect(screen.getByTestId('text-defaults-card')).toBeDefined();
     expect(screen.getByText('Choose Point to click and type, or Box to drag a wrapping region.')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Point' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Point' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('renders corner radius field for rectangle shapes', () => {

@@ -1989,7 +1989,7 @@
       "width_mode": "Tryb",
       "auto_width": "Punkt",
       "fixed_width": "Pudełko",
-      "width": "Szerokość pudełka",
+      "box_width": "Szerokość pola tekstowego",
       "squeeze_to_fit": "Ściśnij, aby dopasować",
       "advanced_shape": "Zaawansowany kształt tekstu",
       "transform": "Koperta",

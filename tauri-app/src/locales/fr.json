@@ -1989,7 +1989,7 @@
       "width_mode": "Mode",
       "auto_width": "Point",
       "fixed_width": "Boîte",
-      "width": "Largeur de la boîte",
+      "box_width": "Largeur du cadre de texte",
       "squeeze_to_fit": "Presser pour s'adapter",
       "advanced_shape": "Forme de texte avancée",
       "transform": "Enveloppe",

@@ -34,6 +34,11 @@ import selectionLayerControl from '../../properties/SelectionLayerControl.tsx?ra
 import selectionArrangeSection from '../../properties/SelectionArrangeSection.tsx?raw';
 import transformSection from '../../properties/TransformSection.tsx?raw';
 import ninePointPicker from '../../shared/NinePointPicker.tsx?raw';
+import textPropertiesPanel from '../../properties/TextPropertiesPanel.tsx?raw';
+import textControls from '../../properties/TextControls.tsx?raw';
+import fontPicker from '../../properties/FontPicker.tsx?raw';
+import textDefaultsSection from '../../properties/TextDefaultsSection.tsx?raw';
+import segmentedControl from '../../shared/SegmentedControl.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -87,6 +92,13 @@ const FILES: Record<string, string> = {
   // Task 9: the Transform section and the shared nine-point picker it shares with Job Origin
   'TransformSection.tsx': transformSection,
   'NinePointPicker.tsx': ninePointPicker,
+  // Task 10: the text object panel, the shared text controls, the font picker and the
+  // text tool defaults, and the shared segmented control they now use
+  'TextPropertiesPanel.tsx': textPropertiesPanel,
+  'TextControls.tsx': textControls,
+  'FontPicker.tsx': fontPicker,
+  'TextDefaultsSection.tsx': textDefaultsSection,
+  'SegmentedControl.tsx': segmentedControl,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -105,6 +117,10 @@ const ALLOWED: Record<string, string[]> = {
     // show the shared Tooltip.
     'title={offsetFillUnsupportedHelp}',
   ],
+  'TextControls.tsx': [
+    // The i18n key of the Uppercase toggle, not a text-transform class.
+    "label={t('panels.text_properties.uppercase')}",
+  ],
 };
 
 /** Components whose `title` prop is a heading, not a native tooltip. */
@@ -116,6 +132,8 @@ const HEADING_TITLE_TAGS = new Set([
   'FloatingPanel',
   // The heading of a cut settings mode block and of the galvo source group (Task 7).
   'ModeBlock', 'GalvoEntryControls',
+  // The heading of a text block inside the text card (Task 10).
+  'InspectorGroup',
 ]);
 
 function violations(file: string, src: string): string[] {

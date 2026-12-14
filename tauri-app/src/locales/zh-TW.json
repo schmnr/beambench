@@ -1989,7 +1989,7 @@
       "width_mode": "模式",
       "auto_width": "觀點",
       "fixed_width": "盒子",
-      "width": "箱體寬度",
+      "box_width": "文字方塊寬度",
       "squeeze_to_fit": "擠壓以適合",
       "advanced_shape": "高級文字形狀",
       "transform": "信封",

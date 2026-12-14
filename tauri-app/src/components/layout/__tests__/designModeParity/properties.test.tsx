@@ -77,10 +77,11 @@ describe('Design parity: Properties empty states and tool cards (11.0, 11.1)', (
     expect(screen.getByTestId(id)).toBeInTheDocument();
   });
 
-  it('11.1 the text tool renders TextDefaultsSection bare in the panel, and in text-defaults-card when PropertiesPanel is direct', async () => {
+  it('11.1 the text tool shows TextDefaultsSection in text-defaults-card, in the panel and when PropertiesPanel is direct', async () => {
     await renderDesign(textTool, { panel: 'properties' });
     expect(props().getByText('Text tool')).toBeInTheDocument();
-    expect(screen.queryByTestId('text-defaults-card')).toBeNull();
+    // Task 10: the panel goes through PropertiesPanel, so both paths show the same card.
+    expect(within(screen.getByTestId('text-defaults-card')).getByTestId('text-defaults-section')).toBeInTheDocument();
     resetDesignStores();
     await renderSurface(textTool, <PropertiesPanel />);
     expect(screen.getByTestId('text-defaults-card')).toBeInTheDocument();
@@ -417,11 +418,12 @@ describe('Design parity: text (11.7, 11.8, 11.9, 11.10)', () => {
     for (const heading of ['Text type', 'Typography', 'Alignment & spacing', 'Laser output']) {
       expect(panel.getByText(heading), heading).toBeInTheDocument();
     }
-    for (const name of ['Point', 'Box', 'Regular', 'Bold', 'Italic', 'Bold italic']) {
-      expect(panel.getByRole('button', { name }), name).toBeInTheDocument();
-    }
-    expect(panel.getAllByRole('button', { name: /^(Left|Center|Right)$/ })).toHaveLength(3);
-    expect(panel.getAllByRole('button', { name: /^(Top|Middle|Bottom)$/ })).toHaveLength(3);
+    // Task 10: Point/Box and the alignments are radios; Style is two toggles, Bold and Italic
+    // (Regular is both off, Bold italic both on).
+    for (const name of ['Point', 'Box']) expect(panel.getByRole('radio', { name }), name).toBeInTheDocument();
+    for (const name of ['Bold', 'Italic']) expect(panel.getByRole('button', { name }), name).toHaveAttribute('aria-pressed', 'false');
+    expect(panel.getAllByRole('radio', { name: /^(Left|Center|Right)$/ })).toHaveLength(3);
+    expect(panel.getAllByRole('radio', { name: /^(Top|Middle|Bottom)$/ })).toHaveLength(3);
     expect(panel.getByLabelText(/^Size/)).toBeInTheDocument();
     expect(panel.getByLabelText(/^Tracking/)).toBeInTheDocument();
     expect(panel.getByLabelText(/^Line spacing/)).toBeInTheDocument();
@@ -465,12 +467,33 @@ describe('Design parity: text (11.7, 11.8, 11.9, 11.10)', () => {
     await renderDesign(textTool, { panel: 'properties' });
     expect(props().getByText('Text tool')).toBeInTheDocument();
     expect(props().getByText('Choose Point to click and type, or Box to drag a wrapping region.')).toBeInTheDocument();
-    expect(props().getByRole('button', { name: 'Point' })).toBeInTheDocument();
+    expect(props().getByRole('radio', { name: 'Point' })).toBeInTheDocument();
     expect(props().queryByRole('button', { name: 'Edit on canvas' })).toBeNull();
   });
 
-  it.todo('Task 10: Box width uses the panels.text_properties.box_width key');
-  it.todo('Task 10: Point/Box, Style and Align groups become the shared SegmentedControl with group names');
+  it('Task 10: Box width uses the panels.text_properties.box_width key', async () => {
+    await renderDesign(() => {
+      textSelected();
+      const object = useProjectStore.getState().project!.objects[0];
+      if (object.data.type === 'text') object.data.max_width = 40;
+    }, { panel: 'properties' });
+    const panel = within(screen.getByTestId('text-properties-panel'));
+    expect(panel.getByLabelText('Box width (mm)')).toBeInTheDocument();
+    expect(panel.queryByText(/panels\.text_properties\./)).toBeNull();
+  });
+
+  it('Task 10: Point/Box, Style and Align groups become the shared SegmentedControl with group names', async () => {
+    for (const fixture of [textSelected, textTool]) {
+      await renderDesign(fixture, { panel: 'properties' });
+      const zone = props();
+      expect(zone.getByRole('radiogroup', { name: 'Mode' })).toBeInTheDocument();
+      expect(zone.getByRole('radiogroup', { name: 'Align' })).toBeInTheDocument();
+      expect(zone.getByRole('radiogroup', { name: 'V Align' })).toBeInTheDocument();
+      const style = zone.getByRole('group', { name: 'Style' });
+      expect(within(style).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Bold', 'Italic']);
+      resetDesignStores();
+    }
+  });
 });
 
 describe('Design parity: tool sections (11.11 to 11.16)', () => {

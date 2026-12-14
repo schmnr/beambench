@@ -1989,7 +1989,7 @@
       "width_mode": "mód",
       "auto_width": "Pont",
       "fixed_width": "Doboz",
-      "width": "Doboz szélessége",
+      "box_width": "Szövegdoboz szélessége",
       "squeeze_to_fit": "Nyomja össze, hogy illeszkedjen",
       "advanced_shape": "Speciális szövegforma",
       "transform": "Boríték",

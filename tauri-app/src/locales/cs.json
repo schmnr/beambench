@@ -1989,7 +1989,7 @@
       "width_mode": "Režim",
       "auto_width": "Bod",
       "fixed_width": "Box",
-      "width": "Šířka krabice",
+      "box_width": "Šířka textového pole",
       "squeeze_to_fit": "Zmáčkněte, aby se vešly",
       "advanced_shape": "Pokročilý tvar textu",
       "transform": "Obálka",

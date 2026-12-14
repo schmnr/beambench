@@ -1989,7 +1989,7 @@
       "width_mode": "tila",
       "auto_width": "Point",
       "fixed_width": "Laatikko",
-      "width": "Laatikon leveys",
+      "box_width": "Tekstiruudun leveys",
       "squeeze_to_fit": "Purista sopivaksi",
       "advanced_shape": "Edistynyt tekstimuoto",
       "transform": "Kirjekuori",

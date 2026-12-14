@@ -234,7 +234,14 @@ describe('Design parity: canvas overlays (13.2, 13.3, 13.4)', () => {
     fireEvent.click(within(list).getAllByRole('option')[1]);
     expect(onSelect).toHaveBeenCalledWith('b');
   });
-  it.todo('Task 10: the text box resize handle is named with panels.text_properties.box_width');
+  it('Task 10: the text box resize handle is named with panels.text_properties.box_width', async () => {
+    await renderSurface(() => {
+      textSelected();
+      useProjectStore.setState((s) => ({ project: { ...s.project!, objects: s.project!.objects.map((o) => ({ ...o, data: makeTextObjectData({ content: 'Hello', max_width: 40 }) })) } }));
+      useUiStore.setState({ textEditObjectId: TEXT_ID });
+    }, <TextEditOverlay vp={{ offset: { x: 200, y: 200 }, zoom: 100, canvasWidth: 800, canvasHeight: 600 } as never} />);
+    expect(screen.getByRole('separator', { name: 'Box width' })).toBe(screen.getByTestId('text-area-resize-handle'));
+  });
 });
 
 describe('Design parity: layer menus in the tab strip (10.16, 10.17, 13.7)', () => {

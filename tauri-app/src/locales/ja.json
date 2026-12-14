@@ -1989,7 +1989,7 @@
       "width_mode": "モード",
       "auto_width": "ポイント",
       "fixed_width": "ボックス",
-      "width": "ボックスの幅",
+      "box_width": "テキストボックスの幅",
       "squeeze_to_fit": "絞ってフィットさせる",
       "advanced_shape": "高度なテキスト形状",
       "transform": "封筒",
