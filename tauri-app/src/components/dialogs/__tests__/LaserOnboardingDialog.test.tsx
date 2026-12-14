@@ -481,6 +481,9 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.change(screen.getByLabelText('Height'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(useOnboardingStore.getState().dossier).toMatchObject({ brand_and_model: '', workspace_mm: null });
+    fireEvent.click(screen.getByTestId('onboarding-send-details-anyway-btn'));
+    expect((screen.getByLabelText('Brand and model') as HTMLInputElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
     expect((screen.getByLabelText('Brand and model') as HTMLInputElement).value).toBe(' My draft ');
     expect((screen.getByLabelText('Width') as HTMLInputElement).value).toBe('120.5');

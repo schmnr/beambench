@@ -35,12 +35,16 @@ export function DraftStep({ onClose }: { onClose: () => void }) {
   const settings = triage?.parsed_grbl_settings;
   const x = travel(settings?.travel_x_mm);
   const y = travel(settings?.travel_y_mm);
-  // A new probe, device selection or report edit replaces the corresponding snapshot.
+  // Keep edits local to this selection. A visit to the report can replace
+  // its object even when the user hasn't changed the model or work area.
   const prior = draftInput && draftInput.triage === triage && draftInput.probedPort === probedPort
-    && draftInput.dossier === dossier ? draftInput : null;
-  const [model, setModel] = useState(prior?.model ?? dossier.brand_and_model);
-  const [width, setWidth] = useState(prior?.width ?? String(dossier.workspace_mm?.[0] ?? x ?? ''));
-  const [height, setHeight] = useState(prior?.height ?? String(dossier.workspace_mm?.[1] ?? y ?? ''));
+    ? draftInput : null;
+  const [model, setModel] = useState(prior && prior.dossier.brand_and_model === dossier.brand_and_model
+    ? prior.model : dossier.brand_and_model);
+  const [width, setWidth] = useState(prior && prior.dossier.workspace_mm?.[0] === dossier.workspace_mm?.[0]
+    ? prior.width : String(dossier.workspace_mm?.[0] ?? x ?? ''));
+  const [height, setHeight] = useState(prior && prior.dossier.workspace_mm?.[1] === dossier.workspace_mm?.[1]
+    ? prior.height : String(dossier.workspace_mm?.[1] ?? y ?? ''));
   const [saved, setSaved] = useState<Awaited<ReturnType<typeof onboardingService.createDraftProfile>> | null>(null);
   const target = triage && controllerSetup(triage, probedPort);
   if (!target || !canDraft(target, settings)) return null;
