@@ -5,6 +5,9 @@
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.
+- Arrow keys on a small switch (for example text alignment or mm | in) change
+  only that switch and no longer also nudge the selected objects on the canvas.
+
 - The text settings in Properties have the refreshed look, for a selected text
   object and for the Text tool's settings for the next text alike (both now sit
   in the same card). Point or Box, alignment, direction and circle placement are

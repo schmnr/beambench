@@ -187,6 +187,20 @@ describe.each([['object', objectTarget], ['defaults', defaultsTarget]] as const)
     expect(last(target.writes())).toMatchObject({ alignment_v: 'bottom' });
   });
 
+  it('arrow keys on Align change the alignment and do not reach the canvas nudge', () => {
+    const target = makeTarget();
+    target.mount();
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    try {
+      fireEvent.keyDown(control('Center'), { key: 'ArrowRight' });
+      expect(last(target.writes())).toMatchObject({ alignment: 'right' });
+      expect(windowKeys).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', windowKeys);
+    }
+  });
+
   it('Tracking and Line spacing commit on blur in the display unit', () => {
     const target = makeTarget();
     target.mount();

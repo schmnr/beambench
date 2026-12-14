@@ -209,6 +209,20 @@ describe('standard parts', () => {
       vi.useRealTimers();
     }
   });
+  it('SegmentedControl: keys it handles stay inside; other keys reach window shortcuts', () => {
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    try {
+      render(<SegmentedControl label="L" value="a" onChange={vi.fn()} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);
+      const a = screen.getByRole('radio', { name: 'A' });
+      for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End']) fireEvent.keyDown(a, { key });
+      expect(windowKeys).not.toHaveBeenCalled();
+      fireEvent.keyDown(a, { key: 'a' });
+      expect(windowKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', windowKeys);
+    }
+  });
   it('SegmentedControl: disabled blocks changes', () => {
     const onChange = vi.fn();
     render(<SegmentedControl label="L" value="a" disabled onChange={onChange} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);

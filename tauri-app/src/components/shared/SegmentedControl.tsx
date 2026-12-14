@@ -32,27 +32,31 @@ export function SegmentedControl<T extends string>({
     refs.current[next]?.focus();
   };
 
+  // A key the control handles stops here, so window-level shortcuts (the canvas
+  // arrow-key nudge) never also act on it. Other keys pass through untouched.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let target: number;
     switch (event.key) {
       case 'ArrowRight':
       case 'ArrowDown':
-        event.preventDefault();
-        move(index, 1);
+        target = index + 1;
         break;
       case 'ArrowLeft':
       case 'ArrowUp':
-        event.preventDefault();
-        move(index, -1);
+        target = index - 1;
         break;
       case 'Home':
-        event.preventDefault();
-        move(0, 0);
+        target = 0;
         break;
       case 'End':
-        event.preventDefault();
-        move(options.length - 1, 0);
+        target = options.length - 1;
         break;
+      default:
+        return;
     }
+    event.preventDefault();
+    event.stopPropagation();
+    move(target, 0);
   };
 
   const selectedIndex = Math.max(
