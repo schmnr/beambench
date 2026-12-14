@@ -60,6 +60,7 @@ pub struct RealSerialTransport {
     port_name: String,
     baud_rate: u32,
     toggle_dtr_on_open: bool,
+    private_probe: bool,
     initial_dtr: Option<bool>,
     initial_write_timeout: Option<Duration>,
     usb_identity: Option<UsbIdentity>,
@@ -98,21 +99,37 @@ impl RealSerialTransport {
     }
 
     fn with_dtr(port_name: &str, baud_rate: u32, toggle_dtr_on_open: bool) -> Self {
-        let mut transport = Self {
+        let mut transport = Self::unopened(port_name, baud_rate, toggle_dtr_on_open, false);
+        if let Some(ports) = usb_ports() {
+            transport.remember_ports(&ports);
+        }
+        transport
+    }
+
+    /// Onboarding owns the device check. Never follow a renamed endpoint,
+    /// pulse DTR, or mix probe bytes into other connections' diagnostics.
+    pub fn new_private_probe(port_name: &str, baud_rate: u32) -> Self {
+        Self::unopened(port_name, baud_rate, false, true)
+    }
+
+    fn unopened(
+        port_name: &str,
+        baud_rate: u32,
+        toggle_dtr_on_open: bool,
+        private_probe: bool,
+    ) -> Self {
+        Self {
             port_name: port_name.to_string(),
             baud_rate,
             toggle_dtr_on_open,
+            private_probe,
             initial_dtr: None,
             initial_write_timeout: None,
             usb_identity: None,
             known_other_ports: HashSet::new(),
             port: None,
             line_buffer: Vec::new(),
-        };
-        if let Some(ports) = usb_ports() {
-            transport.remember_ports(&ports);
         }
-        transport
     }
 
     /// Record this port's identity and every other port present now.
@@ -274,8 +291,10 @@ impl SerialTransport for RealSerialTransport {
             return Err(SerialError::AlreadyOpen);
         }
 
-        debug!(port = %self.port_name, baud = self.baud_rate, "Opening serial port");
-        self.rediscover_usb_port()?;
+        if !self.private_probe {
+            debug!(port = %self.port_name, baud = self.baud_rate, "Opening serial port");
+            self.rediscover_usb_port()?;
+        }
 
         let mut builder = serialport::new(&self.port_name, self.baud_rate)
             .timeout(self.initial_write_timeout.unwrap_or(SERIAL_IO_TIMEOUT));
@@ -288,7 +307,9 @@ impl SerialTransport for RealSerialTransport {
 
         self.port = Some(port);
         self.line_buffer.clear();
-        if let Some(ports) = usb_ports() {
+        if !self.private_probe
+            && let Some(ports) = usb_ports()
+        {
             self.remember_ports(&ports);
         }
 
@@ -321,7 +342,9 @@ impl SerialTransport for RealSerialTransport {
         if self.port.is_none() {
             return Err(SerialError::NotOpen);
         }
-        debug!(port = %self.port_name, "Closing serial port");
+        if !self.private_probe {
+            debug!(port = %self.port_name, "Closing serial port");
+        }
         self.port = None;
         self.line_buffer.clear();
         Ok(())
@@ -335,7 +358,9 @@ impl SerialTransport for RealSerialTransport {
         let port = self.port.as_mut().ok_or(SerialError::NotOpen)?;
         port.write_all(data)
             .map_err(|e| SerialError::WriteFailed(e.to_string()))?;
-        record_tx(data);
+        if !self.private_probe {
+            record_tx(data);
+        }
         if self.initial_write_timeout.is_some() {
             port.set_timeout(SERIAL_IO_TIMEOUT).map_err(|error| {
                 SerialError::IoError(std::io::Error::other(format!(
@@ -374,7 +399,9 @@ impl SerialTransport for RealSerialTransport {
         match port.read(&mut buf) {
             Ok(n) => {
                 buf.truncate(n);
-                record_rx(&buf);
+                if !self.private_probe {
+                    record_rx(&buf);
+                }
                 Ok(buf)
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => Ok(Vec::new()),
@@ -448,6 +475,39 @@ mod tests {
             pid: 0x7523,
             serial: serial.map(str::to_string),
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_probe_preserves_unrelated_diagnostics_and_leaves_no_bytes() {
+        use serialport::SerialPort;
+        let _guard = SERIAL_TRAFFIC_TEST_LOCK.lock().unwrap();
+        reset_serial_traffic();
+        record_rx(b"previous connection");
+        let before = recent_serial_traffic();
+        let (mut peer, slave) = serialport::TTYPort::pair().unwrap();
+        let name = slave.name().unwrap();
+        drop(slave);
+        let baud = if cfg!(target_os = "macos") {
+            0
+        } else {
+            115_200
+        };
+        let mut transport = RealSerialTransport::new_private_probe(&name, baud);
+        transport.open().unwrap();
+        transport.write_bytes(b"?").unwrap();
+        let reply = b"private reply";
+        peer.write_all(reply).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        let mut received = Vec::new();
+        while received.len() < reply.len() && std::time::Instant::now() < deadline {
+            received.extend(transport.read_available().unwrap());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(received, reply);
+        assert_eq!(recent_serial_traffic(), before);
+        transport.close().unwrap();
+        assert_eq!(recent_serial_traffic(), before);
     }
 
     #[cfg(unix)]

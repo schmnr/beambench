@@ -1,3 +1,4 @@
+import type { ControllerSetup } from '../../types/onboarding';
 import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
 import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
@@ -105,6 +106,7 @@ import {
 interface DeviceSettingsDialogProps {
   onClose: () => void;
   initialTab?: TabId;
+  initialSetup?: ControllerSetup;
 }
 const START_END_GCODE_HELP_ID = 'device-settings-start-end-gcode-help';
 
@@ -117,7 +119,7 @@ const ROTARY_AXIS_Z = 'z' as const;
 type CloseGuardResult = Promise<boolean>;
 type CandidateAction = Promise<void>;
 type PendingProfileAction =
-  | { type: 'connect' }
+  | { type: 'connect'; target: ControllerSetup }
   | { type: 'new' }
   | { type: 'select'; profile: MachineProfile }
   | { type: 'import'; path: string };
@@ -146,13 +148,18 @@ function normalizeStringRecord(payload: unknown): Record<string, string> {
 
 export function DeviceSettingsDialog({
   onClose,
-  initialTab = 'connection',
+  initialSetup,
+  initialTab = initialSetup?.kind === 'discovery' ? 'discovery' : 'connection',
 }: DeviceSettingsDialogProps) {
   const { t } = useTranslation();
   const showGrbl = useMachineStore(s => activeCapabilities(s).grbl);
   const [selectedTab, setActiveTab] = useState<TabId>(initialTab);
-  const [setupKnown, setSetupKnown] = useState<(() => void) | null>(null);
-  const connect = () => setActiveTab('connection');
+  const [setupKnown, setSetupKnown] = useState<((target: ControllerSetup) => void) | null>(null);
+  const [setup, setSetup] = useState({ target: initialSetup, revision: 0 });
+  const connect = (target?: ControllerSetup) => {
+    setSetup((previous) => ({ target, revision: previous.revision + 1 }));
+    setActiveTab(target?.kind === 'discovery' ? 'discovery' : 'connection');
+  };
   const openOnboarding = () => setSetupKnown(() => connect);
   const activeTab = !showGrbl && selectedTab === 'grbl' ? 'machine' : selectedTab;
   const [machineCloseGuard, setMachineCloseGuard] = useState<CloseGuard | null>(null);
@@ -279,7 +286,7 @@ export function DeviceSettingsDialog({
               title={tabs.find((tab) => tab.id === activeTab)?.label}
             />
             <div className="pb-2 pt-3">
-              <ConnectionTab onOnboard={openOnboarding} active={activeTab === 'connection' && !setupKnown} />
+              <ConnectionTab key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !setupKnown} />
               <MachineTab
                 active={activeTab === 'machine'}
                 onCloseGuardChange={setMachineCloseGuard}
@@ -301,7 +308,9 @@ export function DeviceSettingsDialog({
   );
 }
 
-function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () => void }) {
+function ConnectionTab({ active, onOnboard, initialSetup }: {
+  active: boolean; onOnboard: () => void; initialSetup?: ControllerSetup;
+}) {
   const remoteEnabled = useRemoteHostStore((s) => s.enabled);
   const { t } = useTranslation();
   const sessionState = useMachineStore((s) => s.sessionState);
@@ -332,10 +341,17 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
   const activeProfile = (profiles ?? []).find((p) => p.id === activeProfileId);
   const defaultBaudRate = activeProfile?.default_baud_rate ?? 115200;
 
-  const [selectedPort, setSelectedPort] = useState('');
-  const [baudRate, setBaudRate] = useState(defaultBaudRate);
+  // A setup handoff belongs to this form only. Never restore a saved
+  // endpoint over it or silently select another device if it disappears.
+  const [setup, setSetup] = useState(() =>
+    ACTIVE_CONNECTION_STATES.includes(sessionState) || initialSetup?.kind === 'discovery'
+      ? undefined : initialSetup);
+  const serialSetup = setup?.kind === 'serial' ? setup : undefined;
+  const usbSetup = setup?.kind === 'usb' ? setup : undefined;
+  const [selectedPort, setSelectedPort] = useState(serialSetup?.port.port_name ?? '');
+  const [baudRate, setBaudRate] = useState(serialSetup?.baud ?? defaultBaudRate);
   const [showAllPorts, setShowAllPorts] = useState(false);
-  const [transportKind, setTransportKind] = useState<ConnectionTransportKind>(SERIAL_TRANSPORT);
+  const [transportKind, setTransportKind] = useState<ConnectionTransportKind>(usbSetup ? USB_TRANSPORT : SERIAL_TRANSPORT);
   const [networkHost, setNetworkHost] = useState('');
   const [networkPort, setNetworkPort] = useState(GCODE_DEFAULT_PORT);
   const [selectedUsbDeviceId, setSelectedUsbDeviceId] = useState('');
@@ -370,11 +386,19 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
   const restoredProfileId = useRef<string | null>(null);
 
   useEffect(() => {
-    refreshPorts();
-  }, [refreshPorts]);
+    if (setup) {
+      setControllerSelection({ mode: 'known_driver', driver: setup.driver });
+      // Drop the pre-scan list even if the refresh fails.
+      if (setup.kind === 'serial') useMachineStore.setState({ availablePorts: [] });
+    }
+    if (!usbSetup) void refreshPorts();
+  }, [setup, usbSetup, refreshPorts, setControllerSelection]);
 
   useEffect(() => {
     if (transportKind !== USB_TRANSPORT) return;
+    if (usbSetup && usbSetup.driver === (galvoSelected ? 'jcz_galvo' : 'lihuiyu')) {
+      useMachineStore.setState(galvoSelected ? { availableJczUsbDevices: [] } : { availableLihuiyuUsbDevices: [] });
+    }
     // The two USB drivers list different boards. Listing never opens one.
     setSelectedUsbDeviceId('');
     if (galvoSelected) {
@@ -382,11 +406,11 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
     } else {
       void refreshLihuiyuUsbDevices();
     }
-  }, [galvoSelected, refreshJczUsbDevices, refreshLihuiyuUsbDevices, transportKind]);
+  }, [galvoSelected, refreshJczUsbDevices, refreshLihuiyuUsbDevices, transportKind, usbSetup]);
 
   // Start from what the last connection with this profile used. The laser
   // source is the user's earlier explicit choice, never a guess.
-  const rememberedGalvo = activeProfile?.galvo ?? null;
+  const rememberedGalvo = usbSetup ? null : activeProfile?.galvo ?? null;
   useEffect(() => {
     if (!rememberedGalvo) {
       setGalvoOptions(EMPTY_GALVO_CONNECTION_OPTIONS);
@@ -404,17 +428,17 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
   }, [rememberedGalvo]);
 
   useEffect(() => {
-    setBaudRate(defaultBaudRate);
-  }, [defaultBaudRate]);
+    setBaudRate(serialSetup?.baud ?? defaultBaudRate);
+  }, [defaultBaudRate, serialSetup]);
 
   useEffect(() => {
-    if (connectedPort && availablePorts.some((port) => port.port_name === connectedPort)) {
+    if (!setup && connectedPort && availablePorts.some((port) => port.port_name === connectedPort)) {
       setSelectedPort(connectedPort);
     }
-  }, [availablePorts, connectedPort]);
+  }, [availablePorts, connectedPort, setup]);
 
   useEffect(() => {
-    if (!activeProfile || restoredProfileId.current === activeProfile.id) return;
+    if (setup || !activeProfile || restoredProfileId.current === activeProfile.id) return;
     restoredProfileId.current = activeProfile.id;
     const preference = activeProfile.connection_preference;
     if (!preference) {
@@ -464,7 +488,7 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
     setTransportKind(NETWORK_TRANSPORT);
     setNetworkHost(preference.host);
     setNetworkPort(preference.port);
-  }, [activeProfile, setControllerSelection]);
+  }, [activeProfile, setControllerSelection, setup]);
 
   useEffect(() => {
     if (transportKind !== NETWORK_TRANSPORT) return;
@@ -557,12 +581,17 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
   );
   const serialPortMissing =
     transportKind === SERIAL_TRANSPORT &&
-    !(availablePorts ?? []).some((port) => port.port_name === selectedPort);
+    !(availablePorts ?? []).some((port) => port.port_name === selectedPort && (
+      serialSetup?.port.port_name !== selectedPort ||
+      ((serialSetup.port.vid ?? null) === (port.vid ?? null) &&
+       (serialSetup.port.pid ?? null) === (port.pid ?? null))
+    ));
   const isConnectDisabled =
     endpointMissing ||
     serialPortMissing ||
     loading ||
     connectionPending ||
+    (transportKind === USB_TRANSPORT && !(selectedJczDevice || selectedUsbDevice)) ||
     incompatibleUsbDriver ||
     galvoNotReady ||
     galvoFirstUsePrompt !== null;
@@ -573,15 +602,25 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
   useEffect(() => {
     if (
       isConnected ||
-      selectedPort !== '' ||
+      setup || selectedPort !== '' ||
       activeProfile?.connection_preference?.type === 'serial'
     ) return;
     const preferredPort = preferredSerialPortName(visiblePorts);
     if (preferredPort) setSelectedPort(preferredPort);
-  }, [activeProfile?.connection_preference?.type, isConnected, selectedPort, visiblePorts]);
+  }, [activeProfile?.connection_preference?.type, isConnected, selectedPort, visiblePorts, setup]);
 
   useEffect(() => {
     if (isConnected || selectedUsbDeviceId !== '') return;
+    if (setup) {
+      const device = usbSetup?.device;
+      if (!device?.port_numbers.length) return;
+      const devices = galvoSelected ? availableJczUsbDevices : availableLihuiyuUsbDevices;
+      const match = devices.find((entry) =>
+        entry.vendor_id === device.vendor_id && entry.product_id === device.product_id &&
+        entry.bus_id === device.bus_id && entry.port_numbers.join('.') === device.port_numbers.join('.'));
+      if (match) setSelectedUsbDeviceId('needs_firmware' in match ? jczUsbDeviceId(match) : lihuiyuUsbDeviceId(match));
+      return;
+    }
     if (galvoSelected) {
       const first = availableJczUsbDevices[0];
       if (first) setSelectedUsbDeviceId(jczUsbDeviceId(first));
@@ -595,6 +634,8 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
     galvoSelected,
     isConnected,
     selectedUsbDeviceId,
+    setup,
+    usbSetup,
   ]);
 
   const stateLabels: Record<SessionState, string> = {
@@ -674,12 +715,12 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
       label={t('dialog.device_settings.profile')}
       value={activeProfileId ?? ''}
       options={profileOptions}
-      onChange={(v) => setActiveProfile(v || null)}
+      onChange={(v) => { setSetup(undefined); void setActiveProfile(v || null); }}
       disabled={isConnected || loading || connectionPending || (profiles ?? []).length === 0}
       selectClassName={CONNECTION_SELECT_CLASS}
     />
   );
-  if (activeProfile?.firmware_type.toLowerCase() === 'bsl') {
+  if (!setup && activeProfile?.firmware_type.toLowerCase() === 'bsl') {
     return (
       <div className="space-y-2 px-3" data-testid="connection-tab">
         <LaserConnectionMode />
@@ -875,7 +916,7 @@ function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () =
         <ManualSerialConnection
           portName={selectedPort}
           baudRate={baudRate}
-          disabled={connectionPending}
+          disabled={connectionPending || (Boolean(serialSetup) && serialPortMissing)}
         />
       )}
 
@@ -1929,8 +1970,8 @@ function DiscoveryTab({ bslProfile = false, onG3Added, onOnboard }: {
 }
 
 function ProfilesTab({ onConnect, onOnboard }: {
-  onConnect: () => void;
-  onOnboard: (setup: () => void) => void;
+  onConnect: (target: ControllerSetup) => void;
+  onOnboard: (setup: (target: ControllerSetup) => void) => void;
 }) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
@@ -2045,7 +2086,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
 
   const runDiscardAction = (action: PendingProfileAction) => {
     if (action.type === 'connect') {
-      onConnect();
+      onConnect(action.target);
       return;
     }
     if (action.type === 'new') {
@@ -2075,7 +2116,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
     setPendingDiscardAction(action);
   };
 
-  const onboardFromProfile = () => onOnboard(() => requestDiscardableAction({ type: 'connect' }));
+  const onboardFromProfile = () => onOnboard((target) => requestDiscardableAction({ type: 'connect', target }));
 
   const handleNewProfile = () => {
     requestDiscardableAction({ type: 'new' });

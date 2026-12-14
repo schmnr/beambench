@@ -213,6 +213,48 @@ describe('LaserOnboardingDialog', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('offers a retry when no port could be opened', async () => {
+    useOnboardingStore.setState({ step: 'found', triage: serialDiffTriage, rawDiff: serialDiffTriage.diff });
+    vi.mocked(onboardingService.runSafeProbe).mockResolvedValueOnce({
+      ...serialDiffTriage, summary_code: 'onboarding.triage.serial_unavailable',
+      probe_transcript: [{ baud: 115200, sent: '?', reply_printable: '', reply_hex: '', outcome: 'open_failed' }],
+    }).mockResolvedValueOnce({
+      ...serialDiffTriage, tier: 'known_protocol', summary_code: 'onboarding.triage.known_protocol',
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not open COM5');
+    expect(screen.queryByTestId('onboarding-probe-summary')).toBeNull();
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    await screen.findByTestId('onboarding-setup-known-btn');
+    expect(onboardingService.runSafeProbe).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires a fresh scan if the selected device changed', async () => {
+    useOnboardingStore.setState({ step: 'found', scanPhase: 'after', triage: serialDiffTriage, rawDiff: serialDiffTriage.diff });
+    vi.mocked(onboardingService.runSafeProbe).mockRejectedValueOnce('[onboarding_no_baseline] Device changed');
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    await screen.findByTestId('onboarding-scan-before-btn');
+    expect(useOnboardingStore.getState().triage).toBeNull();
+  });
+
+  it('takes a new baseline after backing out of network review', async () => {
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+    await screen.findByTestId('onboarding-scan-after-btn');
+    fireEvent.click(screen.getByTestId('onboarding-network-skip-btn'));
+    fireEvent.change(screen.getByTestId('onboarding-model-input'), { target: { value: 'Test' } });
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    await screen.findByTestId('onboarding-review-step');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+    await screen.findByTestId('onboarding-scan-after-btn');
+    expect(onboardingService.captureBaseline).toHaveBeenCalledTimes(2);
+    expect(useOnboardingStore.getState().networkOnly).toBe(false);
+  });
+
   it('handles an unresponsive serial port and completes dossier submission', async () => {
     vi.mocked(onboardingService.captureAttached).mockResolvedValue(serialDiffTriage);
     vi.mocked(onboardingService.runSafeProbe).mockResolvedValue({

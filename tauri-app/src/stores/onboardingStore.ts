@@ -41,6 +41,7 @@ interface OnboardingStoreState {
   delivering: boolean;
   busy: boolean;
   probing: boolean;
+  probedPort: string | null;
   error: string | null;
   submittedReportId: string | null;
   savedReportPath: string | null;
@@ -77,6 +78,7 @@ function initialState() {
     replyToEmail: '',
     busy: false,
     probing: false,
+    probedPort: null,
     delivering: false,
     error: null,
     submittedReportId: null,
@@ -106,7 +108,15 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       return true;
     } catch (err) {
       if (session === get().session) {
-        set({ ...rollback, busy: false, probing: false, error: String(err) });
+        const stale = String(err).includes('[onboarding_no_baseline]');
+        set({
+          ...rollback,
+          ...(stale ? {
+            step: 'scan' as const, scanPhase: 'before' as const, baselineCount: null,
+            rawDiff: null, triage: null, excludedItemKeys: [], probedPort: null,
+          } : {}),
+          busy: false, probing: false, error: String(err),
+        });
       }
       return false;
     }
@@ -123,14 +133,14 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     captureBaseline: async () => {
       await run(async () => ({
         baselineCount: await onboardingService.captureBaseline(),
-        scanPhase: 'after', rawDiff: null, triage: null, excludedItemKeys: [], networkOnly: false,
+        scanPhase: 'after', probedPort: null, rawDiff: null, triage: null, excludedItemKeys: [], networkOnly: false,
       }));
     },
 
     captureAttached: async () => {
       await run(async () => {
         const triage = await onboardingService.captureAttached();
-        return { rawDiff: triage.diff, triage, excludedItemKeys: [], networkOnly: false, step: 'found' };
+        return { rawDiff: triage.diff, triage, probedPort: null, excludedItemKeys: [], networkOnly: false, step: 'found' };
       });
     },
 
@@ -140,19 +150,25 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         ? current.filter((key) => key !== itemKey)
         : [...current, itemKey];
       await run(
-        async () => ({ triage: await onboardingService.setExcludedDevices(next) }),
+        async () => {
+          const triage = await onboardingService.setExcludedDevices(next);
+          return { triage, probedPort: triage.probe_transcript.length ? get().probedPort : null };
+        },
         { excludedItemKeys: next }, { excludedItemKeys: current },
       );
     },
 
     runSafeProbe: async (portName) => {
-      await run(async () => ({ triage: await onboardingService.runSafeProbe(portName) }), { probing: true });
+      await run(async () => ({ triage: await onboardingService.runSafeProbe(portName), probedPort: portName }), { probing: true });
     },
 
     skipToNetworkDossier: () => {
       if (get().busy) return;
       set({
         networkOnly: true,
+        scanPhase: 'before',
+        baselineCount: null,
+        probedPort: null,
         rawDiff: null,
         triage: null,
         excludedItemKeys: [],

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Laser setup carries the detected controller, port and speed into Connection.
+  It checks for device changes during identification, lets you retry a busy
+  port and starts a fresh USB scan after you leave network setup.
+- Onboarding keeps raw replies out of later diagnostics, removes excluded
+  adapters from the laser fingerprint and preserves questionnaire answers
+  in large reports. Tested with simulated devices and a virtual serial port.
+  Physical laser checks are still pending.
+
 - Laser setup now waits for your device selection, asks which serial port to
   check when several appear, and keeps unrelated devices and raw replies out
   of reports. It distinguishes saved files from sent reports and remembers

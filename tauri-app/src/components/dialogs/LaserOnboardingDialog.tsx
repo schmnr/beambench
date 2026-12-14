@@ -4,6 +4,7 @@ import { X } from '../../icons';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { wrapBackendError } from '../../i18n/errors';
 import { useOnboardingStore } from '../../stores/onboardingStore';
+import { controllerSetup, type ControllerSetup } from '../../types/onboarding';
 import { DossierStep } from './onboarding/DossierStep';
 import { FoundStep } from './onboarding/FoundStep';
 import { ReviewStep } from './onboarding/ReviewStep';
@@ -12,7 +13,7 @@ import { SentStep } from './onboarding/SentStep';
 
 export interface LaserOnboardingDialogProps {
   onClose: () => void;
-  onSetupKnownController?: () => void;
+  onSetupKnownController?: (target: ControllerSetup) => void;
 }
 
 export function LaserOnboardingDialog({
@@ -48,9 +49,12 @@ export function LaserOnboardingDialog({
   };
 
   const handleSetupKnown = () => {
+    const { triage, probedPort } = useOnboardingStore.getState();
+    if (!triage || triage.tier !== 'known_protocol') return;
+    const target = controllerSetup(triage, probedPort);
     reset();
     onClose();
-    onSetupKnownController?.();
+    onSetupKnownController?.(target);
   };
 
   const stepHeading =

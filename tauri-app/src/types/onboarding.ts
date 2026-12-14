@@ -153,3 +153,34 @@ export function cameraDeviceItemKey(cam: ObservedCameraDevice, occurrence: numbe
 export function networkInterfaceItemKey(iface: ObservedNetworkInterface): string {
   return `net:${iface.name}`;
 }
+
+/** Only pass the confirmed connection details out of the wizard. */
+export type ControllerSetup =
+  | { kind: 'serial'; port: ObservedSerialPort; baud: number;
+      driver: 'grbl' | 'fluid_nc' | 'grbl_hal' | 'marlin' | 'snapmaker' | 'smoothieware' }
+  | { kind: 'usb'; driver: 'lihuiyu' | 'jcz_galvo'; device?: ObservedUsbDevice }
+  | { kind: 'discovery' };
+
+export function controllerSetup(
+  triage: OnboardingTriageResult,
+  probedPort: string | null,
+): ControllerSetup {
+  const model = triage.matched_adapter;
+  if (model === 'lihuiyu_m2_nano' || model === 'jcz_lmc') {
+    const jcz = model === 'jcz_lmc';
+    const devices = triage.diff.usb_devices.filter((device) =>
+      device.known_hint === (jcz ? 'jcz_lmc' : 'lihuiyu_ch341'));
+    return {
+      kind: 'usb', driver: jcz ? 'jcz_galvo' : 'lihuiyu',
+      device: devices.length === 1 ? devices[0] : undefined,
+    };
+  }
+  const port = triage.diff.serial_ports.find((candidate) => candidate.port_name === probedPort);
+  const reply = triage.probe_transcript.find((step) => step.outcome === 'recognized');
+  if (port && reply && (model === 'grbl' || model === 'fluid_nc' || model === 'grbl_hal'
+    || model === 'marlin' || model === 'snapmaker' || model === 'smoothieware')) {
+    return { kind: 'serial', driver: model, port, baud: reply.baud };
+  }
+  // Boards configured through discovery have no serial connection form.
+  return { kind: 'discovery' };
+}
