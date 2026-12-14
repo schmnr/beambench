@@ -75,12 +75,18 @@ const TYPEAHEAD_RESET_MS = 500;
 /** Menu surface (mockup `.menu`): elevated, panel radius, 4 px padding, ring in the popover shadow. */
 const MENU_SURFACE_CLASS = 'fixed min-w-[180px] rounded-bb-panel bg-bb-surface-elevated p-1 shadow-bb-popover';
 
+/** Mockup `--accent-soft`: 0.14 in dark, 0.10 in light (theme variant as in Tooltip). */
+const ACCENT_SOFT = "bg-bb-accent/[0.14] [html[data-theme='light']_&]:bg-bb-accent/10";
+const ACCENT_SOFT_HOVER = "hover:bg-bb-accent/[0.14] [html[data-theme='light']_&]:hover:bg-bb-accent/10";
+
 /** Menu row (mockup `.menu` items): 30 px high, 8 px padding, 6 px radius, soft text, soft accent highlight. */
 function menuRowClass(highlighted: boolean, disabled: boolean): string {
   const base = 'w-full h-[30px] text-left px-2 rounded-[6px] text-label flex items-center';
   if (disabled) return `${base} text-bb-text-dim cursor-default${highlighted ? ' bg-bb-hover' : ''}`;
   return `${base} ${
-    highlighted ? 'bg-bb-accent/15 text-bb-text' : 'text-bb-text-soft hover:bg-bb-accent/15 hover:text-bb-text'
+    highlighted
+      ? `${ACCENT_SOFT} text-bb-text`
+      : `text-bb-text-soft ${ACCENT_SOFT_HOVER} hover:text-bb-text`
   }`;
 }
 
@@ -242,11 +248,16 @@ function MenuList({
     [focusedIndex, items],
   );
 
-  // Focus the first enabled item on mount when requested (root menu, keyboard-opened submenu)
+  // Focus the first enabled item once per open when requested (root menu, keyboard-opened
+  // submenu). Guarded so callers that rebuild `items` on every render do not snap it back.
+  const autoFocusedRef = useRef(false);
   useEffect(() => {
-    if (autoFocus) {
+    if (autoFocus && !autoFocusedRef.current) {
       const first = firstEnabledIndex();
-      if (first >= 0) setFocusedIndex(first);
+      if (first >= 0) {
+        autoFocusedRef.current = true;
+        setFocusedIndex(first);
+      }
     }
   }, [autoFocus, firstEnabledIndex]);
 

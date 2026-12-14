@@ -211,6 +211,19 @@ describe('ContextMenu keyboard navigation', () => {
     expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-on'));
   });
 
+  it('a re-render with a new but equal items array keeps the focused item', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(<ContextMenu x={100} y={100} items={makeItems()} onClose={onClose} />);
+    const target = getKeyTarget();
+    fireEvent.keyDown(target, { key: 'ArrowDown' });
+    fireEvent.keyDown(target, { key: 'ArrowDown' });
+    const paste = screen.getByTestId('context-menu-item-paste');
+    expect(document.activeElement).toBe(paste);
+    rerender(<ContextMenu x={100} y={100} items={makeItems()} onClose={onClose} />);
+    expect(document.activeElement).toBe(screen.getByTestId('context-menu-item-paste'));
+    expect(screen.getByTestId('context-menu-item-cut').className.split(/\s+/)).not.toContain('bg-bb-accent/[0.14]');
+  });
+
   it('ArrowDown moves focus to the next item', () => {
     render(<ContextMenu x={100} y={100} items={makeItems()} onClose={vi.fn()} />);
     fireEvent.keyDown(getKeyTarget(), { key: 'ArrowDown' });
@@ -389,8 +402,9 @@ describe('ContextMenu roles', () => {
     expect(menu).not.toContain('rounded-[9px]');
     const row = screen.getByTestId('context-menu-item-copy').className.split(/\s+/);
     expect(row).toEqual(expect.arrayContaining(['h-[30px]', 'rounded-[6px]', 'text-label', 'text-bb-text-soft']));
-    // The focused row is highlighted with the soft accent.
-    expect(screen.getByTestId('context-menu-item-cut').className).toContain('bg-bb-accent/15');
+    // The focused row is highlighted with the soft accent, tinted per theme as in the mockup.
+    const focused = screen.getByTestId('context-menu-item-cut').className.split(/\s+/);
+    expect(focused).toEqual(expect.arrayContaining(['bg-bb-accent/[0.14]', "[html[data-theme='light']_&]:bg-bb-accent/10"]));
     expect(screen.getByText('Ctrl+X').className).toContain('text-hint');
   });
 });
