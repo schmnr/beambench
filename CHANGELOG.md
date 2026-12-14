@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added a way to tell us about a laser that is not listed. Beam Bench finds
+  what was plugged in and sends its details. Not yet tried on lasers we do not
+  own.
+
 - The cut settings in the Layers panel have the refreshed look: sub-layers are
   tabs, Mode and the other choices use the app's own drop-down lists, and each
   group of settings (Vector, Raster, 3D Sliced, galvo) sits under a plain

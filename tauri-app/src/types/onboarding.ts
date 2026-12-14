@@ -1,0 +1,155 @@
+import type { ControllerModel } from './machine';
+
+export interface ObservedUsbInterface {
+  number: number;
+  class: number;
+  subclass: number;
+  protocol: number;
+  name?: string | null;
+}
+
+export interface ObservedUsbDevice {
+  vendor_id: number;
+  product_id: number;
+  device_class: number;
+  device_subclass: number;
+  device_protocol: number;
+  manufacturer?: string | null;
+  product?: string | null;
+  interfaces: ObservedUsbInterface[];
+  bus_id: string;
+  port_numbers: number[];
+  driver?: string | null;
+  known_hint?: string | null;
+}
+
+export interface ObservedSerialPort {
+  port_name: string;
+  vid?: number | null;
+  pid?: number | null;
+  manufacturer?: string | null;
+  description?: string | null;
+  driver?: string | null;
+}
+
+export interface ObservedCameraDevice {
+  display_name: string;
+  backend_kind: string;
+}
+
+export interface ObservedNetworkInterface {
+  name: string;
+  ipv4_kind: 'link_local' | 'private' | 'other' | 'none' | string;
+  is_usb_like: boolean;
+}
+
+export interface HardwareDiff {
+  usb_devices: ObservedUsbDevice[];
+  serial_ports: ObservedSerialPort[];
+  cameras: ObservedCameraDevice[];
+  network_interfaces: ObservedNetworkInterface[];
+  unchanged_count: number;
+}
+
+export type OnboardingTier =
+  | 'known_protocol'
+  | 'known_transport_needs_review'
+  | 'unknown_protocol'
+  | 'no_device_detected';
+
+export type FingerprintTransport = 'raw_usb' | 'serial' | 'network';
+
+export interface LaserFingerprint {
+  key: string;
+  transport: FingerprintTransport;
+  vendor_id?: number | null;
+  product_id?: number | null;
+  generic_bridge: boolean;
+  reply_signature?: string | null;
+}
+
+export interface ParsedGrblSettings {
+  travel_x_mm?: number | null;
+  travel_y_mm?: number | null;
+  s_value_max?: number | null;
+  laser_mode?: boolean | null;
+}
+
+export type ProbeOutcome =
+  | 'open_failed'
+  | 'silent'
+  | 'unreadable_bytes'
+  | 'recognized'
+  | 'unrecognized_reply';
+
+export interface OnboardingProbeStep {
+  baud: number;
+  sent: string;
+  reply_printable: string;
+  reply_hex: string;
+  outcome: ProbeOutcome;
+}
+
+export interface OnboardingTriageResult {
+  tier: OnboardingTier;
+  summary_code: string;
+  matched_adapter?: ControllerModel | null;
+  driver_warning_code?: string | null;
+  diff: HardwareDiff;
+  fingerprint?: LaserFingerprint | null;
+  probe_transcript: OnboardingProbeStep[];
+  parsed_grbl_settings?: ParsedGrblSettings | null;
+}
+
+export type MotionKind = 'gantry' | 'galvo' | 'unknown';
+
+export interface OnboardingPeripherals {
+  homing: boolean;
+  autofocus: boolean;
+  air_assist: boolean;
+  door_interlock: boolean;
+  camera: boolean;
+  rotary: boolean;
+}
+
+export interface OnboardingDossierInput {
+  brand_and_model: string;
+  laser_sources: string;
+  motion_kind: MotionKind;
+  workspace_mm?: [number, number] | null;
+  peripherals: OnboardingPeripherals;
+  manual_url?: string | null;
+  willing_to_test: boolean;
+  notes: string;
+}
+
+export interface RememberedLaser {
+  id: string;
+  fingerprint: LaserFingerprint;
+  brand_and_model: string;
+  first_seen: string;
+  last_report_sent?: string | null;
+  dismissed_notice_version?: string | null;
+  wave_done: number;
+  recordings_sent: string[];
+  steps_passed: string[];
+}
+
+export function usbDeviceItemKey(dev: ObservedUsbDevice): string {
+  const ports = dev.port_numbers.join('.');
+  const vid = dev.vendor_id.toString(16).padStart(4, '0');
+  const pid = dev.product_id.toString(16).padStart(4, '0');
+  return `usb:${dev.bus_id}:${ports}:${vid}:${pid}`;
+}
+
+export function serialPortItemKey(port: ObservedSerialPort): string {
+  return `serial:${port.port_name}`;
+}
+
+export function cameraDeviceItemKey(cam: ObservedCameraDevice, occurrence: number): string {
+  return `camera:${cam.backend_kind}:${cam.display_name}:${occurrence}`;
+}
+
+export function networkInterfaceItemKey(iface: ObservedNetworkInterface): string {
+  return `net:${iface.name}`;
+}

@@ -1,3 +1,5 @@
+pub mod hardware_snapshot;
+
 use beambench_common::machine::{
     ControllerEvidenceState, ControllerFamily, ControllerModel, ControllerProductTier,
     DeviceCapabilities, DeviceIdentity, DiscoveryCandidate, DiscoveryScanState, DiscoveryTcpTarget,

@@ -40,17 +40,24 @@ sha2 = "0.10"
 base64 = { workspace = true }
 zip = { workspace = true }
 u-nesting-d2 = { workspace = true }
+nusb = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 
 tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 
 keepawake = "0.6.1"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
 
 [target.'cfg(all(target_os = "macos", target_arch = "x86_64"))'.dependencies]
 libloading = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 libloading = "0.8"

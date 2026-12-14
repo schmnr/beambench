@@ -59,6 +59,9 @@ const localMachineCommands = new Set([
   'return_to_homed_xy',
   'set_g3_work_light',
   'allow_usb_access',
+  'onboarding_capture_baseline',
+  'onboarding_capture_attached',
+  'onboarding_run_safe_probe',
 ]);
 
 const failures: { command: string; message: string; at: number }[] = [];

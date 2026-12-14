@@ -83,6 +83,7 @@ export default tseslint.config(
               'updateSettings',
               'update',
               'setActiveTab',
+              'goToStep',
               'setOpenMenu',
               'resolveConflicts',
               'setSaveError',

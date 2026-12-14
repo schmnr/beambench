@@ -26,8 +26,9 @@ and protocol tests before a preset can make it usable.
 
 ## Adding a preset
 
-1. In **Machine Profiles** or **Device Settings**, use **Request a machine
-   preset** beside the preset picker. No account is required. Requests can
+1. In **Machine Profiles** or **Device Settings**, use **My laser is not listed**
+   to fingerprint a plugged-in laser and send its controller details, or use
+   **Request a machine preset** beside the preset picker. No account is required. Requests can
    start with a model name and manual link; owning the machine is optional.
    [Beam Bench Support](https://beambench.com/support) also offers email links.
    Contributors who already use GitHub can use the **Machine preset request

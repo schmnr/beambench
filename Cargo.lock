@@ -558,6 +558,7 @@ dependencies = [
  "beambench-common",
  "chrono",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -765,7 +766,9 @@ dependencies = [
  "dirs",
  "image",
  "keepawake",
+ "libc",
  "libloading 0.8.9",
+ "nusb",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -777,6 +780,7 @@ dependencies = [
  "tungstenite",
  "u-nesting-d2",
  "uuid",
+ "windows-sys 0.61.2",
  "winreg",
  "zbus",
  "zip",

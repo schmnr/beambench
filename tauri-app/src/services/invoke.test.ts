@@ -92,5 +92,19 @@ describe('remote mode', () => {
     ).rejects.toThrow('[remote_mode_local_control]');
     expect(tauriInvoke).not.toHaveBeenCalled();
   });
+
+  it('blocks the onboarding hardware commands', async () => {
+    vi.mocked(tauriInvoke).mockReset();
+    useRemoteHostStore.setState({ enabled: true });
+
+    for (const command of [
+      'onboarding_capture_baseline',
+      'onboarding_capture_attached',
+      'onboarding_run_safe_probe',
+    ]) {
+      await expect(invoke(command)).rejects.toThrow('[remote_mode_local_control]');
+    }
+    expect(tauriInvoke).not.toHaveBeenCalled();
+  });
 });
 

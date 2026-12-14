@@ -28,6 +28,7 @@ import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { MachinePresetPanel } from '../machine/MachinePresetPanel';
+import { openLaserOnboarding } from '../../feedbackEvents';
 import { ControllerChoiceControls } from '../machine/ControllerChoiceControls';
 import {
   EMPTY_GALVO_CONNECTION_OPTIONS,
@@ -40,6 +41,7 @@ import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { STATE_TONE_DOT_CLASS, useMachineTone } from '../machine/stateColors';
 import { DeviceSection } from '../machine/DeviceSection';
+import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { EmptyState } from '../shared/EmptyState';
 import {
@@ -866,6 +868,18 @@ function ConnectionTab({ active }: { active: boolean }) {
           baudRate={baudRate}
           disabled={connectionPending}
         />
+      )}
+
+      {!isConnected && (
+        <div className="border-t border-bb-border pt-2">
+          <Button
+            tone="quiet"
+            onClick={() => openLaserOnboarding()}
+            data-testid="connection-tab-laser-not-listed"
+          >
+            {t('panels.machine.preset.laser_not_listed')}
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -1773,6 +1787,17 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
           title={t(bslProfile && discoveryState.phase === 'completed'
             ? 'controller_choice.no_usb_devices'
             : 'dialog.device_settings.no_discovery_candidates')}
+          action={
+            discoveryState.phase === 'completed' ? (
+              <Button
+                className="mt-1"
+                onClick={() => openLaserOnboarding()}
+                data-testid="discovery-tab-laser-not-listed"
+              >
+                {t('panels.machine.preset.laser_not_listed')}
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
         <div className="space-y-2">
@@ -1874,6 +1899,17 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
             );
           })}
           </div>
+          {discoveryState.phase === 'completed' &&
+            !candidates.some((candidate) => candidate.controller_model !== 'unknown') && (
+              <div className="pt-2 text-center">
+                <Button
+                  onClick={() => openLaserOnboarding()}
+                  data-testid="discovery-tab-laser-not-listed"
+                >
+                  {t('panels.machine.preset.laser_not_listed')}
+                </Button>
+              </div>
+            )}
         </div>
       )}
       </div>

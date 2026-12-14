@@ -1,0 +1,227 @@
+import { useTranslation } from 'react-i18next';
+import { Button } from '../../shared/Button';
+import { useOnboardingStore } from '../../../stores/onboardingStore';
+import {
+  cameraDeviceItemKey,
+  networkInterfaceItemKey,
+  serialPortItemKey,
+  usbDeviceItemKey,
+  type HardwareDiff,
+} from '../../../types/onboarding';
+
+interface FoundStepProps {
+  onSetupKnownController: () => void;
+}
+
+interface DisplayDiffItem {
+  key: string;
+  label: string;
+  detail: string;
+}
+
+function formatHexId(value: number): string {
+  return value.toString(16).padStart(4, '0');
+}
+
+function collectDisplayItems(
+  diff: HardwareDiff,
+  t: (key: string) => string,
+): DisplayDiffItem[] {
+  const items: DisplayDiffItem[] = [];
+  for (const dev of diff.usb_devices) {
+    const name =
+      [dev.manufacturer, dev.product].filter(Boolean).join(' ') ||
+      t('dialog.onboarding.device_usb_fallback');
+    items.push({
+      key: usbDeviceItemKey(dev),
+      label: name,
+      detail: `${formatHexId(dev.vendor_id)}:${formatHexId(dev.product_id)}`,
+    });
+  }
+  for (const port of diff.serial_ports) {
+    const label = port.description || port.manufacturer || t('dialog.onboarding.device_serial_fallback');
+    items.push({
+      key: serialPortItemKey(port),
+      label,
+      detail: port.port_name,
+    });
+  }
+  const cameraOccurrences = new Map<string, number>();
+  for (const cam of diff.cameras) {
+    const mapKey = `${cam.backend_kind}:${cam.display_name}`;
+    const occurrence = cameraOccurrences.get(mapKey) ?? 0;
+    cameraOccurrences.set(mapKey, occurrence + 1);
+    items.push({
+      key: cameraDeviceItemKey(cam, occurrence),
+      label: cam.display_name || t('dialog.onboarding.device_camera_fallback'),
+      detail: t('dialog.onboarding.device_camera_kind'),
+    });
+  }
+  for (const iface of diff.network_interfaces) {
+    items.push({
+      key: networkInterfaceItemKey(iface),
+      label: iface.name,
+      detail: t('dialog.onboarding.device_network_kind'),
+    });
+  }
+  return items;
+}
+
+export function FoundStep({ onSetupKnownController }: FoundStepProps) {
+  const { t } = useTranslation();
+  const rawDiff = useOnboardingStore((s) => s.rawDiff);
+  const triage = useOnboardingStore((s) => s.triage);
+  const excludedItemKeys = useOnboardingStore((s) => s.excludedItemKeys);
+  const busy = useOnboardingStore((s) => s.busy);
+  const probing = useOnboardingStore((s) => s.probing);
+  const captureAttached = useOnboardingStore((s) => s.captureAttached);
+  const toggleItemIncluded = useOnboardingStore((s) => s.toggleItemIncluded);
+  const runSafeProbe = useOnboardingStore((s) => s.runSafeProbe);
+  const goToStep = useOnboardingStore((s) => s.goToStep);
+
+  if (!triage) return null;
+
+  const items = rawDiff ? collectDisplayItems(rawDiff, t) : [];
+  const firstSerialPort = triage.diff.serial_ports[0] ?? null;
+  const canProbeSerial =
+    triage.tier === 'known_transport_needs_review' &&
+    firstSerialPort !== null &&
+    triage.probe_transcript.length === 0;
+
+  return (
+    <div className="space-y-4" data-testid="onboarding-found-step">
+      {items.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs text-bb-text-muted">
+            {t('dialog.onboarding.found_list_hint')}
+          </p>
+          <div className="divide-y divide-bb-border rounded border border-bb-border bg-bb-bg">
+            {items.map((item) => {
+              const checked = !excludedItemKeys.includes(item.key);
+              return (
+                <label
+                  key={item.key}
+                  className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-xs text-bb-text"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={probing || busy}
+                    onChange={() => void toggleItemIncluded(item.key)}
+                    data-testid={`onboarding-diff-checkbox-${item.key}`}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
+                  <span className="font-mono text-[11px] text-bb-text-muted">{item.detail}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {triage.driver_warning_code && (
+        <div
+          role="alert"
+          className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg"
+        >
+          {t(`dialog.onboarding.warnings.${triage.driver_warning_code.replace(/^onboarding\.driver\./, '')}`, {
+            defaultValue: t('dialog.onboarding.warnings.generic_driver'),
+          })}
+        </div>
+      )}
+
+      {triage.tier === 'no_device_detected' && (
+        <div className="space-y-3">
+          <p className="text-sm text-bb-text">
+            {t('dialog.onboarding.found_nothing')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              tone="primary"
+              busy={busy}
+              onClick={() => void captureAttached()}
+              data-testid="onboarding-rescan-btn"
+            >
+              {t('dialog.onboarding.scan_again_button')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {triage.tier === 'known_protocol' && (
+        <div className="space-y-3">
+          <p className="text-sm text-bb-text">
+            {t('dialog.onboarding.found_known')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              tone="primary"
+              onClick={onSetupKnownController}
+              data-testid="onboarding-setup-known-btn"
+            >
+              {t('dialog.onboarding.setup_button')}
+            </Button>
+            <Button
+              tone="default"
+              onClick={() => goToStep('dossier')}
+              data-testid="onboarding-send-details-anyway-btn"
+            >
+              {t('dialog.onboarding.continue_to_dossier')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {canProbeSerial && firstSerialPort && (
+        <div className="space-y-3">
+          <p className="text-sm text-bb-text">
+            {t('dialog.onboarding.found_serial_probe_prompt')}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              tone="primary"
+              busy={probing}
+              onClick={() => void runSafeProbe(firstSerialPort.port_name)}
+              data-testid="onboarding-ask-laser-btn"
+            >
+              {t('dialog.onboarding.ask_laser_button')}
+            </Button>
+            <Button
+              tone="default"
+              disabled={probing}
+              onClick={() => goToStep('dossier')}
+              data-testid="onboarding-skip-probe-btn"
+            >
+              {t('dialog.onboarding.continue_to_dossier')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {(triage.tier === 'unknown_protocol' ||
+        (triage.tier === 'known_transport_needs_review' && !canProbeSerial)) && (
+        <div className="space-y-3">
+          <p className="text-sm text-bb-text">
+            {t('dialog.onboarding.found_unknown')}
+          </p>
+          {triage.probe_transcript.length > 0 && (
+            <p className="text-xs text-bb-text-muted" data-testid="onboarding-probe-summary">
+              {t('dialog.onboarding.probe_no_known_reply', {
+                count: triage.probe_transcript.length,
+              })}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              tone="primary"
+              onClick={() => goToStep('dossier')}
+              data-testid="onboarding-continue-dossier-btn"
+            >
+              {t('dialog.onboarding.continue_to_dossier')}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

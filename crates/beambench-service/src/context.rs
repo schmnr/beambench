@@ -284,6 +284,8 @@ pub struct ServiceContext {
     /// Last accepted frontend-owned selection snapshot. This is advisory context
     /// for agents and never gates normal app or hardware commands.
     pub agent_selection: Mutex<Option<AgentSelectionSnapshot>>,
+    /// Active unsupported-laser onboarding session (in-memory only).
+    pub onboarding_session: Mutex<Option<crate::ops::onboarding::OnboardingSessionState>>,
 }
 
 impl ServiceContext {
@@ -369,6 +371,7 @@ impl ServiceContext {
             latest_job_planning_request_id: Arc::new(AtomicU64::new(0)),
             design_transaction_lock: Mutex::new(()),
             agent_selection: Mutex::new(None),
+            onboarding_session: Mutex::new(None),
         }
     }
 
@@ -444,6 +447,7 @@ impl ServiceContext {
             latest_job_planning_request_id: Arc::new(AtomicU64::new(0)),
             design_transaction_lock: Mutex::new(()),
             agent_selection: Mutex::new(None),
+            onboarding_session: Mutex::new(None),
         }
     }
 

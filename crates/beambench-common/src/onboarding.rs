@@ -1,0 +1,328 @@
+//! Shared types for unsupported laser onboarding (fingerprinting, triage,
+//! dossier collection, remembered lasers, and staged bring-up).
+
+use serde::{Deserialize, Serialize};
+
+use crate::machine::ControllerModel;
+
+/// Maximum length of any device-supplied string kept in onboarding snapshots.
+pub const MAX_ONBOARDING_DEVICE_STRING_CHARS: usize = 64;
+
+/// Maximum raw reply bytes retained per serial probe step.
+pub const MAX_ONBOARDING_PROBE_REPLY_BYTES: usize = 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObservedUsbInterface {
+    pub number: u8,
+    pub class: u8,
+    pub subclass: u8,
+    pub protocol: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Read-only USB device observation. Intentionally omits USB serial numbers so
+/// reports never carry a unit-identifying hardware serial.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObservedUsbDevice {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub device_class: u8,
+    pub device_subclass: u8,
+    pub device_protocol: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
+    #[serde(default)]
+    pub interfaces: Vec<ObservedUsbInterface>,
+    pub bus_id: String,
+    #[serde(default)]
+    pub port_numbers: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_hint: Option<String>,
+}
+
+impl ObservedUsbDevice {
+    pub fn item_key(&self) -> String {
+        let ports = self
+            .port_numbers
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join(".");
+        format!(
+            "usb:{}:{}:{:04x}:{:04x}",
+            self.bus_id, ports, self.vendor_id, self.product_id
+        )
+    }
+
+    pub fn is_hub(&self) -> bool {
+        self.device_class == 0x09
+            || (!self.interfaces.is_empty() && self.interfaces.iter().all(|i| i.class == 0x09))
+    }
+
+    pub fn is_camera(&self) -> bool {
+        let has_video =
+            self.device_class == 0x0e || self.interfaces.iter().any(|i| i.class == 0x0e);
+        let has_controller_interface = self.device_class == 0xff
+            || self.device_class == 0x02
+            || self
+                .interfaces
+                .iter()
+                .any(|i| i.class == 0xff || i.class == 0x02);
+        has_video && !has_controller_interface
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObservedSerialPort {
+    pub port_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vid: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
+}
+
+impl ObservedSerialPort {
+    pub fn item_key(&self) -> String {
+        format!("serial:{}", self.port_name)
+    }
+}
+
+/// Read-only camera observation. Intentionally omits `camera_id` (which can
+/// embed hardware unique IDs on macOS) and dimensions (always zero without
+/// opening the camera).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObservedCameraDevice {
+    pub display_name: String,
+    pub backend_kind: String,
+}
+
+impl ObservedCameraDevice {
+    pub fn item_key(&self, occurrence: usize) -> String {
+        format!(
+            "camera:{}:{}:{}",
+            self.backend_kind, self.display_name, occurrence
+        )
+    }
+}
+
+/// Read-only network interface observation. `ipv4_kind` is one of
+/// `"link_local"`, `"private"`, `"other"`, or `"none"`. Never stores an IP or
+/// MAC address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObservedNetworkInterface {
+    pub name: String,
+    pub ipv4_kind: String,
+    pub is_usb_like: bool,
+}
+
+impl ObservedNetworkInterface {
+    pub fn item_key(&self) -> String {
+        format!("net:{}", self.name)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardwareSnapshot {
+    pub taken_at: String,
+    #[serde(default)]
+    pub usb_devices: Vec<ObservedUsbDevice>,
+    #[serde(default)]
+    pub serial_ports: Vec<ObservedSerialPort>,
+    #[serde(default)]
+    pub cameras: Vec<ObservedCameraDevice>,
+    #[serde(default)]
+    pub network_interfaces: Vec<ObservedNetworkInterface>,
+}
+
+impl HardwareSnapshot {
+    pub fn total_count(&self) -> usize {
+        self.usb_devices.len()
+            + self.serial_ports.len()
+            + self.cameras.len()
+            + self.network_interfaces.len()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardwareDiff {
+    #[serde(default)]
+    pub usb_devices: Vec<ObservedUsbDevice>,
+    #[serde(default)]
+    pub serial_ports: Vec<ObservedSerialPort>,
+    #[serde(default)]
+    pub cameras: Vec<ObservedCameraDevice>,
+    #[serde(default)]
+    pub network_interfaces: Vec<ObservedNetworkInterface>,
+    pub unchanged_count: usize,
+}
+
+impl HardwareDiff {
+    pub fn is_empty(&self) -> bool {
+        self.usb_devices.is_empty()
+            && self.serial_ports.is_empty()
+            && self.cameras.is_empty()
+            && self.network_interfaces.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnboardingTier {
+    KnownProtocol,
+    KnownTransportNeedsReview,
+    UnknownProtocol,
+    NoDeviceDetected,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FingerprintTransport {
+    RawUsb,
+    Serial,
+    Network,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaserFingerprint {
+    pub key: String,
+    pub transport: FingerprintTransport,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor_id: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<u16>,
+    pub generic_bridge: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_signature: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ParsedGrblSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub travel_x_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub travel_y_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s_value_max: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_mode: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbeOutcome {
+    OpenFailed,
+    Silent,
+    UnreadableBytes,
+    Recognized,
+    UnrecognizedReply,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnboardingProbeStep {
+    pub baud: u32,
+    pub sent: String,
+    pub reply_printable: String,
+    pub reply_hex: String,
+    pub outcome: ProbeOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OnboardingTriageResult {
+    pub tier: OnboardingTier,
+    pub summary_code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub matched_adapter: Option<ControllerModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver_warning_code: Option<String>,
+    pub diff: HardwareDiff,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<LaserFingerprint>,
+    #[serde(default)]
+    pub probe_transcript: Vec<OnboardingProbeStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parsed_grbl_settings: Option<ParsedGrblSettings>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MotionKind {
+    Gantry,
+    Galvo,
+    #[default]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnboardingPeripherals {
+    #[serde(default)]
+    pub homing: bool,
+    #[serde(default)]
+    pub autofocus: bool,
+    #[serde(default)]
+    pub air_assist: bool,
+    #[serde(default)]
+    pub door_interlock: bool,
+    #[serde(default)]
+    pub camera: bool,
+    #[serde(default)]
+    pub rotary: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct OnboardingDossierInput {
+    pub brand_and_model: String,
+    #[serde(default)]
+    pub laser_sources: String,
+    #[serde(default)]
+    pub motion_kind: MotionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_mm: Option<[f64; 2]>,
+    #[serde(default)]
+    pub peripherals: OnboardingPeripherals,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_url: Option<String>,
+    #[serde(default)]
+    pub willing_to_test: bool,
+    #[serde(default)]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LaserRecordingSummary {
+    pub request_id: String,
+    pub seconds: f32,
+    pub transfer_count: u32,
+    pub bytes: usize,
+    pub dropped_transfers: u64,
+    #[serde(default)]
+    pub truncated_transfers: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RememberedLaser {
+    pub id: String,
+    pub fingerprint: LaserFingerprint,
+    pub brand_and_model: String,
+    pub first_seen: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_report_sent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dismissed_notice_version: Option<String>,
+    #[serde(default)]
+    pub wave_done: u8,
+    #[serde(default)]
+    pub recordings_sent: Vec<String>,
+    #[serde(default)]
+    pub steps_passed: Vec<String>,
+}
