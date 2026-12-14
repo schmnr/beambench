@@ -1559,7 +1559,9 @@
       "stopped": "Simulacija ustavljena",
       "complete": "Simulacija končana",
       "news": "Z modelom {model} lahko preizkusiš nekaj novega.",
-      "later": "Pozneje"
+      "later": "Pozneje",
+      "cold_start_status": "Preberi stanje po vklopu",
+      "different_laser": "Ta krmilnik se ne ujema s shranjenim laserjem."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Seznama naprav ni bilo mogoče pridobiti. Ponovite iskanje.",
     "onboarding_job_active": "Dokončaj ali ustavi trenutno opravilo pred skeniranjem ali povpraševanjem.",
     "onboarding_no_baseline": "Najprej zaženi prvo skeniranje z odklopljenim laserjem, preden skeniraš znova.",
-    "onboarding_port_not_in_diff": "Teh serijskih vrat ni bilo v rezultatih skeniranja."
+    "onboarding_port_not_in_diff": "Teh serijskih vrat ni bilo v rezultatih skeniranja.",
+    "onboarding_draft_model": "Vnesi ime modela v eni vrstici z največ 128 znaki.",
+    "onboarding_draft_workspace": "Za vsako os vnesi mero delovne površine med 20 in 3000 mm.",
+    "onboarding_draft_power": "Krmilnik ni sporočil veljavne vrednosti največje moči."
   },
   "import": {
     "drop_to_import": "Spustite datoteke za uvoz",

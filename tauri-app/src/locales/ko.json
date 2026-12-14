@@ -1559,7 +1559,9 @@
       "stopped": "시뮬레이션 중지됨",
       "complete": "시뮬레이션 완료",
       "news": "{model}에서 새로 시도해 볼 수 있는 기능이 있습니다.",
-      "later": "나중에"
+      "later": "나중에",
+      "cold_start_status": "전원을 켠 후 상태 읽기",
+      "different_laser": "이 컨트롤러는 저장된 레이저의 컨트롤러와 일치하지 않습니다."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "장치 목록을 가져오지 못했습니다. 다시 스캔하세요.",
     "onboarding_job_active": "스캔하거나 문의하기 전에 실행 중인 작업을 완료하거나 중지하세요.",
     "onboarding_no_baseline": "다시 스캔하기 전에 레이저를 분리한 상태로 첫 번째 스캔을 먼저 실행하세요.",
-    "onboarding_port_not_in_diff": "해당 시리얼 포트는 스캔 결과에서 찾을 수 없습니다."
+    "onboarding_port_not_in_diff": "해당 시리얼 포트는 스캔 결과에서 찾을 수 없습니다.",
+    "onboarding_draft_model": "모델 이름을 128자 이내로 한 줄에 입력하세요.",
+    "onboarding_draft_workspace": "각 축의 작업 영역 크기를 20~3000 mm 범위로 입력하세요.",
+    "onboarding_draft_power": "컨트롤러가 유효한 최대 출력값을 보내지 않았습니다."
   },
   "import": {
     "drop_to_import": "가져올 파일을 놓으세요",

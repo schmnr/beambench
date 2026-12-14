@@ -1559,7 +1559,9 @@
       "stopped": "Simuleringen stoppades",
       "complete": "Simuleringen är klar",
       "news": "Det finns något nytt att prova med din {model}.",
-      "later": "Senare"
+      "later": "Senare",
+      "cold_start_status": "Läs av status efter att strömmen slagits på",
+      "different_laser": "Den här styrenheten matchar inte den sparade lasern."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Det gick inte att hämta enhetslistan. Sök igen.",
     "onboarding_job_active": "Slutför eller stoppa det pågående jobbet innan du skannar eller frågar.",
     "onboarding_no_baseline": "Kör den första skanningen med lasern urkopplad innan du skannar igen.",
-    "onboarding_port_not_in_diff": "Den seriella porten hittades inte i skanningsresultaten."
+    "onboarding_port_not_in_diff": "Den seriella porten hittades inte i skanningsresultaten.",
+    "onboarding_draft_model": "Ange modellnamnet på en rad med högst 128 tecken.",
+    "onboarding_draft_workspace": "Ange ett mått mellan 20 och 3000 mm för varje axel i arbetsytan.",
+    "onboarding_draft_power": "Styrenheten rapporterade inget användbart värde för maximal effekt."
   },
   "import": {
     "drop_to_import": "Släpp filer för att importera",

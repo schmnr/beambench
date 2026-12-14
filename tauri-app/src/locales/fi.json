@@ -1559,7 +1559,9 @@
       "stopped": "Simulaatio pysäytetty",
       "complete": "Simulaatio valmis",
       "news": "Mallille {model} on uutta kokeiltavaa.",
-      "later": "Myöhemmin"
+      "later": "Myöhemmin",
+      "cold_start_status": "Lue tila virran kytkemisen jälkeen",
+      "different_laser": "Tämä ohjain ei vastaa tallennettua laseria."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Laiteluetteloa ei saatu. Hae uudelleen.",
     "onboarding_job_active": "Viimeistele tai pysäytä käynnissä oleva työ ennen skannausta tai kyselyä.",
     "onboarding_no_baseline": "Tee ensin skannaus laser irrotettuna ennen kuin skannaat uudelleen.",
-    "onboarding_port_not_in_diff": "Tätä sarjaporttia ei löytynyt skannaustuloksista."
+    "onboarding_port_not_in_diff": "Tätä sarjaporttia ei löytynyt skannaustuloksista.",
+    "onboarding_draft_model": "Anna mallin nimi yhdelle riville (enintään 128 merkkiä).",
+    "onboarding_draft_workspace": "Anna työalueen mitaksi kummallakin akselilla 20–3000 mm.",
+    "onboarding_draft_power": "Ohjain ei ilmoittanut kelvollista enimmäistehon arvoa."
   },
   "import": {
     "drop_to_import": "Pudota tiedostot tuotavaksi",

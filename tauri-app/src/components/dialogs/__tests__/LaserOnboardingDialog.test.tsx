@@ -535,4 +535,33 @@ describe('LaserOnboardingDialog', () => {
       vi.useRealTimers();
     }
   });
+
+  it('keeps the smaller entered work area when returning from laser details', () => {
+    knownController();
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-send-details-anyway-btn'));
+    fireEvent.change(screen.getByLabelText('Width'), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText('Height'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByTestId('onboarding-draft-btn'));
+    expect((screen.getByLabelText('Width') as HTMLInputElement).value).toBe('150');
+    expect((screen.getByLabelText('Height') as HTMLInputElement).value).toBe('100');
+  });
+
+  it('keeps the requested check with its remembered laser after confirming the fingerprint', () => {
+    const laser = {
+      id: 'sample', brand_and_model: 'Sample', fingerprint: unknownUsbTriage.fingerprint!,
+      first_seen: '2026-01-01', recordings_sent: [], steps_passed: [], wave_done: 1,
+    };
+    useOnboardingStore.setState({ step: 'found', triage: unknownUsbTriage, rawDiff: unknownUsbTriage.diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={laser}
+      news={{ laser_id: laser.id, new_steps: ['cold_start_status'], new_recording_requests: [] }} />);
+    const next = screen.getByTestId('onboarding-next');
+    expect(next.textContent).toContain('Sample');
+    expect(next.textContent).toContain('Read status after power-up');
+    act(() => useOnboardingStore.setState({ triage: serialDiffTriage, rawDiff: serialDiffTriage.diff }));
+    expect(screen.queryByTestId('onboarding-next')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('does not match');
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+  });
 });

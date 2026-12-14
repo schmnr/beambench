@@ -1559,7 +1559,9 @@
       "stopped": "Simülasyon durduruldu",
       "complete": "Simülasyon tamamlandı",
       "news": "{model} modelinizle deneyebileceğiniz yeni bir şey var.",
-      "later": "Daha sonra"
+      "later": "Daha sonra",
+      "cold_start_status": "Güç açıldıktan sonra durumu oku",
+      "different_laser": "Bu denetleyici kayıtlı lazerle eşleşmiyor."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Cihazlar listelenemedi. Tekrar tarayın.",
     "onboarding_job_active": "Tarama veya sorgulama yapmadan önce çalışan işi bitirin veya durdurun.",
     "onboarding_no_baseline": "Tekrar taramadan önce lazer takılı değilken ilk taramayı çalıştırın.",
-    "onboarding_port_not_in_diff": "Bu seri port tarama sonuçlarında bulunamadı."
+    "onboarding_port_not_in_diff": "Bu seri port tarama sonuçlarında bulunamadı.",
+    "onboarding_draft_model": "Model adını tek satırda en fazla 128 karakterle girin.",
+    "onboarding_draft_workspace": "Her eksen için çalışma alanı boyutunu 20 ile 3000 mm arasında girin.",
+    "onboarding_draft_power": "Denetleyici geçerli bir maksimum güç değeri bildirmedi."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",

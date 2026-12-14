@@ -1559,7 +1559,9 @@
       "stopped": "シミュレーションを停止しました",
       "complete": "シミュレーションが完了しました",
       "news": "お使いの {model} で新たに試せることがあります。",
-      "later": "後で"
+      "later": "後で",
+      "cold_start_status": "電源投入後の状態を読み取る",
+      "different_laser": "このコントローラは記憶したレーザーのものと一致しません。"
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "デバイス一覧を取得できませんでした。もう一度スキャンしてください。",
     "onboarding_job_active": "スキャンや問い合わせを行う前に、実行中のジョブを終了または停止してください。",
     "onboarding_no_baseline": "再度スキャンする前に、レーザーを外した状態で最初のスキャンを実行してください。",
-    "onboarding_port_not_in_diff": "そのシリアルポートはスキャン結果に見つかりませんでした。"
+    "onboarding_port_not_in_diff": "そのシリアルポートはスキャン結果に見つかりませんでした。",
+    "onboarding_draft_model": "モデル名は 128 文字以内で 1 行に入力してください。",
+    "onboarding_draft_workspace": "加工範囲は各軸とも 20～3000 mm の範囲で入力してください。",
+    "onboarding_draft_power": "コントローラから有効な最大出力値が報告されませんでした。"
   },
   "import": {
     "drop_to_import": "ファイルをドロップしてインポート",

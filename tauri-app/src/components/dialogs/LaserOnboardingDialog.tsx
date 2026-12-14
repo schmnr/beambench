@@ -29,6 +29,7 @@ export function LaserOnboardingDialog({
 }: LaserOnboardingDialogProps) {
   const { t } = useTranslation();
   const step = useOnboardingStore((s) => s.step);
+  const triage = useOnboardingStore((s) => s.triage);
   const saved = useOnboardingStore((s) => Boolean(s.savedReportPath));
   const delivering = useOnboardingStore((s) => s.delivering);
   const error = useOnboardingStore((s) => s.error);
@@ -78,8 +79,17 @@ export function LaserOnboardingDialog({
   const next = news?.new_steps[0];
   const request = news?.new_recording_requests[0];
   const nextTitle = next === 'stop' ? t('dialog.quality_test.stop')
-    : next ? t(`dialog.onboarding.${next === 'cold_start_status' ? 'read_status' : next}`)
+    : next ? t(`dialog.onboarding.${next}`)
     : request ? t(request.title_key) : null;
+  const remembered = resumeLaser?.fingerprint;
+  const found = triage?.fingerprint;
+  const matched = remembered && found && remembered.key === found.key &&
+    (remembered.reply_signature
+      ? remembered.reply_signature === found.reply_signature
+      : !remembered.generic_bridge && !found.generic_bridge);
+  const showNext = step === 'scan' || (step === 'found' && matched);
+  const mismatch = step === 'found' && remembered && found && !matched &&
+    (remembered.key !== found.key || Boolean(found.reply_signature));
 
   return (
     <div
@@ -118,7 +128,10 @@ export function LaserOnboardingDialog({
             </div>
           )}
 
-          {step === 'scan' && resumeLaser && news?.laser_id === resumeLaser.id && nextTitle && (
+          {mismatch && (
+            <p role="alert" className="mb-3 text-xs text-bb-warning-fg">{t('dialog.onboarding.different_laser')}</p>
+          )}
+          {showNext && resumeLaser && news?.laser_id === resumeLaser.id && nextTitle && (
             <div className="mb-4 border-b border-bb-border pb-3 text-sm text-bb-text" data-testid="onboarding-next">
               {resumeLaser.brand_and_model} · {nextTitle}
             </div>

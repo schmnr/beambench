@@ -541,15 +541,25 @@ fn run_safe_probe_with(
 
             check_selection()?;
             let settings_bytes = send_and_collect(transport.as_mut(), b"$$\n", step_timeout);
-            let settings_text = printable_reply(&settings_bytes);
-            let parsed = parse_grbl_settings(&settings_text);
-            transcript.push(classify_probe_reply(baud, "$$", &settings_bytes, |text| {
-                text.contains("$130=") || text.contains("$30=") || text.contains("$32=")
-            }));
-
+            // A timeout or the probe byte limit can split a number. Only trust
+            // complete lines from the raw reply. The printable transcript replaces
+            // invalid bytes with dots, which could turn noise into a decimal point.
+            let settings_step = classify_probe_reply(baud, "$$", &settings_bytes, |text| {
+                ["$130=", "$131=", "$30=", "$32="]
+                    .iter()
+                    .any(|key| text.contains(key))
+            });
+            if settings_step.outcome == ProbeOutcome::Recognized
+                && let Some(end) = settings_bytes
+                    .iter()
+                    .rposition(|b| matches!(b, b'\r' | b'\n'))
+                && let Ok(text) = std::str::from_utf8(&settings_bytes[..end])
+            {
+                parsed_grbl_settings = parse_grbl_settings(text);
+            }
+            transcript.push(settings_step);
             matched_adapter = Some(model);
             reply_signature = sig;
-            parsed_grbl_settings = parsed;
             let _ = transport.close();
             break;
         }
@@ -2099,6 +2109,10 @@ mod tests {
         }
 
         fn probed_with_info(info: &'static str, settings: &'static str) -> ServiceContext {
+            probe_bytes(info, format!("{settings}\r\n").into_bytes())
+        }
+
+        fn probe_bytes(info: &'static str, settings: Vec<u8>) -> ServiceContext {
             let ctx = ServiceContext::with_settings(Default::default());
             mock_scan(&ctx, vec![sample_serial("COM5", None, None)]);
             let opener = MockProbeOpener {
@@ -2107,7 +2121,7 @@ mod tests {
                 responder: Arc::new(move |baud, data| match (baud, data) {
                     (57_600, b"?") => b"<Idle|MPos:0,0,0>".to_vec(),
                     (57_600, b"$I\n") => info.as_bytes().to_vec(),
-                    (57_600, b"$$\n") => settings.as_bytes().to_vec(),
+                    (57_600, b"$$\n") => settings.clone(),
                     _ => vec![],
                 }),
             };
@@ -2120,6 +2134,19 @@ mod tests {
             dossier: &OnboardingDossierInput,
         ) -> ServiceResult<MachineProfile> {
             create_draft_profile_from_session(ctx, dossier, "COM5", ControllerModel::Grbl, 57_600)
+        }
+
+        #[test]
+        fn corrupted_or_incomplete_replies_do_not_supply_a_power_scale() {
+            let _guard = PersistTestGuard::new();
+            let mut noise = vec![0xff; 50];
+            noise.extend_from_slice(b"\n$30=255\r\n");
+            let mut capped = vec![b'\n'; MAX_ONBOARDING_PROBE_REPLY_BYTES - 7];
+            capped.extend_from_slice(b"$30=1000\r\n");
+            for bytes in [noise, capped, b"$30=25".to_vec(), b"$30=1\xff0\n".to_vec()] {
+                let ctx = probe_bytes("", bytes);
+                assert!(create(&ctx, &sample_dossier("Example")).is_err());
+            }
         }
 
         #[test]

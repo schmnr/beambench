@@ -1559,7 +1559,9 @@
       "stopped": "Simulation arrêtée",
       "complete": "Simulation terminée",
       "news": "Vous pouvez essayer quelque chose de nouveau avec votre {model}.",
-      "later": "Plus tard"
+      "later": "Plus tard",
+      "cold_start_status": "Lire l’état après la mise sous tension",
+      "different_laser": "Ce contrôleur ne correspond pas au laser mémorisé."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Impossible de lister les appareils. Relancez l’analyse.",
     "onboarding_job_active": "Terminez ou arrêtez la tâche en cours avant d'analyser ou d'interroger.",
     "onboarding_no_baseline": "Lancez d'abord la première analyse avec le laser débranché avant d'analyser à nouveau.",
-    "onboarding_port_not_in_diff": "Ce port série n'a pas été trouvé dans les résultats de l'analyse."
+    "onboarding_port_not_in_diff": "Ce port série n'a pas été trouvé dans les résultats de l'analyse.",
+    "onboarding_draft_model": "Saisissez le nom du modèle sur une seule ligne de 128 caractères maximum.",
+    "onboarding_draft_workspace": "Pour chaque axe, indiquez une dimension de la zone de travail comprise entre 20 et 3 000 mm.",
+    "onboarding_draft_power": "Le contrôleur n’a pas indiqué de valeur exploitable pour la puissance maximale."
   },
   "import": {
     "drop_to_import": "Déposez des fichiers à importer",

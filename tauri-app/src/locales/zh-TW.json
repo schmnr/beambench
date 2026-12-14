@@ -1559,7 +1559,9 @@
       "stopped": "模擬已停止",
       "complete": "模擬已完成",
       "news": "您的 {model} 有新功能可以試用了。",
-      "later": "稍後"
+      "later": "稍後",
+      "cold_start_status": "讀取通電後的狀態",
+      "different_laser": "此控制器與已記住的雷射機不相符。"
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "無法列出裝置。請重新掃描。",
     "onboarding_job_active": "掃描或查詢之前，請先完成或停止正在執行的工作。",
     "onboarding_no_baseline": "再次掃描之前，請先在拔下雷射機的狀態下執行第一次掃描。",
-    "onboarding_port_not_in_diff": "掃描結果中找不到該序列埠。"
+    "onboarding_port_not_in_diff": "掃描結果中找不到該序列埠。",
+    "onboarding_draft_model": "請在同一行輸入型號名稱，最多 128 個字元。",
+    "onboarding_draft_workspace": "請輸入工作區域各軸的尺寸，範圍為 20 至 3000 mm。",
+    "onboarding_draft_power": "控制器未提供有效的最大功率值。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",

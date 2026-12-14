@@ -1559,7 +1559,9 @@
       "stopped": "Symulacja zatrzymana",
       "complete": "Symulacja zakończona",
       "news": "Możesz wypróbować coś nowego na urządzeniu {model}.",
-      "later": "Później"
+      "later": "Później",
+      "cold_start_status": "Odczytaj stan po włączeniu zasilania",
+      "different_laser": "Ten kontroler nie pasuje do zapamiętanego lasera."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Nie udało się pobrać listy urządzeń. Ponów skanowanie.",
     "onboarding_job_active": "Zakończ lub zatrzymaj bieżące zadanie przed skanowaniem lub odpytywaniem.",
     "onboarding_no_baseline": "Wykonaj najpierw skanowanie z odłączonym laserem, zanim zeskanujesz ponownie.",
-    "onboarding_port_not_in_diff": "Tego portu szeregowego nie znaleziono w wynikach skanowania."
+    "onboarding_port_not_in_diff": "Tego portu szeregowego nie znaleziono w wynikach skanowania.",
+    "onboarding_draft_model": "Wpisz nazwę modelu w jednym wierszu (maksymalnie 128 znaków).",
+    "onboarding_draft_workspace": "Dla każdej osi podaj wymiar obszaru roboczego od 20 do 3000 mm.",
+    "onboarding_draft_power": "Kontroler nie podał prawidłowej wartości mocy maksymalnej."
   },
   "import": {
     "drop_to_import": "Upuść pliki, aby zaimportować",

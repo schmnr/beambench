@@ -1559,7 +1559,9 @@
       "stopped": "模拟已停止",
       "complete": "模拟已完成",
       "news": "您的 {model} 有新功能可以试用了。",
-      "later": "稍后"
+      "later": "稍后",
+      "cold_start_status": "读取通电后的状态",
+      "different_laser": "此控制器与已记住的激光机不匹配。"
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "无法列出设备。请重新扫描。",
     "onboarding_job_active": "扫描或查询之前，请先完成或停止正在运行的任务。",
     "onboarding_no_baseline": "再次扫描之前，请先在拔下激光机的状态下运行第一次扫描。",
-    "onboarding_port_not_in_diff": "扫描结果中未找到该串口。"
+    "onboarding_port_not_in_diff": "扫描结果中未找到该串口。",
+    "onboarding_draft_model": "请在一行内输入型号名称，最多 128 个字符。",
+    "onboarding_draft_workspace": "请输入工作区域各轴的尺寸，范围为 20 至 3000 mm。",
+    "onboarding_draft_power": "控制器未提供有效的最大功率值。"
   },
   "import": {
     "drop_to_import": "拖放文件以导入",

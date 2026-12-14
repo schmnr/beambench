@@ -83,6 +83,9 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   onboarding_job_active: { instruction: true },
   onboarding_no_baseline: { instruction: true },
   onboarding_port_not_in_diff: { instruction: true },
+  onboarding_draft_model: { instruction: true },
+  onboarding_draft_workspace: { instruction: true },
+  onboarding_draft_power: { instruction: false },
   camera_permission_denied: { instruction: true },
   // A camera that is plugged in and not found may be a detection fault.
   camera_not_found: { instruction: false },

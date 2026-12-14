@@ -1559,7 +1559,9 @@
       "stopped": "Simulering stoppet",
       "complete": "Simulering fuldført",
       "news": "Der er noget nyt at prøve med din {model}.",
-      "later": "Senere"
+      "later": "Senere",
+      "cold_start_status": "Aflæs status efter opstart",
+      "different_laser": "Denne controller matcher ikke den gemte laser."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Kunne ikke hente enhedslisten. Scan igen.",
     "onboarding_job_active": "Afslut eller stop det kørende job, før du scanner eller spørger.",
     "onboarding_no_baseline": "Kør den første scanning med laseren frakoblet, før du scanner igen.",
-    "onboarding_port_not_in_diff": "Den serielle port blev ikke fundet i scanningsresultaterne."
+    "onboarding_port_not_in_diff": "Den serielle port blev ikke fundet i scanningsresultaterne.",
+    "onboarding_draft_model": "Indtast modelnavnet på én linje med højst 128 tegn.",
+    "onboarding_draft_workspace": "Angiv arbejdsområdets størrelse på hver akse til mellem 20 og 3000 mm.",
+    "onboarding_draft_power": "Controlleren oplyste ikke en brugbar værdi for den maksimale effekt."
   },
   "import": {
     "drop_to_import": "Slip filer for at importere",

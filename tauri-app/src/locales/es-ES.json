@@ -1559,7 +1559,9 @@
       "stopped": "Simulación detenida",
       "complete": "Simulación completada",
       "news": "Hay algo nuevo que probar con tu {model}.",
-      "later": "Más tarde"
+      "later": "Más tarde",
+      "cold_start_status": "Leer estado tras el encendido",
+      "different_laser": "Este controlador no corresponde al láser guardado."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "No se ha podido obtener la lista de dispositivos. Vuelve a escanear.",
     "onboarding_job_active": "Termina o detén el trabajo en curso antes de escanear o consultar.",
     "onboarding_no_baseline": "Realiza primero el escaneo con el láser desconectado antes de escanear de nuevo.",
-    "onboarding_port_not_in_diff": "Ese puerto serie no se encontró en los resultados del escaneo."
+    "onboarding_port_not_in_diff": "Ese puerto serie no se encontró en los resultados del escaneo.",
+    "onboarding_draft_model": "Introduce el nombre del modelo en una sola línea de hasta 128 caracteres.",
+    "onboarding_draft_workspace": "Introduce una medida de entre 20 y 3000 mm para cada eje del área de trabajo.",
+    "onboarding_draft_power": "El controlador no indicó un valor válido de potencia máxima."
   },
   "import": {
     "drop_to_import": "Suelta archivos para importar",

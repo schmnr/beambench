@@ -1559,7 +1559,9 @@
       "stopped": "Simulation gestoppt",
       "complete": "Simulation abgeschlossen",
       "news": "Mit Ihrem Modell {model} können Sie etwas Neues ausprobieren.",
-      "later": "Später"
+      "later": "Später",
+      "cold_start_status": "Status nach dem Einschalten auslesen",
+      "different_laser": "Diese Steuerung passt nicht zum gespeicherten Laser."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Geräteliste nicht verfügbar. Wiederholen Sie den Suchlauf.",
     "onboarding_job_active": "Beenden oder stoppen Sie den laufenden Auftrag, bevor Sie suchen oder abfragen.",
     "onboarding_no_baseline": "Führen Sie zuerst den Suchlauf mit abgestecktem Laser durch, bevor Sie erneut suchen.",
-    "onboarding_port_not_in_diff": "Dieser serielle Anschluss wurde im Suchergebnis nicht gefunden."
+    "onboarding_port_not_in_diff": "Dieser serielle Anschluss wurde im Suchergebnis nicht gefunden.",
+    "onboarding_draft_model": "Geben Sie den Modellnamen in einer Zeile mit höchstens 128 Zeichen ein.",
+    "onboarding_draft_workspace": "Geben Sie für jede Achse eine Größe des Arbeitsbereichs zwischen 20 und 3000 mm ein.",
+    "onboarding_draft_power": "Die Steuerung hat keinen brauchbaren Wert für die maximale Leistung gemeldet."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",

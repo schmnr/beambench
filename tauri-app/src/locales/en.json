@@ -1559,7 +1559,9 @@
       "stopped": "Simulation stopped",
       "complete": "Simulation complete",
       "news": "There is something new to try with your {model}.",
-      "later": "Later"
+      "later": "Later",
+      "cold_start_status": "Read status after power-up",
+      "different_laser": "This controller does not match the remembered laser."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Could not list devices. Retry the scan.",
     "onboarding_job_active": "Finish or stop the running job before scanning or probing.",
     "onboarding_no_baseline": "Run the first scan with the laser unplugged before scanning again.",
-    "onboarding_port_not_in_diff": "That serial port was not found in the scan results."
+    "onboarding_port_not_in_diff": "That serial port was not found in the scan results.",
+    "onboarding_draft_model": "Enter a single-line model name of up to 128 characters.",
+    "onboarding_draft_workspace": "Enter a work area between 20 and 3000 mm on each axis.",
+    "onboarding_draft_power": "The controller did not report a usable power maximum."
   },
   "import": {
     "drop_to_import": "Drop files to import",

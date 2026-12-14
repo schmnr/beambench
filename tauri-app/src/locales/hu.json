@@ -1559,7 +1559,9 @@
       "stopped": "Szimuláció leállítva",
       "complete": "A szimuláció befejeződött",
       "news": "Most valami újat is kipróbálhatsz a(z) {model} modellel.",
-      "later": "Később"
+      "later": "Később",
+      "cold_start_status": "Állapot lekérdezése bekapcsolás után",
+      "different_laser": "Ez a vezérlő nem egyezik a mentett lézer vezérlőjével."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Nem sikerült lekérni az eszközlistát. Próbálja újra a keresést.",
     "onboarding_job_active": "Fejezd be vagy állítsd le a futó feladatot a keresés vagy lekérdezés előtt.",
     "onboarding_no_baseline": "Először futtasd a keresést leválasztott lézerrel, mielőtt újra keresel.",
-    "onboarding_port_not_in_diff": "Ez a soros port nem található a keresési eredmények között."
+    "onboarding_port_not_in_diff": "Ez a soros port nem található a keresési eredmények között.",
+    "onboarding_draft_model": "Írd be a modell nevét egy sorba, legfeljebb 128 karakterrel.",
+    "onboarding_draft_workspace": "Add meg a munkaterület méretét mindkét tengelyen 20 és 3000 mm között.",
+    "onboarding_draft_power": "A vezérlő nem adott meg használható értéket a maximális teljesítményhez."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",

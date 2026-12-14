@@ -1559,7 +1559,9 @@
       "stopped": "Simulering stoppet",
       "complete": "Simulering fullført",
       "news": "Du kan prøve noe nytt med din {model}.",
-      "later": "Senere"
+      "later": "Senere",
+      "cold_start_status": "Les av status etter oppstart",
+      "different_laser": "Denne kontrolleren samsvarer ikke med den lagrede laseren."
     }
   },
   "toolbars": {
@@ -3823,7 +3825,10 @@
     "onboarding_scan_failed": "Kunne ikke hente enhetslisten. Skann på nytt.",
     "onboarding_job_active": "Fullfør eller stopp den kjørende jobben før du skanner eller spør.",
     "onboarding_no_baseline": "Kjør den første skanningen med laseren frakoblet før du skanner igjen.",
-    "onboarding_port_not_in_diff": "Den serielle porten ble ikke funnet i skanneresultatene."
+    "onboarding_port_not_in_diff": "Den serielle porten ble ikke funnet i skanneresultatene.",
+    "onboarding_draft_model": "Skriv inn modellnavnet på én linje med maks 128 tegn.",
+    "onboarding_draft_workspace": "Angi en størrelse mellom 20 og 3000 mm for hver akse i arbeidsområdet.",
+    "onboarding_draft_power": "Kontrolleren oppga ingen brukbar verdi for maksimal effekt."
   },
   "import": {
     "drop_to_import": "Slipp filer for å importere",
