@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Trash2 } from '../../icons';
+import { LineSegments, Trash2 } from '../../icons';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { defaultVectorSettings } from '../../types/cutEntryDefaults';
 import { displayToMm, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
-import { TabsIcon } from '../icons/TabsIcon';
 import { NumberInput } from '../shared/NumberInput';
 import { ContextualToolSection } from './ContextualToolSection';
 
@@ -60,7 +59,7 @@ export function TabPropertiesSection() {
   return (
     <ContextualToolSection
       title={t('toolbars.creation.tabs')}
-      icon={<TabsIcon size={16} />}
+      icon={<LineSegments size={16} />}
       testId="tab-properties-section"
     >
       <NumberInput commit="blur"

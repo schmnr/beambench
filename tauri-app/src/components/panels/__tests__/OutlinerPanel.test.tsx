@@ -1,4 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useUiStore } from '../../../stores/uiStore';
@@ -227,5 +228,170 @@ describe('OutlinerPanel', () => {
     expect(resolveLayerDropIndex(project.layers, 'red', 'black', 'before')).toBe(0);
     expect(resolveObjectDropBeforeId(project, ['loose'], 'group', 'after')).toBeNull();
     expect(topLevelObjectsForLayer(project, 'black').map((object) => object.id)).toEqual(['group', 'loose']);
+  });
+});
+
+describe('OutlinerPanel controls and look (stage 3)', () => {
+  function setup(mode: 'design' | 'run' = 'design', overrides: Partial<ReturnType<typeof useProjectStore.getState>> = {}) {
+    const actions = {
+      selectObjects: vi.fn(),
+      selectLayer: vi.fn(),
+      updateLayer: vi.fn().mockResolvedValue(true),
+      updateObject: vi.fn().mockResolvedValue(true),
+      lockObjects: vi.fn().mockResolvedValue(true),
+      unlockObjects: vi.fn().mockResolvedValue(true),
+    };
+    useUiStore.setState({ workspaceMode: mode });
+    useProjectStore.setState({
+      project: makeOutlinerProject(),
+      selectedLayerId: 'black',
+      selectedObjectIds: ['loose'],
+      ...actions,
+      ...overrides,
+    });
+    render(<OutlinerPanel />);
+    return actions;
+  }
+
+  it('selects a row, and the selected row uses the soft accent tint of both themes', () => {
+    const actions = setup();
+    const row = screen.getByTestId('outliner-object-loose');
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    expect(row.className).toContain('bg-bb-accent/[0.14]');
+    expect(row.className).toContain("[html[data-theme='light']_&]:bg-bb-accent/10");
+    expect(row.className).toContain('h-[26px]');
+    expect(row.className).toContain('rounded-[6px]');
+    expect(row.className).not.toMatch(/focus(-visible)?:ring/);
+    expect(row.style.paddingLeft).toBe('30px');
+    fireEvent.click(screen.getByTestId('outliner-object-group'));
+    expect(actions.selectLayer).toHaveBeenCalledWith('black');
+    expect(actions.selectObjects).toHaveBeenCalledWith(['group']);
+  });
+
+  it('expands and collapses a layer and a group with named chevrons', () => {
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand group' }));
+    expect(screen.getByTestId('outliner-object-group')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('outliner-object-child').style.paddingLeft).toBe('52px');
+    const layerRow = screen.getByTestId('outliner-layer-black');
+    fireEvent.click(within(layerRow).getByRole('button', { name: 'Collapse layer' }));
+    expect(layerRow).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('outliner-object-loose')).toBeNull();
+  });
+
+  it('hides and shows a layer or object with a named, pressed toggle that does not select the row', () => {
+    const actions = setup();
+    const hideLayer = screen.getByRole('button', { name: 'Hide C00' });
+    expect(hideLayer).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(hideLayer);
+    expect(actions.updateLayer).toHaveBeenCalledWith('black', { visible: false });
+    expect(actions.selectLayer).not.toHaveBeenCalled();
+    const hideObject = screen.getByRole('button', { name: 'Hide Logo Group' });
+    expect(hideObject).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(hideObject);
+    expect(actions.updateObject).toHaveBeenCalledWith('group', { visible: false });
+    expect(actions.selectObjects).not.toHaveBeenCalled();
+  });
+
+  it('names a hidden object "Show {name}" with the active look and no aria-pressed', () => {
+    const project = makeOutlinerProject();
+    project.objects = project.objects.map((o) => (o.id === 'loose' ? { ...o, visible: false } : o));
+    project.layers = project.layers.map((l) => (l.id === 'red' ? { ...l, visible: false } : l));
+    const actions = setup('design', { project });
+    const show = screen.getByRole('button', { name: 'Show Loose Rectangle' });
+    expect(show).not.toHaveAttribute('aria-pressed');
+    expect(show.className).toContain('text-bb-accent');
+    fireEvent.click(show);
+    expect(actions.updateObject).toHaveBeenCalledWith('loose', { visible: true });
+    expect(screen.getByRole('button', { name: 'Show Red Fill' })).not.toHaveAttribute('aria-pressed');
+  });
+
+  it('locks an object and its descendants, and unlocks a locked one', () => {
+    const project = makeOutlinerProject();
+    project.objects = project.objects.map((o) => (o.id === 'target' ? { ...o, locked: true } : o));
+    const actions = setup('design', { project });
+    const lock = screen.getByRole('button', { name: 'Lock Logo Group' });
+    expect(lock).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(lock);
+    expect(actions.lockObjects).toHaveBeenCalledWith(['group', 'child']);
+    const unlock = screen.getByRole('button', { name: 'Unlock Red Circle' });
+    expect(unlock).not.toHaveAttribute('aria-pressed');
+    expect(unlock.className).toContain('text-bb-accent');
+    fireEvent.click(unlock);
+    expect(actions.unlockObjects).toHaveBeenCalledWith(['target']);
+    expect(actions.selectObjects).not.toHaveBeenCalled();
+  });
+
+  it('Enter on a focused eye toggle reaches the toggle, not the row', () => {
+    const actions = setup();
+    const hide = screen.getByRole('button', { name: 'Hide Logo Group' });
+    const notCancelled = fireEvent.keyDown(hide, { key: 'Enter' });
+    expect(notCancelled).toBe(true);
+    expect(actions.selectObjects).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByTestId('outliner-object-group'), { key: 'Enter' });
+    expect(actions.selectObjects).toHaveBeenCalledWith(['group']);
+  });
+
+  it('the tree keeps top padding so the first row focus outline is not clipped', () => {
+    setup();
+    const tree = screen.getByRole('tree', { name: 'Outliner' });
+    expect(tree.className).toContain('pt-1');
+    expect(tree.className).toContain('pb-1.5');
+  });
+
+  it('draws the layer colour mark with the shared ColorDot square (9 px, 3 px radius)', () => {
+    setup();
+    const mark = screen.getByTestId('outliner-layer-black').querySelector('[data-color-dot]') as HTMLElement;
+    expect(mark).not.toBeNull();
+    expect(mark.className).toContain('rounded-[3px]');
+    expect(mark.style.width).toBe('9px');
+    expect(mark.style.backgroundColor).toBe('rgb(0, 0, 0)');
+  });
+
+  it('F2 starts a rename from the focused row', () => {
+    setup();
+    fireEvent.keyDown(screen.getByTestId('outliner-object-loose'), { key: 'F2' });
+    expect(screen.getByTestId('outliner-object-rename-input')).toHaveValue('Loose Rectangle');
+  });
+
+  it('shows the summary as a sentence-case heading with the help hint below', () => {
+    setup();
+    const heading = screen.getByRole('heading', { name: '2 layers · 4 objects' });
+    expect(heading.className).not.toMatch(/uppercase|tracking-\[/);
+    expect(heading.className).toContain('text-label');
+    expect(screen.getByTestId('outliner-help').className).toContain('text-hint');
+  });
+
+  it('read-only in Run mode: no grips, rename, eye, lock or drag', () => {
+    setup('run');
+    expect(screen.queryByTestId('outliner-help')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Hide |^Show |^Lock |^Unlock / })).toBeNull();
+    expect(screen.getByTestId('outliner-layer-black')).toHaveAttribute('draggable', 'false');
+    expect(screen.getByTestId('outliner-object-loose')).toHaveAttribute('draggable', 'false');
+    fireEvent.doubleClick(screen.getByText('Loose Rectangle'));
+    fireEvent.keyDown(screen.getByTestId('outliner-object-loose'), { key: 'F2' });
+    expect(screen.queryByTestId('outliner-object-rename-input')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Expand group' })).toBeInTheDocument();
+  });
+
+  it('shows "No project" through the shared empty state', () => {
+    useProjectStore.setState({ project: null });
+    render(<OutlinerPanel />);
+    expect(screen.getByText('No project').tagName).toBe('STRONG');
+  });
+
+  it('draws the drop line in the accent colour', async () => {
+    useUiStore.setState({ workspaceMode: 'design' });
+    useProjectStore.setState({ project: makeOutlinerProject(), selectedLayerId: 'black', selectedObjectIds: [] });
+    render(<OutlinerPanel />);
+    const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn() };
+    const target = screen.getByTestId('outliner-layer-red');
+    target.getBoundingClientRect = () => ({ top: 0, height: 26, bottom: 26, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) });
+    await act(async () => { fireEvent.dragStart(screen.getByTestId('outliner-layer-black'), { dataTransfer }); });
+    await act(async () => { fireEvent.dragOver(target, { dataTransfer, clientY: 20 }); });
+    const line = target.querySelector('[data-outliner-drop-line]');
+    expect(line).not.toBeNull();
+    expect(line!.className).toContain('bg-bb-accent');
+    expect(line!.className).toContain('bottom-0');
   });
 });

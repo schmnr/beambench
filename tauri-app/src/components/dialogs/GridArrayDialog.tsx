@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LayoutGrid } from '../../icons';
+import { DotsNine } from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useAppStore } from '../../stores/appStore';
@@ -193,7 +193,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog' }:
     <ContextualToolPresentation
       presentation={presentation}
       title={t('dialog.grid_array.title')}
-      icon={<LayoutGrid size={16} />}
+      icon={<DotsNine size={16} />}
       testId="grid-array-properties-section"
       minWidthClass={GRID_ARRAY_MIN_WIDTH_CLASS}
       onClose={onClose}

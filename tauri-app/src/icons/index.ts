@@ -144,6 +144,13 @@ import {
   Wrench as PhWrench,
   X as PhX,
   XCircle as PhXCircle,
+  BezierCurve as PhBezierCurve,
+  CirclesThree as PhCirclesThree,
+  CopySimple as PhCopySimple,
+  DotsNine as PhDotsNine,
+  Flag as PhFlag,
+  LineSegments as PhLineSegments,
+  WaveSine as PhWaveSine,
 } from '@phosphor-icons/react';
 import { makeIcon } from './makeIcon';
 
@@ -294,4 +301,12 @@ export const Zap = makeIcon(PhLightning);
 export const ZapOff = makeIcon(PhLightningSlash);
 export const ZoomIn = makeIcon(PhMagnifyingGlassPlus);
 export const ZoomOut = makeIcon(PhMagnifyingGlassMinus);
-export { FrameTrace, MachineHome, Slash } from './custom';
+// Design tool rail glyphs (stage 3 mockup rail).
+export const BezierCurve = makeIcon(PhBezierCurve);
+export const CirclesThree = makeIcon(PhCirclesThree);
+export const CopySimple = makeIcon(PhCopySimple);
+export const DotsNine = makeIcon(PhDotsNine);
+export const Flag = makeIcon(PhFlag);
+export const LineSegments = makeIcon(PhLineSegments);
+export const WaveSine = makeIcon(PhWaveSine);
+export { DualStar, FrameTrace, MachineHome, Slash } from './custom';

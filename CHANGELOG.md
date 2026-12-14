@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The Outliner has the refreshed look: compact rounded rows, the selected row
+  in soft teal, a plain heading with the help line under it, and quiet eye and
+  lock buttons that tell screen readers which object they hide or lock. The eye
+  and lock buttons now also work with Enter and Space when focused. The group
+  path shown while editing inside a group, the overlapping-object chooser, the
+  "Drop files to import" label and the text box frame have the new look too.
+
+- The drawing tools and modifiers at the left of Design mode have the refreshed
+  look: new two-tone icons, the armed tool highlighted in soft teal, thin
+  dividers, and tooltips that show each tool's keyboard shortcut. The shapes
+  button now works from the keyboard: Enter or Space arms the last shape, and
+  the Right arrow (or Alt+Down) opens the shape list, where the arrow keys move,
+  Enter chooses and Escape closes. Shape list rows show their shortcuts.
+  Right-click menus open with no item highlighted (the first arrow key picks
+  one) and show shortcuts in the same form as the menu bar.
+
 - Right-click menus have the refreshed look and work fully from the keyboard:
   arrow keys move, Enter or Space chooses, Escape closes, and typing a letter
   jumps to a matching item. While a menu is open, these keys act on the menu

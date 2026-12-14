@@ -1741,12 +1741,10 @@
       "collapse_layer": "Comprimi livello",
       "expand_group": "Espandi gruppo",
       "collapse_group": "Comprimi gruppo",
-      "show_layer": "Mostra livello",
-      "hide_layer": "Nascondi livello",
-      "show_object": "Mostra oggetto",
-      "hide_object": "Nascondi oggetto",
-      "lock_object": "Blocca oggetto",
-      "unlock_object": "Sblocca oggetto"
+      "hide_named": "Nascondi {name}",
+      "show_named": "Mostra {name}",
+      "lock_named": "Blocca {name}",
+      "unlock_named": "Sblocca {name}"
     },
     "registry": {
       "outliner": "Delineatore",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Isolamento del gruppo",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

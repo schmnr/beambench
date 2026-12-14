@@ -9,6 +9,7 @@ import {
   getPendingContentForObject, subscribePendingTextEdit,
 } from '../../canvas/textEditSession';
 import { useTranslation } from 'react-i18next';
+import { Tooltip } from '../shared/Tooltip';
 
 interface TextEditOverlayProps {
   vp: ViewportParams;
@@ -314,7 +315,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
 
   return (
     <div
-      className="absolute z-20 border border-dashed border-bb-accent/70 bg-transparent"
+      className="absolute z-20 border border-dashed border-bb-accent bg-transparent"
       style={{
         left: screenPos.x,
         top: screenPos.y + vOffsetPx,
@@ -325,17 +326,18 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
       data-testid="text-area-frame"
     >
       {editor}
-      <div
-        role="separator"
-        aria-label={t('panels.text_properties.box_width')}
-        title={t('panels.text_properties.box_width')}
-        className="absolute -bottom-1 -right-1 h-2.5 w-2.5 cursor-nwse-resize border border-bb-panel bg-bb-accent"
-        onPointerDown={handleResizePointerDown}
-        onPointerMove={handleResizePointerMove}
-        onPointerUp={handleResizePointerUp}
-        onPointerCancel={handleResizePointerCancel}
-        data-testid="text-area-resize-handle"
-      />
+      <Tooltip label={t('panels.text_properties.box_width')}>
+        <div
+          role="separator"
+          aria-label={t('panels.text_properties.box_width')}
+          className="absolute -bottom-1 -right-1 h-2.5 w-2.5 cursor-nwse-resize border border-bb-panel bg-bb-accent"
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={handleResizePointerUp}
+          onPointerCancel={handleResizePointerCancel}
+          data-testid="text-area-resize-handle"
+        />
+      </Tooltip>
     </div>
   );
 }

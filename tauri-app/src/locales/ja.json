@@ -1741,12 +1741,10 @@
       "collapse_layer": "レイヤーを折りたたむ",
       "expand_group": "グループを展開する",
       "collapse_group": "グループを折りたたむ",
-      "show_layer": "レイヤーを表示",
-      "hide_layer": "レイヤーを非表示にする",
-      "show_object": "オブジェクトを表示",
-      "hide_object": "オブジェクトを非表示にする",
-      "lock_object": "ロックオブジェクト",
-      "unlock_object": "オブジェクトのロックを解除する"
+      "hide_named": "{name} を非表示",
+      "show_named": "{name} を表示",
+      "lock_named": "{name} をロック",
+      "unlock_named": "{name} のロックを解除"
     },
     "registry": {
       "outliner": "アウトライナー",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "グループの分離",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

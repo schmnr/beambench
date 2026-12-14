@@ -1741,12 +1741,10 @@
       "collapse_layer": "Zwiń warstwę",
       "expand_group": "Rozwiń grupę",
       "collapse_group": "Zwiń grupę",
-      "show_layer": "Pokaż warstwę",
-      "hide_layer": "Ukryj warstwę",
-      "show_object": "Pokaż obiekt",
-      "hide_object": "Ukryj obiekt",
-      "lock_object": "Zablokuj obiekt",
-      "unlock_object": "Odblokuj obiekt"
+      "hide_named": "Ukryj {name}",
+      "show_named": "Pokaż {name}",
+      "lock_named": "Zablokuj {name}",
+      "unlock_named": "Odblokuj {name}"
     },
     "registry": {
       "outliner": "Kontur",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Izolacja grupy",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

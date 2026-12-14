@@ -1741,12 +1741,10 @@
       "collapse_layer": "Katmanı daralt",
       "expand_group": "Grubu genişlet",
       "collapse_group": "Grubu daralt",
-      "show_layer": "Katmanı göster",
-      "hide_layer": "Katmanı gizle",
-      "show_object": "Nesneyi göster",
-      "hide_object": "Nesneyi gizle",
-      "lock_object": "Nesneyi kilitle",
-      "unlock_object": "Nesnenin kilidini aç"
+      "hide_named": "{name} öğesini gizle",
+      "show_named": "{name} öğesini göster",
+      "lock_named": "{name} öğesini kilitle",
+      "unlock_named": "{name} öğesinin kilidini aç"
     },
     "registry": {
       "outliner": "Anahat",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Grup yalıtımı",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useUiStore, type MeshDeformMode } from '../../stores/uiStore';
-import { WarpIcon } from '../icons/WarpIcon';
+import { WaveSine } from '../../icons';
 import { ContextualToolSection } from './ContextualToolSection';
 
 const MODES: Array<{
@@ -18,7 +18,7 @@ export function WarpPropertiesSection() {
   const setMode = useUiStore((state) => state.setMeshDeformMode);
 
   return (
-    <ContextualToolSection title={t('warp_tool.title')} icon={<WarpIcon size={16} />} testId="warp-properties-section">
+    <ContextualToolSection title={t('warp_tool.title')} icon={<WaveSine size={16} />} testId="warp-properties-section">
       <div className="grid grid-cols-2 gap-1.5" role="toolbar" aria-label={t('warp_tool.title')}>
         {MODES.map((option) => {
           const active = mode === option.mode;

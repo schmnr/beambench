@@ -61,28 +61,50 @@ describe('Design parity: tool rail (12.1)', () => {
     for (const name of ['Library', 'Select', 'Draw', 'Rectangle', 'Text', 'Node Edit', 'Trim', 'Tabs', 'Warp', 'Measure']) {
       expect(button(name), name).toBeEnabled();
     }
-    // Task 4 marks the active tool with aria-pressed; today IconButton's active classes mark it.
-    expect(button('Select')).toHaveClass('bg-bb-accent/15', 'text-bb-accent');
-    expect(button('Draw')).not.toHaveClass('bg-bb-accent/15');
+    // The armed tool is marked with aria-pressed (Task 4).
+    expect(button('Select')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Draw')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('button', { name: 'Laser Position' })).toBeNull();
-    expect(document.querySelector('[data-icon="library-archive"]')).not.toBeNull();
+    expect(button('Library').querySelector('[data-icon="library"]')).not.toBeNull();
   });
 
   it('12.1 the shape flyout opens from the corner arrow with all eight shapes', async () => {
     await renderDesign(lineLayer);
-    // Task 4 gives the corner arrow a name and the flyout role="menu"; today the arrow is the span after the label.
     const trigger = button('Rectangle');
-    const arrow = trigger.querySelector('span:last-child') as HTMLElement;
+    // The corner mark lives inside the trigger and keeps its pointer handlers (Task 4 adds a test id).
+    const arrow = within(trigger).getByTestId('shape-flyout-mark');
     await act(async () => { fireEvent.pointerDown(arrow); fireEvent.click(arrow); });
-    // The flyout is a portal on document.body with no role or test id yet (Task 4); find it through an item only it has.
-    const flyout = screen.getByRole('button', { name: 'Ellipse' }).parentElement as HTMLElement;
+    const flyout = screen.getByRole('menu');
     expect(flyout).not.toContainElement(trigger);
-    expect(within(flyout).getAllByRole('button').map((b) => b.textContent)).toEqual(
-      ['Rectangle', 'Ellipse', 'Triangle', 'Pentagon', 'Polygon', 'Octagon', 'Star', 'Dual Star'],
-    );
+    // Rows may also show a shortcut hint, so the order is checked by accessible name.
+    const rows = within(flyout).getAllByRole('menuitemradio');
+    const names = ['Rectangle', 'Ellipse', 'Triangle', 'Pentagon', 'Polygon', 'Octagon', 'Star', 'Dual Star'];
+    expect(rows).toHaveLength(names.length);
+    names.forEach((name, i) => expect(rows[i]).toHaveAccessibleName(name));
   });
 
-  it.todo('Task 4: the shape split button opens with Enter/Space and the flyout is a keyboard menu (role="menu")');
+  it('12.1 the shape split button: Enter arms the last shape, ArrowRight opens a keyboard menu (role="menu")', async () => {
+    await renderDesign(lineLayer);
+    const trigger = button('Rectangle');
+    expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
+    await act(async () => { fireEvent.keyDown(trigger, { key: 'Enter' }); });
+    expect(useUiStore.getState().activeTool).toBe('rect');
+    expect(trigger).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => { fireEvent.keyDown(trigger, { key: 'ArrowRight' }); });
+    const flyout = screen.getByRole('menu');
+    expect(document.activeElement).toBe(within(flyout).getByRole('menuitemradio', { name: 'Rectangle' }));
+    await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'End' }); });
+    await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'Enter' }); });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(useUiStore.getState().activeTool).toBe('star');
+    expect(useUiStore.getState().lastShapeSubTool).toBe('dual_star');
+    expect(document.activeElement).toBe(button('Dual Star'));
+    await act(async () => { fireEvent.keyDown(button('Dual Star'), { key: 'ArrowRight' }); });
+    await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'Escape' }); });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button('Dual Star'));
+    expect(useUiStore.getState().activeTool).toBe('star');
+  });
 });
 
 describe('Design parity: modifiers rail (12.2)', () => {
@@ -235,12 +257,13 @@ describe('Design parity: Outliner (12.7)', () => {
     expect(layerRow).toHaveAttribute('role', 'treeitem');
     expect(within(layerRow).getByRole('button', { name: 'Collapse layer' })).toBeInTheDocument();
     expect(within(layerRow).getByRole('img', { name: 'Mode: Line' })).toBeInTheDocument();
-    expect(within(layerRow).getByRole('button', { name: 'Hide layer' })).toBeInTheDocument();
+    // Task 12 names the eye and lock by action and object ("Hide {name}"); the name flips, so no aria-pressed.
+    expect(within(layerRow).getByRole('button', { name: 'Hide Cut Layer' })).not.toHaveAttribute('aria-pressed');
     const group = within(tree).getByTestId('outliner-object-obj-group');
     expect(group).toHaveAttribute('aria-selected', 'true');
     expect(within(group).getByRole('button', { name: 'Expand group' })).toBeInTheDocument();
-    expect(within(group).getByRole('button', { name: 'Hide object' })).toBeInTheDocument();
-    expect(within(group).getByRole('button', { name: 'Lock object' })).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Hide Group 1' })).not.toHaveAttribute('aria-pressed');
+    expect(within(group).getByRole('button', { name: 'Lock Group 1' })).not.toHaveAttribute('aria-pressed');
   });
 
   it('12.7 double-click renames a layer and an object inline', async () => {

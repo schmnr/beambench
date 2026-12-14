@@ -8,6 +8,7 @@ import { localizePdfImportError } from '../../i18n/errors';
 import { useArtLibraryStore } from '../../stores/artLibraryStore';
 import { isArtLibraryDragDataTransfer } from '../shared/artLibraryDragData';
 import { blobToBase64 } from '../../utils/systemClipboard';
+import { Import } from '../../icons';
 
 interface ImportDropZoneProps {
   children: ReactNode;
@@ -223,8 +224,12 @@ export function ImportDropZone({ children }: ImportDropZoneProps) {
     >
       {children}
       {isDragging && (
-        <div className="absolute inset-0 bg-bb-accent/10 border-2 border-dashed border-bb-accent rounded flex items-center justify-center z-40 pointer-events-none">
-          <span className="text-bb-accent text-lg font-semibold bg-bb-panel/90 px-4 py-2 rounded">
+        <div
+          className="absolute inset-0 bg-bb-accent/10 border-2 border-dashed border-bb-accent rounded-bb-panel flex items-center justify-center z-40 pointer-events-none"
+          data-testid="import-drop-overlay"
+        >
+          <span className="flex items-center gap-2 rounded-bb-panel bg-bb-surface-elevated px-4 py-2.5 text-title text-bb-text shadow-bb-popover">
+            <Import size={20} className="text-bb-accent" aria-hidden={true} />
             {t('import.drop_to_import')}
           </span>
         </div>

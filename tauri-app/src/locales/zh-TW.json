@@ -1741,12 +1741,10 @@
       "collapse_layer": "塌陷層",
       "expand_group": "展開組",
       "collapse_group": "折疊組",
-      "show_layer": "顯示圖層",
-      "hide_layer": "隱藏層",
-      "show_object": "顯示對象",
-      "hide_object": "隱藏物件",
-      "lock_object": "鎖定對象",
-      "unlock_object": "解鎖對象"
+      "hide_named": "隱藏 {name}",
+      "show_named": "顯示 {name}",
+      "lock_named": "鎖定 {name}",
+      "unlock_named": "解鎖 {name}"
     },
     "registry": {
       "outliner": "大綱",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "群組隔離",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

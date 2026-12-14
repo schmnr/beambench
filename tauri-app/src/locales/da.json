@@ -1741,12 +1741,10 @@
       "collapse_layer": "Skjul lag sammen",
       "expand_group": "Udvid gruppe",
       "collapse_group": "Skjul gruppe",
-      "show_layer": "Vis lag",
-      "hide_layer": "Skjul lag",
-      "show_object": "Vis objekt",
-      "hide_object": "Skjul objekt",
-      "lock_object": "Lås objekt",
-      "unlock_object": "Lås objekt op"
+      "hide_named": "Skjul {name}",
+      "show_named": "Vis {name}",
+      "lock_named": "Lås {name}",
+      "unlock_named": "Lås {name} op"
     },
     "registry": {
       "outliner": "Outliner",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Gruppeisolering",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

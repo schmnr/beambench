@@ -1741,12 +1741,10 @@
       "collapse_layer": "Sbalit vrstvu",
       "expand_group": "Rozbalit skupinu",
       "collapse_group": "Sbalit skupinu",
-      "show_layer": "Zobrazit vrstvu",
-      "hide_layer": "Skrýt vrstvu",
-      "show_object": "Zobrazit objekt",
-      "hide_object": "Skrýt objekt",
-      "lock_object": "Zamknout objekt",
-      "unlock_object": "Odemknout objekt"
+      "hide_named": "Skrýt {name}",
+      "show_named": "Zobrazit {name}",
+      "lock_named": "Zamknout {name}",
+      "unlock_named": "Odemknout {name}"
     },
     "registry": {
       "outliner": "Outliner",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Izolace skupiny",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

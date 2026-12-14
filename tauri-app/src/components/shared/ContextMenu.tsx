@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { formatHotkeyLabel } from '../../commands/hotkeyLabel';
+import { isMacPlatform } from '../../utils/platform';
 
 const SUBMENU_ARROW = '▸';
 const CHECK_GLYPH = '✓';
@@ -7,6 +9,7 @@ const CHECK_GLYPH = '✓';
 export interface ContextMenuItem {
   id: string;
   label: string;
+  /** Raw hotkey spec as the command registry stores it (`Ctrl+Shift+c`); formatted for display here. */
   shortcut?: string;
   disabled?: boolean;
   onClick: () => void;
@@ -68,6 +71,11 @@ export interface ContextMenuProps {
   items: ContextMenuEntry[];
   onClose: () => void;
 }
+
+type InitialFocus = 'container' | 'first' | 'none';
+const FOCUS_CONTAINER: InitialFocus = 'container';
+const FOCUS_FIRST: InitialFocus = 'first';
+const FOCUS_NONE: InitialFocus = 'none';
 
 /** How long typed letters keep adding to one typeahead search. */
 const TYPEAHEAD_RESET_MS = 500;
@@ -140,7 +148,7 @@ function SubmenuPanel({
       items={items}
       onClose={onClose}
       onCloseSubmenu={onCloseSubmenu}
-      autoFocus={autoFocus}
+      initialFocus={autoFocus ? FOCUS_FIRST : FOCUS_NONE}
     />
   );
 }
@@ -160,7 +168,7 @@ function MenuList({
   items,
   onClose,
   onCloseSubmenu,
-  autoFocus,
+  initialFocus,
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   className: string;
@@ -172,8 +180,12 @@ function MenuList({
   onClose: () => void;
   /** Called by ArrowLeft or Escape: closes this submenu and returns focus to its parent. */
   onCloseSubmenu?: () => void;
-  /** When true, focus the first enabled item on mount. */
-  autoFocus?: boolean;
+  /**
+   * Where focus goes on mount: `container` focuses the menu itself with no row
+   * highlighted (the root menu), `first` the first enabled item (a submenu opened
+   * by key), `none` leaves it (a submenu opened by hover).
+   */
+  initialFocus: InitialFocus;
 }) {
   const idPrefix = useId();
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -195,9 +207,20 @@ function MenuList({
     return enabled >= 0 ? enabled : items.findIndex((entry) => !isSeparator(entry));
   }, [items]);
 
+  const lastEnabledIndex = useCallback(() => {
+    for (let i = items.length - 1; i >= 0; i--) if (!isEntryDisabled(items[i])) return i;
+    for (let i = items.length - 1; i >= 0; i--) if (!isSeparator(items[i])) return i;
+    return -1;
+  }, [items]);
+
   const moveFocus = useCallback(
     (dir: 1 | -1) => {
       setFocusedIndex((prev) => {
+        // Nothing highlighted yet: the first key lands on the first or last enabled item.
+        if (prev < 0) {
+          const edge = dir === 1 ? firstEnabledIndex() : lastEnabledIndex();
+          return edge >= 0 ? edge : prev;
+        }
         let next = prev;
         for (let step = 0; step < items.length; step++) {
           next = (next + dir + items.length) % items.length;
@@ -206,7 +229,7 @@ function MenuList({
         return prev;
       });
     },
-    [items.length, isFocusable],
+    [items.length, isFocusable, firstEnabledIndex, lastEnabledIndex],
   );
 
   const focusEdge = useCallback(
@@ -229,7 +252,9 @@ function MenuList({
         // A new search starts after the current item; a longer one may stay on it.
         const startOffset = text.length === 1 ? 1 : 0;
         for (let step = 0; step < items.length; step++) {
-          const i = (Math.max(focusedIndex, 0) + startOffset + step) % items.length;
+          // With nothing highlighted the search starts at the first item.
+          const start = focusedIndex < 0 ? 0 : focusedIndex + startOffset;
+          const i = (start + step) % items.length;
           const entry = items[i];
           if (!isSeparator(entry) && entry.label.toLowerCase().startsWith(text)) return i;
         }
@@ -248,18 +273,22 @@ function MenuList({
     [focusedIndex, items],
   );
 
-  // Focus the first enabled item once per open when requested (root menu, keyboard-opened
-  // submenu). Guarded so callers that rebuild `items` on every render do not snap it back.
+  // Initial focus once per open. Guarded so callers that rebuild `items` on every
+  // render do not snap it back.
   const autoFocusedRef = useRef(false);
   useEffect(() => {
-    if (autoFocus && !autoFocusedRef.current) {
+    if (autoFocusedRef.current) return;
+    if (initialFocus === 'container') {
+      autoFocusedRef.current = true;
+      containerRef.current?.focus({ preventScroll: true });
+    } else if (initialFocus === 'first') {
       const first = firstEnabledIndex();
       if (first >= 0) {
         autoFocusedRef.current = true;
         setFocusedIndex(first);
       }
     }
-  }, [autoFocus, firstEnabledIndex]);
+  }, [initialFocus, firstEnabledIndex, containerRef]);
 
   // Keep DOM focus in sync
   useEffect(() => {
@@ -379,7 +408,8 @@ function MenuList({
       role="menu"
       aria-orientation="vertical"
       aria-labelledby={labelledBy}
-      className={className}
+      tabIndex={-1}
+      className={`${className} outline-none focus-visible:!outline-none`}
       style={style}
       onContextMenu={onContextMenu}
       onKeyDown={handleKeyDown}
@@ -417,6 +447,7 @@ function MenuList({
                 aria-expanded={isOpen}
                 disabled={disabled}
                 className={`${menuRowClass(isFocused, disabled)} justify-between`}
+                data-highlighted={isFocused || undefined}
                 data-testid={`context-menu-item-${entry.id}`}
                 tabIndex={-1}
                 onClick={disabled ? undefined : () => {
@@ -455,6 +486,7 @@ function MenuList({
               role="menuitemcheckbox"
               aria-checked={entry.checked}
               className={menuRowClass(isFocused, false)}
+              data-highlighted={isFocused || undefined}
               onClick={() => {
                 entry.onClick();
                 onClose();
@@ -483,6 +515,7 @@ function MenuList({
             type="button"
             role="menuitem"
             className={`${menuRowClass(isFocused, disabled)} justify-between`}
+            data-highlighted={isFocused || undefined}
             onClick={
               disabled
                 ? undefined
@@ -505,7 +538,7 @@ function MenuList({
               {entry.label}
             </span>
             {entry.shortcut && (
-              <span className="text-bb-text-muted text-hint ml-4">{entry.shortcut}</span>
+              <span className="text-bb-text-muted text-hint ml-4">{formatHotkeyLabel(entry.shortcut, isMacPlatform())}</span>
             )}
           </button>
         );
@@ -587,7 +620,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       testId="context-menu"
       items={items}
       onClose={onClose}
-      autoFocus
+      initialFocus={FOCUS_CONTAINER}
     />,
     document.body,
   );

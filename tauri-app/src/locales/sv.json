@@ -1741,12 +1741,10 @@
       "collapse_layer": "Komprimera lagret",
       "expand_group": "Utöka gruppen",
       "collapse_group": "Kollaps grupp",
-      "show_layer": "Visa lager",
-      "hide_layer": "Dölj lager",
-      "show_object": "Visa objekt",
-      "hide_object": "Dölj objekt",
-      "lock_object": "Lås objekt",
-      "unlock_object": "Lås upp objekt"
+      "hide_named": "Dölj {name}",
+      "show_named": "Visa {name}",
+      "lock_named": "Lås {name}",
+      "unlock_named": "Lås upp {name}"
     },
     "registry": {
       "outliner": "Outliner",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Gruppisolering",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",

@@ -18,6 +18,10 @@ import { useUiStore } from '../../../../stores/uiStore';
 import { useMeasurementStore } from '../../../../stores/measurementStore';
 import { makeTextObjectData } from '../../../../test-utils/projectFixtures';
 import type { ProjectObject } from '../../../../types/project';
+import { APP_COMMANDS } from '../../../../commands/appCommandIds';
+import { getEffectiveHotkey } from '../../../../commands/commandRegistry';
+import { formatHotkeyLabel } from '../../../../commands/hotkeyLabel';
+import { isMacPlatform } from '../../../../utils/platform';
 import {
   GROUP_ID,
   RECT_ID,
@@ -78,6 +82,16 @@ describe('Design parity: canvas right-click menu (13.5, 13.6)', () => {
     expect(queryItem('extract-nodes-to-path')).toBeNull();
     expect(queryItem('edit-text')).toBeNull();
     expect(screen.getByTestId('context-menu').querySelectorAll('.border-t').length).toBeGreaterThan(0);
+  });
+
+  it('Task 4 fix: canvas menu shortcuts read as the menu bar shows them', async () => {
+    await openCanvasMenu(rectSelected);
+    for (const [id, commandId] of [['cut', APP_COMMANDS.EDIT_CUT], ['group', APP_COMMANDS.ARRANGE_GROUP]] as const) {
+      const spec = getEffectiveHotkey(commandId, {});
+      expect(spec, id).toBeTruthy();
+      const shown = item(id).lastElementChild!.textContent;
+      expect(shown, id).toBe(formatHotkeyLabel(spec!, isMacPlatform()));
+    }
   });
 
   it('13.6 nothing selected: Cut, Copy, Duplicate and Delete disabled, Paste and Select All enabled', async () => {
@@ -192,7 +206,34 @@ describe('Design parity: canvas overlays (13.2, 13.3, 13.4)', () => {
     expect(screen.getByTestId('text-area-resize-handle')).toHaveAttribute('role', 'separator');
   });
 
-  it.todo('Task 12: the breadcrumb is a named navigation landmark and the picker heading drops uppercase');
+  it('Task 12: the breadcrumb is a named navigation landmark and the picker heading drops uppercase', async () => {
+    const group = rect({ id: GROUP_ID, name: 'Group 1', data: { type: 'group', children: [] } as ProjectObject['data'] });
+    const onNavigate = vi.fn();
+    const onExit = vi.fn();
+    const { unmount } = render(<SelectionIsolationBreadcrumb path={[GROUP_ID]} objects={[group]} onNavigate={onNavigate} onExit={onExit} />);
+    const nav = screen.getByRole('navigation', { name: 'Group isolation' });
+    expect(nav.className).toContain('bg-bb-surface-elevated');
+    expect(nav.className).toContain('shadow-bb-popover');
+    expect(within(nav).getByRole('button', { name: 'Group 1' })).toHaveAttribute('aria-current', 'location');
+    fireEvent.click(within(nav).getByRole('button', { name: 'Canvas' }));
+    expect(onNavigate).toHaveBeenCalledWith(0);
+    fireEvent.click(within(nav).getByRole('button', { name: 'Exit group isolation' }));
+    expect(onExit).toHaveBeenCalledTimes(1);
+    unmount();
+
+    const objects = [rect({ id: 'a', name: 'Front' }), rect({ id: 'b', name: 'Back' })];
+    const layers = [{ id: 'layer-line', name: 'Cut Layer', color_tag: '#ff0000' }] as never;
+    const onSelect = vi.fn();
+    await act(async () => { render(<SelectionPickerPopover x={10} y={10} objectIds={['a', 'b']} objects={objects} layers={layers} viewportWidth={800} viewportHeight={600} onSelect={onSelect} onClose={vi.fn()} />); });
+    const list = screen.getByRole('listbox', { name: 'Choose overlapping object' });
+    expect(list.className).toContain('bg-bb-surface-elevated');
+    expect(list.className).toContain('rounded-bb-panel');
+    const heading = within(list).getByText('Choose overlapping object');
+    expect(heading.className).not.toMatch(/uppercase|tracking-\[|text-bb-accent/);
+    expect(within(list).getByText('Top').className).not.toContain('uppercase');
+    fireEvent.click(within(list).getAllByRole('option')[1]);
+    expect(onSelect).toHaveBeenCalledWith('b');
+  });
   it.todo('Task 10: the text box resize handle is named with panels.text_properties.box_width');
 });
 

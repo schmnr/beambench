@@ -1741,12 +1741,10 @@
       "collapse_layer": "Contraer capa",
       "expand_group": "Expandir grupo",
       "collapse_group": "Colapsar grupo",
-      "show_layer": "Mostrar capa",
-      "hide_layer": "Ocultar capa",
-      "show_object": "Mostrar objeto",
-      "hide_object": "Ocultar objeto",
-      "lock_object": "Bloquear objeto",
-      "unlock_object": "Desbloquear objeto"
+      "hide_named": "Ocultar {name}",
+      "show_named": "Mostrar {name}",
+      "lock_named": "Bloquear {name}",
+      "unlock_named": "Desbloquear {name}"
     },
     "registry": {
       "outliner": "esquematizador",
@@ -3760,6 +3758,7 @@
     "canvas": "Canvas",
     "group": "Group",
     "exit_isolation": "Exit group isolation",
+    "isolation_path": "Aislamiento de grupo",
     "select_similar": "Select Similar",
     "same_layer": "Same Layer",
     "same_type": "Same Type",
