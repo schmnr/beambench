@@ -38,4 +38,16 @@ describe('IconToggleButton', () => {
     expect(btn).toHaveClass('bg-bb-accent/[0.14]', 'text-bb-accent');
     expect(screen.getByTestId('on')).toBeInTheDocument();
   });
+
+  it('can leave out aria-pressed for a toggle whose name already flips, keeping the active look', () => {
+    render(<IconToggleButton size="row" active announcePressed={false} label="Show Eye" icon={icon} onClick={vi.fn()} />);
+    const btn = screen.getByRole('button', { name: 'Show Eye' });
+    expect(btn).not.toHaveAttribute('aria-pressed');
+    expect(btn).toHaveClass('text-bb-accent');
+  });
+
+  it('still reports aria-pressed by default', () => {
+    render(<IconToggleButton active label="Default" icon={icon} onClick={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Default' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

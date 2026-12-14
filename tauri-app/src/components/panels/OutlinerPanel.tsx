@@ -27,6 +27,7 @@ import { useUiStore } from '../../stores/uiStore';
 import type { Layer, Project, ProjectObject } from '../../types/project';
 import { INSPECTOR_CARD_CLASS, INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { WIDE_INSPECTOR_CARD_CLASS } from '../shared/panelAppearance';
+import { ColorDot } from '../shared/ColorDot';
 import { EmptyState } from '../shared/EmptyState';
 import { IconToggleButton } from '../shared/IconToggleButton';
 import { Tooltip } from '../shared/Tooltip';
@@ -163,6 +164,9 @@ function DropLine({ edge }: { edge: 'before' | 'after' }) {
     />
   );
 }
+
+/** Mockup layer colour mark: a 9 px square with a 3 px radius. */
+const LAYER_MARK_SHAPE = 'square' as const;
 
 /** Group and layer expand chevron: a quiet 22 px button sized to fit the 26 px row. */
 const CHEVRON_CLASS = 'flex h-[22px] w-[18px] shrink-0 items-center justify-center rounded-[6px] text-bb-text-muted hover:bg-bb-hover hover:text-bb-text';
@@ -406,6 +410,7 @@ export function OutlinerPanel() {
             <div className={`flex shrink-0 items-center ${selected || !object.visible || object.locked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
               <IconToggleButton
                 size="row"
+                announcePressed={false}
                 active={!object.visible}
                 label={t(object.visible ? 'panels.outliner.hide_named' : 'panels.outliner.show_named', { name: object.name })}
                 icon={<EyeOff size={13} />}
@@ -417,6 +422,7 @@ export function OutlinerPanel() {
               />
               <IconToggleButton
                 size="row"
+                announcePressed={false}
                 active={object.locked}
                 label={t(object.locked ? 'panels.outliner.unlock_named' : 'panels.outliner.lock_named', { name: object.name })}
                 icon={<Lock size={13} />}
@@ -462,7 +468,7 @@ export function OutlinerPanel() {
         )}
       </header>
       <div
-        className={orientation === 'wide' ? 'bb-bottom-outliner-tree min-h-0 flex-1' : 'min-h-0 flex-1 overflow-auto pb-1.5'}
+        className={orientation === 'wide' ? 'bb-bottom-outliner-tree min-h-0 flex-1' : 'min-h-0 flex-1 overflow-auto pb-1.5 pt-1'}
         role="tree"
         onDragOver={() => setDrop(null)}
         onDragLeave={(event) => {
@@ -478,7 +484,7 @@ export function OutlinerPanel() {
           const operation = layerOperation(layer);
           const visibleName = displayLayerName(layer);
           return (
-            <div key={layer.id} data-outliner-layer-group>
+            <div key={layer.id} data-outliner-layer-group className={orientation === 'wide' ? 'pt-1' : undefined}>
               <div
                 className={`${ROW_CLASS} pl-2 ${
                   active ? `${ACCENT_SOFT} text-bb-text` : 'text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
@@ -563,10 +569,7 @@ export function OutlinerPanel() {
                   {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 </button>
                 {/* Mockup colour mark: 9 px, 3 px radius, control-border ring. Layer colour is data. */}
-                <span
-                  className="h-[9px] w-[9px] shrink-0 rounded-[3px] shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
-                  style={{ backgroundColor: layer.color_tag }}
-                />
+                <ColorDot color={layer.color_tag} size={9} shape={LAYER_MARK_SHAPE} />
                 <Tooltip label={operationDisplayLabel(operation)}>
                   <span
                     className="flex shrink-0 items-center text-bb-text-muted"
@@ -596,6 +599,7 @@ export function OutlinerPanel() {
                 {editable && (
                   <IconToggleButton
                     size="row"
+                    announcePressed={false}
                     active={!layer.visible}
                     label={t(layer.visible ? 'panels.outliner.hide_named' : 'panels.outliner.show_named', { name: visibleName })}
                     icon={<EyeOff size={14} />}

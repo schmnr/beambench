@@ -282,27 +282,28 @@ describe('OutlinerPanel controls and look (stage 3)', () => {
   it('hides and shows a layer or object with a named, pressed toggle that does not select the row', () => {
     const actions = setup();
     const hideLayer = screen.getByRole('button', { name: 'Hide C00' });
-    expect(hideLayer).toHaveAttribute('aria-pressed', 'false');
+    expect(hideLayer).not.toHaveAttribute('aria-pressed');
     fireEvent.click(hideLayer);
     expect(actions.updateLayer).toHaveBeenCalledWith('black', { visible: false });
     expect(actions.selectLayer).not.toHaveBeenCalled();
     const hideObject = screen.getByRole('button', { name: 'Hide Logo Group' });
-    expect(hideObject).toHaveAttribute('aria-pressed', 'false');
+    expect(hideObject).not.toHaveAttribute('aria-pressed');
     fireEvent.click(hideObject);
     expect(actions.updateObject).toHaveBeenCalledWith('group', { visible: false });
     expect(actions.selectObjects).not.toHaveBeenCalled();
   });
 
-  it('names a hidden object "Show {name}" and marks it pressed', () => {
+  it('names a hidden object "Show {name}" with the active look and no aria-pressed', () => {
     const project = makeOutlinerProject();
     project.objects = project.objects.map((o) => (o.id === 'loose' ? { ...o, visible: false } : o));
     project.layers = project.layers.map((l) => (l.id === 'red' ? { ...l, visible: false } : l));
     const actions = setup('design', { project });
     const show = screen.getByRole('button', { name: 'Show Loose Rectangle' });
-    expect(show).toHaveAttribute('aria-pressed', 'true');
+    expect(show).not.toHaveAttribute('aria-pressed');
+    expect(show.className).toContain('text-bb-accent');
     fireEvent.click(show);
     expect(actions.updateObject).toHaveBeenCalledWith('loose', { visible: true });
-    expect(screen.getByRole('button', { name: 'Show Red Fill' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Show Red Fill' })).not.toHaveAttribute('aria-pressed');
   });
 
   it('locks an object and its descendants, and unlocks a locked one', () => {
@@ -310,11 +311,12 @@ describe('OutlinerPanel controls and look (stage 3)', () => {
     project.objects = project.objects.map((o) => (o.id === 'target' ? { ...o, locked: true } : o));
     const actions = setup('design', { project });
     const lock = screen.getByRole('button', { name: 'Lock Logo Group' });
-    expect(lock).toHaveAttribute('aria-pressed', 'false');
+    expect(lock).not.toHaveAttribute('aria-pressed');
     fireEvent.click(lock);
     expect(actions.lockObjects).toHaveBeenCalledWith(['group', 'child']);
     const unlock = screen.getByRole('button', { name: 'Unlock Red Circle' });
-    expect(unlock).toHaveAttribute('aria-pressed', 'true');
+    expect(unlock).not.toHaveAttribute('aria-pressed');
+    expect(unlock.className).toContain('text-bb-accent');
     fireEvent.click(unlock);
     expect(actions.unlockObjects).toHaveBeenCalledWith(['target']);
     expect(actions.selectObjects).not.toHaveBeenCalled();
@@ -328,6 +330,22 @@ describe('OutlinerPanel controls and look (stage 3)', () => {
     expect(actions.selectObjects).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByTestId('outliner-object-group'), { key: 'Enter' });
     expect(actions.selectObjects).toHaveBeenCalledWith(['group']);
+  });
+
+  it('the tree keeps top padding so the first row focus outline is not clipped', () => {
+    setup();
+    const tree = screen.getByRole('tree', { name: 'Outliner' });
+    expect(tree.className).toContain('pt-1');
+    expect(tree.className).toContain('pb-1.5');
+  });
+
+  it('draws the layer colour mark with the shared ColorDot square (9 px, 3 px radius)', () => {
+    setup();
+    const mark = screen.getByTestId('outliner-layer-black').querySelector('[data-color-dot]') as HTMLElement;
+    expect(mark).not.toBeNull();
+    expect(mark.className).toContain('rounded-[3px]');
+    expect(mark.style.width).toBe('9px');
+    expect(mark.style.backgroundColor).toBe('rgb(0, 0, 0)');
   });
 
   it('F2 starts a rename from the focused row', () => {

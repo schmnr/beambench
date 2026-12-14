@@ -1,12 +1,19 @@
 interface ColorDotProps {
   color: string;
   size?: number;
+  /** `square`: the layer colour mark (3 px radius, control-border ring). Default round. */
+  shape?: 'circle' | 'square';
 }
 
-export function ColorDot({ color, size = 10 }: ColorDotProps) {
+export function ColorDot({ color, size = 10, shape = 'circle' }: ColorDotProps) {
   return (
     <span
-      className="inline-block rounded-full shrink-0"
+      data-color-dot
+      className={
+        shape === 'square'
+          ? 'inline-block shrink-0 rounded-[3px] shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]'
+          : 'inline-block rounded-full shrink-0'
+      }
       style={{ width: size, height: size, backgroundColor: color }}
     />
   );

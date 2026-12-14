@@ -15,6 +15,12 @@ interface IconToggleButtonProps {
    * and lock): no fill until pressed, then the soft accent tint.
    */
   size?: 'md' | 'row';
+  /**
+   * Set false for a toggle whose label already names the next action
+   * ("Show X" / "Hide X"): aria-pressed is then left out so it is not read as
+   * "Show X, pressed". The active look stays.
+   */
+  announcePressed?: boolean;
   /** Command whose keyboard shortcut is shown in the tooltip. */
   commandId?: string;
 }
@@ -39,13 +45,14 @@ export function IconToggleButton({
   testId,
   commandId,
   size = 'md',
+  announcePressed = true,
 }: IconToggleButtonProps) {
   const button = (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
-      aria-pressed={active}
+      aria-pressed={announcePressed ? active : undefined}
       data-testid={testId}
       className={size === 'row' ? rowClass(active) : `flex h-7 w-7 shrink-0 items-center justify-center rounded-bb-control transition-colors active:brightness-95 ${
         active
