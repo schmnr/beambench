@@ -7,6 +7,11 @@
   of reports. It distinguishes saved files from sent reports and remembers
   different laser models that use the same USB adapter. Tested with simulated
   devices. Physical laser checks are still pending.
+- Keys pressed while a dropdown list, a right-click menu or a dialog is open no
+  longer move or delete the selected artwork. Shortcuts with Ctrl, Cmd or Alt
+  still work. The sub-layer output switch is now labelled "Sub-layer output",
+  so it is no longer confused with the layer's own Output switch.
+
 - The startup screen has the refreshed frame in both themes, and keeps keyboard
   focus inside while it is open and returns it when it closes. The two cards
   look the same as before.

@@ -54,6 +54,16 @@ describe('Design parity: right column (section 1)', () => {
     expect(screen.getByTestId('machine-profile-chip')).toHaveAccessibleName('No Machine. Manage Machine Profiles...');
   });
 
+  it('final fix D7: the chip name comes from one translated string, so each language orders and punctuates it', async () => {
+    await act(async () => { await i18next.changeLanguage('ja'); });
+    try {
+      await renderDesign(lineLayer);
+      expect(screen.getByTestId('machine-profile-chip')).toHaveAccessibleName('Diode。マシンプロファイルを管理...');
+    } finally {
+      await act(async () => { await i18next.changeLanguage('en'); });
+    }
+  });
+
   it('0/1 column wrapper, zone body and the three Design tabs in one strip', async () => {
     await renderDesign(lineLayer);
     expect(screen.getByTestId('panel-column-right')).toBeInTheDocument();

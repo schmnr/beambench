@@ -1165,8 +1165,8 @@ export class CanvasRenderer {
       params.showOrigin !== false ? 1 : 0,
       params.centeredCoordinates === true ? 1 : 0,
       params.gridSpacingMm,
+      // The theme id fixes every theme colour, the marker colours included.
       params.theme?.id ?? DARK_THEME.id,
-      params.theme?.markerColors.ready ?? '',
       params.antialiasing !== false ? 1 : 0,
       params.filledRendering === true ? 1 : 0,
       params.useLayerAppearance === true ? 1 : 0,

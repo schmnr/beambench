@@ -687,6 +687,20 @@ describe('Design parity: layer tab strip and Cut Settings dialog (10.15, 10.14, 
     expect(screen.getByRole('button', { name: 'Add layer' })).toHaveAttribute('data-testid', 'add-layer-tab');
   });
 
+  it('final fix D8: hovering the tab\'s mode icon shows the mode name as the hint, as its native title did', async () => {
+    await renderDesign(lineLayer);
+    const tab = screen.getByTestId('layer-tab');
+    fireEvent.focus(tab);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Cut Layer');
+    const icon = within(tab).getByRole('img', { name: 'Mode: Line' });
+    // The pointer moves from the tab onto the icon and back onto the tab.
+    fireEvent.mouseOut(tab, { relatedTarget: icon });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(/^Line$/);
+    fireEvent.mouseOut(icon, { relatedTarget: tab });
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Cut Layer');
+    fireEvent.blur(tab);
+  });
+
   it('10.15 a galvo tab shows its source names', async () => {
     await renderDesign(galvoBsl);
     expect(within(screen.getByTestId('layer-tab')).getByText('MOPA fiber')).toBeInTheDocument();

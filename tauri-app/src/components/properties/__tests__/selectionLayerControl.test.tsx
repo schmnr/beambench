@@ -129,6 +129,22 @@ describe('SelectionLayerControl as a themed Select', () => {
     expect(reassignLayer).toHaveBeenCalledWith(['a'], 'l2');
   });
 
+  it('an object on a layer it cannot be offered shows the first layer, as the native select did, never a blank trigger', () => {
+    const { project, a } = twoLayerProject();
+    const onImage = { ...a, layer_id: 'img' };
+    const reassignLayer = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ project: { ...project, objects: [onImage] }, reassignLayer });
+    render(<SelectionLayerControl objects={[onImage]} />);
+
+    expect(selectedOptionLabel('Layer')).toBe('L1 · Line');
+    expect(selectedOptionValue('Layer')).toBe('l1');
+    // As with the native select, picking the option already shown changes nothing.
+    chooseOptionByValueSync('Layer', 'l1');
+    expect(reassignLayer).not.toHaveBeenCalled();
+    chooseOptionByValueSync('Layer', 'l2');
+    expect(reassignLayer).toHaveBeenCalledWith(['a'], 'l2');
+  });
+
   it('a selection on two layers shows Mixed first, which cannot be chosen', () => {
     const { project, a, b } = twoLayerProject();
     const reassignLayer = vi.fn().mockResolvedValue(true);
