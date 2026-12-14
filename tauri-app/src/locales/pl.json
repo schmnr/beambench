@@ -2016,8 +2016,6 @@
       "sub_layer_output": "Wyjście podwarstwy",
       "reset_to_defaults_title": "Przywróć tę podwarstwę do wbudowanych domyślnych wartości operacji",
       "delete": "Usuń",
-      "expand": "Rozwiń podwarstwę",
-      "collapse": "Zwiń podwarstwę",
       "mode": "Tryb",
       "speed_with_unit": "Prędkość ({unit})",
       "galvo_frequency": "Częstotliwość (kHz)",

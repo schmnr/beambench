@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The sub-layer header no longer has a "Collapse" button. It never hid
+  anything. The numbered tabs above it switch between sub-layers.
 - Laser setup now waits for your device selection, asks which serial port to
   check when several appear, and keeps unrelated devices and raw replies out
   of reports. It distinguishes saved files from sent reports and remembers

@@ -6,7 +6,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { FillAngles } from './FillAngles';
 import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, RotateCcw, Trash2, Wind } from '../../icons';
+import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2, Wind } from '../../icons';
 import { usePanelHost } from '../../panels';
 import { useProjectStore } from '../../stores/projectStore';
 import { machineCapabilities } from '../../utils/machineCapabilities';
@@ -497,13 +497,6 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
           >
             {entries.length > 1 && (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
-              <IconButton
-                size="header"
-                icon={expanded ? <ChevronDown size={16} weight="bold" /> : <ChevronRight size={16} weight="bold" />}
-                label={expanded ? t('panels.sub_layer_stack.collapse') : t('panels.sub_layer_stack.expand')}
-                onClick={() => setActiveEntry(expanded ? null : entry.id)}
-                testId={`sub-layer-expand-${entry.id}`}
-              />
               <div className="min-w-[6rem] flex-1">
                 <div className="truncate text-label font-semibold text-bb-text">
                   {index + 1} · {modeLabel(entry.operation, t)}

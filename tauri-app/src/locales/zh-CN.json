@@ -2016,8 +2016,6 @@
       "sub_layer_output": "子图层输出",
       "reset_to_defaults_title": "将此子图层重置为其操作的内置默认值",
       "delete": "删除",
-      "expand": "展开子图层",
-      "collapse": "折叠子图层",
       "mode": "模式",
       "speed_with_unit": "速度 ({unit})",
       "galvo_frequency": "频率 (kHz)",

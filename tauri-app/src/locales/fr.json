@@ -2016,8 +2016,6 @@
       "sub_layer_output": "Sortie du sous-calque",
       "reset_to_defaults_title": "Réinitialiser ce sous-calque aux valeurs intégrées de son opération",
       "delete": "Supprimer",
-      "expand": "Développer le sous-calque",
-      "collapse": "Réduire le sous-calque",
       "mode": "Mode",
       "speed_with_unit": "Vitesse ({unit})",
       "galvo_frequency": "Fréquence (kHz)",

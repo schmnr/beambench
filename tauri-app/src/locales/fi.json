@@ -2016,8 +2016,6 @@
       "sub_layer_output": "Alitason tulostus",
       "reset_to_defaults_title": "Palauta tämä alitaso toiminnon sisäänrakennettuihin oletuksiin",
       "delete": "Poista",
-      "expand": "Laajenna alitaso",
-      "collapse": "Tiivistä alitaso",
       "mode": "Tila",
       "speed_with_unit": "Nopeus ({unit})",
       "galvo_frequency": "Taajuus (kHz)",

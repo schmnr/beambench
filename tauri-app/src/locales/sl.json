@@ -2016,8 +2016,6 @@
       "sub_layer_output": "Izhod podplasti",
       "reset_to_defaults_title": "Ponastavi to podplast na vgrajene privzete vrednosti za operacijo",
       "delete": "Izbriši",
-      "expand": "Razširi podplast",
-      "collapse": "Strni podplast",
       "mode": "Način",
       "speed_with_unit": "Hitrost ({unit})",
       "galvo_frequency": "Frekvenca (kHz)",

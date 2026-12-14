@@ -316,7 +316,7 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     const subOutput = within(first).getByRole('switch', { name: 'Sub-layer output' });
     expect(subOutput).toHaveAttribute('aria-checked', 'true');
     expect(subOutput).not.toHaveAttribute('aria-pressed');
-    expect(within(first).getByTestId('sub-layer-expand-entry-1')).toBeInTheDocument();
+    expect(within(first).queryByTestId('sub-layer-expand-entry-1')).toBeNull();
     expect(within(first).getByTestId('sub-layer-up-entry-1')).toBeDisabled();
     expect(within(first).getByTestId('sub-layer-down-entry-1')).toBeEnabled();
     expect(within(first).getByTestId('sub-layer-reset-entry-1')).toHaveAccessibleName('Reset this sub-layer to built-in defaults for its operation');
@@ -352,13 +352,14 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     const addCutEntry = vi.fn().mockResolvedValue(undefined);
     act(() => useProjectStore.setState({ reorderCutEntry, removeCutEntry, resetCutEntryToDefaults, addCutEntry }));
     const first = within(inCard().getByTestId('sub-layer-card-0'));
-    const collapse = first.getByRole('button', { name: 'Collapse sub-layer' });
-    expect(collapse).toHaveAttribute('data-testid', 'sub-layer-expand-entry-1');
+    // The tabs switch sub-layers; there is no expand or collapse button.
+    expect(first.queryByRole('button', { name: /collapse|expand/i })).toBeNull();
+    expect(first.queryByTestId('sub-layer-expand-entry-1')).toBeNull();
     expect(first.getByRole('button', { name: 'Move up' })).toHaveAttribute('data-testid', 'sub-layer-up-entry-1');
     expect(first.getByRole('button', { name: 'Move up' })).toBeDisabled();
     const down = first.getByRole('button', { name: 'Move down' });
     expect(down).toHaveAttribute('data-testid', 'sub-layer-down-entry-1');
-    for (const id of ['sub-layer-expand-entry-1', 'sub-layer-up-entry-1', 'sub-layer-down-entry-1', 'sub-layer-reset-entry-1', 'sub-layer-delete-entry-1']) {
+    for (const id of ['sub-layer-up-entry-1', 'sub-layer-down-entry-1', 'sub-layer-reset-entry-1', 'sub-layer-delete-entry-1']) {
       const glyph = first.getByTestId(id);
       expect(glyph.textContent, id).toBe('');
       expect(glyph.querySelector('svg'), id).not.toBeNull();
@@ -377,9 +378,6 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     fireEvent.click(second.getByRole('button', { name: 'Move up' }));
     expect(reorderCutEntry).toHaveBeenLastCalledWith('layer-line', 'entry-2', 0);
     expect(second.getByRole('button', { name: 'Move down' })).toBeDisabled();
-    // Collapsing falls back to the first sub-layer, as before.
-    fireEvent.click(second.getByRole('button', { name: 'Collapse sub-layer' }));
-    expect(inCard().getByTestId('sub-layer-card-0')).toBeInTheDocument();
   });
 
   it('Task 6: the sub-layer tabs are a tab list with the selected tab marked, and arrow keys move between them', async () => {

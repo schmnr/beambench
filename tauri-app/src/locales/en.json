@@ -2168,8 +2168,6 @@
       "sub_layer_output": "Sub-layer output",
       "reset_to_defaults_title": "Reset this sub-layer to built-in defaults for its operation",
       "delete": "Delete",
-      "expand": "Expand sub-layer",
-      "collapse": "Collapse sub-layer",
       "mode": "Mode",
       "speed_with_unit": "Speed ({unit})",
       "galvo_frequency": "Frequency (kHz)",

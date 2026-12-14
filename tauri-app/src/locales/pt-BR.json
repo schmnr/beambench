@@ -2016,8 +2016,6 @@
       "sub_layer_output": "Saída da subcamada",
       "reset_to_defaults_title": "Redefinir esta subcamada para os padrões integrados da operação",
       "delete": "Excluir",
-      "expand": "Expandir subcamada",
-      "collapse": "Recolher subcamada",
       "mode": "Modo",
       "speed_with_unit": "Velocidade ({unit})",
       "galvo_frequency": "Frequência (kHz)",

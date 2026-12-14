@@ -2016,8 +2016,6 @@
       "sub_layer_output": "サブレイヤーの出力",
       "reset_to_defaults_title": "このサブレイヤーを操作の組み込み既定値にリセット",
       "delete": "削除",
-      "expand": "サブレイヤーを展開",
-      "collapse": "サブレイヤーを折りたたむ",
       "mode": "モード",
       "speed_with_unit": "速度 ({unit})",
       "galvo_frequency": "周波数 (kHz)",
