@@ -19,6 +19,8 @@ import selectionIsolationBreadcrumb from '../../canvas/SelectionIsolationBreadcr
 import selectionPickerPopover from '../../canvas/SelectionPickerPopover.tsx?raw';
 import textEditOverlay from '../../canvas/TextEditOverlay.tsx?raw';
 import importDropZone from '../../import/ImportDropZone.tsx?raw';
+import layerList from '../../layers/LayerList.tsx?raw';
+import panelComponents from '../../../panels/panelComponents.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -51,6 +53,9 @@ const FILES: Record<string, string> = {
   'SelectionPickerPopover.tsx': selectionPickerPopover,
   'TextEditOverlay.tsx': textEditOverlay,
   'ImportDropZone.tsx': importDropZone,
+  // Task 5: the layer card (title row, switches, colour picker, empty states)
+  'LayerList.tsx': layerList,
+  'panelComponents.tsx': panelComponents,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -59,6 +64,10 @@ const ALLOWED: Record<string, string[]> = {
     // A disabled button gets no mouse events, so the shared Tooltip cannot show on
     // hover; the native title is how a disabled rail modifier names itself.
     'title={disabled ? label : undefined}',
+  ],
+  'panelComponents.tsx': [
+    // The Properties panel's no-project text: Task 8 converts it to EmptyState and removes this entry.
+    "return <div className=\"text-xs text-bb-text-dim italic px-2 py-2\">{t('panels.empty.nothing_selected')}</div>;",
   ],
 };
 

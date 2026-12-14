@@ -24,7 +24,7 @@ import { usePanelHost } from './PanelHost';
 function CutsLayersContent() {
   const { t } = useTranslation();
   const hasProject = useProjectStore((s) => s.project !== null);
-  return hasProject ? <LayerList /> : <div className="text-xs text-bb-text-dim italic px-2 py-2">{t('panels.empty.no_project')}</div>;
+  return hasProject ? <LayerList /> : <div className="m-2"><EmptyState title={t('panels.empty.no_project')} /></div>;
 }
 
 /** `fill`: the card is at least as tall as the panel, so content such as the console log can grow into it. */

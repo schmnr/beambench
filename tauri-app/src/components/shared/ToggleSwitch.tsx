@@ -6,6 +6,13 @@ interface ToggleSwitchProps {
   testId?: string;
   'aria-label'?: string;
   title?: string;
+  /**
+   * `switch`: a switch with a constant label ("Output"): role="switch" with
+   * aria-checked instead of aria-pressed.
+   */
+  role?: 'switch';
+  /** Id of the element that describes the switch (aria-describedby). */
+  describedBy?: string;
 }
 
 /** Pill-style switch — the app's boolean control for panel headers and rows. */
@@ -17,6 +24,8 @@ export function ToggleSwitch({
   testId,
   'aria-label': ariaLabel,
   title,
+  role,
+  describedBy,
 }: ToggleSwitchProps) {
   return (
     <button
@@ -31,7 +40,10 @@ export function ToggleSwitch({
       }`}
       data-testid={testId}
       aria-label={ariaLabel}
-      aria-pressed={active}
+      role={role}
+      aria-checked={role === 'switch' ? active : undefined}
+      aria-pressed={role === 'switch' ? undefined : active}
+      aria-describedby={describedBy}
       title={title}
     >
       <span className={`absolute left-[3px] top-[3px] h-2.5 w-2.5 rounded-full transition-transform ${

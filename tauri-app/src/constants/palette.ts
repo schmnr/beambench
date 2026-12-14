@@ -41,6 +41,14 @@ export const PALETTE_COLORS: readonly PaletteColor[] = [
 ] as const;
 
 /**
+ * Locale key that names a palette colour on screen (`panels.color_palette.colors.*`,
+ * in every locale). `name` stays English because the backend mirrors it.
+ */
+export function paletteColorLabelKey(color: PaletteColor): string {
+  return `panels.color_palette.colors.${color.name.toLowerCase().replace(/\s+/g, '_')}`;
+}
+
+/**
  * Lbrn's fixed layer palette. Its C## indices do not use the same color
  * order as Beam Bench's native palette, so imported layers need this table to
  * keep their source label and swatch number recognizable in the layer list.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PALETTE_COLORS } from '../palette';
+import { PALETTE_COLORS, paletteColorLabelKey } from '../palette';
 
 type Lab = [number, number, number];
 
@@ -181,5 +181,22 @@ describe('PALETTE_COLORS', () => {
         expect(distance, `${tools[i].name} ${tools[i].hex} vs ${tools[j].name} ${tools[j].hex}`).toBeGreaterThanOrEqual(threshold);
       }
     }
+  });
+});
+
+describe('paletteColorLabelKey', () => {
+  it('names every palette colour through a locale key that exists in every locale', () => {
+    const localeFiles = import.meta.glob<Record<string, unknown>>('../../locales/*.json', { eager: true, import: 'default' });
+    expect(Object.keys(localeFiles)).toHaveLength(23);
+    const lookup = (obj: unknown, path: string) =>
+      path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], obj);
+    for (const color of PALETTE_COLORS) {
+      const key = paletteColorLabelKey(color);
+      for (const [file, json] of Object.entries(localeFiles)) {
+        expect(typeof lookup(json, key), `${file} ${key}`).toBe('string');
+      }
+    }
+    expect(lookup(localeFiles['../../locales/en.json'], paletteColorLabelKey(PALETTE_COLORS[9]))).toBe('Sea Green');
+    expect(paletteColorLabelKey({ hex: '#123456', name: 'Tool 2', is_tool_layer: true })).toBe('panels.color_palette.colors.tool_2');
   });
 });

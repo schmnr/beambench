@@ -12,6 +12,7 @@ import { SubLayerStack } from '../../../properties/SubLayerStack';
 import { useMachineStore } from '../../../../stores/machineStore';
 import { useProjectStore } from '../../../../stores/projectStore';
 import { useUiStore } from '../../../../stores/uiStore';
+import { projectService } from '../../../../services/projectService';
 import { makeMachineProfile, makeProject, makeRasterSettings, makeVectorSettings } from '../../../../test-utils/projectFixtures';
 import type { MachineProfile } from '../../../../types/machine';
 import {
@@ -79,17 +80,19 @@ describe('Design parity: layer card (10.2)', () => {
   it('10.2 title bar and its header actions with names and gates', async () => {
     await renderDesign(lineLayer);
     expect(within(screen.getByTestId('layer-title-bar')).getByText('Layer')).toBeInTheDocument();
-    // Task 5 gives these icon buttons aria-labels; today the name comes from title.
     expect(inCard().getByRole('button', { name: 'Select all objects on this layer' })).toHaveAttribute('data-testid', 'select-all-on-layer');
     expect(inCard().getByRole('button', { name: 'Toggle lock on layer objects' })).toHaveAttribute('data-testid', 'lock-layer');
     expect(inCard().getByRole('button', { name: 'Copy layer settings' })).toHaveAttribute('data-testid', 'copy-layer-settings');
     expect(inCard().getByTestId('paste-layer-settings')).toBeDisabled();
     expect(inCard().getByTestId('paste-layer-settings')).toHaveAccessibleName('No layer settings on clipboard');
-    // Task 5 converts these glyph buttons ("◀" / "▶") to IconButtons named by their titles.
-    expect(inCard().getByTestId('layer-move-earlier')).toHaveAttribute('title', 'Move up');
+    // Run order: named IconButtons with chevron icons (no text glyph).
+    expect(inCard().getByRole('button', { name: 'Move up' })).toHaveAttribute('data-testid', 'layer-move-earlier');
     expect(inCard().getByTestId('layer-move-earlier')).toBeDisabled();
-    expect(inCard().getByTestId('layer-move-later')).toHaveAttribute('title', 'Move down');
+    expect(inCard().getByTestId('layer-move-earlier')).toHaveTextContent('');
+    expect(inCard().getByTestId('layer-move-earlier').querySelector('svg')).not.toBeNull();
+    expect(inCard().getByRole('button', { name: 'Move down' })).toHaveAttribute('data-testid', 'layer-move-later');
     expect(inCard().getByTestId('layer-move-later')).toBeDisabled();
+    expect(inCard().getByTestId('layer-move-later').querySelector('svg')).not.toBeNull();
     expect(inCard().getByRole('button', { name: 'Delete layer' })).toHaveAttribute('data-testid', 'delete-layer');
     expect(inCard().getByTestId('select-all-on-layer')).toBeEnabled();
     expect(inCard().getByTestId('lock-layer')).toBeEnabled();
@@ -111,7 +114,7 @@ describe('Design parity: layer card (10.2)', () => {
     expect(inCard().getByTestId('show-toggle')).toHaveAccessibleName('Show');
     expect(inCard().getByTestId('output-toggle')).toHaveAccessibleName('Output');
     expect(inCard().getByTestId('sub-layer-air-assist-entry-1')).toHaveAccessibleName('Air Assist');
-    expect(inCard().getAllByRole('button', { name: 'Air Assist' })).toHaveLength(1);
+    expect(inCard().getAllByRole('switch', { name: 'Air Assist' })).toHaveLength(1);
     expect(inCard().getByTestId('layer-output-show-help')).toHaveTextContent(/Output includes this layer in the laser job/);
     expect(inCard().queryByTestId('layer-fill-opacity')).toBeNull();
     expect(inCard().queryByText('Sub-layers')).toBeNull();
@@ -138,6 +141,7 @@ describe('Design parity: layer card (10.2)', () => {
     await renderDesign(toolLayer);
     expect(inCard().getByTestId('show-toggle')).toBeInTheDocument();
     expect(inCard().queryByTestId('output-toggle')).toBeNull();
+    expect(inCard().queryByRole('switch', { name: 'Air Assist' })).toBeNull();
     expect(inCard().queryByRole('button', { name: 'Air Assist' })).toBeNull();
     expect(inCard().getByTestId('copy-layer-settings')).toBeDisabled();
     expect(inCard().getByTestId('paste-layer-settings')).toBeDisabled();
@@ -151,6 +155,7 @@ describe('Design parity: layer card (10.2)', () => {
   it('10.2 several sub-layers: the "Sub-layers" heading, no quick Air Assist', async () => {
     await renderDesign(multiSubLayer);
     expect(inCard().getByText('Sub-layers')).toBeInTheDocument();
+    expect(within(inCard().getByTestId('layer-quick-controls')).queryByRole('switch', { name: 'Air Assist' })).toBeNull();
     expect(within(inCard().getByTestId('layer-quick-controls')).queryByRole('button', { name: 'Air Assist' })).toBeNull();
   });
 
@@ -160,8 +165,50 @@ describe('Design parity: layer card (10.2)', () => {
     expect(inCard().getByTestId('sub-layer-speed-slider-entry-1')).toBeInTheDocument();
   });
 
-  it.todo('Task 5: Show, Output and Air Assist are switches with the same names and handlers');
-  it.todo('Task 5: the layers empty states (no project, no layers) render through EmptyState');
+  it('Task 5: Show, Output and Air Assist are switches with the same names and handlers', async () => {
+    await renderDesign(lineLayer);
+    const setLayerVisible = vi.spyOn(projectService, 'setLayerVisible').mockResolvedValue(undefined as never);
+    const updateLayer = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    act(() => useProjectStore.setState({ updateLayer, updateCutEntry }));
+    const controls = within(inCard().getByTestId('layer-quick-controls'));
+    const show = controls.getByRole('switch', { name: 'Show' });
+    const output = controls.getByRole('switch', { name: 'Output' });
+    const air = controls.getByRole('switch', { name: 'Air Assist' });
+    expect(show).toHaveAttribute('data-testid', 'show-toggle');
+    expect(output).toHaveAttribute('data-testid', 'output-toggle');
+    expect(air).toHaveAttribute('data-testid', 'sub-layer-air-assist-entry-1');
+    for (const sw of [show, output]) {
+      expect(sw).toHaveAttribute('aria-checked', 'true');
+      expect(sw).not.toHaveAttribute('aria-pressed');
+      expect(sw).toHaveAccessibleDescription(/Output includes this layer in the laser job/);
+    }
+    expect(air).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(output);
+    expect(updateLayer).toHaveBeenCalledWith('layer-line', { enabled: false });
+    fireEvent.click(air);
+    expect(updateCutEntry).toHaveBeenCalledWith('layer-line', 'entry-1', { air_assist: true });
+    // The visible caption is the switch's label: clicking it flips the same switch.
+    fireEvent.click(controls.getByText('Output'));
+    expect(updateLayer).toHaveBeenCalledTimes(2);
+    await act(async () => { fireEvent.click(show); });
+    expect(setLayerVisible).toHaveBeenCalledWith('layer-line', false);
+  });
+
+  it('Task 5: the layers empty states (no project, no layers) render through EmptyState', async () => {
+    await renderDesign(noProject);
+    const noProjectTitle = within(screen.getByTestId('panel-zone-top-right')).getByText('No project');
+    expect(noProjectTitle.tagName).toBe('STRONG');
+    expect(noProjectTitle.parentElement).toHaveClass('border-dashed', 'rounded-[9px]');
+    expect(noProjectTitle.parentElement?.className).not.toMatch(/\btext-xs\b|\bitalic\b/);
+  });
+
+  it('Task 5: the no-layers empty state renders through EmptyState', async () => {
+    await renderDesign(emptyProject);
+    const title = within(screen.getByTestId('empty-layer-row')).getByText('Draw or import to create a layer');
+    expect(title.tagName).toBe('STRONG');
+    expect(title.parentElement).toHaveClass('border-dashed', 'rounded-[9px]');
+  });
 });
 
 describe('Design parity: layer colour picker (10.3)', () => {
@@ -170,19 +217,58 @@ describe('Design parity: layer colour picker (10.3)', () => {
     fireEvent.click(inCard().getByTestId('quick-edit-color'));
     const picker = screen.getByTestId('layer-color-picker');
     expect(within(picker).getAllByRole('button')).toHaveLength(32);
-    // Task 5 names these swatches with locale keys; today the name is the title.
+    // Named by the palette colour locale keys (panels.color_palette.colors.*).
     expect(within(picker).getByRole('button', { name: 'Black' })).toBeInTheDocument();
     expect(within(picker).getByRole('button', { name: 'Tool 2' })).toBeInTheDocument();
   });
 
-  it.todo('Task 5: the colour picker is role="dialog" with a name, closes on Escape and returns focus');
+  it('Task 5: the colour picker is role="dialog" with a name, closes on Escape and returns focus', async () => {
+    await renderDesign(lineLayer);
+    const swatch = inCard().getByTestId('quick-edit-color');
+    expect(swatch).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(swatch).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(swatch);
+    const dialog = screen.getByRole('dialog', { name: 'Color' });
+    expect(dialog).toHaveAttribute('data-testid', 'layer-color-picker');
+    expect(dialog).toHaveClass('bg-bb-surface-elevated', 'shadow-bb-popover', 'rounded-bb-panel');
+    expect(swatch).toHaveAttribute('aria-expanded', 'true');
+    // Focus moves to the current colour, which is marked pressed.
+    const current = within(dialog).getByRole('button', { name: 'Red' });
+    expect(current).toHaveAttribute('aria-pressed', 'true');
+    expect(document.activeElement).toBe(current);
+    expect(within(dialog).getByRole('button', { name: 'Black' })).toHaveAttribute('aria-pressed', 'false');
+    // Arrow keys move within the grid.
+    fireEvent.keyDown(current, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Green' }));
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Color' })).toBeNull();
+    expect(document.activeElement).toBe(swatch);
+  });
+
+  it('Task 5: an outside click closes the picker and returns focus; a pick sets the layer colour', async () => {
+    await renderDesign(lineLayer);
+    const updateLayer = vi.fn().mockResolvedValue(true);
+    act(() => useProjectStore.setState({ updateLayer }));
+    const swatch = inCard().getByTestId('quick-edit-color');
+    fireEvent.click(swatch);
+    fireEvent.click(screen.getByTestId('layer-color-picker-backdrop'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(swatch);
+    expect(updateLayer).not.toHaveBeenCalled();
+    fireEvent.click(swatch);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Color' })).getByRole('button', { name: 'Tool 2' }));
+    expect(updateLayer).toHaveBeenCalledWith('layer-line', { color_tag: '#00D4FF' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(swatch);
+  });
 });
 
 describe('Design parity: sub-layer stack chrome (10.4)', () => {
   it('10.4 one sub-layer: Output switch, reset and "+ Sub-layer"', async () => {
     await renderDesign(lineLayer);
-    // The layer Output toggle and the sub-layer Output switch share the name "Output".
-    expect(inCard().getAllByRole('button', { name: 'Output' })).toHaveLength(2);
+    // The layer Output switch (role="switch", Task 5) and the sub-layer Output switch share the name "Output".
+    expect(inCard().getByRole('switch', { name: 'Output' })).toHaveAttribute('data-testid', 'output-toggle');
+    expect(inCard().getAllByRole('button', { name: 'Output' })).toHaveLength(1);
     // Task 6 converts this to a named IconButton; today the name is the title.
     expect(inCard().getByRole('button', { name: 'Reset this sub-layer to built-in defaults for its operation' }))
       .toHaveAttribute('data-testid', 'sub-layer-reset-entry-1');
