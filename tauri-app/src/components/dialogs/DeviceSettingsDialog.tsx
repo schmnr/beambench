@@ -28,6 +28,7 @@ import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { MachinePresetPanel } from '../machine/MachinePresetPanel';
+import { openLaserOnboarding } from '../../feedbackEvents';
 import { ControllerChoiceControls } from '../machine/ControllerChoiceControls';
 import {
   EMPTY_GALVO_CONNECTION_OPTIONS,
@@ -866,6 +867,19 @@ function ConnectionTab({ active }: { active: boolean }) {
           baudRate={baudRate}
           disabled={connectionPending}
         />
+      )}
+
+      {!isConnected && (
+        <div className="border-t border-bb-border pt-2">
+          <button
+            type="button"
+            className="text-xs text-bb-accent underline underline-offset-2 hover:text-bb-accent-hover"
+            onClick={() => openLaserOnboarding()}
+            data-testid="connection-tab-laser-not-listed"
+          >
+            {t('panels.machine.preset.laser_not_listed')}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -1773,6 +1787,18 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
           title={t(bslProfile && discoveryState.phase === 'completed'
             ? 'controller_choice.no_usb_devices'
             : 'dialog.device_settings.no_discovery_candidates')}
+          action={
+            discoveryState.phase === 'completed' ? (
+              <button
+                type="button"
+                className="mt-1 rounded border border-bb-border px-2.5 py-1 text-xs text-bb-text hover:bg-bb-hover"
+                onClick={() => openLaserOnboarding()}
+                data-testid="discovery-tab-laser-not-listed"
+              >
+                {t('panels.machine.preset.laser_not_listed')}
+              </button>
+            ) : undefined
+          }
         />
       ) : (
         <div className="space-y-2">
@@ -1874,6 +1900,19 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
             );
           })}
           </div>
+          {discoveryState.phase === 'completed' &&
+            !candidates.some((candidate) => candidate.controller_model !== 'unknown') && (
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  className="rounded border border-bb-border px-2.5 py-1 text-xs text-bb-text hover:bg-bb-hover"
+                  onClick={() => openLaserOnboarding()}
+                  data-testid="discovery-tab-laser-not-listed"
+                >
+                  {t('panels.machine.preset.laser_not_listed')}
+                </button>
+              </div>
+            )}
         </div>
       )}
       </div>

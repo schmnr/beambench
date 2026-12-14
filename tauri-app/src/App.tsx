@@ -31,6 +31,7 @@ import { IntervalTestDialog } from './components/dialogs/IntervalTestDialog';
 import { PrintDialog } from './components/dialogs/PrintDialog';
 import { FeedbackErrorBoundary } from './components/dialogs/FeedbackErrorBoundary';
 import { FeedbackReportDialog } from './components/dialogs/FeedbackReportDialog';
+import { LaserOnboardingDialog } from './components/dialogs/LaserOnboardingDialog';
 import { useAppStore } from './stores/appStore';
 import { useProjectStore } from './stores/projectStore';
 import { usePreviewStore } from './stores/previewStore';
@@ -107,7 +108,12 @@ import type { AppSettings } from './types/commands';
 import type { CameraDeviceInfo } from './types/camera';
 import { useActiveMachineIsGalvo } from './utils/galvoUi';
 import { isNativeMenuActive } from './utils/platform';
-import { FEEDBACK_REPORT_OPEN_EVENT, type FeedbackReportOpenDetail } from './feedbackEvents';
+import {
+  FEEDBACK_REPORT_OPEN_EVENT,
+  LASER_ONBOARDING_OPEN_EVENT,
+  MACHINE_PROFILES_OPEN_EVENT,
+  type FeedbackReportOpenDetail,
+} from './feedbackEvents';
 import type { JobProgress } from './types/machine';
 import {
   postJobPromptFingerprint,
@@ -581,6 +587,7 @@ function App() {
   const [closeToleranceObjectIds, setCloseToleranceObjectIds] = useState<string[] | null>(null);
   const [deleteDuplicatesCount, setDeleteDuplicatesCount] = useState<number | null>(null);
   const [feedbackDialog, setFeedbackDialog] = useState<FeedbackReportOpenDetail | null>(null);
+  const [showLaserOnboardingDialog, setShowLaserOnboardingDialog] = useState(false);
   const startupCrashPromptChecked = useRef(false);
   const [showMaterialTestDialog, setShowMaterialTestDialog] = useState(false);
   const [showPrintDialog, setShowPrintDialog] = useState(false);
@@ -666,6 +673,14 @@ function App() {
     };
     window.addEventListener(FEEDBACK_REPORT_OPEN_EVENT, openFeedback);
     return () => window.removeEventListener(FEEDBACK_REPORT_OPEN_EVENT, openFeedback);
+  }, []);
+
+  useEffect(() => {
+    const openOnboarding = () => {
+      setShowLaserOnboardingDialog(true);
+    };
+    window.addEventListener(LASER_ONBOARDING_OPEN_EVENT, openOnboarding);
+    return () => window.removeEventListener(LASER_ONBOARDING_OPEN_EVENT, openOnboarding);
   }, []);
 
   useEffect(() => {
@@ -1963,6 +1978,14 @@ function App() {
           notes={feedbackDialog.notes}
           sourceContext={feedbackDialog.sourceContext}
           onClose={() => setFeedbackDialog(null)}
+        />
+      )}
+      {showLaserOnboardingDialog && (
+        <LaserOnboardingDialog
+          onClose={() => setShowLaserOnboardingDialog(false)}
+          onSetupKnownController={() =>
+            window.dispatchEvent(new CustomEvent(MACHINE_PROFILES_OPEN_EVENT))
+          }
         />
       )}
       <PreviewGenerationDialog />

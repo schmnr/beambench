@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
-import { openFeedbackReport } from '../../feedbackEvents';
+import { openFeedbackReport, openLaserOnboarding } from '../../feedbackEvents';
 import type { MachineProfile, MachineProfilePreset, ProfileFieldDiff } from '../../types/machine';
 import { Select } from '../shared/Select';
 import { DialogButton } from '../shared/DialogPrimitives';
@@ -169,6 +169,12 @@ export function MachinePresetPanel({
         <div className="space-y-1 border-t border-bb-border pt-2">
           <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.community_help')}</p>
           <div className="flex flex-wrap gap-1.5">
+            <DialogButton
+              onClick={() => openLaserOnboarding()}
+              data-testid="machine-preset-laser-not-listed"
+            >
+              {t('panels.machine.preset.laser_not_listed')}
+            </DialogButton>
             <DialogButton
               onClick={() => openFeedbackReport({
                 kind: 'connectivity',

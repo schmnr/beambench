@@ -13,6 +13,7 @@ pub mod imports;
 pub mod job_recovery;
 pub mod machine;
 pub mod nesting;
+pub mod onboarding;
 pub mod output;
 pub mod persistence;
 pub mod planning;

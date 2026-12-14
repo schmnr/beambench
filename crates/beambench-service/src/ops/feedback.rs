@@ -175,8 +175,30 @@ pub fn build_bundle(
             bundle.machine = Default::default();
         }
     }
+    if is_machine_onboarding_report(input) {
+        // Report only the diff and staged dossier: pre-existing ports, unrelated
+        // active machine state, open projects, and prior jobs must never appear.
+        minimize_successful_job_compatibility_bundle(&mut bundle);
+        bundle.terminal_job = None;
+        bundle.machine = Default::default();
+        if let Ok(guard) = ctx.onboarding_session.lock()
+            && let Some(session) = guard.as_ref()
+        {
+            let entries = super::onboarding::format_log_entries(session, &bundle.created_at);
+            super::usb_identity_diagnostics::prepend(&mut bundle.recent_logs, entries);
+        }
+    }
 
     Ok(bundle)
+}
+
+fn is_machine_onboarding_report(input: &FeedbackReportInput) -> bool {
+    input.kind == FeedbackKind::Connectivity
+        && input
+            .source_context
+            .as_ref()
+            .and_then(|context| context.feature.as_deref())
+            == Some("machine_onboarding")
 }
 
 fn machine_catalog_feature(input: &FeedbackReportInput) -> Option<&str> {
@@ -409,6 +431,11 @@ fn validate_feedback_input(input: &FeedbackReportInput) -> ServiceResult<()> {
             "Project files cannot be attached to successful job compatibility reports",
         ));
     }
+    if is_machine_onboarding_report(input) && input.include_project_file {
+        return Err(ServiceError::invalid_input(
+            "Project files cannot be attached to laser onboarding reports",
+        ));
+    }
     if input
         .title
         .as_deref()
@@ -462,7 +489,7 @@ fn validate_feedback_input(input: &FeedbackReportInput) -> ServiceResult<()> {
 
 fn validate_feedback_submission(input: &FeedbackReportInput) -> ServiceResult<()> {
     validate_feedback_input(input)?;
-    if machine_catalog_feature(input).is_some()
+    if (machine_catalog_feature(input).is_some() || is_machine_onboarding_report(input))
         && input.title.as_deref().unwrap_or_default().trim().is_empty()
     {
         return Err(ServiceError::invalid_input(
@@ -3332,5 +3359,228 @@ mod tests {
         let reports = load_panic_reports_from_dir(dir.path());
 
         assert!(reports.is_empty());
+    }
+
+    fn onboarding_input(notes: &str) -> FeedbackReportInput {
+        FeedbackReportInput {
+            kind: FeedbackKind::Connectivity,
+            title: Some("Acme Laser 20W".to_owned()),
+            description: None,
+            notes: Some(notes.to_owned()),
+            reply_to_email: None,
+            include_project_file: false,
+            source_context: Some(beambench_common::feedback::FeedbackSourceContext {
+                source: "laser_onboarding".to_owned(),
+                feature: Some("machine_onboarding".to_owned()),
+                ..Default::default()
+            }),
+        }
+    }
+
+    fn seed_onboarding_session(ctx: &ServiceContext) {
+        use beambench_common::onboarding::{
+            HardwareSnapshot, MotionKind, ObservedSerialPort, ObservedUsbDevice,
+            ObservedUsbInterface, OnboardingDossierInput, OnboardingPeripherals,
+        };
+        let before = HardwareSnapshot {
+            taken_at: "2026-12-13T10:00:00Z".to_owned(),
+            serial_ports: vec![ObservedSerialPort {
+                port_name: "COM1".to_owned(),
+                vid: None,
+                pid: None,
+                manufacturer: None,
+                description: Some("Preexisting Port".to_owned()),
+                driver: None,
+            }],
+            ..Default::default()
+        };
+        let after = HardwareSnapshot {
+            taken_at: "2026-12-13T10:00:10Z".to_owned(),
+            usb_devices: vec![
+                ObservedUsbDevice {
+                    vendor_id: 0x1234,
+                    product_id: 0x5678,
+                    device_class: 0xff,
+                    device_subclass: 0,
+                    device_protocol: 0,
+                    manufacturer: Some("Acme".to_owned()),
+                    product: Some("UnknownLaser".to_owned()),
+                    interfaces: vec![ObservedUsbInterface {
+                        number: 0,
+                        class: 0xff,
+                        subclass: 0,
+                        protocol: 0,
+                        name: None,
+                    }],
+                    bus_id: "1".to_owned(),
+                    port_numbers: vec![2],
+                    driver: None,
+                    known_hint: None,
+                },
+                ObservedUsbDevice {
+                    vendor_id: 0x05ac,
+                    product_id: 0x12a8,
+                    device_class: 0x00,
+                    device_subclass: 0,
+                    device_protocol: 0,
+                    manufacturer: Some("Phone".to_owned()),
+                    product: Some("UnrelatedPhone".to_owned()),
+                    interfaces: Vec::new(),
+                    bus_id: "1".to_owned(),
+                    port_numbers: vec![3],
+                    driver: None,
+                    known_hint: None,
+                },
+            ],
+            serial_ports: before.serial_ports.clone(),
+            cameras: Vec::new(),
+            network_interfaces: Vec::new(),
+        };
+        let enumerator = crate::ops::onboarding::FixedEnumerator::new([before, after]);
+        crate::ops::onboarding::capture_baseline_with(ctx, &enumerator).unwrap();
+        crate::ops::onboarding::capture_attached_and_triage_with(ctx, &enumerator).unwrap();
+        crate::ops::onboarding::stage_dossier(
+            ctx,
+            OnboardingDossierInput {
+                brand_and_model: "Acme Laser 20W".to_owned(),
+                laser_sources: "20W diode".to_owned(),
+                motion_kind: MotionKind::Gantry,
+                workspace_mm: Some([400.0, 400.0]),
+                peripherals: OnboardingPeripherals::default(),
+                manual_url: None,
+                willing_to_test: true,
+                notes: "Log path /Users/alice/Downloads/manual.pdf".to_owned(),
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn onboarding_report_carries_machine_onboarding_entries_first() {
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let bundle = preview_feedback_report(&ctx, onboarding_input("New laser")).unwrap();
+        assert!(!bundle.recent_logs.is_empty());
+        assert!(
+            bundle
+                .recent_logs
+                .iter()
+                .all(|entry| entry.target == crate::ops::onboarding::ONBOARDING_LOG_TARGET)
+        );
+        assert!(
+            bundle.recent_logs[0]
+                .message
+                .contains("\"kind\":\"triage\"")
+        );
+    }
+
+    #[test]
+    fn onboarding_report_excludes_preexisting_ports_unrelated_machine_and_project() {
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let bundle = preview_feedback_report(&ctx, onboarding_input("New laser")).unwrap();
+        assert!(bundle.project_metadata.is_none());
+        assert!(bundle.terminal_job.is_none());
+        assert!(!bundle.project_file_attached);
+        assert!(bundle.ports_detected.is_empty());
+        assert!(bundle.connection_events.is_empty());
+        assert_eq!(bundle.recent_serial, Default::default());
+        assert_eq!(bundle.machine, Default::default());
+        let json = serde_json::to_string(&bundle).unwrap();
+        assert!(!json.contains("Preexisting Port"));
+        assert!(!json.contains("COM1"));
+        assert!(json.contains("UnknownLaser"));
+
+        let mut with_project = onboarding_input("New laser");
+        with_project.include_project_file = true;
+        assert!(preview_feedback_report(&ctx, with_project).is_err());
+    }
+
+    #[test]
+    fn onboarding_report_omits_excluded_diff_devices() {
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        crate::ops::onboarding::set_excluded_devices(&ctx, vec!["usb:1:3:05ac:12a8".to_owned()])
+            .unwrap();
+        let bundle = preview_feedback_report(&ctx, onboarding_input("New laser")).unwrap();
+        let json = serde_json::to_string(&bundle).unwrap();
+        assert!(json.contains("UnknownLaser"));
+        assert!(!json.contains("UnrelatedPhone"));
+    }
+
+    #[test]
+    fn onboarding_report_scrubs_home_paths() {
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let bundle = preview_feedback_report(
+            &ctx,
+            onboarding_input("Saved at C:\\Users\\bob\\Desktop\\capture.txt"),
+        )
+        .unwrap();
+        let json = serde_json::to_string(&bundle).unwrap();
+        assert!(!json.contains("alice"));
+        assert!(json.contains("<userhome>/Downloads/manual.pdf"));
+
+        let transport = build_submit_request_for_transport(
+            &ctx,
+            onboarding_input("Saved at C:\\Users\\bob\\Desktop\\capture.txt"),
+        )
+        .unwrap();
+        let body = String::from_utf8(transport.body).unwrap();
+        assert!(!body.contains("alice"));
+        assert!(!body.contains("bob"));
+    }
+
+    #[test]
+    fn onboarding_report_round_trips_through_the_strict_request_type() {
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let transport =
+            build_submit_request_for_transport(&ctx, onboarding_input("New laser")).unwrap();
+        let parsed: SubmitFeedbackRequest = serde_json::from_slice(&transport.body).unwrap();
+        assert_eq!(parsed.schema_version, FEEDBACK_SCHEMA_VERSION);
+        assert_eq!(parsed.kind, FeedbackKind::Connectivity);
+        assert!(!parsed.project_file_attached);
+        assert!(parsed.project_file_blob.is_none());
+    }
+
+    #[test]
+    fn onboarding_report_at_its_caps_stays_under_the_submit_limit() {
+        use beambench_common::onboarding::{
+            HardwareDiff, OnboardingProbeStep, OnboardingTier, OnboardingTriageResult, ProbeOutcome,
+        };
+        let ctx = grbl_diagnostic_context();
+        let steps: Vec<OnboardingProbeStep> = (0..40)
+            .map(|_| OnboardingProbeStep {
+                baud: 115_200,
+                sent: "?".to_owned(),
+                reply_printable: "x".repeat(1024),
+                reply_hex: "78 ".repeat(1024),
+                outcome: ProbeOutcome::UnrecognizedReply,
+            })
+            .collect();
+        {
+            let mut guard = ctx.onboarding_session.lock().unwrap();
+            *guard = Some(crate::ops::onboarding::OnboardingSessionState {
+                triage: Some(OnboardingTriageResult {
+                    tier: OnboardingTier::UnknownProtocol,
+                    summary_code: "onboarding.triage.unknown_usb".to_owned(),
+                    matched_adapter: None,
+                    driver_warning_code: None,
+                    diff: HardwareDiff::default(),
+                    fingerprint: None,
+                    probe_transcript: steps,
+                    parsed_grbl_settings: None,
+                }),
+                ..Default::default()
+            });
+        }
+        let notes = "n".repeat(MAX_FEEDBACK_DESCRIPTION_CHARS);
+        let transport = build_submit_request_for_transport(&ctx, onboarding_input(&notes)).unwrap();
+        assert!(transport.body.len() < MAX_SUBMIT_BODY_BYTES);
+        assert!(
+            transport.bundle.recent_logs.len()
+                <= crate::ops::onboarding::MAX_ONBOARDING_LOG_ENTRIES
+        );
     }
 }

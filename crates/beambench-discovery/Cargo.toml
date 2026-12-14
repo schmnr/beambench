@@ -9,3 +9,6 @@ repository.workspace = true
 beambench-common = { path = "../beambench-common" }
 serde = { workspace = true }
 chrono = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

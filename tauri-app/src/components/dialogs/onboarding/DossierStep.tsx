@@ -1,0 +1,209 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '../../shared/Button';
+import { Field } from '../../shared/Field';
+import { SegmentedControl } from '../../shared/SegmentedControl';
+import { useOnboardingStore } from '../../../stores/onboardingStore';
+import type { MotionKind, OnboardingPeripherals } from '../../../types/onboarding';
+
+const PERIPHERAL_KEYS: ReadonlyArray<keyof OnboardingPeripherals> = [
+  'homing',
+  'autofocus',
+  'air_assist',
+  'door_interlock',
+  'camera',
+  'rotary',
+];
+
+export function DossierStep() {
+  const { t } = useTranslation();
+  const dossier = useOnboardingStore((s) => s.dossier);
+  const replyToEmail = useOnboardingStore((s) => s.replyToEmail);
+  const networkOnly = useOnboardingStore((s) => s.networkOnly);
+  const busy = useOnboardingStore((s) => s.busy);
+  const updateDossier = useOnboardingStore((s) => s.updateDossier);
+  const setReplyToEmail = useOnboardingStore((s) => s.setReplyToEmail);
+  const goToStep = useOnboardingStore((s) => s.goToStep);
+  const stageAndReview = useOnboardingStore((s) => s.stageAndReview);
+
+  const [widthText, setWidthText] = useState(
+    dossier.workspace_mm ? String(dossier.workspace_mm[0]) : '',
+  );
+  const [heightText, setHeightText] = useState(
+    dossier.workspace_mm ? String(dossier.workspace_mm[1]) : '',
+  );
+  const [modelError, setModelError] = useState<string | null>(null);
+
+  const motionOptions: ReadonlyArray<{ value: MotionKind; label: string }> = [
+    { value: 'gantry', label: t('dialog.onboarding.motion_gantry') },
+    { value: 'galvo', label: t('dialog.onboarding.motion_galvo') },
+    { value: 'unknown', label: t('dialog.onboarding.motion_unknown') },
+  ];
+
+  const handleReview = async () => {
+    if (!dossier.brand_and_model.trim()) {
+      setModelError(t('dialog.onboarding.validation_model_required'));
+      return;
+    }
+    setModelError(null);
+    const w = Number(widthText);
+    const h = Number(heightText);
+    const workspace_mm: [number, number] | null =
+      widthText.trim() && heightText.trim() && Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+        ? [w, h]
+        : null;
+    updateDossier({ workspace_mm });
+    await stageAndReview();
+  };
+
+  return (
+    <div className="space-y-3" data-testid="onboarding-dossier-step">
+      <Field
+        label={t('dialog.onboarding.field_brand_model')}
+        error={modelError ?? undefined}
+      >
+        <input
+          type="text"
+          value={dossier.brand_and_model}
+          onChange={(e) => {
+            setModelError(null);
+            updateDossier({ brand_and_model: e.target.value });
+          }}
+          placeholder={t('dialog.onboarding.field_brand_model_placeholder')}
+          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          data-testid="onboarding-model-input"
+        />
+      </Field>
+
+      <Field label={t('dialog.onboarding.field_laser_sources')}>
+        <input
+          type="text"
+          value={dossier.laser_sources}
+          onChange={(e) => updateDossier({ laser_sources: e.target.value })}
+          placeholder={t('dialog.onboarding.field_laser_sources_placeholder')}
+          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          data-testid="onboarding-sources-input"
+        />
+      </Field>
+
+      <Field label={t('dialog.onboarding.field_motion_kind')}>
+        <SegmentedControl
+          label={t('dialog.onboarding.field_motion_kind')}
+          value={dossier.motion_kind}
+          options={motionOptions}
+          onChange={(motion_kind) => updateDossier({ motion_kind })}
+        />
+      </Field>
+
+      <Field label={t('dialog.onboarding.field_work_area')}>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="number"
+            min={1}
+            value={widthText}
+            onChange={(e) => setWidthText(e.target.value)}
+            aria-label={t('dialog.onboarding.field_work_width')}
+            placeholder={t('dialog.onboarding.field_work_width')}
+            className="h-bb-control w-24 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          />
+          <span className="text-xs text-bb-text-muted" aria-hidden="true">×</span>
+          <input
+            type="number"
+            min={1}
+            value={heightText}
+            onChange={(e) => setHeightText(e.target.value)}
+            aria-label={t('dialog.onboarding.field_work_height')}
+            placeholder={t('dialog.onboarding.field_work_height')}
+            className="h-bb-control w-24 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          />
+        </div>
+      </Field>
+
+      <div className="space-y-1.5">
+        <div className="text-label text-bb-text-soft">
+          {t('dialog.onboarding.field_extras')}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {PERIPHERAL_KEYS.map((key) => (
+            <label
+              key={key}
+              className="flex cursor-pointer items-center gap-1.5 text-xs text-bb-text"
+            >
+              <input
+                type="checkbox"
+                checked={dossier.peripherals[key]}
+                onChange={(e) =>
+                  updateDossier({
+                    peripherals: { ...dossier.peripherals, [key]: e.target.checked },
+                  })
+                }
+              />
+              <span>{t(`dialog.onboarding.extra_${key}`)}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <Field label={t('dialog.onboarding.field_manual_url')}>
+        <input
+          type="url"
+          value={dossier.manual_url ?? ''}
+          onChange={(e) =>
+            updateDossier({ manual_url: e.target.value.trim() ? e.target.value : null })
+          }
+          placeholder={t('dialog.onboarding.field_manual_url_placeholder')}
+          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+        />
+      </Field>
+
+      <Field label={t('dialog.onboarding.field_optional_email')}>
+        <input
+          type="email"
+          value={replyToEmail}
+          onChange={(e) => setReplyToEmail(e.target.value)}
+          placeholder={t('dialog.onboarding.field_optional_email_placeholder')}
+          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+        />
+      </Field>
+
+      <label className="flex cursor-pointer items-center gap-2 text-xs text-bb-text">
+        <input
+          type="checkbox"
+          checked={dossier.willing_to_test}
+          onChange={(e) => updateDossier({ willing_to_test: e.target.checked })}
+          data-testid="onboarding-willing-to-test"
+        />
+        <span>{t('dialog.onboarding.field_willing_to_test')}</span>
+      </label>
+
+      <label className="grid gap-1 text-xs text-bb-text-soft">
+        <span>{t('dialog.onboarding.field_notes')}</span>
+        <textarea
+          rows={3}
+          value={dossier.notes}
+          onChange={(e) => updateDossier({ notes: e.target.value })}
+          placeholder={t('dialog.onboarding.field_notes_placeholder')}
+          className="resize-none rounded-bb-control border border-bb-border bg-bb-bg px-2 py-1.5 text-xs text-bb-text outline-none focus:border-bb-accent"
+        />
+      </label>
+
+      <div className="flex justify-between pt-2">
+        <Button
+          tone="default"
+          disabled={busy}
+          onClick={() => goToStep(networkOnly ? 'scan' : 'found')}
+        >
+          {t('dialog.onboarding.back_button')}
+        </Button>
+        <Button
+          tone="primary"
+          busy={busy}
+          onClick={() => void handleReview()}
+          data-testid="onboarding-review-send-btn"
+        >
+          {t('dialog.onboarding.review_and_send_button')}
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -229,6 +229,28 @@ pub fn list_cameras() -> Vec<CameraDeviceInfo> {
     devices
 }
 
+/// List native OS cameras without debug mock cameras and without returning a
+/// stale macOS cache entry, so before/after hardware diffs see newly plugged
+/// cameras immediately. Never opens a camera stream.
+pub fn list_native_cameras_fresh() -> Vec<CameraDeviceInfo> {
+    #[cfg(target_os = "macos")]
+    {
+        let devices = query_macos_native_devices();
+        let cache = MACOS_NATIVE_DEVICE_CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some(MacosNativeDeviceCache {
+                devices: devices.clone(),
+                updated_at: Instant::now(),
+            });
+        }
+        devices
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        native_devices()
+    }
+}
+
 pub fn get_camera(camera_id: &str) -> Result<CameraDeviceInfo, String> {
     list_cameras()
         .into_iter()

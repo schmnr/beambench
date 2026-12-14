@@ -15,6 +15,7 @@ pub mod grbl_family;
 pub mod id;
 pub mod machine;
 pub mod markers;
+pub mod onboarding;
 pub mod palette;
 pub mod path;
 pub mod raster_types;

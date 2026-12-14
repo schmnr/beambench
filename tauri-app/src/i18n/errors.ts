@@ -79,6 +79,9 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   object_not_vector: { instruction: true },
   click_too_far_from_path: { instruction: true },
   remote_mode_local_control: { instruction: true },
+  onboarding_job_active: { instruction: true },
+  onboarding_no_baseline: { instruction: true },
+  onboarding_port_not_in_diff: { instruction: true },
   camera_permission_denied: { instruction: true },
   // A camera that is plugged in and not found may be a detection fault.
   camera_not_found: { instruction: false },

@@ -143,6 +143,12 @@ pub fn macros_path() -> Option<PathBuf> {
     config_dir().map(|d| d.join("macros.json"))
 }
 
+/// Return the path to the remembered onboarding lasers JSON file.
+/// `$CONFIG_DIR/beam-bench/onboarding-lasers.json`
+pub fn onboarding_lasers_path() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("onboarding-lasers.json"))
+}
+
 /// Load settings from disk, falling back to defaults when nothing is saved.
 /// Normalizes `display_language` so a stale or unknown persisted code
 /// becomes `"en"` rather than bricking the locale selector.
@@ -641,6 +647,30 @@ pub fn save_macros(macros: &[MacroDefinition]) -> Result<(), String> {
     let path = macros_path().ok_or("Could not determine config directory")?;
     let json =
         serde_json::to_string_pretty(macros).map_err(|e| format!("Serialize failed: {e}"))?;
+    write_json_atomic(&path, &json)
+}
+
+/// Load remembered onboarding lasers from disk, preserving unreadable files aside.
+pub fn load_onboarding_lasers() -> Vec<beambench_common::onboarding::RememberedLaser> {
+    load_onboarding_lasers_with_notice().0
+}
+
+pub fn load_onboarding_lasers_with_notice() -> (
+    Vec<beambench_common::onboarding::RememberedLaser>,
+    Option<String>,
+) {
+    onboarding_lasers_path()
+        .map(|path| load_json_lenient(&path, salvage_list))
+        .unwrap_or_default()
+}
+
+/// Save remembered onboarding lasers to disk atomically (write `.tmp`, then rename).
+pub fn save_onboarding_lasers(
+    lasers: &[beambench_common::onboarding::RememberedLaser],
+) -> Result<(), String> {
+    let path = onboarding_lasers_path().ok_or("Could not determine config directory")?;
+    let json =
+        serde_json::to_string_pretty(lasers).map_err(|e| format!("Serialize failed: {e}"))?;
     write_json_atomic(&path, &json)
 }
 

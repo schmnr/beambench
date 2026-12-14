@@ -8,6 +8,7 @@ pub mod export;
 pub mod feedback;
 pub mod import;
 pub mod machine;
+pub mod onboarding;
 pub mod persistence;
 pub mod planner;
 pub mod preview;
