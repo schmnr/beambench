@@ -369,6 +369,7 @@ impl<'a> Run<'a> {
             released,
             frame_idle: None,
             busy: Arc::new(AtomicBool::new(true)),
+            paused: Arc::default(),
         });
         let run = Self {
             ctx,

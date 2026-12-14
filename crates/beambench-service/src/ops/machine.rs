@@ -7058,7 +7058,10 @@ pub fn pause_job(ctx: &ServiceContext) -> ServiceResult<()> {
     drop(session_lock);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
-    ctx.emit_event("job.paused", events::job_summary(&progress));
+    // A G3 reports the pause once its controller shows it, as job progress.
+    if progress.state == beambench_common::machine::JobState::Paused {
+        ctx.emit_event("job.paused", events::job_summary(&progress));
+    }
     Ok(())
 }
 
@@ -7076,7 +7079,9 @@ pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
     drop(session_lock);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
-    ctx.emit_event("job.resumed", events::job_summary(&progress));
+    if progress.state == beambench_common::machine::JobState::Running {
+        ctx.emit_event("job.resumed", events::job_summary(&progress));
+    }
     Ok(())
 }
 

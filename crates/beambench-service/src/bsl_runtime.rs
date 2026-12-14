@@ -28,6 +28,16 @@ struct WaitOwner {
     released: mpsc::Receiver<()>,
     frame_idle: Option<mpsc::Receiver<BoardStatus>>,
     busy: Arc<AtomicBool>,
+    /// Set while the controller holds a job that Pause asked it to hold.
+    paused: Arc<AtomicBool>,
+}
+
+/// Whether a G3 job can be paused. The controller's pause has only been
+/// recorded on a list that waits, so it stays off until it has been seen
+/// holding a list that marks. `BEAMBENCH_G3_PAUSE=1` switches it on for that
+/// test.
+pub(crate) fn pause_enabled() -> bool {
+    std::env::var_os("BEAMBENCH_G3_PAUSE").is_some_and(|value| value == "1")
 }
 
 #[derive(serde::Serialize)]
@@ -132,6 +142,7 @@ pub(crate) fn preview_frame(
             released,
             frame_idle: Some(frame_idle),
             busy: Arc::new(AtomicBool::new(true)),
+            paused: Arc::default(),
         });
         board.cover_trial = None;
         board.previous_inputs = None;
@@ -341,6 +352,7 @@ pub fn check_stop(ctx: &ServiceContext, generation: u64) -> ServiceResult<sdk::W
             released,
             frame_idle: None,
             busy: Arc::clone(&busy),
+            paused: Arc::default(),
         });
         session.port_path.clone()
     };
@@ -486,7 +498,9 @@ impl BslStatusSession {
 
     pub(crate) fn state(&self) -> (SessionState, MachineRunState) {
         if let Some(wait) = &self.wait {
-            return if wait.busy.load(Ordering::Acquire) {
+            return if wait.paused.load(Ordering::Acquire) {
+                (SessionState::Paused, MachineRunState::Hold)
+            } else if wait.busy.load(Ordering::Acquire) {
                 (SessionState::Running, MachineRunState::Run)
             } else {
                 (SessionState::Validating, MachineRunState::Unknown)
@@ -671,15 +685,25 @@ mod tests {
         let (cancel, _request) = mpsc::channel();
         let (release, released) = mpsc::channel();
         let busy = Arc::new(AtomicBool::new(false));
+        let paused = Arc::new(AtomicBool::new(false));
         session.wait = Some(WaitOwner {
             cancel,
             released,
             frame_idle: None,
             busy: Arc::clone(&busy),
+            paused: Arc::clone(&paused),
         });
         session.poll().unwrap();
         assert_eq!(session.state().0, SessionState::Validating);
         busy.store(true, Ordering::Release);
+        assert_eq!(session.state().0, SessionState::Running);
+        // A job the worker holds reads as paused, and as running again after.
+        paused.store(true, Ordering::Release);
+        assert_eq!(
+            session.state(),
+            (SessionState::Paused, MachineRunState::Hold)
+        );
+        paused.store(false, Ordering::Release);
         assert_eq!(session.state().0, SessionState::Running);
         drop(release);
         session.reap_wait();

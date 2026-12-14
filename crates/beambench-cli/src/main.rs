@@ -604,6 +604,8 @@ enum MachineCmd {
     },
     /// Run a 650 ms wait in temporary list 1 of an idle G3 (no movement or laser commands)
     TestBslJobQueue,
+    /// Check Pause, Stop during a pause and Resume on an idle G3, with two 3 s waits (no movement or laser commands)
+    TestBslPause,
     /// Connect to a JCZ LMC galvo board over USB (Experimental)
     ConnectJcz {
         /// USB bus ID reported by list-jcz-usb
@@ -2349,6 +2351,21 @@ fn handle_machine(
                 println!(
                     "List {} ran the {} ms wait and returned to idle after {} ms.",
                     result.slot, result.wait_ms, result.finished_ms
+                );
+            }
+        }
+        MachineCmd::TestBslPause => {
+            let result = beambench_service::ops::discovery::check_bsl_pause()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "Pause showed after {} ms. Stop during the pause returned to idle after {} ms.",
+                    result.pause_confirmed_ms, result.stop_while_paused_ms
+                );
+                println!(
+                    "Resume showed after {} ms. The {} ms wait, held for {} ms, ended after {} ms.",
+                    result.resume_confirmed_ms, result.wait_ms, result.held_ms, result.finished_ms
                 );
             }
         }

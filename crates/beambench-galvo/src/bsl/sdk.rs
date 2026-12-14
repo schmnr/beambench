@@ -264,6 +264,8 @@ pub fn run_native_job_at(
     cover: &super::cover::DoorInput,
     group_timeout: std::time::Duration,
     cancelled: &dyn Fn() -> bool,
+    pause_wanted: &dyn Fn() -> bool,
+    on_paused: &dyn Fn(bool),
     on_busy: &dyn Fn(),
     on_group: &dyn Fn(usize),
     on_pass: &dyn Fn(usize),
@@ -274,6 +276,8 @@ pub fn run_native_job_at(
         cover,
         group_timeout,
         cancelled,
+        pause_wanted,
+        on_paused,
         on_busy,
         on_group,
         on_pass,
@@ -287,6 +291,14 @@ pub fn check_job_can_be_sent(
     fiber_start_us: Option<u16>,
 ) -> Result<(), String> {
     super::native::prepare_job(groups, fiber_start_us).map(drop)
+}
+
+pub use super::native::PauseCheck;
+
+/// Pause, Stop during a pause, and Resume, on two lists that only wait: no
+/// mirror moves and no laser output. On the only connected controller.
+pub fn check_pause() -> Result<PauseCheck, String> {
+    super::native::run_pause_check_once()
 }
 
 /// A bounded desktop Stop check. The caller owns the selected port and signals

@@ -70,7 +70,7 @@ describe('machine capabilities', () => {
     const runtime = { can_pause_resume: true, supports_rotary: true };
     const bsl = machineCapabilities(galvo, 'bsl', runtime);
     const jcz = machineCapabilities({ ...galvo, firmware_type: 'jcz' }, 'jcz_lmc', runtime);
-    expect(bsl).toMatchObject({ grayscale: true, pauseResume: false, rotary: false });
+    expect(bsl).toMatchObject({ grayscale: true, pauseResume: true, rotary: false });
     expect(jcz).toMatchObject({ grayscale: false, pauseResume: true, rotary: false });
     expect(machineCapabilities(makeMachineProfile(), 'grbl', runtime)).toMatchObject({
       grbl: true, pauseResume: true, rotary: true, depthMap: true, overscan: true, perforation: true,

@@ -11,9 +11,26 @@ pub(crate) struct PreparedG3Job {
     pub(crate) cover: DoorInput,
 }
 
+/// A pause is asked for here and happens in the worker. Nothing here waits
+/// for the controller: Stop must never queue behind a pause.
+#[derive(Default)]
+struct PauseControl {
+    /// Whether this job may be paused at all.
+    allowed: bool,
+    /// What the Pause and Resume buttons last asked for.
+    wanted: Arc<AtomicBool>,
+    /// Set by the worker while the controller shows the job held.
+    confirmed: Arc<AtomicBool>,
+    /// Since when the job is seen paused.
+    since: Option<Instant>,
+    /// Time spent in earlier pauses of this job.
+    total: Duration,
+}
+
 pub struct BslRuntimeJob {
     result: mpsc::Receiver<Result<JobState, String>>,
     cancel: mpsc::Sender<()>,
+    pause: PauseControl,
     acknowledged: Arc<AtomicUsize>,
     /// Every sliced depth pass of the job, in the order it runs them.
     pass_markers: Vec<(DepthPassProgress, usize)>,
@@ -58,6 +75,10 @@ impl BslStatusSession {
         let (complete, result) = mpsc::channel();
         let busy = Arc::new(AtomicBool::new(false));
         let active = Arc::clone(&busy);
+        let wanted = Arc::new(AtomicBool::new(false));
+        let pause_wanted = Arc::clone(&wanted);
+        let confirmed = Arc::new(AtomicBool::new(false));
+        let pause_confirmed = Arc::clone(&confirmed);
         let acknowledged = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&acknowledged);
         let passes = Arc::new(AtomicUsize::new(0));
@@ -89,6 +110,8 @@ impl BslStatusSession {
                         &cover,
                         timeout,
                         &cancelled,
+                        &|| pause_wanted.load(Ordering::Acquire),
+                        &|on| pause_confirmed.store(on, Ordering::Release),
                         &|| active.store(true, Ordering::Release),
                         &|count| {
                             counter.fetch_add(count, Ordering::Release);
@@ -100,6 +123,7 @@ impl BslStatusSession {
                     };
                     Ok(state)
                 })();
+                pause_confirmed.store(false, Ordering::Release);
                 let _ = complete.send(run);
                 drop(release);
             })
@@ -112,10 +136,17 @@ impl BslStatusSession {
             released,
             frame_idle: None,
             busy,
+            paused: Arc::clone(&confirmed),
         });
         Ok(BslRuntimeJob {
             result,
             cancel,
+            pause: PauseControl {
+                allowed: pause_enabled(),
+                wanted,
+                confirmed,
+                ..PauseControl::default()
+            },
             acknowledged,
             pass_markers,
             passes,
@@ -137,9 +168,49 @@ impl BslRuntimeJob {
         self.progress.clone()
     }
 
+    /// Whether this job can be paused.
+    pub fn can_pause(&self) -> bool {
+        self.pause.allowed
+    }
+
+    /// Ask the worker to pause. The job reads as paused once the controller
+    /// shows it, on a later tick. Asking twice is asking once.
+    pub fn pause(&mut self) -> Result<JobProgress, String> {
+        self.ask_pause(true)
+    }
+
+    pub fn resume(&mut self) -> Result<JobProgress, String> {
+        self.ask_pause(false)
+    }
+
+    fn ask_pause(&mut self, on: bool) -> Result<JobProgress, String> {
+        if !self.pause.allowed {
+            return Err("Pause is not available for the G3 yet.".into());
+        }
+        if !matches!(self.progress.state, JobState::Running | JobState::Paused) {
+            return Err("No G3 job is running.".into());
+        }
+        self.pause.wanted.store(on, Ordering::Release);
+        Ok(self.tick())
+    }
+
     pub fn tick(&mut self) -> JobProgress {
-        if self.progress.state == JobState::Running {
-            self.progress.elapsed_secs = self.started.elapsed().as_secs_f64();
+        if matches!(self.progress.state, JobState::Running | JobState::Paused) {
+            // The worker says when the controller holds the job and when it
+            // runs again. The clock stands still in between.
+            if self.pause.confirmed.load(Ordering::Acquire) {
+                self.pause.since.get_or_insert_with(Instant::now);
+                self.progress.state = JobState::Paused;
+            } else {
+                if let Some(since) = self.pause.since.take() {
+                    self.pause.total += since.elapsed();
+                }
+                self.progress.state = JobState::Running;
+            }
+            let paused =
+                self.pause.total + self.pause.since.map_or(Duration::ZERO, |at| at.elapsed());
+            self.progress.elapsed_secs =
+                self.started.elapsed().saturating_sub(paused).as_secs_f64();
             self.progress.estimated_remaining_secs =
                 (self.estimated_secs - self.progress.elapsed_secs).max(0.0);
             match self.result.try_recv() {
@@ -167,7 +238,7 @@ impl BslRuntimeJob {
             self.progress.acknowledged_lines = count;
             self.progress.sent_lines = count;
             self.progress.depth_pass = marker.map(|(tag, _)| *tag);
-            if self.progress.state != JobState::Running {
+            if !matches!(self.progress.state, JobState::Running | JobState::Paused) {
                 self.progress.estimated_remaining_secs = 0.;
             }
         }
@@ -215,6 +286,7 @@ mod tests {
             let mut job = BslRuntimeJob {
                 result,
                 cancel,
+                pause: PauseControl::default(),
                 acknowledged: Arc::new(AtomicUsize::new(12)),
                 pass_markers: Vec::new(),
                 passes: Arc::new(AtomicUsize::new(0)),
@@ -253,6 +325,7 @@ mod tests {
         let mut job = BslRuntimeJob {
             result,
             cancel,
+            pause: PauseControl::default(),
             acknowledged: Arc::new(AtomicUsize::new(0)),
             pass_markers: (1..=3)
                 .map(|pass| (DepthPassProgress { pass, total: 3 }, pass as usize * 7))
@@ -286,6 +359,7 @@ mod tests {
         let mut job = BslRuntimeJob {
             result,
             cancel,
+            pause: PauseControl::default(),
             acknowledged: Arc::new(AtomicUsize::new(0)),
             pass_markers: Vec::new(),
             passes: Arc::new(AtomicUsize::new(0)),
@@ -304,6 +378,114 @@ mod tests {
         assert_eq!(job.tick().estimated_remaining_secs, 0.0);
     }
 
+    /// A running job whose worker is this test.
+    fn running(
+        allowed: bool,
+    ) -> (
+        BslRuntimeJob,
+        mpsc::Sender<Result<JobState, String>>,
+        mpsc::Receiver<()>,
+    ) {
+        let (worker, result) = mpsc::channel();
+        let (cancel, requests) = mpsc::channel();
+        let job = BslRuntimeJob {
+            result,
+            cancel,
+            pause: PauseControl {
+                allowed,
+                ..PauseControl::default()
+            },
+            acknowledged: Arc::new(AtomicUsize::new(0)),
+            pass_markers: Vec::new(),
+            passes: Arc::new(AtomicUsize::new(0)),
+            started: Instant::now() - Duration::from_secs(30),
+            estimated_secs: 100.0,
+            progress: JobProgress {
+                state: JobState::Running,
+                estimated_remaining_secs: 100.0,
+                ..Default::default()
+            },
+        };
+        (job, worker, requests)
+    }
+
+    #[test]
+    fn a_job_reads_as_paused_only_once_the_controller_holds_it() {
+        let (mut job, _worker, _requests) = running(true);
+        // Asked, and asked again by a second click: not paused yet.
+        assert_eq!(job.pause().unwrap().state, JobState::Running);
+        assert_eq!(job.pause().unwrap().state, JobState::Running);
+        assert!(job.pause.wanted.load(Ordering::Acquire));
+        job.pause.confirmed.store(true, Ordering::Release);
+        assert_eq!(job.tick().state, JobState::Paused);
+        // Resume is the same: asked now, running once the worker says so.
+        assert_eq!(job.resume().unwrap().state, JobState::Paused);
+        assert!(!job.pause.wanted.load(Ordering::Acquire));
+        job.pause.confirmed.store(false, Ordering::Release);
+        assert_eq!(job.tick().state, JobState::Running);
+    }
+
+    #[test]
+    fn the_clock_and_the_countdown_stand_still_during_a_pause() {
+        let (mut job, _worker, _requests) = running(true);
+        job.pause.confirmed.store(true, Ordering::Release);
+        job.tick();
+        // Paused 40 s ago, 10 s into the job, after an earlier pause of 5 s.
+        job.pause.since = Some(Instant::now() - Duration::from_secs(40));
+        job.pause.total = Duration::from_secs(5);
+        job.started = Instant::now() - Duration::from_secs(55);
+        let paused = job.tick();
+        assert_eq!(paused.state, JobState::Paused);
+        assert!((9.9..=10.1).contains(&paused.elapsed_secs), "{paused:?}");
+        assert!((89.9..=90.1).contains(&paused.estimated_remaining_secs));
+        // A second click on Pause does not restart the pause.
+        job.pause().unwrap();
+        assert!(job.pause.since.unwrap().elapsed() >= Duration::from_secs(40));
+        job.pause.confirmed.store(false, Ordering::Release);
+        let resumed = job.tick();
+        assert_eq!(resumed.state, JobState::Running);
+        assert!((9.9..=10.1).contains(&resumed.elapsed_secs), "{resumed:?}");
+        assert!(job.pause.total >= Duration::from_secs(45));
+    }
+
+    #[test]
+    fn a_paused_job_that_ends_is_no_longer_paused() {
+        for (outcome, state) in [
+            (
+                Err("G3 cover input IN8 is at its blocking level.".to_owned()),
+                JobState::Failed,
+            ),
+            (Ok(JobState::Cancelled), JobState::Cancelled),
+        ] {
+            let (mut job, worker, _requests) = running(true);
+            job.pause.confirmed.store(true, Ordering::Release);
+            assert_eq!(job.tick().state, JobState::Paused);
+            worker.send(outcome).unwrap();
+            let ended = job.tick();
+            assert_eq!(ended.state, state);
+            assert_eq!(ended.estimated_remaining_secs, 0.0);
+            assert!(job.pause().is_err(), "a job that ended cannot be paused");
+        }
+        // A worker that is gone without a result is a failure, paused or not.
+        let (mut job, worker, _requests) = running(true);
+        job.pause.confirmed.store(true, Ordering::Release);
+        job.tick();
+        drop(worker);
+        assert_eq!(job.tick().state, JobState::Failed);
+    }
+
+    #[test]
+    fn a_job_that_may_not_be_paused_refuses_in_plain_words() {
+        let (mut job, _worker, _requests) = running(false);
+        assert!(!job.can_pause());
+        assert_eq!(
+            job.pause().unwrap_err(),
+            "Pause is not available for the G3 yet."
+        );
+        assert!(!job.pause.wanted.load(Ordering::Acquire));
+        assert_eq!(job.tick().state, JobState::Running);
+    }
+
     #[test]
     fn a_finished_g3_job_leaves_the_connection_idle() {
         for outcome in [Ok(JobState::Completed), Err("G3 timed out.".to_owned())] {
@@ -320,6 +502,7 @@ mod tests {
             let mut job = BslRuntimeJob {
                 result,
                 cancel,
+                pause: PauseControl::default(),
                 acknowledged: Arc::new(AtomicUsize::new(0)),
                 pass_markers: Vec::new(),
                 passes: Arc::new(AtomicUsize::new(0)),

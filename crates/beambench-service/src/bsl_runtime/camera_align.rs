@@ -79,6 +79,7 @@ fn frame_and_photograph(
             released,
             frame_idle: Some(frame_idle),
             busy: Arc::new(AtomicBool::new(true)),
+            paused: Arc::default(),
         });
         board.cover_trial = None;
         board.previous_inputs = None;

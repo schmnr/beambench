@@ -23,9 +23,10 @@ use beambench_core::{MachineConnectionPreference, MachineProfile};
 use beambench_discovery::{DiscoveryRequest, completed_scan_state};
 pub use beambench_galvo::bsl::inspect_usb as inspect_bsl_usb;
 pub use beambench_galvo::bsl::sdk::{
-    AxisReadback, BoardStatus, WaitOutcome, read_axis_counters as read_bsl_axes,
-    read_port_levels as read_bsl_ports, read_status as read_bsl_board_status,
-    run_wait_job as run_bsl_wait_job, status_available as bsl_status_available,
+    AxisReadback, BoardStatus, WaitOutcome, check_pause as check_bsl_pause,
+    read_axis_counters as read_bsl_axes, read_port_levels as read_bsl_ports,
+    read_status as read_bsl_board_status, run_wait_job as run_bsl_wait_job,
+    status_available as bsl_status_available,
 };
 pub use beambench_galvo::bsl::work_light::{
     G3WorkLight, configured as g3_work_light_configured, set_g3_work_light,

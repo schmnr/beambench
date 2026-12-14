@@ -874,6 +874,7 @@ impl MachineSessionHandle {
             Self::Lihuiyu(session) => session.capabilities(),
             Self::Bsl(session) => DeviceCapabilities {
                 can_run_job: session.can_run_job(),
+                can_pause_resume: session.can_run_job() && crate::bsl_runtime::pause_enabled(),
                 ..DeviceCapabilities::disabled()
             },
             Self::Jcz(session) => session.capabilities(),
@@ -1390,6 +1391,9 @@ impl ActiveJobHandle {
     }
 
     pub fn supports_pause_resume(&self) -> bool {
+        if let Self::Bsl(job) = self {
+            return job.can_pause();
+        }
         matches!(
             self,
             Self::Grbl(_)
@@ -1420,6 +1424,7 @@ impl ActiveJobHandle {
             (Self::Ruida(job), MachineSessionHandle::Ruida(session)) => job.pause(session),
             (Self::Lihuiyu(job), MachineSessionHandle::Lihuiyu(session)) => job.pause(session),
             (Self::Jcz(job), MachineSessionHandle::Jcz(session)) => job.pause(session),
+            (Self::Bsl(job), MachineSessionHandle::Bsl(_)) => job.pause(),
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.pause(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.pause(session),
             _ => Err("Pause is not supported by the connected controller".to_string()),
@@ -1435,6 +1440,7 @@ impl ActiveJobHandle {
             (Self::Ruida(job), MachineSessionHandle::Ruida(session)) => job.resume(session),
             (Self::Lihuiyu(job), MachineSessionHandle::Lihuiyu(session)) => job.resume(session),
             (Self::Jcz(job), MachineSessionHandle::Jcz(session)) => job.resume(session),
+            (Self::Bsl(job), MachineSessionHandle::Bsl(_)) => job.resume(),
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.resume(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.resume(session),
             _ => Err("Resume is not supported by the connected controller".to_string()),

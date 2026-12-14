@@ -53,6 +53,20 @@ const RUN_REQUEST: [u8; FRAME] = [
 const COMMAND_ACK: [u8; FRAME] = [
     0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xba,
 ];
+/// Holds the running list where it is. The Windows controller library was
+/// recorded sending it for its pause call, on a list that only waits: the
+/// status then read activity 6 for as long as the hold lasted.
+const PAUSE_REQUEST: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x2c, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xd6,
+];
+/// Lets a held list continue.
+const RESUME_REQUEST: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x2c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xd6,
+];
+/// The controller's answer to both.
+const HOLD_ACK: [u8; FRAME] = [
+    0xfe, 0xff, 0, 20, 0x80, 1, 0xaa, 0x2c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xd6,
+];
 /// Sets the outputs named by a mask to a value and leaves the others alone.
 /// The mask and the value follow as two little-endian words.
 const OUTPUT_REQUEST: [u8; 10] = [0xfe, 0xff, 0, 20, 0x80, 0, 0xaa, 0x22, 0, 0];
@@ -321,6 +335,16 @@ fn allow_run_with(pipe: &mut impl ControlPipe) -> Result<(), String> {
     command_with(pipe, &RUN_REQUEST, "the run command")
 }
 
+/// Hold the running list (`true`) or let a held list continue.
+fn hold_with(pipe: &mut impl ControlPipe, on: bool) -> Result<(), String> {
+    let (request, name) = if on {
+        (&PAUSE_REQUEST, "Pause")
+    } else {
+        (&RESUME_REQUEST, "Resume")
+    };
+    acknowledged_with(pipe, request, &HOLD_ACK, name)
+}
+
 /// Send one list transfer and require the acknowledgement that carries its number.
 fn send_list_with(pipe: &mut impl ControlPipe, transfer: &[u8]) -> Result<(), String> {
     let ack = list_ack(transfer[4]);
@@ -342,6 +366,11 @@ trait Controller {
     fn status(&mut self) -> Result<StatusReply, String>;
     fn stop(&mut self) -> Result<(), String>;
     fn allow_run(&mut self) -> Result<(), String>;
+    /// Hold the running list where it is (`true`) or let a held list continue.
+    fn hold(&mut self, on: bool) -> Result<(), String> {
+        let _ = on;
+        Err("This controller cannot pause a list.".into())
+    }
     fn send_list(&mut self, transfer: &[u8]) -> Result<(), String>;
     fn write_outputs(&mut self, value: u32, mask: u32) -> Result<(), String>;
     /// Which controller this is, as a SHA-256 in hex.
@@ -379,6 +408,145 @@ pub enum WaitRun {
         elapsed_ms: u128,
         stop_to_idle_ms: u128,
     },
+}
+
+/// What the pause check measured on lists that only wait, in milliseconds.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PauseCheck {
+    /// From Pause to the controller showing the list held.
+    pub pause_confirmed_ms: u128,
+    /// From Stop, sent while the first list was held, to idle.
+    pub stop_while_paused_ms: u128,
+    /// From Resume to the controller showing the second list running.
+    pub resume_confirmed_ms: u128,
+    /// How long the second list waits by itself.
+    pub wait_ms: u128,
+    /// How long the second list was held.
+    pub held_ms: u128,
+    /// How long the second list took from its first busy reading to its end.
+    pub finished_ms: u128,
+}
+
+const CHECK_WAIT_MS: u32 = 3000;
+const CHECK_CONFIRM: Duration = Duration::from_secs(1);
+
+/// Run one list that only waits, pause it 300 ms in and keep it paused for
+/// `held`. Then stop it, or resume it and wait for its end. Answers how long
+/// the pause took to show, how long the resume took, and how long the list
+/// ran. Stop is sent whatever happens.
+fn held_wait(
+    controller: &mut impl Controller,
+    held: Duration,
+    resume: bool,
+) -> Result<(u128, u128, u128, u128), String> {
+    let idle = controller.status()?;
+    if !idle.ready || idle.list_state() != Ok(ListState::Idle) {
+        return Err("A list is running or paused. Wait for the controller to be idle.".into());
+    }
+    let transfers = list_transfers(list_delay_chunks(CHECK_WAIT_MS * 1000).map(wait_record));
+    controller.stop()?;
+    let mut run = || -> Result<(u128, u128, u128), String> {
+        // Read the status until `done` accepts it, for at most `limit`.
+        fn until(
+            controller: &mut impl Controller,
+            limit: Duration,
+            what: &str,
+            done: impl Fn(StatusReply, ListState) -> bool,
+        ) -> Result<u128, String> {
+            let from = controller.elapsed();
+            loop {
+                let reply = controller.status()?;
+                let waited = controller.elapsed() - from;
+                if done(reply, reply.list_state()?) {
+                    return Ok(waited.as_millis());
+                }
+                if waited >= limit {
+                    return Err(format!(
+                        "The G3 did not {what} within {} ms.",
+                        limit.as_millis()
+                    ));
+                }
+                controller.pause(Duration::from_millis(5));
+            }
+        }
+        controller.allow_run()?;
+        for transfer in &transfers {
+            controller.send_list(transfer)?;
+        }
+        until(controller, CHECK_CONFIRM, "start the list", |_, state| {
+            state == ListState::Running
+        })?;
+        let began = controller.elapsed();
+        controller.pause(Duration::from_millis(300));
+        controller.hold(true)?;
+        let pause_ms = until(controller, CHECK_CONFIRM, "show the pause", |_, state| {
+            state == ListState::Paused
+        })?;
+        let paused = controller.elapsed();
+        while controller.elapsed() - paused < held {
+            controller.pause(Duration::from_millis(50));
+            if controller.status()?.list_state()? != ListState::Paused {
+                return Err("The G3 left the pause on its own.".into());
+            }
+        }
+        if !resume {
+            return Ok((pause_ms, 0, 0));
+        }
+        controller.hold(false)?;
+        let resume_ms = until(controller, CHECK_CONFIRM, "resume the list", |_, state| {
+            state != ListState::Paused
+        })?;
+        let limit = Duration::from_millis(u64::from(CHECK_WAIT_MS) + 3000);
+        until(controller, limit, "finish the list", |reply, state| {
+            reply.ready && state == ListState::Idle
+        })?;
+        let total = controller.elapsed() - began;
+        // A list that was really held ends that much later.
+        let least =
+            Duration::from_millis(u64::from(CHECK_WAIT_MS)) + held - Duration::from_millis(150);
+        if total < least {
+            return Err(format!(
+                "The list ended after {} ms. A list that was held would have taken {} ms or more.",
+                total.as_millis(),
+                least.as_millis()
+            ));
+        }
+        Ok((pause_ms, resume_ms, total.as_millis()))
+    };
+    let run = run();
+    let requested = controller.elapsed();
+    let stopped = controller
+        .stop()
+        .and_then(|()| confirm_idle(controller).map(drop));
+    let stop_ms = (controller.elapsed() - requested).as_millis();
+    match (run, stopped) {
+        (Ok((pause_ms, resume_ms, total_ms)), Ok(())) => {
+            Ok((pause_ms, stop_ms, resume_ms, total_ms))
+        }
+        (Ok(_), Err(stop)) => Err(format!("Stop unconfirmed: {stop}")),
+        (Err(error), Ok(())) => Err(format!("{error} Stop was confirmed.")),
+        (Err(error), Err(stop)) => Err(format!("{error} Stop unconfirmed: {stop}")),
+    }
+}
+
+/// Check Pause, Stop during a pause, and Resume on two lists that only wait.
+/// They hold no mirror and no laser record, and laser output is switched off
+/// before and after each.
+fn check_pause(controller: &mut impl Controller) -> Result<PauseCheck, String> {
+    let (pause_confirmed_ms, stop_while_paused_ms, ..) =
+        held_wait(controller, Duration::from_secs(1), false)
+            .map_err(|error| format!("Stop during a pause: {error}"))?;
+    let held = Duration::from_secs(2);
+    let (_, _, resume_confirmed_ms, finished_ms) =
+        held_wait(controller, held, true).map_err(|error| format!("Pause and resume: {error}"))?;
+    Ok(PauseCheck {
+        pause_confirmed_ms,
+        stop_while_paused_ms,
+        resume_confirmed_ms,
+        wait_ms: u128::from(CHECK_WAIT_MS),
+        held_ms: held.as_millis(),
+        finished_ms,
+    })
 }
 
 /// Run a list that only waits, and stop it when asked. It holds no mirror and
@@ -629,14 +797,14 @@ mod windows_driver {
 pub use usb::{
     begin_session, center_mirrors_session, end_session, fiber_shutdown_pending, poll_session,
     preview_outline_session, read_axes, read_board_files, read_port_levels, read_session_cover,
-    read_session_ports, read_status, run_job_session, run_wait_once, run_wait_session,
-    set_work_light, step_lift_session, stop_session,
+    read_session_ports, read_status, run_job_session, run_pause_check_once, run_wait_once,
+    run_wait_session, set_work_light, step_lift_session, stop_session,
 };
 
 mod usb {
     use super::{
-        ControlPipe, Controller, FRAME, JobRun, StatusReply, WaitRun, allow_run_with, axes_with,
-        confirm_idle, frame, idle_ports_with,
+        ControlPipe, Controller, FRAME, JobRun, PauseCheck, StatusReply, WaitRun, allow_run_with,
+        axes_with, check_pause, confirm_idle, frame, hold_with, idle_ports_with,
         job::{self, Job},
         lift::{self, LiftController},
         ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
@@ -1149,6 +1317,9 @@ mod usb {
         fn allow_run(&mut self) -> Result<(), String> {
             self.session.exchange(allow_run_with)
         }
+        fn hold(&mut self, on: bool) -> Result<(), String> {
+            self.session.exchange(|pipe| hold_with(pipe, on))
+        }
         fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
             self.session.exchange(|pipe| send_list_with(pipe, transfer))
         }
@@ -1361,6 +1532,8 @@ mod usb {
         cover: &DoorInput,
         group_timeout: Duration,
         cancelled: &dyn Fn() -> bool,
+        pause_wanted: &dyn Fn() -> bool,
+        on_paused: &dyn Fn(bool),
         on_busy: &dyn Fn(),
         on_group: &dyn Fn(usize),
         on_pass: &dyn Fn(usize),
@@ -1381,6 +1554,8 @@ mod usb {
                 cover,
                 group_timeout,
                 cancelled,
+                pause_wanted,
+                on_paused,
                 on_busy,
                 on_group,
                 on_pass,
@@ -1407,6 +1582,19 @@ mod usb {
             cancelled,
             on_busy,
         )
+    }
+
+    /// The pause check, on the only connected controller.
+    pub fn run_pause_check_once() -> Result<PauseCheck, String> {
+        let held = lock().ok_or(BUSY)?;
+        if held.is_some() {
+            return Err("Another G3 session owns the controller.".into());
+        }
+        let mut session = Session {
+            port: String::new(),
+            pipe: Some(open(None)?),
+        };
+        check_pause(&mut Link::new(&mut session))
     }
 
     /// The same outside a connection, on the only connected controller.
@@ -1681,6 +1869,9 @@ mod tests {
         scripted: VecDeque<Result<StatusReply, String>>,
         refuse_lists: bool,
         ignore_waits: bool,
+        paused_at: Option<Duration>,
+        /// Pause is acknowledged and does nothing.
+        ignore_pause: bool,
     }
 
     impl Board {
@@ -1695,6 +1886,9 @@ mod tests {
             if let Some(scripted) = self.scripted.pop_front() {
                 return scripted;
             }
+            if self.paused_at.is_some() {
+                return status(0, 6);
+            }
             match (
                 self.busy_until.is_some_and(|end| end > self.now),
                 self.run_allowed,
@@ -1706,7 +1900,16 @@ mod tests {
         }
         fn stop(&mut self) -> Result<(), String> {
             self.log.push("stop");
-            (self.run_allowed, self.busy_until) = (false, None);
+            (self.run_allowed, self.busy_until, self.paused_at) = (false, None, None);
+            Ok(())
+        }
+        fn hold(&mut self, on: bool) -> Result<(), String> {
+            self.log.push(if on { "pause" } else { "resume" });
+            if on && !self.ignore_pause {
+                self.paused_at.get_or_insert(self.now);
+            } else if let Some(at) = self.paused_at.take() {
+                self.busy_until = self.busy_until.map(|end| end + (self.now - at));
+            }
             Ok(())
         }
         fn allow_run(&mut self) -> Result<(), String> {
@@ -2023,6 +2226,48 @@ mod tests {
             error.starts_with("The G3 did not acknowledge the run command"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn pause_and_resume_are_the_recorded_frames_and_need_their_acknowledgement() {
+        for (on, request) in [(true, PAUSE_REQUEST), (false, RESUME_REQUEST)] {
+            assert_eq!(request[FRAME - 1], check_byte(&request));
+            let mut pipe = FakePipe::answering([HOLD_ACK.to_vec()]);
+            hold_with(&mut pipe, on).unwrap();
+            assert_eq!(pipe.sent, [request]);
+            // The acknowledgement of Stop is not the acknowledgement of a pause.
+            let mut pipe = FakePipe::answering([COMMAND_ACK.to_vec()]);
+            assert!(hold_with(&mut pipe, on).is_err());
+        }
+        assert_eq!(PAUSE_REQUEST[8], 5);
+        assert_eq!(RESUME_REQUEST[8], 0);
+    }
+
+    #[test]
+    fn the_pause_check_stops_one_held_list_and_resumes_another_to_its_end() {
+        let mut board = Board::default();
+        let check = check_pause(&mut board).unwrap();
+        let mut log = board.log.clone();
+        log.dedup();
+        assert_eq!(
+            log,
+            [
+                "stop", "run", "list", "pause", "stop", "run", "list", "pause", "resume", "stop"
+            ]
+        );
+        assert_eq!((check.wait_ms, check.held_ms), (3000, 2000));
+        assert!((4850..5200).contains(&check.finished_ms), "{check:?}");
+    }
+
+    #[test]
+    fn the_pause_check_fails_on_a_controller_that_does_not_hold_the_list() {
+        let mut board = Board {
+            ignore_pause: true,
+            ..Board::default()
+        };
+        let error = check_pause(&mut board).unwrap_err();
+        assert!(error.contains("did not show the pause"), "{error}");
+        assert_eq!(board.log.last(), Some(&"stop"));
     }
 
     #[test]

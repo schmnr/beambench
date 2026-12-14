@@ -36,7 +36,8 @@ export function machineCapabilities(
     powerStep: (settings?: GalvoEntrySettings | null) =>
       // An unconfigured profile must still display existing fractional values.
       bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,
-    pauseResume: !bsl && runtime?.can_pause_resume === true,
+    // The connected controller says whether its jobs can be paused.
+    pauseResume: runtime?.can_pause_resume === true,
     rotary: !galvo && (runtime?.supports_rotary ?? grbl),
     overscan: !galvo,
     perforation: !galvo,
