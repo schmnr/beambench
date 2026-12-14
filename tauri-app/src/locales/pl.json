@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "Nie udało się zapisać zmian układu paneli. Mogą zostać utracone po ponownym uruchomieniu."
   },
   "status": {
+    "busy_opening": "Otwieranie pliku {name}…",
+    "busy_importing": "Importowanie pliku {name}…",
+    "busy_importing_files": "Importowanie plików…",
+    "busy_saving": "Zapisywanie pliku {name}…",
     "preview_in_progress": "Generowanie podglądu",
     "nesting_in_progress": "Trwa rozmieszczanie",
     "rotary": "Obrotowy",

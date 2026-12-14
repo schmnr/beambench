@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "Paneelien asettelun muutoksia ei voitu tallentaa. Ne voivat kadota uudelleenkäynnistyksessä."
   },
   "status": {
+    "busy_opening": "Avataan {name}…",
+    "busy_importing": "Tuodaan {name}…",
+    "busy_importing_files": "Tuodaan tiedostoja…",
+    "busy_saving": "Tallennetaan {name}…",
     "preview_in_progress": "Luodaan esikatselua",
     "nesting_in_progress": "Sijoittelu käynnissä",
     "rotary": "Pyörivä",

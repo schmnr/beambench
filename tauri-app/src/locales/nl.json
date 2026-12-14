@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "Wijzigingen in de paneelindeling konden niet worden opgeslagen. Ze kunnen bij opnieuw starten verloren gaan."
   },
   "status": {
+    "busy_opening": "{name} openen…",
+    "busy_importing": "{name} importeren…",
+    "busy_importing_files": "Bestanden importeren…",
+    "busy_saving": "{name} opslaan…",
     "preview_in_progress": "Voorbeeld wordt gegenereerd",
     "nesting_in_progress": "Nesten bezig",
     "rotary": "Roterend",

@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "No se pudieron guardar los cambios de disposición de paneles. Podrían perderse al reiniciar."
   },
   "status": {
+    "busy_opening": "Abriendo {name}…",
+    "busy_importing": "Importando {name}…",
+    "busy_importing_files": "Importando archivos…",
+    "busy_saving": "Guardando {name}…",
     "preview_in_progress": "Generando vista previa",
     "nesting_in_progress": "Anidando",
     "rotary": "Rotativo",

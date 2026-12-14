@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "Les modifications de disposition des panneaux n'ont pas pu être enregistrées. Elles pourraient être perdues au redémarrage."
   },
   "status": {
+    "busy_opening": "Ouverture de {name}…",
+    "busy_importing": "Importation de {name}…",
+    "busy_importing_files": "Importation des fichiers…",
+    "busy_saving": "Enregistrement de {name}…",
     "preview_in_progress": "Génération de l'aperçu en cours",
     "nesting_in_progress": "Imbrication en cours",
     "rotary": "Rotatif",

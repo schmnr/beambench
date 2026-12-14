@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "A panelelrendezés módosításait nem sikerült menteni. Újraindításkor elveszhetnek."
   },
   "status": {
+    "busy_opening": "{name} megnyitása…",
+    "busy_importing": "{name} importálása…",
+    "busy_importing_files": "Fájlok importálása…",
+    "busy_saving": "{name} mentése…",
     "preview_in_progress": "Előnézet generálása",
     "nesting_in_progress": "Beágyazás folyamatban",
     "rotary": "Forgó",

@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "Panel düzeni değişiklikleri kaydedilemedi. Yeniden başlatıldığında kaybolabilirler."
   },
   "status": {
+    "busy_opening": "{name} açılıyor…",
+    "busy_importing": "{name} içe aktarılıyor…",
+    "busy_importing_files": "Dosyalar içe aktarılıyor…",
+    "busy_saving": "{name} kaydediliyor…",
     "preview_in_progress": "Önizleme oluşturuluyor",
     "nesting_in_progress": "Yerleştiriliyor",
     "rotary": "Döner",

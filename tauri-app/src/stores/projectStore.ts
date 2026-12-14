@@ -56,6 +56,7 @@ import {
   isStaleDocument,
   requireCurrentDocument,
 } from './documentGeneration';
+import { fileDisplayName, withBusy } from './busyStore';
 import { PALETTE_COLORS } from '../constants/palette';
 import { usePreviewStore } from './previewStore';
 import { requestPdfPage } from './pdfPagePickerStore';
@@ -4011,13 +4012,16 @@ function isGcodeImportName(name: string): boolean {
 async function importArtworkBatch(
   artworkNames: string[],
   requestedLayerIdInput: string | undefined,
-  doImport: (
+  doImportNow: (
     layerId: string,
     createLayer?: ImportLayer,
     pdfSelection?: PdfPageSelection,
   ) => Promise<ImportBatchResult>,
 ): Promise<void> {
   const generation = documentGeneration;
+  // Shown while the backend reads the files, not while a PDF page is chosen.
+  const busyName = artworkNames.length === 1 ? fileDisplayName(artworkNames[0]) : undefined;
+  const doImport: typeof doImportNow = (...args) => withBusy('importing', busyName, () => doImportNow(...args));
   // Import callers pass '' when the project has no layers yet: treat it as
   // "no layer chosen" so it never reaches the backend as a layer id.
   const requestedLayerId = requestedLayerIdInput || undefined;

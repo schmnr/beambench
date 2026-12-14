@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "Δεν ήταν δυνατή η αποθήκευση των αλλαγών στη διάταξη των πλαισίων. Μπορεί να χαθούν κατά την επανεκκίνηση."
   },
   "status": {
+    "busy_opening": "Άνοιγμα {name}…",
+    "busy_importing": "Εισαγωγή {name}…",
+    "busy_importing_files": "Εισαγωγή αρχείων…",
+    "busy_saving": "Αποθήκευση {name}…",
     "preview_in_progress": "Δημιουργία προεπισκόπησης",
     "nesting_in_progress": "Ένθεση σε εξέλιξη",
     "rotary": "Περιστροφικό",

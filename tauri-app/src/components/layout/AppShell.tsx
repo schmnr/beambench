@@ -10,6 +10,7 @@ import { MainToolbar } from './MainToolbar';
 import { CreationToolbar } from './CreationToolbar';
 import { ModifiersToolbar } from './ModifiersToolbar';
 import { StatusBar } from './StatusBar';
+import { BusyIndicator } from './BusyIndicator';
 import { RightPanel } from './RightPanel';
 import { PanelColumn } from './PanelColumn';
 import { BottomPanel } from './BottomPanel';
@@ -307,6 +308,7 @@ export function AppShell() {
           )}
         </div>
         <StatusBar />
+        <BusyIndicator />
       </div>
       <FloatingPanelLayer />
     </PanelDndProvider>

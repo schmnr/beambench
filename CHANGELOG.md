@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opening, importing or saving a large file now shows a small notice with the
+  file name above the status bar while Beam Bench works on it. Quick files do
+  not show it.
 - Galvo Line layers have a Wobble setting. It traces small overlapping
   circles along each path to widen the cut, which helps with thin metal.
   Set the circle Diameter and the Step between circles. The preview, time

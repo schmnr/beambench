@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "无法保存面板布局更改。重启后可能会丢失。"
   },
   "status": {
+    "busy_opening": "正在打开 {name}…",
+    "busy_importing": "正在导入 {name}…",
+    "busy_importing_files": "正在导入文件…",
+    "busy_saving": "正在保存 {name}…",
     "preview_in_progress": "正在生成预览",
     "nesting_in_progress": "正在排料",
     "rotary": "旋转",

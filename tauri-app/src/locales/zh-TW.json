@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "無法儲存面板配置變更。重新啟動後可能會遺失。"
   },
   "status": {
+    "busy_opening": "正在開啟 {name}…",
+    "busy_importing": "正在匯入 {name}…",
+    "busy_importing_files": "正在匯入檔案…",
+    "busy_saving": "正在儲存 {name}…",
     "preview_in_progress": "正在產生預覽",
     "nesting_in_progress": "正在排版",
     "rotary": "旋轉",

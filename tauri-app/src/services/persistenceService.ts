@@ -5,6 +5,7 @@ import { appService } from './appService';
 import { isMacPlatform } from '../utils/platform';
 import type { ArtworkExportFormat, ExportSettings } from '../types/commands';
 import type { Project } from '../types/project';
+import { fileDisplayName, withBusy } from '../stores/busyStore';
 
 type BitmapExportFormat = 'png' | 'jpg' | 'bmp';
 
@@ -189,14 +190,17 @@ export const persistenceService = {
   async saveProject(path?: string): Promise<string> {
     if (!path) {
       const selected = await pickProjectSavePath();
-      return invoke<string>('save_project_cmd', { path: selected });
+      return withBusy('saving', fileDisplayName(selected), () =>
+        invoke<string>('save_project_cmd', { path: selected }));
     }
-    return invoke<string>('save_project_cmd', { path: path ?? null });
+    return withBusy('saving', fileDisplayName(path), () =>
+      invoke<string>('save_project_cmd', { path: path ?? null }));
   },
 
   async saveProjectAs(): Promise<string> {
     const selected = await pickProjectSavePath();
-    return invoke<string>('save_project_cmd', { path: selected });
+    return withBusy('saving', fileDisplayName(selected), () =>
+      invoke<string>('save_project_cmd', { path: selected }));
   },
 
   async openProject(): Promise<{ project: Project; path: string }> {
@@ -218,12 +222,14 @@ export const persistenceService = {
       throw new Error('Expected a single project path');
     }
 
-    const project = await invoke<Project>('open_project_from_path', { filePath: selected });
+    const project = await withBusy('opening', fileDisplayName(selected), () =>
+      invoke<Project>('open_project_from_path', { filePath: selected }));
     return { project, path: selected };
   },
 
   async openProjectFromPath(filePath: string): Promise<Project> {
-    return invoke<Project>('open_project_from_path', { filePath });
+    return withBusy('opening', fileDisplayName(filePath), () =>
+      invoke<Project>('open_project_from_path', { filePath }));
   },
 
   async getAssetData(assetId: string): Promise<number[]> {

@@ -3691,6 +3691,10 @@
     "panel_layout_save_failed": "Ændringer i panellayoutet kunne ikke gemmes. De kan gå tabt ved genstart."
   },
   "status": {
+    "busy_opening": "Åbner {name}…",
+    "busy_importing": "Importerer {name}…",
+    "busy_importing_files": "Importerer filer…",
+    "busy_saving": "Gemmer {name}…",
     "preview_in_progress": "Genererer forhåndsvisning",
     "nesting_in_progress": "Indlejring i gang",
     "rotary": "Roterende",
