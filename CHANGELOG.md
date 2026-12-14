@@ -5,6 +5,7 @@
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.
+
 - The library drawer beside the tools has the refreshed look: a raised card
   with its four tabs, named buttons and search fields, and the new empty-state
   boxes. Keys typed in a library search field or in Project Notes no longer
