@@ -395,4 +395,74 @@ describe('Select', () => {
     const label = document.getElementById(trigger.getAttribute('aria-labelledby') ?? '');
     expect(label?.className).not.toContain('sr-only');
   });
+
+  describe('per-option disabled state and secondary text', () => {
+    const withDisabled = [
+      { value: 'a', label: 'Alpha' },
+      { value: 'b', label: 'Beta', disabled: true, secondary: 'Unsupported' },
+      { value: 'c', label: 'Bravo' },
+      { value: 'd', label: 'Delta', disabled: true },
+    ];
+
+    it('marks a disabled option aria-disabled and names it with its secondary text', () => {
+      const { trigger } = setup({ options: withDisabled });
+      fireEvent.click(trigger);
+      const beta = screen.getByRole('option', { name: 'Beta · Unsupported' });
+      expect(beta.getAttribute('aria-disabled')).toBe('true');
+      expect(screen.getByRole('option', { name: 'Alpha' }).getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('a disabled option cannot be chosen by click', () => {
+      const { trigger, onChange } = setup({ options: withDisabled });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('option', { name: 'Beta · Unsupported' }));
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.getByRole('listbox')).not.toBeNull();
+    });
+
+    it('arrow keys, Home and End skip disabled options', () => {
+      const { trigger, onChange } = setup({ options: withDisabled });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Bravo' }).id);
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Bravo' }).id);
+      fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+      expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Alpha' }).id);
+      fireEvent.keyDown(trigger, { key: 'End' });
+      expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Bravo' }).id);
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      expect(onChange).toHaveBeenCalledWith('c');
+    });
+
+    it('Home skips a disabled first option', () => {
+      const { trigger } = setup({ value: 'c', options: [{ value: 'a', label: 'Alpha', disabled: true }, ...opts.slice(1)] });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(trigger, { key: 'Home' });
+      expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Beta' }).id);
+    });
+
+    it('typeahead skips disabled options', () => {
+      const { trigger } = setup({ options: withDisabled });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(trigger, { key: 'b' });
+      expect(trigger.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Bravo' }).id);
+    });
+
+    it('a selected disabled option still shows as selected, and Enter on it changes nothing', () => {
+      const { trigger, onChange } = setup({ value: 'b', options: withDisabled });
+      expect(shown(trigger)).toBe('Beta · Unsupported');
+      fireEvent.click(trigger);
+      expect(screen.getByRole('option', { name: 'Beta · Unsupported' }).getAttribute('aria-selected')).toBe('true');
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('an option with secondary text but not disabled can be chosen', () => {
+      const { trigger, onChange } = setup({ options: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta', secondary: 'Note' }] });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('option', { name: 'Beta · Note' }));
+      expect(onChange).toHaveBeenCalledWith('b');
+    });
+  });
 });

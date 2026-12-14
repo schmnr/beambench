@@ -40,7 +40,7 @@ describe('SubLayerStack', () => {
     fireEvent.click(output);
     expect(updateCutEntry).toHaveBeenCalledWith('l1', 'entry-1', { output_enabled: true });
 
-    fireEvent.click(screen.getByTitle('Reset this sub-layer to built-in defaults for its operation'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset this sub-layer to built-in defaults for its operation' }));
     expect(resetCutEntryToDefaults).toHaveBeenCalledWith('l1', 'entry-1');
   });
 

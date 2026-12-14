@@ -1950,6 +1950,8 @@
       "output": "Ausgabe",
       "reset_to_defaults_title": "Diese Unterebene auf die integrierten Standardwerte für ihre Operation zurücksetzen",
       "delete": "Löschen",
+      "expand": "Unterebene ausklappen",
+      "collapse": "Unterebene einklappen",
       "mode": "Modus",
       "speed_with_unit": "Geschwindigkeit ({unit})",
       "galvo_frequency": "Frequenz (kHz)",

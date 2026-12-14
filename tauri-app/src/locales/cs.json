@@ -1950,6 +1950,8 @@
       "output": "Výstup",
       "reset_to_defaults_title": "Obnovit tuto podvrstvu na vestavěné výchozí hodnoty pro její operaci",
       "delete": "Smazat",
+      "expand": "Rozbalit podvrstvu",
+      "collapse": "Sbalit podvrstvu",
       "mode": "Režim",
       "speed_with_unit": "Rychlost ({unit})",
       "galvo_frequency": "Frekvence (kHz)",

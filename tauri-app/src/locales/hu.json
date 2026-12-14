@@ -1950,6 +1950,8 @@
       "output": "Kimenet",
       "reset_to_defaults_title": "Az alréteg visszaállítása a művelet beépített alapértékeire",
       "delete": "Törlés",
+      "expand": "Alréteg kibontása",
+      "collapse": "Alréteg összecsukása",
       "mode": "Mód",
       "speed_with_unit": "Sebesség ({unit})",
       "galvo_frequency": "Frekvencia (kHz)",

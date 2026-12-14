@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useProjectStore } from '../../stores/projectStore';
+import { getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { SubLayerStack } from '../properties/SubLayerStack';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { displayLayerName } from './layerNaming';
@@ -91,7 +91,8 @@ export function CutSettingsEditor({ layerId, onClose, onSwitchLayer }: CutSettin
           </button>
         </div>
         <div className="overflow-y-auto p-4">
-          <SubLayerStack layerId={layer.id} />
+          {/* Keyed by the document so a half-typed value never carries into another project. */}
+          <SubLayerStack key={getDocumentGeneration()} layerId={layer.id} />
         </div>
       </div>
     </div>,

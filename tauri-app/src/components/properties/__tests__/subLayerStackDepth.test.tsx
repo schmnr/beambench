@@ -175,8 +175,8 @@ describe('3D Sliced in the sub-layer stack', () => {
   it('leaves 3D Sliced behind when the entry is switched to another operation', () => {
     useGalvoProfile();
     const updateCutEntry = showImageLayer('depth_map');
-    const operation = within(screen.getByTestId('sub-layer-mode-control')).getByRole('combobox');
-    fireEvent.change(operation, { target: { value: 'fill' } });
+    fireEvent.click(within(screen.getByTestId('sub-layer-mode-control')).getByRole('combobox', { name: 'Mode' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Fill' }));
 
     expect(updateCutEntry).toHaveBeenCalledTimes(1);
     const patch = updateCutEntry.mock.calls[0][2];

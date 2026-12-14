@@ -3,10 +3,19 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from '../../icons';
 
+export interface SelectOption {
+  value: string;
+  label: string;
+  /** Shown but not choosable (by mouse, keyboard or typeahead). A selected disabled option still shows as selected. */
+  disabled?: boolean;
+  /** Muted text after the label, joined with " · " (for example "Unsupported on this machine"). */
+  secondary?: string;
+}
+
 interface SelectProps {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: SelectOption[];
   onChange: (value: string) => void;
   disabled?: boolean;
   selectClassName?: string;
@@ -22,6 +31,12 @@ const MAX_LIST_HEIGHT = 280;
 const VIEWPORT_MARGIN = 8;
 const GAP = 4;
 const TYPEAHEAD_MS = 500;
+const SECONDARY_SEPARATOR = ' · ';
+
+/** The full text of an option, as a native select would show it. */
+function optionText(option: SelectOption): string {
+  return option.secondary ? `${option.label}${SECONDARY_SEPARATOR}${option.secondary}` : option.label;
+}
 
 function computePosition(trigger: HTMLElement, optionCount: number): CSSProperties {
   const rect = trigger.getBoundingClientRect();
@@ -53,7 +68,23 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
   const [position, setPosition] = useState<CSSProperties>({});
 
   const selectedIndex = options.findIndex((o) => o.value === value);
-  const shownLabel = selectedIndex >= 0 ? options[selectedIndex].label : value;
+  const shownLabel = selectedIndex >= 0 ? optionText(options[selectedIndex]) : value;
+  const enabled = (index: number) => Boolean(options[index]) && !options[index].disabled;
+  /** The next choosable option from `from` in `direction`, or `from` when there is none. */
+  const nextEnabled = (from: number, direction: 1 | -1) => {
+    for (let index = from + direction; index >= 0 && index < options.length; index += direction) {
+      if (enabled(index)) return index;
+    }
+    return from;
+  };
+  const firstEnabled = () => {
+    const index = options.findIndex((o) => !o.disabled);
+    return index >= 0 ? index : 0;
+  };
+  const lastEnabled = () => {
+    for (let index = options.length - 1; index >= 0; index -= 1) if (enabled(index)) return index;
+    return Math.max(0, options.length - 1);
+  };
 
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
@@ -65,13 +96,15 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
     // WebKit does not focus a button on click; the key handlers live on the trigger.
     triggerRef.current.focus();
     setPosition(computePosition(triggerRef.current, options.length));
-    setActive(selectedIndex >= 0 ? selectedIndex : 0);
+    setActive(selectedIndex >= 0 ? selectedIndex : Math.max(0, options.findIndex((o) => !o.disabled)));
     setOpen(true);
-  }, [disabled, options.length, selectedIndex]);
+  }, [disabled, options, selectedIndex]);
 
   const choose = useCallback(
     (index: number) => {
       const option = options[index];
+      // A disabled option (shown because the project already uses it) is not choosable.
+      if (option?.disabled) return;
       if (option) onChange(option.value);
       close(true);
     },
@@ -156,7 +189,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
     const start = state.text.length === 1 ? active + 1 : active;
     for (let step = 0; step < options.length; step += 1) {
       const index = (start + step) % options.length;
-      if (options[index].label.toLowerCase().startsWith(state.text)) {
+      if (!options[index].disabled && options[index].label.toLowerCase().startsWith(state.text)) {
         setActive(index);
         return;
       }
@@ -174,27 +207,26 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
       }
       return;
     }
-    const last = options.length - 1;
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
         e.stopPropagation();
-        setActive((i) => Math.min(last, i + 1));
+        setActive((i) => nextEnabled(i, 1));
         break;
       case 'ArrowUp':
         e.preventDefault();
         e.stopPropagation();
-        setActive((i) => Math.max(0, i - 1));
+        setActive((i) => nextEnabled(i, -1));
         break;
       case 'Home':
         e.preventDefault();
         e.stopPropagation();
-        setActive(0);
+        setActive(firstEnabled());
         break;
       case 'End':
         e.preventDefault();
         e.stopPropagation();
-        setActive(Math.max(0, last));
+        setActive(lastEnabled());
         break;
       case 'Enter':
       case ' ':
@@ -254,7 +286,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
           <span className="col-start-1 row-start-1 truncate">{shownLabel}</span>
           {options.map((o) => (
             <span key={o.value} aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden whitespace-nowrap">
-              {o.label}
+              {optionText(o)}
             </span>
           ))}
         </span>
@@ -277,13 +309,21 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
                 role="option"
                 data-value={o.value}
                 aria-selected={index === selectedIndex}
-                onMouseMove={() => setActive(index)}
+                aria-disabled={o.disabled || undefined}
+                onMouseMove={() => {
+                  if (!o.disabled) setActive(index);
+                }}
                 onClick={() => choose(index)}
-                className={`flex h-7 cursor-pointer items-center gap-2 whitespace-nowrap rounded-bb-control pl-2 pr-2 text-label text-bb-text ${
-                  index === active ? 'bg-bb-hover' : ''
-                }`}
+                className={`flex h-7 items-center gap-2 whitespace-nowrap rounded-bb-control pl-2 pr-2 text-label ${
+                  o.disabled ? 'cursor-default text-bb-text-disabled' : 'cursor-pointer text-bb-text'
+                } ${index === active && !o.disabled ? 'bg-bb-hover' : ''}`}
               >
-                <span className="min-w-0 flex-1">{o.label}</span>
+                <span className="min-w-0 flex-1">
+                  {o.label}
+                  {o.secondary && (
+                    <span className="text-bb-text-muted">{`${SECONDARY_SEPARATOR}${o.secondary}`}</span>
+                  )}
+                </span>
                 {index === selectedIndex && <Check size={12} className="shrink-0 text-bb-accent" aria-hidden />}
               </li>
             ))}

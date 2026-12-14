@@ -1950,6 +1950,8 @@
       "output": "輸出",
       "reset_to_defaults_title": "將此子圖層重設為其操作的內建預設值",
       "delete": "刪除",
+      "expand": "展開子圖層",
+      "collapse": "摺疊子圖層",
       "mode": "模式",
       "speed_with_unit": "速度 ({unit})",
       "galvo_frequency": "頻率 (kHz)",

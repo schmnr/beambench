@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { CutSettingsEditor } from '../CutSettingsEditor';
+import { selectedOptionLabel } from '../../../test-utils/selectHelpers';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useAppStore } from '../../../stores/appStore';
@@ -37,6 +38,23 @@ afterEach(() => {
   useAppStore.setState(initialAppState, true);
   vi.restoreAllMocks();
 });
+
+/** Open the themed Select named `name` and click the option holding `value`. */
+function chooseOptionByValueSync(name: string, value: string) {
+  fireEvent.click(screen.getByRole('combobox', { name }));
+  const option = screen.getByRole('listbox').querySelector(`[role="option"][data-value="${value}"]`);
+  if (!option) throw new Error(`No option ${value}`);
+  fireEvent.click(option);
+}
+
+/** The option values of the themed Select named `name`, in order. */
+function optionValues(name: string): Array<string | null> {
+  const trigger = screen.getByRole('combobox', { name });
+  fireEvent.click(trigger);
+  const values = Array.from(screen.getByRole('listbox').querySelectorAll('[role="option"]')).map((o) => o.getAttribute('data-value'));
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  return values;
+}
 
 describe('CutSettingsEditor', () => {
   it('displays fractional G3 power and commits the complete value once', () => {
@@ -414,9 +432,7 @@ describe('CutSettingsEditor', () => {
     });
 
     render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
-    fireEvent.change(screen.getByDisplayValue('Line'), {
-      target: { value: 'fill' },
-    });
+    chooseOptionByValueSync('Mode', 'fill');
 
     expect(updateCutEntry).toHaveBeenCalledWith(
       'layer-1',
@@ -493,11 +509,8 @@ describe('CutSettingsEditor', () => {
 
     render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
 
-    const modeSelect = screen.getByDisplayValue('Line');
-    const options = Array.from(modeSelect.querySelectorAll('option')).map((option) =>
-      option.getAttribute('value'),
-    );
-    expect(options).toEqual(['line', 'fill', 'offset_fill']);
+    expect(selectedOptionLabel('Mode')).toBe('Line');
+    expect(optionValues('Mode')).toEqual(['line', 'fill', 'offset_fill']);
   });
 
   it('legacy cut entries render on the line surface and cannot switch back to cut or score', () => {
@@ -511,11 +524,8 @@ describe('CutSettingsEditor', () => {
 
     render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
 
-    const modeSelect = screen.getByDisplayValue('Line');
-    const options = Array.from(modeSelect.querySelectorAll('option')).map((option) =>
-      option.getAttribute('value'),
-    );
-    expect(options).toEqual(['line', 'fill', 'offset_fill']);
+    expect(selectedOptionLabel('Mode')).toBe('Line');
+    expect(optionValues('Mode')).toEqual(['line', 'fill', 'offset_fill']);
     expect(screen.getByText('Perforation')).toBeDefined();
   });
 
@@ -528,9 +538,7 @@ describe('CutSettingsEditor', () => {
     });
 
     render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
-    fireEvent.change(screen.getByDisplayValue('Line'), {
-      target: { value: 'offset_fill' },
-    });
+    chooseOptionByValueSync('Mode', 'offset_fill');
 
     expect(updateCutEntry).toHaveBeenCalledWith(
       'layer-1',
@@ -684,5 +692,22 @@ describe('CutSettingsEditor', () => {
 
     fireEvent.click(screen.getByTestId('close-btn'));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('discards a half-typed cut setting when another document opens with identical IDs and values', () => {
+    const makeDocument = () => makeProject({ layers: [makeLayer()], objects: [], assets: [] });
+    const updateCutEntry = vi.fn();
+    useProjectStore.setState({ project: makeDocument(), updateCutEntry });
+    render(<CutSettingsEditor layerId="layer-1" onClose={vi.fn()} />);
+    const draftInput = () => screen.getByLabelText(/^Kerf Offset/) as HTMLInputElement;
+    const initial = draftInput().value;
+    fireEvent.change(draftInput(), { target: { value: '1.5' } });
+    expect(draftInput().value).toBe('1.5');
+    act(() => {
+      useProjectStore.getState().setProject(makeDocument());
+    });
+    expect(draftInput().value).toBe(initial);
+    fireEvent.blur(draftInput());
+    expect(updateCutEntry).not.toHaveBeenCalled();
   });
 });

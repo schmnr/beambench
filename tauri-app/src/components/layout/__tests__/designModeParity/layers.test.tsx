@@ -8,6 +8,7 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import { chooseOption, optionLabels, selectedOptionLabel, selectedOptionValue } from '../../../../test-utils/selectHelpers';
 import { SubLayerStack } from '../../../properties/SubLayerStack';
 import { useMachineStore } from '../../../../stores/machineStore';
 import { useProjectStore } from '../../../../stores/projectStore';
@@ -50,9 +51,9 @@ afterEach(() => resetDesignStores());
 const card = () => screen.getByTestId('layer-block');
 const inCard = () => within(card());
 const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
-/** The operation Mode select has no accessible name today (Task 6 gives it one). */
+/** The operation Mode select (the shared Select, named "Mode" since Task 6). */
 const operationSelect = (scope: HTMLElement = card()) =>
-  within(within(scope).getAllByTestId('sub-layer-mode-control')[0]).getByRole('combobox');
+  within(within(scope).getAllByTestId('sub-layer-mode-control')[0]).getByRole('combobox', { name: 'Mode' });
 
 /** A line layer whose single entry has `entry` overrides on the given profile. */
 function layerWith(profile: MachineProfile | null, entry: Record<string, unknown>, layer: Parameters<typeof lineLayerData>[0] = {}): Fixture {
@@ -269,12 +270,14 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     // The layer Output switch (role="switch", Task 5) and the sub-layer Output switch share the name "Output".
     expect(inCard().getByRole('switch', { name: 'Output' })).toHaveAttribute('data-testid', 'output-toggle');
     expect(inCard().getAllByRole('button', { name: 'Output' })).toHaveLength(1);
-    // Task 6 converts this to a named IconButton; today the name is the title.
+    // A named IconButton (Task 6).
     expect(inCard().getByRole('button', { name: 'Reset this sub-layer to built-in defaults for its operation' }))
       .toHaveAttribute('data-testid', 'sub-layer-reset-entry-1');
     const add = inCard().getByTestId('add-sub-layer');
     expect(add).toHaveTextContent('Sub-layer');
-    expect(add).toHaveAttribute('title', 'Add sub-layer');
+    // Task 6: the old title is the accessible name and an app Tooltip, not a native title.
+    expect(add).toHaveAccessibleName('Add sub-layer');
+    expect(add).not.toHaveAttribute('title');
     expect(add).toBeEnabled();
     expect(inCard().queryByTestId('sub-layer-tabs')).toBeNull();
   });
@@ -289,12 +292,12 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     expect(within(first).getByText(/1 · Line/)).toBeInTheDocument();
     expect(within(first).getByText(/80% · 1 pass/)).toBeInTheDocument();
     expect(within(first).getByRole('button', { name: 'Output' })).toHaveAttribute('aria-pressed', 'true');
-    // Task 6 names the glyph buttons; today they are found by test id only.
     expect(within(first).getByTestId('sub-layer-expand-entry-1')).toBeInTheDocument();
     expect(within(first).getByTestId('sub-layer-up-entry-1')).toBeDisabled();
     expect(within(first).getByTestId('sub-layer-down-entry-1')).toBeEnabled();
     expect(within(first).getByTestId('sub-layer-reset-entry-1')).toHaveAccessibleName('Reset this sub-layer to built-in defaults for its operation');
-    expect(within(first).getByTestId('sub-layer-delete-entry-1')).toHaveTextContent('Delete');
+    // Task 6: Delete is a named trash IconButton (was a text button).
+    expect(within(first).getByTestId('sub-layer-delete-entry-1')).toHaveAccessibleName('Delete');
     expect(inCard().queryByTestId('sub-layer-card-1')).toBeNull();
     fireEvent.click(within(tabs).getByTestId('sub-layer-tab-1'));
     expect(inCard().getByTestId('sub-layer-card-1')).toBeInTheDocument();
@@ -317,16 +320,90 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     expect(screen.getByTestId('tool-layer-settings-placeholder')).toHaveTextContent('Tool layer');
   });
 
-  it.todo('Task 6: sub-layer expand, move up and move down are named buttons');
-  it.todo('Task 6: the operation Mode select has the accessible name "Mode"');
+  it('Task 6: sub-layer expand, move up, move down, reset and delete are named buttons calling the same actions', async () => {
+    await renderDesign(multiSubLayer);
+    const reorderCutEntry = vi.fn().mockResolvedValue(undefined);
+    const removeCutEntry = vi.fn().mockResolvedValue(undefined);
+    const resetCutEntryToDefaults = vi.fn().mockResolvedValue(undefined);
+    const addCutEntry = vi.fn().mockResolvedValue(undefined);
+    act(() => useProjectStore.setState({ reorderCutEntry, removeCutEntry, resetCutEntryToDefaults, addCutEntry }));
+    const first = within(inCard().getByTestId('sub-layer-card-0'));
+    const collapse = first.getByRole('button', { name: 'Collapse sub-layer' });
+    expect(collapse).toHaveAttribute('data-testid', 'sub-layer-expand-entry-1');
+    expect(first.getByRole('button', { name: 'Move up' })).toHaveAttribute('data-testid', 'sub-layer-up-entry-1');
+    expect(first.getByRole('button', { name: 'Move up' })).toBeDisabled();
+    const down = first.getByRole('button', { name: 'Move down' });
+    expect(down).toHaveAttribute('data-testid', 'sub-layer-down-entry-1');
+    for (const id of ['sub-layer-expand-entry-1', 'sub-layer-up-entry-1', 'sub-layer-down-entry-1', 'sub-layer-reset-entry-1', 'sub-layer-delete-entry-1']) {
+      const glyph = first.getByTestId(id);
+      expect(glyph.textContent, id).toBe('');
+      expect(glyph.querySelector('svg'), id).not.toBeNull();
+    }
+    fireEvent.click(down);
+    expect(reorderCutEntry).toHaveBeenCalledWith('layer-line', 'entry-1', 1);
+    fireEvent.click(first.getByRole('button', { name: 'Reset this sub-layer to built-in defaults for its operation' }));
+    expect(resetCutEntryToDefaults).toHaveBeenCalledWith('layer-line', 'entry-1');
+    fireEvent.click(first.getByRole('button', { name: 'Delete' }));
+    expect(removeCutEntry).toHaveBeenCalledWith('layer-line', 'entry-1');
+    fireEvent.click(inCard().getByRole('button', { name: 'Add sub-layer' }));
+    expect(addCutEntry).toHaveBeenCalledWith('layer-line', 'entry-2');
+    // The second card: Move up works, Move down is the end.
+    fireEvent.click(within(inCard().getByTestId('sub-layer-tabs')).getByTestId('sub-layer-tab-1'));
+    const second = within(inCard().getByTestId('sub-layer-card-1'));
+    fireEvent.click(second.getByRole('button', { name: 'Move up' }));
+    expect(reorderCutEntry).toHaveBeenLastCalledWith('layer-line', 'entry-2', 0);
+    expect(second.getByRole('button', { name: 'Move down' })).toBeDisabled();
+    // Collapsing falls back to the first sub-layer, as before.
+    fireEvent.click(second.getByRole('button', { name: 'Collapse sub-layer' }));
+    expect(inCard().getByTestId('sub-layer-card-0')).toBeInTheDocument();
+  });
+
+  it('Task 6: the sub-layer tabs are a tab list with the selected tab marked, and arrow keys move between them', async () => {
+    await renderDesign(multiSubLayer);
+    const strip = inCard().getByRole('tablist', { name: 'Sub-layers' });
+    expect(strip).toHaveAttribute('data-testid', 'sub-layer-tabs');
+    const tabs = within(strip).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.getAttribute('data-testid'))).toEqual(['sub-layer-tab-0', 'sub-layer-tab-1']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'false');
+    expect(tabs[0]).toHaveAttribute('tabindex', '0');
+    expect(tabs[1]).toHaveAttribute('tabindex', '-1');
+    const panel = inCard().getByRole('tabpanel');
+    expect(panel).toHaveAttribute('data-testid', 'sub-layer-card-0');
+    expect(panel).toHaveAccessibleName('1. Line');
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(within(strip).getByTestId('sub-layer-tab-1')).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(within(strip).getByTestId('sub-layer-tab-1'));
+    expect(inCard().getByTestId('sub-layer-card-1')).toBeInTheDocument();
+    fireEvent.keyDown(within(strip).getByTestId('sub-layer-tab-1'), { key: 'Home' });
+    expect(inCard().getByTestId('sub-layer-card-0')).toBeInTheDocument();
+    fireEvent.keyDown(within(strip).getByTestId('sub-layer-tab-0'), { key: 'ArrowLeft' });
+    expect(inCard().getByTestId('sub-layer-card-1')).toBeInTheDocument();
+  });
+
+  it('Task 6: the operation Mode select has the accessible name "Mode" and changes the operation', async () => {
+    await renderDesign(lineLayer);
+    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    act(() => useProjectStore.setState({ updateCutEntry }));
+    const control = inCard().getByTestId('sub-layer-mode-control');
+    expect(within(control).getByRole('combobox', { name: 'Mode' })).toBe(operationSelect());
+    expect(selectedOptionLabel('Mode')).toBe('Line');
+    // No operation is disabled on any machine today, so no option carries aria-disabled.
+    fireEvent.click(operationSelect());
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').some((o) => o.hasAttribute('aria-disabled'))).toBe(false);
+    fireEvent.keyDown(operationSelect(), { key: 'Escape' });
+    await chooseOption('Mode', 'Fill');
+    expect(updateCutEntry).toHaveBeenCalledWith('layer-line', 'entry-1', expect.objectContaining({ operation: 'fill', vector_settings: null }));
+    expect(updateCutEntry.mock.calls[0][2].raster_settings).not.toBeNull();
+  });
 });
 
 describe('Design parity: core cut fields and mode picker (10.5, 10.9)', () => {
   it('10.5 Mode, Speed, Power, Passes and Air Assist for a line layer', async () => {
     await renderDesign(lineLayer);
-    const mode = operationSelect();
-    expect(mode).toHaveValue('line');
-    expect(optionTexts(mode)).toEqual(['Line', 'Fill', 'Offset Fill']);
+    expect(operationSelect()).toBeInTheDocument();
+    expect(selectedOptionValue('Mode')).toBe('line');
+    expect(optionLabels('Mode')).toEqual(['Line', 'Fill', 'Offset Fill']);
     expect(inCard().getByRole('slider', { name: 'Speed (mm/min)' })).toHaveAttribute('data-testid', 'sub-layer-speed-slider-entry-1');
     expect(inCard().getByRole('spinbutton', { name: 'Speed (mm/min)' })).toBeInTheDocument();
     expect(inCard().getByRole('slider', { name: 'Power (%)' })).toHaveAttribute('data-testid', 'sub-layer-power-slider-entry-1');
@@ -339,7 +416,8 @@ describe('Design parity: core cut fields and mode picker (10.5, 10.9)', () => {
 
   it('10.9 an image layer adds "Image" to the operation options', async () => {
     await renderDesign(imageLayer);
-    expect(optionTexts(operationSelect())).toEqual(['Line', 'Fill', 'Offset Fill', 'Image']);
+    expect(operationSelect()).toBeInTheDocument();
+    expect(optionLabels('Mode')).toEqual(['Line', 'Fill', 'Offset Fill', 'Image']);
   });
 
   it('10.5 the speed-limit status shows when the speed exceeds the profile maximum', async () => {
@@ -630,6 +708,31 @@ describe('Design parity: wide bottom dock layout (Part 10 notes)', () => {
     expect(within(block).getAllByTestId('sub-layer-mode-control').length).toBeGreaterThanOrEqual(2);
     const add = within(block).getByTestId('add-sub-layer');
     expect(add).toHaveClass('bb-bottom-sub-layer-button');
+  });
+
+  it('Task 6: every element carrying data-cut-control is a direct child of the wide grid, for every core control', async () => {
+    await renderDesign(() => {
+      wideBottomDock();
+      const profile = makeMachineProfile({ id: 'ruida-z', firmware_type: 'ruida', supports_z_moves: true } as Partial<MachineProfile>);
+      useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    });
+    const block = within(screen.getByTestId('bottom-dock')).getByTestId('layer-block');
+    const grid = block.querySelector('.bb-bottom-cut-settings') as HTMLElement;
+    const tagged = [...grid.querySelectorAll('[data-cut-control]')];
+    expect(tagged.length).toBeGreaterThan(0);
+    for (const el of tagged) expect(el.parentElement, el.getAttribute('data-cut-control') ?? '').toBe(grid);
+    const direct = [...grid.children].map((c) => c.getAttribute('data-cut-control'));
+    for (const control of ['entry-output', 'mode', 'speed', 'power', 'passes', 'advanced', 'vector', 'add-sub-layer']) {
+      expect(direct, control).toContain(control);
+    }
+    // Min Power and Z offset each sit in their own "advanced" slot.
+    expect(direct.filter((c) => c === 'advanced').length).toBeGreaterThanOrEqual(2);
+    // The core fields live inside their slots.
+    expect(grid.querySelector(':scope > [data-cut-control="speed"] input[type="range"]')).toHaveAttribute('data-testid', 'sub-layer-speed-slider-entry-1');
+    expect(grid.querySelector(':scope > [data-cut-control="power"] input[type="range"]')).toHaveAttribute('data-testid', 'sub-layer-power-slider-entry-1');
+    expect(grid.querySelector(':scope > [data-cut-control="passes"] input[type="range"]')).toHaveAttribute('data-testid', 'sub-layer-passes-slider-entry-1');
+    expect(grid.querySelector(':scope > [data-cut-control="add-sub-layer"]')).toHaveAttribute('data-testid', 'add-sub-layer');
+    expect(grid.querySelector(':scope > [data-cut-control="entry-output"] [data-testid="sub-layer-reset-entry-1"]')).not.toBeNull();
   });
 });
 

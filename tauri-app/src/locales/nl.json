@@ -1950,6 +1950,8 @@
       "output": "Uitvoer",
       "reset_to_defaults_title": "Deze sublaag terugzetten naar ingebouwde standaardwaarden voor de bewerking",
       "delete": "Verwijderen",
+      "expand": "Sublaag uitvouwen",
+      "collapse": "Sublaag samenvouwen",
       "mode": "Modus",
       "speed_with_unit": "Snelheid ({unit})",
       "galvo_frequency": "Frequentie (kHz)",

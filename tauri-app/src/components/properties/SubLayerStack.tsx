@@ -1,11 +1,12 @@
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
 import { GalvoEntryControls } from './GalvoEntryControls';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { FillAngles } from './FillAngles';
 import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
-import { RotateCcw, Wind } from '../../icons';
+import { ChevronDown, ChevronRight, ChevronUp, Plus, RotateCcw, Trash2, Wind } from '../../icons';
 import { usePanelHost } from '../../panels';
 import { useProjectStore } from '../../stores/projectStore';
 import { machineCapabilities } from '../../utils/machineCapabilities';
@@ -25,6 +26,11 @@ import { RangeInput } from '../shared/RangeInput';
 import { Toggle } from '../shared/Toggle';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { IconToggleButton } from '../shared/IconToggleButton';
+import { IconButton } from '../shared/IconButton';
+import { Select } from '../shared/Select';
+import { Button } from '../shared/Button';
+import { EmptyState } from '../shared/EmptyState';
+import { Tooltip } from '../shared/Tooltip';
 import { effectiveLineIntervalMm } from '../../types/rasterSettings';
 // M4: defaults moved to a dedicated module with a SYNC-WITH-RUST contract; the user-facing
 // Reset to Defaults action routes through the backend (projectStore.resetCutEntryToDefaults).
@@ -62,11 +68,10 @@ const RASTER_MODE_HALFTONE = 'halftone' as const;
 const RASTER_MODE_NEWSPRINT = 'newsprint' as const;
 const RASTER_MODE_SKETCH = 'sketch' as const;
 const RASTER_MODE_DEPTH_MAP = 'depth_map' as const;
-const EXPANDED_ICON = '▾';
-const COLLAPSED_ICON = '▸';
-const MOVE_UP_ICON = '▲';
-const MOVE_DOWN_ICON = '▼';
 const MAX_PASSES = 50;
+const MAX_SUB_LAYERS = 11;
+/** Mockup 5.2: the number box beside each core field label is 118 px wide. */
+const CORE_FIELD_WIDTH = 'w-[118px]';
 const SLIDER_STEP_ANY = 'any' as const;
 const GROUPING_OPTIONS = [
   { value: GROUP_ALL_SHAPES, labelKey: 'panels.sub_layer_stack.group_all_shapes' },
@@ -227,25 +232,20 @@ export function SubLayerModeControl({ layerId, entryId, className = '' }: SubLay
   }
 
   return (
-    <div className={`flex items-center gap-2 ${className}`} data-testid="sub-layer-mode-control">
-      <label className="shrink-0 text-xs text-bb-text-dim">{t('panels.sub_layer_stack.mode')}</label>
-      <select
-        className="min-w-0 flex-1 rounded border border-bb-border bg-bb-input px-2 py-1 text-xs text-bb-text"
+    <div className={`min-w-0 ${className}`} data-testid="sub-layer-mode-control">
+      <Select
+        label={t('panels.sub_layer_stack.mode')}
         value={displayModeValue(entry.operation)}
-        onChange={(event) =>
+        options={modeOptions}
+        onChange={(value) =>
           void updateCutEntry(
             layer.id,
             entry.id,
-            buildOperationPatch(entry, event.target.value as OperationType),
+            buildOperationPatch(entry, value as OperationType),
           )
         }
-      >
-        {modeOptions.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        selectClassName="min-w-[170px]"
+      />
     </div>
   );
 }
@@ -290,6 +290,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const maxDisplaySpeed = speedInputValue(maxSpeed, displayUnit, speedTimeUnit);
   const minDisplaySpeed = speedInputValue(minSpeed, displayUnit, speedTimeUnit);
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
+  const tabIdBase = useId();
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const offsetFillUnsupportedHelp = t('panels.sub_layer_stack.offset_fill_unsupported_help');
 
   const expandedId = useMemo(() => {
@@ -313,11 +315,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
 
   if (layer.is_tool_layer) {
     return (
-      <div
-        className="rounded border border-dashed border-bb-border bg-bb-bg-alt/60 p-3 text-xs text-bb-text-muted"
-        data-testid="tool-layer-settings-placeholder"
-      >
-        {t('panels.sub_layer_stack.tool_layer')}
+      <div data-testid="tool-layer-settings-placeholder">
+        <EmptyState title={t('panels.sub_layer_stack.tool_layer')} />
       </div>
     );
   }
@@ -327,29 +326,69 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
     const source = features.source(entry.galvo);
     return source ? source.name || t(sourceLabels[source.kind]) : entry.galvo?.source_id || t('common.unknown');
   };
+  const tabId = (index: number) => `${tabIdBase}-tab-${index}`;
+  const panelId = `${tabIdBase}-panel`;
+  const addEntry = () => void addCutEntry(layer.id, entries.length > 0 ? entries[entries.length - 1]?.id ?? null : null);
+  const atMaxEntries = entries.length >= MAX_SUB_LAYERS;
+  const addTitle = t('panels.sub_layer_stack.add_sub_layer_title');
+  // A disabled button gets no mouse events, so it explains itself with a native title.
+  const maxTitle = atMaxEntries ? t('panels.sub_layer_stack.max_sub_layers_title') : undefined;
+  /** Tabs: Left/Right move to the previous/next sub-layer (wrapping), Home/End to the ends. */
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = entries.length - 1;
+    const next =
+      event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
+        : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
+          : event.key === 'Home' ? 0
+            : event.key === 'End' ? last
+              : null;
+    if (next === null) return;
+    // Kept away from the window so arrow keys do not also nudge the selection on the canvas.
+    event.preventDefault();
+    event.stopPropagation();
+    setActiveEntry(entries[next].id);
+    tabRefs.current[next]?.focus();
+  };
   return (
     <div className="flex flex-col gap-2">
       {entries.length > 1 && (
-        <div className="pb-1 text-[10px] text-bb-text-dim">{t('panels.sub_layer_stack.order_hint')}</div>
+        <div className="text-hint text-bb-text-muted">{t('panels.sub_layer_stack.order_hint')}</div>
       )}
       {entries.length > 1 && (
-      <div className="flex flex-wrap gap-1" data-testid="sub-layer-tabs">
-        {entries.map((entry, index) => (
-          <button
-            key={entry.id}
-            type="button"
-            className={`rounded-t border px-2 py-1 text-xs ${
-              entry.id === expandedId
-                ? 'border-bb-accent bg-bb-accent/20 text-bb-text'
-                : 'border-bb-border bg-bb-bg text-bb-text-muted hover:bg-bb-hover'
-            }`}
-            onClick={() => setActiveEntry(entry.id)}
-            data-testid={`sub-layer-tab-${index}`}
-          >
-            {index + 1}. {modeLabel(entry.operation, t)}
-            {features.galvo && ` · ${sourceName(entry)}`}
-          </button>
-        ))}
+      <div
+        role="tablist"
+        aria-label={t('panels.sub_layer_stack.title')}
+        className="flex flex-wrap gap-0.5 rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
+        data-testid="sub-layer-tabs"
+      >
+        {entries.map((entry, index) => {
+          const selected = entry.id === expandedId;
+          return (
+            <button
+              key={entry.id}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
+              id={tabId(index)}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={selected ? panelId : undefined}
+              tabIndex={selected ? 0 : -1}
+              className={`h-6 whitespace-nowrap rounded-[5px] px-2 text-label transition-colors ${
+                selected
+                  ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised'
+                  : 'text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text'
+              }`}
+              onClick={() => setActiveEntry(entry.id)}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+              data-testid={`sub-layer-tab-${index}`}
+            >
+              {index + 1}. {modeLabel(entry.operation, t)}
+              {features.galvo && ` · ${sourceName(entry)}`}
+            </button>
+          );
+        })}
       </div>
       )}
       {entries.map((entry, index) => {
@@ -378,28 +417,30 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         return (
           <div
             key={entry.id}
+            id={entries.length > 1 ? panelId : undefined}
+            role={entries.length > 1 ? 'tabpanel' : undefined}
+            aria-labelledby={entries.length > 1 ? tabId(index) : undefined}
             className={
               entries.length > 1
-                ? `rounded-xl border border-bb-border bg-bb-surface shadow-sm transition-opacity ${entry.output_enabled ? '' : 'opacity-55'}`
+                ? `rounded-bb-panel border border-bb-border bg-bb-surface transition-opacity ${entry.output_enabled ? '' : 'opacity-55'}`
                 : ''
             }
             data-testid={`sub-layer-card-${index}`}
           >
             {entries.length > 1 && (
-            <div className="flex items-center gap-2.5 px-3 py-2.5">
-              <button
-                type="button"
-                className="text-xs text-bb-text-dim hover:text-bb-text"
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+              <IconButton
+                size="header"
+                icon={expanded ? <ChevronDown size={16} weight="bold" /> : <ChevronRight size={16} weight="bold" />}
+                label={expanded ? t('panels.sub_layer_stack.collapse') : t('panels.sub_layer_stack.expand')}
                 onClick={() => setActiveEntry(expanded ? null : entry.id)}
-                data-testid={`sub-layer-expand-${entry.id}`}
-              >
-                {expanded ? EXPANDED_ICON : COLLAPSED_ICON}
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-bb-text">
+                testId={`sub-layer-expand-${entry.id}`}
+              />
+              <div className="min-w-[6rem] flex-1">
+                <div className="truncate text-label font-semibold text-bb-text">
                   {index + 1} · {modeLabel(entry.operation, t)}
                 </div>
-                <div className="truncate text-[10px] text-bb-text-dim">
+                <div className="truncate text-hint text-bb-text-muted">
                   {t('panels.sub_layer_stack.summary', {
                     speed: formatSpeedForDisplay(entry.speed_mm_min, displayUnit, speedTimeUnit),
                     power: entry.power_percent,
@@ -407,8 +448,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   })}
                 </div>
               </div>
-              <div className="flex items-center gap-1.5">
-                <label className="flex items-center gap-1.5 text-[10px] text-bb-text-muted">
+              <div className="flex items-center gap-px">
+                <label className="mr-1.5 flex items-center gap-1.5 text-hint text-bb-text-muted">
                   {t('panels.sub_layer_stack.output')}
                   <ToggleSwitch
                     active={entry.output_enabled}
@@ -418,44 +459,39 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 </label>
                 {entries.length > 1 && (
                 <>
-                <button
-                  type="button"
-                  className="rounded border border-bb-border px-1 text-xs text-bb-text disabled:opacity-40"
+                <IconButton
+                  size="header"
+                  icon={<ChevronUp size={16} weight="bold" />}
+                  label={t('panels.layers.move_up')}
                   onClick={() => void reorderCutEntry(layer.id, entry.id, index - 1)}
                   disabled={index === 0}
-                  data-testid={`sub-layer-up-${entry.id}`}
-                >
-                  {MOVE_UP_ICON}
-                </button>
-                <button
-                  type="button"
-                  className="rounded border border-bb-border px-1 text-xs text-bb-text disabled:opacity-40"
+                  testId={`sub-layer-up-${entry.id}`}
+                />
+                <IconButton
+                  size="header"
+                  icon={<ChevronDown size={16} weight="bold" />}
+                  label={t('panels.layers.move_down')}
                   onClick={() => void reorderCutEntry(layer.id, entry.id, index + 1)}
                   disabled={index === entries.length - 1}
-                  data-testid={`sub-layer-down-${entry.id}`}
-                >
-                  {MOVE_DOWN_ICON}
-                </button>
+                  testId={`sub-layer-down-${entry.id}`}
+                />
                 </>
                 )}
-                <button
-                  type="button"
-                  className="rounded border border-bb-border p-1 text-bb-text-muted hover:text-bb-text"
+                <IconButton
+                  size="header"
+                  icon={<RotateCcw size={16} />}
+                  label={t('panels.sub_layer_stack.reset_to_defaults_title')}
                   onClick={() => void resetCutEntryToDefaults(layer.id, entry.id)}
-                  title={t('panels.sub_layer_stack.reset_to_defaults_title')}
-                  data-testid={`sub-layer-reset-${entry.id}`}
-                >
-                  <RotateCcw size={12} />
-                </button>
+                  testId={`sub-layer-reset-${entry.id}`}
+                />
                 {entries.length > 1 && (
-                <button
-                  type="button"
-                  className="rounded border border-bb-border px-1 text-xs text-bb-text disabled:opacity-40"
+                <IconButton
+                  size="header"
+                  icon={<Trash2 size={16} />}
+                  label={t('panels.sub_layer_stack.delete')}
                   onClick={() => void removeCutEntry(layer.id, entry.id)}
-                  data-testid={`sub-layer-delete-${entry.id}`}
-                >
-                  {t('panels.sub_layer_stack.delete')}
-                </button>
+                  testId={`sub-layer-delete-${entry.id}`}
+                />
                 )}
               </div>
             </div>
@@ -468,7 +504,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 : entries.length > 1 ? 'flex flex-col gap-3 border-t border-bb-border px-3 py-3' : 'flex flex-col gap-3'}>
                 {entries.length === 1 && (
                   <div className="flex items-center justify-end gap-2" data-cut-control="entry-output">
-                    <label className="flex items-center gap-1.5 text-[10px] text-bb-text-muted">
+                    <label className="flex items-center gap-1.5 text-hint text-bb-text-muted">
                       {t('panels.sub_layer_stack.output')}
                       <ToggleSwitch
                         active={entry.output_enabled}
@@ -476,15 +512,13 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                         aria-label={t('panels.sub_layer_stack.output')}
                       />
                     </label>
-                    <button
-                      type="button"
-                      className="rounded border border-bb-border p-1 text-bb-text-muted hover:text-bb-text"
+                    <IconButton
+                      size="header"
+                      icon={<RotateCcw size={16} />}
+                      label={t('panels.sub_layer_stack.reset_to_defaults_title')}
                       onClick={() => void resetCutEntryToDefaults(layer.id, entry.id)}
-                      title={t('panels.sub_layer_stack.reset_to_defaults_title')}
-                      data-testid={`sub-layer-reset-${entry.id}`}
-                    >
-                      <RotateCcw size={12} />
-                    </button>
+                      testId={`sub-layer-reset-${entry.id}`}
+                    />
                   </div>
                 )}
                 <div data-cut-control="mode">
@@ -514,16 +548,17 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     max={maxDisplaySpeed}
                     step={speedStep}
                     sliderStep={SLIDER_STEP_ANY}
+                    inputWidthClassName={CORE_FIELD_WIDTH}
                     testId={`sub-layer-speed-slider-${entry.id}`}
                   />
                   {features.galvo && (
-                    <p className="mt-1 text-right text-xs text-bb-text-muted">
+                    <p className="mt-1 text-right text-hint text-bb-text-muted">
                       {formatSpeedForDisplay(entry.speed_mm_min, displayUnit, alternateTimeUnit)}{' '}
                       {speedUnitLabel(displayUnit, alternateTimeUnit)}
                     </p>
                   )}
                   {hasProfileSpeedLimit && entry.speed_mm_min > maxSpeed && (
-                    <p role="status" className="mt-1 text-xs text-bb-warning-fg">
+                    <p role="status" className="mt-1 text-hint text-bb-warning-fg">
                       {t('dialog.preflight.advisories.speed_limited.title')}{': '}
                       {formatSpeedForDisplay(maxSpeed, displayUnit, speedTimeUnit)}{' '}{speedLabel}
                     </p>
@@ -538,6 +573,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     max={100}
                     step={features.powerStep(entry.galvo)}
                     numberCommit={numberCommit}
+                    inputWidthClassName={CORE_FIELD_WIDTH}
                     testId={`sub-layer-power-slider-${entry.id}`}
                   />
                 </div>
@@ -550,6 +586,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       min={0}
                       max={100}
                       step={1}
+                      inputWidthClassName={CORE_FIELD_WIDTH}
                     />
                   </div>
                 )}
@@ -564,13 +601,14 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     min={1}
                     max={MAX_PASSES}
                     step={1}
+                    inputWidthClassName={CORE_FIELD_WIDTH}
                     testId={`sub-layer-passes-slider-${entry.id}`}
                   />
                 </div>
                 )}
                 {showAirAssist && airAssist === 'toggle' && (
-                <div className="flex min-h-6 items-center justify-between text-xs" data-cut-control="air-assist">
-                  <span className="text-bb-text-muted">{t('panels.sub_layer_stack.air_assist')}</span>
+                <div className="flex min-h-bb-control items-center justify-between text-label" data-cut-control="air-assist">
+                  <span className="text-bb-text-soft">{t('panels.sub_layer_stack.air_assist')}</span>
                   <IconToggleButton
                     active={entry.air_assist}
                     label={t('panels.sub_layer_stack.air_assist')}
@@ -581,13 +619,13 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 </div>
                 )}
                 {airAssist === 'clear' && entry.air_assist && (
-                  <button
-                    type="button"
-                    className="text-xs text-bb-accent hover:underline"
+                  <Button
+                    tone="quiet"
+                    className="self-start"
                     onClick={() => void updateCutEntry(layer.id, entry.id, { air_assist: false })}
                   >
                     {t('common.disable')} {t('panels.sub_layer_stack.air_assist')}
-                  </button>
+                  </Button>
                 )}
                 {showZOffset && (
                   <div data-cut-control="advanced">
@@ -600,6 +638,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       min={mmToDisplay(-100, displayUnit)}
                       max={mmToDisplay(100, displayUnit)}
                       step={lengthStep(displayUnit, 0.1, 0.005)}
+                      inputWidthClassName={CORE_FIELD_WIDTH}
                     />
                   </div>
                 )}
@@ -944,18 +983,21 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   </div>
                 )}
                 {orientation === 'wide' && (
-                  <button
-                    type="button"
-                    className="bb-bottom-sub-layer-button"
-                    onClick={() => void addCutEntry(layer.id, entries.length > 0 ? entries[entries.length - 1]?.id ?? null : null)}
-                    disabled={entries.length >= 11}
-                    data-testid="add-sub-layer"
-                    data-cut-control="add-sub-layer"
-                    title={entries.length >= 11 ? t('panels.sub_layer_stack.max_sub_layers_title') : t('panels.sub_layer_stack.add_sub_layer_title')}
-                  >
-                    <span aria-hidden="true" className="text-lg leading-none">+</span>
-                    <span>{t('panels.sub_layer_stack.sub_layer')}</span>
-                  </button>
+                  <Tooltip label={addTitle}>
+                    <button
+                      type="button"
+                      className="bb-bottom-sub-layer-button"
+                      onClick={addEntry}
+                      disabled={atMaxEntries}
+                      aria-label={addTitle}
+                      title={maxTitle}
+                      data-testid="add-sub-layer"
+                      data-cut-control="add-sub-layer"
+                    >
+                      <Plus size={16} aria-hidden />
+                      <span>{t('panels.sub_layer_stack.sub_layer')}</span>
+                    </button>
+                  </Tooltip>
                 )}
               </div>
             )}
@@ -964,16 +1006,19 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
       })}
 
       {orientation !== 'wide' && (
-        <button
-          type="button"
-          className="rounded border border-dashed border-bb-border px-2 py-2 text-sm text-bb-text hover:border-bb-accent hover:bg-bb-accent/10 disabled:opacity-40"
-          onClick={() => void addCutEntry(layer.id, entries.length > 0 ? entries[entries.length - 1]?.id ?? null : null)}
-          disabled={entries.length >= 11}
-          data-testid="add-sub-layer"
-          title={entries.length >= 11 ? t('panels.sub_layer_stack.max_sub_layers_title') : t('panels.sub_layer_stack.add_sub_layer_title')}
-        >
-          + {t('panels.sub_layer_stack.sub_layer')}
-        </button>
+        <Tooltip label={addTitle}>
+          <Button
+            icon={<Plus size={16} aria-hidden />}
+            className="self-start"
+            onClick={addEntry}
+            disabled={atMaxEntries}
+            aria-label={addTitle}
+            title={maxTitle}
+            data-testid="add-sub-layer"
+          >
+            {t('panels.sub_layer_stack.sub_layer')}
+          </Button>
+        </Tooltip>
       )}
     </div>
   );
