@@ -1,11 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from '../../icons';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { wrapBackendError } from '../../i18n/errors';
 import { useOnboardingStore } from '../../stores/onboardingStore';
 import { controllerSetup, type ControllerSetup, type RememberedLaser } from '../../types/onboarding';
-import type { LaserNews } from '../../services/onboardingNews';
+import { resumeMatch, type LaserNews, type StartupNotice } from '../../services/onboardingNews';
 import { DraftStep } from './onboarding/DraftStep';
 import { TryStep } from './onboarding/TryStep';
 import { DossierStep } from './onboarding/DossierStep';
@@ -14,11 +15,48 @@ import { ReviewStep } from './onboarding/ReviewStep';
 import { ScanStep } from './onboarding/ScanStep';
 import { SentStep } from './onboarding/SentStep';
 
+type SetupHandler = (target: ControllerSetup) => void;
+
+const OnboardingContext = createContext<{
+  active: boolean;
+  open: (setup: SetupHandler, notice?: StartupNotice) => void;
+}>({
+  active: false,
+  open: () => { throw new Error('OnboardingHost is missing'); },
+});
+
+export function useOnboardingHost() {
+  return useContext(OnboardingContext);
+}
+
+// The wizard and its backend session are shared by every launch point.
+export function OnboardingHost({ children }: { children: ReactNode }) {
+  const [request, setRequest] = useState<{ setup: SetupHandler; notice?: StartupNotice } | null>(null);
+  const open = (setup: SetupHandler, notice?: StartupNotice) => {
+    setRequest((current) => current ?? { setup, notice });
+  };
+
+  return (
+    <OnboardingContext.Provider value={{ active: !!request, open }}>
+      {children}
+      {request && createPortal(
+        <LaserOnboardingDialog
+          resumeLaser={request.notice?.laser}
+          news={request.notice?.news}
+          onSetupKnownController={request.setup}
+          onClose={() => setRequest(null)}
+        />,
+        document.body,
+      )}
+    </OnboardingContext.Provider>
+  );
+}
+
 export interface LaserOnboardingDialogProps {
   onClose: () => void;
   resumeLaser?: RememberedLaser;
   news?: LaserNews;
-  onSetupKnownController?: (target: ControllerSetup) => void;
+  onSetupKnownController?: SetupHandler;
 }
 
 export function LaserOnboardingDialog({
@@ -30,6 +68,7 @@ export function LaserOnboardingDialog({
   const { t } = useTranslation();
   const step = useOnboardingStore((s) => s.step);
   const triage = useOnboardingStore((s) => s.triage);
+  const probedPort = useOnboardingStore((s) => s.probedPort);
   const saved = useOnboardingStore((s) => Boolean(s.savedReportPath));
   const delivering = useOnboardingStore((s) => s.delivering);
   const error = useOnboardingStore((s) => s.error);
@@ -59,6 +98,7 @@ export function LaserOnboardingDialog({
   const handleSetupKnown = () => {
     const { triage, probedPort } = useOnboardingStore.getState();
     if (!triage || triage.tier !== 'known_protocol') return;
+    if (resumeLaser && resumeMatch(resumeLaser, news, triage, probedPort) !== 'matched') return;
     const target = controllerSetup(triage, probedPort);
     reset();
     onClose();
@@ -81,15 +121,8 @@ export function LaserOnboardingDialog({
   const nextTitle = next === 'stop' ? t('dialog.quality_test.stop')
     : next ? t(`dialog.onboarding.${next}`)
     : request ? t(request.title_key) : null;
-  const remembered = resumeLaser?.fingerprint;
-  const found = triage?.fingerprint;
-  const matched = remembered && found && remembered.key === found.key &&
-    (remembered.reply_signature
-      ? remembered.reply_signature === found.reply_signature
-      : !remembered.generic_bridge && !found.generic_bridge);
-  const showNext = step === 'scan' || (step === 'found' && matched);
-  const mismatch = step === 'found' && remembered && found && !matched &&
-    (remembered.key !== found.key || Boolean(found.reply_signature));
+  const match = resumeLaser && triage ? resumeMatch(resumeLaser, news, triage, probedPort) : undefined;
+  const showNext = step === 'scan' || (step === 'found' && match === 'matched');
 
   return (
     <div
@@ -128,18 +161,21 @@ export function LaserOnboardingDialog({
             </div>
           )}
 
-          {mismatch && (
-            <p role="alert" className="mb-3 text-xs text-bb-warning-fg">{t('dialog.onboarding.different_laser')}</p>
-          )}
           {showNext && resumeLaser && news?.laser_id === resumeLaser.id && nextTitle && (
             <div className="mb-4 border-b border-bb-border pb-3 text-sm text-bb-text" data-testid="onboarding-next">
               {resumeLaser.brand_and_model} · {nextTitle}
+              <p className="mt-1 text-xs text-bb-text-muted">
+                {next ? t('dialog.onboarding.check_unavailable') : t('dialog.onboarding.recording_unavailable')}
+              </p>
             </div>
           )}
-          {step === 'scan' && <ScanStep />}
+          {step === 'scan' && <ScanStep resuming={!!resumeLaser} />}
           {step === 'draft' && <DraftStep onClose={handleClose} />}
           {step === 'simulate' && <TryStep />}
-          {step === 'found' && <FoundStep onSetupKnownController={onSetupKnownController && handleSetupKnown} />}
+          {step === 'found' && (
+            <FoundStep resumeLaser={resumeLaser} match={match}
+              onSetupKnownController={onSetupKnownController && handleSetupKnown} />
+          )}
           {step === 'dossier' && <DossierStep />}
           {step === 'review' && <ReviewStep />}
           {step === 'sent' && <SentStep onDone={handleClose} />}

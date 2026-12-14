@@ -5,6 +5,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { AppShell } from './components/layout/AppShell';
 import { ToastContainer } from './components/shared/ToastContainer';
+import type { ControllerSetup } from './types/onboarding';
+import { DeviceSettingsDialog } from './components/dialogs/DeviceSettingsDialog';
+import { OnboardingHost } from './components/dialogs/LaserOnboardingDialog';
 import { OnboardingNewsNotice } from './components/dialogs/onboarding/OnboardingNewsNotice';
 import { RecoveryDialog } from './components/settings/RecoveryDialog';
 import { ArtworkBoundsDialog } from './components/dialogs/ArtworkBoundsDialog';
@@ -566,6 +569,7 @@ function App() {
   // dismiss flag lets recoveries stay in state so they can re-surface (e.g.
   // on re-mount or next startup) without being purged like Discard All.
   const [recoveryDismissed, setRecoveryDismissed] = useState(false);
+  const [noticeSetup, setNoticeSetup] = useState<ControllerSetup>();
   const [showAboutDialog, setShowAboutDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [showHotkeyEditorDialog, setShowHotkeyEditorDialog] = useState(false);
@@ -1879,12 +1883,15 @@ function App() {
       <NativeMenuBridge dialogActions={nativeMenuDialogActions} />
       <AgentSelectionSyncBridge />
       <WindowTitleBridge />
-      <FeedbackErrorBoundary>
-        {/* Panel mount effects must save the restored layout, not startup defaults. */}
-        {layoutReady && <AppShell />}
-      </FeedbackErrorBoundary>
+      <OnboardingHost>
+        <FeedbackErrorBoundary>
+          {/* Panel mount effects must save the restored layout, not startup defaults. */}
+          {layoutReady && <AppShell />}
+        </FeedbackErrorBoundary>
+        {layoutReady && <OnboardingNewsNotice onSetupKnownController={setNoticeSetup} />}
+        {noticeSetup && <DeviceSettingsDialog initialSetup={noticeSetup} onClose={() => setNoticeSetup(undefined)} />}
+      </OnboardingHost>
       <ToastContainer />
-      {layoutReady && <OnboardingNewsNotice />}
       {updateDialogOpen && <UpdateDialog />}
       {welcomeDialogOpen && <WelcomeDialog />}
       {recoveries.length > 0 && !recoveryDismissed && (

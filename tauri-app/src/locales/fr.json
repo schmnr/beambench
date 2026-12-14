@@ -1558,7 +1558,12 @@
       "no": "Non",
       "stopped": "Simulation arrêtée",
       "complete": "Simulation terminée",
-      "news": "Vous pouvez essayer quelque chose de nouveau avec votre {model}.",
+      "try_again": "Réessayer",
+      "laser_mode_off": "Le mode laser est désactivé ($32=0). Enregistrer le brouillon ne change pas ce réglage.",
+      "missing_power": "Le brouillon nécessite une puissance maximale valide ($30). La configuration manuelle reste possible.",
+      "check_unavailable": "Cette version ne permet pas encore d’effectuer ce test sur votre laser.",
+      "recording_unavailable": "L’enregistrement est indisponible dans cette version.",
+      "news": "Il y a du nouveau pour votre {model}.",
       "later": "Plus tard",
       "cold_start_status": "Lire l’état après la mise sous tension",
       "different_laser": "Ce contrôleur ne correspond pas au laser mémorisé."

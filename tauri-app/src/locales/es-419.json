@@ -1558,7 +1558,12 @@
       "no": "No",
       "stopped": "Simulación detenida",
       "complete": "Simulación completada",
-      "news": "Hay algo nuevo para probar con tu {model}.",
+      "try_again": "Volver a intentar",
+      "laser_mode_off": "El modo láser está desactivado ($32=0). Guardar el borrador no cambia este ajuste.",
+      "missing_power": "El borrador requiere una potencia máxima válida ($30). Puedes hacer la configuración manualmente.",
+      "check_unavailable": "Esta versión aún no puede ejecutar esta prueba en tu láser.",
+      "recording_unavailable": "La grabación no está disponible en esta versión.",
+      "news": "Hay novedades para tu {model}.",
       "later": "Más tarde",
       "cold_start_status": "Leer estado tras el encendido",
       "different_laser": "Este controlador no corresponde al láser guardado."

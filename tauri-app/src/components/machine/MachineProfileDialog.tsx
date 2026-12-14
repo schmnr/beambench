@@ -20,7 +20,7 @@ import { Toggle } from '../shared/Toggle';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { LaserOnboardingDialog } from '../dialogs/LaserOnboardingDialog';
+import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
 import { MachinePresetPanel } from './MachinePresetPanel';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
@@ -45,7 +45,7 @@ function formatErrorMessage(error: unknown): string {
 }
 
 export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialogProps) {
-  const [onboarding, setOnboarding] = useState(false);
+  const onboarding = useOnboardingHost();
   const [connectAfterClose, setConnectAfterClose] = useState<ControllerSetup | null>(null);
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
@@ -314,7 +314,6 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   const isRuidaProfile = editingProfile?.firmware_type.trim().toLowerCase() === 'ruida';
 
   return createPortal(
-    <>
     <MovableResizableDialogFrame
       title={t('dialog.machine_profile.title')}
       titleId="machine-profiles-dialog-title"
@@ -522,7 +521,11 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                   onChange={(v) => updateField('notes', v)}
                 />
                 <MachinePresetPanel
-                  onOnboard={() => setOnboarding(true)}
+                  onOnboard={() => onboarding.open((target) => {
+                    if (isDirty) setConnectAfterClose(target);
+                    else onConnect?.(target);
+                    handleRequestClose();
+                  })}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}
@@ -756,18 +759,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
           </div>
         </div>
       </div>
-    </MovableResizableDialogFrame>
-    {onboarding && (
-      <LaserOnboardingDialog
-        onClose={() => setOnboarding(false)}
-        onSetupKnownController={(target) => {
-          if (isDirty) setConnectAfterClose(target);
-          else onConnect?.(target);
-          handleRequestClose();
-        }}
-      />
-    )}
-    </>,
+    </MovableResizableDialogFrame>,
     document.body
   );
 }

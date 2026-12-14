@@ -1558,7 +1558,12 @@
       "no": "Nie",
       "stopped": "Symulacja zatrzymana",
       "complete": "Symulacja zakończona",
-      "news": "Możesz wypróbować coś nowego na urządzeniu {model}.",
+      "try_again": "Spróbuj ponownie",
+      "laser_mode_off": "Tryb lasera jest wyłączony ($32=0). Zapisanie szkicu nie zmienia tego ustawienia.",
+      "missing_power": "Szkic wymaga poprawnej wartości mocy maksymalnej ($30). Nadal możesz skonfigurować laser ręcznie.",
+      "check_unavailable": "Ta wersja nie może jeszcze przeprowadzić tego testu na Twoim laserze.",
+      "recording_unavailable": "Nagrywanie nie jest dostępne w tej wersji.",
+      "news": "Są nowe informacje o modelu {model}.",
       "later": "Później",
       "cold_start_status": "Odczytaj stan po włączeniu zasilania",
       "different_laser": "Ten kontroler nie pasuje do zapamiętanego lasera."

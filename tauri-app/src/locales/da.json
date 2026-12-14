@@ -1558,7 +1558,12 @@
       "no": "Nej",
       "stopped": "Simulering stoppet",
       "complete": "Simulering fuldført",
-      "news": "Der er noget nyt at prøve med din {model}.",
+      "try_again": "Prøv igen",
+      "laser_mode_off": "Lasertilstand er slået fra ($32=0). Indstillingen ændres ikke, når du gemmer kladden.",
+      "missing_power": "En kladde kræver en gyldig maksimal effekt ($30). Du kan stadig konfigurere manuelt.",
+      "check_unavailable": "Denne version kan endnu ikke udføre denne test på din laser.",
+      "recording_unavailable": "Optagelse er ikke tilgængelig i denne version.",
+      "news": "Der er nyt om din {model}.",
       "later": "Senere",
       "cold_start_status": "Aflæs status efter opstart",
       "different_laser": "Denne controller matcher ikke den gemte laser."

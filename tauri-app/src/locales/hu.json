@@ -1558,7 +1558,12 @@
       "no": "Nem",
       "stopped": "Szimuláció leállítva",
       "complete": "A szimuláció befejeződött",
-      "news": "Most valami újat is kipróbálhatsz a(z) {model} modellel.",
+      "try_again": "Újra",
+      "laser_mode_off": "A lézeres mód ki van kapcsolva ($32=0). A piszkozat mentése nem módosítja ezt a beállítást.",
+      "missing_power": "A piszkozathoz érvényes maximális teljesítményérték ($30) szükséges. A kézi beállítás továbbra is lehetséges.",
+      "check_unavailable": "Ez a verzió még nem tudja elvégezni ezt az ellenőrzést a lézereden.",
+      "recording_unavailable": "Ebben a verzióban a rögzítés nem érhető el.",
+      "news": "Újdonság érhető el a(z) {model} modellhez.",
       "later": "Később",
       "cold_start_status": "Állapot lekérdezése bekapcsolás után",
       "different_laser": "Ez a vezérlő nem egyezik a mentett lézer vezérlőjével."

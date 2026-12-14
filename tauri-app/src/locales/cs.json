@@ -1558,7 +1558,12 @@
       "no": "Ne",
       "stopped": "Simulace zastavena",
       "complete": "Simulace dokončena",
-      "news": "S modelem {model} můžete vyzkoušet něco nového.",
+      "try_again": "Zkusit znovu",
+      "laser_mode_off": "Laserový režim je vypnutý ($32=0). Uložení návrhu toto nastavení nezmění.",
+      "missing_power": "Návrh vyžaduje platný maximální výkon $30. Nastavení můžete provést ručně.",
+      "check_unavailable": "Tato verze zatím nedokáže tento test na vašem laseru spustit.",
+      "recording_unavailable": "V této verzi není záznam k dispozici.",
+      "news": "Máme novinky pro váš model {model}.",
       "later": "Později",
       "cold_start_status": "Načíst stav po zapnutí",
       "different_laser": "Tento řadič neodpovídá uloženému laseru."

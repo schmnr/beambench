@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Laser setup reads longer controller settings replies and explains when
+  a missing power limit prevents a draft or laser mode is off. An expired
+  scan clears the old device selection and draft.
+- Setup reports can include a verified firmware version to distinguish
+  controllers that share a USB adapter. Raw replies stay on your computer.
+- Remembered laser notices use the same setup window and check the
+  controller before offering setup or simulation. You can restart a
+  simulation after stopping, failing or finishing it.
+
 - Laser setup can save a separate draft profile after a recognized serial
   reply. It keeps the smaller work area on each axis when sizes disagree
   and leaves the active profile unchanged.

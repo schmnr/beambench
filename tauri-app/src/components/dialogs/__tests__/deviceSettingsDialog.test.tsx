@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
+import { OnboardingHost } from '../LaserOnboardingDialog';
 import { DeviceSettingsDialog } from '../DeviceSettingsDialog';
 import { MachineProfileDialog } from '../../machine/MachineProfileDialog';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -125,7 +126,7 @@ describe('DeviceSettingsDialog', () => {
       };
       return command === 'get_machine_profiles' ? [] : null;
     });
-    render(<DeviceSettingsDialog onClose={onClose} initialTab="discovery" />);
+    render(<OnboardingHost><DeviceSettingsDialog onClose={onClose} initialTab="discovery" /></OnboardingHost>);
     const launch = await screen.findByTestId('discovery-tab-laser-not-listed');
     fireEvent.click(launch);
     fireEvent.keyDown(screen.getByTestId('onboarding-scan-before-btn'), { key: 'Escape' });
@@ -174,7 +175,7 @@ describe('DeviceSettingsDialog', () => {
       };
       return null;
     });
-    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} /></OnboardingHost>);
     const click = async (id: string) => {
       const button = await screen.findByTestId(id);
       await act(async () => { fireEvent.click(button); });

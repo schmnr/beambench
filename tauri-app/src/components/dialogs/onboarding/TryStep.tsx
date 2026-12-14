@@ -35,7 +35,11 @@ function Trace({ state }: { state: SimulationState }) {
   );
 }
 
-function Practice({ controller, onBack }: { controller: SimulationController; onBack: () => void }) {
+function Practice({ controller, onBack, onRetry }: {
+  controller: SimulationController;
+  onBack: () => void;
+  onRetry: () => void;
+}) {
   const { t } = useTranslation();
   const [runner] = useState(() => createOnboardingSimulation(controller));
   const state = useSyncExternalStore(runner.subscribe, runner.getSnapshot);
@@ -76,6 +80,9 @@ function Practice({ controller, onBack }: { controller: SimulationController; on
         {phase !== 'running' && (
           <Button className="mr-auto" onClick={onBack}>{t('dialog.onboarding.back_button')}</Button>
         )}
+        {terminal && (
+          <Button tone="primary" onClick={onRetry}>{t('dialog.onboarding.try_again')}</Button>
+        )}
         {phase === 'ready' && (
           <Button tone="primary" onClick={runner.run} data-testid="simulation-run">
             {t('dialog.quality_test.start')}
@@ -101,6 +108,7 @@ export function TryStep() {
   const { t } = useTranslation();
   const triage = useOnboardingStore((s) => s.triage);
   const goToStep = useOnboardingStore((s) => s.goToStep);
+  const [attempt, setAttempt] = useState(0);
   const [controller, setController] = useState<SimulationController>(
     () => simulationController(triage?.matched_adapter) ?? 'grbl',
   );
@@ -115,7 +123,12 @@ export function TryStep() {
         }))}
         onChange={(value) => setController(controllers.find((item) => item === value) ?? controller)}
       />
-      <Practice key={controller} controller={controller} onBack={() => goToStep(triage ? 'found' : 'scan')} />
+      <Practice
+        key={`${controller}-${attempt}`}
+        controller={controller}
+        onBack={() => goToStep(triage ? 'found' : 'scan')}
+        onRetry={() => setAttempt((previous) => previous + 1)}
+      />
     </div>
   );
 }

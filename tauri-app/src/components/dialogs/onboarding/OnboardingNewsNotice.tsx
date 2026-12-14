@@ -7,14 +7,17 @@ import { onboardingService } from '../../../services/onboardingService';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import { Button } from '../../shared/Button';
-import { LaserOnboardingDialog } from '../LaserOnboardingDialog';
+import type { ControllerSetup } from '../../../types/onboarding';
+import { useOnboardingHost } from '../LaserOnboardingDialog';
 
-export function OnboardingNewsNotice() {
+export function OnboardingNewsNotice({ onSetupKnownController }: {
+  onSetupKnownController: (target: ControllerSetup) => void;
+}) {
   const { t } = useTranslation();
   const remote = useRemoteHostStore((s) => s.enabled);
   const startup = useRef<Promise<StartupNotice | null> | null>(null);
   const [notice, setNotice] = useState<StartupNotice | null>(null);
-  const [open, setOpen] = useState(false);
+  const host = useOnboardingHost();
 
   useEffect(() => {
     let active = true;
@@ -31,13 +34,12 @@ export function OnboardingNewsNotice() {
     };
   }, []);
 
-  if (!notice || remote) return null;
-  const { laser, news } = notice;
-  if (open) {
-    return (
-      <LaserOnboardingDialog resumeLaser={laser} news={news} onClose={() => setNotice(null)} />
-    );
-  }
+  if (!notice || remote || host.active) return null;
+  const { laser } = notice;
+  const open = () => {
+    host.open(onSetupKnownController, notice);
+    setNotice(null);
+  };
 
   const later = async () => {
     setNotice(null);
@@ -57,7 +59,7 @@ export function OnboardingNewsNotice() {
       <span className="min-w-0 break-words">
         {t('dialog.onboarding.news', { model: laser.brand_and_model })}
       </span>
-      <Button tone="tint" onClick={() => setOpen(true)}>
+      <Button tone="tint" onClick={open}>
         {t('toolbars.main.open')}
       </Button>
       <Button tone="quiet" onClick={() => void later()}>

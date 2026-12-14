@@ -3,7 +3,7 @@ import { Button } from '../../shared/Button';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 
-export function ScanStep() {
+export function ScanStep({ resuming = false }: { resuming?: boolean }) {
   const { t } = useTranslation();
   const remoteMode = useRemoteHostStore((s) => s.enabled);
   const goToStep = useOnboardingStore((s) => s.goToStep);
@@ -40,13 +40,15 @@ export function ScanStep() {
             >
               {t('dialog.onboarding.scan_button')}
             </Button>
-            <Button
-              disabled={busy}
-              onClick={() => goToStep('simulate')}
-              data-testid="onboarding-simulate-btn"
-            >
-              {t('dialog.onboarding.simulate')}
-            </Button>
+            {!resuming && (
+              <Button
+                disabled={busy}
+                onClick={() => goToStep('simulate')}
+                data-testid="onboarding-simulate-btn"
+              >
+                {t('dialog.onboarding.simulate')}
+              </Button>
+            )}
           </div>
         </div>
       ) : (
@@ -68,17 +70,19 @@ export function ScanStep() {
         </div>
       )}
 
-      <div className="border-t border-bb-border pt-3">
-        <button
-          type="button"
-          className="text-xs text-bb-accent underline underline-offset-2 hover:text-bb-accent-hover"
-          disabled={busy}
-          onClick={skipToNetworkDossier}
-          data-testid="onboarding-network-skip-btn"
-        >
-          {t('dialog.onboarding.network_laser_link')}
-        </button>
-      </div>
+      {!resuming && (
+        <div className="border-t border-bb-border pt-3">
+          <button
+            type="button"
+            className="text-xs text-bb-accent underline underline-offset-2 hover:text-bb-accent-hover"
+            disabled={busy}
+            onClick={skipToNetworkDossier}
+            data-testid="onboarding-network-skip-btn"
+          >
+            {t('dialog.onboarding.network_laser_link')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

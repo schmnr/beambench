@@ -1558,7 +1558,12 @@
       "no": "Ei",
       "stopped": "Simulaatio pysäytetty",
       "complete": "Simulaatio valmis",
-      "news": "Mallille {model} on uutta kokeiltavaa.",
+      "try_again": "Yritä uudelleen",
+      "laser_mode_off": "Lasertila on pois käytöstä ($32=0). Luonnoksen tallentaminen ei muuta tätä asetusta.",
+      "missing_power": "Luonnos edellyttää kelvollista enimmäistehoa ($30). Voit silti määrittää asetukset käsin.",
+      "check_unavailable": "Tämä versio ei vielä voi tehdä tätä tarkistusta laserillasi.",
+      "recording_unavailable": "Tallennus ei ole käytettävissä tässä versiossa.",
+      "news": "Mallista {model} on uutta tietoa.",
       "later": "Myöhemmin",
       "cold_start_status": "Lue tila virran kytkemisen jälkeen",
       "different_laser": "Tämä ohjain ei vastaa tallennettua laseria."

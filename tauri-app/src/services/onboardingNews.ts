@@ -1,5 +1,7 @@
 import { useRemoteHostStore } from '../stores/remoteHostStore';
-import type { RememberedLaser } from '../types/onboarding';
+import {
+  controllerSetup, type ObservedSerialPort, type OnboardingTriageResult, type RememberedLaser,
+} from '../types/onboarding';
 import { invoke } from './invoke';
 import { onboardingService } from './onboardingService';
 
@@ -25,6 +27,61 @@ export interface LaserNews {
 export interface StartupNotice {
   laser: RememberedLaser;
   news: LaserNews;
+}
+
+export function canProbeSerial(triage: OnboardingTriageResult) {
+  return triage.diff.serial_ports.length > 0 && (
+    triage.summary_code === 'onboarding.triage.serial_unavailable' ||
+    (triage.summary_code === 'onboarding.triage.serial_needs_probe' && !triage.probe_transcript.length)
+  );
+}
+
+export function matchesLaserPort(laser: RememberedLaser, port: ObservedSerialPort) {
+  const fp = laser.fingerprint;
+  return fp.transport === 'serial' && port.vid != null && port.pid != null &&
+    fp.vendor_id === port.vid && fp.product_id === port.pid;
+}
+
+export type ResumeMatch = 'pending' | 'matched' | 'mismatch';
+
+export function resumeMatch(
+  laser: RememberedLaser,
+  news: LaserNews | undefined,
+  triage: OnboardingTriageResult,
+  probedPort: string | null,
+): ResumeMatch {
+  if (triage.tier === 'no_device_detected') return 'pending';
+  const saved = laser.fingerprint;
+  const found = triage.fingerprint;
+  if (laser.id !== news?.laser_id || !saved) return 'mismatch';
+  const signature = saved.reply_signature;
+  if (saved.generic_bridge && !signature?.trim()) return 'mismatch';
+
+  // Before the probe the scan fingerprint can describe a different port.
+  if (canProbeSerial(triage)) {
+    return triage.diff.serial_ports.some((port) => matchesLaserPort(laser, port)) ? 'pending' : 'mismatch';
+  }
+  if (!found || saved.key !== found.key || saved.transport !== found.transport ||
+    (found.generic_bridge && !signature?.trim())) return 'mismatch';
+  if (signature && signature !== found.reply_signature) return 'mismatch';
+
+  // In a multi-device scan the first fingerprint need not be the supported board.
+  if (triage.tier === 'known_protocol') {
+    const target = controllerSetup(triage, probedPort);
+    if (target.kind === 'serial') return matchesLaserPort(laser, target.port) ? 'matched' : 'mismatch';
+    if (saved.transport !== 'raw_usb') return 'mismatch';
+    let device;
+    if (target.kind === 'usb') {
+      device = target.device;
+    } else if (triage.matched_adapter === 'bsl') {
+      const boards = triage.diff.usb_devices.filter((board) => board.known_hint === 'bsl_sea_laser');
+      if (boards.length === 1) device = boards[0];
+    }
+    if (!device || device.vendor_id !== saved.vendor_id || device.product_id !== saved.product_id) {
+      return 'mismatch';
+    }
+  }
+  return 'matched';
 }
 
 export async function loadStartupNotice(): Promise<StartupNotice | null> {

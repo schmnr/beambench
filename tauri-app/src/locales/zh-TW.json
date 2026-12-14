@@ -1558,7 +1558,12 @@
       "no": "否",
       "stopped": "模擬已停止",
       "complete": "模擬已完成",
-      "news": "您的 {model} 有新功能可以試用了。",
+      "try_again": "再試一次",
+      "laser_mode_off": "雷射模式已關閉（$32=0）。儲存草稿不會變更此設定。",
+      "missing_power": "建立草稿需要有效的最大功率值（$30）。您仍可手動設定。",
+      "check_unavailable": "此版本尚無法在您的雷射設備上執行這項檢查。",
+      "recording_unavailable": "此版本不支援錄製。",
+      "news": "您的 {model} 有新消息。",
       "later": "稍後",
       "cold_start_status": "讀取通電後的狀態",
       "different_laser": "此控制器與已記住的雷射機不相符。"
