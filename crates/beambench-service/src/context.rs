@@ -1177,6 +1177,9 @@ impl ServiceContext {
             }
             // A recipe replaces the complete stack, with fresh entry IDs on each
             // application. Legacy presets below retain their partial-update behavior.
+            // The recipe's global passes come with it, including back to 1.
+            beambench_core::validate_global_passes(preset.global_passes)?;
+            layer.global_passes = preset.global_passes;
             layer.entries = preset
                 .entries
                 .into_iter()
@@ -1997,6 +2000,7 @@ mod tests {
     fn save_material_inserts_new_preset() {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let preset = MaterialPreset {
+            global_passes: 1,
             id: Uuid::new_v4(),
             name: "Plywood".to_string(),
             material: "Plywood".to_string(),
@@ -2042,6 +2046,7 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let id = Uuid::new_v4();
         let preset1 = MaterialPreset {
+            global_passes: 1,
             id,
             name: "Old Name".to_string(),
             material: "Wood".to_string(),
@@ -2076,6 +2081,7 @@ mod tests {
         ctx.save_material(preset1).unwrap();
 
         let preset2 = MaterialPreset {
+            global_passes: 1,
             id,
             name: "New Name".to_string(),
             material: "Wood".to_string(),
@@ -2310,6 +2316,7 @@ mod tests {
         let layer_id = project.ensure_default_layer();
 
         let preset = MaterialPreset {
+            global_passes: 1,
             id: Uuid::new_v4(),
             name: "Acrylic".to_string(),
             material: "Acrylic".to_string(),
@@ -2355,6 +2362,34 @@ mod tests {
     }
 
     #[test]
+    fn apply_material_recipe_sets_global_passes_and_older_presets_leave_them() {
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut project = Project::new("Test");
+        let layer_id = project.ensure_default_layer();
+        let recipe = |global_passes| MaterialPreset {
+            entries: vec![beambench_core::CutEntryTemplate::from_entry(
+                &beambench_core::CutEntry::new(beambench_core::OperationType::Line),
+            )],
+            global_passes,
+            ..Default::default()
+        };
+        let apply = |preset: MaterialPreset, project: &mut Project| {
+            let id = preset.id;
+            ctx.save_material(preset).unwrap();
+            ctx.apply_material(id, layer_id, project)
+        };
+        apply(recipe(20), &mut project).unwrap();
+        assert_eq!(project.layers[0].global_passes, 20);
+        // A preset from before recipes changes only what it names.
+        apply(MaterialPreset::default(), &mut project).unwrap();
+        assert_eq!(project.layers[0].global_passes, 20);
+        // A recipe without global passes puts the layer back to one round.
+        apply(recipe(1), &mut project).unwrap();
+        assert_eq!(project.layers[0].global_passes, 1);
+        assert!(apply(recipe(0), &mut project).is_err());
+    }
+
+    #[test]
     fn apply_material_updates_raster_angle_settings() {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let mut project = Project::new("Test");
@@ -2367,6 +2402,7 @@ mod tests {
         }
 
         let preset = MaterialPreset {
+            global_passes: 1,
             id: Uuid::new_v4(),
             name: "Diagonal Raster".to_string(),
             material: "Birch".to_string(),
@@ -2436,6 +2472,7 @@ mod tests {
         let secondary_speed = layer.entries[1].speed_mm_min;
 
         let preset = MaterialPreset {
+            global_passes: 1,
             id: Uuid::new_v4(),
             name: "Primary Only".to_string(),
             material: "Acrylic".to_string(),

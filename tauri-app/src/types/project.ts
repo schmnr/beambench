@@ -259,6 +259,8 @@ export interface Layer {
   is_tool_layer: boolean;
   /** Design-only opacity for layers whose operation uses a filled appearance. */
   fill_opacity?: number;
+  /** Rounds a galvo job repeats the whole set of sub-layers. Absent means 1. */
+  global_passes?: number;
   /** Set on the layer holding the camera line-up pattern. */
   camera_pattern?: PatternLayoutTag | null;
 }
@@ -276,6 +278,7 @@ export interface LayerPatch {
   visible?: boolean;
   color_tag?: string;
   fill_opacity?: number;
+  global_passes?: number;
 }
 
 // --- Raster adjustments ---

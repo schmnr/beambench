@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Galvo layers have a Global passes setting. It runs all the layer's
+  sub-layers in order and then repeats the whole set, up to 500 times, which
+  suits deep engraving and cutting metal. Each sub-layer's own Passes still
+  runs inside every round. The preview, time estimate and progress use the
+  real repeated job, and the number is saved in projects, material presets
+  and copied layer settings. A job that would be too large is refused with a
+  message. It cannot be combined with 3D Sliced. Not yet confirmed on a
+  physical laser.
+- The preview draws a fill or image that is repeated unchanged only once, so
+  jobs with many passes preview faster. The time estimate still counts every
+  pass.
 - Galvo lasers have a third frame shape, Trace. The positioning light
   follows the real outside edges of the artwork, hopping between separate
   objects, and loops until you finish framing. Images trace as their

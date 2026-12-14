@@ -161,8 +161,14 @@ pub fn paste_layer_entries(
     svc: State<'_, Arc<ServiceContext>>,
     layer_id: String,
     entries: Vec<CutEntryTemplate>,
+    global_passes: Option<u32>,
 ) -> Result<Layer, String> {
-    beambench_service::ops::workflows::project::paste_layer_entries(&svc, layer_id, entries)
+    beambench_service::ops::workflows::project::paste_layer_entries(
+        &svc,
+        layer_id,
+        entries,
+        global_passes,
+    )
 }
 #[tauri::command]
 pub fn remove_cut_entry(

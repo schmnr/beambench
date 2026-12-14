@@ -72,9 +72,9 @@ pub use import_pdf::{
     parse_pdf_artwork, parse_pdf_painted_paths, parse_pdf_paths,
 };
 pub use layer::{
-    CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate, DEPTH_LAYERS_MAX, DepthCleanup, Layer,
-    LayerBatchToggle, LayerId, LayerPatch, OperationType, PatternLayoutTag, RasterSettings,
-    VectorSettings,
+    CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate, DEPTH_LAYERS_MAX, DepthCleanup,
+    GLOBAL_PASSES_MAX, Layer, LayerBatchToggle, LayerId, LayerPatch, OperationType,
+    PatternLayoutTag, RasterSettings, VectorSettings, validate_global_passes,
 };
 pub use machine_profile::{
     MachineConnectionPreference, MachineProfile, MachineProfileId, MachineProfileSnapshot,

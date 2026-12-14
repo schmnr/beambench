@@ -130,6 +130,7 @@ async function objectsForPaste(
       created = await projectService.pasteLayerEntries(
         created.id,
         template.entries.map(cutEntryTemplate),
+        template.global_passes ?? 1,
       );
     }
 

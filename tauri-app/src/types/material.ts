@@ -5,6 +5,8 @@ import type { CutEntryTemplate, OperationType, RasterMode } from './project';
 export interface MaterialPreset {
   /** Complete recipe; absent on legacy partial presets. */
   entries?: CutEntryTemplate[];
+  /** Rounds a galvo job repeats the whole recipe. Absent means 1. */
+  global_passes?: number;
   id: string;
   name: string;
   material: string;

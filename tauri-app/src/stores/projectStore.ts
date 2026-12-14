@@ -906,6 +906,9 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
         ...(updates.visible !== undefined ? { visible: updates.visible } : {}),
         ...(updates.color_tag !== undefined ? { color_tag: updates.color_tag } : {}),
         ...(updates.fill_opacity !== undefined ? { fill_opacity: updates.fill_opacity } : {}),
+        // An unset value means 1, so setting 1 on such a layer changes nothing.
+        ...(updates.global_passes !== undefined && updates.global_passes !== (layer.global_passes ?? 1)
+          ? { global_passes: updates.global_passes } : {}),
       });
       if (JSON.stringify(candidate) === JSON.stringify(layer)) {
         return false;
@@ -925,7 +928,8 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
           && updates.name === undefined
           && updates.enabled === undefined
           && updates.visible === undefined
-          && updates.color_tag === undefined;
+          && updates.color_tag === undefined
+          && updates.global_passes === undefined;
         if (!displayOnlyUpdate) invalidatePreview();
         await refreshUndo();
       }
@@ -1139,17 +1143,17 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       gcode_suffix: e.gcode_suffix,
       output_enabled: e.output_enabled,
     }));
-    useUiStore.getState().setLayerSettingsClipboard(templates);
+    useUiStore.getState().setLayerSettingsClipboard(templates, layer.global_passes ?? 1);
   },
 
   pasteLayerSettings: async (layerId) => {
     const generation = documentGeneration;
-    const clipboard = useUiStore.getState().layerSettingsClipboard;
+    const { layerSettingsClipboard: clipboard, layerSettingsGlobalPasses: globalPasses } = useUiStore.getState();
     if (!clipboard || clipboard.length === 0) return;
     const target = get().project?.layers.find((layer) => layer.id === layerId);
     if (target?.is_tool_layer) return;
     try {
-      const updated = requireCurrentDocument(generation, await projectService.pasteLayerEntries(layerId, clipboard));
+      const updated = requireCurrentDocument(generation, await projectService.pasteLayerEntries(layerId, clipboard, globalPasses));
       const { project } = get();
       if (project) {
         set({

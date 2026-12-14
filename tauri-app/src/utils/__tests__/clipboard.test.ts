@@ -186,7 +186,7 @@ describe('clipboardCut', () => {
         speed_mm_min: 1200,
         power_percent: 35,
       }),
-    ]);
+    ], 1);
     expect(pasteObjects).toHaveBeenCalledWith(
       [expect.objectContaining({ id: 'obj-1', layer_id: 'recreated-layer' })],
       false,

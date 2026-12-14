@@ -978,6 +978,27 @@ mod tests {
     }
 
     #[test]
+    fn repeated_rounds_stay_one_fiber_group_and_run_proportionally_longer() {
+        // Global passes reach the job as the same segments again, in order.
+        let layer = depth_layer();
+        let once = prepared(&layer, vec![hatch(&layer, None)]);
+        let twice = prepared(&layer, vec![hatch(&layer, None); 2]);
+        let thrice = prepared(&layer, vec![hatch(&layer, None); 3]);
+        assert_eq!(once.job.groups.len(), 1);
+        assert_eq!(thrice.job.groups.len(), 1);
+        // Each further round adds the same commands and the same time on
+        // top of the job's fixed start and end.
+        let commands = |run: &PreparedBslRun| run.job.groups[0].operations.len();
+        let round = commands(&twice) - commands(&once);
+        assert!(round > 0);
+        assert_eq!(commands(&thrice) - commands(&twice), round);
+        let round_secs = twice.estimated_secs() - once.estimated_secs();
+        assert!(round_secs > 0.0);
+        assert!((thrice.estimated_secs() - twice.estimated_secs() - round_secs).abs() < 1e-6);
+        assert!(thrice.pass_markers().is_empty());
+    }
+
+    #[test]
     fn an_ordinary_job_has_no_pass_markers() {
         let layer = depth_layer();
         let run = prepared(&layer, vec![hatch(&layer, None)]);

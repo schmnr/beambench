@@ -531,6 +531,7 @@ export function MaterialLibrary() {
               speed_mm_min: entry.speed_mm_min,
               power_percent: entry.power_percent,
               passes: entry.vector_settings?.passes ?? entry.raster_settings?.passes ?? 1,
+              ...((layer.global_passes ?? 1) > 1 && { global_passes: layer.global_passes }),
               notes: '',
               category: '',
             }, layer.entries.map(e => pinSource(e, profile))));

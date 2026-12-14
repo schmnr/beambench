@@ -1599,6 +1599,17 @@ fn update_layer(
     if let Some(visible) = patch.visible {
         layer.visible = visible;
     }
+    if let Some(global_passes) = patch.global_passes {
+        beambench_core::validate_global_passes(global_passes).map_err(|message| DesignError {
+            op_index: None,
+            op: None,
+            code: "INVALID_GLOBAL_PASSES",
+            message,
+        })?;
+        if !layer.is_tool_layer {
+            layer.global_passes = global_passes;
+        }
+    }
     if let Some(color_tag) = patch.color_tag {
         layer.color_tag = beambench_common::ColorTag(
             beambench_common::canonical_palette_color_tag(&color_tag).into(),

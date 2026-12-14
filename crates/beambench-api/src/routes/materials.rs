@@ -207,6 +207,7 @@ mod tests {
         let router = crate::routes::build_router(ctx.clone());
 
         let preset = MaterialPreset {
+            global_passes: 1,
             id: uuid::Uuid::new_v4(),
             name: "Test Material".to_string(),
             material: "Wood".to_string(),
@@ -289,6 +290,7 @@ mod tests {
         let router = crate::routes::build_router(ctx.clone());
 
         let preset = MaterialPreset {
+            global_passes: 1,
             id: uuid::Uuid::new_v4(),
             name: "Imported Plywood".to_string(),
             material: "Wood".to_string(),

@@ -95,6 +95,11 @@ export function MarkingSummary({ layers, profile, preview, objects }: {
           {rows.map(({ layer, entry }) => (
             <div key={layer.id + entry.id} className="break-words py-1">
               <span className="text-bb-text-muted">{layer.name} · </span>
+              {features.galvo && (layer.global_passes ?? 1) > 1 && (
+                <span data-testid="marking-global-passes">
+                  {t('panels.sub_layer_stack.global_passes')} {layer.global_passes} · {' '}
+                </span>
+              )}
               <MarkingSettings entry={entry} profile={profile} />
             </div>
           ))}

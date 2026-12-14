@@ -208,7 +208,9 @@ interface UiStoreState {
   // M4: app-scoped layer-settings clipboard. Cleared on project create/open/close/replace by
   // projectStore. Use `setLayerSettingsClipboard(null)` to clear explicitly.
   layerSettingsClipboard: CutEntryTemplate[] | null;
-  setLayerSettingsClipboard: (entries: CutEntryTemplate[] | null) => void;
+  /** Global passes of the layer the settings were copied from. */
+  layerSettingsGlobalPasses: number | null;
+  setLayerSettingsClipboard: (entries: CutEntryTemplate[] | null, globalPasses?: number | null) => void;
 
   // M4: transient flash highlight on the canvas. Set by projectStore.flashLayer; auto-clears
   // after FLASH_DURATION_MS.
@@ -542,6 +544,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   jobOptions: { ...DEFAULT_JOB_OPTIONS },
   hasClipboard: false,
   layerSettingsClipboard: null,
+  layerSettingsGlobalPasses: null,
   flashedLayerId: null,
   showLastPosition: false,
   lockAspect: false,
@@ -1454,7 +1457,8 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
   setHasClipboard: (has) => set({ hasClipboard: has }),
 
-  setLayerSettingsClipboard: (entries) => set({ layerSettingsClipboard: entries }),
+  setLayerSettingsClipboard: (entries, globalPasses = null) =>
+    set({ layerSettingsClipboard: entries, layerSettingsGlobalPasses: entries ? globalPasses : null }),
 
   flashLayer: (layerId) => {
     set({ flashedLayerId: layerId });

@@ -72,6 +72,8 @@ const RASTER_MODE_NEWSPRINT = 'newsprint' as const;
 const RASTER_MODE_SKETCH = 'sketch' as const;
 const RASTER_MODE_DEPTH_MAP = 'depth_map' as const;
 const MAX_PASSES = 50;
+/** Matches the planner's limit. */
+const MAX_GLOBAL_PASSES = 500;
 const MAX_SUB_LAYERS = 11;
 /** Mockup 5.2: the number box beside each core field label is 118 px wide. */
 const CORE_FIELD_WIDTH = 'w-[118px]';
@@ -306,6 +308,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const removeCutEntry = useProjectStore((s) => s.removeCutEntry);
   const reorderCutEntry = useProjectStore((s) => s.reorderCutEntry);
   const updateCutEntry = useProjectStore((s) => s.updateCutEntry);
+  const updateLayer = useProjectStore((s) => s.updateLayer);
   const resetCutEntryToDefaults = useProjectStore((s) => s.resetCutEntryToDefaults);
   const appSettings = useAppStore((s) => s.settings);
   const displayUnit = appSettings?.display_unit === DISPLAY_UNIT_INCHES ? DISPLAY_UNIT_INCHES : DISPLAY_UNIT_MM;
@@ -412,10 +415,39 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
     setActiveEntry(entries[next].id);
     tabRefs.current[next]?.focus();
   };
+  // Global passes repeat the whole stack on galvo machines. Shown once there
+  // is a stack to repeat, and always while the value is in effect.
+  const globalPasses = layer.global_passes ?? 1;
+  const showGlobalPasses = features.galvo && (entries.length > 1 || globalPasses > 1);
+  // The planner refuses to repeat a sliced depth engraving it would output.
+  const globalPassesBlocked = entries.some((entry) =>
+    entry.output_enabled !== false &&
+    (entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL) &&
+    entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP);
   return (
     <div className="flex flex-col gap-2">
       {entries.length > 1 && (
         <div className="text-hint text-bb-text-muted">{t('panels.sub_layer_stack.order_hint')}</div>
+      )}
+      {showGlobalPasses && (
+        <div className="flex flex-col gap-1" data-cut-control="global-passes">
+          <NumberInput commit="blur"
+            label={t('panels.sub_layer_stack.global_passes')}
+            value={globalPasses}
+            min={1} max={MAX_GLOBAL_PASSES} step={1}
+            inputWidthClassName={CORE_FIELD_WIDTH}
+            testId="sub-layer-global-passes"
+            onChange={(value) => void updateLayer(layer.id, {
+              global_passes: Math.min(MAX_GLOBAL_PASSES, Math.max(1, Math.round(value))),
+            })} />
+          {globalPasses > 1 && (
+            <span className="text-hint text-bb-text-muted" data-testid="sub-layer-global-passes-hint">
+              {t(globalPassesBlocked
+                ? 'panels.sub_layer_stack.global_passes_depth_hint'
+                : 'panels.sub_layer_stack.global_passes_hint', { total: globalPasses })}
+            </span>
+          )}
+        </div>
       )}
       {entries.length > 1 && (
       <div

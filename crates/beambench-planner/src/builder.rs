@@ -2352,6 +2352,19 @@ impl RasterPlanBudget {
         self.check(self.bytes, self.runs)
     }
 
+    /// Charge further copies of rows that were already included once.
+    /// Pixel-backed rows share their bitmap, so only their runs count again.
+    fn include_copies(&mut self, rows: &[Scanline], copies: usize) -> Result<(), PlannerError> {
+        let bytes = match rows.first().and_then(|row| row.runs.retained_bitmap()) {
+            Some(_) => 0,
+            None => rows.iter().map(|row| row.runs.expanded_bytes()).sum(),
+        };
+        let runs: usize = rows.iter().map(|row| row.runs.len()).sum();
+        self.bytes = self.bytes.saturating_add(bytes.saturating_mul(copies));
+        self.runs = self.runs.saturating_add(runs.saturating_mul(copies));
+        self.check(self.bytes, self.runs)
+    }
+
     fn check(&self, bytes: usize, runs: usize) -> Result<(), PlannerError> {
         if bytes > self.max_bytes || runs > self.max_runs {
             return Err(PlannerError::InvalidSettings(self.too_large.into()));
@@ -2606,6 +2619,98 @@ fn apply_flood_fill(processed: &mut beambench_raster::ProcessedRaster) {
             processed.data = gray.into_raw();
         }
     }
+}
+
+/// Most work the repeated rounds of a job may hold: one unit per vector
+/// point and two per scan run, which the galvo compiler turns into a jump
+/// and a mark. Kept under the compiler's command limit, so an oversized job
+/// is refused when it is prepared and not when it is started.
+pub const MAX_GLOBAL_PASS_UNITS_PER_JOB: usize = 8_000_000;
+
+fn global_passes_depth_error() -> PlannerError {
+    PlannerError::InvalidSettings(
+        "[global_passes_depth] 3D Sliced has its own passes, so it cannot be combined with Global passes. Set Global passes to 1."
+            .into(),
+    )
+}
+
+/// Repeat the segments one layer has just produced, so the job runs the
+/// whole ordered set of its sub-layers `rounds` times. `segment_start` and
+/// `boundary_start` mark where the layer began. `units_used` counts the
+/// repeated work of the whole job.
+#[allow(clippy::too_many_arguments)]
+fn repeat_layer_rounds(
+    segments: &mut Vec<PlanSegment>,
+    order_boundaries: &mut Vec<usize>,
+    segment_start: usize,
+    boundary_start: usize,
+    rounds: u32,
+    wobble_points_in_round: usize,
+    wobble_points_used: &mut usize,
+    raster_budget: &mut RasterPlanBudget,
+    units_used: &mut usize,
+) -> Result<(), PlannerError> {
+    let round = &segments[segment_start..];
+    if round.is_empty() {
+        return Ok(());
+    }
+    if round.iter().any(|segment| {
+        matches!(
+            segment,
+            PlanSegment::Raster {
+                depth_pass: Some(_),
+                ..
+            }
+        )
+    }) {
+        return Err(global_passes_depth_error());
+    }
+    let too_large = || {
+        PlannerError::InvalidSettings(
+            "[global_passes_too_large] Global passes would make this job too large. Use fewer global passes or fewer sub-layer passes, then try again."
+                .into(),
+        )
+    };
+    let copies = rounds as usize - 1;
+    let units: usize = round
+        .iter()
+        .map(|segment| match segment {
+            PlanSegment::Vector { polyline, .. } => polyline.len(),
+            PlanSegment::Raster { scanlines, .. } => {
+                2 * scanlines.iter().map(|row| row.runs.len()).sum::<usize>()
+            }
+            _ => 0,
+        })
+        .sum();
+    *units_used = units_used.saturating_add(units.saturating_mul(rounds as usize));
+    if *units_used > MAX_GLOBAL_PASS_UNITS_PER_JOB {
+        return Err(too_large());
+    }
+    *wobble_points_used =
+        wobble_points_used.saturating_add(wobble_points_in_round.saturating_mul(copies));
+    if *wobble_points_used > crate::wobble::MAX_WOBBLE_POINTS_PER_JOB {
+        return Err(too_large());
+    }
+    for segment in round {
+        if let PlanSegment::Raster { scanlines, .. } = segment {
+            raster_budget
+                .include_copies(scanlines, copies)
+                .map_err(|_| too_large())?;
+        }
+    }
+
+    let round_len = segments.len() - segment_start;
+    let round_boundaries = order_boundaries[boundary_start..].to_vec();
+    segments.reserve(round_len * copies);
+    for copy in 1..=copies {
+        order_boundaries.extend(
+            round_boundaries
+                .iter()
+                .map(|start| start + copy * round_len),
+        );
+        segments.extend_from_within(segment_start..segment_start + round_len);
+    }
+    Ok(())
 }
 
 /// Replace the path of each vector segment with its wobble. `used` counts
@@ -2879,6 +2984,7 @@ fn build_plan_inner(
 
     let mut all_segments = Vec::new();
     let mut wobble_points_used = 0usize;
+    let mut global_pass_units = 0usize;
     // Start index of every layer entry and every pass. Travel optimization
     // may reorder only within one of these runs: across them it would change
     // layer order (cut before engrave) or interleave passes.
@@ -2901,6 +3007,18 @@ fn build_plan_inner(
         if input.cancellation.should_cancel() {
             return Err(PlannerError::Cancelled);
         }
+        // Global passes repeat a galvo layer's whole set of sub-layers.
+        // Other machines ignore the setting.
+        let rounds = if input.depth_map_output == crate::DepthMapOutput::Galvo {
+            beambench_core::validate_global_passes(layer.global_passes)
+                .map_err(PlannerError::InvalidSettings)?;
+            layer.global_passes
+        } else {
+            1
+        };
+        let layer_segment_start = all_segments.len();
+        let layer_boundary_start = order_boundaries.len();
+        let layer_wobble_start = wobble_points_used;
         // Collect visible objects for this layer. Locking is an editing
         // constraint and must not remove an object from the generated job.
         // Priority is an optimization ordering key rather than an unconditional
@@ -2974,6 +3092,21 @@ fn build_plan_inner(
                     ),
                 });
             }
+        }
+
+        // Refuse a sliced depth image in a repeated layer before slicing it.
+        if rounds > 1
+            && !raster_objects.is_empty()
+            && layer.entries.iter().any(|entry| {
+                entry.output_enabled
+                    && matches!(entry.operation, OperationType::Image | OperationType::Fill)
+                    && entry
+                        .raster_settings
+                        .as_ref()
+                        .is_some_and(|settings| settings.mode == RasterMode::DepthMap)
+            })
+        {
+            return Err(global_passes_depth_error());
         }
 
         for entry in &layer.entries {
@@ -4155,6 +4288,20 @@ fn build_plan_inner(
                     _ => {}
                 }
             }
+        }
+
+        if rounds > 1 {
+            repeat_layer_rounds(
+                &mut all_segments,
+                &mut order_boundaries,
+                layer_segment_start,
+                layer_boundary_start,
+                rounds,
+                wobble_points_used - layer_wobble_start,
+                &mut wobble_points_used,
+                &mut raster_budget,
+                &mut global_pass_units,
+            )?;
         }
     }
 
@@ -11240,5 +11387,249 @@ mod tests {
         );
         // One pass of the same job fits.
         depth_plan(&wobble_project(wobble_on(0.2, 0.005), |_| {})).unwrap();
+    }
+
+    // ---- Galvo global passes ----
+
+    /// A square on one layer with a Line sub-layer and a Fill sub-layer.
+    fn global_passes_project(global_passes: u32, line_passes: u32) -> Project {
+        let mut project = wobble_project(None, |s| s.passes = line_passes);
+        let layer = project.layers.last_mut().unwrap();
+        let mut fill = CutEntry::new(OperationType::Fill);
+        fill.raster_settings.as_mut().unwrap().line_interval_mm = 1.0;
+        layer.entries.push(fill);
+        layer.global_passes = global_passes;
+        project
+    }
+
+    /// The sub-layer of each marking segment, in plan order.
+    fn marking_entries(plan: &ExecutionPlan) -> Vec<String> {
+        plan.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Vector { cut_entry_id, .. }
+                | PlanSegment::Raster { cut_entry_id, .. } => Some(cut_entry_id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn global_passes_repeat_the_whole_set_of_sub_layers_in_order() {
+        let once = depth_plan(&global_passes_project(1, 2)).unwrap();
+        let thrice = depth_plan(&global_passes_project(3, 2)).unwrap();
+        let round = marking_entries(&once);
+        // Line twice, then the fill, inside every round.
+        assert_eq!(round.len(), 3);
+        assert_eq!(round[0], round[1]);
+        assert_ne!(round[1], round[2]);
+        // Entry ids differ between the two projects, so compare the shape.
+        let shape = |entries: &[String]| -> Vec<usize> {
+            entries
+                .iter()
+                .map(|id| entries.iter().position(|other| other == id).unwrap())
+                .collect()
+        };
+        let repeated = marking_entries(&thrice);
+        assert_eq!(repeated.len(), 9);
+        assert_eq!(
+            shape(&repeated),
+            [shape(&round), shape(&round), shape(&round)].concat()
+        );
+        assert_eq!(thrice.bounds, once.bounds);
+        let burn = |plan: &ExecutionPlan| -> f64 {
+            vector_paths(plan)
+                .iter()
+                .map(|(path, closed)| crate::plan::vector_path_length(path, *closed))
+                .sum()
+        };
+        assert!((burn(&thrice) - 3.0 * burn(&once)).abs() < 1e-6);
+        assert!(thrice.estimated_duration_secs > once.estimated_duration_secs * 2.5);
+        assert!(thrice.estimated_duration_secs < once.estimated_duration_secs * 3.5);
+        assert!(thrice.warnings.len() == once.warnings.len());
+    }
+
+    #[test]
+    fn global_passes_are_ignored_on_gantry_machines_and_skip_disabled_sub_layers() {
+        let gantry = build_plan(&global_passes_project(3, 1)).unwrap();
+        assert_eq!(marking_entries(&gantry).len(), 2);
+        // A gantry plan does not refuse a value a galvo plan would.
+        assert!(build_plan(&global_passes_project(0, 1)).is_ok());
+
+        let mut project = global_passes_project(3, 1);
+        project.layers.last_mut().unwrap().entries[1].output_enabled = false;
+        assert_eq!(marking_entries(&depth_plan(&project).unwrap()).len(), 3);
+    }
+
+    #[test]
+    fn global_passes_repeat_wobble_and_cross_hatch_unchanged() {
+        let mut project = global_passes_project(2, 1);
+        {
+            let layer = project.layers.last_mut().unwrap();
+            layer.entries[0].galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+                wobble: wobble_on(0.2, 0.05),
+                ..Default::default()
+            });
+            let fill = layer.entries[1].raster_settings.as_mut().unwrap();
+            fill.angle_passes = 2;
+            fill.angle_increment_deg = 90.0;
+        }
+        let plan = depth_plan(&project).unwrap();
+        let marks: Vec<&PlanSegment> = plan
+            .segments
+            .iter()
+            .filter(|segment| !matches!(segment, PlanSegment::Travel { .. }))
+            .collect();
+        // Wobbled line, fill at 0 and at 90 degrees, then the same again.
+        assert_eq!(marks.len(), 6);
+        for index in 0..3 {
+            assert_eq!(marks[index], marks[index + 3]);
+        }
+        assert!(matches!(marks[0], PlanSegment::Vector { polyline, .. } if polyline.len() > 100));
+        // A copy still reads the rows of the round it repeats, so comparing
+        // the two never has to decode them.
+        for index in 1..3 {
+            let (
+                PlanSegment::Raster { scanlines, .. },
+                PlanSegment::Raster {
+                    scanlines: copy, ..
+                },
+            ) = (marks[index], marks[index + 3])
+            else {
+                panic!("expected a fill");
+            };
+            assert!(!scanlines.is_empty());
+            assert!(
+                scanlines
+                    .iter()
+                    .zip(copy)
+                    .all(|(row, copy)| row.runs.shares_storage_with(&copy.runs))
+            );
+        }
+    }
+
+    #[test]
+    fn global_passes_out_of_range_are_refused() {
+        for value in [0, beambench_core::GLOBAL_PASSES_MAX + 1] {
+            let error = depth_plan(&global_passes_project(value, 1)).unwrap_err();
+            assert!(
+                error.to_string().contains("[global_passes_invalid]"),
+                "{value}: {error}"
+            );
+        }
+        depth_plan(&global_passes_project(beambench_core::GLOBAL_PASSES_MAX, 1)).unwrap();
+    }
+
+    #[test]
+    fn global_passes_that_make_the_job_too_large_are_refused_across_layers() {
+        // A wobbled 160 mm outline at 0.01 mm a turn is 16,000 turns a round.
+        let heavy = |project: &mut Project, global_passes: u32| {
+            let mut extra = wobble_project(wobble_on(0.2, 0.01), |_| {});
+            let mut layer = extra.layers.pop().unwrap();
+            layer.global_passes = global_passes;
+            project.objects.push(extra.objects.pop().unwrap());
+            project.layers.push(layer);
+        };
+        let mut one = create_test_project();
+        heavy(&mut one, 2);
+        depth_plan(&one).unwrap();
+
+        let mut too_many_rounds = create_test_project();
+        heavy(&mut too_many_rounds, 100);
+        let error = depth_plan(&too_many_rounds)
+            .map(|plan| plan.segments.len())
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("[global_passes_too_large]"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn global_pass_work_is_counted_across_the_whole_job() {
+        let mut segments: Vec<PlanSegment> = Vec::new();
+        let mut boundaries = Vec::new();
+        let mut wobble_points = 0;
+        let mut budget = RasterPlanBudget::default();
+        let mut units = 0;
+        let line = |points: usize| PlanSegment::Vector {
+            polyline: vec![Point2D::new(0.0, 0.0); points],
+            closed: false,
+            power_percent: 10.0,
+            speed_mm_min: 1000.0,
+            layer_id: String::new(),
+            cut_entry_id: String::new(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        };
+        // Two layers of 2,500,000 points a round, two rounds each: either
+        // fits alone, together they pass 8,000,000.
+        segments.push(line(2_500_000));
+        boundaries.push(0);
+        repeat_layer_rounds(
+            &mut segments,
+            &mut boundaries,
+            0,
+            0,
+            2,
+            0,
+            &mut wobble_points,
+            &mut budget,
+            &mut units,
+        )
+        .unwrap();
+        assert_eq!(segments.len(), 2);
+        assert_eq!(boundaries, vec![0, 1]);
+        segments.push(line(2_500_000));
+        boundaries.push(2);
+        let error = repeat_layer_rounds(
+            &mut segments,
+            &mut boundaries,
+            2,
+            2,
+            2,
+            0,
+            &mut wobble_points,
+            &mut budget,
+            &mut units,
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("[global_passes_too_large]"),
+            "{error}"
+        );
+        assert_eq!(segments.len(), 3, "nothing is copied once refused");
+    }
+
+    #[test]
+    fn global_passes_with_a_sliced_depth_sub_layer_are_refused_unless_it_is_off() {
+        let mut project = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
+        project.layers.last_mut().unwrap().global_passes = 2;
+        let error = depth_plan(&project).unwrap_err();
+        assert!(
+            error.to_string().contains("[global_passes_depth]"),
+            "{error}"
+        );
+
+        // With its output off the sliced sub-layer is not part of the round.
+        let layer = project.layers.last_mut().unwrap();
+        layer.entries[0].output_enabled = false;
+        layer.entries.push(CutEntry::new(OperationType::Line));
+        let layer_id = layer.id;
+        project.objects.push(ProjectObject::new(
+            "Square",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+        assert_eq!(vector_paths(&depth_plan(&project).unwrap()).len(), 2);
     }
 }

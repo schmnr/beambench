@@ -12,6 +12,13 @@ pub struct MaterialPreset {
     /// The flat fields below remain as a primary-entry summary and legacy format.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<CutEntryTemplate>,
+    /// How many times a galvo job repeats the whole recipe. Not written
+    /// when 1.
+    #[serde(
+        default = "crate::layer::default_global_passes_value",
+        skip_serializing_if = "crate::layer::is_default_global_passes"
+    )]
+    pub global_passes: u32,
     pub id: Uuid,
     pub name: String,
     pub material: String,
@@ -70,6 +77,7 @@ impl Default for MaterialPreset {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            global_passes: 1,
             id: Uuid::new_v4(),
             name: String::new(),
             material: String::new(),
@@ -192,6 +200,7 @@ mod tests {
     #[test]
     fn material_preset_roundtrips() {
         let preset = MaterialPreset {
+            global_passes: 1,
             id: Uuid::new_v4(),
             name: "Plywood Cut".to_string(),
             material: "Plywood".to_string(),
@@ -230,6 +239,7 @@ mod tests {
     #[test]
     fn material_preset_roundtrips_new_image_fields() {
         let preset = MaterialPreset {
+            global_passes: 1,
             id: Uuid::new_v4(),
             name: "Photo Engrave".to_string(),
             material: "Anodized Aluminum".to_string(),

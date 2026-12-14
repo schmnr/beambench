@@ -11,6 +11,34 @@ fn default_false() -> bool {
     false
 }
 
+/// Largest number of rounds a layer's sub-layers can be repeated.
+pub const GLOBAL_PASSES_MAX: u32 = 500;
+
+fn default_global_passes() -> u32 {
+    1
+}
+
+/// Serde default for other types that carry the setting.
+pub fn default_global_passes_value() -> u32 {
+    1
+}
+
+/// True for the value that is not written to files.
+pub fn is_default_global_passes(value: &u32) -> bool {
+    *value == 1
+}
+
+/// Check a number of global passes against the allowed range.
+pub fn validate_global_passes(value: u32) -> Result<(), String> {
+    if (1..=GLOBAL_PASSES_MAX).contains(&value) {
+        Ok(())
+    } else {
+        Err(format!(
+            "[global_passes_invalid] Global passes must be between 1 and {GLOBAL_PASSES_MAX}."
+        ))
+    }
+}
+
 fn default_fill_opacity() -> f64 {
     1.0
 }
@@ -630,6 +658,8 @@ pub struct LayerPatch {
     pub color_tag: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill_opacity: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub global_passes: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -648,6 +678,14 @@ pub struct Layer {
     #[serde(default = "default_fill_opacity")]
     pub fill_opacity: f64,
     pub entries: Vec<CutEntry>,
+    /// How many times a galvo job runs the whole ordered set of sub-layers.
+    /// Each sub-layer's own passes run inside every round. Not written when
+    /// 1, so files saved before this setting come out unchanged.
+    #[serde(
+        default = "default_global_passes",
+        skip_serializing_if = "is_default_global_passes"
+    )]
+    pub global_passes: u32,
     /// Set on the layer that holds the camera line-up pattern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera_pattern: Option<PatternLayoutTag>,
@@ -673,6 +711,7 @@ impl Layer {
             is_tool_layer: false,
             fill_opacity: default_fill_opacity(),
             entries: vec![CutEntry::new(operation)],
+            global_passes: 1,
             camera_pattern: None,
         }
     }
@@ -700,6 +739,7 @@ impl Layer {
     pub fn canonicalize_tool_layer(&mut self) {
         self.is_tool_layer = true;
         self.entries = vec![CutEntry::tool_marker()];
+        self.global_passes = 1;
     }
 
     /// M4 Sort Cuts Last heuristic: higher score → sorts later (more cut-like).
@@ -1027,6 +1067,58 @@ mod tests {
         };
         assert!(entry.apply_patch(&patch));
         assert!(entry.raster_settings.is_none());
+    }
+
+    #[test]
+    fn global_passes_default_to_one_and_are_not_written_until_set() {
+        let mut layer = Layer::new("Mark", OperationType::Line);
+        let mut value = serde_json::to_value(&layer).unwrap();
+        assert!(value.get("global_passes").is_none());
+        // A file from before the setting loads with one round.
+        assert!(
+            value
+                .as_object_mut()
+                .unwrap()
+                .remove("global_passes")
+                .is_none()
+        );
+        assert_eq!(
+            serde_json::from_value::<Layer>(value)
+                .unwrap()
+                .global_passes,
+            1
+        );
+
+        layer.global_passes = 20;
+        let json = serde_json::to_string(&layer).unwrap();
+        assert!(json.contains("\"global_passes\":20"));
+        assert_eq!(
+            serde_json::from_str::<Layer>(&json).unwrap().global_passes,
+            20
+        );
+
+        // A tool layer has no sub-layers to repeat.
+        layer.canonicalize_tool_layer();
+        assert_eq!(layer.global_passes, 1);
+
+        let patch: LayerPatch = serde_json::from_str(r#"{"global_passes":5}"#).unwrap();
+        assert_eq!(patch.global_passes, Some(5));
+        assert!(
+            serde_json::to_value(LayerPatch::default())
+                .unwrap()
+                .get("global_passes")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn global_passes_outside_one_to_the_maximum_are_refused() {
+        assert!(validate_global_passes(1).is_ok());
+        assert!(validate_global_passes(GLOBAL_PASSES_MAX).is_ok());
+        for value in [0, GLOBAL_PASSES_MAX + 1] {
+            let error = validate_global_passes(value).unwrap_err();
+            assert!(error.contains("[global_passes_invalid]"), "{error}");
+        }
     }
 
     #[test]

@@ -132,15 +132,57 @@ fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<(u32, bool), 
     }
 }
 
+/// Marks each fill or image segment that is an exact copy of an earlier one,
+/// as repeated passes and global passes produce. A copy draws nothing new, so
+/// the preview counts its distance and time without building it again. Each
+/// copy is given the index of the segment it repeats.
+fn repeated_rasters(plan: &ExecutionPlan) -> Vec<Option<usize>> {
+    let mut seen: std::collections::HashMap<(&str, usize, u64), Vec<usize>> =
+        std::collections::HashMap::new();
+    plan.segments
+        .iter()
+        .enumerate()
+        .map(|(index, segment)| {
+            let PlanSegment::Raster {
+                scanlines,
+                cut_entry_id,
+                scan_angle_deg,
+                depth_pass: None,
+                ..
+            } = segment
+            else {
+                return None;
+            };
+            let earlier = seen
+                .entry((
+                    cut_entry_id.as_str(),
+                    scanlines.len(),
+                    scan_angle_deg.to_bits(),
+                ))
+                .or_default();
+            let first = earlier
+                .iter()
+                .copied()
+                .find(|other| plan.segments[*other] == *segment);
+            if first.is_none() {
+                earlier.push(index);
+            }
+            first
+        })
+        .collect()
+}
+
 fn preview_sequences(
     plan: &ExecutionPlan,
     first_passes: &BTreeMap<(u32, bool), u32>,
+    repeated: &[Option<usize>],
 ) -> Vec<Option<usize>> {
     let mut next = 0;
     plan.segments
         .iter()
-        .map(|segment| {
-            segment_is_drawn(segment, first_passes).then(|| {
+        .zip(repeated)
+        .map(|(segment, repeated)| {
+            (repeated.is_none() && segment_is_drawn(segment, first_passes)).then(|| {
                 next += 1;
                 next - 1
             })
@@ -152,7 +194,7 @@ fn preview_sequences(
 /// per segment, `None` for a segment it does not draw. `distill_preview`
 /// numbers its items with this, so the two always agree.
 pub fn segment_preview_sequences(plan: &ExecutionPlan) -> Vec<Option<usize>> {
-    preview_sequences(plan, &depth_first_passes(plan))
+    preview_sequences(plan, &depth_first_passes(plan), &repeated_rasters(plan))
 }
 
 /// Distill an ExecutionPlan into lightweight PreviewData.
@@ -171,13 +213,18 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
     let mut distill_warnings: Vec<String> = Vec::new();
 
     let depth_first_pass = depth_first_passes(plan);
-    let sequences = preview_sequences(plan, &depth_first_pass);
+    let repeated = repeated_rasters(plan);
+    let sequences = preview_sequences(plan, &depth_first_pass, &repeated);
     if depth_first_pass.keys().any(|(_, cleanup)| *cleanup) {
         distill_warnings.push("3D Sliced shows the first cleanup pass for each image. The estimate includes all cleanup passes.".into());
     }
     let mut depth_summary_noted = false;
+    // Burn and travel distance of each raster that later copies repeat, so a
+    // copy adds them without reading its rows again.
+    let mut repeat_distances: std::collections::HashMap<usize, (f64, f64)> =
+        std::collections::HashMap::new();
 
-    for (segment, drawn_sequence) in plan.segments.iter().zip(sequences) {
+    for ((segment, drawn_sequence), repeated) in plan.segments.iter().zip(sequences).zip(repeated) {
         let seg_duration_secs = segment_duration(segment);
         match segment {
             PlanSegment::Travel { start, end } => {
@@ -232,22 +279,33 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 x_pixel_mm,
                 depth_pass,
             } => {
-                if depth_pass_is_skipped(depth_pass.as_ref(), &depth_first_pass) {
+                if repeated.is_some()
+                    || depth_pass_is_skipped(depth_pass.as_ref(), &depth_first_pass)
+                {
                     // Not drawn, but it is still marked: count its distance
                     // and lines.
-                    let row_burn_widths: Vec<f64> = scanlines
-                        .iter()
-                        .map(|scanline| {
-                            scanline
-                                .runs
-                                .iter()
-                                .map(|run| (run.end_x_mm - run.start_x_mm).abs())
-                                .sum()
-                        })
-                        .collect();
-                    burn_distance_mm += row_burn_widths.iter().sum::<f64>();
-                    travel_distance_mm +=
-                        raster_travel_mm(scanlines, &row_burn_widths, *overscan_mm);
+                    let measure = || {
+                        let row_burn_widths: Vec<f64> = scanlines
+                            .iter()
+                            .map(|scanline| {
+                                scanline
+                                    .runs
+                                    .iter()
+                                    .map(|run| (run.end_x_mm - run.start_x_mm).abs())
+                                    .sum()
+                            })
+                            .collect();
+                        (
+                            row_burn_widths.iter().sum::<f64>(),
+                            raster_travel_mm(scanlines, &row_burn_widths, *overscan_mm),
+                        )
+                    };
+                    let (burn_mm, travel_mm) = match repeated {
+                        Some(first) => *repeat_distances.entry(first).or_insert_with(measure),
+                        None => measure(),
+                    };
+                    burn_distance_mm += burn_mm;
+                    travel_distance_mm += travel_mm;
                     raster_line_count += scanlines.len();
                     continue;
                 }
@@ -1255,6 +1313,41 @@ mod tests {
             .filter(|warning| warning.contains("summarized for performance"))
             .count();
         assert_eq!(notes, 1);
+    }
+
+    #[test]
+    fn exact_repeats_of_a_fill_are_drawn_once_but_fully_counted() {
+        // 4,500 runs a copy is past the run-extent limit.
+        let untagged = |rows| {
+            let mut segment = depth_segment(1, 100, false, rows);
+            if let PlanSegment::Raster { depth_pass, .. } = &mut segment {
+                *depth_pass = None;
+            }
+            segment
+        };
+        let once = distill_preview(&make_plan(vec![untagged(4_500)]));
+        let plan = make_plan(vec![untagged(4_500); 100]);
+        let preview = distill_preview(&plan);
+        assert_eq!(preview.layers[0].raster_regions.len(), 1);
+        let notes = preview
+            .warnings
+            .iter()
+            .filter(|warning| warning.contains("summarized for performance"))
+            .count();
+        assert_eq!(notes, 1);
+        assert_eq!(
+            preview.stats.raster_line_count,
+            100 * once.stats.raster_line_count
+        );
+        assert!(
+            (preview.stats.burn_distance_mm - 100.0 * once.stats.burn_distance_mm).abs() < 1e-6
+        );
+        let sequences = segment_preview_sequences(&plan);
+        assert_eq!(sequences.iter().flatten().count(), 1);
+
+        // A different fill in between is still drawn.
+        let preview = distill_preview(&make_plan(vec![untagged(3), untagged(4), untagged(3)]));
+        assert_eq!(preview.layers[0].raster_regions.len(), 2);
     }
 
     #[test]

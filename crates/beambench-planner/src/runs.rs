@@ -63,7 +63,55 @@ impl Default for ScanRuns {
 }
 impl PartialEq for ScanRuns {
     fn eq(&self, other: &Self) -> bool {
-        self.iter().eq(other.iter())
+        self.shares_storage_with(other) || self.iter().eq(other.iter())
+    }
+}
+impl ScanRuns {
+    /// True when both rows read the same stored runs the same way, as the
+    /// copies of a repeated pass do. Answers without decoding any pixels.
+    pub(crate) fn shares_storage_with(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Storage::Explicit(a), Storage::Explicit(b)) => Arc::ptr_eq(a, b),
+            (
+                Storage::Pixels {
+                    raster: raster_a,
+                    row: row_a,
+                    origin: origin_a,
+                    reversed: reversed_a,
+                    transforms: transforms_a,
+                    ..
+                },
+                Storage::Pixels {
+                    raster: raster_b,
+                    row: row_b,
+                    origin: origin_b,
+                    reversed: reversed_b,
+                    transforms: transforms_b,
+                    ..
+                },
+            ) => {
+                Arc::ptr_eq(raster_a, raster_b)
+                    && row_a == row_b
+                    && origin_a.to_bits() == origin_b.to_bits()
+                    && reversed_a == reversed_b
+                    && transforms_a.len() == transforms_b.len()
+                    && transforms_a
+                        .iter()
+                        .zip(transforms_b)
+                        .all(|(a, b)| a.same_as(b))
+            }
+            _ => false,
+        }
+    }
+}
+impl Transform {
+    fn same_as(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Translate(a), Self::Translate(b))
+            | (Self::Reflect(a), Self::Reflect(b))
+            | (Self::Trim(a), Self::Trim(b)) => a.to_bits() == b.to_bits(),
+            _ => false,
+        }
     }
 }
 impl Serialize for ScanRuns {

@@ -290,3 +290,36 @@ fn a_wobble_that_leaves_the_field_is_refused_not_clipped() {
         Err(beambench_galvo::GalvoCompileError::OutsideField { .. })
     ));
 }
+
+#[test]
+fn global_passes_mark_the_whole_job_once_per_round() {
+    let marks = |global_passes: u32| {
+        let mut project =
+            beambench_project::persistence::load_project_from_bytes(FIXTURES[2].1).unwrap();
+        for layer in &mut project.layers {
+            layer.global_passes = global_passes;
+        }
+        let input = beambench_planner::PlannerInput::with_defaults()
+            .with_depth_map_output(beambench_planner::DepthMapOutput::Galvo);
+        let plan = beambench_planner::build_plan_with_input(&project, &input).unwrap();
+        let settings = fiber_profile(
+            project.workspace.bed_width_mm,
+            project.workspace.bed_height_mm,
+        );
+        let program = lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+        let list =
+            compile_galvo_program(&program, &settings, &GalvoCompileConfig::default()).unwrap();
+        let mut session = ready_session();
+        session.start(jcz_job(&list, &settings)).unwrap();
+        let mut ticks = 0;
+        while !session.advance().unwrap().completed {
+            ticks += 1;
+            assert!(ticks < 10_000_000, "job did not finish");
+        }
+        assert!(session.io().is_dark());
+        session.io().marks().len()
+    };
+    let once = marks(1);
+    assert!(once > 0);
+    assert_eq!(marks(3), once * 3);
+}
