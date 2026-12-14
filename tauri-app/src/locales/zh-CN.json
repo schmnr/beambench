@@ -1538,6 +1538,8 @@
       "review_probe_included": "包含 {count} 次只读串口查询记录。",
       "review_diff_only_note": "仅包含扫描期间新出现的设备。绝不会发送 USB 序列号或您当前打开的项目。",
       "sent_remembered": "感谢您。Beam Bench 会记住这台激光机。当新版本支持更多功能时，您会在这里看到提示。",
+      "saved_local": "已保存在本机，尚未发送。联网后，请检查并发送报告。",
+      "remember_failed": "Beam Bench 无法在本机记住此激光机。",
       "sent_network_only": "感谢您。我们已收到您激光机的信息，并将进行查看。"
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "USB 访问未更改。密码提示已关闭，或密码未被接受。",
     "usb_access_no_prompt": "此桌面无法询问管理员密码。Beam Bench 文档说明了如何手动允许 USB 访问。",
     "depth_map_too_large": "此 3D 分层图像过大，无法准备。请减少通过次数、加大线间距或缩小尺寸。",
+    "onboarding_scan_failed": "无法列出设备。请重新扫描。",
     "onboarding_job_active": "扫描或查询之前，请先完成或停止正在运行的任务。",
     "onboarding_no_baseline": "再次扫描之前，请先在拔下激光机的状态下运行第一次扫描。",
     "onboarding_port_not_in_diff": "扫描结果中未找到该串口。"

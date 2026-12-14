@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Laser setup now waits for your device selection, asks which serial port to
+  check when several appear, and keeps unrelated devices and raw replies out
+  of reports. It distinguishes saved files from sent reports and remembers
+  different laser models that use the same USB adapter. Tested with simulated
+  devices. Physical laser checks are still pending.
+
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.

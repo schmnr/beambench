@@ -28,7 +28,7 @@ import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { MachinePresetPanel } from '../machine/MachinePresetPanel';
-import { openLaserOnboarding } from '../../feedbackEvents';
+import { LaserOnboardingDialog } from './LaserOnboardingDialog';
 import { ControllerChoiceControls } from '../machine/ControllerChoiceControls';
 import {
   EMPTY_GALVO_CONNECTION_OPTIONS,
@@ -117,6 +117,7 @@ const ROTARY_AXIS_Z = 'z' as const;
 type CloseGuardResult = Promise<boolean>;
 type CandidateAction = Promise<void>;
 type PendingProfileAction =
+  | { type: 'connect' }
   | { type: 'new' }
   | { type: 'select'; profile: MachineProfile }
   | { type: 'import'; path: string };
@@ -150,6 +151,9 @@ export function DeviceSettingsDialog({
   const { t } = useTranslation();
   const showGrbl = useMachineStore(s => activeCapabilities(s).grbl);
   const [selectedTab, setActiveTab] = useState<TabId>(initialTab);
+  const [setupKnown, setSetupKnown] = useState<(() => void) | null>(null);
+  const connect = () => setActiveTab('connection');
+  const openOnboarding = () => setSetupKnown(() => connect);
   const activeTab = !showGrbl && selectedTab === 'grbl' ? 'machine' : selectedTab;
   const [machineCloseGuard, setMachineCloseGuard] = useState<CloseGuard | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
@@ -213,6 +217,7 @@ export function DeviceSettingsDialog({
   ];
 
   return createPortal(
+    <>
     <MovableResizableDialogFrame
       title={t('dialog.device_settings.title')}
       titleId="dialog-title"
@@ -274,25 +279,29 @@ export function DeviceSettingsDialog({
               title={tabs.find((tab) => tab.id === activeTab)?.label}
             />
             <div className="pb-2 pt-3">
-              <ConnectionTab active={activeTab === 'connection'} />
+              <ConnectionTab onOnboard={openOnboarding} active={activeTab === 'connection' && !setupKnown} />
               <MachineTab
                 active={activeTab === 'machine'}
                 onCloseGuardChange={setMachineCloseGuard}
               />
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
-              {activeTab === 'discovery' && <DiscoveryTab onG3Added={() => setActiveTab('connection')} />}
-              {activeTab === 'profiles' && <ProfilesTab />}
+              {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onG3Added={connect} />}
+              {activeTab === 'profiles' && <ProfilesTab onConnect={connect} onOnboard={(setup) => setSetupKnown(() => setup)} />}
             </div>
           </div>
         </div>
       </div>
-    </MovableResizableDialogFrame>,
+    </MovableResizableDialogFrame>
+    {setupKnown && (
+      <LaserOnboardingDialog onClose={() => setSetupKnown(null)} onSetupKnownController={setupKnown} />
+    )}
+    </>,
     document.body,
   );
 }
 
-function ConnectionTab({ active }: { active: boolean }) {
+function ConnectionTab({ active, onOnboard }: { active: boolean; onOnboard: () => void }) {
   const remoteEnabled = useRemoteHostStore((s) => s.enabled);
   const { t } = useTranslation();
   const sessionState = useMachineStore((s) => s.sessionState);
@@ -683,7 +692,7 @@ function ConnectionTab({ active }: { active: boolean }) {
               {t('dialog.device_settings.disconnect')}
             </DialogButton>
           </>
-        ) : <DiscoveryTab bslProfile />}
+        ) : <DiscoveryTab bslProfile onOnboard={onOnboard} />}
         {error && <p role="alert" className="text-label text-bb-error-fg">{wrapBackendError(error)}</p>}
       </div>
     );
@@ -874,7 +883,7 @@ function ConnectionTab({ active }: { active: boolean }) {
         <div className="border-t border-bb-border pt-2">
           <Button
             tone="quiet"
-            onClick={() => openLaserOnboarding()}
+            onClick={onOnboard}
             data-testid="connection-tab-laser-not-listed"
           >
             {t('panels.machine.preset.laser_not_listed')}
@@ -1688,7 +1697,9 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
   return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
 }
 
-function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean; onG3Added?: () => void }) {
+function DiscoveryTab({ bslProfile = false, onG3Added, onOnboard }: {
+  bslProfile?: boolean; onG3Added?: () => void; onOnboard: () => void;
+}) {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
     phase: 'idle' as const,
@@ -1791,7 +1802,7 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
             discoveryState.phase === 'completed' ? (
               <Button
                 className="mt-1"
-                onClick={() => openLaserOnboarding()}
+                onClick={onOnboard}
                 data-testid="discovery-tab-laser-not-listed"
               >
                 {t('panels.machine.preset.laser_not_listed')}
@@ -1903,7 +1914,7 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
             !candidates.some((candidate) => candidate.controller_model !== 'unknown') && (
               <div className="pt-2 text-center">
                 <Button
-                  onClick={() => openLaserOnboarding()}
+                  onClick={onOnboard}
                   data-testid="discovery-tab-laser-not-listed"
                 >
                   {t('panels.machine.preset.laser_not_listed')}
@@ -1917,7 +1928,10 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
   );
 }
 
-function ProfilesTab() {
+function ProfilesTab({ onConnect, onOnboard }: {
+  onConnect: () => void;
+  onOnboard: (setup: () => void) => void;
+}) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   const profiles = useMachineStore((s) => s.profiles);
@@ -2030,6 +2044,10 @@ function ProfilesTab() {
   };
 
   const runDiscardAction = (action: PendingProfileAction) => {
+    if (action.type === 'connect') {
+      onConnect();
+      return;
+    }
     if (action.type === 'new') {
       createNewProfile();
       return;
@@ -2056,6 +2074,8 @@ function ProfilesTab() {
     }
     setPendingDiscardAction(action);
   };
+
+  const onboardFromProfile = () => onOnboard(() => requestDiscardableAction({ type: 'connect' }));
 
   const handleNewProfile = () => {
     requestDiscardableAction({ type: 'new' });
@@ -2331,6 +2351,7 @@ function ProfilesTab() {
               />
               <div className="pt-3">
                 <MachinePresetPanel
+                  onOnboard={onboardFromProfile}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}

@@ -1538,6 +1538,8 @@
       "review_probe_included": "{count} csak olvasási soros ellenőrzést tartalmaz.",
       "review_diff_only_note": "Csak a keresés közben megjelent eszközök kerülnek be. USB sorozatszámok és a megnyitott projekted soha nem kerülnek elküldésre.",
       "sent_remembered": "Köszönjük. A Beam Bench megjegyzi ezt a lézert. Ha egy új verzió többre képes vele, itt fogod látni.",
+      "saved_local": "Mentve erre a számítógépre. Semmit nem küldtünk el. Ha újra van internetkapcsolat, ellenőrizze és küldje el a jelentést.",
+      "remember_failed": "A Beam Bench nem tudta megjegyezni ezt a lézert ezen a számítógépen.",
       "sent_network_only": "Köszönjük. Megkaptuk a lézered adatait és áttekintjük őket."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "Az USB-hozzáférés nem változott. A jelszókérő ablak bezárult, vagy a jelszót nem fogadta el.",
     "usb_access_no_prompt": "Ez az asztali környezet nem tudta bekérni a rendszergazdai jelszót. A Beam Bench dokumentációja megmutatja, hogyan engedélyezhető kézzel az USB-hozzáférés.",
     "depth_map_too_large": "Ez a 3D rétegenként kép túl nagy az előkészítéshez. Használjon kevesebb menetet, nagyobb vonalközt vagy kisebb méretet.",
+    "onboarding_scan_failed": "Nem sikerült lekérni az eszközlistát. Próbálja újra a keresést.",
     "onboarding_job_active": "Fejezd be vagy állítsd le a futó feladatot a keresés vagy lekérdezés előtt.",
     "onboarding_no_baseline": "Először futtasd a keresést leválasztott lézerrel, mielőtt újra keresel.",
     "onboarding_port_not_in_diff": "Ez a soros port nem található a keresési eredmények között."

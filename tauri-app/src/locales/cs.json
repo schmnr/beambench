@@ -1538,6 +1538,8 @@
       "review_probe_included": "Obsahuje {count} kontrol sériovým portem pouze pro čtení.",
       "review_diff_only_note": "Zahrnuta jsou pouze zařízení nalezená během skenování. Sériová čísla USB ani váš otevřený projekt se nikdy neposílají.",
       "sent_remembered": "Děkujeme. Beam Bench si tento laser zapamatuje. Až s ním nová verze zvládne víc, uvidíte to zde.",
+      "saved_local": "Uloženo v tomto počítači. Nic se neodeslalo. Po připojení k internetu zvolte kontrolu a odeslání zprávy.",
+      "remember_failed": "Beam Bench si na tomto počítači nemohl laser zapamatovat.",
       "sent_network_only": "Děkujeme. Údaje o vašem laseru jsme přijali a zkontrolujeme je."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "Přístup k USB se nezměnil. Výzva k zadání hesla byla zavřena nebo heslo nebylo přijato.",
     "usb_access_no_prompt": "Tato pracovní plocha nedokázala požádat o heslo správce. Dokumentace Beam Bench ukazuje, jak povolit přístup k USB ručně.",
     "depth_map_too_large": "Tento obrázek 3D po vrstvách je příliš velký na přípravu. Použijte méně průchodů, větší interval čar nebo menší rozměr.",
+    "onboarding_scan_failed": "Zařízení se nepodařilo vypsat. Zkuste skenování znovu.",
     "onboarding_job_active": "Před skenováním nebo dotazováním dokončete nebo zastavte běžící úlohu.",
     "onboarding_no_baseline": "Nejprve spusťte první skenování s odpojeným laserem, než budete skenovat znovu.",
     "onboarding_port_not_in_diff": "Tento sériový port nebyl nalezen ve výsledcích skenování."

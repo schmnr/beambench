@@ -1538,6 +1538,8 @@
       "review_probe_included": "Include {count} verifica/he seriale/i in sola lettura.",
       "review_diff_only_note": "Sono inclusi solo i dispositivi apparsi durante la scansione. I numeri di serie USB e il tuo progetto aperto non vengono mai inviati.",
       "sent_remembered": "Grazie. Beam Bench ricorderà questo laser. Quando una nuova versione potrà fare di più, lo vedrai qui.",
+      "saved_local": "Salvato su questo computer. Non è stato inviato nulla. Quando sei online, controlla e invia il rapporto.",
+      "remember_failed": "Beam Bench non ha potuto memorizzare questo laser su questo computer.",
       "sent_network_only": "Grazie. Abbiamo ricevuto i dettagli del tuo laser e li esamineremo."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "L'accesso USB non è stato modificato. La richiesta della password è stata chiusa o la password non è stata accettata.",
     "usb_access_no_prompt": "Questo desktop non ha potuto chiedere la password di amministratore. La documentazione di Beam Bench mostra come consentire l'accesso USB a mano.",
     "depth_map_too_large": "Questa immagine 3D a strati è troppo grande da preparare. Usa meno passate, un intervallo linee più ampio o una dimensione più piccola.",
+    "onboarding_scan_failed": "Impossibile elencare i dispositivi. Ripeti la scansione.",
     "onboarding_job_active": "Termina o ferma il lavoro in corso prima di scansionare o interrogare.",
     "onboarding_no_baseline": "Esegui prima la scansione con il laser scollegato prima di scansionare di nuovo.",
     "onboarding_port_not_in_diff": "Questa porta seriale non è stata trovata nei risultati della scansione."

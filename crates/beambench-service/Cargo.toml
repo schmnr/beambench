@@ -29,6 +29,7 @@ beambench-raster = { path = "../beambench-raster" }
 dirs = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+regex = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 chrono = { workspace = true }

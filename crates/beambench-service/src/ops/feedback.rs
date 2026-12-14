@@ -71,11 +71,65 @@ pub struct SubmitTransportRequest {
     pub bundle: DiagnosticBundleV1,
 }
 
+fn diagnostic_client() -> DiagnosticClient {
+    DiagnosticClient {
+        app_version: beambench_buildinfo::APP_VERSION.to_owned(),
+        tauri_version: None,
+        rust_version: Some(beambench_buildinfo::RUSTC_VERSION.to_owned()),
+        build_target: beambench_buildinfo::TARGET_TRIPLE.to_owned(),
+        git_sha: beambench_buildinfo::GIT_SHA.to_owned(),
+    }
+}
+
+fn onboarding_bundle(
+    ctx: &ServiceContext,
+    input: &FeedbackReportInput,
+) -> ServiceResult<DiagnosticBundleV1> {
+    let created_at = Utc::now().to_rfc3339();
+    let guard = ctx
+        .onboarding_session
+        .lock()
+        .map_err(|_| ServiceError::internal("Onboarding session unavailable"))?;
+    let session = guard.as_ref().ok_or_else(|| {
+        ServiceError::invalid_state("[onboarding_no_baseline] Onboarding session closed.")
+    })?;
+    Ok(DiagnosticBundleV1 {
+        schema_version: FEEDBACK_SCHEMA_VERSION,
+        kind: input.kind,
+        client: diagnostic_client(),
+        system: DiagnosticSystem {
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+            ..Default::default()
+        },
+        recent_logs: super::onboarding::format_log_entries(session, &created_at),
+        created_at,
+        machine: Default::default(),
+        ports_detected: vec![],
+        connection_events: vec![],
+        recent_serial: Default::default(),
+        recent_panics: vec![],
+        terminal_job: None,
+        project_metadata: None,
+        known_issues: vec![],
+        project_file_attached: false,
+        source_context: Some(beambench_common::feedback::FeedbackSourceContext {
+            source: "laser_onboarding".into(),
+            feature: Some("machine_onboarding".into()),
+            ..Default::default()
+        }),
+    })
+}
+
 pub fn build_bundle(
     input: &FeedbackReportInput,
     ctx: &ServiceContext,
 ) -> ServiceResult<DiagnosticBundleV1> {
     validate_feedback_input(input)?;
+    // Avoid even collecting unrelated hardware, projects and connection history.
+    if is_machine_onboarding_report(input) {
+        return onboarding_bundle(ctx, input);
+    }
 
     let project = ctx.project.lock().ok().and_then(|guard| guard.clone());
     let project_metadata = project
@@ -113,13 +167,7 @@ pub fn build_bundle(
         schema_version: FEEDBACK_SCHEMA_VERSION,
         kind: input.kind,
         created_at: Utc::now().to_rfc3339(),
-        client: DiagnosticClient {
-            app_version: beambench_buildinfo::APP_VERSION.to_owned(),
-            tauri_version: None,
-            rust_version: Some(beambench_buildinfo::RUSTC_VERSION.to_owned()),
-            build_target: beambench_buildinfo::TARGET_TRIPLE.to_owned(),
-            git_sha: beambench_buildinfo::GIT_SHA.to_owned(),
-        },
+        client: diagnostic_client(),
         system: super::system_diagnostics::collect(locale),
         machine,
         ports_detected,
@@ -175,20 +223,6 @@ pub fn build_bundle(
             bundle.machine = Default::default();
         }
     }
-    if is_machine_onboarding_report(input) {
-        // Report only the diff and staged dossier: pre-existing ports, unrelated
-        // active machine state, open projects, and prior jobs must never appear.
-        minimize_successful_job_compatibility_bundle(&mut bundle);
-        bundle.terminal_job = None;
-        bundle.machine = Default::default();
-        if let Ok(guard) = ctx.onboarding_session.lock()
-            && let Some(session) = guard.as_ref()
-        {
-            let entries = super::onboarding::format_log_entries(session, &bundle.created_at);
-            super::usb_identity_diagnostics::prepend(&mut bundle.recent_logs, entries);
-        }
-    }
-
     Ok(bundle)
 }
 
@@ -332,13 +366,16 @@ pub fn save_feedback_report(
     }
 
     let size_bytes = fs::metadata(path)?.len();
-    append_feedback_history(FeedbackHistoryEntry {
+    let history = append_feedback_history(FeedbackHistoryEntry {
         recorded_at: Utc::now().to_rfc3339(),
         kind: request.kind,
         title: request.title.clone(),
         report_id: None,
         saved_path: Some(path.to_string_lossy().to_string()),
-    })?;
+    });
+    if history.is_err() {
+        tracing::warn!("Could not record saved report in local history");
+    }
 
     Ok(SavedReport {
         path: path.to_string_lossy().to_string(),
@@ -407,6 +444,15 @@ fn submit_request(
     bundle: DiagnosticBundleV1,
     project_file_blob: Option<String>,
 ) -> SubmitFeedbackRequest {
+    let mut input = input;
+    if is_machine_onboarding_report(&input) {
+        for field in [&mut input.notes, &mut input.title, &mut input.description]
+            .into_iter()
+            .flatten()
+        {
+            *field = super::onboarding::scrub_text(field);
+        }
+    }
     SubmitFeedbackRequest {
         schema_version: FEEDBACK_SCHEMA_VERSION,
         kind: input.kind,
@@ -3582,5 +3628,91 @@ mod tests {
             transport.bundle.recent_logs.len()
                 <= crate::ops::onboarding::MAX_ONBOARDING_LOG_ENTRIES
         );
+    }
+
+    #[test]
+    fn onboarding_save_keeps_the_receipt_if_history_is_unwritable() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("report.json");
+        // A directory cannot be replaced by the history file on any platform.
+        fs::create_dir_all(feedback_history_path().unwrap()).unwrap();
+        let receipt = save_feedback_report(&ctx, onboarding_input("Details"), &path).unwrap();
+        assert_eq!(receipt.path, path.to_string_lossy());
+        let request: SubmitFeedbackRequest =
+            serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(request.notes.as_deref(), Some("Details"));
+    }
+
+    #[test]
+    fn onboarding_transport_scrubs_nested_strings_and_keeps_raw_probe_data_local() {
+        use beambench_common::onboarding::{
+            ObservedNetworkInterface, ObservedSerialPort, OnboardingProbeStep, ProbeOutcome,
+        };
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let notes = r"C:\Users\MockPerson\Desktop\manual.pdf owner@example.org token=abc123";
+        {
+            let mut guard = ctx.onboarding_session.lock().unwrap();
+            let session = guard.as_mut().unwrap();
+            session.staged_dossier.as_mut().unwrap().notes = notes.into();
+            let triage = session.triage.as_mut().unwrap();
+            triage.fingerprint.as_mut().unwrap().reply_signature = Some("unit-id-543".into());
+            triage.diff.serial_ports.push(ObservedSerialPort {
+                port_name: "/dev/cu.usbserial-UNIQUE42".into(),
+                vid: Some(0x0403),
+                pid: Some(0x6001),
+                manufacturer: None,
+                description: None,
+                driver: None,
+            });
+            triage
+                .diff
+                .network_interfaces
+                .push(ObservedNetworkInterface {
+                    name: "enx123456abcdef".into(),
+                    ipv4_kind: "private".into(),
+                    is_usb_like: true,
+                });
+            triage.probe_transcript.push(OnboardingProbeStep {
+                baud: 115200,
+                sent: "?".into(),
+                reply_printable: "secret".into(),
+                reply_hex: "73 65 63 72 65 74".into(),
+                outcome: ProbeOutcome::UnrecognizedReply,
+            });
+        }
+        let mut input = onboarding_input(notes);
+        input.reply_to_email = Some("reply@example.org".into());
+        input.source_context.as_mut().unwrap().stack = Some("unrelated".into());
+        let transport = build_submit_request_for_transport(&ctx, input).unwrap();
+        let body = String::from_utf8(transport.body).unwrap();
+        for private in [
+            "UNIQUE42",
+            "MockPerson",
+            "owner@example.org",
+            "abc123",
+            "unit-id-543",
+            "enx123456abcdef",
+            "secret",
+            "73 65 63",
+            "unrelated",
+        ] {
+            assert!(!body.contains(private), "{private}");
+        }
+        for expected in [
+            "port-1",
+            "interface-1",
+            "reply@example.org",
+            "probe_step",
+            "manual.pdf",
+        ] {
+            assert!(body.contains(expected), "{expected}");
+        }
+        for entry in transport.bundle.recent_logs {
+            serde_json::from_str::<serde_json::Value>(&entry.message).unwrap();
+        }
     }
 }

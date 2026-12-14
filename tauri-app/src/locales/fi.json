@@ -1538,6 +1538,8 @@
       "review_probe_included": "Sisältää {count} vain luku -sarjatarkistusta.",
       "review_diff_only_note": "Vain skannauksen aikana ilmestyneet laitteet sisältyvät. USB-sarjanumeroita ja avointa projektiasi ei koskaan lähetetä.",
       "sent_remembered": "Kiitos. Beam Bench muistaa tämän laserin. Kun uusi versio osaa tehdä sillä enemmän, näet sen täällä.",
+      "saved_local": "Tallennettu tälle tietokoneelle. Mitään ei lähetetty. Kun olet verkossa, tarkista ja lähetä raportti.",
+      "remember_failed": "Beam Bench ei voinut tallentaa laseria tälle tietokoneelle.",
       "sent_network_only": "Kiitos. Saimme laserisi tiedot ja tarkistamme ne."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "USB-käyttöä ei muutettu. Salasanakysely suljettiin tai salasanaa ei hyväksytty.",
     "usb_access_no_prompt": "Tämä työpöytä ei voinut kysyä pääkäyttäjän salasanaa. Beam Benchin dokumentaatio näyttää, miten USB-käyttö sallitaan käsin.",
     "depth_map_too_large": "Tämä 3D kerroksittain -kuva on liian suuri valmisteltavaksi. Käytä vähemmän ajoja, suurempaa viivaväliä tai pienempää kokoa.",
+    "onboarding_scan_failed": "Laiteluetteloa ei saatu. Hae uudelleen.",
     "onboarding_job_active": "Viimeistele tai pysäytä käynnissä oleva työ ennen skannausta tai kyselyä.",
     "onboarding_no_baseline": "Tee ensin skannaus laser irrotettuna ennen kuin skannaat uudelleen.",
     "onboarding_port_not_in_diff": "Tätä sarjaporttia ei löytynyt skannaustuloksista."

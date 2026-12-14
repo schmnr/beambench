@@ -1538,6 +1538,8 @@
       "review_probe_included": "Includes {count} read-only serial probe check(s).",
       "review_diff_only_note": "Only devices that appeared during the scan are included. USB serial numbers and your open project are never sent.",
       "sent_remembered": "Thank you. Beam Bench will remember this laser. When a new version can do more with it, you will see it here.",
+      "saved_local": "Saved on this computer. Nothing was sent. When online, choose Review and send to share this report.",
+      "remember_failed": "Beam Bench could not remember this laser on this computer.",
       "sent_network_only": "Thank you. We received your laser details and will review them."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "USB access was not changed. The password prompt was closed or the password was not accepted.",
     "usb_access_no_prompt": "This desktop could not ask for the administrator password. The Beam Bench documentation shows how to allow USB access by hand.",
     "depth_map_too_large": "This 3D Sliced image is too large to prepare. Use fewer passes, a wider line interval or a smaller size.",
+    "onboarding_scan_failed": "Could not list devices. Retry the scan.",
     "onboarding_job_active": "Finish or stop the running job before scanning or probing.",
     "onboarding_no_baseline": "Run the first scan with the laser unplugged before scanning again.",
     "onboarding_port_not_in_diff": "That serial port was not found in the scan results."

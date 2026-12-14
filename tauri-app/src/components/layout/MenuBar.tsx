@@ -1441,7 +1441,10 @@ export function MenuBar() {
       </div>
 
       {showProfileDialog && (
-        <MachineProfileDialog onClose={() => setShowProfileDialog(false)} />
+        <MachineProfileDialog
+          onClose={() => setShowProfileDialog(false)}
+          onConnect={() => setShowDeviceSettingsDialog(true)}
+        />
       )}
 
       {showDeviceSettingsDialog && (

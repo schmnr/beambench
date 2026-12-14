@@ -1538,6 +1538,8 @@
       "review_probe_included": "Bevat {count} alleen-lezen seriële controle(s).",
       "review_diff_only_note": "Alleen apparaten die tijdens de scan verschenen worden meegestuurd. USB-serienummers en uw geopende project worden nooit verzonden.",
       "sent_remembered": "Bedankt. Beam Bench onthoudt deze laser. Zodra een nieuwe versie er meer mee kan, ziet u het hier.",
+      "saved_local": "Op deze computer opgeslagen. Er is niets verzonden. Controleer en verstuur het rapport zodra je online bent.",
+      "remember_failed": "Beam Bench kon deze laser niet onthouden op deze computer.",
       "sent_network_only": "Bedankt. We hebben de gegevens van uw laser ontvangen en bekijken ze."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "De USB-toegang is niet gewijzigd. Het wachtwoordvenster is gesloten of het wachtwoord is niet geaccepteerd.",
     "usb_access_no_prompt": "Dit bureaublad kon niet om het beheerderswachtwoord vragen. De documentatie van Beam Bench laat zien hoe je USB-toegang met de hand toestaat.",
     "depth_map_too_large": "Deze afbeelding voor 3D in lagen is te groot om voor te bereiden. Gebruik minder passages, een groter lijninterval of een kleiner formaat.",
+    "onboarding_scan_failed": "Kan de apparatenlijst niet ophalen. Scan opnieuw.",
     "onboarding_job_active": "Voltooi of stop de lopende taak voordat u scant of bevraagt.",
     "onboarding_no_baseline": "Voer eerst de scan uit met de laser losgekoppeld voordat u opnieuw scant.",
     "onboarding_port_not_in_diff": "Die seriële poort is niet gevonden in de scanresultaten."

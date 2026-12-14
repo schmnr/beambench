@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::net::Ipv4Addr;
+use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,9 @@ use beambench_discovery::hardware_snapshot::{
     classify_hardware_diff, diff_snapshots, filter_diff_excluding, is_generic_usb_serial_bridge,
     sanitize_device_string,
 };
-use beambench_serial::{RealSerialTransport, SerialError, SerialTransport, list_available_ports};
+use beambench_serial::{
+    RealSerialTransport, SerialError, SerialTransport, port_list::port_metadata,
+};
 use chrono::Utc;
 use nusb::MaybeFuture;
 use serde_json::json;
@@ -31,35 +34,58 @@ use crate::persist;
 
 pub const ONBOARDING_LOG_TARGET: &str = "machine_onboarding";
 pub const MAX_ONBOARDING_LOG_ENTRIES: usize = 24;
-/// Bound each compact JSON log message so it stays safely under the site's
-/// per-entry `recent_logs[i].message` cap.
+/// Keep individual device entries compact even for large composite devices.
 const MAX_ONBOARDING_LOG_MESSAGE_CHARS: usize = 1600;
-const SAFE_PROBE_BAUDS: &[u32] = &[
-    115_200, 250_000, 921_600, 460_800, 230_400, 57_600, 38_400, 19_200, 9_600,
-];
+// Explicit-profile devices use 230400 and 460800. Never sweep those rates.
+const SAFE_PROBE_BAUDS: &[u32] = &[115_200, 250_000, 921_600, 57_600, 38_400, 19_200, 9_600];
 const MARLIN_FALLBACK_BAUDS: &[u32] = &[250_000, 115_200];
 const DEFAULT_STEP_TIMEOUT: Duration = Duration::from_millis(350);
 const TOTAL_PROBE_BUDGET: Duration = Duration::from_secs(12);
+
+/// Optional subsystems can be unavailable (for example a missing camera backend).
+/// Only compare a category if both listings succeeded.
+#[derive(Default)]
+pub struct Scan {
+    devices: HardwareSnapshot,
+    cameras_unavailable: bool,
+    network_unavailable: bool,
+}
+
+fn scan_failed() -> ServiceError {
+    ServiceError::machine("[onboarding_scan_failed] Could not list devices. Retry the scan.")
+}
+
+fn stale_scan() -> ServiceError {
+    ServiceError::stale_revision("[onboarding_no_baseline] The scan or selection changed.")
+}
 
 /// Read-only hardware enumerator for before/after onboarding snapshots.
 /// Implementations must never open a USB device, claim an interface, open a
 /// camera stream, or send bytes to any hardware endpoint.
 pub trait HardwareEnumerator {
-    fn snapshot(&self) -> HardwareSnapshot;
+    fn snapshot(&self) -> ServiceResult<Scan>;
 }
 
 /// Real OS-backed read-only hardware enumerator.
 pub struct SystemEnumerator;
 
 impl HardwareEnumerator for SystemEnumerator {
-    fn snapshot(&self) -> HardwareSnapshot {
-        HardwareSnapshot {
-            taken_at: Utc::now().to_rfc3339(),
-            usb_devices: enumerate_usb_devices(),
-            serial_ports: enumerate_serial_ports(),
-            cameras: enumerate_cameras(),
-            network_interfaces: enumerate_network_interfaces(),
-        }
+    fn snapshot(&self) -> ServiceResult<Scan> {
+        let usb_devices = enumerate_usb_devices()?;
+        let serial_ports = enumerate_serial_ports()?;
+        let cameras = enumerate_cameras();
+        let network = enumerate_network_interfaces();
+        Ok(Scan {
+            cameras_unavailable: cameras.is_none(),
+            network_unavailable: network.is_none(),
+            devices: HardwareSnapshot {
+                taken_at: Utc::now().to_rfc3339(),
+                usb_devices,
+                serial_ports,
+                cameras: cameras.unwrap_or_default(),
+                network_interfaces: network.unwrap_or_default(),
+            },
+        })
     }
 }
 
@@ -80,12 +106,17 @@ impl FixedEnumerator {
 
 #[cfg(test)]
 impl HardwareEnumerator for FixedEnumerator {
-    fn snapshot(&self) -> HardwareSnapshot {
-        self.snapshots
+    fn snapshot(&self) -> ServiceResult<Scan> {
+        let devices = self
+            .snapshots
             .lock()
             .expect("fixed enumerator lock")
             .pop_front()
-            .unwrap_or_default()
+            .ok_or_else(scan_failed)?;
+        Ok(Scan {
+            devices,
+            ..Default::default()
+        })
     }
 }
 
@@ -107,6 +138,9 @@ impl SerialProbeOpener for RealSerialProbeOpener {
 
 #[derive(Debug, Clone, Default)]
 pub struct OnboardingSessionState {
+    pub(super) revision: Uuid,
+    pub(super) cameras_unavailable: bool,
+    pub(super) network_unavailable: bool,
     pub before: Option<HardwareSnapshot>,
     pub after: Option<HardwareSnapshot>,
     pub raw_diff: Option<HardwareDiff>,
@@ -142,16 +176,27 @@ pub fn capture_baseline_with(
     enumerator: &dyn HardwareEnumerator,
 ) -> ServiceResult<usize> {
     ensure_no_active_job(ctx)?;
-    let snapshot = enumerator.snapshot();
-    let count = snapshot.total_count();
+    // Retire the previous baseline before starting any fallible work.
+    let revision = Uuid::new_v4();
+    *ctx.onboarding_session
+        .lock()
+        .map_err(|e| lock_err("onboarding_session", e))? = Some(OnboardingSessionState {
+        revision,
+        ..Default::default()
+    });
+    let scan = enumerator.snapshot()?;
+    let count = scan.devices.total_count();
     let mut guard = ctx
         .onboarding_session
         .lock()
         .map_err(|e| lock_err("onboarding_session", e))?;
-    *guard = Some(OnboardingSessionState {
-        before: Some(snapshot),
-        ..Default::default()
-    });
+    let session = guard
+        .as_mut()
+        .filter(|s| s.revision == revision)
+        .ok_or_else(stale_scan)?;
+    session.before = Some(scan.devices);
+    session.cameras_unavailable = scan.cameras_unavailable;
+    session.network_unavailable = scan.network_unavailable;
     Ok(count)
 }
 
@@ -166,31 +211,42 @@ pub fn capture_attached_and_triage_with(
     enumerator: &dyn HardwareEnumerator,
 ) -> ServiceResult<OnboardingTriageResult> {
     ensure_no_active_job(ctx)?;
-    let before = {
-        let guard = ctx
+    let (revision, before, skip_cameras, skip_network) = {
+        let mut guard = ctx
             .onboarding_session
             .lock()
             .map_err(|e| lock_err("onboarding_session", e))?;
-        guard
-            .as_ref()
-            .and_then(|session| session.before.clone())
-            .ok_or_else(|| {
-                ServiceError::invalid_input(
-                    "[onboarding_no_baseline] Run the first scan with the laser unplugged before scanning again.",
-                )
-            })?
+        let session = guard.as_mut().ok_or_else(stale_scan)?;
+        let before = session.before.clone().ok_or_else(stale_scan)?;
+        session.revision = Uuid::new_v4();
+        session.triage = None;
+        session.raw_diff = None;
+        (
+            session.revision,
+            before,
+            session.cameras_unavailable,
+            session.network_unavailable,
+        )
     };
-
-    let after = enumerator.snapshot();
+    let scan = enumerator.snapshot()?;
+    let mut after = scan.devices;
+    if skip_cameras || scan.cameras_unavailable {
+        after.cameras.clear();
+    }
+    if skip_network || scan.network_unavailable {
+        after.network_interfaces.clear();
+    }
     let raw_diff = diff_snapshots(&before, &after);
-    let mut triage = classify_hardware_diff(&raw_diff);
-    enrich_platform_driver_warnings(&mut triage);
+    let triage = classify_selection(&raw_diff, &raw_diff);
 
     let mut guard = ctx
         .onboarding_session
         .lock()
         .map_err(|e| lock_err("onboarding_session", e))?;
-    let session = guard.get_or_insert_with(OnboardingSessionState::default);
+    let session = guard
+        .as_mut()
+        .filter(|s| s.revision == revision)
+        .ok_or_else(stale_scan)?;
     session.after = Some(after);
     session.raw_diff = Some(raw_diff);
     session.excluded_item_keys.clear();
@@ -218,8 +274,7 @@ pub fn set_excluded_devices(
 
     let excluded: HashSet<String> = excluded_item_keys.into_iter().collect();
     let filtered = filter_diff_excluding(raw_diff, &excluded);
-    let mut triage = classify_hardware_diff(&filtered);
-    enrich_platform_driver_warnings(&mut triage);
+    let mut triage = classify_selection(&filtered, raw_diff);
 
     // Preserve probe results only if the probed serial port is still included.
     if let (Some(probed_port), Some(previous)) = (&session.probed_port, &session.triage)
@@ -236,17 +291,10 @@ pub fn set_excluded_devices(
             triage.tier = OnboardingTier::KnownProtocol;
             triage.summary_code = "onboarding.triage.known_protocol".to_owned();
         }
-        if let (Some(fp), Some(prev_sig)) = (
-            triage.fingerprint.as_mut(),
-            previous
-                .fingerprint
-                .as_ref()
-                .and_then(|fp| fp.reply_signature.as_ref()),
-        ) {
-            fp.reply_signature = Some(prev_sig.clone());
-        }
+        triage.fingerprint.clone_from(&previous.fingerprint);
     }
 
+    session.revision = Uuid::new_v4();
     session.excluded_item_keys = excluded;
     session.triage = Some(triage.clone());
     Ok(triage)
@@ -260,6 +308,7 @@ pub fn stage_dossier(ctx: &ServiceContext, dossier: OnboardingDossierInput) -> S
         .lock()
         .map_err(|e| lock_err("onboarding_session", e))?;
     let session = guard.get_or_insert_with(OnboardingSessionState::default);
+    session.revision = Uuid::new_v4();
     session.staged_dossier = Some(dossier);
     Ok(())
 }
@@ -288,12 +337,12 @@ pub fn run_safe_probe_with(
 ) -> ServiceResult<OnboardingTriageResult> {
     ensure_no_active_job(ctx)?;
 
-    let mut triage = {
-        let guard = ctx
+    let (mut triage, revision) = {
+        let mut guard = ctx
             .onboarding_session
             .lock()
             .map_err(|e| lock_err("onboarding_session", e))?;
-        let session = guard.as_ref().ok_or_else(|| {
+        let session = guard.as_mut().ok_or_else(|| {
             ServiceError::invalid_input(
                 "[onboarding_port_not_in_diff] Run the scan before asking the laser.",
             )
@@ -303,17 +352,35 @@ pub fn run_safe_probe_with(
                 "[onboarding_port_not_in_diff] Run the scan before asking the laser.",
             )
         })?;
-        if !triage
-            .diff
-            .serial_ports
-            .iter()
-            .any(|port| port.port_name == port_name)
+        if triage.summary_code != "onboarding.triage.serial_needs_probe"
+            || !triage
+                .diff
+                .serial_ports
+                .iter()
+                .any(|port| port.port_name == port_name)
+            || session
+                .raw_diff
+                .as_ref()
+                .is_some_and(requires_explicit_profile)
         {
             return Err(ServiceError::invalid_input(
-                "[onboarding_port_not_in_diff] That serial port was not found in the scan diff.",
+                "[onboarding_port_not_in_diff] That port is unavailable for automatic probing.",
             ));
         }
-        triage
+        session.revision = Uuid::new_v4();
+        (triage, session.revision)
+    };
+
+    let check_selection = || -> ServiceResult<()> {
+        ensure_no_active_job(ctx)?;
+        let guard = ctx
+            .onboarding_session
+            .lock()
+            .map_err(|e| lock_err("onboarding_session", e))?;
+        if guard.as_ref().is_none_or(|s| s.revision != revision) {
+            return Err(stale_scan());
+        }
+        Ok(())
     };
 
     let started = Instant::now();
@@ -329,6 +396,7 @@ pub fn run_safe_probe_with(
         if started.elapsed() >= total_budget {
             break;
         }
+        check_selection()?;
         let mut transport = match opener.open(port_name, baud) {
             Ok(transport) => transport,
             Err(err) => {
@@ -344,19 +412,32 @@ pub fn run_safe_probe_with(
             }
         };
 
+        check_selection()?;
         let status_bytes = send_and_collect(transport.as_mut(), b"?", step_timeout);
         let status_step = classify_probe_reply(baud, "?", &status_bytes, is_grbl_status_or_banner);
         let grbl_responsive = status_step.outcome == ProbeOutcome::Recognized;
+        let stop = status_step.outcome == ProbeOutcome::UnrecognizedReply
+            || explicit_profile_name(&status_step.reply_printable);
         transcript.push(status_step);
 
+        if stop {
+            let _ = transport.close();
+            break;
+        }
         if grbl_responsive {
+            check_selection()?;
             let info_bytes = send_and_collect(transport.as_mut(), b"$I\n", step_timeout);
             let info_text = printable_reply(&info_bytes);
+            if explicit_profile_name(&info_text) {
+                let _ = transport.close();
+                break;
+            }
             let (model, sig) = identify_grbl_family(&info_text, &printable_reply(&status_bytes));
             transcript.push(classify_probe_reply(baud, "$I", &info_bytes, |text| {
                 !text.trim().is_empty()
             }));
 
+            check_selection()?;
             let settings_bytes = send_and_collect(transport.as_mut(), b"$$\n", step_timeout);
             let settings_text = printable_reply(&settings_bytes);
             let parsed = parse_grbl_settings(&settings_text);
@@ -376,11 +457,19 @@ pub fn run_safe_probe_with(
 
     // Phase 2: fallback `M115` (Marlin / Snapmaker / Smoothieware) only when
     // `?` did not produce a GRBL-responsive stream.
-    if matched_adapter.is_none() {
+    if matched_adapter.is_none()
+        && transcript.iter().all(|s| {
+            matches!(
+                s.outcome,
+                ProbeOutcome::Silent | ProbeOutcome::OpenFailed | ProbeOutcome::UnreadableBytes
+            )
+        })
+    {
         for &baud in MARLIN_FALLBACK_BAUDS {
             if started.elapsed() >= total_budget || open_failed_bauds.contains(&baud) {
                 continue;
             }
+            check_selection()?;
             let mut transport = match opener.open(port_name, baud) {
                 Ok(transport) => transport,
                 Err(err) => {
@@ -395,6 +484,7 @@ pub fn run_safe_probe_with(
                 }
             };
 
+            check_selection()?;
             let m115_bytes = send_and_collect(transport.as_mut(), b"M115\n", step_timeout);
             let m115_text = printable_reply(&m115_bytes);
             let identified = identify_m115_firmware(&m115_text);
@@ -410,6 +500,20 @@ pub fn run_safe_probe_with(
         }
     }
 
+    // With multiple ports the selection, not enumeration order, identifies the laser.
+    if let Some(port) = triage
+        .diff
+        .serial_ports
+        .iter()
+        .find(|p| p.port_name == port_name)
+    {
+        let selected = HardwareDiff {
+            serial_ports: vec![port.clone()],
+            ..triage.diff.clone()
+        };
+        triage.fingerprint =
+            beambench_discovery::hardware_snapshot::fingerprint_from_diff(&selected);
+    }
     triage.probe_transcript = transcript;
     triage.parsed_grbl_settings = parsed_grbl_settings;
     if let Some(model) = matched_adapter {
@@ -435,10 +539,13 @@ pub fn run_safe_probe_with(
         .onboarding_session
         .lock()
         .map_err(|e| lock_err("onboarding_session", e))?;
-    if let Some(session) = guard.as_mut() {
-        session.probed_port = Some(port_name.to_owned());
-        session.triage = Some(triage.clone());
-    }
+    let session = guard
+        .as_mut()
+        .filter(|s| s.revision == revision)
+        .ok_or_else(stale_scan)?;
+    session.revision = Uuid::new_v4();
+    session.probed_port = Some(port_name.to_owned());
+    session.triage = Some(triage.clone());
 
     Ok(triage)
 }
@@ -449,8 +556,7 @@ pub fn clear_onboarding_session(ctx: &ServiceContext) {
     }
 }
 
-/// Remember a fingerprinted laser locally (updating in place when the same
-/// `fingerprint.key` is seen again, regardless of which USB port it moved to).
+/// Remember a laser across port moves. Shared bridges require matching model evidence.
 pub fn remember_laser(
     _ctx: &ServiceContext,
     fingerprint: LaserFingerprint,
@@ -461,10 +567,26 @@ pub fn remember_laser(
     let now = Utc::now().to_rfc3339();
     let brand_and_model = dossier.brand_and_model.trim().to_owned();
 
-    let updated = if let Some(existing) = lasers
-        .iter_mut()
-        .find(|item| item.fingerprint.key == fingerprint.key)
-    {
+    let updated = if let Some(existing) = lasers.iter_mut().find(|item| {
+        let old = &item.fingerprint;
+        old.key == fingerprint.key
+            && (!(old.generic_bridge || fingerprint.generic_bridge)
+                || (item
+                    .brand_and_model
+                    .trim()
+                    .eq_ignore_ascii_case(&brand_and_model)
+                    && !brand_and_model.is_empty()
+                    && match (&old.reply_signature, &fingerprint.reply_signature) {
+                        (Some(a), Some(b)) => a == b,
+                        _ => true,
+                    }))
+    }) {
+        let mut fingerprint = fingerprint;
+        if fingerprint.reply_signature.is_none() {
+            fingerprint
+                .reply_signature
+                .clone_from(&existing.fingerprint.reply_signature);
+        }
         existing.fingerprint = fingerprint;
         if !brand_and_model.is_empty() {
             existing.brand_and_model = brand_and_model;
@@ -523,20 +645,41 @@ pub fn forget_laser(_ctx: &ServiceContext, id: &str) -> ServiceResult<()> {
     Ok(())
 }
 
+/// Scrub string values before JSON escaping. Only reply_to_email is an explicit contact field.
+pub(super) fn scrub_text(raw: &str) -> String {
+    static PRIVATE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)(/dev/(?:cu\.|tty|serial/)[^\s,]*|\b(?:enx|wlx)[a-f0-9]{12}\b|[^\s@]+@[^\s@]+|(?:token|password|api[_-]?key|authorization|secret)\s*[:=]\s*(?:bearer\s+)?\S+|https?://[^\s?#]+[?#]\S+)"
+        ).expect("valid onboarding redaction pattern")
+    });
+    PRIVATE
+        .replace_all(&scrub_string(raw), "<redacted>")
+        .into_owned()
+}
+
+fn scrub_fields(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(s) => *s = scrub_text(s),
+        serde_json::Value::Array(items) => items.iter_mut().for_each(scrub_fields),
+        serde_json::Value::Object(fields) => fields.values_mut().for_each(scrub_fields),
+        _ => {}
+    }
+}
+
 /// Format the active onboarding session and dossier into bounded, scrubbed
 /// `DiagnosticLogEntry` lines under target `"machine_onboarding"`.
 pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<DiagnosticLogEntry> {
     let mut entries = Vec::new();
-    let mut push_json = |value: serde_json::Value| {
+    let mut push_json = |mut value: serde_json::Value| {
         if entries.len() >= MAX_ONBOARDING_LOG_ENTRIES {
             return;
         }
-        let raw = serde_json::to_string(&value).unwrap_or_default();
-        let scrubbed = scrub_string(&raw);
-        let message: String = scrubbed
-            .chars()
-            .take(MAX_ONBOARDING_LOG_MESSAGE_CHARS)
-            .collect();
+        scrub_fields(&mut value);
+        let mut message = value.to_string();
+        if message.chars().count() > MAX_ONBOARDING_LOG_MESSAGE_CHARS {
+            // Never cut JSON in the middle of a string.
+            message = json!({"kind":value["kind"], "truncated":true}).to_string();
+        }
         entries.push(DiagnosticLogEntry {
             ts: ts.to_owned(),
             level: "info".to_owned(),
@@ -546,13 +689,17 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
     };
 
     if let Some(triage) = &session.triage {
+        let mut fingerprint = triage.fingerprint.clone();
+        if let Some(fp) = &mut fingerprint {
+            fp.reply_signature = None;
+        }
         push_json(json!({
             "kind": "triage",
             "tier": triage.tier,
             "summary_code": triage.summary_code,
             "matched_adapter": triage.matched_adapter,
             "driver_warning_code": triage.driver_warning_code,
-            "fingerprint": triage.fingerprint,
+            "fingerprint": fingerprint,
             "unchanged_count": triage.diff.unchanged_count,
             "parsed_grbl_settings": triage.parsed_grbl_settings,
         }));
@@ -563,7 +710,9 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
                 "device": dev,
             }));
         }
-        for port in &triage.diff.serial_ports {
+        for (i, port) in triage.diff.serial_ports.iter().enumerate() {
+            let mut port = port.clone();
+            port.port_name = format!("port-{}", i + 1);
             push_json(json!({
                 "kind": "serial",
                 "port": port,
@@ -575,29 +724,27 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
                 "camera": cam,
             }));
         }
-        for net in &triage.diff.network_interfaces {
+        for (i, net) in triage.diff.network_interfaces.iter().enumerate() {
+            let mut net = net.clone();
+            net.name = format!("interface-{}", i + 1);
             push_json(json!({
                 "kind": "network",
                 "interface": net,
             }));
         }
         for step in &triage.probe_transcript {
-            // Keep printable + bounded hex so a single step stays well under the log message cap.
-            let reply_printable: String = step.reply_printable.chars().take(400).collect();
-            let reply_hex: String = step.reply_hex.chars().take(800).collect();
+            // Raw replies, including hex, can expose device identifiers or credentials.
             push_json(json!({
                 "kind": "probe_step",
                 "baud": step.baud,
                 "sent": step.sent,
                 "outcome": step.outcome,
-                "reply_printable": reply_printable,
-                "reply_hex": reply_hex,
             }));
         }
     }
 
     if let Some(dossier) = &session.staged_dossier {
-        let bounded_notes: String = dossier.notes.chars().take(600).collect();
+        let bounded_notes: String = scrub_text(&dossier.notes).chars().take(600).collect();
         push_json(json!({
             "kind": "dossier",
             "brand_and_model": dossier.brand_and_model,
@@ -612,6 +759,19 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
     }
 
     entries
+}
+
+fn classify_selection(filtered: &HardwareDiff, raw: &HardwareDiff) -> OnboardingTriageResult {
+    let mut triage = classify_hardware_diff(filtered);
+    enrich_platform_driver_warnings(&mut triage);
+    // Removing a USB row must not unlock its restricted serial endpoint.
+    if requires_explicit_profile(raw)
+        && triage.summary_code == "onboarding.triage.serial_needs_probe"
+    {
+        triage.tier = OnboardingTier::UnknownProtocol;
+        triage.summary_code = "onboarding.triage.explicit_profile".into();
+    }
+    triage
 }
 
 fn enrich_platform_driver_warnings(triage: &mut OnboardingTriageResult) {
@@ -736,59 +896,92 @@ fn classify_probe_reply(
     }
 }
 
+fn explicit_profile_name(text: &str) -> bool {
+    let name: String = text
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    ["laserpecker", "xtool", "makeblock"]
+        .iter()
+        .any(|brand| name.contains(brand))
+}
+
+fn requires_explicit_profile(diff: &HardwareDiff) -> bool {
+    diff.serial_ports.iter().any(|p| {
+        [
+            p.manufacturer.as_deref(),
+            p.description.as_deref(),
+            Some(&p.port_name),
+        ]
+        .into_iter()
+        .flatten()
+        .any(explicit_profile_name)
+    }) || diff.usb_devices.iter().any(|d| {
+        [d.manufacturer.as_deref(), d.product.as_deref()]
+            .into_iter()
+            .flatten()
+            .chain(d.interfaces.iter().filter_map(|i| i.name.as_deref()))
+            .any(explicit_profile_name)
+    })
+}
+
 fn is_grbl_status_or_banner(text: &str) -> bool {
-    let has_status = text.contains('<') && text.contains('>') && text.contains('|');
-    let lower = text.to_ascii_lowercase();
-    has_status || lower.contains("grbl ") || lower.contains("fluidnc")
+    use beambench_common::machine::MachineRunState;
+    use beambench_grbl::parser::{parse_run_state, parse_status_position_fields};
+    let mut detector = beambench_grbl::GrblFamilyIdentityDetector::default();
+    for line in text.lines().map(str::trim) {
+        if let Some(frame) = line.strip_prefix('<').and_then(|v| v.strip_suffix('>'))
+            && let Some((state, _)) = frame.split_once('|')
+            && parse_run_state(state) != MachineRunState::Unknown
+        {
+            let fields = parse_status_position_fields(frame);
+            if fields.machine_position.is_some() || fields.work_position.is_some() {
+                return true;
+            }
+        }
+        detector.observe_line(line);
+    }
+    matches!(
+        detector.identity().status,
+        beambench_common::GrblFamilyIdentityStatus::ProtocolCompatible
+            | beambench_common::GrblFamilyIdentityStatus::Provisional
+    )
 }
 
 fn identify_grbl_family(info: &str, status: &str) -> (ControllerModel, Option<String>) {
-    let combined = format!("{info}\n{status}");
-    let lower = combined.to_ascii_lowercase();
-    let model = if lower.contains("fluidnc") {
-        ControllerModel::FluidNc
-    } else if lower.contains("grblhal") {
-        ControllerModel::GrblHal
-    } else {
-        ControllerModel::Grbl
+    let mut detector = beambench_grbl::GrblFamilyIdentityDetector::default();
+    for line in status.lines().chain(info.lines()) {
+        detector.observe_line(line);
+    }
+    let identity = detector.identity();
+    let model = match identity.controller_model() {
+        ControllerModel::Unknown => ControllerModel::Grbl,
+        other => other,
     };
-    let sig_source = info
-        .lines()
-        .find(|line| !line.trim().is_empty() && line.trim() != "ok")
-        .or_else(|| status.lines().find(|line| !line.trim().is_empty()));
-    let signature = sig_source
-        .map(sanitize_device_string)
-        .filter(|s| !s.is_empty());
-    (model, signature)
+    // Keep only a version, never positions, custom build strings or raw IDs.
+    let version = info.lines().find_map(|line| {
+        let v = line.trim().strip_prefix("[VER:")?.split_once(':')?.0;
+        (v.len() <= 32
+            && v.starts_with(|c: char| c.is_ascii_digit())
+            && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '.'))
+        .then(|| format!("[VER:{v}:]"))
+    });
+    (model, version.or(identity.firmware_version))
 }
 
 fn identify_m115_firmware(text: &str) -> Option<(ControllerModel, Option<String>)> {
-    let lower = text.to_ascii_lowercase();
-    if lower.contains("smoothieware") || lower.contains("smoothie") {
-        return Some((
-            ControllerModel::Smoothieware,
-            Some(sanitize_device_string(
-                text.lines().next().unwrap_or("Smoothieware"),
-            )),
-        ));
+    let mut marlin = beambench_marlin::MarlinIdentityDetector::default();
+    let mut smoothie = beambench_smoothieware::SmoothiewareIdentityDetector::default();
+    for line in text.lines() {
+        marlin.observe_line(line);
+        smoothie.observe_line(line);
     }
-    if lower.contains("snapmaker") {
-        return Some((
-            ControllerModel::Snapmaker,
-            Some(sanitize_device_string(
-                text.lines().next().unwrap_or("Snapmaker"),
-            )),
-        ));
-    }
-    if lower.contains("firmware_name:marlin") || lower.contains("firmware_name:") {
-        return Some((
-            ControllerModel::Marlin,
-            Some(sanitize_device_string(
-                text.lines().next().unwrap_or("Marlin"),
-            )),
-        ));
-    }
-    None
+    let identity = marlin
+        .identity()
+        .positive_identity()
+        .or_else(|| smoothie.identity().positive_identity())?;
+    Some((identity.model, identity.firmware_version))
 }
 
 fn parse_grbl_settings(text: &str) -> Option<ParsedGrblSettings> {
@@ -838,10 +1031,8 @@ fn parse_grbl_settings(text: &str) -> Option<ParsedGrblSettings> {
     found_any.then_some(parsed)
 }
 
-fn enumerate_usb_devices() -> Vec<ObservedUsbDevice> {
-    let Ok(listed) = nusb::list_devices().wait() else {
-        return Vec::new();
-    };
+fn enumerate_usb_devices() -> ServiceResult<Vec<ObservedUsbDevice>> {
+    let listed = nusb::list_devices().wait().map_err(|_| scan_failed())?;
     let mut devices: Vec<ObservedUsbDevice> = listed
         .map(|info| ObservedUsbDevice {
             vendor_id: info.vendor_id(),
@@ -885,7 +1076,7 @@ fn enumerate_usb_devices() -> Vec<ObservedUsbDevice> {
             .then_with(|| a.vendor_id.cmp(&b.vendor_id))
             .then_with(|| a.product_id.cmp(&b.product_id))
     });
-    devices
+    Ok(devices)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -918,10 +1109,8 @@ fn usb_driver(_info: &nusb::DeviceInfo) -> Option<&str> {
     None
 }
 
-fn enumerate_serial_ports() -> Vec<ObservedSerialPort> {
-    let Ok(ports) = list_available_ports() else {
-        return Vec::new();
-    };
+fn enumerate_serial_ports() -> ServiceResult<Vec<ObservedSerialPort>> {
+    let ports = port_metadata().map_err(|_| scan_failed())?;
     let mut observed: Vec<ObservedSerialPort> = ports
         .into_iter()
         .map(|port| ObservedSerialPort {
@@ -936,11 +1125,11 @@ fn enumerate_serial_ports() -> Vec<ObservedSerialPort> {
         })
         .collect();
     observed.sort_by(|a, b| a.port_name.cmp(&b.port_name));
-    observed
+    Ok(observed)
 }
 
-fn enumerate_cameras() -> Vec<ObservedCameraDevice> {
-    let mut cameras: Vec<ObservedCameraDevice> = beambench_camera::list_native_cameras_fresh()
+fn enumerate_cameras() -> Option<Vec<ObservedCameraDevice>> {
+    let mut cameras: Vec<ObservedCameraDevice> = beambench_camera::list_native_cameras_fresh()?
         .into_iter()
         .map(|cam| ObservedCameraDevice {
             display_name: sanitize_device_string(&cam.display_name),
@@ -952,7 +1141,7 @@ fn enumerate_cameras() -> Vec<ObservedCameraDevice> {
             .cmp(&b.display_name)
             .then_with(|| a.backend_kind.cmp(&b.backend_kind))
     });
-    cameras
+    Some(cameras)
 }
 
 fn classify_ipv4_kind(addr: Ipv4Addr) -> &'static str {
@@ -979,7 +1168,7 @@ fn ipv4_kind_rank(kind: &str) -> u8 {
 }
 
 #[cfg(unix)]
-fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
+fn enumerate_network_interfaces() -> Option<Vec<ObservedNetworkInterface>> {
     use std::collections::HashMap;
     use std::ffi::CStr;
 
@@ -987,7 +1176,7 @@ fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
     let mut addrs: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: `getifaddrs` initializes `addrs` on success and we always free it via `freeifaddrs`.
     if unsafe { libc::getifaddrs(&mut addrs) } != 0 || addrs.is_null() {
-        return Vec::new();
+        return None;
     }
 
     let mut cursor = addrs;
@@ -1040,7 +1229,7 @@ fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
         )
         .collect();
     result.sort_by(|a, b| a.name.cmp(&b.name));
-    result
+    Some(result)
 }
 
 #[cfg(target_os = "linux")]
@@ -1063,7 +1252,7 @@ fn unix_interface_is_usb_like(name: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
+fn enumerate_network_interfaces() -> Option<Vec<ObservedNetworkInterface>> {
     use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
     use windows_sys::Win32::NetworkManagement::IpHelper::{
         GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
@@ -1091,7 +1280,7 @@ fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
             continue;
         }
         if status != NO_ERROR {
-            return Vec::new();
+            return None;
         }
 
         let mut result = Vec::new();
@@ -1142,10 +1331,10 @@ fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
             cursor = adapter.Next;
         }
         result.sort_by(|a, b| a.name.cmp(&b.name));
-        return result;
+        return Some(result);
     }
 
-    Vec::new()
+    None
 }
 
 #[cfg(windows)]
@@ -1163,8 +1352,8 @@ fn wide_ptr_to_string(ptr: *const u16) -> String {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
-    Vec::new()
+fn enumerate_network_interfaces() -> Option<Vec<ObservedNetworkInterface>> {
+    None
 }
 
 #[cfg(test)]
@@ -1628,5 +1817,237 @@ mod tests {
         let first = remember_laser(&ctx, fp_a, &sample_dossier("Acme"), true).unwrap();
         let second = remember_laser(&ctx, fp_b, &sample_dossier("Acme"), true).unwrap();
         assert_eq!(first.id, second.id);
+    }
+
+    fn mock_scan(ctx: &ServiceContext, ports: Vec<ObservedSerialPort>) -> OnboardingTriageResult {
+        let en = FixedEnumerator::new([
+            HardwareSnapshot::default(),
+            HardwareSnapshot {
+                serial_ports: ports,
+                ..Default::default()
+            },
+        ]);
+        capture_baseline_with(ctx, &en).unwrap();
+        capture_attached_and_triage_with(ctx, &en).unwrap()
+    }
+
+    fn probe_fixture(
+        ctx: &ServiceContext,
+        opener: &dyn SerialProbeOpener,
+    ) -> ServiceResult<OnboardingTriageResult> {
+        run_safe_probe_with(
+            ctx,
+            "COM5",
+            opener,
+            Duration::from_millis(5),
+            Duration::from_secs(2),
+        )
+    }
+
+    #[test]
+    fn unrelated_text_never_unlocks_follow_up_queries() {
+        for reply in [
+            "<sensor|temperature:22>",
+            "<Idle|MPos:oops,0,0>",
+            "not grbl 1.1",
+            "FluidNC manual",
+            "LaserPecker\n<Idle|MPos:0,0,0>",
+        ] {
+            let ctx = ServiceContext::with_settings(Default::default());
+            mock_scan(&ctx, vec![sample_serial("COM5", None, None)]);
+            let opener = MockProbeOpener {
+                dtr_calls: Default::default(),
+                sent: Default::default(),
+                responder: Arc::new(move |_, _| reply.as_bytes().to_vec()),
+            };
+            let result = probe_fixture(&ctx, &opener).unwrap();
+            assert_eq!(result.matched_adapter, None, "{reply}");
+            assert_eq!(*opener.sent.lock().unwrap(), vec![(115200, b"?".to_vec())]);
+        }
+        assert!(is_grbl_status_or_banner("Grbl 1.1h ['$' for help]"));
+        assert!(is_grbl_status_or_banner("<Idle|WPos:0,1,0>"));
+    }
+
+    #[test]
+    fn fallback_requires_exact_firmware_identity() {
+        for unrelated in [
+            "FIRMWARE_NAME:Other",
+            "FIRMWARE_NAME:Marlinish",
+            "Snapmaker or Smoothie?",
+        ] {
+            assert!(identify_m115_firmware(unrelated).is_none(), "{unrelated}");
+        }
+        assert_eq!(
+            identify_m115_firmware("FIRMWARE_NAME:Marlin 2.1.3")
+                .unwrap()
+                .0,
+            ControllerModel::Marlin
+        );
+        assert_eq!(
+            identify_m115_firmware("FIRMWARE_NAME:Smoothieware")
+                .unwrap()
+                .0,
+            ControllerModel::Smoothieware
+        );
+    }
+
+    #[test]
+    fn explicit_profile_devices_never_open_for_automatic_probing() {
+        struct NeverOpen;
+        impl SerialProbeOpener for NeverOpen {
+            fn open(&self, _: &str, _: u32) -> Result<Box<dyn SerialTransport>, SerialError> {
+                panic!("restricted port opened")
+            }
+        }
+        for product in ["xTool D1 Pro", "Laser Pecker LP4", "Makeblock"] {
+            let ctx = ServiceContext::with_settings(Default::default());
+            let mut port = sample_serial("COM5", None, None);
+            port.description = Some(product.into());
+            assert_eq!(
+                mock_scan(&ctx, vec![port]).tier,
+                OnboardingTier::UnknownProtocol
+            );
+            assert!(probe_fixture(&ctx, &NeverOpen).is_err());
+        }
+        assert!(
+            !SAFE_PROBE_BAUDS
+                .iter()
+                .any(|b| matches!(b, 230400 | 460800))
+        );
+    }
+
+    #[test]
+    fn exclusion_during_probe_cannot_restore_the_port_or_send_more_queries() {
+        let ctx = Arc::new(ServiceContext::with_settings(Default::default()));
+        mock_scan(&ctx, vec![sample_serial("COM5", None, None)]);
+        let shared = Arc::clone(&ctx);
+        let opener = MockProbeOpener {
+            dtr_calls: Default::default(),
+            sent: Default::default(),
+            responder: Arc::new(move |_, _| {
+                set_excluded_devices(&shared, vec!["serial:COM5".into()]).unwrap();
+                b"<Idle|MPos:0,1,0>".to_vec()
+            }),
+        };
+        assert!(probe_fixture(&ctx, &opener).is_err());
+        assert_eq!(opener.sent.lock().unwrap().len(), 1);
+        let guard = ctx.onboarding_session.lock().unwrap();
+        let triage = guard.as_ref().unwrap().triage.as_ref().unwrap();
+        assert!(triage.diff.is_empty() && triage.probe_transcript.is_empty());
+    }
+
+    #[test]
+    fn selected_serial_device_owns_the_probe_fingerprint() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        mock_scan(
+            &ctx,
+            vec![
+                sample_serial("COM1", Some(0x1a86), Some(0x7523)),
+                sample_serial("COM5", Some(0x0403), Some(0x6001)),
+            ],
+        );
+        let opener = MockProbeOpener {
+            dtr_calls: Default::default(),
+            sent: Default::default(),
+            responder: Arc::new(|_, _| b"<Idle|MPos:0,1,0>".to_vec()),
+        };
+        let result = probe_fixture(&ctx, &opener).unwrap();
+        assert_eq!(result.fingerprint.unwrap().key, "serial:0403:6001");
+        let updated = set_excluded_devices(&ctx, vec!["serial:COM1".into()]).unwrap();
+        assert_eq!(updated.fingerprint.unwrap().key, "serial:0403:6001");
+    }
+
+    #[test]
+    fn failed_baseline_cannot_reuse_an_older_scan() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        mock_scan(&ctx, vec![]);
+        assert!(capture_baseline_with(&ctx, &FixedEnumerator::new([])).is_err());
+        let en = FixedEnumerator::new([HardwareSnapshot {
+            serial_ports: vec![sample_serial("COM5", None, None)],
+            ..Default::default()
+        }]);
+        assert!(capture_attached_and_triage_with(&ctx, &en).is_err());
+        assert!(
+            ctx.onboarding_session
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .triage
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn unavailable_baseline_categories_cannot_report_existing_devices() {
+        struct PartialScan;
+        impl HardwareEnumerator for PartialScan {
+            fn snapshot(&self) -> ServiceResult<Scan> {
+                Ok(Scan {
+                    cameras_unavailable: true,
+                    network_unavailable: true,
+                    ..Default::default()
+                })
+            }
+        }
+        let ctx = ServiceContext::with_settings(Default::default());
+        capture_baseline_with(&ctx, &PartialScan).unwrap();
+        let en = FixedEnumerator::new([HardwareSnapshot {
+            cameras: vec![ObservedCameraDevice {
+                display_name: "Existing camera".into(),
+                backend_kind: "native".into(),
+            }],
+            network_interfaces: vec![ObservedNetworkInterface {
+                name: "eth0".into(),
+                ipv4_kind: "private".into(),
+                is_usb_like: false,
+            }],
+            serial_ports: vec![sample_serial("COM5", None, None)],
+            ..Default::default()
+        }]);
+        let diff = capture_attached_and_triage_with(&ctx, &en).unwrap().diff;
+        assert!(diff.cameras.is_empty() && diff.network_interfaces.is_empty());
+        assert_eq!(diff.serial_ports.len(), 1);
+    }
+
+    #[test]
+    fn closing_during_either_scan_cannot_recreate_a_session() {
+        struct ClosingScan<'a>(&'a ServiceContext);
+        impl HardwareEnumerator for ClosingScan<'_> {
+            fn snapshot(&self) -> ServiceResult<Scan> {
+                clear_onboarding_session(self.0);
+                Ok(Scan::default())
+            }
+        }
+        let ctx = ServiceContext::with_settings(Default::default());
+        assert!(capture_baseline_with(&ctx, &ClosingScan(&ctx)).is_err());
+        assert!(ctx.onboarding_session.lock().unwrap().is_none());
+        capture_baseline_with(&ctx, &FixedEnumerator::new([HardwareSnapshot::default()])).unwrap();
+        assert!(capture_attached_and_triage_with(&ctx, &ClosingScan(&ctx)).is_err());
+        assert!(ctx.onboarding_session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn shared_bridges_require_matching_model_and_compatible_signatures() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let mut fp = mock_scan(
+            &ctx,
+            vec![sample_serial("COM5", Some(0x1a86), Some(0x7523))],
+        )
+        .fingerprint
+        .unwrap();
+        fp.reply_signature = Some("v1".into());
+        let first = remember_laser(&ctx, fp.clone(), &sample_dossier("A"), true).unwrap();
+        let second = remember_laser(&ctx, fp.clone(), &sample_dossier("B"), false).unwrap();
+        assert_ne!(first.id, second.id);
+        assert!(second.last_report_sent.is_none());
+        fp.reply_signature = Some("v2".into());
+        let third = remember_laser(&ctx, fp.clone(), &sample_dossier("B"), true).unwrap();
+        assert_ne!(second.id, third.id);
+        let moved = remember_laser(&ctx, fp, &sample_dossier(" b "), false).unwrap();
+        assert_eq!(moved.id, third.id);
+        assert_eq!(moved.last_report_sent, third.last_report_sent);
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 3);
     }
 }

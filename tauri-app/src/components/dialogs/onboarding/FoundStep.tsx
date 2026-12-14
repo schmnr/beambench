@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Select } from '../../shared/Select';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
@@ -79,14 +81,15 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
   const runSafeProbe = useOnboardingStore((s) => s.runSafeProbe);
   const goToStep = useOnboardingStore((s) => s.goToStep);
 
+  const [selectedPort, setSelectedPort] = useState('');
   if (!triage) return null;
 
   const items = rawDiff ? collectDisplayItems(rawDiff, t) : [];
-  const firstSerialPort = triage.diff.serial_ports[0] ?? null;
-  const canProbeSerial =
-    triage.tier === 'known_transport_needs_review' &&
-    firstSerialPort !== null &&
-    triage.probe_transcript.length === 0;
+  const ports = triage.diff.serial_ports;
+  const portName = ports.length === 1 ? ports[0].port_name
+    : ports.find((port) => port.port_name === selectedPort)?.port_name;
+  const canProbeSerial = triage.summary_code === 'onboarding.triage.serial_needs_probe'
+    && ports.length > 0 && triage.probe_transcript.length === 0;
 
   return (
     <div className="space-y-4" data-testid="onboarding-found-step">
@@ -107,7 +110,10 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
                     type="checkbox"
                     checked={checked}
                     disabled={probing || busy}
-                    onChange={() => void toggleItemIncluded(item.key)}
+                    onChange={() => {
+                      setSelectedPort('');
+                      void toggleItemIncluded(item.key);
+                    }}
                     data-testid={`onboarding-diff-checkbox-${item.key}`}
                   />
                   <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
@@ -156,6 +162,7 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
           <div className="flex flex-wrap gap-2">
             <Button
               tone="primary"
+              disabled={busy}
               onClick={onSetupKnownController}
               data-testid="onboarding-setup-known-btn"
             >
@@ -163,6 +170,7 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
             </Button>
             <Button
               tone="default"
+              disabled={busy}
               onClick={() => goToStep('dossier')}
               data-testid="onboarding-send-details-anyway-btn"
             >
@@ -172,23 +180,37 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
         </div>
       )}
 
-      {canProbeSerial && firstSerialPort && (
+      {canProbeSerial && (
         <div className="space-y-3">
           <p className="text-sm text-bb-text">
             {t('dialog.onboarding.found_serial_probe_prompt')}
           </p>
+          {ports.length > 1 && (
+            <Select
+              label={t('dialog.device_settings.select_port')}
+              testId="onboarding-port"
+              disabled={busy}
+              value={selectedPort}
+              onChange={setSelectedPort}
+              options={[
+                { value: '', label: t('dialog.device_settings.select_port'), disabled: true },
+                ...ports.map(({ port_name }) => ({ value: port_name, label: port_name })),
+              ]}
+            />
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               tone="primary"
+              disabled={busy || !portName}
               busy={probing}
-              onClick={() => void runSafeProbe(firstSerialPort.port_name)}
+              onClick={() => portName && void runSafeProbe(portName)}
               data-testid="onboarding-ask-laser-btn"
             >
               {t('dialog.onboarding.ask_laser_button')}
             </Button>
             <Button
               tone="default"
-              disabled={probing}
+              disabled={busy}
               onClick={() => goToStep('dossier')}
               data-testid="onboarding-skip-probe-btn"
             >
@@ -214,6 +236,7 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
           <div className="flex flex-wrap gap-2">
             <Button
               tone="primary"
+              disabled={busy}
               onClick={() => goToStep('dossier')}
               data-testid="onboarding-continue-dossier-btn"
             >

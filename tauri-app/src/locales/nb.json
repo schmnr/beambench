@@ -1538,6 +1538,8 @@
       "review_probe_included": "Inkluderer {count} skrivebeskyttede serielle sjekker.",
       "review_diff_only_note": "Kun enheter som dukket opp under skanningen inkluderes. USB-serienumre og ditt åpne prosjekt sendes aldri.",
       "sent_remembered": "Takk. Beam Bench vil huske denne laseren. Når en ny versjon kan gjøre mer med den, ser du det her.",
+      "saved_local": "Lagret på denne datamaskinen. Ingenting ble sendt. Når du er på nett, kan du se gjennom og sende rapporten.",
+      "remember_failed": "Beam Bench kunne ikke huske laseren på denne datamaskinen.",
       "sent_network_only": "Takk. Vi mottok detaljene om laseren din og vil se gjennom dem."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "USB-tilgangen ble ikke endret. Passordvinduet ble lukket, eller passordet ble ikke godtatt.",
     "usb_access_no_prompt": "Dette skrivebordet kunne ikke be om administratorpassordet. Beam Bench-dokumentasjonen viser hvordan du tillater USB-tilgang manuelt.",
     "depth_map_too_large": "Dette 3D i lag-bildet er for stort til å klargjøres. Bruk færre passeringer, større linjeintervall eller mindre størrelse.",
+    "onboarding_scan_failed": "Kunne ikke hente enhetslisten. Skann på nytt.",
     "onboarding_job_active": "Fullfør eller stopp den kjørende jobben før du skanner eller spør.",
     "onboarding_no_baseline": "Kjør den første skanningen med laseren frakoblet før du skanner igjen.",
     "onboarding_port_not_in_diff": "Den serielle porten ble ikke funnet i skanneresultatene."

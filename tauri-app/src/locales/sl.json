@@ -1538,6 +1538,8 @@
       "review_probe_included": "Vključuje {count} preverjanj serijskih vrat samo za branje.",
       "review_diff_only_note": "Vključene so samo naprave, ki so se pojavile med skeniranjem. Serijske številke USB in tvoj odprti projekt se nikoli ne pošljejo.",
       "sent_remembered": "Hvala. Beam Bench si bo ta laser zapomnil. Ko bo nova različica z njim zmogla več, boš to videl tukaj.",
+      "saved_local": "Shranjeno v tem računalniku. Nič ni bilo poslano. Ko imate internetno povezavo, preglejte in pošljite poročilo.",
+      "remember_failed": "Beam Bench si tega laserja ni mogel zapomniti v tem računalniku.",
       "sent_network_only": "Hvala. Prejeli smo podatke o tvojem laserju in jih bomo pregledali."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "Dostop do USB ni bil spremenjen. Okno za geslo je bilo zaprto ali geslo ni bilo sprejeto.",
     "usb_access_no_prompt": "To namizje ni moglo zahtevati skrbniškega gesla. Dokumentacija Beam Bench prikazuje, kako ročno dovoliti dostop do USB.",
     "depth_map_too_large": "Ta slika 3D po plasteh je prevelika za pripravo. Uporabite manj prehodov, večji interval črt ali manjšo velikost.",
+    "onboarding_scan_failed": "Seznama naprav ni bilo mogoče pridobiti. Ponovite iskanje.",
     "onboarding_job_active": "Dokončaj ali ustavi trenutno opravilo pred skeniranjem ali povpraševanjem.",
     "onboarding_no_baseline": "Najprej zaženi prvo skeniranje z odklopljenim laserjem, preden skeniraš znova.",
     "onboarding_port_not_in_diff": "Teh serijskih vrat ni bilo v rezultatih skeniranja."
