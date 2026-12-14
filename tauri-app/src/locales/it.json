@@ -1687,6 +1687,7 @@
       "select_path": "Seleziona percorso",
       "select_guide_path_hint": "Fai clic su un vettore o una forma nell'area di lavoro (Escape per annullare)",
       "error_save_display_unit": "Impossibile salvare l'unità di visualizzazione",
+      "reference_point": "Punto di riferimento",
       "anchor": {
         "top_left": "Alto sinistra",
         "top_center": "Alto centro",

@@ -1687,6 +1687,7 @@
       "select_path": "Valitse polku",
       "select_guide_path_hint": "Napsauta vektori- tai muoto-objektia piirtoalueella (Escape peruuttaa)",
       "error_save_display_unit": "Näyttöyksikön tallennus epäonnistui",
+      "reference_point": "Viitepiste",
       "anchor": {
         "top_left": "Ylävasen",
         "top_center": "Yläkeskellä",

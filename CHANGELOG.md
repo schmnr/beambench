@@ -5,6 +5,14 @@
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.
+- The Transform section in Properties has the refreshed look: a plain
+  "Transform" heading with small icon buttons, the reference point as a compact
+  grid of dots and mm | in as a small switch beside it, and the X, Y, W, H,
+  scale and rotation fields as matching boxes with each lock between the fields
+  it governs. Every value, unit, limit and lock works as before. The reference
+  point now works with the arrow keys (without nudging the selection), and the
+  rotation field is named Rotation for screen readers.
+
 - The Properties panel has the refreshed look: each group (Arrange, Vector,
   Shape, Boolean Operations, Use as Image Mask) sits under a plain heading, and
   "Select an object to edit its properties" shows as the new empty-state box.

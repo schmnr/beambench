@@ -1687,6 +1687,7 @@
       "select_path": "Útvonal választása",
       "select_guide_path_hint": "Kattints egy vektor- vagy alakzatobjektumra a vásznon (Escape a megszakításhoz)",
       "error_save_display_unit": "A megjelenítési egység mentése sikertelen",
+      "reference_point": "Referenciapont",
       "anchor": {
         "top_left": "Fent balra",
         "top_center": "Fent középen",

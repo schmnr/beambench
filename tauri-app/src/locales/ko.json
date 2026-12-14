@@ -1687,6 +1687,7 @@
       "select_path": "경로 선택",
       "select_guide_path_hint": "캔버스에서 벡터 또는 도형 객체를 클릭하세요 (취소하려면 Escape)",
       "error_save_display_unit": "표시 단위를 저장하지 못했습니다",
+      "reference_point": "기준점",
       "anchor": {
         "top_left": "왼쪽 위",
         "top_center": "위 가운데",

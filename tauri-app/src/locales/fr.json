@@ -1687,6 +1687,7 @@
       "select_path": "Sélectionner chemin",
       "select_guide_path_hint": "Cliquez sur un vecteur ou une forme sur la zone de travail (Escape pour annuler)",
       "error_save_display_unit": "Impossible d'enregistrer l'unité d'affichage",
+      "reference_point": "Point de référence",
       "anchor": {
         "top_left": "Haut gauche",
         "top_center": "Haut centre",

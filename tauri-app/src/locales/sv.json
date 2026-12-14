@@ -1687,6 +1687,7 @@
       "select_path": "Välj bana",
       "select_guide_path_hint": "Klicka på ett vektor- eller formobjekt på arbetsytan (Escape för att avbryta)",
       "error_save_display_unit": "Kunde inte spara visningsenhet",
+      "reference_point": "Referenspunkt",
       "anchor": {
         "top_left": "Överst vänster",
         "top_center": "Överst mitten",

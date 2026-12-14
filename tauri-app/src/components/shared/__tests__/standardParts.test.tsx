@@ -176,6 +176,17 @@ describe('standard parts', () => {
     fireEvent.keyDown(screen.getByRole('radio', { name: 'C' }), { key: 'Home' });
     expect(onChange).toHaveBeenLastCalledWith('a');
   });
+  it('SegmentedControl: size sm is 22 px tall; the default keeps the control height', () => {
+    const options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }];
+    const { unmount } = render(<SegmentedControl label="Small" size="sm" value="a" onChange={vi.fn()} options={options} />);
+    expect(screen.getByRole('radiogroup', { name: 'Small' })).toHaveClass('h-[22px]');
+    expect(screen.getByRole('radiogroup', { name: 'Small' })).not.toHaveClass('h-bb-control');
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveClass('text-hint');
+    unmount();
+    render(<SegmentedControl label="Default" value="a" onChange={vi.fn()} options={options} />);
+    expect(screen.getByRole('radiogroup', { name: 'Default' })).toHaveClass('h-bb-control');
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveClass('text-label');
+  });
   it('SegmentedControl: disabled blocks changes', () => {
     const onChange = vi.fn();
     render(<SegmentedControl label="L" value="a" disabled onChange={onChange} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);

@@ -1687,6 +1687,7 @@
       "select_path": "Select Path",
       "select_guide_path_hint": "Click a vector or shape object on the canvas (Escape to cancel)",
       "error_save_display_unit": "Failed to save display unit",
+      "reference_point": "Reference point",
       "anchor": {
         "top_left": "Top left",
         "top_center": "Top center",

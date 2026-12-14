@@ -32,6 +32,8 @@ import layerTabs from '../../layers/LayerTabs.tsx?raw';
 import propertiesPanel from '../../properties/PropertiesPanel.tsx?raw';
 import selectionLayerControl from '../../properties/SelectionLayerControl.tsx?raw';
 import selectionArrangeSection from '../../properties/SelectionArrangeSection.tsx?raw';
+import transformSection from '../../properties/TransformSection.tsx?raw';
+import ninePointPicker from '../../shared/NinePointPicker.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -82,6 +84,9 @@ const FILES: Record<string, string> = {
   'PropertiesPanel.tsx': propertiesPanel,
   'SelectionLayerControl.tsx': selectionLayerControl,
   'SelectionArrangeSection.tsx': selectionArrangeSection,
+  // Task 9: the Transform section and the shared nine-point picker it shares with Job Origin
+  'TransformSection.tsx': transformSection,
+  'NinePointPicker.tsx': ninePointPicker,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */

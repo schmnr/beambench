@@ -1687,6 +1687,7 @@
       "select_path": "Wybierz ścieżkę",
       "select_guide_path_hint": "Kliknij obiekt wektorowy lub kształt na obszarze roboczym (Escape, aby anulować)",
       "error_save_display_unit": "Nie udało się zapisać jednostki wyświetlania",
+      "reference_point": "Punkt odniesienia",
       "anchor": {
         "top_left": "Góra lewo",
         "top_center": "Góra środek",

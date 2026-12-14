@@ -57,11 +57,11 @@ describe('PropertiesPanel', () => {
     useProjectStore.setState({ project, selectedObjectIds: ['obj1'], selectedLayerId: 'l1' });
     render(<PropertiesPanel />);
 
-    fireEvent.click(screen.getByTitle('Bottom left'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Bottom left' }));
     expect(screen.getAllByRole('spinbutton')[1]).toHaveProperty('value', '230');
 
     act(() => useProjectStore.getState().selectObjects([]));
-    expect(screen.queryByTitle('Bottom left')).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Bottom left' })).toBeNull();
 
     const importedObject = makeProjectObject({
       id: 'imported', layer_id: 'l1',
@@ -78,7 +78,7 @@ describe('PropertiesPanel', () => {
     });
 
     expect(useProjectStore.getState().selectedObjectIds).toEqual(['imported']);
-    expect(screen.getByTitle('Bottom left').className).toContain('bg-bb-accent');
+    expect(screen.getByRole('radio', { name: 'Bottom left' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByRole('spinbutton')[0]).toHaveProperty('value', '100');
     expect(screen.getAllByRole('spinbutton')[1]).toHaveProperty('value', '220');
   });

@@ -1687,6 +1687,7 @@
       "select_path": "Yol seç",
       "select_guide_path_hint": "Tuvalde bir vektör veya şekil nesnesine tıklayın (iptal için Escape)",
       "error_save_display_unit": "Görüntüleme birimi kaydedilemedi",
+      "reference_point": "Referans noktası",
       "anchor": {
         "top_left": "Üst sol",
         "top_center": "Üst orta",

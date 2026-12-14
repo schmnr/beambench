@@ -12,6 +12,7 @@ import {
   AlignTop as PhAlignTop,
   AlignTopSimple as PhAlignTopSimple,
   Angle as PhAngle,
+  ArrowClockwise as PhArrowClockwise,
   ArrowCounterClockwise as PhArrowCounterClockwise,
   ArrowDown as PhArrowDown,
   ArrowDownLeft as PhArrowDownLeft,
@@ -259,6 +260,7 @@ export const Radar = makeIcon(PhBroadcast);
 export const Redo2 = makeIcon(PhArrowUUpRight);
 export const RefreshCw = makeIcon(PhArrowsClockwise);
 export const RotateCcw = makeIcon(PhArrowCounterClockwise);
+export const RotateCw = makeIcon(PhArrowClockwise);
 export const Route = makeIcon(PhPath);
 export const Ruler = makeIcon(PhRuler);
 export const Save = makeIcon(PhFloppyDisk);

@@ -1687,6 +1687,7 @@
       "select_path": "Seleccionar trayecto",
       "select_guide_path_hint": "Haz clic en un vector o forma en el lienzo (Escape para cancelar)",
       "error_save_display_unit": "No se pudo guardar la unidad de visualización",
+      "reference_point": "Punto de referencia",
       "anchor": {
         "top_left": "Arriba izquierda",
         "top_center": "Arriba centro",

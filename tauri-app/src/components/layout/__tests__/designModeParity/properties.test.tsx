@@ -213,14 +213,17 @@ describe('Design parity: single selection (11.3) and Transform (11.4)', () => {
     expect(within(screen.getByTestId('transform-title-bar')).getByText('Transform')).toBeInTheDocument();
     expect(transform.getByRole('button', { name: 'Center on Page' })).toBeEnabled();
     expect(transform.getByRole('button', { name: 'Fit Selection' })).toBeEnabled();
-    expect(transform.getByRole('button', { name: 'Lock all transforms' })).toHaveAttribute('aria-pressed', 'false');
+    // Lock all names its next action, so it carries no aria-pressed (Task 9).
+    expect(transform.getByRole('button', { name: 'Lock all transforms' })).not.toHaveAttribute('aria-pressed');
     for (const name of ['Top left', 'Top center', 'Top right', 'Center left', 'Center', 'Center right', 'Bottom left', 'Bottom center', 'Bottom right']) {
-      expect(transform.getByRole('button', { name }), name).toHaveAttribute('aria-pressed');
+      expect(transform.getByRole('radio', { name }), name).toHaveAttribute('aria-checked');
     }
-    // Task 9 converts the unit toggle to a named control; today its handle is the title.
-    expect(transform.getByTitle('Switch to inches')).toHaveTextContent('mm');
+    const unit = within(transform.getByRole('radiogroup', { name: 'Display Unit' }));
+    expect(unit.getByRole('radio', { name: 'mm' })).toHaveAttribute('aria-checked', 'true');
+    expect(unit.getByRole('radio', { name: 'in' })).toHaveAttribute('aria-checked', 'false');
     expect(transform.getAllByRole('spinbutton')).toHaveLength(7);
-    for (const label of ['X', 'Y', 'W', 'H', 'SX', 'SY', '⟳']) expect(transform.getByText(label), label).toBeInTheDocument();
+    for (const label of ['X', 'Y', 'W', 'H', 'SX', 'SY']) expect(transform.getByText(label), label).toBeInTheDocument();
+    expect(transform.getByRole('spinbutton', { name: 'Rotation' })).toBeInTheDocument();
     for (const name of ['Move', 'Lock aspect ratio', 'Lock aspect ratio (SX / SY)', 'Size', 'Rotate', 'Shear']) {
       expect(transform.getByRole('button', { name }), name).toBeInTheDocument();
     }
@@ -228,7 +231,9 @@ describe('Design parity: single selection (11.3) and Transform (11.4)', () => {
 
   it('11.4 in inches the unit toggle reads "in" and offers mm', async () => {
     await renderDesign(() => { rectSelected(); inches(); }, { panel: 'properties' });
-    expect(screen.getByTitle('Switch to mm')).toHaveTextContent('in');
+    const unit = within(screen.getByRole('radiogroup', { name: 'Display Unit' }));
+    expect(unit.getByRole('radio', { name: 'in' })).toHaveAttribute('aria-checked', 'true');
+    expect(unit.getByRole('radio', { name: 'mm' })).toHaveAttribute('aria-checked', 'false');
   });
 
   it('wide bottom dock: Properties in the bottom dock uses the wide Transform layout', async () => {
@@ -242,8 +247,26 @@ describe('Design parity: single selection (11.3) and Transform (11.4)', () => {
     expect(dock.getByTestId('transform-section')).toHaveClass('bb-bottom-transform');
   });
 
-  it.todo('Task 9: the nine anchors are a radiogroup with arrow-key movement');
-  it.todo('Task 9: the rotation field has an accessible name, not only the glyph');
+  it('Task 9: the nine anchors are a radiogroup with arrow-key movement', async () => {
+    await renderDesign(rectSelected, { panel: 'properties' });
+    const group = within(within(screen.getByTestId('transform-section')).getByRole('radiogroup', { name: 'Reference point' }));
+    const radios = group.getAllByRole('radio');
+    expect(radios).toHaveLength(9);
+    const checked = radios.filter((r) => r.getAttribute('aria-checked') === 'true');
+    expect(checked).toHaveLength(1);
+    expect(radios.filter((r) => r.tabIndex === 0)).toEqual(checked);
+    const topLeft = group.getByRole('radio', { name: 'Top left' });
+    await act(async () => { fireEvent.click(topLeft); });
+    expect(topLeft).toHaveAttribute('aria-checked', 'true');
+    await act(async () => { fireEvent.keyDown(topLeft, { key: 'ArrowDown' }); });
+    expect(group.getByRole('radio', { name: 'Center left' })).toHaveAttribute('aria-checked', 'true');
+    expect(group.getByRole('radio', { name: 'Center left' })).toHaveFocus();
+  });
+  it('Task 9: the rotation field has an accessible name, not only the glyph', async () => {
+    await renderDesign(rectSelected, { panel: 'properties' });
+    const transform = within(screen.getByTestId('transform-section'));
+    expect(transform.getAllByRole('spinbutton')[6]).toHaveAccessibleName('Rotation');
+  });
   it('Task 8: Convert to Path and the image mask buttons become the shared Button', async () => {
     await renderDesign(rectSelected, { panel: 'properties' });
     const convert = card().getByRole('button', { name: 'Convert to Path' });

@@ -1687,6 +1687,7 @@
       "select_path": "Pad selecteren",
       "select_guide_path_hint": "Klik op een vector- of vormobject op het canvas (Escape om te annuleren)",
       "error_save_display_unit": "Weergave-eenheid opslaan mislukt",
+      "reference_point": "Referentiepunt",
       "anchor": {
         "top_left": "Boven links",
         "top_center": "Boven midden",

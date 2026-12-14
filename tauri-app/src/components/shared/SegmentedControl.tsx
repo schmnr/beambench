@@ -7,6 +7,8 @@ interface SegmentedControlProps<T extends string> {
   options: ReadonlyArray<{ value: T; label: ReactNode }>;
   onChange: (v: T) => void;
   disabled?: boolean;
+  /** `sm`: a 22 px tall switch for a section heading row (the Transform mm | in). */
+  size?: 'md' | 'sm';
 }
 
 export function SegmentedControl<T extends string>({
@@ -15,6 +17,7 @@ export function SegmentedControl<T extends string>({
   options,
   onChange,
   disabled = false,
+  size = 'md',
 }: SegmentedControlProps<T>) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -57,7 +60,7 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={label}
       aria-disabled={disabled || undefined}
-      className="grid h-bb-control auto-cols-[minmax(max-content,1fr)] grid-flow-col rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
+      className={`grid ${size === 'sm' ? 'h-[22px]' : 'h-bb-control'} auto-cols-[minmax(max-content,1fr)] grid-flow-col rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]`}
     >
       {options.map((option, index) => {
         const selected = option.value === value;
@@ -74,7 +77,7 @@ export function SegmentedControl<T extends string>({
             tabIndex={index === selectedIndex ? 0 : -1}
             onClick={() => onChange(option.value)}
             onKeyDown={(e) => onKeyDown(e, index)}
-            className={`grid place-items-center whitespace-nowrap rounded-[5px] px-2 text-label transition-colors disabled:cursor-not-allowed disabled:text-bb-text-disabled ${
+            className={`grid place-items-center whitespace-nowrap rounded-[5px] ${size === 'sm' ? 'px-1.5 text-hint' : 'px-2 text-label'} transition-colors disabled:cursor-not-allowed disabled:text-bb-text-disabled ${
               selected
                 ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised'
                 : 'text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text active:brightness-95'

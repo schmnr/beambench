@@ -1687,6 +1687,7 @@
       "select_path": "选择路径",
       "select_guide_path_hint": "在画布上单击矢量或形状对象（按 Escape 取消）",
       "error_save_display_unit": "无法保存显示单位",
+      "reference_point": "参考点",
       "anchor": {
         "top_left": "左上",
         "top_center": "上中",

@@ -1687,6 +1687,7 @@
       "select_path": "Izberi pot",
       "select_guide_path_hint": "Kliknite vektorski objekt ali obliko na platnu (Escape za preklic)",
       "error_save_display_unit": "Shranjevanje prikazne enote ni uspelo",
+      "reference_point": "Referenčna točka",
       "anchor": {
         "top_left": "Zgoraj levo",
         "top_center": "Zgoraj sredina",

@@ -1687,6 +1687,7 @@
       "select_path": "Выбрать контур",
       "select_guide_path_hint": "Щелкните векторный объект или фигуру на холсте (Escape для отмены)",
       "error_save_display_unit": "Не удалось сохранить единицу отображения",
+      "reference_point": "Опорная точка",
       "anchor": {
         "top_left": "Сверху слева",
         "top_center": "Сверху по центру",
