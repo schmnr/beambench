@@ -123,8 +123,10 @@ impl BslStatusSession {
                     };
                     Ok(state)
                 })();
-                pause_confirmed.store(false, Ordering::Release);
+                // The result first: a paused job that ends never reads as
+                // running in between.
                 let _ = complete.send(run);
+                pause_confirmed.store(false, Ordering::Release);
                 drop(release);
             })
             .map_err(|error| ServiceError::machine(format!("Starting G3 job worker: {error}")))?;

@@ -191,14 +191,17 @@ enum Held {
     Finished,
 }
 
-/// Pause for as long as the job wants it. A list that is running is held by
-/// the controller. With nothing running there is nothing to hold: the pause
-/// is that nothing more is sent. `observe` is told every status reply and
+/// Pause for as long as the job wants it. `list_started` says whether any
+/// of the list has been sent. A list that was started is held by the
+/// controller, which is asked even when it does not read as busy yet: it
+/// can take a moment to start on what it was sent. A list that was not
+/// started is held back unsent. `observe` is told every status reply and
 /// answers `true` once the list has counted its last mark.
 fn hold(
     controller: &mut impl Controller,
     job: &Job<'_>,
     held: &Cell<bool>,
+    list_started: bool,
     observe: &mut dyn FnMut(StatusReply) -> Result<bool, String>,
 ) -> Result<Held, String> {
     held.set(true);
@@ -207,49 +210,63 @@ fn hold(
         held.set(false);
         return Ok(Held::Finished);
     }
-    let by_controller = !reply.ready;
-    if by_controller {
+    // Whether the controller shows the list held. Otherwise nothing runs,
+    // and the pause is that nothing more is sent.
+    let mut by_controller = false;
+    if list_started {
         controller.hold(true)?;
         let asked = controller.elapsed();
         loop {
             let reply = controller.status()?;
             if observe(reply)? {
-                // Over before the pause took effect. Nothing may stay held.
-                controller.hold(false)?;
+                // Over before the pause took effect. Nothing should stay
+                // held, and the stop that follows every list is sent anyway.
+                let _ = controller.hold(false);
                 held.set(false);
                 return Ok(Held::Finished);
             }
             if reply.list_state()? == ListState::Paused {
+                by_controller = true;
                 break;
             }
             if (job.cancelled)() {
                 return Ok(Held::Cancelled);
             }
             if controller.elapsed() - asked >= HOLD_CONFIRM {
+                if reply.ready {
+                    // All that was sent has run and the controller has been
+                    // idle since: there is nothing for it to hold.
+                    break;
+                }
                 return Err("The G3 did not confirm the pause.".into());
             }
             controller.pause(Duration::from_millis(5));
         }
     }
     (job.on_paused)(true);
-    let mut ended = loop {
+    loop {
         if (job.cancelled)() {
             return Ok(Held::Cancelled);
         }
         if !(job.pause_wanted)() {
-            break Held::Resumed;
+            break;
         }
         let reply = controller.status()?;
-        if observe(reply)? {
-            break Held::Finished;
-        }
+        // The cover and the source line come first.
+        let finished = observe(reply)?;
         if by_controller && reply.list_state()? != ListState::Paused {
             return Err("The G3 left the pause on its own.".into());
         }
+        if finished || !reply.ready && !by_controller {
+            return Err("The G3 ran a list during a pause.".into());
+        }
         controller.pause(HOLD_POLL);
-    };
-    if by_controller {
+    }
+    let mut ended = Held::Resumed;
+    if list_started {
         controller.hold(false)?;
+    }
+    if by_controller {
         let asked = controller.elapsed();
         loop {
             let reply = controller.status()?;
@@ -357,10 +374,10 @@ fn run_group(
         // Pause here if the job wants it. `$finished` is what a list that
         // counted its last mark meanwhile means at this point.
         macro_rules! pause_point {
-            ($finished:expr) => {
+            ($started:expr, $finished:expr) => {
                 if (job.pause_wanted)() {
                     let from = controller.elapsed();
-                    let ended = hold(&mut *controller, job, &held, &mut observe)?;
+                    let ended = hold(&mut *controller, job, &held, $started, &mut observe)?;
                     paused += controller.elapsed() - from;
                     match ended {
                         Held::Resumed => {}
@@ -372,16 +389,16 @@ fn run_group(
         }
         let early = || Err("The G3 reported the list finished before all of it was sent.".into());
         // A pause asked for before the list starts holds it back unsent.
-        pause_point!(early());
+        pause_point!(false, early());
         controller.allow_run()?;
         for (sent, transfer) in group.transfers.iter().enumerate() {
-            pause_point!(early());
+            pause_point!(sent > 0, early());
             if sent % TRANSFERS_PER_CHECK == 0 {
                 loop {
                     if (job.cancelled)() {
                         return Ok(false);
                     }
-                    pause_point!(early());
+                    pause_point!(sent > 0, early());
                     let reply = controller.status()?;
                     if observe(reply)? {
                         return early();
@@ -408,7 +425,7 @@ fn run_group(
                 // A pause is not a list that ran dry.
                 idle_since = None;
             }
-            pause_point!(Ok(true));
+            pause_point!(true, Ok(true));
             let reply = controller.status()?;
             if observe(reply)? {
                 return Ok(true);
@@ -569,6 +586,10 @@ mod tests {
         ignore_pause: bool,
         /// The board lets go of a pause by itself after this long.
         pause_lasts: Option<Duration>,
+        /// How long the board takes to start on a list it was sent while idle.
+        start_lag: Duration,
+        /// Until when it still reads as idle with a list waiting.
+        starts_at: Duration,
     }
 
     impl Board {
@@ -593,6 +614,8 @@ mod tests {
                 paused_at: None,
                 ignore_pause: false,
                 pause_lasts: None,
+                start_lag: Duration::ZERO,
+                starts_at: Duration::ZERO,
             }
         }
 
@@ -636,7 +659,7 @@ mod tests {
             let counted = self.marks.iter().filter(|at| **at <= now).count();
             self.marks.retain(|at| *at > now);
             self.mark_count = self.mark_count.wrapping_add(counted as u8);
-            let busy = self.busy_until > now;
+            let busy = self.busy_until > now && now >= self.starts_at;
             Ok(StatusReply {
                 ready: !busy,
                 activity: match (busy, self.run_allowed) {
@@ -683,7 +706,10 @@ mod tests {
             }
             self.kinds.push([body[0], body[1]]);
             self.log.push("list".into());
-            let mut end = self.busy_until.max(self.now);
+            if self.busy_until <= self.now {
+                self.starts_at = self.now + self.start_lag;
+            }
+            let mut end = self.busy_until.max(self.now + self.start_lag);
             while body.len() >= 4 && body[..2] != [0, 0] {
                 let size = usize::from(u16::from_le_bytes([body[2], body[3]]));
                 let word = |at: usize| u64::from(u16::from_be_bytes([body[at], body[at + 1]]));
@@ -964,6 +990,36 @@ mod tests {
             assert_eq!(done.instructions.len(), 2, "paused from ask {from}");
             assert_eq!(board.mark_count, 9, "paused from ask {from}");
         }
+    }
+
+    #[test]
+    fn a_list_the_controller_has_not_started_on_yet_is_still_held() {
+        // The board reads as idle for 30 ms after it was sent the list. The
+        // fourth ask is the first one after the list was sent.
+        for from in 4..=12 {
+            let mut board = Board::new();
+            board.start_lag = Duration::from_millis(30);
+            let (done, told) = paused_run(&mut board, from, 100);
+            assert_eq!(done.result, Ok(JobRun::Completed), "paused from ask {from}");
+            assert_eq!(told, [true, false], "paused from ask {from}");
+            let log = board.log();
+            let pause = log.iter().position(|entry| *entry == "pause").unwrap();
+            assert_eq!(log[pause + 1], "resume", "paused from ask {from}: {log:?}");
+            // Nothing was marked during the pause: the job ends that much later.
+            assert!(board.now > Duration::from_secs(5), "paused from ask {from}");
+        }
+    }
+
+    #[test]
+    fn a_list_that_runs_and_ends_during_a_pause_is_not_a_completed_job() {
+        let mut board = Board::new();
+        // The board lets go between two status reads, 50 ms apart, and the
+        // rest of the square is over before the next one.
+        board.pause_lasts = Some(Duration::from_millis(120));
+        let (done, _) = paused_run(&mut board, 195, 100);
+        let error = done.result.unwrap_err();
+        assert!(error.contains("left the pause on its own"), "{error}");
+        assert_eq!(board.log().last(), Some(&"stop"));
     }
 
     #[test]

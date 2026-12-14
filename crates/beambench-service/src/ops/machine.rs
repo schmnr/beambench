@@ -1108,11 +1108,20 @@ fn retain_terminal_job_diagnostic(
 }
 
 fn emit_job_progress_if_changed(ctx: &ServiceContext, progress: &JobProgress) -> ServiceResult<()> {
+    use beambench_common::machine::JobState;
+    let paused_event;
     let should_emit = {
         let mut guard = ctx
             .last_job_progress
             .lock()
             .map_err(|e| lock_err("last_job_progress", e))?;
+        // A controller that confirms a pause after the request returned
+        // reports it here. One that paused within the request already has.
+        paused_event = match (guard.as_ref().map(|last| last.state), progress.state) {
+            (Some(JobState::Running), JobState::Paused) => Some("job.paused"),
+            (Some(JobState::Paused), JobState::Running) => Some("job.resumed"),
+            _ => None,
+        };
         let changed = guard.as_ref().is_none_or(|last| {
             last.state != progress.state
                 || last.acknowledged_lines != progress.acknowledged_lines
@@ -1127,6 +1136,9 @@ fn emit_job_progress_if_changed(ctx: &ServiceContext, progress: &JobProgress) ->
 
     if should_emit {
         ctx.emit_event("job.progress", events::job_summary(progress));
+    }
+    if let Some(event) = paused_event {
+        ctx.emit_event(event, events::job_summary(progress));
     }
 
     Ok(())
