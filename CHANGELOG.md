@@ -7,6 +7,9 @@
   of reports. It distinguishes saved files from sent reports and remembers
   different laser models that use the same USB adapter. Tested with simulated
   devices. Physical laser checks are still pending.
+- The startup screen has the refreshed frame in both themes, and keeps keyboard
+  focus inside while it is open and returns it when it closes. The two cards
+  look the same as before.
 - The canvas has the refreshed look. The work area sits on a soft shadow, the
   area around it and the rulers follow the app appearance (light, dark or
   System, including a live change of the system setting), and "Dark workspace

@@ -2,9 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { WelcomeDialog } from '../WelcomeDialog';
-import { useWelcomeStore } from '../../../stores/welcomeStore';
+import { shouldShowWelcome, useWelcomeStore } from '../../../stores/welcomeStore';
+import { readFileSync } from 'node:fs';
+import type { AppSettings } from '../../../types/commands';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
+
+const welcomeCss = readFileSync('src/components/welcome/WelcomeDialog.css', 'utf8');
 
 const mockedInvoke = vi.mocked(invoke);
 const initialWelcomeState = useWelcomeStore.getState();
@@ -107,5 +111,116 @@ describe('WelcomeDialog', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     const settingsCall = mockedInvoke.mock.calls.find(([cmd]) => cmd === 'update_app_settings');
     expect(settingsCall).toBeUndefined();
+  });
+
+  it('lets a click inside the dialog stay open', () => {
+    render(<WelcomeDialog />);
+    fireEvent.click(screen.getByRole('heading', { level: 2 }));
+    fireEvent.click(screen.getByText('Craftgineer'));
+    expect(useWelcomeStore.getState().dialogOpen).toBe(true);
+  });
+
+  it('closes on Escape pressed inside the dialog', () => {
+    render(<WelcomeDialog />);
+    fireEvent.keyDown(screen.getByText('Explore professional tools'), { key: 'Escape' });
+    expect(useWelcomeStore.getState().dialogOpen).toBe(false);
+  });
+
+  it('keeps the same posters for reduced motion on all three previews', () => {
+    render(<WelcomeDialog />);
+    const sources = document.body.querySelectorAll('.welcome-cg-media source');
+    expect(sources).toHaveLength(3);
+  });
+
+  it('is hidden for an active paid account and shown otherwise (store gate)', () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    expect(shouldShowWelcome({} as AppSettings, future, null)).toBe(false);
+    expect(shouldShowWelcome({} as AppSettings, null, future)).toBe(false);
+    expect(shouldShowWelcome({} as AppSettings, null, null)).toBe(true);
+  });
+
+  describe('keyboard focus', () => {
+    it('moves focus into the dialog when it opens', () => {
+      render(<WelcomeDialog />);
+      expect(document.activeElement).toBe(screen.getByRole('dialog'));
+    });
+
+    it('keeps Tab inside the dialog, wrapping from the last control to the first', () => {
+      render(<WelcomeDialog />);
+      const close = screen.getByRole('button', { name: 'Close welcome' });
+      const last = screen.getByRole('button', { name: 'Join the Platinum Club' });
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab' });
+      expect(document.activeElement).toBe(close);
+    });
+
+    it('wraps Shift+Tab from the first control to the last', () => {
+      render(<WelcomeDialog />);
+      const close = screen.getByRole('button', { name: 'Close welcome' });
+      close.focus();
+      fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Join the Platinum Club' }));
+    });
+
+    it('steps Tab through the controls in order and enters from the dialog itself', () => {
+      render(<WelcomeDialog />);
+      const dialog = screen.getByRole('dialog');
+      fireEvent.keyDown(dialog, { key: 'Tab' });
+      const close = screen.getByRole('button', { name: 'Close welcome' });
+      expect(document.activeElement).toBe(close);
+      fireEvent.keyDown(close, { key: 'Tab' });
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Explore professional tools' }));
+    });
+
+    it('returns focus to the element that had it before the dialog opened', () => {
+      const opener = document.createElement('button');
+      document.body.appendChild(opener);
+      opener.focus();
+      const { unmount } = render(<WelcomeDialog />);
+      expect(document.activeElement).not.toBe(opener);
+      unmount();
+      expect(document.activeElement).toBe(opener);
+      opener.remove();
+    });
+
+    it('does not fail when the element that had focus is gone', () => {
+      const opener = document.createElement('button');
+      document.body.appendChild(opener);
+      opener.focus();
+      const { unmount } = render(<WelcomeDialog />);
+      opener.remove();
+      expect(() => unmount()).not.toThrow();
+    });
+
+    it('does not let keys typed in the dialog reach shortcut handlers', () => {
+      const seen = vi.fn();
+      window.addEventListener('keydown', seen);
+      render(<WelcomeDialog />);
+      fireEvent.keyDown(screen.getByText('Explore professional tools'), { key: 'v' });
+      fireEvent.keyDown(screen.getByText('Explore professional tools'), { key: 'Delete' });
+      window.removeEventListener('keydown', seen);
+      expect(seen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('frame styling', () => {
+    const brandStart = welcomeCss.indexOf(' * Brand colours.');
+    const frame = welcomeCss.slice(0, brandStart);
+
+    it('marks where the fixed brand colours begin', () => {
+      expect(brandStart).toBeGreaterThan(0);
+    });
+
+    it('draws the frame from theme tokens, with no hard-coded colour except the dim backdrop', () => {
+      const colours = frame.match(/#[0-9a-fA-F]{3,8}\b|rgb\(\s*\d[^)]*\)/g) ?? [];
+      expect(colours).toEqual(['rgb(0 0 0 / 0.45)']);
+      expect(frame).toContain('rgb(var(--bb-surface-elevated))');
+      expect(frame).toContain('var(--bb-shadow-popover)');
+    });
+
+    it('gives the close button a type so it never submits', () => {
+      render(<WelcomeDialog />);
+      expect(screen.getByRole('button', { name: 'Close welcome' }).getAttribute('type')).toBe('button');
+    });
   });
 });
