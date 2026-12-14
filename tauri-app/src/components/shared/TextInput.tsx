@@ -8,6 +8,8 @@ interface TextInputProps {
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   disabled?: boolean;
   commitOnBlur?: boolean;
+  /** Focus the field when it appears (an inline name field opened by a button). */
+  autoFocus?: boolean;
   'data-testid'?: string;
 }
 
@@ -19,6 +21,7 @@ export function TextInput({
   onKeyDown,
   disabled,
   commitOnBlur = false,
+  autoFocus,
   'data-testid': testId,
 }: TextInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -41,6 +44,7 @@ export function TextInput({
           }
         }}
         disabled={disabled}
+        autoFocus={autoFocus}
         data-testid={testId}
         className="h-bb-control w-32 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-label text-bb-text transition-colors hover:border-bb-text-muted disabled:cursor-not-allowed disabled:opacity-50"
       />

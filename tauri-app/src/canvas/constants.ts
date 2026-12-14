@@ -12,6 +12,29 @@ export const SHAPE_PREVIEW_STROKE = '#22c0ee';
 export const SHAPE_PREVIEW_FILL = 'rgba(34, 192, 238, 0.15)';
 export const RASTER_PLACEHOLDER_STROKE = '#707070';
 
+// Trace image preview. These are drawn over the user's picture, so they are
+// fixed rather than themed: each must stay visible on any image, light or dark.
+// The traced paths themselves use the accent token, read at draw time.
+/** Traced paths when the accent token cannot be read. */
+export const TRACE_PATH_FALLBACK_STROKE = '#22d3ee';
+/** Node markers (Show Points): white fill with a dark outline. */
+export const TRACE_NODE_FILL = '#ffffff';
+export const TRACE_NODE_OUTLINE = 'rgba(0, 0, 0, 0.75)';
+/** Shade over the picture outside a selected trace boundary. */
+export const TRACE_BOUNDARY_SHADE = 'rgba(0, 0, 0, 0.45)';
+/** Edge of the selected trace boundary. */
+export const TRACE_BOUNDARY_STROKE = '#00e5ff';
+/** Transparency checkerboard behind the picture: mid greys that read against black and white artwork. */
+export const TRACE_CHECKER_DARK = '#808080';
+export const TRACE_CHECKER_LIGHT = '#a0a0a0';
+/** CSS for the trace preview frame: the checkerboard drawn behind its canvas. */
+export const TRACE_CHECKERBOARD_STYLE = {
+  backgroundImage: `linear-gradient(45deg, ${TRACE_CHECKER_DARK} 25%, transparent 25%), linear-gradient(-45deg, ${TRACE_CHECKER_DARK} 25%, transparent 25%), linear-gradient(45deg, transparent 75%, ${TRACE_CHECKER_DARK} 75%), linear-gradient(-45deg, transparent 75%, ${TRACE_CHECKER_DARK} 75%)`,
+  backgroundSize: '16px 16px',
+  backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+  backgroundColor: TRACE_CHECKER_LIGHT,
+} as const;
+
 // --- Sizes (screen pixels, constant regardless of zoom) ---
 export const HANDLE_SIZE = 8;
 export const HANDLE_HIT_SIZE = 12;

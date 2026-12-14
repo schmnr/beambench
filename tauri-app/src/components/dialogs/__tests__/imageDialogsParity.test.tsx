@@ -4,7 +4,8 @@
  * and handler, and what each dialog sends to the backend must stay identical
  * for identical inputs. Queries use role and accessible name, label, text or
  * test id, never classes. The select helpers below are the only place that
- * knows how a select is operated.
+ * knows how a select is operated (a native select before the restyle, the
+ * shared Select after it).
  *
  * Dismissal, as recorded before the restyle:
  *   Adjust image  Escape closes unless busy (applying, auto, preset save or
@@ -16,8 +17,9 @@
  */
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderDialog } from '../../../test-utils/renderDialog';
+import { chooseOptionByValueSync, selectedOptionValue } from '../../../test-utils/selectHelpers';
 import {
   makeLayer,
   makeMachineProfile,
@@ -28,6 +30,7 @@ import {
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
+import { useResolvedUiThemeStore } from '../../../theme';
 import { importService } from '../../../services/importService';
 import { projectService } from '../../../services/projectService';
 import { AdjustImageDialog } from '../AdjustImageDialog';
@@ -204,51 +207,60 @@ function seedTraceProject() {
 
 // ---- Select helpers (the only code that knows how a select is operated) ----
 
-function modeSelect(): HTMLElement {
-  return screen.getByRole('combobox', { name: /^Image Mode/ });
-}
+const MODE = /^Image Mode/;
+const PRESETS = 'Presets';
 
-function presetSelect(): HTMLElement {
-  return screen.getByTestId('adjust-preset-select');
+function modeSelect(): HTMLElement {
+  return screen.getByRole('combobox', { name: MODE });
 }
 
 function pickMode(value: string) {
-  fireEvent.change(modeSelect(), { target: { value } });
+  chooseOptionByValueSync(MODE, value);
 }
 
 function pickPreset(value: string) {
-  fireEvent.change(presetSelect(), { target: { value } });
+  chooseOptionByValueSync(PRESETS, value);
+}
+
+/** Open a themed Select, read its options (value, full text, disabled) and close it again. */
+function readOptions(name: string | RegExp): Array<{ value: string; label: string; disabled: boolean }> {
+  const trigger = screen.getByRole('combobox', { name });
+  fireEvent.click(trigger);
+  const options = within(screen.getByRole('listbox')).getAllByRole('option').map((option) => ({
+    value: option.getAttribute('data-value') ?? '',
+    label: option.textContent ?? '',
+    disabled: option.getAttribute('aria-disabled') === 'true',
+  }));
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  return options;
 }
 
 function modeOptions(): Array<{ value: string; label: string; disabled: boolean }> {
-  return Array.from((modeSelect() as HTMLSelectElement).options).map((option) => ({
-    value: option.value,
-    label: option.textContent ?? '',
-    disabled: option.disabled,
-  }));
+  return readOptions(MODE);
 }
 
 function presetOptions(): Array<{ value: string; label: string }> {
-  return Array.from((presetSelect() as HTMLSelectElement).options).map((option) => ({
-    value: option.value,
-    label: option.textContent ?? '',
-  }));
+  return readOptions(PRESETS).map(({ value, label }) => ({ value, label }));
 }
 
 /**
- * Choose the option that is already selected. A native select fires no change
- * event for that, so today there is nothing to send.
+ * Choose the option that is already selected. The shared Select reports that
+ * (a native select did not); the dialog must ignore it.
  */
-function repickPreset(_value: string) {}
+function repickPreset(value: string) {
+  chooseOptionByValueSync(PRESETS, value);
+}
 
-function repickMode(_value: string) {}
+function repickMode(value: string) {
+  chooseOptionByValueSync(MODE, value);
+}
 
 function currentMode(): string {
-  return (modeSelect() as HTMLSelectElement).value;
+  return selectedOptionValue(MODE);
 }
 
 function currentPreset(): string {
-  return (presetSelect() as HTMLSelectElement).value;
+  return selectedOptionValue(PRESETS);
 }
 
 // ---------------------------------------------------------------------------
@@ -1151,6 +1163,26 @@ describe('Trace image parity', () => {
     const strokeIndex = events.findIndex(([name]) => name === 'stroke');
     expect(strokeIndex).toBeGreaterThan(-1);
     expect(last(events.slice(0, strokeIndex).filter(([name]) => name === 'strokeStyle'))).toEqual(['strokeStyle', 'rgb(1 2 3)']);
+  });
+
+  it('follows a theme switch without reopening: the paths take the new accent', async () => {
+    vi.useFakeTimers();
+    stubToken('--bb-accent', '1 2 3');
+    renderDialog(<TraceImageDialog objectId="obj-1" onClose={vi.fn()} />);
+    await settleTrace();
+    vi.restoreAllMocks();
+    stubToken('--bb-accent', '4 5 6');
+    events.length = 0;
+    const before = useResolvedUiThemeStore.getState().resolved;
+    act(() => {
+      useResolvedUiThemeStore.setState({ resolved: before === 'light' ? 'dark' : 'light' });
+    });
+    const strokeIndex = events.findIndex(([name]) => name === 'stroke');
+    expect(strokeIndex).toBeGreaterThan(-1);
+    expect(last(events.slice(0, strokeIndex).filter(([name]) => name === 'strokeStyle'))).toEqual(['strokeStyle', 'rgb(4 5 6)']);
+    act(() => {
+      useResolvedUiThemeStore.setState({ resolved: before });
+    });
   });
 
   it('shows preview failures inline with a Refresh that retries', async () => {

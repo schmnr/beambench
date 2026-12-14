@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Adjust Image and Trace Image have the refreshed look. Their settings sit in
+  headed sections, the switches are plain checkboxes and the buttons match
+  the rest of the app. Every slider, field, preset and preview control is
+  where it was, both windows close the same way as before, and what they send
+  to the laser is unchanged. Trace Image now follows a theme switch while it
+  is open.
 - Small fixes to the refreshed look. Disabled buttons keep their outline, so
   they no longer disappear into the panel. The machine status dot turns teal
   and names what the laser is doing while it jogs or homes. The Devices window

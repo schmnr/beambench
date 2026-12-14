@@ -24,6 +24,8 @@ import hotkeySettingsPanel from '../settings/HotkeySettingsPanel.tsx?raw';
 import hotkeyEditorDialog from '../settings/HotkeyEditorDialog.tsx?raw';
 import aboutDialog from '../settings/AboutDialog.tsx?raw';
 import updateDialog from '../settings/UpdateDialog.tsx?raw';
+import adjustImageDialog from '../dialogs/AdjustImageDialog.tsx?raw';
+import traceImageDialog from '../dialogs/TraceImageDialog.tsx?raw';
 
 /**
  * The stage 4 sweep dialogs keep to the stage 1 appearance rules plus two
@@ -52,6 +54,8 @@ const FILES: Record<string, string> = {
   'HotkeyEditorDialog.tsx': hotkeyEditorDialog,
   'AboutDialog.tsx': aboutDialog,
   'UpdateDialog.tsx': updateDialog,
+  'AdjustImageDialog.tsx': adjustImageDialog,
+  'TraceImageDialog.tsx': traceImageDialog,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */

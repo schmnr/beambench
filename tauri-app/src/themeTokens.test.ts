@@ -225,13 +225,11 @@ describe('theme tokens', () => {
 
 const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './App.tsx': ['bg-black/20'],
-  './components/dialogs/AdjustImageDialog.tsx': ['bg-black/30', 'bg-black/50'],
   './components/dialogs/CameraAlignmentDialog.tsx': ['bg-black/50', 'bg-black/60', 'border-white'],
   './components/dialogs/CameraCalibrationDialog.tsx': ['bg-black/50'],
   './components/dialogs/FeedbackReportDialog.tsx': ['bg-black/35'],
   './components/dialogs/LaserOnboardingDialog.tsx': ['bg-black/35'],
   './components/dialogs/PreviewWindow.tsx': ['bg-black/40', 'bg-black/50'],
-  './components/dialogs/TraceImageDialog.tsx': ['bg-black/30', 'bg-black/50'],
   './components/layout/MenuBar.tsx': ['bg-black/50'],
   './components/layers/LayerList.tsx': ['bg-green-500', 'bg-white'],
   './components/machine/CameraWindow.tsx': ['bg-black/50'],

@@ -6,6 +6,7 @@ import { useProjectStore } from '../../../stores/projectStore';
 import { importService } from '../../../services/importService';
 import { projectService } from '../../../services/projectService';
 import { makeLayer, makeProject, makeProjectObject, makeRasterSettings } from '../../../test-utils/projectFixtures';
+import { chooseOption, optionLabels, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 vi.mock('../../../services/importService', () => ({
   importService: {
@@ -195,7 +196,7 @@ describe('AdjustImageDialog', () => {
     expect(screen.getByText(/Image adjustments do not apply to 3D Sliced images/)).toBeDefined();
     // The layer's own settings stay editable.
     expect((screen.getByRole('checkbox', { name: 'Negative Image' }) as HTMLInputElement).disabled).toBe(false);
-    expect(screen.getByRole('option', { name: '3D Sliced (Experimental)' })).toBeDefined();
+    expect(optionLabels('Image Mode')).toContain('3D Sliced (Experimental)');
   });
 
   it('keeps the depth settings of a 3D Sliced layer when applying', async () => {
@@ -222,7 +223,7 @@ describe('AdjustImageDialog', () => {
   it('does not offer 3D Sliced for other image layers', async () => {
     render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
     await act(async () => Promise.resolve());
-    expect(screen.queryByRole('option', { name: '3D Sliced (Experimental)' })).toBeNull();
+    expect(optionLabels('Image Mode')).not.toContain('3D Sliced (Experimental)');
   });
 
   it('Reset All clears hidden image adjustments before save', async () => {
@@ -377,7 +378,7 @@ describe('AdjustImageDialog', () => {
     fireEvent.change(screen.getByTestId('adjust-enhance-amount'), { target: { value: '2.1' } });
     fireEvent.change(screen.getByTestId('adjust-enhance-denoise'), { target: { value: '1.1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'Preset A' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Preset A' } });
     fireEvent.click(screen.getByTestId('adjust-save-preset-confirm'));
 
     await waitFor(() => {
@@ -406,7 +407,10 @@ describe('AdjustImageDialog', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Invert' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Edge Enhance' }));
 
-    fireEvent.change(screen.getByTestId('adjust-preset-select'), { target: { value: 'Preset A' } });
+    // Saving selected Preset A. Re-picking the selected preset is ignored (a
+    // native select never reported it), so step away and back to reapply it.
+    await chooseOption('Presets', 'Select...');
+    await chooseOption('Presets', 'Preset A');
 
     await waitFor(() => {
       expect(Number((screen.getByTestId('adjust-threshold') as HTMLInputElement).value)).toBe(96);
@@ -426,12 +430,12 @@ describe('AdjustImageDialog', () => {
     render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'Preset A' } });
-    fireEvent.keyDown(screen.getByPlaceholderText('Name'), { key: 'Enter' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Preset A' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'Enter' });
 
     await waitFor(() => {
       expect(push).toHaveBeenCalledWith('Operation failed: save failed', 'error');
-      expect(screen.getByPlaceholderText('Name')).toBeDefined();
+      expect(screen.getByRole('textbox', { name: 'Name' })).toBeDefined();
     });
   });
 
@@ -443,12 +447,12 @@ describe('AdjustImageDialog', () => {
     render(<AdjustImageDialog objectId="img1" onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'Preset A' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Preset A' } });
     fireEvent.click(screen.getByTestId('adjust-save-preset-confirm'));
 
     await waitFor(() => {
       expect(push).toHaveBeenCalledWith('Operation failed: save failed', 'error');
-      expect(screen.getByPlaceholderText('Name')).toBeDefined();
+      expect(screen.getByRole('textbox', { name: 'Name' })).toBeDefined();
     });
   });
 
@@ -478,12 +482,12 @@ describe('AdjustImageDialog', () => {
     await waitFor(() => {
       expect(screen.getByTestId('adjust-preset-select')).toBeDefined();
     });
-    fireEvent.change(screen.getByTestId('adjust-preset-select'), { target: { value: 'Preset A' } });
+    await chooseOption('Presets', 'Preset A');
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => {
       expect(push).toHaveBeenCalledWith('Operation failed: delete failed', 'error');
-      expect((screen.getByTestId('adjust-preset-select') as HTMLSelectElement).value).toBe('Preset A');
+      expect(selectedOptionLabel('Presets')).toBe('Preset A');
     });
   });
 
@@ -541,10 +545,10 @@ describe('AdjustImageDialog', () => {
     render(<AdjustImageDialog objectId="img1" onClose={onClose} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    const nameInput = screen.getByPlaceholderText('Name');
+    const nameInput = screen.getByRole('textbox', { name: 'Name' });
     fireEvent.keyDown(nameInput, { key: 'Escape' });
 
-    expect(screen.queryByPlaceholderText('Name')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => Promise.resolve());
   });
@@ -557,7 +561,7 @@ describe('AdjustImageDialog', () => {
       </div>,
     );
 
-    fireEvent.wheel(screen.getByText('Image Settings'), { deltaY: 120 });
+    fireEvent.wheel(screen.getByText('Image settings'), { deltaY: 120 });
     expect(backgroundWheel).not.toHaveBeenCalled();
 
     fireEvent.wheel(screen.getByTestId('adjust-original-preview'), { deltaY: -120 });

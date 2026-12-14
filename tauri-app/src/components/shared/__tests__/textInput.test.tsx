@@ -49,3 +49,13 @@ describe('TextInput deferred names', () => {
     expect(change).toHaveBeenCalledExactlyOnceWith('Panel');
   });
 });
+
+describe('TextInput autoFocus', () => {
+  it('focuses the field when it appears only when asked', () => {
+    const { unmount } = render(<TextInput label="Name" value="" onChange={vi.fn()} autoFocus />);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }));
+    unmount();
+    render(<TextInput label="Name" value="" onChange={vi.fn()} />);
+    expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: 'Name' }));
+  });
+});
