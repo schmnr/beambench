@@ -19,6 +19,11 @@ import textPersonalizationDialog from '../dialogs/TextPersonalizationDialog.tsx?
 import booleanAssistantDialog from '../dialogs/BooleanAssistantDialog.tsx?raw';
 import pdfPagePickerDialog from '../import/PdfPagePickerDialog.tsx?raw';
 import recoveryDialog from '../settings/RecoveryDialog.tsx?raw';
+import settingsDialog from '../settings/SettingsDialog.tsx?raw';
+import hotkeySettingsPanel from '../settings/HotkeySettingsPanel.tsx?raw';
+import hotkeyEditorDialog from '../settings/HotkeyEditorDialog.tsx?raw';
+import aboutDialog from '../settings/AboutDialog.tsx?raw';
+import updateDialog from '../settings/UpdateDialog.tsx?raw';
 
 /**
  * The stage 4 sweep dialogs keep to the stage 1 appearance rules plus two
@@ -42,6 +47,11 @@ const FILES: Record<string, string> = {
   'BooleanAssistantDialog.tsx': booleanAssistantDialog,
   'PdfPagePickerDialog.tsx': pdfPagePickerDialog,
   'RecoveryDialog.tsx': recoveryDialog,
+  'SettingsDialog.tsx': settingsDialog,
+  'HotkeySettingsPanel.tsx': hotkeySettingsPanel,
+  'HotkeyEditorDialog.tsx': hotkeyEditorDialog,
+  'AboutDialog.tsx': aboutDialog,
+  'UpdateDialog.tsx': updateDialog,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -49,11 +59,15 @@ const ALLOWED: Record<string, string[]> = {
   // The page field starts empty and is required (the form will not submit
   // without a page); the controlled NumberInput cannot hold an empty value.
   'PdfPagePickerDialog.tsx': ['<input ref={input} type="number" min={1} max={request.pageCount} step={1} required'],
+  // The hotkey search keeps the search field pattern of the connected library
+  // panels (icon, placeholder, no visible label); TextInput has a visible label
+  // and no placeholder.
+  'HotkeySettingsPanel.tsx': ["<input aria-label={t('dialog.hotkey_editor.search')}"],
 };
 
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([
-  'Section', 'SectionCard', 'PlainSection', 'MovableResizableDialogFrame', 'DialogSection', 'DialogSectionHeader', 'EmptyState',
+  'Section', 'SectionCard', 'PlainSection', 'MovableResizableDialogFrame', 'DialogSection', 'DialogSectionHeader', 'DeviceSection', 'EmptyState',
 ]);
 
 function violations(

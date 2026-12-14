@@ -862,9 +862,9 @@
       "keep_mine": "Keep Mine",
       "tab": {
         "general": "General",
-        "units_grid": "Units & Grid",
+        "units_grid": "Units & grid",
         "display": "Display",
-        "file_import": "File & Import"
+        "file_import": "File & import"
       },
       "autosave": "Autosave",
       "autosave_interval": "Interval (seconds)",

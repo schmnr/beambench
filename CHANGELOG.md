@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Preferences, Edit Hotkeys, About and the update window have the refreshed
+  look. Preferences now has its tabs across the top, as Devices does, and the
+  units are picked with segmented buttons. The hotkey list shows each key as a
+  key chip. Every setting, button and message is where it was, and each window
+  closes the same way as before. The Reset Prefs to Defaults button is no
+  longer red.
 - Fourteen small windows have the refreshed look: Unsaved Changes, Delete
   Duplicates, Dock, Resize Slots, Close Selected Paths, Artwork Outside the
   Workspace, Nest, Copy Along Path, Print, Create Barcode, Personalize Text,

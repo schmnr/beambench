@@ -6,6 +6,7 @@ import { useAppStore } from '../../stores/appStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { HotkeySettingsPanel } from './HotkeySettingsPanel';
+import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
 
 interface HotkeyEditorDialogProps {
   onClose: () => void;
@@ -48,27 +49,17 @@ export function HotkeyEditorDialog({ onClose }: HotkeyEditorDialogProps) {
       onRequestClose={onClose}
       closeOnBackdropClick
       footer={(
-        <div className="flex justify-end gap-2 px-5 py-3">
-          <button
-            type="button"
-            className="rounded-md border border-bb-border px-3 py-1.5 text-sm text-bb-text hover:bg-bb-surface"
-            onClick={onClose}
-            disabled={busy}
-          >
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose} disabled={busy}>
             {t('common.cancel')}
-          </button>
-          <button
-            type="button"
-            className="rounded-md bg-bb-accent px-3 py-1.5 text-sm font-medium text-bb-on-accent hover:bg-bb-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={() => { void save(); }}
-            disabled={busy}
-          >
+          </DialogButton>
+          <DialogButton tone={DIALOG_TONE.primary} onClick={() => { void save(); }} disabled={busy}>
             {busy ? t('dialog.hotkey_editor.saving') : t('common.save')}
-          </button>
-        </div>
+          </DialogButton>
+        </DialogFooter>
       )}
     >
-      <div className="flex min-h-0 flex-1 px-5 py-4">
+      <div className="flex min-h-0 flex-1 px-[18px] py-3">
         <HotkeySettingsPanel value={draft} onChange={setDraft} disabled={busy} />
       </div>
     </MovableResizableDialogFrame>

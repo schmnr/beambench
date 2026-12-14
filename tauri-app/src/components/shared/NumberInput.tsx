@@ -18,6 +18,8 @@ interface NumberInputProps {
    * 0.1 and then 0.15 as separate undo steps. Stepper arrows commit at once.
    */
   commit?: 'change' | 'blur';
+  /** Test id for the number field. */
+  testId?: string;
 }
 
 export function NumberInput({
@@ -31,6 +33,7 @@ export function NumberInput({
   inputWidthClassName = 'w-24',
   onKeyDown,
   commit = 'change',
+  testId,
 }: NumberInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [value, disabled]);
@@ -65,6 +68,7 @@ export function NumberInput({
         max={max}
         step={step}
         disabled={disabled}
+        data-testid={testId}
         onKeyDown={(event) => {
           if (commit === 'blur' && draft !== null) {
             if (event.key === 'Enter') commitValue(draft);

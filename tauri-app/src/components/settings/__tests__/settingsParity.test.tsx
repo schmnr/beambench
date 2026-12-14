@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import i18n from '../../../i18n';
 import { renderDialog } from '../../../test-utils/renderDialog';
+import { chooseOptionByValueSync, optionLabels, optionValues, selectedOptionValue } from '../../../test-utils/selectHelpers';
 import { makeAppSettings } from '../../../test-utils/projectFixtures';
 import { useAppStore } from '../../../stores/appStore';
 import { useMacroStore } from '../../../stores/macroStore';
@@ -35,6 +36,8 @@ import { appService } from '../../../services/appService';
 import { getCommandMetadata } from '../../../commands/commandRegistry';
 import { labelWithUnit, lengthUnitLabel } from '../../../utils/lengthUnits';
 import type { AppSettings } from '../../../types/commands';
+import { applyResolvedUiTheme } from '../../../theme';
+import { APPEARANCE_RULES } from '../../../test-utils/appearanceRules';
 import type { UpdateInfo } from '../../../services/updateService';
 import { SettingsDialog } from '../SettingsDialog';
 import { HotkeyEditorDialog } from '../HotkeyEditorDialog';
@@ -116,23 +119,31 @@ const tab = (id: string) => screen.getByTestId(`tab-${id}`);
 const openTab = (id: string) => fireEvent.click(tab(id));
 const switchNamed = (name: string) => screen.getByRole('switch', { name });
 
-/** A number row, found by the label shown next to it. */
-function numberField(label: string): HTMLInputElement {
-  // Before the restyle the row's label is not tied to its field: find the field in the label's row.
-  const row = screen.getByText(label).parentElement as HTMLElement;
-  return within(row).getByRole('spinbutton') as HTMLInputElement;
+/** A number row, named by its label. */
+const numberField = (label: string) => screen.getByRole('spinbutton', { name: label }) as HTMLInputElement;
+
+/** A unit choice (mm, inches, min, sec) in the radio group named by its row. */
+const unitChoice = (name: string) => screen.getByRole('radio', { name });
+
+/** The three Preferences pickers: a themed Select, named by its label, with its test id on the trigger. */
+const SELECT_NAMES: Record<string, string> = {
+  'select-ui-theme': 'dialog.settings.app_appearance',
+  'select-artwork-display': 'menus.window.view_style',
+  'select-scroll-behavior': 'dialog.settings.scroll_wheel',
+};
+function selectName(testId: string): string {
+  const name = t(SELECT_NAMES[testId]);
+  expect(screen.getByRole('combobox', { name })).toBe(screen.getByTestId(testId));
+  return name;
 }
-
-/** A unit choice (mm, inches, min, sec). */
-const unitChoice = (name: string) => screen.getByRole('button', { name });
-
-/** The three Preferences pickers, by test id (and accessible name once restyled). */
-const nativeSelect = (testId: string) => screen.getByTestId(testId) as HTMLSelectElement;
-const selectValue = (testId: string) => nativeSelect(testId).value;
-const selectOptions = (testId: string) =>
-  Array.from(nativeSelect(testId).options).map((o) => [o.value, o.textContent]);
-const pickOption = (testId: string, value: string) =>
-  fireEvent.change(nativeSelect(testId), { target: { value } });
+const selectValue = (testId: string) => selectedOptionValue(selectName(testId));
+const selectOptions = (testId: string) => {
+  const name = selectName(testId);
+  const values = optionValues(name);
+  const labels = optionLabels(name);
+  return values.map((value, i) => [value, labels[i]]);
+};
+const pickOption = (testId: string, value: string) => chooseOptionByValueSync(selectName(testId), value);
 
 describe('Preferences: frame and dismissal', () => {
   it('is a dialog named Preferences with its frame chrome', () => {
@@ -311,12 +322,15 @@ describe('Preferences: Units & Grid', () => {
     const { save } = openSettings();
     openTab('units_grid');
     expect(screen.getByText(t('dialog.settings.display_unit'))).toBeInTheDocument();
-    expect(unitChoice('mm')).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: t('dialog.settings.display_unit') })).toBeInTheDocument();
+    expect(unitChoice('mm')).toHaveAttribute('aria-checked', 'true');
+    expect(unitChoice('inches')).toHaveAttribute('aria-checked', 'false');
     const gridMm = labelWithUnit(t('dialog.settings.grid_spacing'), lengthUnitLabel('mm'));
     expect(screen.getByText(gridMm)).toBeInTheDocument();
     expect(screen.getByTestId('input-grid-spacing')).toHaveValue(10);
 
     fireEvent.click(unitChoice('inches'));
+    expect(unitChoice('inches')).toHaveAttribute('aria-checked', 'true');
     const unit = lengthUnitLabel('inches');
     expect(screen.getByText(labelWithUnit(t('dialog.settings.grid_spacing'), unit))).toBeInTheDocument();
     expect(screen.getByTestId('input-grid-spacing')).toHaveValue(0.3937);
@@ -336,8 +350,10 @@ describe('Preferences: Units & Grid', () => {
     const { save } = openSettings();
     openTab('units_grid');
     expect(screen.getByText(t('dialog.settings.speed_time_unit'))).toBeInTheDocument();
-    expect(unitChoice(t('dialog.settings.speed_minutes_short'))).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: t('dialog.settings.speed_time_unit') })).toBeInTheDocument();
+    expect(unitChoice(t('dialog.settings.speed_minutes_short'))).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(unitChoice(t('dialog.settings.speed_seconds_short')));
+    expect(unitChoice(t('dialog.settings.speed_seconds_short'))).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ speed_time_unit: 'seconds' })));
   });
@@ -614,6 +630,46 @@ describe('Preferences: changes made elsewhere', () => {
   });
 });
 
+describe('Preferences: live theme and language', () => {
+  const rawColour = APPEARANCE_RULES.find((rule) => rule.name === 'raw colour class')!.pattern;
+
+  it('a theme change restyles the open dialog at once: same dialog, same edits, only theme colours', () => {
+    const { dialog } = openSettings();
+    fireEvent.click(switchNamed(t('dialog.settings.autosave')));
+    openTab('display');
+    const before = dialog();
+    act(() => applyResolvedUiTheme(document.documentElement, 'light'));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(dialog()).toBe(before);
+    expect(tab('display')).toHaveAttribute('aria-selected', 'true');
+    // Every colour in the dialog is a theme token, so the new theme applies without a re-render.
+    const classes = Array.from(before.querySelectorAll('[class]')).map((el) => el.getAttribute('class') ?? '');
+    expect(classes.filter((value) => rawColour.test(value))).toEqual([]);
+    openTab('general');
+    expect(switchNamed(t('dialog.settings.autosave'))).toHaveAttribute('aria-checked', 'false');
+    act(() => applyResolvedUiTheme(document.documentElement, 'dark'));
+    expect(dialog()).toBe(before);
+  });
+
+  it('a language change relabels the open dialog at once and keeps the edits and the open tab', async () => {
+    const { dialog } = openSettings({ scroll_zoom: true });
+    fireEvent.click(switchNamed(t('dialog.settings.autosave')));
+    openTab('display');
+    await act(async () => { await i18n.changeLanguage('de'); });
+    expect(dialog()).toHaveAccessibleName('Einstellungen');
+    expect(tab('display')).toHaveTextContent('Anzeige');
+    expect(tab('display')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('combobox', { name: 'Mausrad' })).toBe(screen.getByTestId('select-scroll-behavior'));
+    openTab('general');
+    expect(switchNamed('Automatisches Speichern')).toHaveAttribute('aria-checked', 'false');
+
+    await act(async () => { await i18n.changeLanguage('ja'); });
+    expect(dialog()).toHaveAccessibleName('環境設定');
+    expect(switchNamed('自動保存')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: t('common.save') })).toBeEnabled();
+  });
+});
+
 // ---------------------------------------------------------------------------
 
 function openHotkeyEditor(customHotkeys: Record<string, string> = {}, onClose = vi.fn()) {
@@ -625,7 +681,11 @@ function openHotkeyEditor(customHotkeys: Record<string, string> = {}, onClose = 
   return { ...view, onClose, save, push };
 }
 
-const search = () => screen.getByPlaceholderText(t('dialog.hotkey_editor.search'));
+function search(): HTMLElement {
+  const field = screen.getByRole('textbox', { name: t('dialog.hotkey_editor.search') });
+  expect(field).toHaveAttribute('placeholder', t('dialog.hotkey_editor.search'));
+  return field;
+}
 
 /** Filter the list to the rectangle tool and start recording on it. */
 function recordRectangle(): HTMLElement {
