@@ -2018,6 +2018,7 @@
       "tool_layer": "Eszközréteg",
       "summary": "{speed}/{power}% · {passes} menet",
       "output": "Kimenet",
+      "sub_layer_output": "Alréteg kimenete",
       "reset_to_defaults_title": "Az alréteg visszaállítása a művelet beépített alapértékeire",
       "delete": "Törlés",
       "expand": "Alréteg kibontása",

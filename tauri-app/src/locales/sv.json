@@ -2018,6 +2018,7 @@
       "tool_layer": "Verktygslager",
       "summary": "{speed}/{power}% · {passes} pass",
       "output": "Utdata",
+      "sub_layer_output": "Utdata för underlager",
       "reset_to_defaults_title": "Återställ detta underlager till inbyggda standardvärden för operationen",
       "delete": "Ta bort",
       "expand": "Expandera underlager",

@@ -518,11 +518,12 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
               </div>
               <div className="flex items-center gap-px">
                 <label className="mr-1.5 flex items-center gap-1.5 text-hint text-bb-text-muted">
-                  {t('panels.sub_layer_stack.output')}
+                  {t('panels.sub_layer_stack.sub_layer_output')}
                   <ToggleSwitch
+                    role="switch"
                     active={entry.output_enabled}
                     onClick={() => void updateCutEntry(layer.id, entry.id, { output_enabled: !entry.output_enabled })}
-                    aria-label={t('panels.sub_layer_stack.output')}
+                    aria-label={t('panels.sub_layer_stack.sub_layer_output')}
                   />
                 </label>
                 {entries.length > 1 && (
@@ -573,11 +574,12 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 {entries.length === 1 && (
                   <div className="flex items-center justify-end gap-2" data-cut-control="entry-output">
                     <label className="flex items-center gap-1.5 text-hint text-bb-text-muted">
-                      {t('panels.sub_layer_stack.output')}
+                      {t('panels.sub_layer_stack.sub_layer_output')}
                       <ToggleSwitch
+                        role="switch"
                         active={entry.output_enabled}
                         onClick={() => void updateCutEntry(layer.id, entry.id, { output_enabled: !entry.output_enabled })}
-                        aria-label={t('panels.sub_layer_stack.output')}
+                        aria-label={t('panels.sub_layer_stack.sub_layer_output')}
                       />
                     </label>
                     <IconButton

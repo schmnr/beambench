@@ -2018,6 +2018,7 @@
       "tool_layer": "Capa de herramienta",
       "summary": "{speed}/{power}% · {passes} pasadas",
       "output": "Salida",
+      "sub_layer_output": "Salida de la subcapa",
       "reset_to_defaults_title": "Restablecer esta subcapa a los valores integrados para su operación",
       "delete": "Eliminar",
       "expand": "Expandir subcapa",

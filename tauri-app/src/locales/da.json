@@ -2018,6 +2018,7 @@
       "tool_layer": "Værktøjslag",
       "summary": "{speed}/{power}% · {passes} passager",
       "output": "Output",
+      "sub_layer_output": "Underlagsoutput",
       "reset_to_defaults_title": "Nulstil dette underlag til indbyggede standarder for operationen",
       "delete": "Slet",
       "expand": "Udvid underlag",

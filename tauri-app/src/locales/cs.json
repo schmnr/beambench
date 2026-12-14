@@ -2018,6 +2018,7 @@
       "tool_layer": "Nástrojová vrstva",
       "summary": "{speed}/{power}% · {passes} průchodů",
       "output": "Výstup",
+      "sub_layer_output": "Výstup podvrstvy",
       "reset_to_defaults_title": "Obnovit tuto podvrstvu na vestavěné výchozí hodnoty pro její operaci",
       "delete": "Smazat",
       "expand": "Rozbalit podvrstvu",

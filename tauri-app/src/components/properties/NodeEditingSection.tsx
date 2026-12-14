@@ -215,7 +215,7 @@ export function NodeEditingSection({ className }: { className?: string }) {
       className={className}
     >
       {/* Shortcut letters are part of each mode's name; no command exists for them. */}
-      <div className="flex flex-wrap gap-x-2 gap-y-1" role="toolbar" aria-label={t('toolbars.creation.node_edit')}>
+      <div className="flex flex-wrap gap-x-2 gap-y-1" role="group" aria-label={t('toolbars.creation.node_edit')}>
         {NODE_MODE_GROUPS.map((group) => (
           <div key={group[0].mode} className="flex gap-0.5">
             {group.map((mode) => (

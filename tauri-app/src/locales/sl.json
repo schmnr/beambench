@@ -2018,6 +2018,7 @@
       "tool_layer": "Plast orodja",
       "summary": "{speed}/{power}% · {passes} prehodov",
       "output": "Izhod",
+      "sub_layer_output": "Izhod podplasti",
       "reset_to_defaults_title": "Ponastavi to podplast na vgrajene privzete vrednosti za operacijo",
       "delete": "Izbriši",
       "expand": "Razširi podplast",

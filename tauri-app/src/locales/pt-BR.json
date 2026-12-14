@@ -2018,6 +2018,7 @@
       "tool_layer": "Camada de ferramenta",
       "summary": "{speed}/{power}% · {passes} passadas",
       "output": "Saída",
+      "sub_layer_output": "Saída da subcamada",
       "reset_to_defaults_title": "Redefinir esta subcamada para os padrões integrados da operação",
       "delete": "Excluir",
       "expand": "Expandir subcamada",

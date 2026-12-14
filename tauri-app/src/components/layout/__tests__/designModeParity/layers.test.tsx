@@ -206,6 +206,10 @@ describe('Design parity: layer card (10.2)', () => {
     // The visible caption is the switch's label: clicking it flips the same switch.
     fireEvent.click(controls.getByText('Output'));
     expect(updateLayer).toHaveBeenCalledTimes(2);
+    // Each label is only as wide as its switch and caption, so blank space beside it toggles nothing.
+    for (const sw of [show, output, air]) {
+      expect(sw.closest('label')!.className.split(/\s+/)).not.toContain('flex-1');
+    }
     await act(async () => { fireEvent.click(show); });
     expect(setLayerVisible).toHaveBeenCalledWith('layer-line', false);
   });
@@ -281,9 +285,13 @@ describe('Design parity: layer colour picker (10.3)', () => {
 describe('Design parity: sub-layer stack chrome (10.4)', () => {
   it('10.4 one sub-layer: Output switch, reset and "+ Sub-layer"', async () => {
     await renderDesign(lineLayer);
-    // The layer Output switch (role="switch", Task 5) and the sub-layer Output switch share the name "Output".
+    // The layer Output switch (role="switch", Task 5) and the sub-layer switch have distinct names (final fix I2).
     expect(inCard().getByRole('switch', { name: 'Output' })).toHaveAttribute('data-testid', 'output-toggle');
-    expect(inCard().getAllByRole('button', { name: 'Output' })).toHaveLength(1);
+    const subOutput = inCard().getByRole('switch', { name: 'Sub-layer output' });
+    expect(subOutput).toHaveAttribute('aria-checked', 'true');
+    expect(subOutput).not.toHaveAttribute('aria-pressed');
+    expect(subOutput.closest('label')).toHaveTextContent('Sub-layer output');
+    expect(inCard().queryByRole('button', { name: 'Output' })).toBeNull();
     // A named IconButton (Task 6).
     expect(inCard().getByRole('button', { name: 'Reset this sub-layer to built-in defaults for its operation' }))
       .toHaveAttribute('data-testid', 'sub-layer-reset-entry-1');
@@ -305,7 +313,9 @@ describe('Design parity: sub-layer stack chrome (10.4)', () => {
     const first = inCard().getByTestId('sub-layer-card-0');
     expect(within(first).getByText(/1 · Line/)).toBeInTheDocument();
     expect(within(first).getByText(/80% · 1 pass/)).toBeInTheDocument();
-    expect(within(first).getByRole('button', { name: 'Output' })).toHaveAttribute('aria-pressed', 'true');
+    const subOutput = within(first).getByRole('switch', { name: 'Sub-layer output' });
+    expect(subOutput).toHaveAttribute('aria-checked', 'true');
+    expect(subOutput).not.toHaveAttribute('aria-pressed');
     expect(within(first).getByTestId('sub-layer-expand-entry-1')).toBeInTheDocument();
     expect(within(first).getByTestId('sub-layer-up-entry-1')).toBeDisabled();
     expect(within(first).getByTestId('sub-layer-down-entry-1')).toBeEnabled();

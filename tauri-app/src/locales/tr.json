@@ -2018,6 +2018,7 @@
       "tool_layer": "Araç katmanı",
       "summary": "{speed}/{power}% · {passes} geçiş",
       "output": "Çıkış",
+      "sub_layer_output": "Alt katman çıkışı",
       "reset_to_defaults_title": "Bu alt katmanı işlemin yerleşik varsayılanlarına sıfırla",
       "delete": "Sil",
       "expand": "Alt katmanı genişlet",

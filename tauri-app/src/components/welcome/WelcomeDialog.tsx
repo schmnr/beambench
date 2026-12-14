@@ -81,8 +81,9 @@ export function WelcomeDialog() {
 
   // Keys typed inside the dialog stay inside it: Escape closes, Tab cycles
   // through the dialog's own controls, and nothing reaches canvas shortcuts.
+  // Chords with Ctrl, Cmd or Alt pass, so app shortcuts such as open work at launch.
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    event.stopPropagation();
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) event.stopPropagation();
     if (event.key === 'Escape') {
       closeDialog();
       return;

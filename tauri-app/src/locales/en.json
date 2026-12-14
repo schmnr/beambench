@@ -2170,6 +2170,7 @@
       "tool_layer": "Tool layer",
       "summary": "{speed}/{power}% · {passes, plural, one {# pass} other {# passes}}",
       "output": "Output",
+      "sub_layer_output": "Sub-layer output",
       "reset_to_defaults_title": "Reset this sub-layer to built-in defaults for its operation",
       "delete": "Delete",
       "expand": "Expand sub-layer",

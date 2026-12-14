@@ -2018,6 +2018,7 @@
       "tool_layer": "Warstwa narzędziowa",
       "summary": "{speed}/{power}% · {passes} przebiegi",
       "output": "Wyjście",
+      "sub_layer_output": "Wyjście podwarstwy",
       "reset_to_defaults_title": "Przywróć tę podwarstwę do wbudowanych domyślnych wartości operacji",
       "delete": "Usuń",
       "expand": "Rozwiń podwarstwę",

@@ -2018,6 +2018,7 @@
       "tool_layer": "도구 레이어",
       "summary": "{speed}/{power}% · {passes}회 패스",
       "output": "출력",
+      "sub_layer_output": "하위 레이어 출력",
       "reset_to_defaults_title": "이 하위 레이어를 작업의 기본값으로 재설정",
       "delete": "삭제",
       "expand": "하위 레이어 펼치기",

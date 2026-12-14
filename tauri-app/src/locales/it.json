@@ -2018,6 +2018,7 @@
       "tool_layer": "Livello strumento",
       "summary": "{speed}/{power}% · {passes} passate",
       "output": "Output",
+      "sub_layer_output": "Output del sottolivello",
       "reset_to_defaults_title": "Ripristina questo sottolivello ai valori predefiniti integrati per la sua operazione",
       "delete": "Elimina",
       "expand": "Espandi sottolivello",

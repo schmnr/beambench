@@ -2018,6 +2018,7 @@
       "tool_layer": "ツールレイヤー",
       "summary": "{speed}/{power}% · {passes} パス",
       "output": "出力",
+      "sub_layer_output": "サブレイヤーの出力",
       "reset_to_defaults_title": "このサブレイヤーを操作の組み込み既定値にリセット",
       "delete": "削除",
       "expand": "サブレイヤーを展開",

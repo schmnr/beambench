@@ -130,6 +130,10 @@ describe('WelcomeDialog', () => {
     render(<WelcomeDialog />);
     const sources = document.body.querySelectorAll('.welcome-cg-media source');
     expect(sources).toHaveLength(3);
+    sources.forEach((source) => {
+      expect(source.getAttribute('media')).toBe('(prefers-reduced-motion: reduce)');
+      expect(source.getAttribute('srcset')).toMatch(/-poster\.png$/);
+    });
   });
 
   it('is hidden for an active paid account and shown otherwise (store gate)', () => {
@@ -201,21 +205,50 @@ describe('WelcomeDialog', () => {
       window.removeEventListener('keydown', seen);
       expect(seen).not.toHaveBeenCalled();
     });
+
+    it('lets Ctrl, Cmd and Alt chords reach app shortcuts at launch', () => {
+      const seen = vi.fn();
+      window.addEventListener('keydown', seen);
+      try {
+        render(<WelcomeDialog />);
+        const inside = screen.getByText('Explore professional tools');
+        fireEvent.keyDown(inside, { key: 'o', ctrlKey: true });
+        fireEvent.keyDown(inside, { key: 'n', metaKey: true });
+        fireEvent.keyDown(inside, { key: 'F4', altKey: true });
+        expect(seen).toHaveBeenCalledTimes(3);
+        expect(useWelcomeStore.getState().dialogOpen).toBe(true);
+      } finally {
+        window.removeEventListener('keydown', seen);
+      }
+    });
   });
 
   describe('frame styling', () => {
     const brandStart = welcomeCss.indexOf(' * Brand colours.');
-    const frame = welcomeCss.slice(0, brandStart);
+    // The frame-level media rules close the file, after the brand palettes.
+    const mediaStart = welcomeCss.indexOf('@media', brandStart);
+    const frame = welcomeCss.slice(0, brandStart) + welcomeCss.slice(mediaStart);
+    const brand = welcomeCss.slice(brandStart, mediaStart);
 
-    it('marks where the fixed brand colours begin', () => {
+    const hardCoded = /#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d[^)]*\)|hsla?\([^)]*\)|(?<![-\w])(?:white|black)(?![-\w])/g;
+
+    it('marks where the fixed brand colours begin and end', () => {
       expect(brandStart).toBeGreaterThan(0);
+      expect(mediaStart).toBeGreaterThan(brandStart);
+      expect(brand.match(hardCoded)?.length ?? 0).toBeGreaterThan(0);
+      expect(welcomeCss.slice(mediaStart)).toContain('prefers-reduced-motion');
     });
 
     it('draws the frame from theme tokens, with no hard-coded colour except the dim backdrop', () => {
-      const colours = frame.match(/#[0-9a-fA-F]{3,8}\b|rgb\(\s*\d[^)]*\)/g) ?? [];
+      const colours = frame.match(hardCoded) ?? [];
       expect(colours).toEqual(['rgb(0 0 0 / 0.45)']);
       expect(frame).toContain('rgb(var(--bb-surface-elevated))');
       expect(frame).toContain('var(--bb-shadow-popover)');
+    });
+
+    it('draws the close button in the muted text colour of the approved mockup', () => {
+      const rule = frame.slice(frame.indexOf('.welcome-dialog-close {'));
+      expect(rule.slice(0, rule.indexOf('}'))).toContain('color: rgb(var(--bb-text-muted));');
     });
 
     it('gives the close button a type so it never submits', () => {

@@ -2018,6 +2018,7 @@
       "tool_layer": "Calque outil",
       "summary": "{speed}/{power}% · {passes} passes",
       "output": "Sortie",
+      "sub_layer_output": "Sortie du sous-calque",
       "reset_to_defaults_title": "Réinitialiser ce sous-calque aux valeurs intégrées de son opération",
       "delete": "Supprimer",
       "expand": "Développer le sous-calque",

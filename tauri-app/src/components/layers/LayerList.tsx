@@ -300,8 +300,8 @@ export function LayerList() {
             {t('panels.layers.settings_scope', { count: activeLayerObjs.length })}
           </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="layer-quick-controls">
-              <label className="flex flex-1 cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
+            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2" data-testid="layer-quick-controls">
+              <label className="flex cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
                 <ToggleSwitch
                   role="switch"
                   active={activeLayer.visible !== false}
@@ -313,7 +313,7 @@ export function LayerList() {
                 {t('panels.layers.header.show')}
               </label>
               {!activeLayer.is_tool_layer && (
-                <label className="flex flex-1 cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
+                <label className="flex cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
                   <ToggleSwitch
                     role="switch"
                     active={activeLayer.enabled}
@@ -326,7 +326,7 @@ export function LayerList() {
                 </label>
               )}
               {!activeLayer.is_tool_layer && singleCutEntry && airAssist === 'toggle' && (
-                <label className="flex flex-1 cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
+                <label className="flex cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
                   <ToggleSwitch
                     role="switch"
                     active={singleCutEntry.air_assist}

@@ -2018,6 +2018,7 @@
       "tool_layer": "工具圖層",
       "summary": "{speed}/{power}% · {passes} 次通過",
       "output": "輸出",
+      "sub_layer_output": "子圖層輸出",
       "reset_to_defaults_title": "將此子圖層重設為其操作的內建預設值",
       "delete": "刪除",
       "expand": "展開子圖層",

@@ -35,8 +35,9 @@ describe('SubLayerStack', () => {
 
     render(<SubLayerStack layerId="l1" />);
 
-    const output = screen.getByRole('button', { name: 'Output' });
-    expect(output.getAttribute('aria-pressed')).toBe('false');
+    const output = screen.getByRole('switch', { name: 'Sub-layer output' });
+    expect(output.getAttribute('aria-checked')).toBe('false');
+    expect(output.hasAttribute('aria-pressed')).toBe(false);
     fireEvent.click(output);
     expect(updateCutEntry).toHaveBeenCalledWith('l1', 'entry-1', { output_enabled: true });
 

@@ -29,7 +29,7 @@
   height: 1.75rem;
   place-items: center;
   border-radius: 0.4375rem;
-  color: rgb(var(--bb-text-dim));
+  color: rgb(var(--bb-text-muted));
   transition:
     color 180ms ease,
     background-color 180ms ease;
@@ -148,10 +148,11 @@
 }
 
 /*
- * Brand colours. Everything below this comment is the two sister sites' own
- * palettes (dark Craftgineer card, cream PrintCutCarve card). They stay fixed
- * in both app themes on purpose, so they are not theme tokens. Everything
- * above uses theme tokens; a test keeps hard-coded colours out of that part.
+ * Brand colours. From here to the media rules at the end of the file are the
+ * two sister sites' own palettes (dark Craftgineer card, cream PrintCutCarve
+ * card). They stay fixed in both app themes on purpose, so they are not theme
+ * tokens. The frame above and the media rules below use theme tokens; a test
+ * keeps hard-coded colours out of those parts.
  */
 .welcome-cg-panel {
   border: 1px solid rgb(0 209 255 / 0.3);

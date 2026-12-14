@@ -229,6 +229,26 @@ describe('Select', () => {
     }
   });
 
+  it('while open, keys it does not handle stay in the list (no nudge, delete or reorder), modifier chords pass', () => {
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    try {
+      const { trigger, onChange } = setup();
+      fireEvent.click(trigger);
+      for (const key of ['ArrowLeft', 'ArrowRight', 'Delete', 'Backspace', 'PageUp', 'PageDown', 'F2']) {
+        fireEvent.keyDown(trigger, { key });
+      }
+      expect(onWindowKey).not.toHaveBeenCalled();
+      expect(screen.getByRole('listbox')).not.toBeNull();
+      expect(onChange).not.toHaveBeenCalled();
+      fireEvent.keyDown(trigger, { key: 's', ctrlKey: true });
+      fireEvent.keyDown(trigger, { key: 'z', metaKey: true });
+      expect(onWindowKey).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener('keydown', onWindowKey);
+    }
+  });
+
   it('does not close on scroll inside its own list', () => {
     const { trigger } = setup();
     fireEvent.click(trigger);

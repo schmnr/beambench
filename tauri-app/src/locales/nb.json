@@ -2018,6 +2018,7 @@
       "tool_layer": "Verktøylag",
       "summary": "{speed}/{power}% · {passes} passeringer",
       "output": "Utdata",
+      "sub_layer_output": "Utdata for underlag",
       "reset_to_defaults_title": "Tilbakestill dette underlaget til innebygde standarder for operasjonen",
       "delete": "Slett",
       "expand": "Utvid underlag",

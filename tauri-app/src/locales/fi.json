@@ -2018,6 +2018,7 @@
       "tool_layer": "Työkalutaso",
       "summary": "{speed}/{power}% · {passes} ajoa",
       "output": "Tulostus",
+      "sub_layer_output": "Alitason tulostus",
       "reset_to_defaults_title": "Palauta tämä alitaso toiminnon sisäänrakennettuihin oletuksiin",
       "delete": "Poista",
       "expand": "Laajenna alitaso",
