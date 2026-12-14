@@ -15,20 +15,24 @@ import {
 import type { PolygonTool } from '../../canvas/tools/PolygonTool';
 import type { StarTool } from '../../canvas/tools/StarTool';
 
-/** Rail glyphs are 16 px outline (mockup rail, "Outline when small"). */
-const ICON_SIZE = 16;
+/** Rail glyphs are 20 px, which the icon set draws two-tone. */
+const ICON_SIZE = 20;
+/** Flyout rows keep 16 px outline glyphs, as menu rows do. */
+const ROW_ICON_SIZE = 16;
 /** Marks the library launcher glyph for tests. */
 const LIBRARY_ICON = 'library';
 
-const SHAPE_ITEM_DEFS: Array<Omit<SubmenuItem, 'label'> & { labelKey: string }> = [
-  { id: 'rect', icon: <Square size={ICON_SIZE} />, labelKey: 'toolbars.creation.rectangle', commandId: APP_COMMANDS.TOOLS_RECTANGLE },
-  { id: 'ellipse', icon: <Circle size={ICON_SIZE} />, labelKey: 'toolbars.creation.ellipse', commandId: APP_COMMANDS.TOOLS_ELLIPSE },
-  { id: 'triangle', icon: <Triangle size={ICON_SIZE} />, labelKey: 'toolbars.creation.triangle', commandId: APP_COMMANDS.TOOLS_TRIANGLE },
-  { id: 'pentagon', icon: <Pentagon size={ICON_SIZE} />, labelKey: 'toolbars.creation.pentagon', commandId: APP_COMMANDS.TOOLS_PENTAGON },
-  { id: 'polygon', icon: <Hexagon size={ICON_SIZE} />, labelKey: 'toolbars.creation.polygon', commandId: APP_COMMANDS.TOOLS_POLYGON },
-  { id: 'octagon', icon: <Octagon size={ICON_SIZE} />, labelKey: 'toolbars.creation.octagon', commandId: APP_COMMANDS.TOOLS_OCTAGON },
-  { id: 'star', icon: <Star size={ICON_SIZE} />, labelKey: 'toolbars.creation.star', commandId: APP_COMMANDS.TOOLS_STAR },
-  { id: 'dual_star', icon: <DualStar size={ICON_SIZE} />, labelKey: 'toolbars.creation.dual_star', commandId: APP_COMMANDS.TOOLS_DUAL_STAR },
+type ShapeIcon = React.ComponentType<{ size?: number }>;
+
+const SHAPE_ITEM_DEFS: Array<{ id: string; Icon: ShapeIcon; labelKey: string; commandId: string }> = [
+  { id: 'rect', Icon: Square, labelKey: 'toolbars.creation.rectangle', commandId: APP_COMMANDS.TOOLS_RECTANGLE },
+  { id: 'ellipse', Icon: Circle, labelKey: 'toolbars.creation.ellipse', commandId: APP_COMMANDS.TOOLS_ELLIPSE },
+  { id: 'triangle', Icon: Triangle, labelKey: 'toolbars.creation.triangle', commandId: APP_COMMANDS.TOOLS_TRIANGLE },
+  { id: 'pentagon', Icon: Pentagon, labelKey: 'toolbars.creation.pentagon', commandId: APP_COMMANDS.TOOLS_PENTAGON },
+  { id: 'polygon', Icon: Hexagon, labelKey: 'toolbars.creation.polygon', commandId: APP_COMMANDS.TOOLS_POLYGON },
+  { id: 'octagon', Icon: Octagon, labelKey: 'toolbars.creation.octagon', commandId: APP_COMMANDS.TOOLS_OCTAGON },
+  { id: 'star', Icon: Star, labelKey: 'toolbars.creation.star', commandId: APP_COMMANDS.TOOLS_STAR },
+  { id: 'dual_star', Icon: DualStar, labelKey: 'toolbars.creation.dual_star', commandId: APP_COMMANDS.TOOLS_DUAL_STAR },
 ];
 
 const TOOL_SELECT = 'select' as const;
@@ -93,11 +97,12 @@ export function CreationToolbar() {
   // Determine if any shape tool is currently active (for highlight)
   const shapeToolTypes: ToolType[] = ['rect', 'ellipse', 'polygon', 'star'];
   const isShapeActive = shapeToolTypes.includes(activeTool);
-  const shapeItems = SHAPE_ITEM_DEFS.map((item) => ({
-    id: item.id,
-    icon: item.icon,
-    label: t(item.labelKey),
-    commandId: item.commandId,
+  const shapeItems: SubmenuItem[] = SHAPE_ITEM_DEFS.map(({ id, Icon, labelKey, commandId }) => ({
+    id,
+    icon: <Icon size={ROW_ICON_SIZE} />,
+    railIcon: <Icon size={ICON_SIZE} />,
+    label: t(labelKey),
+    commandId,
   }));
 
   const handleShapeSelect = useCallback(

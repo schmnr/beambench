@@ -170,4 +170,42 @@ describe('ToolbarSubmenuButton keyboard path', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
+
+  it('keys the flyout does not handle stay in the flyout (no nudge or delete), modifier chords pass', () => {
+    const appKeys = vi.fn();
+    window.addEventListener('keydown', appKeys);
+    try {
+      const { trigger, onSelect } = setup('ellipse');
+      fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+      const row = menuItems()[1];
+      fireEvent.keyDown(row, { key: 'ArrowRight' });
+      fireEvent.keyDown(row, { key: 'Delete' });
+      fireEvent.keyDown(row, { key: 'x' });
+      expect(appKeys).not.toHaveBeenCalled();
+      expect(menu()).toBeInTheDocument();
+      expect(onSelect).not.toHaveBeenCalled();
+      fireEvent.keyDown(row, { key: 's', ctrlKey: true });
+      expect(appKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', appKeys);
+    }
+  });
+
+  it('the trigger shows a 20 px rail icon, rows keep the 16 px icon', () => {
+    const onSelect = vi.fn();
+    render(
+      <ToolbarSubmenuButton
+        items={[{ id: 'a', label: 'A', icon: <svg data-testid="row-a" />, railIcon: <svg data-testid="rail-a" /> }]}
+        activeItemId="a"
+        onSelect={onSelect}
+        isToolActive={false}
+        size="rail"
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: 'A' });
+    expect(within(trigger).getByTestId('rail-a')).toBeInTheDocument();
+    expect(within(trigger).queryByTestId('row-a')).toBeNull();
+    fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+    expect(within(menu()).getByTestId('row-a')).toBeInTheDocument();
+  });
 });

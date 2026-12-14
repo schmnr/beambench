@@ -10,7 +10,10 @@ import { CommandTooltip } from './CommandTooltip';
 
 export interface SubmenuItem {
   id: string;
+  /** Icon for the flyout row. */
   icon: React.ReactNode;
+  /** Icon for the trigger when this item is the last used one; defaults to `icon`. */
+  railIcon?: React.ReactNode;
   label: string;
   /** Command whose shortcut the trigger tooltip and the menu row show. */
   commandId?: string;
@@ -155,6 +158,10 @@ export function ToolbarSubmenuButton({
 
   const handleMenuKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      // Every key pressed in the flyout stays in it, so the app does not also act on it
+      // (ArrowRight nudging the selection, Delete deleting it). Chords with Ctrl, Cmd
+      // or Alt pass, as in the shared context menu.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation();
       const consume = () => {
         e.preventDefault();
         e.stopPropagation();
@@ -264,7 +271,7 @@ export function ToolbarSubmenuButton({
       aria-controls={open ? menuId : undefined}
       className={`${iconButtonClass(size, isToolActive, Boolean(disabled))} relative select-none`}
     >
-      {activeItem.icon}
+      {activeItem.railIcon ?? activeItem.icon}
       {/* Corner mark (mockup `.fly::after`): opens the flyout on click */}
       <span
         data-testid="shape-flyout-mark"

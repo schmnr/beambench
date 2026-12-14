@@ -633,11 +633,27 @@ describe('CreationToolbar', () => {
     }
   });
 
-  it('rail icons are 16 px outline glyphs', () => {
+  it('rail icons are 20 px two-tone glyphs; flyout rows stay 16 px outline', () => {
     render(<CreationToolbar />);
     for (const name of ['Library', 'Select', 'Draw', 'Rectangle', 'Text', 'Node Edit', 'Trim', 'Tabs', 'Warp', 'Measure']) {
       const svg = screen.getByRole('button', { name }).querySelector('svg');
-      expect(svg?.getAttribute('width'), name).toBe('16');
+      expect(svg?.getAttribute('width'), name).toBe('20');
+      // Two-tone: the glyph carries a faint filled tone.
+      expect(svg?.querySelector('[opacity="0.2"]'), name).not.toBeNull();
     }
+    fireEvent.click(screen.getByTestId('shape-flyout-mark'));
+    for (const row of within(screen.getByRole('menu')).getAllByRole('menuitemradio')) {
+      const svg = row.querySelector('svg');
+      expect(svg?.getAttribute('width')).toBe('16');
+      expect(svg?.querySelector('[opacity="0.2"]')).toBeNull();
+    }
+  });
+
+  it('the Dual Star rail icon is two-tone too', () => {
+    useUiStore.setState({ lastShapeSubTool: 'dual_star' });
+    render(<CreationToolbar />);
+    const svg = screen.getByRole('button', { name: 'Dual Star' }).querySelector('svg');
+    expect(svg?.getAttribute('width')).toBe('20');
+    expect(svg?.querySelector('[opacity="0.2"]')).not.toBeNull();
   });
 });

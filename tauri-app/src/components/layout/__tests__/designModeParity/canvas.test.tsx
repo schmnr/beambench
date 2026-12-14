@@ -18,6 +18,10 @@ import { useUiStore } from '../../../../stores/uiStore';
 import { useMeasurementStore } from '../../../../stores/measurementStore';
 import { makeTextObjectData } from '../../../../test-utils/projectFixtures';
 import type { ProjectObject } from '../../../../types/project';
+import { APP_COMMANDS } from '../../../../commands/appCommandIds';
+import { getEffectiveHotkey } from '../../../../commands/commandRegistry';
+import { formatHotkeyLabel } from '../../../../commands/hotkeyLabel';
+import { isMacPlatform } from '../../../../utils/platform';
 import {
   GROUP_ID,
   RECT_ID,
@@ -78,6 +82,16 @@ describe('Design parity: canvas right-click menu (13.5, 13.6)', () => {
     expect(queryItem('extract-nodes-to-path')).toBeNull();
     expect(queryItem('edit-text')).toBeNull();
     expect(screen.getByTestId('context-menu').querySelectorAll('.border-t').length).toBeGreaterThan(0);
+  });
+
+  it('Task 4 fix: canvas menu shortcuts read as the menu bar shows them', async () => {
+    await openCanvasMenu(rectSelected);
+    for (const [id, commandId] of [['cut', APP_COMMANDS.EDIT_CUT], ['group', APP_COMMANDS.ARRANGE_GROUP]] as const) {
+      const spec = getEffectiveHotkey(commandId, {});
+      expect(spec, id).toBeTruthy();
+      const shown = item(id).lastElementChild!.textContent;
+      expect(shown, id).toBe(formatHotkeyLabel(spec!, isMacPlatform()));
+    }
   });
 
   it('13.6 nothing selected: Cut, Copy, Duplicate and Delete disabled, Paste and Select All enabled', async () => {

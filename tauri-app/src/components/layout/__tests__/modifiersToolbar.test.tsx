@@ -167,9 +167,15 @@ describe('ModifiersToolbar', () => {
       expect(screen.getByRole('button', { name: 'Set Start Point' })).not.toHaveAttribute('aria-pressed');
     });
 
-    it('modifier icons are 16 px glyphs', () => {
+    it('modifier icons are 20 px two-tone glyphs, drawn in the disabled colour when disabled', () => {
       render(<ModifiersToolbar />);
-      for (const name of NAMES) expect(screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('width'), name).toBe('16');
+      for (const name of NAMES) {
+        const btn = screen.getByRole('button', { name });
+        const svg = btn.querySelector('svg');
+        expect(svg?.getAttribute('width'), name).toBe('20');
+        expect(svg?.querySelector('[opacity="0.2"]'), name).not.toBeNull();
+        expect(btn, name).toHaveClass('text-bb-text-disabled');
+      }
     });
   });
 });

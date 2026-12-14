@@ -13,8 +13,8 @@ import { CopySimple, DotsNine, CirclesThree, Flag, TriangleRight } from '../../i
 import { resolveEffectiveData, isEffectiveVector } from '../../commands/selectionContext';
 import { RailDivider } from './CreationToolbar';
 
-/** Rail glyphs are 16 px outline (mockup rail, "Outline when small"). */
-const ICON_SIZE = 16;
+/** Rail glyphs are 20 px, which the icon set draws two-tone. */
+const ICON_SIZE = 20;
 const RAIL_BUTTON_SIZE = 'rail' as const;
 const TOOL_SELECT = 'select' as const;
 const TOOL_RADIUS = 'radius' as const;

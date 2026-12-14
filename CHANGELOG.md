@@ -3,11 +3,13 @@
 ## Unreleased
 
 - The drawing tools and modifiers at the left of Design mode have the refreshed
-  look: new outline icons, the armed tool highlighted in soft teal, thin
+  look: new two-tone icons, the armed tool highlighted in soft teal, thin
   dividers, and tooltips that show each tool's keyboard shortcut. The shapes
   button now works from the keyboard: Enter or Space arms the last shape, and
   the Right arrow (or Alt+Down) opens the shape list, where the arrow keys move,
   Enter chooses and Escape closes. Shape list rows show their shortcuts.
+  Right-click menus open with no item highlighted (the first arrow key picks
+  one) and show shortcuts in the same form as the menu bar.
 
 - Right-click menus have the refreshed look and work fully from the keyboard:
   arrow keys move, Enter or Space chooses, Escape closes, and typing a letter
