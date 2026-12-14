@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
 
 interface DeleteDuplicatesDialogProps {
   duplicateCount: number;
@@ -26,39 +27,33 @@ export function DeleteDuplicatesDialog({
       minHeight={170}
       onRequestClose={onCancel}
       footer={(
-        <div className="flex justify-end gap-2 px-4 py-3">
+        <DialogFooter>
           {hasDuplicates ? (
             <>
-              <button
-                type="button"
-                onClick={onCancel}
-                className="rounded border border-bb-border px-3 py-1.5 text-xs font-medium text-bb-text hover:bg-bb-hover"
-              >
+              <DialogButton tone={DIALOG_TONE.secondary} onClick={onCancel}>
                 {t('common.cancel')}
-              </button>
-              <button
-                type="button"
+              </DialogButton>
+              <DialogButton
+                tone={DIALOG_TONE.primary}
                 data-testid="delete-duplicates-confirm"
                 onClick={onConfirm}
-                className="rounded bg-bb-error px-3 py-1.5 text-xs font-semibold text-bb-on-error hover:bg-bb-error-hover"
               >
                 {t('dialog.delete_duplicates.delete_button', { count: duplicateCount })}
-              </button>
+              </DialogButton>
             </>
           ) : (
-            <button
-              type="button"
+            <DialogButton
+              tone={DIALOG_TONE.secondary}
               data-testid="delete-duplicates-ok"
               onClick={onCancel}
-              className="rounded border border-bb-border px-3 py-1.5 text-xs font-medium text-bb-text hover:bg-bb-hover"
             >
               {t('common.ok')}
-            </button>
+            </DialogButton>
           )}
-        </div>
+        </DialogFooter>
       )}
     >
-      <div className="flex flex-1 items-center px-5 py-4 text-sm text-bb-text">
+      <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-4 text-label text-bb-text">
         {hasDuplicates ? (
           <p>{t('dialog.delete_duplicates.detected', { count: duplicateCount })}</p>
         ) : (

@@ -12,6 +12,28 @@
   remembered laser. Choose Later to hide it for that version. This build
   includes no new steps for remembered lasers.
 
+- Small fixes to the refreshed look. Disabled buttons keep their outline, so
+  they no longer disappear into the panel. The machine status dot turns teal
+  and names what the laser is doing while it jogs or homes. The Devices window
+  no longer repeats the tab name under the tabs, and its Connect and
+  Disconnect button sits beside the connection state instead of spanning the
+  window. In Run
+  mode, Move and Laser Control show a plain title instead of a single tab, and
+  Laser Control starts taller so more of it fits without scrolling. A layout
+  you saved keeps its own sizes.
+- Preferences, Edit Hotkeys, About and the update window have the refreshed
+  look. Preferences now has its tabs across the top, as Devices does, and the
+  units are picked with segmented buttons. The hotkey list shows each key as a
+  key chip. Every setting, button and message is where it was, and each window
+  closes the same way as before. The Reset Prefs to Defaults button is no
+  longer red.
+- Fourteen small windows have the refreshed look: Unsaved Changes, Delete
+  Duplicates, Dock, Resize Slots, Close Selected Paths, Artwork Outside the
+  Workspace, Nest, Copy Along Path, Print, Create Barcode, Personalize Text,
+  Boolean Assistant, the PDF page picker and Recovery Files Found. Dock, Resize
+  Slots, Close Selected Paths and Recovery Files Found can now be moved and
+  resized like the others. Each window closes the same way as before, and the
+  Delete and Don't Save buttons are no longer red.
 - The sub-layer header no longer has a "Collapse" button. It never hid
   anything. The numbered tabs above it switch between sub-layers.
 - Laser setup now waits for your device selection, asks which serial port to

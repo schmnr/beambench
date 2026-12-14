@@ -8,6 +8,8 @@ import type { BarcodeType, QrErrorCorrection } from '../../types/project';
 import { TextInput } from '../shared/TextInput';
 import { NumberInput } from '../shared/NumberInput';
 import { Select } from '../shared/Select';
+import { Toggle } from '../shared/Toggle';
+import { SegmentedControl } from '../shared/SegmentedControl';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import { QrCode } from '../../icons';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -64,12 +66,12 @@ export function BarcodeDialog({ layerId, onClose }: BarcodeDialogProps) {
   const [contactEmail, setContactEmail] = useState('');
   const initialProjectIdRef = useRef(projectId);
 
-	  const qrEccOptions: { value: QrErrorCorrection; label: string }[] = [
+  const qrEccOptions: { value: QrErrorCorrection; label: string }[] = [
     { value: 'low', label: t('dialog.barcode.qr_ecc_low') },
     { value: 'medium', label: t('dialog.barcode.qr_ecc_medium') },
     { value: 'quartile', label: t('dialog.barcode.qr_ecc_quartile') },
     { value: 'high', label: t('dialog.barcode.qr_ecc_high') },
-	  ];
+  ];
   const barcodeOptions: { value: BarcodeType; label: string }[] = BARCODE_TYPES.map((value) => ({
     value,
     label: t(`dialog.barcode.type_${value}`),
@@ -165,7 +167,7 @@ export function BarcodeDialog({ layerId, onClose }: BarcodeDialogProps) {
       closeOnBackdropClick
       footer={(
         <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.quiet} onClick={onClose}>{t('common.cancel')}</DialogButton>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t('common.cancel')}</DialogButton>
           <DialogButton tone={DIALOG_TONE.primary} data-testid="barcode-submit" onClick={() => void handleSubmit()} disabled={!payload.trim()}>
             {t('dialog.barcode.create')}
           </DialogButton>
@@ -175,20 +177,14 @@ export function BarcodeDialog({ layerId, onClose }: BarcodeDialogProps) {
       <div className="min-h-0 flex-1 overflow-y-auto bg-bb-bg/20 p-4">
         <DialogSection icon={<QrCode size={14} />} title={t('dialog.barcode.title')}>
           <div className="space-y-3">
-	          <Select label={t('dialog.barcode.type')} value={barcodeType} options={barcodeOptions} onChange={(value) => setBarcodeType(value as BarcodeType)} selectClassName="w-36" />
+          <Select label={t('dialog.barcode.type')} value={barcodeType} options={barcodeOptions} onChange={(value) => setBarcodeType(value as BarcodeType)} selectClassName="w-36" />
           {barcodeType === 'qr_code' && (
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-bb-bg p-1">
-              {QR_PAYLOAD_MODES.map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setQrPayloadMode(mode)}
-                  className={`h-8 rounded-md border text-xs font-medium transition-colors ${qrPayloadMode === mode ? 'border-bb-accent/45 bg-bb-accent/10 text-bb-text' : 'border-transparent text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'}`}
-                >
-                  {qrModeLabels[mode]}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              label={t('panels.variable_text.mode')}
+              value={qrPayloadMode}
+              onChange={setQrPayloadMode}
+              options={QR_PAYLOAD_MODES.map((mode) => ({ value: mode, label: qrModeLabels[mode] }))}
+            />
           )}
           {barcodeType !== 'qr_code' || qrPayloadMode === 'text' ? (
             <TextInput label={t('dialog.barcode.data')} value={data} onChange={setData} />
@@ -211,19 +207,13 @@ export function BarcodeDialog({ layerId, onClose }: BarcodeDialogProps) {
           <NumberInput label={labelWithUnit(t('dialog.barcode.width'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(width, displayUnit), displayUnit)} onChange={(v) => setWidth(displayToMm(v, displayUnit))} min={mmToDisplay(5, displayUnit)} max={mmToDisplay(500, displayUnit)} step={lengthStep(displayUnit, 1, 0.05)} />
           <NumberInput label={labelWithUnit(t('dialog.barcode.height'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(height, displayUnit), displayUnit)} onChange={(v) => setHeight(displayToMm(v, displayUnit))} min={mmToDisplay(5, displayUnit)} max={mmToDisplay(500, displayUnit)} step={lengthStep(displayUnit, 1, 0.05)} />
           {isOneDimensional(barcodeType) && (
-            <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-bb-surface/35 px-2 text-xs text-bb-text-muted">
-              {t('dialog.barcode.show_text')}
-              <input className="accent-bb-accent" type="checkbox" checked={showText} onChange={(e) => setShowText(e.target.checked)} />
-            </label>
+            <Toggle label={t('dialog.barcode.show_text')} checked={showText} onChange={setShowText} />
           )}
           {barcodeType === 'qr_code' && (
             <Select label={t('dialog.barcode.qr_error')} value={qrErrorCorrection} options={qrEccOptions} onChange={(value) => setQrErrorCorrection(value as QrErrorCorrection)} selectClassName="w-36" />
           )}
           {barcodeType === 'data_matrix' && (
-            <label className="flex min-h-8 cursor-pointer items-center justify-between gap-2 rounded-lg bg-bb-surface/35 px-2 text-xs text-bb-text-muted">
-              {t('dialog.barcode.force_square')}
-              <input className="accent-bb-accent" type="checkbox" checked={dataMatrixForceSquare} onChange={(e) => setDataMatrixForceSquare(e.target.checked)} />
-            </label>
+            <Toggle label={t('dialog.barcode.force_square')} checked={dataMatrixForceSquare} onChange={setDataMatrixForceSquare} />
           )}
           </div>
         </DialogSection>

@@ -18,6 +18,7 @@ import type { DiscoveryCandidate, JczUsbDeviceInfo, MachineProfile } from '../..
 import { STATE_TONE_DOT_CLASS } from '../../machine/stateColors';
 import { makeAppSettings } from '../../../test-utils/projectFixtures';
 import { chooseOptionByValue, optionLabels } from '../../../test-utils/selectHelpers';
+import i18n, { DEFAULT_LOCALE } from '../../../i18n';
 
 const mockInvoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
@@ -309,6 +310,82 @@ describe('Devices dialog parity: Connection tab', () => {
     act(() => useMachineStore.setState({ sessionState: 'ready' }));
     expect(button('Disconnect')).toBeEnabled();
     expect(screen.getByText('Ready')).toBeInTheDocument();
+  });
+});
+
+describe('Devices dialog: review fixes', () => {
+  it('names the active tab once, on the tab, and labels the tab panel by it', async () => {
+    setStore(makeProfile());
+    await renderDialog();
+    const panel = screen.getByRole('tabpanel', { name: 'Connection' });
+    expect(panel).toBe(screen.getByTestId('device-settings-scroll-region'));
+    // The only other "Connection" text in the panel is the Laser connection field's own label.
+    const repeats = (word: string) =>
+      within(panel).queryAllByText(word).filter((el) => !el.id.endsWith('-label'));
+    expect(repeats('Connection')).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByTestId('tab-machine')); });
+    expect(screen.getByRole('tabpanel', { name: 'Machine' })).toBe(panel);
+    expect(repeats('Machine')).toEqual([]);
+  });
+
+  it('puts the BSL Disconnect on one row with the state, state left, and not full width', async () => {
+    const bsl = makeProfile({ id: 'bsl-1', name: 'G3', firmware_type: 'bsl' });
+    setStore(bsl, { sessionState: 'ready' });
+    await renderDialog();
+    const disconnect = button('Disconnect');
+    expect(disconnect.className.split(/\s+/)).not.toContain('w-full');
+    const state = screen.getByText('Ready');
+    const row = disconnect.parentElement as HTMLElement;
+    expect(row).toBe(state.parentElement);
+    expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-between']));
+    expect(row.firstElementChild).toBe(state);
+    expect(row.lastElementChild).toBe(disconnect);
+  });
+});
+
+describe('Devices dialog: review fixes, GRBL connection row', () => {
+  afterEach(async () => {
+    await act(async () => { await i18n.changeLanguage(DEFAULT_LOCALE); });
+  });
+
+  const connectionRow = (buttonName: string) => {
+    const control = button(buttonName);
+    const row = control.parentElement as HTMLElement;
+    const dot = screen.getByTestId('device-settings-connection-dot');
+    expect(control.className.split(/\s+/)).not.toContain('w-full');
+    expect(row.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['flex', 'flex-wrap', 'items-center', 'justify-between', 'gap-2']),
+    );
+    // State (dot and label) left, button right, in one row.
+    expect(row.contains(dot)).toBe(true);
+    expect(row.firstElementChild?.contains(dot)).toBe(true);
+    expect(row.lastElementChild).toBe(control);
+    return { control, row };
+  };
+
+  it('puts the GRBL Disconnect on one row with the connection state', async () => {
+    setStore(makeProfile(), { sessionState: 'ready', connectedPort: '/dev/ttyUSB0' });
+    await renderDialog();
+    const { control, row } = connectionRow('Disconnect');
+    expect(row.firstElementChild?.textContent).toBe('Ready');
+    expect(control).toBeEnabled();
+  });
+
+  it('uses the same row for Connect, so the button does not move when the state changes', async () => {
+    setStore(makeProfile());
+    await renderDialog();
+    const { row } = connectionRow('Connect');
+    expect(row.firstElementChild?.textContent).toBe('Disconnected');
+    act(() => useMachineStore.setState({ sessionState: 'ready', connectedPort: '/dev/ttyUSB0' }));
+    expect(connectionRow('Disconnect').row).toBe(row);
+  });
+
+  it('keeps both the state and the button in German, on a row that may wrap', async () => {
+    await act(async () => { await i18n.changeLanguage('de'); });
+    setStore(makeProfile(), { sessionState: 'ready', connectedPort: '/dev/ttyUSB0' });
+    await renderDialog();
+    const { row } = connectionRow('Trennen');
+    expect(row.firstElementChild?.textContent).toBe('Bereit');
   });
 });
 

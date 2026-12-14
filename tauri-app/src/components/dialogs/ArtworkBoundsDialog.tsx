@@ -74,7 +74,8 @@ export function ArtworkBoundsDialog() {
       minHeight={200}
       onRequestClose={dismiss}
       footer={(
-        <DialogFooter leading={<DialogButton tone={DIALOG_TONE.quiet} onClick={dismiss}>{t('common.cancel')}</DialogButton>}>
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={dismiss}>{t('common.cancel')}</DialogButton>
           <DialogButton onClick={() => reveal(false)}>{t('artwork_bounds.show')}</DialogButton>
           {canEdit && (
             <DialogButton tone={DIALOG_TONE.primary} onClick={() => reveal(true)}>
@@ -84,15 +85,15 @@ export function ArtworkBoundsDialog() {
         </DialogFooter>
       )}
     >
-      <div className="space-y-3 overflow-auto px-5 py-4 text-sm text-bb-text">
+      <div className="min-h-0 flex-1 space-y-3 overflow-auto px-[18px] py-4 text-label text-bb-text">
         <p className="break-words">{summary}</p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs tabular-nums">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-label tabular-nums">
           <dt className="text-bb-text-muted">{t('dialog.preflight.categories.machine_workspace')}</dt>
           <dd>{dimensions(project.workspace.bed_width_mm, project.workspace.bed_height_mm)}</dd>
           <dt className="text-bb-text-muted">{grouped ? t('artwork_bounds.group') : t('selection.object')}</dt>
           <dd>{size(bounds)}{canEdit && scale < 1 && <strong>{` → ${size(target)}`}</strong>}</dd>
         </dl>
-        {!canEdit && <p className="text-xs text-bb-text-muted">{t('artwork_bounds.read_only')}</p>}
+        {!canEdit && <p className="text-hint text-bb-text-muted">{t('artwork_bounds.read_only')}</p>}
       </div>
     </MovableResizableDialogFrame>
   );

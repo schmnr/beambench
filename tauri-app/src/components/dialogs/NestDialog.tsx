@@ -82,7 +82,7 @@ export function NestDialog({ objectIds, onClose }: NestDialogProps) {
       closeOnBackdropClick
       footer={(
         <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.quiet} onClick={onClose}>{t('common.cancel')}</DialogButton>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t('common.cancel')}</DialogButton>
           <DialogButton tone={DIALOG_TONE.primary} autoFocus disabled={nestingInProgress} onClick={() => { void runNest(); }}>
             {t('dialog.nest.button')}
           </DialogButton>

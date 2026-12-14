@@ -37,7 +37,14 @@ const TONES: Record<ButtonTone, string> = {
     'bg-bb-warning text-bb-on-warning font-semibold shadow-bb-raised hover:bg-bb-warning-hover',
 };
 
-const DISABLED = 'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none';
+/**
+ * A disabled outlined tone keeps a recessed fill and a quiet inset edge, so it keeps
+ * its shape: the surface colour equals the panel colour in both themes.
+ */
+const DISABLED =
+  'disabled:bg-bb-track/50 disabled:text-bb-text-disabled disabled:shadow-[inset_0_0_0_1px_rgb(var(--bb-border))]';
+/** A quiet button has no shape when enabled, so it has none when disabled either. */
+const DISABLED_QUIET = 'disabled:bg-bb-surface disabled:text-bb-text-disabled disabled:shadow-none';
 /**
  * A disabled main action (Start while a job runs) keeps a recessed fill and the
  * control edge, so it stays in place in both themes without looking clickable.
@@ -68,7 +75,7 @@ export function Button({
     `inline-flex items-center justify-center ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
     'transition-colors active:translate-y-[0.5px] active:brightness-95',
     'disabled:active:translate-y-0 disabled:active:brightness-100',
-    tone === 'primary' ? DISABLED_PRIMARY : DISABLED,
+    tone === 'primary' ? DISABLED_PRIMARY : tone === 'quiet' ? DISABLED_QUIET : DISABLED,
     busy ? 'cursor-progress disabled:cursor-progress' : 'disabled:cursor-not-allowed',
     sizeClass,
     TONES[tone],

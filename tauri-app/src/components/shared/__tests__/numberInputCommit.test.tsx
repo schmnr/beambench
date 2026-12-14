@@ -58,3 +58,13 @@ it('discards a draft when the external value changes', () => {
   fireEvent.blur(screen.getByRole('spinbutton'));
   expect(change).not.toHaveBeenCalled();
 });
+
+describe('NumberInput testId', () => {
+  it('puts an optional test id on the number field and none without it', () => {
+    render(<NumberInput label="Interval" value={1} onChange={vi.fn()} testId="interval-input" />);
+    expect(screen.getByTestId('interval-input')).toBe(screen.getByRole('spinbutton', { name: 'Interval' }));
+    cleanup();
+    render(<NumberInput label="Interval" value={1} onChange={vi.fn()} />);
+    expect(screen.getByRole('spinbutton').hasAttribute('data-testid')).toBe(false);
+  });
+});

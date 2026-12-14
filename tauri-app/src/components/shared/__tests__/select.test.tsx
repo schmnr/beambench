@@ -48,6 +48,14 @@ describe('Select', () => {
     expect(plain.hasAttribute('data-testid')).toBe(false);
   });
 
+  it('is described by an optional element and by nothing without it', () => {
+    render(<p id="port-help">Pick the serial port.</p>);
+    const { trigger } = setup({ describedBy: 'port-help' });
+    expect(trigger.getAttribute('aria-describedby')).toBe('port-help');
+    cleanup();
+    expect(setup().trigger.hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('draws the trigger edge with the 3:1 field-border token like other form controls', () => {
     const { trigger } = setup();
     expect(trigger.className).toContain('rgb(var(--bb-control-border))');

@@ -9,9 +9,10 @@ import { defaultVariableTextConfig, templateHasVariableText } from '../../utils/
 import { displayToMm, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import type { VariableTextConfig, VariableTextMode } from '../../types/variableText';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
 import { NumberInput } from '../shared/NumberInput';
 import { Select } from '../shared/Select';
+import { TextArea } from '../shared/TextArea';
 
 const MODES = ['normal', 'serial_number', 'date_time', 'merge_csv'];
 const DATE_FORMATS = ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD HH:mm:ss'];
@@ -123,7 +124,7 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
   return createPortal(
     <MovableResizableDialogFrame title={t('personalization.title')} titleId="text-personalization-title" testId="text-personalization-dialog"
       initialWidth={720} initialHeight={650} minWidth={420} minHeight={380} onRequestClose={busy ? undefined : onClose}
-      footer={<DialogFooter leading={<span className="text-xs text-bb-text-muted">{t('personalization.original')}</span>}>
+      footer={<DialogFooter leading={<span className="text-hint text-bb-text-muted">{t('personalization.original')}</span>}>
         <DialogButton onClick={onClose} disabled={busy}>{t('common.cancel')}</DialogButton>
         <DialogButton disabled={!ready} onClick={() => void apply(false)}>{t('common.apply')}</DialogButton>
         <DialogButton tone={DIALOG_TONE.primary} disabled={!ready} onClick={() => void apply(true)}>{busy ? t('panels.variable_text.generating') : t('personalization.create')}</DialogButton>
@@ -143,29 +144,28 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
               <Select label={t('personalization.date_format')} value={/\{Date:([^}]+)\}/.exec(config.template)?.[1] ?? 'YYYY-MM-DD'} selectClassName="w-52"
                 options={[...new Set([...DATE_FORMATS, /\{Date:([^}]+)\}/.exec(config.template)?.[1] ?? 'YYYY-MM-DD'])].map((value) => ({ value, label: value }))}
                 onChange={(value) => setConfig((current) => ({ ...current, template: current.template.replace(/\{Date(?::[^}]+)?\}/g, `{Date:${value}}`) }))} />
-              <p className="text-xs leading-5 text-bb-text-muted">{t('personalization.date_help')}</p>
+              <p className="text-hint leading-5 text-bb-text-muted">{t('personalization.date_help')}</p>
               <DialogButton onClick={() => setDateTimestamp(new Date().toISOString())}>{t('personalization.refresh_date')}</DialogButton>
             </>}
             {config.mode === 'merge_csv' && <>
               <DialogButton onClick={() => void loadCsv()}>{t('personalization.load')}</DialogButton>
-              <p className="break-words text-xs text-bb-text-muted">{rowCount ? t('panels.variable_text.csv_loaded', { name: config.source.csvPath?.split(/[/\\]/).pop() ?? '', count: rowCount }) : t('panels.variable_text.no_csv')}</p>
+              <p className="break-words text-hint text-bb-text-muted">{rowCount ? t('panels.variable_text.csv_loaded', { name: config.source.csvPath?.split(/[/\\]/).pop() ?? '', count: rowCount }) : t('panels.variable_text.no_csv')}</p>
               <div className="flex flex-wrap gap-1">{headers.map((header) => <DialogButton key={header} onClick={() => setConfig((current) => ({ ...current, template: `${current.template}{CSV:${header}}` }))}>{header}</DialogButton>)}</div>
               {rowCount > 0 && <NumberInput label={t('personalization.first_row')} value={(config.source.current ?? 0) + 1} min={1} max={rowCount} onChange={(value) => patchSource({ current: Math.floor(value) - 1 })} />}
             </>}
-            <label className="flex flex-col gap-1 text-xs text-bb-text-muted">{t('panels.variable_text.template')}
-              <textarea rows={3} value={config.template} onChange={(event) => setConfig((current) => normalizeSerialConfig({ ...current, template: event.target.value }))}
-                className="w-full resize-y rounded-lg border border-bb-control-border bg-bb-input p-2 text-bb-text focus:border-bb-accent focus:outline-none" />
-            </label>
+            <TextArea label={t('panels.variable_text.template')} rows={3} value={config.template}
+              onChange={(template) => setConfig((current) => normalizeSerialConfig({ ...current, template }))} />
             <NumberInput label={t('panels.variable_text.copies')} value={config.source.totalCopies} min={1} max={1000} onChange={(value) => patchSource({ totalCopies: Math.floor(value) })} />
             <NumberInput label={`${t('personalization.spacing_x')} (${lengthUnitLabel(unit)})`} value={roundDisplayLength(mmToDisplay(spacingX, unit), unit)} onChange={(value) => setSpacingX(displayToMm(value, unit))} />
             <NumberInput label={`${t('personalization.spacing_y')} (${lengthUnitLabel(unit)})`} value={roundDisplayLength(mmToDisplay(spacingY, unit), unit)} onChange={(value) => setSpacingY(displayToMm(value, unit))} />
           </fieldset>
           <section className="min-w-0 flex-1 basis-64" aria-label={t('panels.variable_text.preview')} aria-live="polite">
-            <h3 className="mb-2 text-sm font-medium text-bb-text">{t('panels.variable_text.preview')}</h3>
-            <p className="mb-3 text-xs leading-5 text-bb-text-muted">{t('personalization.preview_help')}</p>
-            {problem ? <div role="alert"><DialogNotice tone={DIALOG_TONE.error}>{problem}</DialogNotice></div> : currentPreview ?
-              <ol className="max-h-80 list-inside list-decimal overflow-auto divide-y divide-bb-border text-xs text-bb-text">{currentPreview.map((value, index) => <li key={index} className="whitespace-pre-wrap break-words py-2">{value}</li>)}</ol>
-              : <p className="text-xs text-bb-text-muted">{t('personalization.loading')}</p>}
+            <div className="mb-3">
+              <DialogSectionHeader title={t('panels.variable_text.preview')} description={t('personalization.preview_help')} />
+            </div>
+            {problem ? <DialogNotice tone={DIALOG_TONE.error} role="alert">{problem}</DialogNotice> : currentPreview ?
+              <ol className="max-h-80 list-inside list-decimal overflow-auto divide-y divide-bb-border text-label text-bb-text">{currentPreview.map((value, index) => <li key={index} className="whitespace-pre-wrap break-words py-2">{value}</li>)}</ol>
+              : <p className="text-label text-bb-text-muted">{t('personalization.loading')}</p>}
           </section>
         </div>
       </div>

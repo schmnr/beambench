@@ -142,6 +142,39 @@ describe('MovableResizableDialogFrame', () => {
     window.removeEventListener('keydown', backgroundKeyDown);
   });
 
+  it('with closeOnEscape off, Escape stays in the dialog without closing it; the backdrop still closes', () => {
+    const onRequestClose = vi.fn();
+    const backgroundKeyDown = vi.fn();
+    window.addEventListener('keydown', backgroundKeyDown);
+    render(
+      <MovableResizableDialogFrame
+        title="Test dialog"
+        titleId="test-dialog-title"
+        testId="test-dialog"
+        initialWidth={320}
+        initialHeight={240}
+        minWidth={160}
+        minHeight={120}
+        onRequestClose={onRequestClose}
+        closeOnBackdropClick
+        closeOnEscape={false}
+        footer={<button type="button">Done</button>}
+      >
+        <div>Dialog body</div>
+      </MovableResizableDialogFrame>,
+    );
+
+    fireEvent.keyDown(screen.getByTestId('test-dialog-backdrop'), { key: 'Escape' });
+    expect(backgroundKeyDown).not.toHaveBeenCalled();
+    document.body.focus();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onRequestClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('test-dialog-backdrop'));
+    expect(onRequestClose).toHaveBeenCalledTimes(1);
+    window.removeEventListener('keydown', backgroundKeyDown);
+  });
+
   it('still owns Escape when focus falls back to the document body', () => {
     const onRequestClose = vi.fn();
     const backgroundKeyDown = vi.fn();

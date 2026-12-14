@@ -21,11 +21,30 @@ const SESSION_TONES: Record<SessionState, StateTone> = {
   error: 'alarm',
 };
 
-/** Colour role for a machine state. An alarm run state wins; hold or door means paused. */
+/** Run states in which a ready machine is moving (jogging, homing, streaming, checking). */
+const MOVING_RUN_STATES: ReadonlySet<MachineRunState> = new Set<MachineRunState>(['run', 'jog', 'home', 'check']);
+
+/**
+ * Colour role for a machine state. An alarm run state wins; hold or door means
+ * paused; a ready machine that is moving reads as running. A session that is
+ * not ready keeps its own tone, so a stale run state never turns it teal.
+ */
 export function stateTone(session: SessionState, run?: MachineRunState | null): StateTone {
   if (run === 'alarm') return 'alarm';
   if (run === 'hold' || run === 'door') return 'paused';
+  if (session === 'ready' && run && MOVING_RUN_STATES.has(run)) return 'running';
   return SESSION_TONES[session] ?? 'neutral';
+}
+
+/**
+ * The run state that sets a ready machine's colour, or null. A label beside the
+ * state dot shows this run state's word in place of "Ready" so the two agree.
+ */
+export function movingRunState(
+  session: SessionState,
+  run?: MachineRunState | null,
+): MachineRunState | null {
+  return session === 'ready' && run && MOVING_RUN_STATES.has(run) ? run : null;
 }
 
 export const STATE_TONE_DOT_CLASS: Record<StateTone, string> = {

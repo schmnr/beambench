@@ -53,6 +53,11 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
     ? zoneState.activeTab
     : visiblePanelIds[0] ?? '';
   const PanelContent = activeTab ? getPanelComponent(activeTab) : null;
+  // Run mode is the only thing that sets its columns apart from Design docks.
+  // There a zone whose layout holds exactly one panel (Move, Laser Control by
+  // default) gets a heading instead of a lone tab. A shared zone that shows one
+  // tab only because the others are hidden or unused keeps its tabs.
+  const singleRunPanel = workspaceMode === 'run' && zoneState.panelIds.length === 1 && tabs.length === 1;
   const panelPlacement = { kind: 'docked', zone } as const;
   const zoneRef = useRef<HTMLDivElement>(null);
 
@@ -102,17 +107,59 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
       onContextMenu={(event) => event.preventDefault()}
       data-testid={`panel-zone-${zone}`}
     >
-      <TabBar
-        tabs={tabs}
-        activeTab={activeTab}
-        onTabChange={(panelId) => {
-          setZoneActiveTab(zone, panelId);
-          appService.persistLayout(useUiStore.getState().panelLayout);
-        }}
-        onTabDragStart={(panelId, event) => startDrag(panelId, zone, event)}
-        onTabContextMenu={handleTabContextMenu}
-        dropInsertIndex={dropInsertIndex}
-      />
+      {singleRunPanel ? (
+        // A Run zone with one panel names it with a plain heading. The heading
+        // keeps what the lone tab offered: drag to move or float, and the panel menu.
+        // Padding copies TabBar's strip (px-[9px] pt-[7px]) and tab (px-2.5) so the title sits where the tab did.
+        <div
+          className="flex shrink-0 items-center px-[9px] pt-[7px]"
+          data-testid={`panel-zone-heading-${zone}`}
+          onContextMenu={(event) => handleTabContextMenu(activeTab, event)}
+        >
+          {dropInsertIndex === 0 && (
+            <div className="h-5 w-0.5 self-center bg-bb-accent" data-testid="drop-indicator" />
+          )}
+          <h2 className="min-w-0 text-title text-bb-text">
+            {/* Focusable like the tab it replaces, so the panel menu stays on the keyboard. */}
+            <button
+              type="button"
+              className="block max-w-full truncate rounded-bb-control px-2.5 py-[4px] text-left"
+              onMouseDown={(event) => {
+                if (event.button !== 0) return; // left button only, as on a tab
+                startDrag(activeTab, zone, event);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+                event.preventDefault();
+                const rect = event.currentTarget.getBoundingClientRect();
+                event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: rect.left,
+                  clientY: rect.bottom,
+                }));
+              }}
+            >
+              {tabs[0].label}
+            </button>
+          </h2>
+          {dropInsertIndex === tabs.length && (
+            <div className="h-5 w-0.5 self-center bg-bb-accent" data-testid="drop-indicator" />
+          )}
+        </div>
+      ) : (
+        <TabBar
+          tabs={tabs}
+          activeTab={activeTab}
+          onTabChange={(panelId) => {
+            setZoneActiveTab(zone, panelId);
+            appService.persistLayout(useUiStore.getState().panelLayout);
+          }}
+          onTabDragStart={(panelId, event) => startDrag(panelId, zone, event)}
+          onTabContextMenu={handleTabContextMenu}
+          dropInsertIndex={dropInsertIndex}
+        />
+      )}
       <div className="min-h-0 flex-1 overflow-hidden">
         {PanelContent && (
           <PanelHost panelInstanceId={activeTab} placement={panelPlacement}>

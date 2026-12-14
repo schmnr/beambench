@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type PdfPageRequest, usePdfPagePickerStore } from '../../stores/pdfPagePickerStore';
-import { DIALOG_TONE, DialogButton, DialogFooter } from '../shared/DialogPrimitives';
+import { DIALOG_TONE, DialogButton, DialogFooter, dialogControlClassName } from '../shared/DialogPrimitives';
+import { Field } from '../shared/Field';
+import { Tooltip } from '../shared/Tooltip';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 
 export function PdfPagePickerDialog() {
@@ -26,7 +28,7 @@ function PdfPageForm({ request }: { request: PdfPageRequest }) {
       title={t('import.pdf_page.title')}
       titleId="pdf-page-title"
       initialWidth={420}
-      initialHeight={245}
+      initialHeight={250}
       minWidth={320}
       minHeight={235}
       onRequestClose={cancel}
@@ -41,35 +43,22 @@ function PdfPageForm({ request }: { request: PdfPageRequest }) {
     >
       <form
         id={formId}
-        className="space-y-4 overflow-y-auto px-5 py-4 text-sm text-bb-text"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-[18px] py-4 text-label text-bb-text"
         onSubmit={(event) => {
           event.preventDefault();
           if (validPage) request.finish(page);
         }}
       >
-        <p className="truncate font-medium" title={request.filename} dir="auto">{request.filename}</p>
-        <div className="space-y-1.5">
-          <label htmlFor="pdf-page-number" className="block font-medium">
-            {t('import.pdf_page.number')}
-          </label>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <input
-              ref={input}
-              id="pdf-page-number"
-              type="number"
-              min={1}
-              max={request.pageCount}
-              step={1}
-              required
-              aria-describedby="pdf-page-range"
-              className="h-8 w-24 rounded-md border border-bb-border bg-bb-bg px-2 text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent"
-              onChange={(event) => setPage(event.currentTarget.valueAsNumber)}
-            />
-            <p id="pdf-page-range" className="text-bb-text-muted">
-              {t('import.pdf_page.range', { count: request.pageCount })}
-            </p>
-          </div>
-        </div>
+        <Tooltip label={request.filename}>
+          <p className="truncate font-medium" dir="auto">{request.filename}</p>
+        </Tooltip>
+        <Field label={t('import.pdf_page.number')} hint={t('import.pdf_page.range', { count: request.pageCount })}>
+          {/* Starts empty and required, which the controlled NumberInput cannot express. */}
+          <input ref={input} type="number" min={1} max={request.pageCount} step={1} required
+            className={`${dialogControlClassName} w-24 text-right tabular-nums`}
+            onChange={(event) => setPage(event.currentTarget.valueAsNumber)}
+          />
+        </Field>
       </form>
     </MovableResizableDialogFrame>
   );

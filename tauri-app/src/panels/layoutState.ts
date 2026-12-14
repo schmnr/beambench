@@ -95,14 +95,16 @@ export function setWorkspacePanelLayout(
 
 export const PANEL_LAYOUT_VERSION = 9;
 export const DEFAULT_UPPER_SPLIT_RATIO = 1;
-export const DEFAULT_RUN_UPPER_SPLIT_RATIO = 0.58;
+// Run right column: Laser Control above, Camera/Macros/Console tabs below.
+// At 1440 x 900 this leaves the tabs about 188 px. Saved layouts keep their own split.
+export const DEFAULT_RUN_UPPER_SPLIT_RATIO = 0.76;
 export const DEFAULT_DESIGN_COLUMN_RATIOS: WorkspaceColumnRatios = {
   left: [1, 0, 0],
   right: [1, 0, 0],
 };
 export const DEFAULT_RUN_COLUMN_RATIOS: WorkspaceColumnRatios = {
   left: [1, 0, 0],
-  right: [0.58, 0.42, 0],
+  right: [DEFAULT_RUN_UPPER_SPLIT_RATIO, 0.24, 0],
 };
 export const DEFAULT_RIGHT_PANEL_WIDTH = 440;
 export const DEFAULT_LEFT_PANEL_WIDTH = 280;
