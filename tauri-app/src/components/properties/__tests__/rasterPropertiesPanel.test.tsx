@@ -4,6 +4,7 @@ import { RasterPropertiesPanel } from '../RasterPropertiesPanel';
 import { useProjectStore } from '../../../stores/projectStore';
 import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import { APP_COMMANDS } from '../../../commands/appCommandIds';
+import { chooseOptionByValueSync, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 const { executeAppCommandMock } = vi.hoisted(() => ({
   executeAppCommandMock: vi.fn().mockResolvedValue(undefined),
@@ -89,12 +90,16 @@ describe('RasterPropertiesPanel', () => {
 
     expect(screen.getByText('Masks: 1')).toBeDefined();
     expect(screen.getByText('Mask Rect')).toBeDefined();
-    fireEvent.change(screen.getByDisplayValue('Keep Inside'), { target: { value: 'keep_outside' } });
+    expect(selectedOptionLabel('Mask Rect')).toBe('Keep Inside');
+    // Picking the shown polarity again writes nothing, as a native select did.
+    chooseOptionByValueSync('Mask Rect', 'keep_inside');
+    expect(setImageMaskPolarity).not.toHaveBeenCalled();
+    chooseOptionByValueSync('Mask Rect', 'keep_outside');
     expect(setImageMaskPolarity).toHaveBeenCalledWith('obj1', 'mask1', 'keep_outside');
 
-    fireEvent.click(screen.getByText('Remove'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove mask' }));
     expect(removeImageMask).toHaveBeenCalledWith('obj1', 'mask1');
-    fireEvent.click(screen.getByText('Clear'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(removeImageMask).toHaveBeenCalledWith('obj1');
   });
 });

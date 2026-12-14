@@ -8,6 +8,7 @@ import { fillAngles } from '../../../utils/fillAngles';
 import { markingRows, pinSource } from '../../../utils/marking';
 import { MarkingSettings, MarkingSummary } from '../../machine/MarkingSummary';
 import { FillAngles } from '../FillAngles';
+import { chooseOptionByValueSync } from '../../../test-utils/selectHelpers';
 
 const initialSettings = useAppStore.getState().settings;
 afterEach(() => {
@@ -30,7 +31,7 @@ it('shows legacy crosshatch once, normalizes angles and counts passes per angle'
   render(<FillAngles raster={raster} onChange={onChange} />);
   expect(screen.getByText('315° / 45° · Total sweeps 6')).toBeDefined();
   expect(onChange).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'single' } });
+  chooseOptionByValueSync('Fill angles', 'single');
   expect(onChange).toHaveBeenCalledWith({ ...raster, crosshatch: false, angle_passes: 1 });
   expect(fillAngles({ ...raster, angle_passes: 3, angle_increment_deg: 60 })).toMatchObject({
     sequence: '315° / 15° / 75°', sweeps: 9,

@@ -1950,6 +1950,8 @@
       "output": "Output",
       "reset_to_defaults_title": "Nulstil dette underlag til indbyggede standarder for operationen",
       "delete": "Slet",
+      "expand": "Udvid underlag",
+      "collapse": "Skjul underlag",
       "mode": "Tilstand",
       "speed_with_unit": "Hastighed ({unit})",
       "galvo_frequency": "Frekvens (kHz)",

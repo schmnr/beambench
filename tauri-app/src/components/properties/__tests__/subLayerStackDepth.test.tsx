@@ -47,11 +47,24 @@ function useGalvoProfile() {
   useMachineStore.setState({ profiles: [profile], activeProfileId: 'galvo-1' });
 }
 
+/** The raster Mode select (the shared Select inside the Raster block). */
+const rasterModeSelect = () => within(screen.getByTestId('raster-settings-entry-1')).getByRole('combobox', { name: 'Mode' });
+
+/** Open the raster Mode select, read its options, and close it again. */
+function imageModeList(): Array<{ value: string | null; name: string; disabled: boolean }> {
+  const trigger = rasterModeSelect();
+  fireEvent.click(trigger);
+  const found = within(screen.getByRole('listbox')).getAllByRole('option').map((option) => ({
+    value: option.getAttribute('data-value'),
+    name: option.textContent ?? '',
+    disabled: option.getAttribute('aria-disabled') === 'true',
+  }));
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  return found;
+}
+
 function imageModeOptions(): Array<string | null> {
-  const select = screen
-    .getAllByRole('combobox')
-    .find((candidate) => candidate.querySelector('option[value="floyd_steinberg"]'));
-  return Array.from(select?.querySelectorAll('option') ?? []).map((option) => option.getAttribute('value'));
+  return imageModeList().map((option) => option.value);
 }
 
 describe('3D Sliced in the sub-layer stack', () => {
@@ -59,8 +72,8 @@ describe('3D Sliced in the sub-layer stack', () => {
     const profile = makeMachineProfile();
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     const select = showImageLayer('floyd_steinberg');
-    const option = screen.getByRole('option', { name: '3D Sliced (Experimental)' });
-    fireEvent.change(option.closest('select')!, { target: { value: 'depth_map' } });
+    fireEvent.click(rasterModeSelect());
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: '3D Sliced (Experimental)' }));
     expect(select).toHaveBeenCalledWith('l1', 'entry-1', {
       raster_settings: expect.objectContaining({ mode: 'depth_map', depth_layers: 4 }),
     });
@@ -112,8 +125,7 @@ describe('3D Sliced in the sub-layer stack', () => {
 
     useGalvoProfile();
     showImageLayer('floyd_steinberg');
-    expect(imageModeOptions()).toContain('depth_map');
-    expect(screen.getByRole('option', { name: '3D Sliced (Experimental)' })).toBeDefined();
+    expect(imageModeList()).toContainEqual({ value: 'depth_map', name: '3D Sliced (Experimental)', disabled: false });
   });
 
   it('keeps the option visible when the entry already uses it', () => {
@@ -124,7 +136,7 @@ describe('3D Sliced in the sub-layer stack', () => {
   it('offers grayscale on BSL and preserves a conflicting JCZ mode for repair', () => {
     useGalvoProfile();
     const update = showImageLayer('grayscale');
-    expect((screen.getByRole('option', { name: /Grayscale.*Unsupported/ }) as HTMLOptionElement).disabled).toBe(true);
+    expect(imageModeList()[0]).toEqual({ value: 'grayscale', name: 'Grayscale · Unsupported on this machine', disabled: true });
     expect(update).not.toHaveBeenCalled();
     cleanup();
     showImageLayer('floyd_steinberg');
@@ -175,8 +187,8 @@ describe('3D Sliced in the sub-layer stack', () => {
   it('leaves 3D Sliced behind when the entry is switched to another operation', () => {
     useGalvoProfile();
     const updateCutEntry = showImageLayer('depth_map');
-    const operation = within(screen.getByTestId('sub-layer-mode-control')).getByRole('combobox');
-    fireEvent.change(operation, { target: { value: 'fill' } });
+    fireEvent.click(within(screen.getByTestId('sub-layer-mode-control')).getByRole('combobox', { name: 'Mode' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Fill' }));
 
     expect(updateCutEntry).toHaveBeenCalledTimes(1);
     const patch = updateCutEntry.mock.calls[0][2];

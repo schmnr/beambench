@@ -21,3 +21,11 @@ export const INSPECTOR_HELP_TEXT_CLASS =
 
 export const WIDE_INSPECTOR_CARD_CLASS =
   'bb-wide-inspector-card';
+
+/**
+ * A mode block inside the cut settings (Raster, Offset Fill, Vector, 3D Sliced,
+ * Laser source): a Section flush with the card's own padding, divided from the
+ * rows above it by a hairline.
+ */
+export const CUT_BLOCK_SECTION_CLASS =
+  '!px-0 !pb-0 shadow-[inset_0_1px_0_rgb(var(--bb-border))]';

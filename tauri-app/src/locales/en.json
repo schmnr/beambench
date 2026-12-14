@@ -2102,6 +2102,8 @@
       "output": "Output",
       "reset_to_defaults_title": "Reset this sub-layer to built-in defaults for its operation",
       "delete": "Delete",
+      "expand": "Expand sub-layer",
+      "collapse": "Collapse sub-layer",
       "mode": "Mode",
       "speed_with_unit": "Speed ({unit})",
       "galvo_frequency": "Frequency (kHz)",
@@ -2164,7 +2166,7 @@
       "depth_cleanup_same_as_layer": "Same as layer"
     },
     "cut_settings": {
-      "title": "Cut Settings",
+      "title": "Cut settings",
       "previous_layer": "Previous layer",
       "next_layer": "Next layer"
     },

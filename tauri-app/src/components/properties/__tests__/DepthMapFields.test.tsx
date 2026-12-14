@@ -4,6 +4,7 @@ import { DepthMapFields } from '../DepthMapFields';
 import type { RasterSettings } from '../../../types/project';
 import type { GalvoProfileSource } from '../../../types/machine';
 import { makeRasterSettings } from '../../../test-utils/projectFixtures';
+import { chooseOptionByValueSync } from '../../../test-utils/selectHelpers';
 
 afterEach(cleanup);
 
@@ -141,7 +142,7 @@ describe('DepthMapFields', () => {
         },
       },
     );
-    fireEvent.change(screen.getByLabelText('Cleanup pulse width (ns)'), { target: { value: '200' } });
+    chooseOptionByValueSync('Cleanup pulse width (ns)', '200');
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ depth_cleanup: expect.objectContaining({ pulse_width_ns: 200 }) }),
     );

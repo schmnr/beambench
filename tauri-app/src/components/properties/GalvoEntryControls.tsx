@@ -6,15 +6,24 @@ import type { GalvoProfileSettings } from '../../types/machine';
 import type { GalvoEntrySettings } from '../../types/project';
 import { GalvoCutFields } from './GalvoCutFields';
 import { NumberInput } from '../shared/NumberInput';
+import { IconButton } from '../shared/IconButton';
+import { Select } from '../shared/Select';
+import type { SelectOption } from '../shared/Select';
+import { Section } from '../shared/Panel';
+import { CUT_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 
 interface Props {
   bsl?: boolean;
+  /** Heading for the group (the Layers panel shows one; the test dialogs do not). */
+  title?: string;
+  /** Width of the number boxes, to line up with the rows around the group. */
+  fieldWidthClassName?: string;
   profile?: GalvoProfileSettings | null;
   settings?: GalvoEntrySettings | null;
   onChange: (settings: GalvoEntrySettings) => void;
 }
 
-export function GalvoEntryControls({ profile, settings, onChange, bsl = false }: Props) {
+export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName }: Props) {
   const { t } = useTranslation();
   const sources = profile?.sources ?? offlineSources;
   const sourceFor = (id?: string | null) =>
@@ -28,9 +37,6 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
   // A layer with no source of its own uses the profile's first one, so show
   // that one as chosen. "Profile default" is only offered when it is unknown.
   const defaultSource = profile?.sources[0];
-  const labelClass = 'flex items-center justify-between gap-2 text-xs text-bb-text-muted';
-  const selectClass = 'rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text';
-
   function selectSource(id: string) {
     const next = sourceFor(id);
     const updated = { ...settings, source_id: id || null };
@@ -46,53 +52,68 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false }:
     onChange(updated);
   }
 
-  return (
-    <div className="grid gap-1" data-cut-control="advanced">
-      <label className={labelClass}>
-        {t('dialog.preview.galvo_source')}
-        <select className={selectClass} value={settings?.source_id ?? defaultSource?.id ?? ''}
-          onChange={event => selectSource(event.target.value)}>
-          {!defaultSource && <option value="">{t('dialog.preview.source_default')}</option>}
-          {settings?.source_id && !source && <option value={settings.source_id}>{settings.source_id}</option>}
-          {sources.map(option => (
-            <option key={option.id} value={option.id}>
-              {sourceLabel(option)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {defaultSource && !settings?.source_id && <span className="text-xs text-bb-text-muted">
+  const sourceValue = settings?.source_id ?? defaultSource?.id ?? '';
+  const sourceOptions: SelectOption[] = [
+    ...(!defaultSource ? [{ value: '', label: t('dialog.preview.source_default') }] : []),
+    ...(settings?.source_id && !source ? [{ value: settings.source_id, label: settings.source_id }] : []),
+    ...sources.map(option => ({ value: option.id, label: sourceLabel(option) })),
+  ];
+  const widthValue = String(width ?? widths?.[0] ?? '');
+  const widthOptions: SelectOption[] = [
+    ...(!widths?.length ? [{ value: '', label: t('dialog.preview.source_default') }] : []),
+    ...(width != null && !widths?.includes(width) ? [{ value: String(width), label: String(width) }] : []),
+    ...(widths ?? []).map(ns => ({ value: String(ns), label: String(ns) })),
+  ];
+
+  const fields = (
+    <>
+      <Select
+        label={t('dialog.preview.galvo_source')}
+        value={sourceValue}
+        options={sourceOptions}
+        // Like a native select, picking the shown source again changes nothing.
+        onChange={value => { if (value !== sourceValue) selectSource(value); }}
+      />
+      {defaultSource && !settings?.source_id && <span className="text-hint text-bb-text-muted">
         {t('dialog.preview.source_default')} · {sourceLabel(defaultSource)}
       </span>}
-      {!bsl && <GalvoCutFields settings={settings} source={source} onChange={onChange} />}
+      {!bsl && <GalvoCutFields settings={settings} source={source} onChange={onChange} fieldWidthClassName={fieldWidthClassName} />}
       {bsl && source?.default_frequency_khz != null && (
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             <NumberInput label={t('dialog.preview.galvo_frequency')}
               value={frequency ?? source.default_frequency_khz}
               min={source.frequency_khz_min} max={source.frequency_khz_max} step={0.1} commit="blur"
+              inputWidthClassName={fieldWidthClassName}
               onChange={frequency_khz => onChange({ ...settings, frequency_khz })} />
           </div>
           {frequency != null && (
-            <button type="button" aria-label={t('dialog.preview.reset_galvo_frequency')}
-              title={t('dialog.preview.reset_galvo_frequency')}
-              onClick={() => onChange({ ...settings, frequency_khz: null })}>
-              <RotateCcw size={14} />
-            </button>
+            <IconButton
+              size="xs"
+              icon={<RotateCcw size={16} />}
+              label={t('dialog.preview.reset_galvo_frequency')}
+              onClick={() => onChange({ ...settings, frequency_khz: null })}
+            />
           )}
         </div>
       )}
       {bsl && (Boolean(widths?.length) || width != null) && (
-        <label className={labelClass}>
-          {t('dialog.preview.galvo_pulse_width')}
-          <select className={selectClass} value={width ?? widths?.[0] ?? ''}
-            onChange={e => onChange({ ...settings, pulse_width_ns: e.target.value ? Number(e.target.value) : null })}>
-            {!widths?.length && <option value="">{t('dialog.preview.source_default')}</option>}
-            {width != null && !widths?.includes(width) && <option value={width}>{width}</option>}
-            {widths?.map(ns => <option key={ns} value={ns}>{ns}</option>)}
-          </select>
-        </label>
+        <Select
+          label={t('dialog.preview.galvo_pulse_width')}
+          value={widthValue}
+          options={widthOptions}
+          onChange={value => {
+            if (value === widthValue) return;
+            onChange({ ...settings, pulse_width_ns: value ? Number(value) : null });
+          }}
+        />
       )}
+    </>
+  );
+
+  return (
+    <div className="grid gap-1" data-cut-control="advanced">
+      {title ? <Section title={title} className={CUT_BLOCK_SECTION_CLASS}>{fields}</Section> : fields}
     </div>
   );
 }

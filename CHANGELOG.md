@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The cut settings in the Layers panel have the refreshed look: sub-layers are
+  tabs, Mode and the other choices use the app's own drop-down lists, and each
+  group of settings (Vector, Raster, 3D Sliced, galvo) sits under a plain
+  heading. Every setting keeps its value, range and behavior. The Cut settings
+  window can now be moved and resized, and the eye on each layer tab above the
+  canvas is its own button that says which layer it shows or hides.
+
+- The top of the Layers panel has the refreshed look: a plain "Layer" heading
+  with small named icon buttons, arrow icons for moving a layer earlier or later
+  in the run order, and Show, Output and Air Assist as switches you can also flip
+  by clicking their labels. The colour picker opens on a raised card, names each
+  colour in your language, moves focus to the current colour, works with the
+  arrow keys, and closes with Escape or a click outside, returning to the colour
+  swatch. "No project" and "Draw or import to create a layer" show as the new
+  empty-state boxes.
+
 - The Outliner has the refreshed look: compact rounded rows, the selected row
   in soft teal, a plain heading with the help line under it, and quiet eye and
   lock buttons that tell screen readers which object they hide or lock. The eye

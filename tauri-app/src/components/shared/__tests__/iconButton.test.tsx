@@ -40,4 +40,14 @@ describe('IconButton', () => {
     expect(btn).toBeDisabled();
     expect(btn).toHaveAttribute('title', 'Off');
   });
+
+  it('passes testId through as data-testid', () => {
+    render(<IconButton icon={icon} label="Tagged" onClick={vi.fn()} testId="tagged-button" />);
+    expect(screen.getByRole('button', { name: 'Tagged' })).toHaveAttribute('data-testid', 'tagged-button');
+  });
+
+  it('the header size is the 24 px panel header icon with a 6 px radius', () => {
+    render(<IconButton icon={icon} label="Header" onClick={vi.fn()} size="header" />);
+    expect(screen.getByRole('button', { name: 'Header' })).toHaveClass('w-6', 'h-6', 'rounded-[6px]');
+  });
 });

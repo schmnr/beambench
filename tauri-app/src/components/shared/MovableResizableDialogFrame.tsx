@@ -18,6 +18,8 @@ interface MovableResizableDialogFrameProps {
   title: string;
   titleId: string;
   testId?: string;
+  /** Test id for the backdrop; defaults to `<testId>-backdrop`. */
+  backdropTestId?: string;
   initialWidth: number;
   initialHeight: number;
   minWidth: number;
@@ -57,6 +59,7 @@ export function MovableResizableDialogFrame({
   title,
   titleId,
   testId,
+  backdropTestId,
   initialWidth,
   initialHeight,
   minWidth,
@@ -192,7 +195,7 @@ export function MovableResizableDialogFrame({
     <div
       ref={backdropRef}
       className={`fixed inset-0 ${zIndexClassName} ${backdropClassName}`}
-      data-testid={testId ? `${testId}-backdrop` : undefined}
+      data-testid={backdropTestId ?? (testId ? `${testId}-backdrop` : undefined)}
       data-bb-dialog-frame
       tabIndex={-1}
       onWheel={(event) => event.stopPropagation()}

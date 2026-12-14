@@ -239,7 +239,6 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './components/dialogs/PreviewWindow.tsx': ['bg-black/40', 'bg-black/50'],
   './components/dialogs/ResizeSlotsDialog.tsx': ['bg-black/50'],
   './components/dialogs/TraceImageDialog.tsx': ['bg-black/30', 'bg-black/50'],
-  './components/layers/CutSettingsEditor.tsx': ['bg-black/50'],
   './components/layout/MenuBar.tsx': ['bg-black/50'],
   './components/layers/LayerList.tsx': ['bg-green-500', 'bg-white'],
   './components/machine/CameraWindow.tsx': ['bg-black/50'],

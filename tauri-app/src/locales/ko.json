@@ -1950,6 +1950,8 @@
       "output": "출력",
       "reset_to_defaults_title": "이 하위 레이어를 작업의 기본값으로 재설정",
       "delete": "삭제",
+      "expand": "하위 레이어 펼치기",
+      "collapse": "하위 레이어 접기",
       "mode": "모드",
       "speed_with_unit": "속도 ({unit})",
       "galvo_frequency": "주파수 (kHz)",

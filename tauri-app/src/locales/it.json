@@ -1950,6 +1950,8 @@
       "output": "Output",
       "reset_to_defaults_title": "Ripristina questo sottolivello ai valori predefiniti integrati per la sua operazione",
       "delete": "Elimina",
+      "expand": "Espandi sottolivello",
+      "collapse": "Comprimi sottolivello",
       "mode": "Modalità",
       "speed_with_unit": "Velocità ({unit})",
       "galvo_frequency": "Frequenza (kHz)",

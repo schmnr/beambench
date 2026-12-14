@@ -1,13 +1,22 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useProjectStore } from '../../stores/projectStore';
+import { getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { SubLayerStack } from '../properties/SubLayerStack';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { ArrowLeft, ArrowRight } from '../../icons';
+import { IconButton } from '../shared/IconButton';
+import { TextInput } from '../shared/TextInput';
+import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { displayLayerName } from './layerNaming';
 
-const PREVIOUS_LAYER_ICON = '←';
-const NEXT_LAYER_ICON = '→';
+/** As wide as the old dialog (760 px); the frame keeps it inside the window. */
+const INITIAL_WIDTH = 760;
+const INITIAL_HEIGHT = 680;
+const MIN_WIDTH = 420;
+const MIN_HEIGHT = 320;
+
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 interface CutSettingsEditorProps {
   layerId: string;
@@ -15,23 +24,24 @@ interface CutSettingsEditorProps {
   onSwitchLayer?: (newLayerId: string) => void;
 }
 
+const OVERLAY_TEST_ID = 'cut-settings-overlay';
+
 export function CutSettingsEditor({ layerId, onClose, onSwitchLayer }: CutSettingsEditorProps) {
   const { t } = useTranslation();
+  const titleId = useId();
   const layers = useProjectStore((s) => s.project?.layers ?? []);
   const layer = layers.find((candidate) => candidate.id === layerId) ?? null;
   const updateLayer = useProjectStore((s) => s.updateLayer);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, layer !== null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const open = layer !== null;
 
+  // The frame focuses its backdrop; this dialog has always opened on its first
+  // control (Previous layer, or the name field when there is no previous layer).
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+    if (!open) return;
+    const dialog = bodyRef.current?.closest('[role="dialog"]');
+    dialog?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }, [open]);
 
   if (!layer) {
     return null;
@@ -42,59 +52,55 @@ export function CutSettingsEditor({ layerId, onClose, onSwitchLayer }: CutSettin
   const nextLayer = layerIndex >= 0 && layerIndex < layers.length - 1 ? layers[layerIndex + 1] : null;
 
   return createPortal(
-    <div
-      ref={dialogRef}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      data-testid="cut-settings-overlay"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <div className="flex max-h-[85vh] w-[min(760px,92vw)] flex-col rounded-lg border border-bb-border bg-bb-bg shadow-xl">
-        <div className="flex items-center gap-2 border-b border-bb-border px-4 py-3">
-          <button
-            type="button"
-            className="rounded border border-bb-border px-2 py-1 text-xs text-bb-text disabled:opacity-40"
+    <MovableResizableDialogFrame
+      title={t('panels.cut_settings.title')}
+      titleId={titleId}
+      testId="cut-settings-dialog"
+      backdropTestId={OVERLAY_TEST_ID}
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={onClose}
+      closeOnBackdropClick
+      headerActions={
+        <>
+          <IconButton
+            size="xs"
+            icon={<ArrowLeft size={16} />}
+            label={t('panels.cut_settings.previous_layer')}
             onClick={() => previousLayer && onSwitchLayer?.(previousLayer.id)}
             disabled={!previousLayer}
-            aria-label={t('panels.cut_settings.previous_layer')}
-          >
-            {PREVIOUS_LAYER_ICON}
-          </button>
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium text-bb-text">{t('panels.cut_settings.title')}</div>
-          <input
-            data-testid="layer-name-input"
-            className="mt-1 w-full rounded border border-bb-border bg-bb-input px-2 py-1 text-xs text-bb-text"
+          />
+          {/* Writes on every keystroke, as it always has (one undo step per edit). */}
+          <TextInput
+            label={t('panels.properties.name')}
             value={displayLayerName(layer)}
-            onChange={(event) => void updateLayer(layer.id, { name: event.target.value })}
-            />
-          </div>
-          <button
-            type="button"
-            className="rounded border border-bb-border px-2 py-1 text-xs text-bb-text disabled:opacity-40"
+            onChange={(name) => void updateLayer(layer.id, { name })}
+            data-testid="layer-name-input"
+          />
+          <IconButton
+            size="xs"
+            icon={<ArrowRight size={16} />}
+            label={t('panels.cut_settings.next_layer')}
             onClick={() => nextLayer && onSwitchLayer?.(nextLayer.id)}
             disabled={!nextLayer}
-            aria-label={t('panels.cut_settings.next_layer')}
-          >
-            {NEXT_LAYER_ICON}
-          </button>
-          <button
-            type="button"
-            className="rounded border border-bb-border px-2 py-1 text-xs text-bb-text"
-            onClick={onClose}
-            data-testid="close-btn"
-          >
+          />
+        </>
+      }
+      footer={
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose} data-testid="close-btn">
             {t('common.close')}
-          </button>
-        </div>
-        <div className="overflow-y-auto p-4">
-          <SubLayerStack layerId={layer.id} />
-        </div>
+          </DialogButton>
+        </DialogFooter>
+      }
+    >
+      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">
+        {/* Keyed by the document so a half-typed value never carries into another project. */}
+        <SubLayerStack key={getDocumentGeneration()} layerId={layer.id} />
       </div>
-    </div>,
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }

@@ -47,3 +47,22 @@ export function selectedOptionValue(comboboxName: string | RegExp): string {
   fireEvent.keyDown(trigger, { key: 'Escape' });
   return value;
 }
+
+/** Like chooseOptionByValue, without waiting (for synchronous tests). */
+export function chooseOptionByValueSync(comboboxName: string | RegExp, value: string): void {
+  fireEvent.click(screen.getByRole('combobox', { name: comboboxName }));
+  const option = screen.getByRole('listbox').querySelector(`[role="option"][data-value="${value}"]`);
+  if (!option) throw new Error(`No option with value "${value}" in "${String(comboboxName)}"`);
+  fireEvent.click(option);
+}
+
+/** Open the themed Select, read the values of its options in order, and close it again. */
+export function optionValues(comboboxName: string | RegExp): string[] {
+  const trigger = screen.getByRole('combobox', { name: comboboxName });
+  fireEvent.click(trigger);
+  const values = Array.from(screen.getByRole('listbox').querySelectorAll('[role="option"]')).map(
+    (option) => option.getAttribute('data-value') ?? '',
+  );
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  return values;
+}

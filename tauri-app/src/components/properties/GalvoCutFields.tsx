@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GalvoProfileSource } from '../../types/machine';
 import type { GalvoEntrySettings } from '../../types/project';
+import { Field } from '../shared/Field';
+import { Select } from '../shared/Select';
+import type { SelectOption } from '../shared/Select';
 
-const INPUT_CLASS = 'rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text';
+/** The number box look of the shared NumberInput, for a box that may be left empty. */
+export const NULLABLE_NUMBER_CLASS =
+  'h-bb-control rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors placeholder:text-bb-text-dim hover:border-bb-text-muted';
 
 /**
  * Frequency and pulse width of one cut entry on a galvo machine. Leaving a
@@ -13,11 +18,14 @@ export function GalvoCutFields({
   settings,
   source,
   onChange,
+  fieldWidthClassName = 'w-20',
 }: {
   settings: GalvoEntrySettings | null | undefined;
   /** The source this entry resolves to, when the active machine knows it. */
   source: GalvoProfileSource | undefined;
   onChange: (settings: GalvoEntrySettings) => void;
+  /** Width of the frequency box, to line up with the rows around it. */
+  fieldWidthClassName?: string;
 }) {
   const { t } = useTranslation();
   const saved = settings?.frequency_khz ?? null;
@@ -44,47 +52,48 @@ export function GalvoCutFields({
   const savedWidth = settings?.pulse_width_ns ?? null;
   // Keep a saved width selectable so it can be seen and cleared.
   const offered = savedWidth !== null && !widths.includes(savedWidth) ? [savedWidth, ...widths] : widths;
+  const widthValue = String(savedWidth ?? widths[0] ?? '');
+  const widthOptions: SelectOption[] = [
+    ...(widths.length === 0 ? [{ value: '', label: t('dialog.preview.source_default') }] : []),
+    ...offered.map((width) => ({ value: String(width), label: String(width) })),
+  ];
 
   return (
     <>
-      <label className="flex items-center gap-2 text-xs text-bb-text-muted" data-cut-control="advanced">
-        {t('panels.sub_layer_stack.galvo_frequency')}
-        <input
-          type="number"
-          className={`${INPUT_CLASS} w-20`}
-          value={draft ?? (saved === null ? '' : String(saved))}
-          placeholder={source?.default_frequency_khz === undefined ? '' : String(source.default_frequency_khz)}
-          min={min}
-          max={max}
-          step="any"
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commitFrequency}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') commitFrequency();
-          }}
-        />
-      </label>
+      <div data-cut-control="advanced">
+        <Field label={t('panels.sub_layer_stack.galvo_frequency')}>
+          <input
+            type="number"
+            className={`${NULLABLE_NUMBER_CLASS} ${fieldWidthClassName}`}
+            value={draft ?? (saved === null ? '' : String(saved))}
+            placeholder={source?.default_frequency_khz === undefined ? '' : String(source.default_frequency_khz)}
+            min={min}
+            max={max}
+            step="any"
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commitFrequency}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitFrequency();
+            }}
+          />
+        </Field>
+      </div>
       {offered.length > 0 && (
-        <label className="flex items-center gap-2 text-xs text-bb-text-muted" data-cut-control="advanced">
-          {t('panels.sub_layer_stack.galvo_pulse_width')}
-          <select
-            className={INPUT_CLASS}
-            value={String(savedWidth ?? widths[0] ?? '')}
-            onChange={(event) =>
+        <div data-cut-control="advanced">
+          <Select
+            label={t('panels.sub_layer_stack.galvo_pulse_width')}
+            value={widthValue}
+            options={widthOptions}
+            onChange={(value) => {
+              // Like a native select, picking the shown width again changes nothing.
+              if (value === widthValue) return;
               onChange({
                 ...settings,
-                pulse_width_ns: event.target.value === '' ? null : Number(event.target.value),
-              })
-            }
-          >
-            {widths.length === 0 && <option value="">{t('dialog.preview.source_default')}</option>}
-            {offered.map((width) => (
-              <option key={width} value={width}>
-                {width}
-              </option>
-            ))}
-          </select>
-        </label>
+                pulse_width_ns: value === '' ? null : Number(value),
+              });
+            }}
+          />
+        </div>
       )}
     </>
   );

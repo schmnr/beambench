@@ -1950,6 +1950,8 @@
       "output": "Çıkış",
       "reset_to_defaults_title": "Bu alt katmanı işlemin yerleşik varsayılanlarına sıfırla",
       "delete": "Sil",
+      "expand": "Alt katmanı genişlet",
+      "collapse": "Alt katmanı daralt",
       "mode": "Mod",
       "speed_with_unit": "Hız ({unit})",
       "galvo_frequency": "Frekans (kHz)",

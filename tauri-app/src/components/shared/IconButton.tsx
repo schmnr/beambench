@@ -1,7 +1,7 @@
 import { Tooltip } from './Tooltip';
 import { CommandTooltip } from './CommandTooltip';
 
-export type IconButtonSize = 'xs' | 'sm' | 'md' | 'rail';
+export type IconButtonSize = 'xs' | 'sm' | 'md' | 'rail' | 'header';
 
 interface IconButtonProps {
   icon: React.ReactNode;
@@ -11,8 +11,13 @@ interface IconButtonProps {
   active?: boolean;
   /** Toggle state, reported through aria-pressed and drawn as active. Omit for plain actions. */
   pressed?: boolean;
-  /** `rail`: the Design tool rail button (mockup `.rail span`, 36 x 34, 8 px radius). */
+  /**
+   * `rail`: the Design tool rail button (mockup `.rail span`, 36 x 34, 8 px radius).
+   * `header`: a panel header icon (mockup `.icons span`, 24 x 24, 6 px radius).
+   */
   size?: IconButtonSize;
+  /** Test id for the button. */
+  testId?: string;
   /** Command whose keyboard shortcut is shown in the tooltip. */
   commandId?: string;
 }
@@ -22,6 +27,7 @@ const DIM: Record<IconButtonSize, string> = {
   sm: 'w-9 h-9 rounded-bb-control',
   md: 'w-10 h-10 rounded-bb-control',
   rail: 'w-9 h-[34px] rounded-[8px]',
+  header: 'w-6 h-6 rounded-[6px]',
 };
 
 /** Mockup `--accent-soft`: 0.14 in dark, 0.10 in light (theme variant as in Tooltip). */
@@ -37,13 +43,14 @@ export function iconButtonClass(size: IconButtonSize, active: boolean, disabled:
   return `${DIM[size]} flex items-center justify-center transition-colors ${state}`;
 }
 
-export function IconButton({ icon, label, onClick, disabled, active, pressed, size = 'md', commandId }: IconButtonProps) {
+export function IconButton({ icon, label, onClick, disabled, active, pressed, size = 'md', commandId, testId }: IconButtonProps) {
   const button = (
     <button
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       aria-label={label}
       aria-pressed={pressed}
+      data-testid={testId}
       // Disabled buttons get no mouse events, so fall back to the native title.
       title={disabled ? label : undefined}
       className={iconButtonClass(size, Boolean(active ?? pressed), Boolean(disabled))}

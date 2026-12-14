@@ -23,4 +23,13 @@ describe('ColorDot', () => {
     expect(dot.style.width).toBe('9px');
     expect(dot.style.height).toBe('9px');
   });
+
+  it('draws the layer colour swatch: control radius and a control-border ring', () => {
+    const { container } = render(<ColorDot color="#0000ff" size={28} shape="swatch" />);
+    const dot = container.firstElementChild as HTMLElement;
+    expect(dot).toHaveClass('rounded-bb-control');
+    expect(dot.className).toContain('shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]');
+    expect(dot.style.width).toBe('28px');
+    expect(dot.style.backgroundColor).toBe('rgb(0, 0, 255)');
+  });
 });

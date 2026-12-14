@@ -63,11 +63,12 @@ describe('LayerList', () => {
     });
     useMachineStore.setState({ profiles: [gantry, galvo], activeProfileId: galvo.id });
     render(<LayerList />);
-    const air = () => screen.queryByRole('button', { name: 'Air Assist' });
+    // One cut setting: the layer card's quick switch; two: the stack's toggle button.
+    const air = () => screen.queryByRole(count === 1 ? 'switch' : 'button', { name: 'Air Assist' });
     expect(air()).toBeNull();
     expect(screen.getByTestId('output-toggle')).toBeDefined();
     act(() => useMachineStore.setState({ activeProfileId: gantry.id }));
-    expect(air()?.getAttribute('aria-pressed')).toBe('true');
+    expect(air()?.getAttribute(count === 1 ? 'aria-checked' : 'aria-pressed')).toBe('true');
     act(() => useMachineStore.setState({ runtimeControllerModel: 'bsl' }));
     expect(air()).toBeNull();
     expect(updateCutEntry).not.toHaveBeenCalled();
@@ -98,6 +99,7 @@ describe('LayerList', () => {
     useMachineStore.setState({ runtimeControllerModel: 'xtool_d1_pro' });
     render(<LayerList />);
     expect(screen.queryByRole('button', { name: 'Air Assist' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Air Assist' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Disable Air Assist' }));
     expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, { air_assist: false });
   });
@@ -115,13 +117,14 @@ describe('LayerList', () => {
 
     render(<LayerList />);
 
-    expect(screen.getAllByRole('button', { name: 'Air Assist' })).toHaveLength(1);
+    expect(screen.getAllByRole('switch', { name: 'Air Assist' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Air Assist' })).toBeNull();
     fireEvent.click(screen.getByTestId(`sub-layer-air-assist-${layer.entries[0].id}`));
 
     expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, { air_assist: true });
     expect(updateLayer).not.toHaveBeenCalled();
-    expect(screen.getByTestId('output-toggle').getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByTestId('show-toggle').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('output-toggle').getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByTestId('show-toggle').getAttribute('aria-checked')).toBe('false');
   });
 
   it('keeps Air Assist independent for each cut setting in a stack', () => {
@@ -240,12 +243,12 @@ describe('LayerList', () => {
 
     const { rerender } = render(<LayerList />);
     fireEvent.click(screen.getByTestId('quick-edit-color'));
-    fireEvent.click(screen.getByTitle('Black'));
+    fireEvent.click(screen.getByRole('button', { name: 'Black' }));
     expect(updateLayerSpy).toHaveBeenLastCalledWith('t1', { color_tag: '#000000' });
 
     rerender(<LayerList />);
     fireEvent.click(screen.getByTestId('quick-edit-color'));
-    fireEvent.click(screen.getByTitle('Tool 2'));
+    fireEvent.click(screen.getByRole('button', { name: 'Tool 2' }));
     expect(updateLayerSpy).toHaveBeenLastCalledWith('t1', { color_tag: '#00D4FF' });
   });
 
@@ -396,7 +399,7 @@ describe('LayerList', () => {
     render(<LayerList />);
 
     const outputToggle = screen.getByTestId('output-toggle');
-    expect(outputToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(outputToggle.getAttribute('aria-checked')).toBe('true');
     expect(screen.getByTestId('layer-output-show-help').textContent).toContain('Output includes this layer in the laser job');
     fireEvent.click(outputToggle);
 
@@ -534,7 +537,7 @@ describe('LayerList', () => {
     render(<LayerList />);
 
     const showToggle = screen.getByTestId('show-toggle');
-    expect(showToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(showToggle.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(showToggle);
     await waitFor(() => {
       expect(setLayerVisibleSpy).toHaveBeenCalledWith('l1', false);
@@ -653,7 +656,8 @@ describe('LayerList', () => {
     render(<LayerList />);
 
     const swatch = screen.getByTestId('quick-edit-color');
-    expect(swatch.style.backgroundColor).toBe('rgb(255, 0, 0)');
+    // The layer colour is drawn by the swatch's ColorDot, not as a button fill.
+    expect((swatch.querySelector('[data-color-dot]') as HTMLElement).style.backgroundColor).toBe('rgb(255, 0, 0)');
 
     fireEvent.click(swatch);
     const picker = screen.getByTestId('layer-color-picker');

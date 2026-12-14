@@ -8,6 +8,10 @@ import type { DepthCleanup, RasterSettings } from '../../types/project';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
+import { DialogNotice } from '../shared/DialogPrimitives';
+import { Field } from '../shared/Field';
+import { Select } from '../shared/Select';
+import { NULLABLE_NUMBER_CLASS } from './GalvoCutFields';
 import {
   displaySpeedToMmMin,
   speedInputValue,
@@ -31,9 +35,6 @@ export function defaultDepthCleanup(): DepthCleanup {
   };
 }
 
-const FIELD_CLASS = 'flex min-h-8 items-center justify-between gap-3 text-xs';
-const INPUT_CLASS = 'rounded border border-bb-border bg-bb-input px-2 py-1 text-bb-text';
-
 /**
  * The settings of a sliced depth engraving: how many passes the picture is
  * cut into, where to start, and the optional cleanup pass between them.
@@ -44,6 +45,7 @@ export function DepthMapFields({
   gantry,
   displayUnit,
   speedTimeUnit,
+  fieldWidthClassName,
   onChange,
 }: {
   settings: RasterSettings;
@@ -52,6 +54,8 @@ export function DepthMapFields({
   gantry?: Pick<DepthCleanup, 'speed_mm_min' | 'line_interval_mm' | 'power_percent'>;
   displayUnit: AppSettings['display_unit'];
   speedTimeUnit: AppSettings['speed_time_unit'];
+  /** Width of the number boxes, to line up with the rows around the block. */
+  fieldWidthClassName?: string;
   onChange: (settings: RasterSettings) => void;
 }) {
   const { t } = useTranslation();
@@ -63,9 +67,10 @@ export function DepthMapFields({
 
   return (
     <>
-      <p className={INSPECTOR_HELP_TEXT_CLASS}>{t('panels.sub_layer_stack.depth_hint')}</p>
+      <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('panels.sub_layer_stack.depth_hint')}</p>
       <NumberInput
         commit="blur"
+        inputWidthClassName={fieldWidthClassName}
         label={t('panels.sub_layer_stack.depth_passes')}
         value={total}
         onChange={(value) => {
@@ -78,6 +83,7 @@ export function DepthMapFields({
       />
       <NumberInput
         commit="blur"
+        inputWidthClassName={fieldWidthClassName}
         label={t('panels.sub_layer_stack.depth_start_pass')}
         value={start}
         onChange={(value) =>
@@ -89,6 +95,7 @@ export function DepthMapFields({
       />
       <NumberInput
         commit="blur"
+        inputWidthClassName={fieldWidthClassName}
         label={t('panels.sub_layer_stack.depth_angle_increment')}
         value={settings.angle_increment_deg}
         onChange={(angle_increment_deg) => onChange({ ...settings, angle_increment_deg })}
@@ -119,6 +126,7 @@ export function DepthMapFields({
         <>
           <NumberInput
             commit="blur"
+            inputWidthClassName={fieldWidthClassName}
             label={t('panels.sub_layer_stack.depth_cleanup_every')}
             value={cleanup.every_n_passes}
             onChange={(value) => setCleanup({ every_n_passes: Math.max(1, Math.round(value)) })}
@@ -132,12 +140,13 @@ export function DepthMapFields({
             onChange={(whole_image) => setCleanup({ whole_image })}
           />
           {cleanup.whole_image && (
-            <p role="status" className="text-xs text-bb-warning-fg">
+            <DialogNotice tone="warning" role="status">
               {t('panels.sub_layer_stack.depth_cleanup_background')}
-            </p>
+            </DialogNotice>
           )}
           <NumberInput
             commit="blur"
+            inputWidthClassName={fieldWidthClassName}
             label={labelWithUnit(
               t('panels.sub_layer_stack.depth_cleanup_speed'),
               speedUnitLabel(displayUnit, speedTimeUnit),
@@ -157,6 +166,7 @@ export function DepthMapFields({
           />
           <NumberInput
             commit="blur"
+            inputWidthClassName={fieldWidthClassName}
             label={t('panels.sub_layer_stack.depth_cleanup_power')}
             value={cleanup.power_percent}
             onChange={(value) => setCleanup({ power_percent: Math.min(100, Math.max(1, value)) })}
@@ -167,6 +177,7 @@ export function DepthMapFields({
           {!gantry && (
             <>
               <CleanupFrequency
+                fieldWidthClassName={fieldWidthClassName}
                 saved={cleanup.frequency_khz ?? null}
                 source={jobSource(source)}
                 onChange={(frequency_khz) => setCleanup({ frequency_khz })}
@@ -180,6 +191,7 @@ export function DepthMapFields({
           )}
           <NumberInput
             commit="blur"
+            inputWidthClassName={fieldWidthClassName}
             label={labelWithUnit(
               t('panels.sub_layer_stack.depth_cleanup_line_interval'),
               lengthUnitLabel(displayUnit),
@@ -201,7 +213,9 @@ function CleanupFrequency({
   saved,
   source,
   onChange,
+  fieldWidthClassName = 'w-24',
 }: {
+  fieldWidthClassName?: string;
   saved: number | null;
   source: GalvoProfileSource | undefined;
   onChange: (frequency_khz: number | null) => void;
@@ -225,11 +239,10 @@ function CleanupFrequency({
   };
 
   return (
-    <label className={FIELD_CLASS}>
-      <span className="shrink-0 text-bb-text-muted">{t('panels.sub_layer_stack.depth_cleanup_frequency')}</span>
+    <Field label={t('panels.sub_layer_stack.depth_cleanup_frequency')}>
       <input
         type="number"
-        className={`${INPUT_CLASS} w-24`}
+        className={`${NULLABLE_NUMBER_CLASS} ${fieldWidthClassName}`}
         value={draft ?? (saved === null ? '' : String(saved))}
         min={source?.frequency_khz_min}
         max={source?.frequency_khz_max}
@@ -240,7 +253,7 @@ function CleanupFrequency({
           if (event.key === 'Enter') commit();
         }}
       />
-    </label>
+    </Field>
   );
 }
 
@@ -260,21 +273,19 @@ function CleanupPulseWidth({
   const offered = saved !== null && !widths.includes(saved) ? [saved, ...widths] : widths;
   if (offered.length === 0) return null;
 
+  const value = saved === null ? '' : String(saved);
   return (
-    <label className={FIELD_CLASS}>
-      <span className="shrink-0 text-bb-text-muted">{t('panels.sub_layer_stack.depth_cleanup_pulse_width')}</span>
-      <select
-        className={INPUT_CLASS}
-        value={saved === null ? '' : String(saved)}
-        onChange={(event) => onChange(event.target.value === '' ? null : Number(event.target.value))}
-      >
-        <option value="">{t('panels.sub_layer_stack.depth_cleanup_same_as_layer')}</option>
-        {offered.map((width) => (
-          <option key={width} value={width}>
-            {width}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label={t('panels.sub_layer_stack.depth_cleanup_pulse_width')}
+      value={value}
+      options={[
+        { value: '', label: t('panels.sub_layer_stack.depth_cleanup_same_as_layer') },
+        ...offered.map((width) => ({ value: String(width), label: String(width) })),
+      ]}
+      onChange={(next) => {
+        // Like a native select, picking the shown width again changes nothing.
+        if (next !== value) onChange(next === '' ? null : Number(next));
+      }}
+    />
   );
 }

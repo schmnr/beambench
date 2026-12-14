@@ -240,10 +240,15 @@ describe('Design parity: image object panel (10.19)', () => {
     expect(card().getByText('Masks: 1')).toBeInTheDocument();
     expect(card().getByRole('button', { name: 'Clear' })).toBeInTheDocument();
     expect(card().getByText('Mask shape')).toBeInTheDocument();
-    // Task 7 gives the polarity select an accessible name; today it is the select offering Keep Inside.
-    const polarity = card().getAllByRole('combobox').find((s) => optionTexts(s).includes('Keep Outside'))!;
-    expect(optionTexts(polarity)).toEqual(['Keep Inside', 'Keep Outside']);
-    expect(card().getByRole('button', { name: 'Remove' })).toHaveAttribute('title', 'Remove mask');
+    // Task 7: the polarity select is the shared Select, named by its mask; Remove's title became a Tooltip and its name.
+    const polarity = card().getByRole('combobox', { name: 'Mask shape' });
+    expect(polarity).toHaveTextContent('Keep Inside');
+    expect(optionLabels('Mask shape')).toEqual(['Keep Inside', 'Keep Outside']);
+    const remove = card().getByRole('button', { name: 'Remove mask' });
+    expect(remove).toHaveTextContent('Remove');
+    expect(remove).not.toHaveAttribute('title');
+    fireEvent.focus(remove);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Remove mask');
   });
 });
 
