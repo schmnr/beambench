@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hold the right mouse button and drag to pan the canvas. A right-click
+  without dragging still opens the menu.
 - In the dark theme with a white bed, the area around the bed is now a mid
   grey, not near black, so artwork parked beside the bed stays visible.
 - Opening, importing or saving a large file now shows a small notice with the

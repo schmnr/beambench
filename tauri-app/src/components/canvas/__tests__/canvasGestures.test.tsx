@@ -156,3 +156,58 @@ describe('cancelled canvas gestures', () => {
     expect({ bounds: obj.bounds, transform: obj.transform }).toEqual(original);
   });
 });
+
+describe('Canvas right mouse button', () => {
+  it('pans while the right button is dragged and opens no menu', () => {
+    useProjectStore.setState({ project: makeProject() });
+    const { container } = render(<Canvas />);
+    const overlay = container.querySelectorAll('canvas')[1];
+    flush();
+    const start = useUiStore.getState().viewportOffset;
+    pointer(overlay, 'pointerdown', { button: 2, buttons: 2, clientX: 100, clientY: 100 });
+    // macOS sends the menu event at the press; it must wait for the release.
+    fireEvent.contextMenu(overlay, { clientX: 100, clientY: 100 });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    pointer(overlay, 'pointermove', { buttons: 2, clientX: 110, clientY: 100 });
+    pointer(overlay, 'pointermove', { buttons: 2, clientX: 150, clientY: 130 });
+    flush();
+    // The view offset is in drawing units, so compare moves, not pixels.
+    const first = useUiStore.getState().viewportOffset;
+    expect(first).not.toEqual(start);
+    pointer(overlay, 'pointermove', { buttons: 2, clientX: 190, clientY: 160 });
+    flush();
+    const second = useUiStore.getState().viewportOffset;
+    expect(second.x - first.x).toBeCloseTo(first.x - start.x);
+    expect(second.y - first.y).toBeCloseTo(first.y - start.y);
+    pointer(overlay, 'pointerup', { button: 2, buttons: 0, clientX: 190, clientY: 160 });
+    // Other systems send the menu event at the release; a pan swallows it.
+    fireEvent.contextMenu(overlay, { clientX: 190, clientY: 160 });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    pointer(overlay, 'pointermove', { buttons: 0, clientX: 300, clientY: 300 });
+    flush();
+    expect(useUiStore.getState().viewportOffset).toEqual(second);
+  });
+
+  it('opens the menu once when the right button is released without moving', () => {
+    useProjectStore.setState({ project: makeProject() });
+    const { container } = render(<Canvas />);
+    const overlay = container.querySelectorAll('canvas')[1];
+    flush();
+    const start = useUiStore.getState().viewportOffset;
+    pointer(overlay, 'pointerdown', { button: 2, buttons: 2, clientX: 100, clientY: 100 });
+    fireEvent.contextMenu(overlay, { clientX: 100, clientY: 100 });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    pointer(overlay, 'pointerup', { button: 2, buttons: 0, clientX: 101, clientY: 100 });
+    fireEvent.contextMenu(overlay, { clientX: 101, clientY: 100 });
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+    expect(useUiStore.getState().viewportOffset).toEqual(start);
+  });
+
+  it('still opens the menu from the keyboard menu key', () => {
+    useProjectStore.setState({ project: makeProject() });
+    const { container } = render(<Canvas />);
+    const overlay = container.querySelectorAll('canvas')[1];
+    fireEvent.contextMenu(overlay, { clientX: 100, clientY: 100 });
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+  });
+});

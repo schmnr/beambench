@@ -136,6 +136,10 @@ registerToolInstances(TOOL_INSTANCES as unknown as Record<string, unknown>);
 
 const INTERACTION_IDLE_MS = 150;
 const POINTER_DRAG_INTERACTION_THRESHOLD_PX = 4;
+/** A right-button press that moves this far pans; less opens the menu. */
+const RIGHT_DRAG_PAN_THRESHOLD_PX = 4;
+/** The browser's contextmenu event can trail the release by a moment. */
+const RIGHT_UP_MENU_GUARD_MS = 300;
 const HEAVY_SELECTION_COMMAND_THRESHOLD = 2000;
 const RUN_MODE_SELECTION_LOCKS = {
   move_enabled: false,
@@ -184,6 +188,12 @@ export function Canvas() {
   const panStartRef = useRef({ x: 0, y: 0 });
   const pointerGestureRef = useRef<{ id: number; button: number; tool: CanvasTool | null } | null>(null);
   const spaceHeldRef = useRef(false);
+  // A right-button press: it pans once it has moved, and opens the menu on
+  // release if it has not. `lastRightUp` swallows the browser's own
+  // contextmenu event, which arrives at press on macOS and at release elsewhere.
+  const rightPressRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const lastRightUpRef = useRef(0);
+  const openCanvasContextMenuRef = useRef<(e: React.MouseEvent) => void>(() => {});
   const statusMsgRef = useRef('');
   const prevToolRef = useRef<ToolType>('select');
   const geometrySnapMemoryRef = useRef<string | null>(null);
@@ -1193,6 +1203,7 @@ export function Canvas() {
     cancelAnimationFrame(pointerMoveRafRef.current);
     pointerMoveRafRef.current = 0;
     isPanningRef.current = false;
+    rightPressRef.current = null;
     spaceHeldRef.current = false;
     pointerDragCandidateRef.current = null;
     rulerDragAxisRef.current = null;
@@ -1380,6 +1391,12 @@ export function Canvas() {
       pointerMoveRafRef.current = 0;
       // Capture pointer so move/up events fire even when cursor leaves the canvas
       overlayCanvasRef.current?.setPointerCapture(e.pointerId);
+
+      // Right press: wait to see whether it drags (pan) or not (menu).
+      if (e.button === 2) {
+        rightPressRef.current = { x: e.clientX, y: e.clientY, moved: false };
+        return;
+      }
 
       // Middle-click or space+left-click = pan
       if (e.button === 1 || (e.button === 0 && spaceHeldRef.current)) {
@@ -1582,9 +1599,18 @@ export function Canvas() {
     (e: React.PointerEvent) => {
       const gesture = pointerGestureRef.current;
       if (gesture && gesture.id !== e.pointerId) return;
-      if (gesture && (e.buttons & (gesture.button === 1 ? 4 : 1)) === 0) {
+      if (gesture && (e.buttons & (gesture.button === 1 ? 4 : gesture.button === 2 ? 2 : 1)) === 0) {
         cancelPointerGesture();
         return;
+      }
+      const rightPress = rightPressRef.current;
+      if (rightPress && !rightPress.moved
+        && Math.hypot(e.clientX - rightPress.x, e.clientY - rightPress.y) >= RIGHT_DRAG_PAN_THRESHOLD_PX) {
+        rightPress.moved = true;
+        isPanningRef.current = true;
+        panStartRef.current = { x: e.clientX, y: e.clientY };
+        pointerDragCandidateRef.current = null;
+        beginInteraction('pan');
       }
       pendingPointerMoveRef.current = {
         clientX: e.clientX,
@@ -1606,7 +1632,7 @@ export function Canvas() {
         }
       });
     },
-    [processPointerMove, cancelPointerGesture],
+    [processPointerMove, cancelPointerGesture, beginInteraction],
   );
 
   const flushPointerMove = useCallback(() => {
@@ -1630,10 +1656,19 @@ export function Canvas() {
       // animation frame as pointerup. Commit that final move before releasing
       // the tool gesture; dropping it makes Warp appear completely inert.
       flushPointerMove();
+      const rightPress = e.button === 2 ? rightPressRef.current : null;
+      if (e.button === 2) {
+        rightPressRef.current = null;
+        lastRightUpRef.current = performance.now();
+      }
       if (isPanningRef.current) {
         isPanningRef.current = false;
         pointerDragCandidateRef.current = null;
         scheduleInteractionStop();
+        return;
+      }
+      if (rightPress && !rightPress.moved) {
+        openCanvasContextMenuRef.current(e);
         return;
       }
 
@@ -1734,7 +1769,7 @@ export function Canvas() {
   // Escape does (restore original bounds/transforms, reset tool state) before
   // the context menu opens. Otherwise the tool's drag state stays live and the
   // half-committed drag silently resumes after the menu closes.
-  const handleCanvasContextMenu = useCallback(
+  const openCanvasContextMenu = useCallback(
     (e: React.MouseEvent) => {
       if (pointerDragCandidateRef.current) {
         pointerDragCandidateRef.current = null;
@@ -1756,6 +1791,20 @@ export function Canvas() {
       handleContextMenu(e);
     },
     [tool, buildToolContext, requestRender, handleContextMenu],
+  );
+
+  openCanvasContextMenuRef.current = openCanvasContextMenu;
+
+  const handleCanvasContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      // A right press on the canvas is handled on release (menu) or as a pan.
+      if (rightPressRef.current || performance.now() - lastRightUpRef.current < RIGHT_UP_MENU_GUARD_MS) {
+        e.preventDefault();
+        return;
+      }
+      openCanvasContextMenu(e);
+    },
+    [openCanvasContextMenu],
   );
 
   const handleDoubleClick = useCallback(
