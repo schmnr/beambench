@@ -158,7 +158,7 @@ export function FocusTestDialog({ onClose }: FocusTestDialogProps) {
             step={lengthStep(displayUnit, 0.1, 0.005)}
             inputWidthClassName={FOCUS_CONTROL_WIDTH}
           />
-          <div className="text-[11px] text-bb-text-muted mt-1">
+          <div className="text-hint text-bb-text-muted mt-1">
             {t('dialog.focus_test.material_height_help')}
           </div>
         </div>

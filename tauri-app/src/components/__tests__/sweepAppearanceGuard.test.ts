@@ -41,6 +41,15 @@ import onboardingFoundStep from '../dialogs/onboarding/FoundStep.tsx?raw';
 import onboardingDossierStep from '../dialogs/onboarding/DossierStep.tsx?raw';
 import onboardingReviewStep from '../dialogs/onboarding/ReviewStep.tsx?raw';
 import onboardingSentStep from '../dialogs/onboarding/SentStep.tsx?raw';
+import materialLibrary from '../machine/MaterialLibrary.tsx?raw';
+import materialLibraryImportReview from '../machine/MaterialLibraryImportReview.tsx?raw';
+import qualityTestShell from '../dialogs/QualityTestShell.tsx?raw';
+import materialTestDialog from '../dialogs/MaterialTestDialog.tsx?raw';
+import focusTestDialog from '../dialogs/FocusTestDialog.tsx?raw';
+import intervalTestDialog from '../dialogs/IntervalTestDialog.tsx?raw';
+import testCellPicker from '../dialogs/TestCellPicker.tsx?raw';
+import previewWindow from '../dialogs/PreviewWindow.tsx?raw';
+import continueJobPreviewBridge from '../dialogs/ContinueJobPreviewBridge.tsx?raw';
 
 /**
  * The stage 4 sweep dialogs keep to the stage 1 appearance rules plus two
@@ -86,6 +95,15 @@ const FILES: Record<string, string> = {
   'DossierStep.tsx': onboardingDossierStep,
   'ReviewStep.tsx': onboardingReviewStep,
   'SentStep.tsx': onboardingSentStep,
+  'MaterialLibrary.tsx': materialLibrary,
+  'MaterialLibraryImportReview.tsx': materialLibraryImportReview,
+  'QualityTestShell.tsx': qualityTestShell,
+  'MaterialTestDialog.tsx': materialTestDialog,
+  'FocusTestDialog.tsx': focusTestDialog,
+  'IntervalTestDialog.tsx': intervalTestDialog,
+  'TestCellPicker.tsx': testCellPicker,
+  'PreviewWindow.tsx': previewWindow,
+  'ContinueJobPreviewBridge.tsx': continueJobPreviewBridge,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -116,11 +134,27 @@ const ALLOWED: Record<string, string[]> = {
     '<input type="number" min={1} value={widthText}',
     '<input type="number" min={1} value={heightText}',
   ],
+  'MaterialLibrary.tsx': [
+    // The one text field of the library (search box and preset editor, each
+    // inside Field or with its own aria-label). It keeps the editor's string
+    // drafts so Save parses what was typed exactly as before; NumberInput would
+    // turn an empty or odd entry into a different saved value.
+    'return <input type="text" {...props} className={inputClass} />;',
+    // Add on a galvo machine is disabled until the selected layer can seed a
+    // preset and explains why through its native title (a disabled control
+    // gets no tooltip events).
+    "title={features.galvo ? t('marking.seed') : undefined}",
+  ],
 };
 
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([
   'Section', 'SectionCard', 'PlainSection', 'MovableResizableDialogFrame', 'DialogSection', 'DialogSectionHeader', 'DeviceSection', 'EmptyState',
+  'Section', 'SectionCard', 'PlainSection', 'MovableResizableDialogFrame', 'DialogSection', 'DialogSectionHeader', 'EmptyState',
+  // The quality-test shell passes its title on to the dialog frame's heading.
+  'QualityTestShell',
+  // Panel's title is its h3 heading; PreviewWindow passes its title on to the dialog frame's heading.
+  'Panel', 'PreviewWindow',
 ]);
 
 function violations(

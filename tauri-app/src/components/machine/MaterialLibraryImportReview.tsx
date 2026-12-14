@@ -44,8 +44,8 @@ export function MaterialLibraryImportReview({ report, importing, error, onCancel
         </DialogFooter>
       )}
     >
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 text-sm text-bb-text" aria-busy={importing}>
-        <p>{t('panels.machine.material_library.clb_summary', { count: report.presets.length, skipped: report.skipped.length })}</p>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 text-label text-bb-text" aria-busy={importing}>
+        <p className="m-0">{t('panels.machine.material_library.clb_summary', { count: report.presets.length, skipped: report.skipped.length })}</p>
         <DialogNotice tone={DIALOG_TONE.warning}>
           {t('panels.machine.material_library.clb_notice')}
         </DialogNotice>
@@ -58,9 +58,9 @@ export function MaterialLibraryImportReview({ report, importing, error, onCancel
                 : t(`panels.machine.material_library.operation.${preset.operation}`)})
             </summary>
             {preset.entries?.length ? preset.entries.map((entry, index) => (
-              <div key={index} className="my-3 text-xs">
-                <p className="font-medium">{index + 1}. {t(`panels.machine.material_library.operation.${entry.operation}`)}</p>
-                <dl className="my-2 grid grid-cols-2 gap-x-4 gap-y-1">
+              <div key={index} className="my-3 text-label">
+                <p className="m-0 font-medium">{index + 1}. {t(`panels.machine.material_library.operation.${entry.operation}`)}</p>
+                <dl className="my-2 grid grid-cols-2 gap-x-4 gap-y-1 text-bb-text-soft">
                   <dt>{t('panels.machine.material_library.speed_with_unit', { unit: speedUnitLabel(unit, timeUnit) })}</dt>
                   <dd>{formatSpeedForDisplay(entry.speed_mm_min, unit, timeUnit)}</dd>
                   <dt>{t('panels.sub_layer_stack.power_percent')}</dt><dd>{entry.power_percent}</dd>
@@ -72,18 +72,22 @@ export function MaterialLibraryImportReview({ report, importing, error, onCancel
                   <dt>{t('panels.sub_layer_stack.output')}</dt><dd>{t(entry.output_enabled ? 'common.on' : 'common.off')}</dd>
                 </dl>
               </div>
-            )) : <dl className="my-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+            )) : <dl className="my-2 grid grid-cols-2 gap-x-4 gap-y-1 text-label text-bb-text-soft">
               <dt>{t('panels.machine.material_library.speed_with_unit', { unit: speedUnitLabel(unit, timeUnit) })}</dt>
               <dd>{formatSpeedForDisplay(preset.speed_mm_min, unit, timeUnit)}</dd>
               <dt>{t('panels.machine.material_library.power_percent')}</dt><dd>{preset.power_percent}</dd>
               <dt>{t('panels.machine.material_library.passes')}</dt><dd>{preset.passes}</dd>
             </dl>}
-            <pre className="whitespace-pre-wrap break-words text-xs text-bb-text-muted">{preset.notes}</pre>
+            <pre className="m-0 whitespace-pre-wrap break-words text-hint text-bb-text-muted">{preset.notes}</pre>
           </details>
         ))}
-        {report.skipped.map((item, index) => (
-          <p key={index} className="break-words text-xs text-bb-warning-fg">{item.name}: {item.reason}</p>
-        ))}
+        {report.skipped.length > 0 && (
+          <DialogNotice tone={DIALOG_TONE.warning} testId="clb-import-skipped">
+            {report.skipped.map((item, index) => (
+              <p key={index} className="m-0 break-words">{item.name}: {item.reason}</p>
+            ))}
+          </DialogNotice>
+        )}
       </div>
     </MovableResizableDialogFrame>,
     document.body,

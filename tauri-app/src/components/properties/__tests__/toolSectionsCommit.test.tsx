@@ -2,7 +2,7 @@
  * Every control of the tool sections (node editing, measure, tabs, warp, radius)
  * and the modifier sections (offset, grid array, circular array) commits the
  * same store or session action arguments, in mm and in inches where lengths are
- * involved, in the Properties presentation and in the dialog presentation.
+ * involved. The modifiers are only ever shown as Properties sections.
  */
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,9 +12,9 @@ import { MeasurementPropertiesSection } from '../MeasurementPropertiesSection';
 import { TabPropertiesSection } from '../TabPropertiesSection';
 import { WarpPropertiesSection } from '../WarpPropertiesSection';
 import { RadiusPropertiesSection } from '../RadiusPropertiesSection';
-import { OffsetDialog, OffsetPropertiesSection } from '../../dialogs/OffsetDialog';
-import { GridArrayDialog, GridArrayPropertiesSection } from '../../dialogs/GridArrayDialog';
-import { CircularArrayDialog, CircularArrayPropertiesSection } from '../../dialogs/CircularArrayDialog';
+import { OffsetPropertiesSection } from '../OffsetPropertiesSection';
+import { GridArrayPropertiesSection } from '../GridArrayPropertiesSection';
+import { CircularArrayPropertiesSection } from '../CircularArrayPropertiesSection';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useAppStore } from '../../../stores/appStore';
@@ -274,14 +274,10 @@ describe('radius', () => {
   });
 });
 
-type Presentation = 'properties' | 'dialog';
-
-describe.each(['properties', 'dialog'] as const)('offset (%s)', (presentation: Presentation) => {
+describe('offset', () => {
   const mount = (onClose = vi.fn()) => {
     useProjectStore.setState({ project: makeProject() });
-    render(presentation === 'dialog'
-      ? <OffsetDialog objectIds={['obj-1']} onClose={onClose} />
-      : <OffsetPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
+    render(<OffsetPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
     return onClose;
   };
 
@@ -308,6 +304,18 @@ describe.each(['properties', 'dialog'] as const)('offset (%s)', (presentation: P
     expect(spy.mock.calls[0][1]).toBeCloseTo(2.54, 6);
   });
 
+  it('every argument in inches reaches offsetShapes in mm', async () => {
+    inches();
+    const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockResolvedValue(undefined);
+    mount();
+    type('Distance (in)', '0.25');
+    pick('Direction', 'both');
+    pick('Corner Style', 'round');
+    fireEvent.click(checkbox('Delete original'));
+    fireEvent.click(screen.getByTestId('offset-submit'));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(['obj-1'], expect.closeTo(6.35, 6), 'both', 'round', true));
+  });
+
   it('Cancel closes without applying', () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockResolvedValue(undefined);
     const onClose = mount();
@@ -317,12 +325,10 @@ describe.each(['properties', 'dialog'] as const)('offset (%s)', (presentation: P
   });
 });
 
-describe.each(['properties', 'dialog'] as const)('grid array (%s)', (presentation: Presentation) => {
+describe('grid array', () => {
   const mount = (onClose = vi.fn()) => {
     useProjectStore.setState({ project: makeProject() });
-    render(presentation === 'dialog'
-      ? <GridArrayDialog objectIds={['obj-1']} onClose={onClose} />
-      : <GridArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
+    render(<GridArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
     return onClose;
   };
 
@@ -395,6 +401,100 @@ describe.each(['properties', 'dialog'] as const)('grid array (%s)', (presentatio
     expect(call.hSpacingMm).toBeCloseTo(12.7, 6);
   });
 
+  it('every count, length, mode and toggle in inches reaches gridArray in mm', async () => {
+    inches();
+    const spy = vi.spyOn(useProjectStore.getState(), 'gridArray').mockResolvedValue(undefined);
+    mount();
+    type('Columns', '3');
+    pick('Y Axis Mode', 'total');
+    type('Total Height (in)', '2');
+    type('H Spacing (in)', '0.25');
+    type('V Spacing (in)', '0.5');
+    pick('Spacing Mode', 'edgeToEdge');
+    fireEvent.click(checkbox('Mirror Alternate Cols'));
+    fireEvent.click(checkbox('Mirror Alternate Rows'));
+    type('X Column Shift (in)', '0.1');
+    type('Y Row Shift (in)', '0.2');
+    fireEvent.click(checkbox('Half Shift (Brickwork)'));
+    fireEvent.click(checkbox('Reverse Horizontal'));
+    fireEvent.click(checkbox('Reverse Vertical'));
+    fireEvent.click(checkbox('Random Orientation'));
+    type('Random Seed', '7');
+    fireEvent.click(checkbox('Group Results'));
+    fireEvent.click(checkbox('Create Virtual Array'));
+    fireEvent.click(screen.getByTestId('grid-array-submit'));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({
+      objectIds: ['obj-1'],
+      rows: 2,
+      cols: 3,
+      sizingModeX: 'count',
+      sizingModeY: 'total',
+      totalWidthMm: undefined,
+      totalHeightMm: expect.closeTo(50.8, 6),
+      hSpacingMm: expect.closeTo(6.35, 6),
+      vSpacingMm: expect.closeTo(12.7, 6),
+      spacingMode: 'edgeToEdge',
+      mirrorAlternateCols: true,
+      mirrorAlternateRows: true,
+      xColShiftMm: expect.closeTo(2.54, 6),
+      yRowShiftMm: expect.closeTo(5.08, 6),
+      halfShift: true,
+      reverseH: true,
+      reverseV: true,
+      randomOrientation: true,
+      randomSeed: 7,
+      groupResults: true,
+      createVirtual: true,
+      autoIncrementText: false,
+      textIncrement: 1,
+    }));
+  });
+
+  it('Apply sends the defaults unchanged', async () => {
+    mm();
+    const spy = vi.spyOn(useProjectStore.getState(), 'gridArray').mockResolvedValue(undefined);
+    mount();
+    fireEvent.click(screen.getByTestId('grid-array-submit'));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(expect.objectContaining({
+      objectIds: ['obj-1'], rows: 2, cols: 2, sizingModeX: 'count', sizingModeY: 'count', hSpacingMm: 5, vSpacingMm: 5, spacingMode: 'centerToCenter',
+    })));
+  });
+
+  // The validation text is reachable: a count typed below 1 shows it (the field reports every edit).
+  // A total typed as 0 or below snaps back to the footprint, so the total half of the text cannot be
+  // triggered; a total smaller than one object only fits fewer copies.
+  it.each([
+    ['mm', 'Rows', '0', null, true],
+    ['mm', 'Rows', '-3', null, true],
+    ['mm', 'Columns', '0', null, true],
+    ['mm', 'Columns', '-1', null, true],
+    ['inches', 'Rows', '0', null, true],
+    ['mm', 'Rows', '', null, false],
+    ['mm', 'Total Width (mm)', '0', 'X Axis Mode', false],
+    ['mm', 'Total Width (mm)', '-5', 'X Axis Mode', false],
+    ['mm', 'Total Width (mm)', '', 'X Axis Mode', false],
+    ['mm', 'Total Width (mm)', '3', 'X Axis Mode', false],
+    ['mm', 'Total Height (mm)', '0', 'Y Axis Mode', false],
+    ['mm', 'Total Height (mm)', '-5', 'Y Axis Mode', false],
+    ['inches', 'Total Width (in)', '0', 'X Axis Mode', false],
+    ['inches', 'Total Height (in)', '0.05', 'Y Axis Mode', false],
+  ] as const)('boundary input (%s) %s = "%s": validation text shown is %s', (unit, label, value, mode, shown) => {
+    if (unit === 'mm') mm(); else inches();
+    mount();
+    if (mode) pick(mode, 'total');
+    type(label, value);
+    expect(screen.queryByText(/Count values must be at least 1/) !== null).toBe(shown);
+    expect(screen.getByTestId('grid-array-submit')).toHaveProperty('disabled', shown);
+  });
+
+  it('a total typed as 0 or below snaps back to the footprint', () => {
+    mm();
+    mount();
+    pick('X Axis Mode', 'total');
+    type('Total Width (mm)', '-5');
+    expect(screen.getByLabelText('Total Width (mm)')).toHaveValue(10);
+  });
+
   it('an invalid count disables Apply and shows the validation text', () => {
     mm();
     mount();
@@ -412,12 +512,10 @@ describe.each(['properties', 'dialog'] as const)('grid array (%s)', (presentatio
   });
 });
 
-describe.each(['properties', 'dialog'] as const)('circular array (%s)', (presentation: Presentation) => {
+describe('circular array', () => {
   const mount = (objectIds = ['obj-1'], onClose = vi.fn()) => {
     useProjectStore.setState({ project: twoObjects() });
-    render(presentation === 'dialog'
-      ? <CircularArrayDialog objectIds={objectIds} onClose={onClose} />
-      : <CircularArrayPropertiesSection objectIds={objectIds} onClose={onClose} />);
+    render(<CircularArrayPropertiesSection objectIds={objectIds} onClose={onClose} />);
     return onClose;
   };
 
@@ -470,6 +568,38 @@ describe.each(['properties', 'dialog'] as const)('circular array (%s)', (present
     expect(call.centerX).toBeCloseTo(50.8, 6);
   });
 
+  it('every argument in inches reaches circularArray in mm', async () => {
+    inches();
+    const spy = vi.spyOn(useProjectStore.getState(), 'circularArray').mockResolvedValue(undefined);
+    mount();
+    type('Count', '8');
+    type('Radius (in)', '1');
+    pick('Center Mode', 'explicit');
+    type('Center X (in)', '2');
+    type('Center Y (in)', '0.5');
+    type('Start Angle (deg)', '15');
+    type('End Angle (deg)', '180');
+    fireEvent.click(checkbox('Rotate Copies'));
+    fireEvent.click(checkbox('Group Results'));
+    fireEvent.click(checkbox('Create Virtual Array'));
+    fireEvent.click(screen.getByTestId('circular-array-submit'));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({
+      objectIds: ['obj-1'],
+      count: 8,
+      radiusMm: expect.closeTo(25.4, 6),
+      rotateCopies: false,
+      centerObjectId: undefined,
+      centerX: expect.closeTo(50.8, 6),
+      centerY: expect.closeTo(12.7, 6),
+      startAngleDeg: 15,
+      endAngleDeg: 180,
+      groupResults: true,
+      createVirtual: true,
+      autoIncrementText: false,
+      textIncrement: 1,
+    }));
+  });
+
   it('Object as center is disabled for one object; with two it picks the center object', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'circularArray').mockResolvedValue(undefined);
     mount();
@@ -494,40 +624,16 @@ describe.each(['properties', 'dialog'] as const)('circular array (%s)', (present
 });
 
 describe.each([
-  ['offset', (onClose: () => void) => <OffsetDialog objectIds={['obj-1']} onClose={onClose} />, 'Distance (mm)'],
-  ['grid array', (onClose: () => void) => <GridArrayDialog objectIds={['obj-1']} onClose={onClose} />, 'X Axis Mode'],
-  ['circular array', (onClose: () => void) => <CircularArrayDialog objectIds={['obj-1']} onClose={onClose} />, 'Count'],
-] as const)('%s dialog presentation', (_name, renderDialog, firstControl) => {
-  const mount = () => {
+  ['offset', (onClose: () => void) => <OffsetPropertiesSection objectIds={['obj-1']} onClose={onClose} />],
+  ['grid array', (onClose: () => void) => <GridArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />],
+  ['circular array', (onClose: () => void) => <CircularArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />],
+] as const)('%s section', (_name, renderSection) => {
+  it('Escape closes it once', () => {
     mm();
     useProjectStore.setState({ project: makeProject() });
     const onClose = vi.fn();
-    render(renderDialog(onClose));
-    return onClose;
-  };
-
-  it('opens as a modal dialog focused on its first control; Cancel comes before Apply', () => {
-    mount();
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
-    const first = screen.queryByRole('combobox', { name: firstControl }) ?? screen.getByText(firstControl).parentElement!.querySelector('select, input');
-    expect(document.activeElement).toBe(first);
-    const buttons = within(dialog).getAllByRole('button').map((b) => b.textContent);
-    expect(buttons.indexOf('Cancel')).toBeLessThan(buttons.indexOf('Apply'));
-    expect(buttons.indexOf('Apply')).toBe(buttons.length - 1);
-  });
-
-  it('Escape closes once', () => {
-    const onClose = mount();
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('a click on the backdrop closes', () => {
-    const onClose = mount();
-    const dialog = screen.getByRole('dialog');
-    const backdrop = dialog.parentElement?.hasAttribute('data-bb-dialog-frame') ? dialog.parentElement : dialog;
-    fireEvent.click(backdrop);
+    render(renderSection(onClose));
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
@@ -625,23 +731,10 @@ describe('look and naming (Task 11)', () => {
     for (const name of ['Rotate Copies', 'Group Results', 'Create Virtual Array']) expect(screen.getByRole('checkbox', { name })).toBeInTheDocument();
   });
 
-  it.each(['properties', 'dialog'] as const)('Apply is the primary button and Cancel is quiet (%s)', (presentation) => {
+  it('Apply is the primary button and Cancel is quiet', () => {
     useProjectStore.setState({ project: makeProject() });
-    render(presentation === 'dialog'
-      ? <GridArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />
-      : <GridArrayPropertiesSection objectIds={['obj-1']} onClose={vi.fn()} />);
+    render(<GridArrayPropertiesSection objectIds={['obj-1']} onClose={vi.fn()} />);
     expect(screen.getByTestId('grid-array-submit').className).toContain('bg-bb-accent');
     expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('bg-transparent');
-  });
-
-  it.each([
-    ['offset', () => <OffsetDialog objectIds={['obj-1']} onClose={vi.fn()} />, 'Offset shapes'],
-    ['grid array', () => <GridArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />, 'Grid array'],
-    ['circular array', () => <CircularArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />, 'Circular array'],
-  ] as const)('%s dialog sits on the shared movable dialog frame, titled in sentence case', (_name, renderDialog, title) => {
-    useProjectStore.setState({ project: makeProject() });
-    render(renderDialog());
-    const dialog = screen.getByRole('dialog', { name: title });
-    expect(dialog.parentElement).toHaveAttribute('data-bb-dialog-frame');
   });
 });

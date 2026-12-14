@@ -11,26 +11,27 @@ import { Select } from '../shared/Select';
 import { Section } from '../shared/Panel';
 import { INSPECTOR_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
-import { ContextualToolPresentation, type ContextualDialogSize } from '../properties/ContextualToolSection';
+import { ContextualToolActions, ContextualToolSection } from './ContextualToolSection';
 
-const CIRCULAR_ARRAY_DIALOG_SIZE: ContextualDialogSize = { width: 380, height: 580, minWidth: 320, minHeight: 320 };
+/** These sections sit inside the tool's own section heading. */
+const SUBSECTION_HEADING_LEVEL = 5;
+
 const CIRCULAR_ARRAY_SUBMIT_TEST_ID = 'circular-array-submit';
-const PROPERTIES_PRESENTATION = 'properties' as const;
 
 type CenterMode = 'auto' | 'chooseObject' | 'explicit';
 const CENTER_AUTO: CenterMode = 'auto';
 const CENTER_OBJECT: CenterMode = 'chooseObject';
 const CENTER_EXPLICIT: CenterMode = 'explicit';
 
-interface CircularArrayDialogProps {
+interface CircularArrayPropertiesSectionProps {
   objectIds: string[];
   onClose: () => void;
-  presentation?: 'dialog' | 'properties';
   /** Section class from the Properties card. */
   className?: string;
 }
 
-export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog', className }: CircularArrayDialogProps) {
+/** The CircularArray modifier as a Properties section (opened from the Modifiers toolbar, menu and shortcut). */
+export function CircularArrayPropertiesSection({ objectIds, onClose, className }: CircularArrayPropertiesSectionProps) {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const projectId = project?.metadata.project_id ?? null;
@@ -102,33 +103,27 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
       });
       onClose();
     } catch {
-      // Store already showed notification — keep dialog open for correction
+      // Store already showed notification — keep the section open for correction
     }
   };
 
   const toDisplay = (valueMm: number) => roundDisplayLength(mmToDisplay(valueMm, displayUnit), displayUnit);
   const centerStep = lengthStep(displayUnit, 1, 0.05);
 
-  // In Properties these sections sit inside the tool's own section heading.
-  const sectionHeadingLevel = presentation === 'properties' ? 5 : 4;
 
   return (
-    <ContextualToolPresentation
-      presentation={presentation}
+    <ContextualToolSection
       title={t('dialog.circular_array.title')}
       icon={<CirclesThree size={16} />}
       testId="circular-array-properties-section"
-      dialogSize={CIRCULAR_ARRAY_DIALOG_SIZE}
       className={className}
-      onClose={onClose}
-      actions={{ onCancel: onClose, onApply: () => void handleSubmit(), applyTestId: CIRCULAR_ARRAY_SUBMIT_TEST_ID }}
     >
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_array')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.circular_array.section_array')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <NumberInput label={t('dialog.circular_array.count')} value={count} onChange={setCount} min={2} max={100} />
         <NumberInput label={labelWithUnit(t('dialog.circular_array.radius'), lengthUnitLabel(displayUnit))} value={toDisplay(radius)} onChange={(v) => setRadius(displayToMm(v, displayUnit))} min={mmToDisplay(0.1, displayUnit)} step={centerStep} />
       </Section>
 
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_center')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.circular_array.section_center')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Select
           label={t('dialog.circular_array.center_mode')}
           value={centerMode}
@@ -160,7 +155,7 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
         )}
       </Section>
 
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_angles')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.circular_array.section_angles')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <NumberInput label={t('dialog.circular_array.start_angle')} value={startAngle} onChange={setStartAngle} min={-360} max={360} step={15} />
         <NumberInput label={t('dialog.circular_array.end_angle')} value={endAngle} onChange={setEndAngle} min={-360} max={720} step={15} />
         <div className="flex min-h-8 items-center justify-between gap-3 text-label">
@@ -170,14 +165,11 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
         <Toggle label={t('dialog.circular_array.rotate_copies')} checked={rotateCopies} onChange={setRotateCopies} />
       </Section>
 
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.circular_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.circular_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Toggle label={t('dialog.circular_array.group_results')} checked={groupResults} onChange={setGroupResults} />
         <Toggle label={t('dialog.circular_array.create_virtual')} checked={createVirtual} onChange={setCreateVirtual} />
       </Section>
-    </ContextualToolPresentation>
+      <ContextualToolActions onCancel={onClose} onApply={() => void handleSubmit()} applyTestId={CIRCULAR_ARRAY_SUBMIT_TEST_ID} />
+    </ContextualToolSection>
   );
-}
-
-export function CircularArrayPropertiesSection({ objectIds, onClose, className }: Omit<CircularArrayDialogProps, 'presentation'>) {
-  return <CircularArrayDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} className={className} />;
 }

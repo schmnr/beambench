@@ -12,6 +12,7 @@ import type { Project } from '../../../types/project.js';
 import { makeLayer, makeProject, makeRasterSettings } from '../../../test-utils/projectFixtures.js';
 import { defaultVectorSettings } from '../../../types/cutEntryDefaults';
 import { withMaterialEntries } from '../../../utils/materialPresets';
+import { chooseOptionByValue, optionLabels, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -116,10 +117,6 @@ function seedStores(overrides?: {
     project: overrides?.project ?? null,
     selectedLayerId: overrides?.selectedLayerId ?? null,
   });
-}
-
-function optionLabels(select: HTMLElement): string[] {
-  return Array.from((select as HTMLSelectElement).options).map((option) => option.textContent ?? '');
 }
 
 afterEach(() => {
@@ -243,7 +240,7 @@ describe('MaterialLibrary', () => {
     const applyPreset = vi.fn();
     seedStores({ applyPreset, selectedLayerId: 'l1' });
     render(<MaterialLibrary />);
-    fireEvent.click(screen.getAllByTitle('Apply')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Apply' })[0]);
     expect(applyPreset).toHaveBeenCalledWith('p1', 'l1');
   });
 
@@ -251,7 +248,7 @@ describe('MaterialLibrary', () => {
     const deletePreset = vi.fn();
     seedStores({ deletePreset });
     render(<MaterialLibrary />);
-    fireEvent.click(screen.getAllByTitle('Delete')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
     expect(deletePreset).toHaveBeenCalledWith('p1');
   });
 
@@ -260,7 +257,7 @@ describe('MaterialLibrary', () => {
     seedStores({ savePreset });
     render(<MaterialLibrary />);
 
-    fireEvent.click(screen.getAllByTitle('Duplicate')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Duplicate' })[0]);
 
     expect(savePreset).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -283,8 +280,8 @@ describe('MaterialLibrary', () => {
     seedStores({ savePreset });
     render(<MaterialLibrary />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'Updated Preset' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Updated Preset' } });
     fireEvent.click(screen.getByText('Save'));
 
     expect(savePreset).toHaveBeenCalledWith(
@@ -308,12 +305,12 @@ describe('MaterialLibrary', () => {
     seedStores();
     render(<MaterialLibrary />);
 
-    const filter = screen.getByTestId('operation-filter');
-    expect(optionLabels(filter)).toEqual(['All Ops', 'Line', 'Fill', 'Offset Fill', 'Image']);
+    expect(screen.getByTestId('operation-filter')).toBe(screen.getByRole('combobox', { name: 'Filter by operation' }));
+    expect(optionLabels('Filter by operation')).toEqual(['All Ops', 'Line', 'Fill', 'Offset Fill', 'Image']);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
-    const select = screen.getByTestId('operation-select');
-    expect(optionLabels(select)).toEqual(['Line', 'Fill', 'Offset Fill', 'Image']);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    expect(screen.getByTestId('operation-select')).toBe(screen.getByRole('combobox', { name: 'Operation' }));
+    expect(optionLabels('Operation')).toEqual(['Line', 'Fill', 'Offset Fill', 'Image']);
   });
 
   it('preserves an existing unsupported operation without offering it for new presets', () => {
@@ -328,11 +325,9 @@ describe('MaterialLibrary', () => {
     });
     render(<MaterialLibrary />);
 
-    fireEvent.click(screen.getByTitle('Edit'));
-    const select = screen.getByTestId('operation-select') as HTMLSelectElement;
-
-    expect(select.value).toBe('cut');
-    expect(optionLabels(select)).toEqual(['Line', 'Fill', 'Offset Fill', 'Image', 'Cut (existing)']);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(selectedOptionLabel('Operation')).toBe('Cut (existing)');
+    expect(optionLabels('Operation')).toEqual(['Line', 'Fill', 'Offset Fill', 'Image', 'Cut (existing)']);
   });
 
   it('keeps the editor open when saving fails', async () => {
@@ -340,8 +335,8 @@ describe('MaterialLibrary', () => {
     seedStores({ savePreset });
     render(<MaterialLibrary />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'Updated Preset' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Updated Preset' } });
     fireEvent.click(screen.getByText('Save'));
 
     expect(savePreset).toHaveBeenCalledOnce();
@@ -406,13 +401,13 @@ describe('MaterialLibrary', () => {
     expect(saved.entries![0].raster_settings!.scan_angle).toBe(45);
   });
 
-  it('finds a recipe by operations used by its secondary sub-layers', () => {
+  it('finds a recipe by operations used by its secondary sub-layers', async () => {
     const first = createProjectWithRasterLayer().layers[0].entries[0];
     const second = { ...first, id: 'entry-two', operation: 'line' as const, raster_settings: null, vector_settings: defaultVectorSettings() };
     const preset = withMaterialEntries(samplePresets[0], [first, second]);
     seedStores({ presets: [preset] });
     render(<MaterialLibrary />);
-    fireEvent.change(screen.getByTestId('operation-filter'), { target: { value: 'line' } });
+    await chooseOptionByValue('Filter by operation', 'line');
     expect(screen.getByText(preset.name)).toBeDefined();
     expect(screen.getByText('2 sub-layers')).toBeDefined();
   });
@@ -429,24 +424,24 @@ describe('MaterialLibrary', () => {
     const savePreset = vi.fn().mockResolvedValue(true);
     seedStores({ savePreset, presets: [preset] });
     render(<MaterialLibrary />);
-    fireEvent.click(screen.getByTitle('Edit'));
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'Complete recipe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Complete recipe' } });
     fireEvent.click(screen.getByText('Save'));
     const saved = savePreset.mock.calls[0][0] as MaterialPreset;
     expect(saved.name).toBe('Complete recipe');
     expect(saved.thickness_mm).toBe(0);
     expect(saved.power_percent).toBe(0);
     expect(saved.entries).toEqual(preset.entries);
-    await waitFor(() => expect(screen.queryByPlaceholderText('Name')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull());
   });
 
   it('guards switching presets when the current edit is dirty', () => {
     seedStores();
     render(<MaterialLibrary />);
 
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'Dirty Preset' } });
-    fireEvent.click(screen.getAllByTitle('Edit')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Dirty Preset' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
 
     expect(screen.getByText('Discard unsaved material preset changes?')).toBeDefined();
     expect(screen.getByDisplayValue('Dirty Preset')).toBeDefined();

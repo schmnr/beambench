@@ -103,6 +103,38 @@ export const MEASURE_TEXT_COLOR = '#ffd43b';
 export const CROSSING_RUBBER_BAND_FILL = 'rgba(107, 255, 107, 0.1)';
 export const CROSSING_RUBBER_BAND_STROKE = '#69db7c';
 
+// --- Quality-test preview ---
+/**
+ * Layer colours of a generated Material, Focus or Interval test in its preview
+ * window, cycled over the grid's layers. They only tell neighbouring cells
+ * apart; what a cell burns (power, speed) never depends on them.
+ */
+export const QUALITY_TEST_LAYER_COLORS: readonly string[] = [
+  '#ff6b6b',
+  '#4dabf7',
+  '#69db7c',
+  '#ffd43b',
+  '#9775fa',
+  '#f783ac',
+];
+
+// --- Job preview ---
+/**
+ * Burn colours of layers without a colour tag in the Preview window, cycled by
+ * layer order (the same values as the main canvas renderer's). They belong to
+ * the job drawing, not the chrome, so they do not follow the canvas theme.
+ */
+export const PREVIEW_DEFAULT_LAYER_COLORS: readonly string[] = [
+  '#ff6b6b',
+  '#ffa94d',
+  '#ffd43b',
+  '#69db7c',
+  '#4dabf7',
+  '#9775fa',
+  '#f783ac',
+  '#20c997',
+];
+
 // --- Theme system ---
 /**
  * Decision D2: the bed follows the "Dark workspace background" setting

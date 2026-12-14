@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
@@ -50,6 +51,17 @@ describe('TextInput deferred names', () => {
     render(<TextInput label="Name" value="Rectangle" onChange={change} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Panel' } });
     expect(change).toHaveBeenCalledExactlyOnceWith('Panel');
+  });
+
+  it('shows an optional placeholder and input width, keeping the default width otherwise', () => {
+    const { rerender } = render(<TextInput label="Name" value="" onChange={vi.fn()} />);
+    const input = screen.getByRole('textbox', { name: 'Name' });
+    expect(input).not.toHaveAttribute('placeholder');
+    expect(input.className).toContain('w-32');
+    rerender(<TextInput label="Name" value="" onChange={vi.fn()} placeholder="Test · A1" inputWidthClassName="min-w-0 flex-1" />);
+    expect(input).toHaveAttribute('placeholder', 'Test · A1');
+    expect(input.className).toContain('min-w-0 flex-1');
+    expect(input.className).not.toContain('w-32');
   });
 });
 

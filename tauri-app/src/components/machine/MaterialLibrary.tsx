@@ -2,7 +2,7 @@ import { pinSource, khz, ns } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
@@ -30,7 +30,33 @@ import {
   labelWithUnit,
 } from '../../utils/lengthUnits';
 import { usePanelHost } from '../../panels';
+import { Check, CopyPlus, Pencil, Search, Trash2 } from '../../icons';
 import { Button } from '../shared/Button';
+import { IconButton } from '../shared/IconButton';
+import { Field } from '../shared/Field';
+import { Select, type SelectOption } from '../shared/Select';
+import { EmptyState } from '../shared/EmptyState';
+import { DIALOG_TONE, DialogNotice } from '../shared/DialogPrimitives';
+
+/** The input well of a text field (as the art library search and the shared fields). */
+const FIELD_CLASS =
+  'h-bb-control rounded-bb-control bg-bb-input px-2 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] placeholder:text-bb-text-muted';
+
+type PlainInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'className'> & {
+  className?: string;
+  /** Drawn without its own well, inside a wrapper that has one (the search box). */
+  bare?: boolean;
+};
+
+/**
+ * The editor's text field. Each one sits inside `Field` (which names it) or has
+ * its own aria-label. It keeps the editor's string drafts, so Save parses what
+ * was typed exactly as before (an empty or odd value falls back the same way).
+ */
+function PlainInput({ className = '', bare = false, ...props }: PlainInputProps) {
+  const inputClass = `${bare ? 'h-bb-control text-label text-bb-text placeholder:text-bb-text-muted' : FIELD_CLASS} ${className}`;
+  return <input type="text" {...props} className={inputClass} />;
+}
 
 const OPERATION_OPTIONS: Array<{ value: OperationType; labelKey: string }> = [
   { value: 'line', labelKey: 'panels.machine.material_library.operation.line' },
@@ -329,89 +355,99 @@ export function MaterialLibrary() {
     }
   }
 
+  const operationFilterOptions: SelectOption[] = [
+    { value: 'all', label: t('panels.machine.material_library.all_ops') },
+    ...OPERATION_OPTIONS.map((opt) => ({ value: opt.value, label: t(opt.labelKey) })),
+  ];
+  const deviceFilterOptions: SelectOption[] = [
+    { value: 'all', label: t('panels.machine.material_library.all_devices') },
+    ...deviceProfiles.map((d) => ({ value: d, label: d })),
+  ];
+  const thicknessLabel = labelWithUnit(t('panels.machine.material_library.thickness_mm'), lengthUnitLabel(displayUnit));
+  const speedFieldLabel = t('panels.machine.material_library.speed_with_unit', { unit: speedLabel });
+
   return (
-    <div className={orientation === 'wide' ? 'bb-bottom-worklist' : 'space-y-1 px-2 pb-2'}>
+    <div className={orientation === 'wide' ? 'bb-bottom-worklist' : 'flex flex-col gap-2 px-2 py-2 text-label text-bb-text'}>
       {importReview && <MaterialLibraryImportReview report={importReview} importing={importBusy} error={importError} onCancel={() => setImportReview(null)} onImport={() => void handleReviewedImport()} />}
-      <div className="space-y-1" data-worklist-tools>
+      <div className="flex flex-col gap-2" data-worklist-tools>
       {pendingEditPreset && (
-        <div className="rounded border border-bb-warning-border bg-bb-warning-bg p-2 text-xs text-bb-text">
-          <div className="mb-2 text-bb-warning-fg">
-            {t('panels.machine.material_library.discard_unsaved_changes')}
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button tone="quiet" onClick={() => setPendingEditPreset(null)}>
-              {t('dialog.machine_profile.keep_editing')}
-            </Button>
-            <Button
-              onClick={() => {
-                const preset = pendingEditPreset;
-                if (preset) beginEditing(preset);
-              }}
-            >
-              {t('dialog.machine_profile.discard')}
-            </Button>
-          </div>
-        </div>
-      )}
-      <input
-        placeholder={t('panels.machine.material_library.search_placeholder')}
-        className="w-full px-1.5 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text focus:outline-none focus:border-bb-accent"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
-      <div className="flex gap-1 items-center">
-        <select
-          className="px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-          value={opFilter}
-          onChange={(e) => setOpFilter(e.target.value)}
-          data-testid="operation-filter"
+        <DialogNotice
+          tone={DIALOG_TONE.warning}
+          actions={(
+            <>
+              <Button tone="quiet" onClick={() => setPendingEditPreset(null)}>
+                {t('dialog.machine_profile.keep_editing')}
+              </Button>
+              <Button
+                onClick={() => {
+                  const preset = pendingEditPreset;
+                  if (preset) beginEditing(preset);
+                }}
+              >
+                {t('dialog.machine_profile.discard')}
+              </Button>
+            </>
+          )}
         >
-          <option value="all">{t('panels.machine.material_library.all_ops')}</option>
-          {OPERATION_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
-          ))}
-        </select>
+          {t('panels.machine.material_library.discard_unsaved_changes')}
+        </DialogNotice>
+      )}
+      <div className={`flex items-center gap-2 ${FIELD_CLASS}`}>
+        <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
+        <PlainInput
+          aria-label={t('panels.machine.material_library.search_placeholder')}
+          placeholder={t('panels.machine.material_library.search_placeholder')}
+          className="min-w-0 flex-1 bg-transparent"
+          bare
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          label={t('panels.machine.material_library.filter_operation')}
+          hideLabel
+          value={opFilter}
+          options={operationFilterOptions}
+          onChange={setOpFilter}
+          testId="operation-filter"
+        />
         {deviceProfiles.length > 0 && (
-          <select
-            className="px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
+          <Select
+            label={t('panels.machine.material_library.filter_device')}
+            hideLabel
             value={deviceFilter}
-            onChange={(e) => setDeviceFilter(e.target.value)}
-            data-testid="device-filter"
-          >
-            <option value="all">{t('panels.machine.material_library.all_devices')}</option>
-            {deviceProfiles.map((d) => (
-              <option key={d} value={d}>{d}</option>
-            ))}
-          </select>
+            options={deviceFilterOptions}
+            onChange={setDeviceFilter}
+            testId="device-filter"
+          />
         )}
       </div>
-      <div className="flex gap-1">
-        <button
-          className="flex-1 px-2 py-1 text-xs bg-bb-accent text-bb-on-accent rounded hover:bg-bb-accent-hover disabled:opacity-50"
+      <div className="flex flex-wrap gap-2">
+        <Button
+          tone="primary"
+          fill
           disabled={!canAdd}
           title={features.galvo ? t('marking.seed') : undefined}
           onClick={handleAdd}
         >
           {t('panels.machine.material_library.add')}
-        </button>
-        <button
+        </Button>
+        <Button
           data-testid="import-presets"
           disabled={importBusy || importReview !== null}
-          className="px-2 py-1 text-xs bg-bb-bg border border-bb-border text-bb-text rounded hover:bg-bb-hover"
           onClick={() => void handleImport()}
         >
           {t('panels.machine.material_library.import')}
-        </button>
-        <button
+        </Button>
+        <Button
           data-testid="export-presets"
-          className="px-2 py-1 text-xs bg-bb-bg border border-bb-border text-bb-text rounded hover:bg-bb-hover"
           onClick={() => void handleExport()}
         >
           {t('panels.machine.material_library.export')}
-        </button>
-        <button
+        </Button>
+        <Button
           data-testid="create-from-layer"
-          className="px-2 py-1 text-xs bg-bb-bg border border-bb-border text-bb-text rounded hover:bg-bb-hover"
           disabled={!primary || (features.galvo && !layerForRecipe?.entries.every(canCapture))}
           onClick={() => {
             const layer = project?.layers.find((l) => l.id === effectiveLayerId);
@@ -436,20 +472,27 @@ export function MaterialLibrary() {
           }}
         >
           {t('panels.machine.material_library.from_layer')}
-        </button>
+        </Button>
       </div>
       </div>
 
-      <div className="space-y-1" data-worklist-content>
+      <div className="flex flex-col gap-1" data-worklist-content>
+      {grouped.size === 0 && (
+        <EmptyState
+          title={(presets ?? []).length === 0
+            ? t('panels.machine.material_library.empty')
+            : t('panels.art_library.no_matches')}
+        />
+      )}
       {[...grouped.entries()].map(([material, thicknessMap]) => (
-        <div key={material} data-testid="material-group">
-          <div className="text-xs font-medium text-bb-text-muted px-1 py-0.5 bg-bb-bg-alt border-b border-bb-border mt-1">
+        <div key={material} data-testid="material-group" className="flex flex-col gap-0.5">
+          <h4 className="m-0 truncate px-2 pt-1 text-label font-medium text-bb-text-muted">
             {material}
-          </div>
+          </h4>
           {[...thicknessMap.entries()].map(([thickness, groupPresets]) => (
-          <div key={thickness} data-testid="thickness-group">
+          <div key={thickness} data-testid="thickness-group" className="flex flex-col gap-0.5">
             {thicknessMap.size > 1 && (
-              <div className="text-[10px] text-bb-text-dim px-2 py-0.5 bg-bb-bg-alt/50">
+              <div className="px-2 text-hint text-bb-text-dim">
                 {thickness}
               </div>
             )}
@@ -457,128 +500,94 @@ export function MaterialLibrary() {
             editingId === preset.id ? (
               <div
                 key={preset.id}
-                className="p-1 bg-bb-bg border border-bb-border rounded text-xs space-y-1"
+                className="flex flex-col gap-1 rounded-bb-control bg-bb-surface-2 p-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
               >
-                {!!preset.entries?.length && <p>{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</p>}
-                <input
-                  placeholder={t('panels.machine.material_library.name')}
-                  className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                />
-                <input
-                  placeholder={t('panels.machine.material_library.material')}
-                  className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-                  value={editMaterial}
-                  onChange={(e) => setEditMaterial(e.target.value)}
-                />
-                <input
-                  placeholder={labelWithUnit(t('panels.machine.material_library.thickness_mm'), lengthUnitLabel(displayUnit))}
-                  className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-                  value={editThickness}
-                  onChange={(e) => setEditThickness(e.target.value)}
-                />
-                <select
-                  className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
+                {!!preset.entries?.length && <p className="m-0 text-hint text-bb-text-muted">{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</p>}
+                <Field label={t('panels.machine.material_library.name')}>
+                  <PlainInput className="w-40" value={editName} onChange={(e) => setEditName(e.target.value)} />
+                </Field>
+                <Field label={t('panels.machine.material_library.material')}>
+                  <PlainInput className="w-40" value={editMaterial} onChange={(e) => setEditMaterial(e.target.value)} />
+                </Field>
+                <Field label={thicknessLabel}>
+                  <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editThickness} onChange={(e) => setEditThickness(e.target.value)} />
+                </Field>
+                <Select
+                  label={t('dialog.material_test.operation')}
                   value={editOperation}
-                  onChange={(e) => setEditOperation(e.target.value as OperationType)}
-                  data-testid="operation-select"
-                >
-                  {operationOptionsForEdit(editOperation, t).map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-                <div className="grid grid-cols-3 gap-1">
-                  <input
-                    placeholder={t('panels.machine.material_library.speed_with_unit', { unit: speedLabel })}
-                    className="px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-                    value={editSpeed}
-                    onChange={(e) => setEditSpeed(e.target.value)}
-                  />
-                  <input
-                    placeholder={t('panels.machine.material_library.power_percent')}
-                    className="px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-                    value={editPower}
-                    onChange={(e) => setEditPower(e.target.value)}
-                  />
-                  <input
-                    placeholder={t('panels.machine.material_library.passes')}
-                    className="px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-                    value={editPasses}
-                    onChange={(e) => setEditPasses(e.target.value)}
-                  />
-                </div>
-                <input
-                  placeholder={t('panels.machine.material_library.notes')}
-                  className="w-full px-1 py-0.5 bg-bb-bg border border-bb-border rounded text-xs text-bb-text"
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
+                  options={operationOptionsForEdit(editOperation, t)}
+                  onChange={(value) => setEditOperation(value as OperationType)}
+                  testId="operation-select"
                 />
-                <div className="flex gap-1">
-                  <button
-                    className="px-2 py-0.5 bg-bb-accent text-bb-on-accent rounded text-xs hover:bg-bb-accent-hover"
-                    onClick={() => void handleSaveEdit()}
-                  >
-                    {t('common.save')}
-                  </button>
-                  <button
-                    className="px-2 py-0.5 bg-bb-bg border border-bb-border rounded text-xs hover:bg-bb-accent-hover"
-                    onClick={handleCancelEdit}
-                  >
+                <Field label={speedFieldLabel}>
+                  <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editSpeed} onChange={(e) => setEditSpeed(e.target.value)} />
+                </Field>
+                <Field label={t('panels.machine.material_library.power_percent')}>
+                  <PlainInput className="w-24 text-right tabular-nums" inputMode="decimal" value={editPower} onChange={(e) => setEditPower(e.target.value)} />
+                </Field>
+                <Field label={t('panels.machine.material_library.passes')}>
+                  <PlainInput className="w-24 text-right tabular-nums" inputMode="numeric" value={editPasses} onChange={(e) => setEditPasses(e.target.value)} />
+                </Field>
+                <Field label={t('panels.machine.material_library.notes')}>
+                  <PlainInput className="w-40" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+                </Field>
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button onClick={handleCancelEdit}>
                     {t('common.cancel')}
-                  </button>
+                  </Button>
+                  <Button tone="primary" onClick={() => void handleSaveEdit()}>
+                    {t('common.save')}
+                  </Button>
                 </div>
               </div>
             ) : (
               <div
                 key={preset.id}
-                className="flex items-center gap-1 p-1 bg-bb-bg border border-bb-border rounded text-xs"
+                className="flex items-center gap-2 rounded-bb-control py-1 pl-2 pr-1 text-label text-bb-text-soft transition-colors hover:bg-bb-hover hover:text-bb-text"
               >
-                <div className="flex-1 truncate">
-                  <div className="font-medium">{preset.name}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-bb-text">{preset.name}</div>
                   {preset.entries?.[0]?.galvo?.source_id && (
-                    <div className="text-bb-text-muted">
+                    <div className="truncate text-hint text-bb-text-muted">
                       {preset.entries[0].galvo.source_id}
                       {preset.entries[0].galvo.frequency_khz != null && <> · {khz(preset.entries[0].galvo.frequency_khz)}</>}
                       {preset.entries[0].galvo.pulse_width_ns != null && <> · {ns(preset.entries[0].galvo.pulse_width_ns)}</>}
                     </div>
                   )}
-                  {!!preset.entries?.length && <div className="text-bb-text-muted">{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</div>}
-                  <div className="text-bb-text-muted">
+                  {!!preset.entries?.length && <div className="truncate text-hint text-bb-text-muted">{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</div>}
+                  <div className="truncate text-hint text-bb-text-muted">
                     {preset.material}
                     {preset.thickness_mm != null ? ` - ${formatThickness(preset.thickness_mm)}${lengthUnitLabel(displayUnit)}` : ''}
                     {' | '}{operationLabel(preset.operation, t)} {formatSpeedForDisplay(preset.speed_mm_min, displayUnit, speedTimeUnit)} {speedLabel} {preset.power_percent}%
                   </div>
                 </div>
-                <button
-                  title={t('common.apply')}
-                  className="px-1 hover:text-bb-accent"
-                  disabled={!effectiveLayerId}
-                  onClick={() => applyPreset(preset.id, effectiveLayerId!)}
-                >
-                  +
-                </button>
-                <button
-                  title={t('panels.machine.material_library.duplicate')}
-                  className="px-1 hover:text-bb-accent"
-                  onClick={() => handleDuplicate(preset)}
-                >
-                  D
-                </button>
-                <button
-                  title={t('panels.machine.material_library.edit')}
-                  className="px-1 hover:text-bb-accent"
-                  onClick={() => startEditing(preset)}
-                >
-                  E
-                </button>
-                <button
-                  title={t('panels.machine.material_library.delete')}
-                  className="px-1 hover:text-bb-error-fg"
-                  onClick={() => deletePreset(preset.id)}
-                >
-                  X
-                </button>
+                <div className="flex shrink-0 items-center" data-testid="material-row-actions">
+                  <IconButton
+                    size="header"
+                    icon={<Check size={14} />}
+                    label={t('common.apply')}
+                    disabled={!effectiveLayerId}
+                    onClick={() => applyPreset(preset.id, effectiveLayerId!)}
+                  />
+                  <IconButton
+                    size="header"
+                    icon={<CopyPlus size={14} />}
+                    label={t('panels.machine.material_library.duplicate')}
+                    onClick={() => handleDuplicate(preset)}
+                  />
+                  <IconButton
+                    size="header"
+                    icon={<Pencil size={14} />}
+                    label={t('panels.machine.material_library.edit')}
+                    onClick={() => startEditing(preset)}
+                  />
+                  <IconButton
+                    size="header"
+                    icon={<Trash2 size={14} />}
+                    label={t('panels.machine.material_library.delete')}
+                    onClick={() => deletePreset(preset.id)}
+                  />
+                </div>
               </div>
             ),
           )}

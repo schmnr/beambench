@@ -1,9 +1,36 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { sourceColors } from '../../../canvas/previewSources';
 import { PreviewWindow } from '../PreviewWindow';
-import { makeLayer, makeWorkspace } from '../../../test-utils/projectFixtures';
+import { makeAppSettings, makeLayer, makeWorkspace } from '../../../test-utils/projectFixtures';
+import { useAppStore } from '../../../stores/appStore';
+import { useResolvedUiThemeStore } from '../../../theme';
+import { selectCanvasTheme, type CanvasTheme } from '../../../canvas/constants';
 import type { PreviewData } from '../../../types/preview';
+import {
+  chooseOptionByValueSync,
+  optionLabels,
+  optionValues,
+  selectedOptionLabel,
+} from '../../../test-utils/selectHelpers';
+
+// The playback speed control: the shared Select, named "Playback speed".
+const SPEED = 'Playback speed';
+function speedSelect(): HTMLElement {
+  return screen.getByRole('combobox', { name: SPEED });
+}
+function speedOptionLabels(): string[] {
+  return optionLabels(SPEED);
+}
+function speedOptionValues(): string[] {
+  return optionValues(SPEED);
+}
+function currentSpeedLabel(): string {
+  return selectedOptionLabel(SPEED);
+}
+function pickSpeed(value: string): void {
+  chooseOptionByValueSync(SPEED, value);
+}
 
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn().mockReturnValue(new Promise(() => {})),
@@ -160,8 +187,8 @@ describe('PreviewWindow', () => {
     expect(screen.getByTestId('preview-options-help').textContent).toContain('Travel is laser-off motion');
     expect(screen.getByText('Playback: 0:10 / 0:10')).toBeDefined();
 
-    fireEvent.click(screen.getByTitle('Play'));
-    expect(screen.getByTitle('Pause')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeDefined();
 
     rerender(
       <PreviewWindow
@@ -174,7 +201,7 @@ describe('PreviewWindow', () => {
     );
 
     expect(screen.getByText('Playback: 0:20 / 0:20')).toBeDefined();
-    expect(screen.getByTitle('Play')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Play' })).toBeDefined();
   });
 
   it('stops playback immediately from the primary pause control', () => {
@@ -190,11 +217,11 @@ describe('PreviewWindow', () => {
 
     const transport = screen.getByTestId('preview-play-pause');
     fireEvent.click(transport);
-    expect(transport.getAttribute('title')).toBe('Pause');
+    expect(transport.getAttribute('aria-label')).toBe('Pause');
     expect(transport.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(transport);
-    expect(transport.getAttribute('title')).toBe('Play');
+    expect(transport.getAttribute('aria-label')).toBe('Play');
     expect(transport.getAttribute('aria-pressed')).toBe('false');
     expect(window.cancelAnimationFrame).toHaveBeenCalled();
   });
@@ -211,13 +238,13 @@ describe('PreviewWindow', () => {
     );
 
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    expect(screen.getByTestId('preview-play-pause').getAttribute('title')).toBe('Pause');
+    expect(screen.getByTestId('preview-play-pause').getAttribute('aria-label')).toBe('Pause');
 
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    expect(screen.getByTestId('preview-play-pause').getAttribute('title')).toBe('Play');
+    expect(screen.getByTestId('preview-play-pause').getAttribute('aria-label')).toBe('Play');
 
-    fireEvent.keyDown(screen.getByRole('combobox'), { key: ' ', code: 'Space' });
-    expect(screen.getByTestId('preview-play-pause').getAttribute('title')).toBe('Play');
+    fireEvent.keyDown(speedSelect(), { key: ' ', code: 'Space' });
+    expect(screen.getByTestId('preview-play-pause').getAttribute('aria-label')).toBe('Play');
   });
 
   it('formats long preview totals and playback positions as hours', () => {
@@ -279,7 +306,7 @@ describe('PreviewWindow', () => {
     );
 
     expect(screen.getByText('Playback: 1:10 / 1:10')).toBeDefined();
-    fireEvent.click(screen.getByTitle('Go to start'));
+    fireEvent.click(screen.getByRole('button', { name: 'Go to start' }));
     expect(screen.getByText('Playback: 0:00 / 1:10')).toBeDefined();
 
     fireEvent.click(screen.getByLabelText('Show Travel'));
@@ -316,6 +343,395 @@ describe('PreviewWindow', () => {
     );
 
     expect(screen.queryByText('Generating preview...')).toBeNull();
+  });
+
+  describe('stage 4 parity: every control, readout and gate', () => {
+    afterEach(() => {
+      cleanup();
+      useAppStore.setState({ settings: null });
+    });
+
+    function twoPaths(planId = 'parity-plan') {
+      const data = buildPreviewData(planId, 10);
+      const path = data.layers[0].vector_paths[0];
+      data.layers[0].vector_paths = [
+        { ...path, sequence: 1 },
+        { ...path, sequence: 2 },
+      ];
+      data.stats = { ...data.stats, estimated_duration_secs: 20 };
+      return data;
+    }
+
+    function renderPreview(props: Partial<React.ComponentProps<typeof PreviewWindow>> = {}) {
+      const onClose = vi.fn();
+      const utils = render(
+        <PreviewWindow
+          data={twoPaths()}
+          previewState="current"
+          layers={[makeLayer({ id: 'layer-1', operation: 'cut', color_tag: '#ff0000' })]}
+          workspace={makeWorkspace()}
+          onClose={onClose}
+          {...props}
+        />,
+      );
+      return { onClose, ...utils };
+    }
+
+    const playback = () => screen.getByText(/^Playback: /).textContent;
+    const playButton = () => screen.getByTestId('preview-play-pause');
+    const isPlaying = () => playButton().getAttribute('aria-pressed') === 'true';
+    // The speed control, found the way the current markup allows.
+    const speedControl = () => speedSelect();
+
+    it('has every transport button by name, and steps through segments', () => {
+      renderPreview();
+      for (const name of ['Go to start', 'Previous segment', 'Play', 'Next segment', 'Go to end']) {
+        expect(screen.getByRole('button', { name })).toBeDefined();
+      }
+      expect(playback()).toBe('Playback: 0:20 / 0:20');
+      fireEvent.click(screen.getByRole('button', { name: 'Go to start' }));
+      expect(playback()).toBe('Playback: 0:00 / 0:20');
+      fireEvent.click(screen.getByRole('button', { name: 'Next segment' }));
+      expect(playback()).toBe('Playback: 0:10 / 0:20');
+      fireEvent.click(screen.getByRole('button', { name: 'Next segment' }));
+      expect(playback()).toBe('Playback: 0:20 / 0:20');
+      fireEvent.click(screen.getByRole('button', { name: 'Previous segment' }));
+      expect(playback()).toBe('Playback: 0:10 / 0:20');
+      fireEvent.click(screen.getByRole('button', { name: 'Previous segment' }));
+      expect(playback()).toBe('Playback: 0:00 / 0:20');
+      fireEvent.click(screen.getByRole('button', { name: 'Go to end' }));
+      expect(playback()).toBe('Playback: 0:20 / 0:20');
+    });
+
+    it('play from the end restarts at zero, and every transport step pauses', () => {
+      renderPreview();
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+      expect(isPlaying()).toBe(true);
+      expect(playback()).toBe('Playback: 0:00 / 0:20');
+      expect(screen.getByRole('button', { name: 'Pause' })).toBe(playButton());
+      for (const name of ['Go to start', 'Previous segment', 'Next segment', 'Go to end']) {
+        if (!isPlaying()) fireEvent.click(playButton());
+        expect(isPlaying()).toBe(true);
+        fireEvent.click(screen.getByRole('button', { name }));
+        expect(isPlaying()).toBe(false);
+      }
+    });
+
+    it('disables the transport and scrubber without preview data', () => {
+      renderPreview({ data: null, previewState: 'idle' });
+      for (const name of ['Go to start', 'Previous segment', 'Play', 'Next segment', 'Go to end']) {
+        expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+      }
+      expect((screen.getByRole('slider') as HTMLInputElement).disabled).toBe(true);
+      expect(screen.getByText('No preview data. Add objects to generate a preview.')).toBeDefined();
+      expect(playback()).toBe('Playback: 0:00 / 0:00');
+    });
+
+    it('scrubs to a time and pauses playback while scrubbing', () => {
+      renderPreview();
+      fireEvent.click(playButton());
+      expect(isPlaying()).toBe(true);
+      const slider = screen.getByRole('slider') as HTMLInputElement;
+      expect(slider.min).toBe('0');
+      expect(slider.max).toBe('20');
+      expect(slider.step).toBe('0.01');
+      fireEvent.change(slider, { target: { value: '7.5' } });
+      expect(isPlaying()).toBe(false);
+      expect(playback()).toBe('Playback: 0:08 / 0:20');
+      fireEvent.click(playButton());
+      expect(isPlaying()).toBe(true);
+      fireEvent.pointerDown(slider);
+      expect(isPlaying()).toBe(false);
+    });
+
+    it('offers the same playback speeds, defaults to 1x, and plays at the chosen speed', () => {
+      let frame: FrameRequestCallback | null = null;
+      vi.mocked(window.requestAnimationFrame).mockImplementation((cb) => {
+        frame = cb;
+        return 1;
+      });
+      vi.spyOn(performance, 'now').mockReturnValue(0);
+      renderPreview();
+      expect(speedOptionLabels()).toEqual(['0.1x', '0.25x', '0.5x', '1x', '2x', '4x', '8x', '16x', '24x', '40x']);
+      expect(speedOptionValues()).toEqual(['0.1', '0.25', '0.5', '1', '2', '4', '8', '16', '24', '40']);
+      expect(currentSpeedLabel()).toBe('1x');
+      pickSpeed('4');
+      expect(currentSpeedLabel()).toBe('4x');
+      fireEvent.click(screen.getByRole('button', { name: 'Go to start' }));
+      fireEvent.click(playButton());
+      expect(frame).not.toBeNull();
+      act(() => frame!(1000));
+      expect(playback()).toBe('Playback: 0:04 / 0:20');
+      expect(isPlaying()).toBe(true);
+    });
+
+    it('re-picking the current speed keeps playing from the same time', () => {
+      let frame: FrameRequestCallback | null = null;
+      vi.mocked(window.requestAnimationFrame).mockImplementation((cb) => {
+        frame = cb;
+        return 1;
+      });
+      vi.spyOn(performance, 'now').mockReturnValue(0);
+      renderPreview();
+      fireEvent.click(screen.getByRole('button', { name: 'Go to start' }));
+      fireEvent.click(playButton());
+      act(() => frame!(3000));
+      expect(playback()).toBe('Playback: 0:03 / 0:20');
+      pickSpeed('1');
+      expect(isPlaying()).toBe(true);
+      expect(playback()).toBe('Playback: 0:03 / 0:20');
+      expect(currentSpeedLabel()).toBe('1x');
+    });
+
+    it('has every display option as a checkbox with its default, and each one toggles', () => {
+      renderPreview();
+      const defaults: Array<[string, boolean]> = [
+        ['Show Travel', true],
+        ['Show Progress', true],
+        ['Show Overscan', true],
+        ['Shade by Power', false],
+        ['Invert', false],
+      ];
+      for (const [name, checked] of defaults) {
+        const box = screen.getByRole('checkbox', { name }) as HTMLInputElement;
+        expect(box.checked, name).toBe(checked);
+        fireEvent.click(box);
+        expect(box.checked, name).toBe(!checked);
+      }
+      expect(screen.queryByRole('checkbox', { name: 'Color by laser source' })).toBeNull();
+      expect(screen.getByTestId('preview-options-help').textContent).toBe(
+        'Travel is laser-off motion. Progress shows completed burn. Overscan shows raster acceleration beyond the artwork. Shade by Power and Invert affect only this display.',
+      );
+    });
+
+    it('shows the time, segment, burn, travel and raster readouts in mm', () => {
+      useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm' }) });
+      renderPreview({
+        data: buildPreviewData('stats-plan', 10, {
+          stats: {
+            total_distance_mm: 1284.8,
+            travel_distance_mm: 50.8,
+            burn_distance_mm: 1234,
+            estimated_duration_secs: 125,
+            segment_count: 3,
+            raster_line_count: 7,
+          },
+        }),
+      });
+      expect(screen.getByText('Duration: 2:05')).toBeDefined();
+      expect(screen.getByText('Segments: 3')).toBeDefined();
+      expect(screen.getByText('Burn: 1.2m')).toBeDefined();
+      expect(screen.getByText('Travel: 51mm')).toBeDefined();
+      expect(screen.getByText('Raster lines: 7')).toBeDefined();
+    });
+
+    it('shows the burn and travel readouts in inches, and hides raster lines when there are none', () => {
+      useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) });
+      renderPreview({
+        data: buildPreviewData('stats-plan-in', 10, {
+          stats: {
+            total_distance_mm: 1284.8,
+            travel_distance_mm: 50.8,
+            burn_distance_mm: 1234,
+            estimated_duration_secs: 125,
+            segment_count: 3,
+            raster_line_count: 0,
+          },
+        }),
+      });
+      expect(screen.getByText('Duration: 2:05')).toBeDefined();
+      expect(screen.getByText('Burn: 48.6in')).toBeDefined();
+      expect(screen.getByText('Travel: 2.0in')).toBeDefined();
+      expect(screen.queryByText(/^Raster lines:/)).toBeNull();
+    });
+
+    it('shows placeholder readouts without data', () => {
+      renderPreview({ data: null, previewState: 'idle' });
+      expect(screen.getByText('Duration: --:--')).toBeDefined();
+      expect(screen.getByText('Segments: -')).toBeDefined();
+      expect(screen.getByText('Burn: -')).toBeDefined();
+      expect(screen.getByText('Travel: -')).toBeDefined();
+    });
+
+    it('lists warnings and failed entries', () => {
+      renderPreview({
+        data: buildPreviewData('warn-plan', 10, {
+          warnings: ['First warning', 'Second warning'],
+          failed_entries: ['Entry A failed'],
+        }),
+      });
+      expect(screen.getByText('First warning')).toBeDefined();
+      expect(screen.getByText('Second warning')).toBeDefined();
+      expect(screen.getByText('Entry A failed')).toBeDefined();
+    });
+
+    it('shows the stale notice and Refresh only when stale, and Refresh calls its handler', () => {
+      const onRefresh = vi.fn();
+      const { rerender, onClose } = renderPreview({ onRefresh });
+      expect(screen.queryByText('Stale')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+      const props = {
+        data: twoPaths(),
+        layers: [makeLayer({ id: 'layer-1', operation: 'cut', color_tag: '#ff0000' })],
+        workspace: makeWorkspace(),
+        onClose,
+      };
+      rerender(<PreviewWindow {...props} previewState="stale" onRefresh={onRefresh} />);
+      expect(screen.getByText('Stale')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      rerender(<PreviewWindow {...props} previewState="stale" manualRefreshRequired onRefresh={onRefresh} />);
+      expect(screen.getByText('Stale - refresh required')).toBeDefined();
+      rerender(<PreviewWindow {...props} previewState="stale" />);
+      expect(screen.getByText('Stale')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+    });
+
+    it('offers Cancel while generating and shows the failure message', () => {
+      const onCancelGeneration = vi.fn();
+      const { rerender, onClose } = renderPreview({ data: null, previewState: 'generating', onCancelGeneration });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onCancelGeneration).toHaveBeenCalledTimes(1);
+      rerender(
+        <PreviewWindow data={null} previewState="generating" layers={[]} workspace={null} onClose={onClose} />,
+      );
+      expect(screen.getByText('Generating preview...')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+      rerender(<PreviewWindow data={null} previewState="error" layers={[]} workspace={null} onClose={onClose} />);
+      expect(screen.getByText('Preview generation failed')).toBeDefined();
+    });
+
+    it('is a dialog named by its title, and closes from the close button, Escape and the backdrop', () => {
+      const { onClose } = renderPreview();
+      expect(screen.getByRole('dialog', { name: 'Preview Window' })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByTestId('preview-window-backdrop'));
+      expect(onClose).toHaveBeenCalledTimes(3);
+      fireEvent.click(screen.getByRole('dialog'));
+      expect(onClose).toHaveBeenCalledTimes(3);
+    });
+
+    it('Space inside the dialog toggles play (the dialog frame lets plain Space through)', () => {
+      renderPreview();
+      const canvas = screen.getByTestId('preview-window').querySelector('canvas')!;
+      fireEvent.keyDown(canvas, { key: ' ', code: 'Space' });
+      expect(isPlaying()).toBe(true);
+      fireEvent.keyDown(screen.getByTestId('preview-window-backdrop'), { key: ' ', code: 'Space' });
+      expect(isPlaying()).toBe(false);
+    });
+
+    it('Space on a focused button, checkbox, slider or the speed control never reaches the play shortcut', () => {
+      renderPreview();
+      const targets: HTMLElement[] = [
+        screen.getByRole('button', { name: 'Go to start' }),
+        playButton(),
+        screen.getByRole('button', { name: 'Close' }),
+        screen.getByRole('checkbox', { name: 'Show Travel' }),
+        screen.getByRole('slider'),
+        speedControl(),
+      ];
+      for (const target of targets) {
+        act(() => target.focus());
+        fireEvent.keyDown(target, { key: ' ', code: 'Space' });
+        expect(isPlaying(), target.outerHTML.slice(0, 60)).toBe(false);
+      }
+    });
+  });
+
+  describe('canvas theme (D4)', () => {
+    const originalResolved = useResolvedUiThemeStore.getState().resolved;
+    afterEach(() => {
+      cleanup();
+      useAppStore.setState({ settings: null });
+      useResolvedUiThemeStore.setState({ resolved: originalResolved });
+    });
+
+    /** Records what the preview paints for its chrome: surround fill, bed fill, bed outline. */
+    function recordChrome() {
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      let fills: string[] = [];
+      let strokes: string[] = [];
+      const burnStrokes: string[] = [];
+      vi.spyOn(ctx, 'clearRect').mockImplementation(() => {
+        fills = [];
+        strokes = [];
+      });
+      vi.spyOn(ctx, 'fillRect').mockImplementation(() => { fills.push(String(ctx.fillStyle)); });
+      vi.spyOn(ctx, 'strokeRect').mockImplementation(() => { strokes.push(String(ctx.strokeStyle)); });
+      vi.spyOn(ctx, 'stroke').mockImplementation(() => { burnStrokes.push(String(ctx.strokeStyle)); });
+      return {
+        chrome: () => ({ surround: fills[0], bed: fills[1], bedStroke: strokes[0] }),
+        burnStrokes,
+      };
+    }
+
+    function expectTheme(chrome: { surround: string; bed: string; bedStroke: string }, theme: CanvasTheme) {
+      expect(chrome).toEqual({ surround: theme.canvasBg, bed: theme.bedFill, bedStroke: theme.bedStroke });
+    }
+
+    function renderThemed() {
+      return render(
+        <PreviewWindow
+          data={buildPreviewData('theme-plan', 10)}
+          previewState="current"
+          layers={[makeLayer({ id: 'layer-1', operation: 'cut', color_tag: '#ff0000' })]}
+          workspace={makeWorkspace()}
+          onClose={vi.fn()}
+        />,
+      );
+    }
+
+    const combos: Array<['light' | 'dark', boolean]> = [
+      ['light', false],
+      ['light', true],
+      ['dark', false],
+      ['dark', true],
+    ];
+
+    for (const [appTheme, darkBed] of combos) {
+      it(`paints the ${appTheme} app, ${darkBed ? 'dark' : 'white'} bed colours of the canvas theme`, () => {
+        useResolvedUiThemeStore.setState({ resolved: appTheme });
+        useAppStore.setState({ settings: makeAppSettings({ dark_mode: darkBed }) });
+        const rec = recordChrome();
+        renderThemed();
+        expectTheme(rec.chrome(), selectCanvasTheme(appTheme, darkBed));
+      });
+    }
+
+    it('follows an app theme or bed setting change without reopening', () => {
+      useResolvedUiThemeStore.setState({ resolved: 'dark' });
+      useAppStore.setState({ settings: makeAppSettings({ dark_mode: false }) });
+      const rec = recordChrome();
+      renderThemed();
+      expectTheme(rec.chrome(), selectCanvasTheme('dark', false));
+      act(() => useResolvedUiThemeStore.setState({ resolved: 'light' }));
+      expectTheme(rec.chrome(), selectCanvasTheme('light', false));
+      act(() => useAppStore.setState({ settings: makeAppSettings({ dark_mode: true }) }));
+      expectTheme(rec.chrome(), selectCanvasTheme('light', true));
+    });
+
+    it('Invert shows the other bed tone and draws the job as it does on that tone', () => {
+      useResolvedUiThemeStore.setState({ resolved: 'light' });
+      useAppStore.setState({ settings: makeAppSettings({ dark_mode: false }) });
+      const rec = recordChrome();
+      renderThemed();
+      expect(rec.burnStrokes).toContain('#000000');
+      expect(rec.burnStrokes).not.toContain('#ffffff');
+      rec.burnStrokes.length = 0;
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Invert' }));
+      expectTheme(rec.chrome(), selectCanvasTheme('light', true));
+      expect(rec.burnStrokes).toContain('#ffffff');
+      rec.burnStrokes.length = 0;
+      // On the dark bed setting the plain view is the dark one, and Invert gives the white bed.
+      act(() => useAppStore.setState({ settings: makeAppSettings({ dark_mode: true }) }));
+      expectTheme(rec.chrome(), selectCanvasTheme('light', false));
+      expect(rec.burnStrokes).toContain('#000000');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Invert' }));
+      expectTheme(rec.chrome(), selectCanvasTheme('light', true));
+    });
   });
 
   describe('continue mode', () => {

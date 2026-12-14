@@ -7,12 +7,6 @@ export const INSPECTOR_SECTION_HEADER_CLASS =
 export const INSPECTOR_TITLE_BAR_CLASS =
   'flex min-h-9 w-full items-center gap-2 border-b border-bb-border px-3';
 
-export const INSPECTOR_TITLE_BAR_LABEL_CLASS =
-  'text-label font-medium text-bb-text-muted';
-
-export const INSPECTOR_TITLE_BAR_ICON_CLASS =
-  'shrink-0 text-bb-accent';
-
 export const INSPECTOR_HELP_TEXT_CLASS =
   'text-hint text-bb-text-muted';
 

@@ -46,9 +46,9 @@ import tabPropertiesSection from '../../properties/TabPropertiesSection.tsx?raw'
 import warpPropertiesSection from '../../properties/WarpPropertiesSection.tsx?raw';
 import radiusPropertiesSection from '../../properties/RadiusPropertiesSection.tsx?raw';
 import modifierPropertiesSection from '../../properties/ModifierPropertiesSection.tsx?raw';
-import offsetDialog from '../../dialogs/OffsetDialog.tsx?raw';
-import gridArrayDialog from '../../dialogs/GridArrayDialog.tsx?raw';
-import circularArrayDialog from '../../dialogs/CircularArrayDialog.tsx?raw';
+import offsetPropertiesSection from '../../properties/OffsetPropertiesSection.tsx?raw';
+import gridArrayPropertiesSection from '../../properties/GridArrayPropertiesSection.tsx?raw';
+import circularArrayPropertiesSection from '../../properties/CircularArrayPropertiesSection.tsx?raw';
 import panelParts from '../../shared/Panel.tsx?raw';
 import libraryDrawer from '../LibraryDrawer.tsx?raw';
 import artLibraryPanel from '../../panels/ArtLibraryPanel.tsx?raw';
@@ -115,8 +115,7 @@ const FILES: Record<string, string> = {
   'FontPicker.tsx': fontPicker,
   'TextDefaultsSection.tsx': textDefaultsSection,
   'SegmentedControl.tsx': segmentedControl,
-  // Task 11: the tool and modifier sections (also the Offset, Grid array and Circular array
-  // dialogs) and the shared Section they collapse through
+  // Task 11: the tool and modifier sections and the shared Section they collapse through
   'ContextualToolSection.tsx': contextualToolSection,
   'NodeEditingSection.tsx': nodeEditingSection,
   'MeasurementPropertiesSection.tsx': measurementPropertiesSection,
@@ -124,9 +123,9 @@ const FILES: Record<string, string> = {
   'WarpPropertiesSection.tsx': warpPropertiesSection,
   'RadiusPropertiesSection.tsx': radiusPropertiesSection,
   'ModifierPropertiesSection.tsx': modifierPropertiesSection,
-  'OffsetDialog.tsx': offsetDialog,
-  'GridArrayDialog.tsx': gridArrayDialog,
-  'CircularArrayDialog.tsx': circularArrayDialog,
+  'OffsetPropertiesSection.tsx': offsetPropertiesSection,
+  'GridArrayPropertiesSection.tsx': gridArrayPropertiesSection,
+  'CircularArrayPropertiesSection.tsx': circularArrayPropertiesSection,
   'Panel.tsx': panelParts,
   // Library drawer and libraries (Task 13).
   'LibraryDrawer.tsx': libraryDrawer,
@@ -180,8 +179,8 @@ const HEADING_TITLE_TAGS = new Set([
   'ModeBlock', 'GalvoEntryControls',
   // The heading of a text block inside the text card (Task 10).
   'InspectorGroup',
-  // The heading of a tool or modifier section and of its dialog (Task 11).
-  'ContextualToolSection', 'ContextualToolPresentation',
+  // The heading of a tool or modifier section (Task 11).
+  'ContextualToolSection',
   // The Art Library's rename and delete prompt (Task 13).
   'ArtLibraryDialog',
 ]);

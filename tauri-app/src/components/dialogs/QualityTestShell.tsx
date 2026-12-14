@@ -31,8 +31,9 @@ import { TestCellPicker } from './TestCellPicker';
 import { PreviewWindow } from './PreviewWindow';
 import { Eye, FileDown, Frame, Layers3, Pause, Play, Square, TriangleAlert } from '../../icons';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
-
-const QT_LAYER_PALETTE = ['#ff6b6b', '#4dabf7', '#69db7c', '#ffd43b', '#9775fa', '#f783ac'];
+import { Button } from '../shared/Button';
+import { Select } from '../shared/Select';
+import { QUALITY_TEST_LAYER_COLORS as QT_LAYER_PALETTE } from '../../canvas/constants';
 
 /**
  * Synthesize stub `Layer` objects from a `PreviewData` so `PreviewWindow` can render the
@@ -405,7 +406,7 @@ export function QualityTestShell({
         onRequestClose={onClose}
         footer={(
           <DialogFooter
-            leading={<DialogButton tone={DIALOG_TONE.quiet} onClick={onClose}>{t('common.close')}</DialogButton>}
+            leading={<DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t('common.close')}</DialogButton>}
           >
             <DialogButton
               icon={<Eye size={13} />}
@@ -528,11 +529,11 @@ export function QualityTestShell({
             </DialogNotice>
           </div>
         )}
-        <div className="mb-3 space-y-2 rounded-xl border border-bb-border bg-bb-panel p-3">{children}</div>
+        <div className="mb-3 space-y-2 rounded-bb-panel border border-bb-border bg-bb-panel p-3">{children}</div>
 
         {activeProfile?.galvo && toolKind !== 'focus' && (previewResp
           ? <TestCellPicker key={previewResp.preview.plan_id} profile={activeProfile} response={previewResp} />
-          : <p className="mb-3 text-xs text-bb-text-muted">{t('marking.preview')}</p>)}
+          : <p className="mb-3 text-hint text-bb-text-muted">{t('marking.preview')}</p>)}
 
         {previewResp && previewResp.warnings.length > 0 && (
           <div className="mb-2">
@@ -559,24 +560,21 @@ export function QualityTestShell({
           <div className="mb-2"><DialogNotice tone={DIALOG_TONE.error} role="alert">{errorText}</DialogNotice></div>
         )}
         {previewResp && (
-          <div
-            className="mb-2 flex items-center justify-between rounded-lg border border-bb-accent/25 bg-bb-accent/8 px-3 py-2 text-xs text-bb-text-muted"
-            data-testid={`qt-${toolKind}-preview-stats`}
-          >
-            <span>
+          <div className="mb-2">
+            <DialogNotice
+              testId={`qt-${toolKind}-preview-stats`}
+              actions={(
+                <Button tone="quiet" data-testid={`qt-${toolKind}-show-preview`} onClick={() => setShowPreview(true)}>
+                  {t('dialog.quality_test.open_preview_window')}
+                </Button>
+              )}
+            >
               {t('dialog.quality_test.preview_stats', {
                 segments: previewResp.preview.stats.segment_count,
                 distance: previewResp.preview.stats.total_distance_mm.toFixed(1),
                 seconds: previewResp.preview.stats.estimated_duration_secs.toFixed(1),
               })}
-            </span>
-            <button
-              data-testid={`qt-${toolKind}-show-preview`}
-              onClick={() => setShowPreview(true)}
-              className="text-bb-accent hover:underline"
-            >
-              {t('dialog.quality_test.open_preview_window')}
-            </button>
+            </DialogNotice>
           </div>
         )}
         </div>
@@ -664,29 +662,27 @@ export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPrese
 
   return (
     <div className="border-b border-bb-border pb-2 mb-2 space-y-1">
-      <label className="flex items-center gap-2 text-xs">
-        <span className="text-bb-text-muted shrink-0">{t('dialog.quality_test.seed_material_setting')}</span>
-        <select
-          data-testid="qt-preset-picker"
-          value={selected}
-          disabled={loading}
-          onChange={(e) => void handlePick(e.target.value)}
-          className="flex-1 bg-bb-bg border border-bb-border rounded px-1 py-0.5 text-bb-text"
-        >
-          <option value="">{t('dialog.quality_test.custom_no_preset')}</option>
-          {presets.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.material} · {p.name}{p.entries?.[0]?.galvo?.source_id && ` · ${p.entries[0].galvo.source_id}`}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t('dialog.quality_test.seed_material_setting')}
+        testId="qt-preset-picker"
+        value={selected}
+        disabled={loading}
+        // Like a native select, picking the shown choice again changes nothing.
+        onChange={(value) => { if (value !== selected) void handlePick(value); }}
+        options={[
+          { value: '', label: t('dialog.quality_test.custom_no_preset') },
+          ...presets.map((p) => {
+            const source = p.entries?.[0]?.galvo?.source_id;
+            return { value: p.id, label: `${p.material} · ${p.name}${source ? ` · ${source}` : ''}` };
+          }),
+        ]}
+      />
       {warnings.length > 0 && (
-        <div className="text-[11px] text-bb-warning-fg bg-bb-warning-bg border border-bb-warning-border rounded px-2 py-1">
+        <DialogNotice tone={DIALOG_TONE.warning}>
           {warnings.map((w, i) => (
             <div key={i}>{w.message}</div>
           ))}
-        </div>
+        </DialogNotice>
       )}
     </div>
   );

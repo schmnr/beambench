@@ -57,18 +57,20 @@ function RasterIntervalInput({
   onChange: (value: number) => void;
 }) {
   const dpi = intervalToDpi(value);
+  const fieldLabel = labelWithUnit(label, lengthUnitLabel(displayUnit));
   return (
-    <label className="grid grid-cols-[1fr_auto] items-start gap-x-2 text-xs">
-      <span className="pt-1 text-bb-text-muted">{labelWithUnit(label, lengthUnitLabel(displayUnit))}</span>
+    <label className="grid grid-cols-[1fr_auto] items-start gap-x-3 text-label">
+      <span className="pt-1.5 text-bb-text-muted">{fieldLabel}</span>
       <span className="flex flex-col items-end gap-1">
         <NumberStepper
+          aria-label={fieldLabel}
           value={roundDisplayLength(mmToDisplay(value, displayUnit), displayUnit)}
           onChange={(e) => onChange(displayToMm(Number(e.target.value), displayUnit))}
           min={mmToDisplay(0.01, displayUnit)}
           step={lengthStep(displayUnit, 0.01, 0.001)}
-          className="w-24 px-1.5 py-0.5 bg-bb-input border border-bb-border rounded text-xs text-bb-text text-right focus:outline-none focus:border-bb-accent"
+          className="h-bb-control w-24 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors hover:border-bb-text-muted"
         />
-        <span className="text-[10px] leading-none text-bb-text-dim">
+        <span className="text-hint leading-none text-bb-text-dim">
           {dpi === null ? '--' : dpi} {dpiUnit}
         </span>
       </span>
@@ -148,7 +150,7 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
     >
       <MaterialPresetPicker seedOperation="fill" onApplied={onPresetApplied} />
       {galvo && (
-        <div className="mb-2 rounded border border-bb-border p-2" data-testid="qt-interval-galvo">
+        <div className="mb-2 rounded-bb-control border border-bb-border p-2" data-testid="qt-interval-galvo">
           <GalvoEntryControls
             bsl={activeProfile?.firmware_type?.toLowerCase() === 'bsl'}
             profile={galvo}

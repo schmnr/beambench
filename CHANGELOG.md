@@ -34,14 +34,26 @@
   steps in a header above the step you are on. What a report contains, what
   is saved or sent, the privacy wording and how each window closes are
   unchanged.
+- Labels that still showed in English in the other 22 languages are now
+  translated, including the Move panel, the controller choice when
+  connecting, Select Similar and several error messages. In German, the
+  material test's Operation field no longer reads "Betrieb". The Grid Array
+  warning now only says that counts must be at least 1. Job origin and user
+  origin no longer read as "where something comes from" in several
+  languages, and the laser Score operation no longer reads as a points score.
+- The Preview window has the refreshed look. Its bed and surround now use the
+  same colours as the main canvas: the bed is white or dark by the Dark
+  workspace background setting, and Invert shows the other one. The playback
+  speed uses the app's own drop-down, and the speed list and the playback
+  slider have names for screen readers. Playback, the time and distance
+  figures and what the job draws are unchanged.
 - Preferences, Edit Hotkeys, About and the update window have the refreshed
   look. Preferences now has its tabs across the top, as Devices does, and the
   units are picked with segmented buttons. The hotkey list shows each key as a
   key chip. Every setting, button and message is where it was, and each window
   closes the same way as before. The Reset Prefs to Defaults button is no
   longer red.
-- Camera Alignment and Camera Mapping have the refreshed look and can be moved
-  and resized. "Laser a pattern" shows its steps in a header above the step
+- Camera Alignment has the refreshed look and can be moved and resized. "Laser a pattern" shows its steps in a header above the step
   you are on. When and how the laser is used, what is sent to the machine and
   how points and rings are marked on the photo are unchanged, and each window
   still closes the same way as before.
@@ -51,6 +63,16 @@
   checks and when a job may start are unchanged. Every switch in Machine
   Profiles now reads its name to screen readers, and the Delete and Discard
   buttons are no longer red.
+- The Material Test, Focus Test and Interval Test windows have the refreshed
+  look. Their lists use the app's own drop-downs, the recipe name and the
+  saved cell's name and material fields have labels, and notices use the
+  standard warning style. The grids they generate are exactly the same as
+  before for the same settings.
+- The material library has the refreshed look, in the library drawer and as a
+  panel. Each preset's Apply, Duplicate, Edit and Delete are now icon buttons, the
+  editor fields have labels with their unit,
+  and an empty library or a search with no results now says so. Apply, Add,
+  Edit and Delete work exactly as before. Delete is no longer red.
 - Fourteen small windows have the refreshed look: Unsaved Changes, Delete
   Duplicates, Dock, Resize Slots, Close Selected Paths, Artwork Outside the
   Workspace, Nest, Copy Along Path, Print, Create Barcode, Personalize Text,

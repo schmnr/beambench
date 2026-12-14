@@ -16,6 +16,32 @@ import {
 } from '../../../types/machine';
 import { chooseOptionByValueSync, selectedOptionValue } from '../../../test-utils/selectHelpers';
 
+/** Pick an option of the themed Select whose trigger has this test id. */
+function chooseByTestId(testId: string, value: string) {
+  fireEvent.click(screen.getByTestId(testId));
+  const option = screen.getByRole('listbox').querySelector(`[role="option"][data-value="${value}"]`);
+  if (!option) throw new Error(`No option with value "${value}" in ${testId}`);
+  fireEvent.click(option);
+}
+
+/** The options of the themed Select whose trigger has this test id. */
+function optionsByTestId(testId: string) {
+  const trigger = screen.getByTestId(testId);
+  fireEvent.click(trigger);
+  const options = Array.from(screen.getByRole('listbox').querySelectorAll('[role="option"]')).map((option) => ({
+    value: option.getAttribute('data-value') ?? '',
+    disabled: option.getAttribute('aria-disabled') === 'true',
+    selected: option.getAttribute('aria-selected') === 'true',
+  }));
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  return options;
+}
+
+/** The value of the themed Select whose trigger has this test id. */
+function valueByTestId(testId: string) {
+  return optionsByTestId(testId).find((option) => option.selected)?.value ?? '';
+}
+
 const mockInvoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -214,8 +240,8 @@ describe('MaterialTestDialog', () => {
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<MaterialTestDialog onClose={vi.fn()} />);
     expect(screen.getByText('Material Test')).toBeDefined();
-    expect(screen.getByText('X Axis')).toBeDefined();
-    expect(screen.getByText('Y Axis')).toBeDefined();
+    expect(screen.getByText('X axis')).toBeDefined();
+    expect(screen.getByText('Y axis')).toBeDefined();
     expect(screen.getByTestId('qt-material-dialog-drag-handle')).toBeDefined();
     expect(screen.getByTestId('qt-material-dialog-resize-handle')).toBeDefined();
 
@@ -234,19 +260,17 @@ describe('MaterialTestDialog', () => {
     seedActiveProfile(makeProfile());
     setupInvokeRouter();
     render(<MaterialTestDialog onClose={vi.fn()} />);
-    fireEvent.change(screen.getByTestId('qt-material-x_axis-param'), {
-      target: { value: 'interval' },
-    });
-    fireEvent.change(screen.getByTestId('qt-material-operation'), { target: { value: 'line' } });
+    chooseByTestId('qt-material-x_axis-param', 'interval');
+    chooseByTestId('qt-material-operation', 'line');
     await waitFor(() => {
       expect(screen.getByTestId('qt-material-axis-message').textContent ?? '').toMatch(
         /Power/,
       );
-      expect((screen.getByTestId('qt-material-x_axis-param') as HTMLSelectElement).value).toBe(
+      expect(valueByTestId('qt-material-x_axis-param')).toBe(
         'power',
       );
     });
-    expect((screen.getByTestId('qt-material-y_axis-param') as HTMLSelectElement).value).toBe('speed');
+    expect(valueByTestId('qt-material-y_axis-param')).toBe('speed');
   });
 
   it('hides Create on Canvas while the materialization workflow is shelved', async () => {
@@ -443,7 +467,7 @@ describe('Material preset picker', () => {
     await waitFor(() => {
       expect(screen.getByTestId('qt-preset-picker')).toBeDefined();
     });
-    fireEvent.change(screen.getByTestId('qt-preset-picker'), { target: { value: 'p1' } });
+    chooseByTestId('qt-preset-picker', 'p1');
 
     await waitFor(() => {
       const calls = mockInvoke.mock.calls.filter((c) => c[0] === 'apply_material_preset_to_seed');
@@ -513,7 +537,7 @@ describe('Material preset picker', () => {
     await waitFor(() => {
       expect(screen.getByTestId('qt-preset-picker')).toBeDefined();
     });
-    fireEvent.change(screen.getByTestId('qt-preset-picker'), { target: { value: 'p2' } });
+    chooseByTestId('qt-preset-picker', 'p2');
 
     // Range derived as [interval * 0.5, interval * 1.5] → [0.05, 0.15].
     await waitFor(() => {
@@ -573,12 +597,10 @@ describe('Material Test recipes and job controls', () => {
       ).toBe('Plywood grid');
     });
 
-    fireEvent.change(screen.getByTestId('qt-material-recipe-select'), {
-      target: {
-        value:
-          useMachineStore.getState().profiles[0].quality_test_settings?.material_recipes?.[0]?.id,
-      },
-    });
+    chooseByTestId(
+      'qt-material-recipe-select',
+      useMachineStore.getState().profiles[0].quality_test_settings?.material_recipes?.[0]?.id as string,
+    );
     fireEvent.click(screen.getByTestId('qt-material-recipe-load'));
     fireEvent.click(screen.getByTestId('qt-material-recipe-export'));
     await waitFor(() => {
@@ -590,9 +612,7 @@ describe('Material Test recipes and job controls', () => {
       expect(mockInvoke.mock.calls.some((c) => c[0] === 'import_material_test_recipes')).toBe(true);
     });
 
-    fireEvent.change(screen.getByTestId('qt-material-recipe-select'), {
-      target: { value: 'recipe-imported' },
-    });
+    chooseByTestId('qt-material-recipe-select', 'recipe-imported');
     fireEvent.click(screen.getByTestId('qt-material-recipe-delete'));
     await waitFor(() => {
       const calls = mockInvoke.mock.calls.map((c) => c[0]);
@@ -838,11 +858,7 @@ describe('Tests on a galvo laser', () => {
   }
 
   function axisOptions(axis: 'x_axis' | 'y_axis') {
-    const select = screen.getByTestId(`qt-material-${axis}-param`) as HTMLSelectElement;
-    return Array.from(select.options).map((option) => ({
-      value: option.value,
-      disabled: option.disabled,
-    }));
+    return optionsByTestId(`qt-material-${axis}-param`).map(({ value, disabled }) => ({ value, disabled }));
   }
 
   async function lastRequest(command: string) {
@@ -906,8 +922,8 @@ describe('Tests on a galvo laser', () => {
     });
     const Dialog = tool === 'material' ? MaterialTestDialog : IntervalTestDialog;
     render(<Dialog onClose={vi.fn()} />);
-    const picker = await screen.findByTestId('qt-preset-picker');
-    fireEvent.change(picker, { target: { value: 'p1' } });
+    await screen.findByTestId('qt-preset-picker');
+    chooseByTestId('qt-preset-picker', 'p1');
     await waitFor(() => expect(selectedOptionValue('Galvo source')).toBe('diode'));
     fireEvent.click(screen.getByTestId(`qt-${tool}-preview`));
     const request = await lastRequest('quality_test_preview');
@@ -925,9 +941,9 @@ describe('Tests on a galvo laser', () => {
       quality_test_preview: makePreviewResponse(),
     });
     render(<MaterialTestDialog onClose={vi.fn()} />);
-    const picker = await screen.findByTestId('qt-preset-picker') as HTMLSelectElement;
-    fireEvent.change(picker, { target: { value: 'p1' } });
-    await waitFor(() => expect(picker.value).toBe(''));
+    await screen.findByTestId('qt-preset-picker');
+    chooseByTestId('qt-preset-picker', 'p1');
+    await waitFor(() => expect(valueByTestId('qt-preset-picker')).toBe(''));
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     const { sample_entry: entry } = await lastRequest('quality_test_preview');
     expect(entry.galvo?.source_id).not.toBe('diode');
@@ -978,8 +994,7 @@ describe('Tests on a galvo laser', () => {
     seedActiveProfile(galvoProfile());
     setupInvokeRouter();
     render(<MaterialTestDialog onClose={vi.fn()} />);
-    const axis = screen.getByTestId('qt-material-x_axis-param');
-    fireEvent.change(axis, { target: { value: 'frequency' } });
+    chooseByTestId('qt-material-x_axis-param', 'frequency');
     const minimum = screen.getAllByDisplayValue('20')[0] as HTMLInputElement;
     fireEvent.change(minimum, { target: { value: '2' } });
     expect((screen.getByTestId('qt-material-preview') as HTMLButtonElement).disabled).toBe(true);
@@ -994,9 +1009,7 @@ describe('Tests on a galvo laser', () => {
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<MaterialTestDialog onClose={vi.fn()} />);
 
-    fireEvent.change(screen.getByTestId('qt-material-x_axis-param'), {
-      target: { value: 'frequency' },
-    });
+    chooseByTestId('qt-material-x_axis-param', 'frequency');
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     let request = await lastRequest('quality_test_preview');
     expect(request.x_axis).toMatchObject({ param: 'frequency', min: 20, max: 100 });
@@ -1014,9 +1027,7 @@ describe('Tests on a galvo laser', () => {
     seedActiveProfile(galvoProfile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<MaterialTestDialog onClose={vi.fn()} />);
-    fireEvent.change(screen.getByTestId('qt-material-x_axis-param'), {
-      target: { value: 'pulse_width' },
-    });
+    chooseByTestId('qt-material-x_axis-param', 'pulse_width');
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     expect((await lastRequest('quality_test_preview')).x_axis).toMatchObject({
       param: 'pulse_width',
@@ -1025,10 +1036,10 @@ describe('Tests on a galvo laser', () => {
       max: 350,
     });
     chooseOptionByValueSync('Galvo source', 'diode');
-    expect((screen.getByTestId('qt-material-x_axis-param') as HTMLSelectElement).value).toBe(
+    expect(valueByTestId('qt-material-x_axis-param')).toBe(
       'power',
     );
-    expect((screen.getByTestId('qt-material-y_axis-param') as HTMLSelectElement).value).toBe('speed');
+    expect(valueByTestId('qt-material-y_axis-param')).toBe('speed');
   });
 
   it('frames on the G3 with its positioning light until told to finish', async () => {
