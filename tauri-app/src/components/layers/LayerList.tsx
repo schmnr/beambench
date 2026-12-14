@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { layerAirAssist } from '../../utils/airAssist';
-import { useProjectStore } from '../../stores/projectStore';
+import { getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { projectService } from '../../services/projectService';
 import { SubLayerModeControl, SubLayerStack } from '../properties/SubLayerStack';
 import { CheckSquare, Eye, EyeOff, Layers3, Lock, ClipboardCopy, ClipboardPaste, Trash2, Wind, Zap, ZapOff } from '../../icons';
@@ -356,6 +356,8 @@ export function LayerList() {
                 </div>
               )}
               <SubLayerStack
+                // A newly opened document drops unsaved cut-setting drafts, even with identical IDs and values.
+                key={getDocumentGeneration()}
                 layerId={activeLayer.id}
                 activeEntryId={wide ? activeLayerEntryId : undefined}
                 onActiveEntryChange={wide ? setActiveCutEntryId : undefined}

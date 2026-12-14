@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opening another project no longer carries an unfinished edit in the Layers
+  panel's cut settings over into the newly opened project.
+
 - The Devices dialog has the refreshed look: sections sit directly on the
   dialog, Connect is one full-width button, and every control keeps its place.
 

@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Valitse taso",
-      "name": "Nimi",
-      "enabled": "Käytössä",
-      "visible": "Näkyvä",
-      "tool_layer": "Työkalutaso",
       "sub_layers_count": "{count} alitasoa",
       "single_sub_layer": "Yksi alitaso"
     },
@@ -2014,25 +2009,6 @@
       "title": "Leikkausasetukset",
       "previous_layer": "Edellinen taso",
       "next_layer": "Seuraava taso"
-    },
-    "dither_sample": {
-      "title": "Dither-näyte",
-      "preview_unavailable": "Esikatselu ei saatavilla",
-      "alt": "Dither-näyte: {mode}",
-      "help": {
-        "grayscale": "Muuttuvatehoinen harmaasävy valokuville ja sävyihin reagoiville materiaaleille.",
-        "threshold": "Puhdas mustavalkotulos viivakuville ja logoille.",
-        "floyd_steinberg": "Klassinen virhediffuusio valokuville, joissa on pehmeät sävysiirtymät.",
-        "ordered_dither": "Bayer-järjestetty dither, nopea ja toistettava, näkyvällä kuviolla.",
-        "stucki": "Stucki käyttää laajempaa ydintä pehmeämpiin sävyihin.",
-        "jarvis": "Jarvis-Judice-Ninke säilyttää yksityiskohtia korkearesoluutioisissa valokuvissa.",
-        "sierra": "Sierra tasapainottaa Floyd-Steinbergin nopeuden ja pehmeämmät sävyt.",
-        "atkinson": "Atkinson tuottaa terävät reunat ja suuremman kontrastin.",
-        "halftone": "Järjestetty likiarvo tulostimen rasteripuolisävyyn.",
-        "newsprint": "Järjestetty likiarvo sanomalehtirasteriin.",
-        "sketch": "Kokeellinen lyijykynäluonnos; valokuville käytä yleensä Floyd-Steinbergiä tai Stuckia.",
-        "depth_map": "Kaivertaa korkeuskuvan monella ajolla. Valkoinen jää koskematta ja musta kaiverretaan syvimmälle."
-      }
     },
     "layers": {
       "tool_layer_help": "Työkalutasot ovat apuviivoja eivätkä koskaan tuota laserin tulostusta.",

@@ -1,0 +1,563 @@
+/**
+ * Design mode parity, Layers panel and layer settings (parity Part 10): the
+ * layer card, colour picker, sub-layer stack, every mode block, galvo fields,
+ * 3D Sliced, fill angles, the Cut Settings dialog and the layer tab strip.
+ * Layer menus are in menus.test.tsx; the image object panel (10.19) is in
+ * properties.test.tsx because it renders in Properties.
+ */
+import '@testing-library/jest-dom/vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { SubLayerStack } from '../../../properties/SubLayerStack';
+import { useMachineStore } from '../../../../stores/machineStore';
+import { useProjectStore } from '../../../../stores/projectStore';
+import { useUiStore } from '../../../../stores/uiStore';
+import { makeMachineProfile, makeProject, makeRasterSettings, makeVectorSettings } from '../../../../test-utils/projectFixtures';
+import type { MachineProfile } from '../../../../types/machine';
+import {
+  bslProfile,
+  depthMapLayer,
+  emptyProject,
+  fillLayer,
+  galvoBsl,
+  galvoJcz,
+  grblProfile,
+  imageLayer,
+  lineLayer,
+  lineLayerData,
+  multiSubLayer,
+  noProject,
+  offsetFillLayer,
+  rect,
+  renderDesign,
+  renderSurface,
+  resetDesignStores,
+  rotary,
+  toolLayer,
+  wideBottomDock,
+  type Fixture,
+} from './fixtures';
+
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null), convertFileSrc: (p: string) => p }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
+vi.mock('@tauri-apps/api/webviewWindow', () => ({ getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn(async () => () => {}) }) }));
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ onDragDropEvent: vi.fn(async () => () => {}), listen: vi.fn(async () => () => {}) }) }));
+vi.mock('../../../canvas/Canvas', () => ({ Canvas: () => <div data-testid="canvas-stub" /> }));
+
+afterEach(() => resetDesignStores());
+
+const card = () => screen.getByTestId('layer-block');
+const inCard = () => within(card());
+const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+/** The operation Mode select has no accessible name today (Task 6 gives it one). */
+const operationSelect = (scope: HTMLElement = card()) =>
+  within(within(scope).getAllByTestId('sub-layer-mode-control')[0]).getByRole('combobox');
+
+/** A line layer whose single entry has `entry` overrides on the given profile. */
+function layerWith(profile: MachineProfile | null, entry: Record<string, unknown>, layer: Parameters<typeof lineLayerData>[0] = {}): Fixture {
+  return () => {
+    useMachineStore.setState(profile ? { profiles: [profile], activeProfileId: profile.id } : { profiles: [], activeProfileId: null });
+    const data = lineLayerData(layer);
+    Object.assign(data.entries[0], entry);
+    useProjectStore.setState({ project: makeProject({ layers: [data], objects: [rect()] }), selectedLayerId: data.id, selectedObjectIds: [] });
+  };
+}
+
+describe('Design parity: Layers panel mount and empty states (10.1, 10.2)', () => {
+  it('10.1 no project shows "No project" in the Layers panel', async () => {
+    await renderDesign(noProject);
+    expect(within(screen.getByTestId('panel-zone-top-right')).getByText('No project')).toBeInTheDocument();
+  });
+
+  it('10.2 a project without layers shows the empty-layer row', async () => {
+    await renderDesign(emptyProject);
+    expect(screen.getByTestId('empty-layer-row')).toHaveTextContent('Draw or import to create a layer');
+  });
+});
+
+describe('Design parity: layer card (10.2)', () => {
+  it('10.2 title bar and its header actions with names and gates', async () => {
+    await renderDesign(lineLayer);
+    expect(within(screen.getByTestId('layer-title-bar')).getByText('Layer')).toBeInTheDocument();
+    // Task 5 gives these icon buttons aria-labels; today the name comes from title.
+    expect(inCard().getByRole('button', { name: 'Select all objects on this layer' })).toHaveAttribute('data-testid', 'select-all-on-layer');
+    expect(inCard().getByRole('button', { name: 'Toggle lock on layer objects' })).toHaveAttribute('data-testid', 'lock-layer');
+    expect(inCard().getByRole('button', { name: 'Copy layer settings' })).toHaveAttribute('data-testid', 'copy-layer-settings');
+    expect(inCard().getByTestId('paste-layer-settings')).toBeDisabled();
+    expect(inCard().getByTestId('paste-layer-settings')).toHaveAccessibleName('No layer settings on clipboard');
+    // Task 5 converts these glyph buttons ("◀" / "▶") to IconButtons named by their titles.
+    expect(inCard().getByTestId('layer-move-earlier')).toHaveAttribute('title', 'Move up');
+    expect(inCard().getByTestId('layer-move-earlier')).toBeDisabled();
+    expect(inCard().getByTestId('layer-move-later')).toHaveAttribute('title', 'Move down');
+    expect(inCard().getByTestId('layer-move-later')).toBeDisabled();
+    expect(inCard().getByRole('button', { name: 'Delete layer' })).toHaveAttribute('data-testid', 'delete-layer');
+    expect(inCard().getByTestId('select-all-on-layer')).toBeEnabled();
+    expect(inCard().getByTestId('lock-layer')).toBeEnabled();
+  });
+
+  it('10.2 paste is named "Paste layer settings" once settings are copied', async () => {
+    await renderDesign(lineLayer);
+    fireEvent.click(inCard().getByTestId('copy-layer-settings'));
+    expect(inCard().getByTestId('paste-layer-settings')).toHaveAccessibleName('Paste layer settings');
+    expect(inCard().getByTestId('paste-layer-settings')).toBeEnabled();
+  });
+
+  it('10.2 name, colour, scope hint, Show, Output, Air Assist and the output help', async () => {
+    await renderDesign(lineLayer);
+    expect(inCard().getByTestId('layer-quick-name-input')).toHaveValue('Cut Layer');
+    expect(inCard().getByLabelText('Name')).toBe(inCard().getByTestId('layer-quick-name-input'));
+    expect(inCard().getByRole('button', { name: 'Color' })).toHaveAttribute('data-testid', 'quick-edit-color');
+    expect(inCard().getByTestId('layer-settings-scope')).toHaveTextContent('Settings apply to 1 object(s) on this layer.');
+    expect(inCard().getByTestId('show-toggle')).toHaveAccessibleName('Show');
+    expect(inCard().getByTestId('output-toggle')).toHaveAccessibleName('Output');
+    expect(inCard().getByTestId('sub-layer-air-assist-entry-1')).toHaveAccessibleName('Air Assist');
+    expect(inCard().getAllByRole('button', { name: 'Air Assist' })).toHaveLength(1);
+    expect(inCard().getByTestId('layer-output-show-help')).toHaveTextContent(/Output includes this layer in the laser job/);
+    expect(inCard().queryByTestId('layer-fill-opacity')).toBeNull();
+    expect(inCard().queryByText('Sub-layers')).toBeNull();
+  });
+
+  it('10.2 two layers: run-order buttons enable at the inner ends', async () => {
+    await renderDesign(() => {
+      lineLayer();
+      const second = lineLayerData({ id: 'layer-2', name: 'Second', color_tag: '#00FF00', order_index: 1 });
+      useProjectStore.setState((s) => ({ project: { ...s.project!, layers: [...s.project!.layers, second] }, selectedLayerId: 'layer-2' }));
+    });
+    expect(inCard().getByTestId('layer-move-earlier')).toBeEnabled();
+    expect(inCard().getByTestId('layer-move-later')).toBeDisabled();
+  });
+
+  it('10.2 filled modes show the opacity slider and its help', async () => {
+    await renderDesign(fillLayer);
+    expect(inCard().getByTestId('layer-fill-opacity-control')).toBeInTheDocument();
+    expect(inCard().getByRole('slider', { name: 'Opacity (%)' })).toHaveAttribute('data-testid', 'layer-fill-opacity');
+    expect(inCard().getByText(/Canvas preview only/)).toBeInTheDocument();
+  });
+
+  it('10.2 a tool layer: no Output, no Air Assist, no cut settings, the tool help', async () => {
+    await renderDesign(toolLayer);
+    expect(inCard().getByTestId('show-toggle')).toBeInTheDocument();
+    expect(inCard().queryByTestId('output-toggle')).toBeNull();
+    expect(inCard().queryByRole('button', { name: 'Air Assist' })).toBeNull();
+    expect(inCard().getByTestId('copy-layer-settings')).toBeDisabled();
+    expect(inCard().getByTestId('paste-layer-settings')).toBeDisabled();
+    expect(inCard().getByTestId('delete-layer')).toBeEnabled();
+    expect(inCard().getByTestId('select-all-on-layer')).toBeDisabled();
+    expect(inCard().getByTestId('lock-layer')).toBeDisabled();
+    expect(inCard().getByTestId('layer-output-show-help')).toHaveTextContent(/never produce laser output/);
+    expect(inCard().queryByTestId('sub-layer-speed-slider-entry-1')).toBeNull();
+  });
+
+  it('10.2 several sub-layers: the "Sub-layers" heading, no quick Air Assist', async () => {
+    await renderDesign(multiSubLayer);
+    expect(inCard().getByText('Sub-layers')).toBeInTheDocument();
+    expect(within(inCard().getByTestId('layer-quick-controls')).queryByRole('button', { name: 'Air Assist' })).toBeNull();
+  });
+
+  it('rotary: the layer card is unchanged (no Design control depends on rotary)', async () => {
+    await renderDesign(rotary);
+    expect(inCard().getByTestId('show-toggle')).toBeInTheDocument();
+    expect(inCard().getByTestId('sub-layer-speed-slider-entry-1')).toBeInTheDocument();
+  });
+
+  it.todo('Task 5: Show, Output and Air Assist are switches with the same names and handlers');
+  it.todo('Task 5: the layers empty states (no project, no layers) render through EmptyState');
+});
+
+describe('Design parity: layer colour picker (10.3)', () => {
+  it('10.3 the swatch opens the picker with one named swatch per free palette colour', async () => {
+    await renderDesign(lineLayer);
+    fireEvent.click(inCard().getByTestId('quick-edit-color'));
+    const picker = screen.getByTestId('layer-color-picker');
+    expect(within(picker).getAllByRole('button')).toHaveLength(32);
+    // Task 5 names these swatches with locale keys; today the name is the title.
+    expect(within(picker).getByRole('button', { name: 'Black' })).toBeInTheDocument();
+    expect(within(picker).getByRole('button', { name: 'Tool 2' })).toBeInTheDocument();
+  });
+
+  it.todo('Task 5: the colour picker is role="dialog" with a name, closes on Escape and returns focus');
+});
+
+describe('Design parity: sub-layer stack chrome (10.4)', () => {
+  it('10.4 one sub-layer: Output switch, reset and "+ Sub-layer"', async () => {
+    await renderDesign(lineLayer);
+    // The layer Output toggle and the sub-layer Output switch share the name "Output".
+    expect(inCard().getAllByRole('button', { name: 'Output' })).toHaveLength(2);
+    // Task 6 converts this to a named IconButton; today the name is the title.
+    expect(inCard().getByRole('button', { name: 'Reset this sub-layer to built-in defaults for its operation' }))
+      .toHaveAttribute('data-testid', 'sub-layer-reset-entry-1');
+    const add = inCard().getByTestId('add-sub-layer');
+    expect(add).toHaveTextContent('Sub-layer');
+    expect(add).toHaveAttribute('title', 'Add sub-layer');
+    expect(add).toBeEnabled();
+    expect(inCard().queryByTestId('sub-layer-tabs')).toBeNull();
+  });
+
+  it('10.4 several sub-layers: tabs, order hint, card, glyph buttons, summary, reset and delete', async () => {
+    await renderDesign(multiSubLayer);
+    expect(inCard().getByText('Sub-layers run in order, top to bottom.')).toBeInTheDocument();
+    const tabs = inCard().getByTestId('sub-layer-tabs');
+    expect(within(tabs).getByTestId('sub-layer-tab-0')).toHaveTextContent('1. Line');
+    expect(within(tabs).getByTestId('sub-layer-tab-1')).toHaveTextContent('2. Fill');
+    const first = inCard().getByTestId('sub-layer-card-0');
+    expect(within(first).getByText(/1 · Line/)).toBeInTheDocument();
+    expect(within(first).getByText(/80% · 1 pass/)).toBeInTheDocument();
+    expect(within(first).getByRole('button', { name: 'Output' })).toHaveAttribute('aria-pressed', 'true');
+    // Task 6 names the glyph buttons; today they are found by test id only.
+    expect(within(first).getByTestId('sub-layer-expand-entry-1')).toBeInTheDocument();
+    expect(within(first).getByTestId('sub-layer-up-entry-1')).toBeDisabled();
+    expect(within(first).getByTestId('sub-layer-down-entry-1')).toBeEnabled();
+    expect(within(first).getByTestId('sub-layer-reset-entry-1')).toHaveAccessibleName('Reset this sub-layer to built-in defaults for its operation');
+    expect(within(first).getByTestId('sub-layer-delete-entry-1')).toHaveTextContent('Delete');
+    expect(inCard().queryByTestId('sub-layer-card-1')).toBeNull();
+    fireEvent.click(within(tabs).getByTestId('sub-layer-tab-1'));
+    expect(inCard().getByTestId('sub-layer-card-1')).toBeInTheDocument();
+    expect(within(inCard().getByTestId('sub-layer-card-1')).getByTestId('sub-layer-down-entry-2')).toBeDisabled();
+  });
+
+  it('10.4 eleven sub-layers disable "+ Sub-layer" with the maximum title', async () => {
+    await renderDesign(() => {
+      lineLayer();
+      const layer = lineLayerData();
+      for (let i = 2; i <= 11; i += 1) layer.entries.push({ ...layer.entries[0], id: `entry-${i}` });
+      useProjectStore.setState((s) => ({ project: { ...s.project!, layers: [layer] } }));
+    });
+    expect(inCard().getByTestId('add-sub-layer')).toBeDisabled();
+    expect(inCard().getByTestId('add-sub-layer')).toHaveAttribute('title', 'Maximum of 11 sub-layers reached');
+  });
+
+  it('10.4 the tool layer placeholder in SubLayerStack', async () => {
+    await renderSurface(toolLayer, <SubLayerStack layerId="layer-tool" />);
+    expect(screen.getByTestId('tool-layer-settings-placeholder')).toHaveTextContent('Tool layer');
+  });
+
+  it.todo('Task 6: sub-layer expand, move up and move down are named buttons');
+  it.todo('Task 6: the operation Mode select has the accessible name "Mode"');
+});
+
+describe('Design parity: core cut fields and mode picker (10.5, 10.9)', () => {
+  it('10.5 Mode, Speed, Power, Passes and Air Assist for a line layer', async () => {
+    await renderDesign(lineLayer);
+    const mode = operationSelect();
+    expect(mode).toHaveValue('line');
+    expect(optionTexts(mode)).toEqual(['Line', 'Fill', 'Offset Fill']);
+    expect(inCard().getByRole('slider', { name: 'Speed (mm/min)' })).toHaveAttribute('data-testid', 'sub-layer-speed-slider-entry-1');
+    expect(inCard().getByRole('spinbutton', { name: 'Speed (mm/min)' })).toBeInTheDocument();
+    expect(inCard().getByRole('slider', { name: 'Power (%)' })).toHaveAttribute('data-testid', 'sub-layer-power-slider-entry-1');
+    expect(inCard().getByRole('spinbutton', { name: 'Power (%)' })).toBeInTheDocument();
+    expect(inCard().getByRole('slider', { name: 'Passes' })).toHaveAttribute('data-testid', 'sub-layer-passes-slider-entry-1');
+    expect(inCard().queryByLabelText('Min Power (%)')).toBeNull();
+    expect(inCard().queryByLabelText(/Z Offset/)).toBeNull();
+    expect(inCard().queryByRole('status')).toBeNull();
+  });
+
+  it('10.9 an image layer adds "Image" to the operation options', async () => {
+    await renderDesign(imageLayer);
+    expect(optionTexts(operationSelect())).toEqual(['Line', 'Fill', 'Offset Fill', 'Image']);
+  });
+
+  it('10.5 the speed-limit status shows when the speed exceeds the profile maximum', async () => {
+    await renderDesign(layerWith(grblProfile(), { speed_mm_min: 9000 }));
+    expect(inCard().getByRole('status')).toHaveTextContent('Requested speed exceeds the machine limit: 6000 mm/min');
+  });
+
+  it('10.5 Min Power shows for a DSP controller', async () => {
+    await renderDesign(layerWith(makeMachineProfile({ id: 'ruida', firmware_type: 'ruida' }), {}));
+    expect(inCard().getByLabelText('Min Power (%)')).toBeInTheDocument();
+  });
+
+  it('10.5 Z Offset shows on a machine with Z moves', async () => {
+    await renderDesign(layerWith(makeMachineProfile({ id: 'z', supports_z_moves: true } as Partial<MachineProfile>), {}));
+    expect(inCard().getByLabelText('Z Offset (mm)')).toBeInTheDocument();
+  });
+
+  it('10.5 "Disable Air Assist" offers to clear a saved flag on a driver without automatic air', async () => {
+    await renderDesign(() => {
+      layerWith(grblProfile(), { air_assist: true })();
+      useMachineStore.setState({ runtimeControllerModel: 'xtool_d1_pro' });
+    });
+    expect(inCard().queryByRole('button', { name: 'Air Assist' })).toBeNull();
+    expect(inCard().getByRole('button', { name: 'Disable Air Assist' })).toBeInTheDocument();
+  });
+
+  it('10.5 galvo: the alternate speed unit line, no Air Assist; BSL shows the simulated Z offset', async () => {
+    await renderDesign(galvoBsl);
+    const speed = inCard().getByTestId('sub-layer-speed-slider-entry-1').closest('[data-cut-control="speed"]') as HTMLElement;
+    expect(within(speed).getByText(/^\d[\d.,]* mm\/(min|sec)$/)).toBeInTheDocument();
+    expect(inCard().queryByRole('button', { name: 'Air Assist' })).toBeNull();
+    expect(inCard().getByLabelText('Z offset for simulation (mm)')).toBeInTheDocument();
+  });
+
+  it('10.5 several sub-layers show Air Assist inside the stack', async () => {
+    await renderDesign(multiSubLayer);
+    expect(within(inCard().getByTestId('sub-layer-card-0')).getByTestId('sub-layer-air-assist-entry-1')).toHaveAccessibleName('Air Assist');
+  });
+});
+
+describe('Design parity: raster block (10.6) and fill angles (10.13)', () => {
+  it('10.6 a fill layer: Raster heading, line interval, scan angle, fill angles, overscan, bidirectional', async () => {
+    await renderDesign(fillLayer);
+    expect(inCard().getByText('Raster')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Line Interval (mm)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Scan Angle (°)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Overscan (mm)')).toBeInTheDocument();
+    expect(inCard().getByRole('checkbox', { name: 'Bidirectional' })).toBeChecked();
+    const angles = inCard().getByRole('combobox', { name: 'Fill angles' });
+    expect(angles).toHaveValue('single');
+    expect(optionTexts(angles)).toEqual(['Single angle', 'Cross-Hatch', 'Multiple angles']);
+    expect(inCard().queryByLabelText('Angle count')).toBeNull();
+    // A fill layer has no raster Mode select (image only).
+    expect(inCard().getAllByRole('combobox')).toHaveLength(2);
+  });
+
+  it('10.13 cross-hatch shows the angle count, increment and sweep summary', async () => {
+    await renderDesign(() => {
+      fillLayer();
+      const layer = useProjectStore.getState().project!.layers[0];
+      layer.entries[0].raster_settings = makeRasterSettings({ angle_passes: 2, angle_increment_deg: 90, crosshatch: true });
+    });
+    expect(inCard().getByRole('combobox', { name: 'Fill angles' })).toHaveValue('cross');
+    expect(inCard().getByLabelText('Angle count')).toHaveValue(2);
+    expect(inCard().getByLabelText('Angle Increment (°)')).toBeInTheDocument();
+    expect(inCard().getByText(/Total sweeps/)).toBeInTheDocument();
+  });
+
+  it('10.6 an image layer: raster Mode with every option, overscan, no fill angles', async () => {
+    await renderDesign(imageLayer);
+    // Task 7 gives the raster Mode select a name; today it is the select holding floyd_steinberg.
+    const raster = inCard().getAllByRole('combobox').find((s) => (s as HTMLSelectElement).value === 'floyd_steinberg') as HTMLSelectElement;
+    expect(optionTexts(raster)).toEqual([
+      'Grayscale', 'Threshold', 'Floyd-Steinberg', 'Ordered Dither', 'Stucki', 'Jarvis', 'Sierra',
+      'Atkinson', 'Halftone', 'Newsprint', 'Sketch', '3D Sliced (Experimental)',
+    ]);
+    expect(within(raster).getAllByRole('option').every((o) => !(o as HTMLOptionElement).disabled)).toBe(true);
+    expect(inCard().getByText('Raster')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Line Interval (mm)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Overscan (mm)')).toBeInTheDocument();
+    expect(inCard().queryByRole('combobox', { name: 'Fill angles' })).toBeNull();
+  });
+
+  it('10.6 a JCZ galvo disables Grayscale with the unsupported suffix and hides overscan', async () => {
+    await renderDesign(() => {
+      imageLayer();
+      useProjectStore.getState().project!.layers[0].entries[0].raster_settings = makeRasterSettings({ mode: 'grayscale' });
+      useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'jcz', firmware_type: 'jcz', galvo: { field_width_mm: 110, field_height_mm: 110, swap_xy: false, flip_x: false, flip_y: false, sources: [] } } as Partial<MachineProfile>)], activeProfileId: 'jcz' });
+    });
+    const grayscale = inCard().getByRole('option', { name: /^Grayscale · Unsupported on this machine$/ }) as HTMLOptionElement;
+    expect(grayscale.disabled).toBe(true);
+    expect(inCard().queryByLabelText('Overscan (mm)')).toBeNull();
+  });
+
+  it('10.6 a laser without a known driver disables a saved 3D Sliced mode with the suffix', async () => {
+    await renderDesign(() => {
+      depthMapLayer();
+      useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'pecker', firmware_type: 'laser_pecker' })], activeProfileId: 'pecker' });
+    });
+    expect((inCard().getByRole('option', { name: /3D Sliced \(Experimental\) · Unsupported on this machine/ }) as HTMLOptionElement).disabled).toBe(true);
+  });
+
+  it.todo('Task 7: the raster Mode select has the accessible name "Mode" and becomes the shared Select');
+});
+
+describe('Design parity: offset fill block (10.7) and vector block (10.8)', () => {
+  it('10.7 offset fill settings, its fields and the disabled placeholders', async () => {
+    await renderDesign(offsetFillLayer);
+    const block = inCard().getByTestId('offset-fill-settings-entry-1');
+    expect(within(block).getByText('Offset Fill')).toBeInTheDocument();
+    expect(within(block).getByTestId('offset-fill-mode-graphic')).toBeInTheDocument();
+    expect(within(block).getByLabelText('Line Interval (mm)')).toBeInTheDocument();
+    expect(within(block).getByLabelText('Lines per inch')).toBeInTheDocument();
+    expect(within(block).getByText('Grouping')).toBeInTheDocument();
+    expect(within(block).getByLabelText('Fill all shapes at once')).toBeChecked();
+    expect(within(block).getByLabelText('Fill groups together')).not.toBeChecked();
+    expect(within(block).getByLabelText('Fill shapes individually')).not.toBeChecked();
+    expect(within(block).getByRole('checkbox', { name: 'Bi-directional fill' })).toBeDisabled();
+    expect(within(block).getByRole('checkbox', { name: 'Cross-Hatch' })).toBeDisabled();
+    expect(within(block).getByLabelText('Scan Angle (deg)')).toBeDisabled();
+    expect(within(block).getAllByTitle('Not supported for Beam Bench Offset Fill yet')).toHaveLength(3);
+  });
+
+  it('10.8 offset fill also shows kerf offset, offset overlap and offset outward', async () => {
+    await renderDesign(offsetFillLayer);
+    expect(inCard().getByLabelText('Kerf Offset (mm)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Offset Overlap (mm)')).toBeInTheDocument();
+    expect(inCard().getByRole('checkbox', { name: 'Offset Outward' })).toBeInTheDocument();
+    expect(inCard().queryByRole('checkbox', { name: 'Perforation' })).toBeNull();
+  });
+
+  it('10.8 a line layer: Perforation and kerf offset; enabled perforation adds On and Off', async () => {
+    await renderDesign(layerWith(grblProfile(), { vector_settings: makeVectorSettings({ perforation_enabled: true }) }));
+    expect(inCard().getByRole('checkbox', { name: 'Perforation' })).toBeChecked();
+    expect(inCard().getByLabelText('On (ms)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Off (ms)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Kerf Offset (mm)')).toBeInTheDocument();
+    expect(inCard().queryByLabelText('Offset Overlap (mm)')).toBeNull();
+  });
+
+  it('10.8 a galvo with saved perforation offers "Disable Perforation · Unsupported on this machine"', async () => {
+    await renderDesign(layerWith(bslProfile(), { vector_settings: makeVectorSettings({ perforation_enabled: true }) }));
+    expect(inCard().queryByRole('checkbox', { name: 'Perforation' })).toBeNull();
+    expect(inCard().getByRole('button', { name: /Disable Perforation · Unsupported on this machine/ })).toBeInTheDocument();
+  });
+});
+
+describe('Design parity: galvo fields (10.10, 10.11)', () => {
+  it('10.10 BSL: Galvo source, the default hint, frequency and pulse width', async () => {
+    await renderDesign(galvoBsl);
+    const source = inCard().getByRole('combobox', { name: 'Galvo source' });
+    expect(optionTexts(source)).toEqual(['MOPA fiber', 'Blue diode']);
+    expect(inCard().getByText('Profile default · MOPA fiber')).toBeInTheDocument();
+    expect(inCard().getByRole('spinbutton', { name: 'Frequency (kHz)' })).toHaveValue(30);
+    expect(inCard().queryByRole('button', { name: 'Use the profile frequency' })).toBeNull();
+    expect(optionTexts(inCard().getByRole('combobox', { name: 'Pulse width (ns)' }))).toEqual(['100', '180']);
+  });
+
+  it('10.10 BSL: a saved frequency offers "Use the profile frequency"', async () => {
+    await renderDesign(layerWith(bslProfile(), { galvo: { source_id: 'fiber', frequency_khz: 45 } }));
+    expect(inCard().getByRole('button', { name: 'Use the profile frequency' })).toBeInTheDocument();
+    expect(inCard().queryByText(/^Profile default ·/)).toBeNull();
+  });
+
+  it('10.10 offline: a project with galvo settings and no profile offers "Profile default"', async () => {
+    await renderDesign(layerWith(null, { galvo: { frequency_khz: 35 } }));
+    expect(optionTexts(inCard().getByRole('combobox', { name: 'Galvo source' }))[0]).toBe('Profile default');
+  });
+
+  it('10.11 JCZ: the nullable frequency box and the pulse width select', async () => {
+    await renderDesign(galvoJcz);
+    expect(inCard().getByRole('combobox', { name: 'Galvo source' })).toBeInTheDocument();
+    const frequency = inCard().getByRole('spinbutton', { name: 'Frequency (kHz)' });
+    expect(frequency).toHaveValue(null);
+    expect(frequency).toHaveAttribute('placeholder', '30');
+    expect(optionTexts(inCard().getByRole('combobox', { name: 'Pulse width (ns)' }))).toEqual(['100', '200']);
+  });
+});
+
+describe('Design parity: 3D Sliced settings (10.12)', () => {
+  it('10.12 gantry: hint, passes, start pass, angle, negative, cleanup fields; no galvo-only cleanup', async () => {
+    await renderDesign(depthMapLayer);
+    expect(inCard().getByText(/Lighter areas stay high/)).toBeInTheDocument();
+    expect(inCard().getByLabelText('Number of Passes')).toHaveValue(4);
+    expect(inCard().getByLabelText('Start at pass')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Angle Increment (°)')).toBeInTheDocument();
+    expect(inCard().getByRole('checkbox', { name: 'Negative Image' })).toBeInTheDocument();
+    expect(inCard().getByRole('checkbox', { name: 'Enable cleanup pass' })).toBeChecked();
+    expect(inCard().getByLabelText('Clean after # of passes')).toBeInTheDocument();
+    expect(inCard().getByRole('checkbox', { name: 'Clean whole image' })).toBeChecked();
+    expect(inCard().getByRole('status')).toHaveTextContent(/white areas and backgrounds/);
+    expect(inCard().getByLabelText('Cleanup speed (mm/min)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Cleanup power (%)')).toBeInTheDocument();
+    expect(inCard().getByLabelText('Cleanup line interval (mm)')).toBeInTheDocument();
+    expect(inCard().queryByLabelText(/Cleanup frequency/)).toBeNull();
+    expect(inCard().queryByLabelText(/Cleanup pulse width/)).toBeNull();
+    expect(inCard().queryByRole('slider', { name: 'Passes' })).toBeNull();
+  });
+
+  it('10.12 galvo: cleanup frequency and cleanup pulse width with "Same as layer"', async () => {
+    await renderDesign(() => {
+      depthMapLayer();
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'g3' });
+    });
+    expect(inCard().getByLabelText('Cleanup frequency (kHz)')).toBeInTheDocument();
+    const width = inCard().getByLabelText('Cleanup pulse width (ns)');
+    expect(optionTexts(width)).toEqual(['Same as layer', '100', '180']);
+  });
+});
+
+describe('Design parity: layer tab strip and Cut Settings dialog (10.15, 10.14, 10.18, 10.22)', () => {
+  it('10.15 tablist, tab, colour dot, mode icon, label, speed/power, Show and Add layer', async () => {
+    await renderDesign(lineLayer);
+    const tab = screen.getByTestId('layer-tab');
+    expect(tab).toHaveAttribute('role', 'tab');
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(tab.closest('[role="tablist"]')).not.toBeNull();
+    // Task 7 converts the tab title to a Tooltip.
+    expect(tab).toHaveAttribute('title', 'Cut Layer');
+    expect(within(tab).getByRole('img', { name: 'Mode: Line' })).toBeInTheDocument();
+    expect(within(tab).getByTestId('tab-mode-icon')).toHaveAttribute('data-operation', 'line');
+    expect(within(tab).getByTestId('tab-label')).toHaveTextContent('Cut Layer');
+    expect(within(tab).getByTestId('speed-power')).toHaveTextContent('3000/80%');
+    expect(within(tab).getByRole('button', { name: 'Show' })).toBeInTheDocument();
+    expect(tab.getAttribute('draggable')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Add layer' })).toHaveAttribute('data-testid', 'add-layer-tab');
+  });
+
+  it('10.15 a galvo tab shows its source names', async () => {
+    await renderDesign(galvoBsl);
+    expect(within(screen.getByTestId('layer-tab')).getByText('MOPA fiber')).toBeInTheDocument();
+  });
+
+  it('10.15 Rename from the tab menu opens the inline rename input', async () => {
+    await renderDesign(lineLayer);
+    await act(async () => { fireEvent.contextMenu(screen.getByTestId('layer-tab')); });
+    fireEvent.click(screen.getByTestId('context-menu-item-rename'));
+    expect(screen.getByTestId('tab-rename-input')).toHaveValue('Cut Layer');
+  });
+
+  it('10.14 double-clicking a tab opens Cut Settings with its controls', async () => {
+    await renderDesign(lineLayer);
+    fireEvent.doubleClick(screen.getByTestId('layer-tab'));
+    const overlay = screen.getByTestId('cut-settings-overlay');
+    expect(within(overlay).getByText('Cut Settings')).toBeInTheDocument();
+    expect(within(overlay).getByRole('button', { name: 'Previous layer' })).toBeDisabled();
+    expect(within(overlay).getByRole('button', { name: 'Next layer' })).toBeDisabled();
+    expect(within(overlay).getByTestId('layer-name-input')).toHaveValue('Cut Layer');
+    expect(within(overlay).getByTestId('close-btn')).toHaveTextContent('Close');
+    expect(within(overlay).getByTestId('sub-layer-speed-slider-entry-1')).toBeInTheDocument();
+    fireEvent.click(within(overlay).getByTestId('close-btn'));
+    expect(screen.queryByTestId('cut-settings-overlay')).toBeNull();
+  });
+
+  it('10.14 a tool layer tab does not open Cut Settings', async () => {
+    await renderDesign(toolLayer);
+    fireEvent.doubleClick(screen.getByTestId('layer-tab'));
+    expect(screen.queryByTestId('cut-settings-overlay')).toBeNull();
+  });
+
+  it('10.15 Run mode keeps the tabs but drops Add layer', async () => {
+    await renderDesign(lineLayer);
+    await act(async () => {
+      useUiStore.getState().setWorkspaceMode('run');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByTestId('layer-tab')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-layer-tab')).toBeNull();
+  });
+
+  it.todo('Task 7: Cut Settings is role="dialog" with a labelled name field that commits on blur');
+  it.todo('Task 7: the tab rename input has an accessible name and the tab Show toggle is not nested in the tab button');
+});
+
+describe('Design parity: wide bottom dock layout (Part 10 notes)', () => {
+  it('wide: the layer card carries the Mode select and the cut controls stay direct children of the grid', async () => {
+    await renderDesign(wideBottomDock);
+    const block = within(screen.getByTestId('bottom-dock')).getByTestId('layer-block');
+    expect(block).toHaveClass('bb-wide-layer-card');
+    expect(block.querySelector(':scope > [data-testid="layer-title-bar"]')).not.toBeNull();
+    expect(block.querySelector('[data-layer-helper]')).not.toBeNull();
+    const grid = block.querySelector('.bb-bottom-cut-settings') as HTMLElement;
+    expect(grid).not.toBeNull();
+    const direct = [...grid.children].map((c) => c.getAttribute('data-cut-control'));
+    for (const control of ['entry-output', 'mode', 'speed', 'power', 'passes', 'vector', 'add-sub-layer']) {
+      expect(direct, control).toContain(control);
+    }
+    expect(within(block).getAllByTestId('sub-layer-mode-control').length).toBeGreaterThanOrEqual(2);
+    const add = within(block).getByTestId('add-sub-layer');
+    expect(add).toHaveClass('bb-bottom-sub-layer-button');
+  });
+});
+
+describe('Design parity: layer variants render the same card skeleton', () => {
+  it.each([
+    ['fillLayer', fillLayer],
+    ['offsetFillLayer', offsetFillLayer],
+    ['imageLayer', imageLayer],
+    ['depthMapLayer', depthMapLayer],
+    ['galvoJcz', galvoJcz],
+  ])('%s keeps the header actions and the name field', async (_name, fixture) => {
+    await renderDesign(fixture);
+    for (const id of ['select-all-on-layer', 'lock-layer', 'copy-layer-settings', 'paste-layer-settings', 'layer-move-earlier', 'layer-move-later', 'delete-layer', 'layer-quick-name-input', 'quick-edit-color', 'show-toggle', 'output-toggle']) {
+      expect(inCard().getByTestId(id), id).toBeInTheDocument();
+    }
+  });
+});

@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Katman seç",
-      "name": "Ad",
-      "enabled": "Etkin",
-      "visible": "Görünür",
-      "tool_layer": "Araç katmanı",
       "sub_layers_count": "{count} alt katman",
       "single_sub_layer": "Tek alt katman"
     },
@@ -2014,25 +2009,6 @@
       "title": "Kesim ayarları",
       "previous_layer": "Önceki katman",
       "next_layer": "Sonraki katman"
-    },
-    "dither_sample": {
-      "title": "Dither örneği",
-      "preview_unavailable": "Önizleme kullanılamıyor",
-      "alt": "Dither örneği: {mode}",
-      "help": {
-        "grayscale": "Fotoğraflar ve tonlara tepki veren malzemeler için değişken güçlü gri tonlama.",
-        "threshold": "Çizgi sanat ve logolar için saf siyah-beyaz çıktı.",
-        "floyd_steinberg": "Yumuşak ton geçişleri olan fotoğraflar için klasik hata yayılımı.",
-        "ordered_dither": "Bayer sıralı dithering; hızlı, tekrarlanabilir ve görünür desenlidir.",
-        "stucki": "Stucki daha yumuşak tonlar için daha geniş bir çekirdek kullanır.",
-        "jarvis": "Jarvis-Judice-Ninke yüksek çözünürlüklü fotoğraflarda ayrıntıyı korur.",
-        "sierra": "Sierra, Floyd-Steinberg hızını daha yumuşak tonlarla dengeler.",
-        "atkinson": "Atkinson keskin kenarlar ve daha yüksek kontrast sağlar.",
-        "halftone": "Yazıcı yarı ton ekranının sıralı yaklaşık ditheringi.",
-        "newsprint": "Gazete baskısı ekranının sıralı yaklaşık ditheringi.",
-        "sketch": "Deneysel kalem eskizi efekti; fotoğraflar için genelde Floyd-Steinberg veya Stucki kullanın.",
-        "depth_map": "Bir yükseklik resmini çok sayıda geçişte kazır. Beyaz dokunulmadan kalır, siyah en derin kazınır."
-      }
     },
     "layers": {
       "tool_layer_help": "Araç katmanları kılavuzdur ve hiçbir zaman lazer çıktısı üretmez.",

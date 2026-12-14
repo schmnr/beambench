@@ -1948,11 +1948,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Select a layer",
-      "name": "Name",
-      "enabled": "Enabled",
-      "visible": "Visible",
-      "tool_layer": "Tool layer",
       "sub_layers_count": "{count} sub-layers",
       "single_sub_layer": "Single sub-layer"
     },
@@ -2166,25 +2161,6 @@
       "title": "Cut Settings",
       "previous_layer": "Previous layer",
       "next_layer": "Next layer"
-    },
-    "dither_sample": {
-      "title": "Dither Sample",
-      "preview_unavailable": "Preview unavailable",
-      "alt": "Dither sample: {mode}",
-      "help": {
-        "grayscale": "Variable-power grayscale for photos and materials that respond well to tonal changes.",
-        "threshold": "Pure black and white output for line art and logos.",
-        "floyd_steinberg": "Classic error-diffusion dithering for photographs with soft tonal gradients.",
-        "ordered_dither": "Bayer-matrix ordered dither. Fast and repeatable, with a visible pattern.",
-        "stucki": "Stucki error diffusion uses a wider kernel for smoother tonal gradients.",
-        "jarvis": "Jarvis-Judice-Ninke error diffusion preserves detail in high-resolution photos.",
-        "sierra": "Sierra error diffusion balances Floyd-Steinberg speed with smoother tones.",
-        "atkinson": "Atkinson dithering keeps crisp edges and higher contrast.",
-        "halftone": "Ordered-dither approximation of a printer halftone screen.",
-        "newsprint": "Ordered-dither approximation of a newsprint screen.",
-        "sketch": "Experimental pencil-sketch effect; use Floyd-Steinberg or Stucki for most photos.",
-        "depth_map": "Engraves a height picture in many passes. White is left untouched and black is engraved deepest."
-      }
     },
     "layers": {
       "tool_layer_help": "Tool layers are guides and never produce laser output.",

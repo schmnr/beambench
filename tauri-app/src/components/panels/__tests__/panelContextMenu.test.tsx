@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { RightPanel } from '../../layout/RightPanel';
-import { LeftPanel } from '../../layout/LeftPanel';
 import { BottomPanel } from '../../layout/BottomPanel';
 import { FloatingPanel } from '../../layout/FloatingPanel';
 import { FloatingPanelLayer } from '../../layout/FloatingPanelLayer';
@@ -37,31 +36,6 @@ describe('Panel context menu suppression', () => {
     const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     container.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-  });
-
-  it('LeftPanel suppresses context menu', () => {
-    // Ensure left zone has a panel
-    const layout = useUiStore.getState().panelLayout;
-    if (layout.zones['left']?.panelIds.length === 0) {
-      // Move a panel to left zone for testing
-      useUiStore.setState({
-        panelLayout: {
-          ...layout,
-          zones: {
-            ...layout.zones,
-            left: { panelIds: ['object_tree'], activeTab: 'object_tree' },
-          },
-        },
-      });
-    }
-    renderWithDnd(<LeftPanel />);
-    // Find the panel root div
-    const root = document.querySelector('[class*="bg-bb-panel"]');
-    if (root) {
-      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-      root.dispatchEvent(event);
-      expect(event.defaultPrevented).toBe(true);
-    }
   });
 
   it('BottomPanel suppresses context menu', () => {

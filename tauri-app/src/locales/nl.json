@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Selecteer een laag",
-      "name": "Naam",
-      "enabled": "Ingeschakeld",
-      "visible": "Zichtbaar",
-      "tool_layer": "Gereedschapslaag",
       "sub_layers_count": "{count} sublagen",
       "single_sub_layer": "Eén sublaag"
     },
@@ -2014,25 +2009,6 @@
       "title": "Snij-instellingen",
       "previous_layer": "Vorige laag",
       "next_layer": "Volgende laag"
-    },
-    "dither_sample": {
-      "title": "Dither-voorbeeld",
-      "preview_unavailable": "Voorbeeld niet beschikbaar",
-      "alt": "Dither-voorbeeld: {mode}",
-      "help": {
-        "grayscale": "Grijswaarden met variabel vermogen voor foto’s en materialen met toonrespons.",
-        "threshold": "Puur zwart-wit voor lijntekeningen en logo’s.",
-        "floyd_steinberg": "Klassieke foutdiffusie voor foto’s met zachte verlopen.",
-        "ordered_dither": "Bayer-geordende dither, snel en herhaalbaar, met zichtbaar patroon.",
-        "stucki": "Stucki gebruikt een bredere kernel voor zachtere tonen.",
-        "jarvis": "Jarvis-Judice-Ninke behoudt detail in foto’s met hoge resolutie.",
-        "sierra": "Sierra balanceert Floyd-Steinberg-snelheid met zachtere tonen.",
-        "atkinson": "Atkinson geeft scherpe randen en hoger contrast.",
-        "halftone": "Geordende benadering van een printerhalftoonraster.",
-        "newsprint": "Geordende benadering van een krantenraster.",
-        "sketch": "Experimenteel potloodschetseffect; gebruik voor foto’s meestal Floyd-Steinberg of Stucki.",
-        "depth_map": "Graveert een hoogtebeeld in veel passages. Wit blijft onaangeroerd en zwart wordt het diepst gegraveerd."
-      }
     },
     "layers": {
       "tool_layer_help": "Hulplagen dienen als hulplijnen en produceren nooit laseruitvoer.",

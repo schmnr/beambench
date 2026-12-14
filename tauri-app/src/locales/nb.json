@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Velg et lag",
-      "name": "Navn",
-      "enabled": "Aktivert",
-      "visible": "Synlig",
-      "tool_layer": "Verktøylag",
       "sub_layers_count": "{count} underlag",
       "single_sub_layer": "Ett underlag"
     },
@@ -2014,25 +2009,6 @@
       "title": "Kuttinnstillinger",
       "previous_layer": "Forrige lag",
       "next_layer": "Neste lag"
-    },
-    "dither_sample": {
-      "title": "Dither-prøve",
-      "preview_unavailable": "Forhåndsvisning utilgjengelig",
-      "alt": "Dither-prøve: {mode}",
-      "help": {
-        "grayscale": "Gråtoner med variabel effekt for bilder og materialer som reagerer på toner.",
-        "threshold": "Ren svart-hvitt for strekgrafikk og logoer.",
-        "floyd_steinberg": "Klassisk feildiffusjon for bilder med myke tonegraderinger.",
-        "ordered_dither": "Bayer-ordnet dithering, rask og repeterbar, med synlig mønster.",
-        "stucki": "Stucki bruker en bredere kjerne for jevnere toner.",
-        "jarvis": "Jarvis-Judice-Ninke bevarer detaljer i høyoppløste bilder.",
-        "sierra": "Sierra balanserer Floyd-Steinberg-hastighet med jevnere toner.",
-        "atkinson": "Atkinson gir skarpe kanter og høyere kontrast.",
-        "halftone": "Ordnet tilnærming av et trykk-halvtoneraster.",
-        "newsprint": "Ordnet tilnærming av et avistrykkraster.",
-        "sketch": "Eksperimentell blyantskisse; bruk vanligvis Floyd-Steinberg eller Stucki for bilder.",
-        "depth_map": "Graverer et høydebilde i mange passeringer. Hvitt blir urørt, og svart graveres dypest."
-      }
     },
     "layers": {
       "tool_layer_help": "Verktøylag er hjelpelag og gir aldri laserutgang.",

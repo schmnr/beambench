@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Vybrat vrstvu",
-      "name": "Název",
-      "enabled": "Povoleno",
-      "visible": "Viditelné",
-      "tool_layer": "Nástrojová vrstva",
       "sub_layers_count": "{count} podvrstev",
       "single_sub_layer": "Jedna podvrstva"
     },
@@ -2014,25 +2009,6 @@
       "title": "Nastavení řezu",
       "previous_layer": "Předchozí vrstva",
       "next_layer": "Další vrstva"
-    },
-    "dither_sample": {
-      "title": "Vzorek ditheringu",
-      "preview_unavailable": "Náhled není dostupný",
-      "alt": "Vzorek ditheringu: {mode}",
-      "help": {
-        "grayscale": "Stupně šedi s proměnným výkonem pro fotografie a materiály citlivé na tóny.",
-        "threshold": "Čistě černobílý výstup pro čárovou grafiku a loga.",
-        "floyd_steinberg": "Klasická difuze chyby pro fotografie s jemnými tónovými přechody.",
-        "ordered_dither": "Uspořádaný Bayerův dithering, rychlý a opakovatelný, s viditelným vzorem.",
-        "stucki": "Stucki používá širší jádro pro hladší tóny.",
-        "jarvis": "Jarvis-Judice-Ninke zachovává detaily ve fotografiích s vysokým rozlišením.",
-        "sierra": "Sierra vyvažuje rychlost Floyd-Steinberga a hladší tóny.",
-        "atkinson": "Atkinson zachovává ostré hrany a vyšší kontrast.",
-        "halftone": "Uspořádané přiblížení tiskového půltónového rastru.",
-        "newsprint": "Uspořádané přiblížení novinového rastru.",
-        "sketch": "Experimentální efekt tužkové skici; pro fotografie většinou použijte Floyd-Steinberg nebo Stucki.",
-        "depth_map": "Gravíruje výškový obrázek v mnoha průchodech. Bílá zůstane nedotčená a černá se gravíruje nejhlouběji."
-      }
     },
     "layers": {
       "tool_layer_help": "Nástrojové vrstvy slouží jako vodítka a nikdy nevytvářejí laserový výstup.",

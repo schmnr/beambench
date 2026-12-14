@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Vælg et lag",
-      "name": "Navn",
-      "enabled": "Aktiveret",
-      "visible": "Synlig",
-      "tool_layer": "Værktøjslag",
       "sub_layers_count": "{count} underlag",
       "single_sub_layer": "Et underlag"
     },
@@ -2014,25 +2009,6 @@
       "title": "Skæreindstillinger",
       "previous_layer": "Forrige lag",
       "next_layer": "Næste lag"
-    },
-    "dither_sample": {
-      "title": "Dither-prøve",
-      "preview_unavailable": "Forhåndsvisning utilgængelig",
-      "alt": "Dither-prøve: {mode}",
-      "help": {
-        "grayscale": "Gråtoner med variabel effekt til fotos og materialer, der reagerer på toner.",
-        "threshold": "Ren sort-hvid output til streggrafik og logoer.",
-        "floyd_steinberg": "Klassisk fejldiffusion til fotos med bløde toneovergange.",
-        "ordered_dither": "Bayer-ordnet dithering, hurtig og gentagelig, med synligt mønster.",
-        "stucki": "Stucki bruger en bredere kerne for blødere toner.",
-        "jarvis": "Jarvis-Judice-Ninke bevarer detaljer i fotos med høj opløsning.",
-        "sierra": "Sierra balancerer Floyd-Steinberg-hastighed med blødere toner.",
-        "atkinson": "Atkinson giver skarpe kanter og højere kontrast.",
-        "halftone": "Ordnet tilnærmelse af et printer-halvtoneraster.",
-        "newsprint": "Ordnet tilnærmelse af et avisraster.",
-        "sketch": "Eksperimentel blyantskitse; brug normalt Floyd-Steinberg eller Stucki til fotos.",
-        "depth_map": "Graverer et højdebillede i mange passager. Hvid forbliver urørt, og sort graveres dybest."
-      }
     },
     "layers": {
       "tool_layer_help": "Værktøjslag er hjælpelag og giver aldrig laseroutput.",

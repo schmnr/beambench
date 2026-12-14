@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "选择图层",
-      "name": "名称",
-      "enabled": "已启用",
-      "visible": "可见",
-      "tool_layer": "工具图层",
       "sub_layers_count": "{count} 个子图层",
       "single_sub_layer": "单个子图层"
     },
@@ -2014,25 +2009,6 @@
       "title": "切割设置",
       "previous_layer": "上一图层",
       "next_layer": "下一图层"
-    },
-    "dither_sample": {
-      "title": "抖动样本",
-      "preview_unavailable": "预览不可用",
-      "alt": "抖动样本：{mode}",
-      "help": {
-        "grayscale": "适合照片和响应明暗层次材料的可变功率灰度。",
-        "threshold": "适合线稿和标志的纯黑白输出。",
-        "floyd_steinberg": "适合柔和色调过渡照片的经典误差扩散。",
-        "ordered_dither": "Bayer 矩阵有序抖动，快速且可重复，但会有可见图案。",
-        "stucki": "Stucki 使用更宽的核生成更平滑的色调。",
-        "jarvis": "Jarvis-Judice-Ninke 可保留高分辨率照片中的细节。",
-        "sierra": "Sierra 在 Floyd-Steinberg 的速度和更平滑色调之间折中。",
-        "atkinson": "Atkinson 保持锐利边缘和更高对比度。",
-        "halftone": "打印半色调网屏的有序抖动近似。",
-        "newsprint": "新闻印刷网屏的有序抖动近似。",
-        "sketch": "实验性铅笔素描效果；照片通常优先使用 Floyd-Steinberg 或 Stucki。",
-        "depth_map": "分多次通过雕刻高度图。白色不加工，黑色雕刻最深。"
-      }
     },
     "layers": {
       "tool_layer_help": "工具图层仅用作辅助线，不会产生激光输出。",

@@ -1796,11 +1796,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Réteg kiválasztása",
-      "name": "Név",
-      "enabled": "Engedélyezve",
-      "visible": "Látható",
-      "tool_layer": "Eszközréteg",
       "sub_layers_count": "{count} alréteg",
       "single_sub_layer": "Egy alréteg"
     },
@@ -2014,25 +2009,6 @@
       "title": "Vágási beállítások",
       "previous_layer": "Előző réteg",
       "next_layer": "Következő réteg"
-    },
-    "dither_sample": {
-      "title": "Dither minta",
-      "preview_unavailable": "Előnézet nem érhető el",
-      "alt": "Dither minta: {mode}",
-      "help": {
-        "grayscale": "Változó teljesítményű szürkeárnyalat fotókhoz és tónusokra reagáló anyagokhoz.",
-        "threshold": "Tiszta fekete-fehér kimenet vonalas rajzokhoz és logókhoz.",
-        "floyd_steinberg": "Klasszikus hibadiffúzió lágy tónusátmenetű fotókhoz.",
-        "ordered_dither": "Bayer rendezett dither, gyors és ismételhető, látható mintával.",
-        "stucki": "A Stucki szélesebb kernelt használ a simább tónusokhoz.",
-        "jarvis": "A Jarvis-Judice-Ninke megőrzi a részleteket nagy felbontású fotóknál.",
-        "sierra": "A Sierra a Floyd-Steinberg sebességét simább tónusokkal egyensúlyozza.",
-        "atkinson": "Az Atkinson éles széleket és nagyobb kontrasztot ad.",
-        "halftone": "Rendezett közelítés nyomtatási féltónusraszterhez.",
-        "newsprint": "Rendezett közelítés újságnyomtatási raszterhez.",
-        "sketch": "Kísérleti ceruzavázlat hatás; fotókhoz általában Floyd-Steinberg vagy Stucki ajánlott.",
-        "depth_map": "Magasságképet gravíroz sok menetben. A fehér érintetlen marad, a fekete lesz a legmélyebb."
-      }
     },
     "layers": {
       "tool_layer_help": "A segédrétegek vezetőként szolgálnak, és soha nem adnak lézerkimenetet.",
