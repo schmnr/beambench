@@ -3,7 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { RotateCcw } from '../../icons';
 import { offlineSources, sourceLabels } from '../../canvas/previewSources';
 import type { GalvoProfileSettings } from '../../types/machine';
-import type { GalvoEntrySettings } from '../../types/project';
+import type { GalvoEntrySettings, GalvoWobble } from '../../types/project';
+import type { DisplayUnit } from '../../utils/lengthUnits';
+import { displayToMm, labelWithUnit, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
+import { Toggle } from '../shared/Toggle';
 import { GalvoCutFields } from './GalvoCutFields';
 import { NumberInput } from '../shared/NumberInput';
 import { IconButton } from '../shared/IconButton';
@@ -21,9 +24,17 @@ interface Props {
   profile?: GalvoProfileSettings | null;
   settings?: GalvoEntrySettings | null;
   onChange: (settings: GalvoEntrySettings) => void;
+  /** Offer wobble. Only entries that mark along a line can use it. */
+  wobble?: boolean;
+  displayUnit?: DisplayUnit;
 }
 
-export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName }: Props) {
+/** Starting values and limits, matching the planner's. */
+export const DEFAULT_GALVO_WOBBLE: GalvoWobble = { enabled: false, diameter_mm: 0.2, step_mm: 0.05 };
+const WOBBLE_DIAMETER_MM = { min: 0.01, max: 5 };
+const WOBBLE_STEP_MM = { min: 0.005, max: 5 };
+
+export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, displayUnit = 'mm' }: Props) {
   const { t } = useTranslation();
   const sources = profile?.sources ?? offlineSources;
   const sourceFor = (id?: string | null) =>
@@ -65,6 +76,20 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
     ...(widths ?? []).map(ns => ({ value: String(ns), label: String(ns) })),
   ];
 
+  const wobble = { ...DEFAULT_GALVO_WOBBLE, ...settings?.wobble };
+  const setWobble = (change: Partial<GalvoWobble>) => onChange({ ...settings, wobble: { ...wobble, ...change } });
+  const wobbleLength = (key: 'diameter_mm' | 'step_mm', label: string, range: { min: number; max: number }) => (
+    <NumberInput commit="blur"
+      label={labelWithUnit(label, lengthUnitLabel(displayUnit))}
+      value={roundDisplayLength(mmToDisplay(wobble[key], displayUnit), displayUnit)}
+      min={mmToDisplay(range.min, displayUnit)} max={mmToDisplay(range.max, displayUnit)}
+      step={displayUnit === 'inches' ? 0.0005 : 0.01}
+      inputWidthClassName={fieldWidthClassName}
+      onChange={value => setWobble({ [key]: displayToMm(value, displayUnit) })} />
+  );
+  const wobbleDiameter = wobbleLength('diameter_mm', t('panels.sub_layer_stack.galvo_wobble_diameter'), WOBBLE_DIAMETER_MM);
+  const wobbleStep = wobbleLength('step_mm', t('panels.sub_layer_stack.galvo_wobble_step'), WOBBLE_STEP_MM);
+
   const fields = (
     <>
       <Select
@@ -103,6 +128,24 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
           options={widthOptions}
           onChange={value => onChange({ ...settings, pulse_width_ns: value ? Number(value) : null })}
         />
+      )}
+      {offerWobble && (
+        <>
+          <Toggle label={t('panels.sub_layer_stack.galvo_wobble')}
+            checked={wobble.enabled}
+            onChange={enabled => setWobble({ enabled })} />
+          {wobble.enabled && (
+            <>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-[7px]">
+                {wobbleDiameter}
+                {wobbleStep}
+              </div>
+              {wobble.step_mm > wobble.diameter_mm && <span className="text-hint text-bb-text-muted">
+                {t('panels.sub_layer_stack.galvo_wobble_gap_hint')}
+              </span>}
+            </>
+          )}
+        </>
       )}
     </>
   );

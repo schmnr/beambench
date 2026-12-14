@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Galvo Line layers have a Wobble setting. It traces small overlapping
+  circles along each path to widen the cut, which helps with thin metal.
+  Set the circle Diameter and the Step between circles. The preview, time
+  estimate and field check use the real path. Not yet confirmed on a
+  physical laser.
 - Laser setup reads longer controller settings replies and explains when
   a missing power limit prevents a draft or laser mode is off. An expired
   scan clears the old device selection and draft.
