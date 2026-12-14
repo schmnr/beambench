@@ -63,14 +63,14 @@ import {
   ZOOM_FACTOR,
   MIN_ZOOM,
   MAX_ZOOM,
+  RULER_FONT,
   RULER_SIZE,
   SELECTION_DASH_CYCLE,
   selectCanvasTheme,
-  withMachineStateTokens,
   type CanvasMarkerTone,
 } from '../../canvas/constants';
 import { useResolvedUiThemeStore } from '../../theme';
-import { useMachineTone } from '../machine/stateColors';
+import { stateTone } from '../machine/stateColors';
 import { ContextMenu } from '../shared/ContextMenu';
 import { useCanvasContextMenu } from './useCanvasContextMenu';
 import { TextEditOverlay } from './TextEditOverlay';
@@ -137,12 +137,6 @@ registerToolInstances(TOOL_INSTANCES as unknown as Record<string, unknown>);
 const INTERACTION_IDLE_MS = 150;
 const POINTER_DRAG_INTERACTION_THRESHOLD_PX = 4;
 const HEAVY_SELECTION_COMMAND_THRESHOLD = 2000;
-/** Read one `--bb-*` colour token from the document root (called once per theme change). */
-function readThemeToken(name: string): string | null {
-  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return null;
-  return getComputedStyle(document.documentElement).getPropertyValue(name) || null;
-}
-
 const RUN_MODE_SELECTION_LOCKS = {
   move_enabled: false,
   size_enabled: false,
@@ -285,20 +279,18 @@ export function Canvas() {
   const tool = TOOL_INSTANCES[resolveWorkspaceCanvasTool(workspaceMode, activeTool)];
 
   // D2: the bed follows "Dark workspace background", the surround and rulers
-  // follow the resolved app theme. Machine-state token values are read once
-  // per theme change (after the DOM theme attribute is applied), never per frame.
+  // follow the resolved app theme. The marker colours follow the bed.
   const resolvedAppTheme = useResolvedUiThemeStore((s) => s.resolved);
   const darkBed = settings?.dark_mode === true;
-  const theme = useMemo(
-    () => withMachineStateTokens(selectCanvasTheme(resolvedAppTheme, darkBed), readThemeToken),
-    [resolvedAppTheme, darkBed],
-  );
-  const machineTone = useMachineTone();
-  // Only a visible marker needs the machine state, so state changes do not
-  // repaint the base scene while "Show last position" is off.
-  const laserMarkerTone: CanvasMarkerTone | undefined = showLastPosition
-    ? machineTone === 'busy' ? 'neutral' : machineTone
-    : undefined;
+  const theme = useMemo(() => selectCanvasTheme(resolvedAppTheme, darkBed), [resolvedAppTheme, darkBed]);
+  // Only a visible marker needs the machine state. The selector returns
+  // undefined while "Show last position" is off, so machine-state changes do
+  // not re-render the canvas then. Busy states keep the muted marker.
+  const laserMarkerTone = useMachineStore((s): CanvasMarkerTone | undefined => {
+    if (!showLastPosition) return undefined;
+    const tone = stateTone(s.sessionState, s.machineStatus?.run_state ?? null);
+    return tone === 'busy' ? 'neutral' : tone;
+  });
   const { useLayerAppearance, filledRendering } = renderOptionsFromArtworkDisplayMode(artworkDisplayMode);
   const antialiasing = smoothEdges;
 
@@ -921,19 +913,24 @@ export function Canvas() {
     baseRendererRef.current?.setRenderCallback(requestRender);
   }, [requestRender]);
 
-  // Ruler labels use Geist. If the first paint ran before the face loaded,
-  // repaint the base scene once when fonts are ready.
+  // Ruler labels use Geist. Load the ruler face explicitly and repaint the
+  // base scene once it is available, in case the first paint used a fallback.
   const requestRenderRef = useRef(requestRender);
   requestRenderRef.current = requestRender;
   useEffect(() => {
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    if (!fonts?.ready) return;
+    if (!fonts || typeof fonts.load !== 'function') return;
     let cancelled = false;
-    void fonts.ready.then(() => {
-      if (cancelled) return;
-      baseRendererRef.current?.invalidateBaseScene();
-      requestRenderRef.current();
-    });
+    fonts.load(RULER_FONT).then(
+      () => {
+        if (cancelled) return;
+        baseRendererRef.current?.invalidateBaseScene();
+        requestRenderRef.current();
+      },
+      () => {
+        // The fallback face stays; nothing to repaint.
+      },
+    );
     return () => {
       cancelled = true;
     };

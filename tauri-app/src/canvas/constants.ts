@@ -115,7 +115,11 @@ export interface CanvasTheme {
   handleStroke: string;
   rubberBandStroke: string;
   rubberBandFill: string;
-  /** Position marker colour per machine state. Replaced by the live `--bb-*` tokens in the app. */
+  /**
+   * Position marker colour per machine state. Follows the BED tone: the light
+   * theme's state colours on a white bed, the dark theme's on a dark bed, so
+   * the marker stays readable on the surface it sits on.
+   */
   markerColors: Record<CanvasMarkerTone, string>;
   /** Inner colour of the marker's soft glow while running (fades to transparent). */
   markerGlow: string;
@@ -129,16 +133,17 @@ const CANVAS_ORIGIN = '#e5484d';
 const CANVAS_HANDLE_FILL = '#ffffff';
 const CANVAS_RUBBER_BAND_FILL = 'rgba(11, 154, 163, 0.1)';
 
-// Fallback marker colours: the same values as the `--bb-*` tokens in index.css
-// (state-ready, accent, warning, error, text-dim) for each app theme.
-const DARK_APP_MARKER_COLORS: Record<CanvasMarkerTone, string> = {
+// Marker colours: the same values as the `--bb-*` state tokens in index.css
+// (text-dim, state-ready, accent, warning, error). The dark theme's values
+// are for the dark bed, the light theme's for the white bed.
+const DARK_BED_MARKER_COLORS: Record<CanvasMarkerTone, string> = {
   neutral: '#74838a',
   ready: '#3ddc97',
   running: '#2dd4de',
   paused: '#f59e0b',
   alarm: '#dc2626',
 };
-const LIGHT_APP_MARKER_COLORS: Record<CanvasMarkerTone, string> = {
+const WHITE_BED_MARKER_COLORS: Record<CanvasMarkerTone, string> = {
   neutral: '#54666b',
   ready: '#067647',
   running: '#007394',
@@ -152,9 +157,6 @@ const DARK_APP_SURROUND = {
   rulerBg: '#111618',
   rulerText: '#8a999e',
   rulerTick: '#3d4a4f',
-  markerColors: DARK_APP_MARKER_COLORS,
-  markerGlow: 'rgba(45, 212, 222, 0.55)',
-  markerGlowEdge: 'rgba(45, 212, 222, 0)',
 };
 const LIGHT_APP_SURROUND = {
   canvasBg: '#cbd5d7',
@@ -162,15 +164,21 @@ const LIGHT_APP_SURROUND = {
   rulerBg: '#e4eaeb',
   rulerText: '#566a6f',
   rulerTick: '#9aa9ac',
-  markerColors: LIGHT_APP_MARKER_COLORS,
-  markerGlow: 'rgba(0, 115, 148, 0.55)',
-  markerGlowEdge: 'rgba(0, 115, 148, 0)',
 };
 const DARK_BED = {
   bedFill: '#20282b',
   bedStroke: '#3a464b',
   gridLine: '#2c363a',
   gridLineMajor: '#414e53',
+  markerColors: DARK_BED_MARKER_COLORS,
+  // The glow stays faint enough that the running ring keeps 3:1 against it.
+  markerGlow: 'rgba(45, 212, 222, 0.3)',
+  markerGlowEdge: 'rgba(45, 212, 222, 0)',
+};
+const WHITE_BED_MARKER = {
+  markerColors: WHITE_BED_MARKER_COLORS,
+  markerGlow: 'rgba(0, 115, 148, 0.25)',
+  markerGlowEdge: 'rgba(0, 115, 148, 0)',
 };
 const SHARED_CHROME = {
   bedShadowBlur: 20,
@@ -188,6 +196,7 @@ export const DARK_APP_WHITE_BED_THEME: CanvasTheme = {
   id: 'dark-app-white-bed',
   ...DARK_APP_SURROUND,
   ...SHARED_CHROME,
+  ...WHITE_BED_MARKER,
   bedFill: '#fafbfc',
   bedStroke: '#c9d1d7',
   gridLine: '#e4e8ec',
@@ -205,6 +214,7 @@ export const LIGHT_APP_WHITE_BED_THEME: CanvasTheme = {
   id: 'light-app-white-bed',
   ...LIGHT_APP_SURROUND,
   ...SHARED_CHROME,
+  ...WHITE_BED_MARKER,
   bedFill: '#ffffff',
   bedStroke: '#c9d1d7',
   gridLine: '#e6e9ed',
@@ -233,46 +243,3 @@ export function selectCanvasTheme(appTheme: CanvasAppTheme, darkBed: boolean): C
 /** Fallback when a caller passes no theme (tests and the legacy single-pass render). */
 export const DARK_THEME: CanvasTheme = DARK_APP_DARK_BED_THEME;
 export const LIGHT_THEME: CanvasTheme = LIGHT_APP_WHITE_BED_THEME;
-
-/** CSS custom property behind each marker tone, as the DOM uses them (stateColors.ts). */
-export const MARKER_TONE_TOKENS: Record<CanvasMarkerTone, string> = {
-  neutral: '--bb-text-dim',
-  ready: '--bb-state-ready',
-  running: '--bb-accent',
-  paused: '--bb-warning',
-  alarm: '--bb-error',
-};
-
-function tokenTripleToRgb(value: string | null | undefined): [number, number, number] | null {
-  if (!value) return null;
-  const parts = value.trim().split(/[\s,]+/).map(Number);
-  if (parts.length < 3 || parts.slice(0, 3).some((part) => !Number.isFinite(part))) return null;
-  return [parts[0], parts[1], parts[2]];
-}
-
-/**
- * Replace the marker colours with the live `--bb-*` token values ("r g b"
- * triples). Call once per theme change, never per frame. Missing tokens keep
- * the theme's fallback.
- */
-export function withMachineStateTokens(
-  theme: CanvasTheme,
-  readToken: (name: string) => string | null | undefined,
-): CanvasTheme {
-  const markerColors = { ...theme.markerColors };
-  let changed = false;
-  for (const tone of Object.keys(MARKER_TONE_TOKENS) as CanvasMarkerTone[]) {
-    const rgb = tokenTripleToRgb(readToken(MARKER_TONE_TOKENS[tone]));
-    if (!rgb) continue;
-    markerColors[tone] = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
-    changed = true;
-  }
-  if (!changed) return theme;
-  const running = tokenTripleToRgb(readToken(MARKER_TONE_TOKENS.running));
-  return {
-    ...theme,
-    markerColors,
-    markerGlow: running ? `rgba(${running[0]}, ${running[1]}, ${running[2]}, 0.55)` : theme.markerGlow,
-    markerGlowEdge: running ? `rgba(${running[0]}, ${running[1]}, ${running[2]}, 0)` : theme.markerGlowEdge,
-  };
-}

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CANVAS_THEMES,
@@ -7,7 +8,6 @@ import {
   LIGHT_APP_WHITE_BED_THEME,
   RULER_FONT,
   selectCanvasTheme,
-  withMachineStateTokens,
   type CanvasMarkerTone,
   type CanvasTheme,
 } from '../constants';
@@ -56,6 +56,13 @@ function luminance(hex: string): number {
   const channels = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
   const [r, g, b] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Flatten an `rgba(r, g, b, a)` colour over an opaque hex background. */
+function composite(rgba: string, background: string): string {
+  const [r, g, b, a] = rgba.match(/[\d.]+/g)!.map(Number);
+  const bg = [1, 3, 5].map((offset) => parseInt(background.slice(offset, offset + 2), 16));
+  return '#' + [r, g, b].map((c, i) => Math.round(a * c + (1 - a) * bg[i]).toString(16).padStart(2, '0')).join('');
 }
 
 function contrast(a: string, b: string): number {
@@ -119,15 +126,36 @@ describe('canvas theme objects', () => {
     }
   });
 
-  it('takes marker colours from the live tokens once, keeping fallbacks for missing ones', () => {
-    const tokens: Record<string, string> = { '--bb-state-ready': ' 61 220 151', '--bb-accent': '45 212 222' };
-    const resolved = withMachineStateTokens(DARK_APP_WHITE_BED_THEME, (name) => tokens[name] ?? '');
-    expect(resolved.markerColors.ready).toBe('rgb(61, 220, 151)');
-    expect(resolved.markerColors.running).toBe('rgb(45, 212, 222)');
-    expect(resolved.markerColors.alarm).toBe(DARK_APP_WHITE_BED_THEME.markerColors.alarm);
-    expect(resolved.markerGlow).toBe('rgba(45, 212, 222, 0.55)');
-    expect(resolved.markerGlowEdge).toBe('rgba(45, 212, 222, 0)');
-    expect(withMachineStateTokens(DARK_APP_WHITE_BED_THEME, () => null)).toBe(DARK_APP_WHITE_BED_THEME);
+  it.each(ALL_THEMES)('$id: every marker tone reads at 3:1 on the bed, also over the running glow', (theme) => {
+    for (const [tone, color] of Object.entries(theme.markerColors)) {
+      expect(contrast(color, theme.bedFill), tone).toBeGreaterThanOrEqual(3);
+    }
+    // The glow's strongest point is its centre: the running ring and dot sit on it.
+    const glowAt = composite(theme.markerGlow, theme.bedFill);
+    expect(contrast(theme.markerColors.running, glowAt)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('takes marker colours from the bed tone, using the state token values of the matching theme', () => {
+    const css = readFileSync('src/index.css', 'utf8');
+    const tokens = (scheme: 'dark' | 'light') => {
+      const block = css.slice(css.indexOf(`html[data-theme='${scheme}']`));
+      const read = (name: string) => {
+        const match = block.match(new RegExp(`${name}:\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)`));
+        if (!match) throw new Error(`missing ${name}`);
+        return '#' + match.slice(1, 4).map((part) => Number(part).toString(16).padStart(2, '0')).join('');
+      };
+      return {
+        neutral: read('--bb-text-dim'),
+        ready: read('--bb-state-ready'),
+        running: read('--bb-accent'),
+        paused: read('--bb-warning'),
+        alarm: read('--bb-error'),
+      };
+    };
+    expect(DARK_APP_WHITE_BED_THEME.markerColors).toEqual(tokens('light'));
+    expect(LIGHT_APP_WHITE_BED_THEME.markerColors).toEqual(tokens('light'));
+    expect(DARK_APP_DARK_BED_THEME.markerColors).toEqual(tokens('dark'));
+    expect(LIGHT_APP_DARK_BED_THEME.markerColors).toEqual(tokens('dark'));
   });
 });
 

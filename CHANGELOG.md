@@ -12,11 +12,13 @@
   System, including a live change of the system setting), and "Dark workspace
   background" still decides whether the work area itself is white or dark.
   Ruler numbers use the app typeface. Selection outlines, handles, rotate
-  arrows, the selection box and snap guides use the teal accent. The laser
-  position marker is a ring with a centre dot and four ticks, coloured by the
-  machine state (green ready, teal running with a soft glow, amber paused, red
-  alarm, grey disconnected). Sizes, click areas and what each part does are
-  unchanged.
+  arrows and snap guides use the teal accent. A selection box dragged from
+  left to right is teal; one dragged from right to left (which also picks
+  objects it only touches) stays green. The laser position marker is a ring
+  with a centre dot and four ticks, coloured by the machine state (green
+  ready, teal running with a soft glow, amber paused, red alarm, grey
+  disconnected), in shades chosen to stand out on a white or a dark work area.
+  Sizes, click areas and what each part does are unchanged.
 
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
