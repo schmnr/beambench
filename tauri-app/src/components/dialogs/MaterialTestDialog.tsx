@@ -199,8 +199,7 @@ function AxisNumberField({
           hideLabel
           value={String(value)}
           options={choices.map((width) => ({ value: String(width), label: String(width) }))}
-          // Like a native select, picking the shown choice again changes nothing.
-          onChange={(next) => { if (Number(next) !== value) onChange(Number(next)); }}
+          onChange={(next) => onChange(Number(next))}
           selectClassName="w-full"
         />
       </div>
@@ -209,22 +208,20 @@ function AxisNumberField({
   return (
     <label className="min-w-0 space-y-1 text-label">
       {visibleLabel}
-      {(
-        <NumberStepper
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          onBlur={() => {
-            if (clampOnBlur && min !== undefined && max !== undefined) {
-              onChange(Math.max(min, Math.min(max, value)));
-            }
-          }}
-          min={min}
-          max={max}
-          step={step}
-          containerClassName="w-full"
-          className="h-bb-control w-full min-w-0 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors hover:border-bb-text-muted"
-        />
-      )}
+      <NumberStepper
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        onBlur={() => {
+          if (clampOnBlur && min !== undefined && max !== undefined) {
+            onChange(Math.max(min, Math.min(max, value)));
+          }
+        }}
+        min={min}
+        max={max}
+        step={step}
+        containerClassName="w-full"
+        className="h-bb-control w-full min-w-0 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors hover:border-bb-text-muted"
+      />
     </label>
   );
 }
@@ -500,65 +497,63 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     return (
       <DialogSection title={label}>
         <div className="space-y-2">
-        <Select
-          label={t('dialog.material_test.param')}
-          testId={`qt-material-${axisKey}-param`}
-          value={axis.param}
-          onChange={(value) => {
-            // Like a native select, picking the shown choice again changes nothing.
-            if (value === axis.param) return;
-            setAxisMessage(null);
-            const param = value as MaterialTestAxisParam;
-            updateAxis(axisKey, { param, ...axisRangeFor(param, !!galvo, source) });
-          }}
-          selectClassName="min-w-0 flex-1"
-          options={[...axisOptions, ...(galvo ? galvoAxisOptions : [])].map((option) => ({
-            value: option.value,
-            label: option.label,
-            disabled:
-              option.value === settings[axisKey === 'x_axis' ? 'y_axis' : 'x_axis'].param ||
-              (option.value === 'interval' && intervalDisabled) ||
-              !axisParamAvailable(option.value, source),
-          }))}
-        />
-        <div className="grid grid-cols-3 gap-2">
-          <AxisNumberField
-            label={t('dialog.material_test.count')}
-            value={axis.count}
-            onChange={(v) => updateAxis(axisKey, { count: v })}
-            min={1}
-            max={10}
-            step={1}
+          <Select
+            label={t('dialog.material_test.param')}
+            testId={`qt-material-${axisKey}-param`}
+            value={axis.param}
+            onChange={(value) => {
+              setAxisMessage(null);
+              const param = value as MaterialTestAxisParam;
+              updateAxis(axisKey, { param, ...axisRangeFor(param, !!galvo, source) });
+            }}
+            selectClassName="min-w-0 flex-1"
+            options={[...axisOptions, ...(galvo ? galvoAxisOptions : [])].map((option) => ({
+              value: option.value,
+              label: option.label,
+              disabled:
+                option.value === settings[axisKey === 'x_axis' ? 'y_axis' : 'x_axis'].param ||
+                (option.value === 'interval' && intervalDisabled) ||
+                !axisParamAvailable(option.value, source),
+            }))}
           />
-          <AxisNumberField
-            label={axisValueLabel(t('dialog.material_test.min'), axis, displayUnit, speedLabel)}
-            value={axisDisplayValue(axis, 'min', displayUnit, speedTimeUnit)}
-            onChange={(v) =>
-              updateAxis(axisKey, {
-                min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
-              })
-            }
-            choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
-            clampOnBlur={axis.param === 'frequency'}
-            min={min}
-            max={max}
-            step={step}
-          />
-          <AxisNumberField
-            label={axisValueLabel(t('dialog.material_test.max'), axis, displayUnit, speedLabel)}
-            value={axisDisplayValue(axis, 'max', displayUnit, speedTimeUnit)}
-            onChange={(v) =>
-              updateAxis(axisKey, {
-                max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
-              })
-            }
-            choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
-            clampOnBlur={axis.param === 'frequency'}
-            min={min}
-            max={max}
-            step={step}
-          />
-        </div>
+          <div className="grid grid-cols-3 gap-2">
+            <AxisNumberField
+              label={t('dialog.material_test.count')}
+              value={axis.count}
+              onChange={(v) => updateAxis(axisKey, { count: v })}
+              min={1}
+              max={10}
+              step={1}
+            />
+            <AxisNumberField
+              label={axisValueLabel(t('dialog.material_test.min'), axis, displayUnit, speedLabel)}
+              value={axisDisplayValue(axis, 'min', displayUnit, speedTimeUnit)}
+              onChange={(v) =>
+                updateAxis(axisKey, {
+                  min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
+                })
+              }
+              choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+              clampOnBlur={axis.param === 'frequency'}
+              min={min}
+              max={max}
+              step={step}
+            />
+            <AxisNumberField
+              label={axisValueLabel(t('dialog.material_test.max'), axis, displayUnit, speedLabel)}
+              value={axisDisplayValue(axis, 'max', displayUnit, speedTimeUnit)}
+              onChange={(v) =>
+                updateAxis(axisKey, {
+                  max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
+                })
+              }
+              choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+              clampOnBlur={axis.param === 'frequency'}
+              min={min}
+              max={max}
+              step={step}
+            />
+          </div>
         </div>
       </DialogSection>
     );
@@ -597,9 +592,6 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
               testId="qt-material-recipe-select"
               value={selectedRecipeId}
               onChange={(value) => {
-                // Like a native select, picking the shown choice again changes nothing
-                // (it would put back the recipe's name over a typed one).
-                if (value === selectedRecipeId) return;
                 setSelectedRecipeId(value);
                 setRecipeName(recipes.find((r) => r.id === value)?.name ?? '');
               }}
@@ -667,8 +659,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
           label={t('dialog.material_test.operation')}
           testId="qt-material-operation"
           value={settings.sample_entry.operation}
-          // Like a native select, picking the shown choice again changes nothing.
-          onChange={(value) => { if (value !== settings.sample_entry.operation) setOperation(value as OperationType); }}
+          onChange={(value) => setOperation(value as OperationType)}
           options={operationOptions}
         />
         <NumberInput

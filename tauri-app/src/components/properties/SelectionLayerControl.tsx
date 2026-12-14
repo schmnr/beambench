@@ -90,8 +90,8 @@ export function SelectionLayerControl({ objects }: SelectionLayerControlProps) {
         options={options}
         selectClassName="min-w-[170px]"
         onChange={(layerId) => {
-          // Re-picking the layer already shown writes nothing, as a native select fired no change.
-          if (layerId === MIXED_LAYER_VALUE || layerId === shownValue) return;
+          // "Mixed" only describes a selection on several layers; it is not a layer to move to.
+          if (layerId === MIXED_LAYER_VALUE) return;
           void reassignLayer(objectIds, layerId);
         }}
       />

@@ -31,8 +31,6 @@ export function FillAngles({ raster, onChange, fieldWidthClassName }: {
           { value: ANGLES_MULTIPLE, label: t('marking.multiple') },
         ]}
         onChange={value => {
-          // Like a native select, picking the shown choice again changes nothing.
-          if (value === mode) return;
           if (value === 'single') setAngles(1, increment);
           else if (value === 'cross') setAngles(2, 90);
           else setAngles(3, 60);

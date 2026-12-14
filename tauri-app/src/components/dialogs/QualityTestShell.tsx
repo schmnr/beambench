@@ -667,8 +667,7 @@ export function MaterialPresetPicker({ seedOperation, onApplied }: MaterialPrese
         testId="qt-preset-picker"
         value={selected}
         disabled={loading}
-        // Like a native select, picking the shown choice again changes nothing.
-        onChange={(value) => { if (value !== selected) void handlePick(value); }}
+        onChange={(value) => { void handlePick(value); }}
         options={[
           { value: '', label: t('dialog.quality_test.custom_no_preset') },
           ...presets.map((p) => {

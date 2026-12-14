@@ -282,10 +282,7 @@ function CleanupPulseWidth({
         { value: '', label: t('panels.sub_layer_stack.depth_cleanup_same_as_layer') },
         ...offered.map((width) => ({ value: String(width), label: String(width) })),
       ]}
-      onChange={(next) => {
-        // Like a native select, picking the shown width again changes nothing.
-        if (next !== value) onChange(next === '' ? null : Number(next));
-      }}
+      onChange={(next) => onChange(next === '' ? null : Number(next))}
     />
   );
 }

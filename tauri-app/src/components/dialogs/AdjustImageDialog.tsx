@@ -875,11 +875,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
               hideLabel
               value={selectedPreset}
               options={presetOptions}
-              // The shared select reports a re-pick of the chosen preset; a native
-              // select never did, and re-applying it would undo edits made since.
-              onChange={(name) => {
-                if (name !== selectedPreset) applyPreset(name);
-              }}
+              onChange={applyPreset}
               disabled={busy}
               selectClassName="w-full"
               testId="adjust-preset-select"

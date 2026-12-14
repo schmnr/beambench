@@ -878,11 +878,7 @@ export function PreviewWindow({
                 value: String(s),
                 label: t('dialog.preview.speed_multiplier', { value: s }),
               }))}
-              onChange={(value) => {
-                // The shared Select reports a re-pick of the current option too.
-                const next = Number(value);
-                if (next !== playbackSpeed) setPlaybackSpeed(next);
-              }}
+              onChange={(value) => setPlaybackSpeed(Number(value))}
             />
           </div>
         </Panel>

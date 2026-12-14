@@ -85,8 +85,6 @@ export function GalvoCutFields({
             value={widthValue}
             options={widthOptions}
             onChange={(value) => {
-              // Like a native select, picking the shown width again changes nothing.
-              if (value === widthValue) return;
               onChange({
                 ...settings,
                 pulse_width_ns: value === '' ? null : Number(value),
