@@ -3198,6 +3198,7 @@
         "laser_not_listed": "내 레이저가 목록에 없습니다"
       },
       "material_library": {
+        "deleted_notice": "{name} 삭제됨",
         "operation": {
           "line": "라인",
           "fill": "채우기",

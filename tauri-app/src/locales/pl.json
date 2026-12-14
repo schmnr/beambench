@@ -3198,6 +3198,7 @@
         "laser_not_listed": "Mojego lasera nie ma na liście"
       },
       "material_library": {
+        "deleted_notice": "Usunięto: {name}",
         "operation": {
           "line": "Linia",
           "fill": "Wypełnij",

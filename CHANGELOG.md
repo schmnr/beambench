@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Deleting a material preset now shows a notice with Undo, so a slip no longer
+  loses it. A new preset opens straight in its editor with the name selected
+  and is scrolled into view.
 - Hold the right mouse button and drag to pan the canvas. A right-click
   without dragging still opens the menu.
 - In the dark theme with a white bed, the area around the bed is now a mid

@@ -3198,6 +3198,7 @@
         "laser_not_listed": "我的激光机不在列表中"
       },
       "material_library": {
+        "deleted_notice": "已删除 {name}",
         "operation": {
           "line": "线",
           "fill": "填充",

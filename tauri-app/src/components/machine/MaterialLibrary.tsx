@@ -2,7 +2,7 @@ import { pinSource, khz, ns } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
+import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
@@ -131,6 +131,16 @@ export function MaterialLibrary() {
   const [deviceFilter, setDeviceFilter] = useState<string>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingPreset, setEditingPreset] = useState<MaterialPreset | null>(null);
+  // The preset just added: its editor scrolls into view and takes focus once.
+  const [revealId, setRevealId] = useState<string | null>(null);
+  const revealEditor = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    element.scrollIntoView?.({ block: 'nearest' });
+    const name = element.querySelector('input');
+    name?.focus();
+    name?.select();
+    setRevealId(null);
+  }, []);
   const [editName, setEditName] = useState('');
   const [editMaterial, setEditMaterial] = useState('');
   const [editThickness, setEditThickness] = useState('');
@@ -200,10 +210,10 @@ export function MaterialLibrary() {
   const primary = layerForRecipe?.entries[0];
   const canAdd = !features.galvo || (primary && canCapture(primary));
 
-  function handleAdd(): void {
+  async function handleAdd(): Promise<void> {
     if (!canAdd) return;
     const seed = features.galvo && primary ? pinSource(primary, profile) : newMaterialEntry();
-    savePreset(withMaterialEntries({
+    const created = withMaterialEntries({
       id: crypto.randomUUID(),
       name: t('panels.machine.material_library.new_preset'),
       material: t('panels.machine.material_library.custom_material'),
@@ -215,7 +225,31 @@ export function MaterialLibrary() {
       passes: 1,
       notes: '',
       category: '',
-    }, [seed]));
+    }, [seed]);
+    // Leave an edit in progress alone: its unsaved changes come first.
+    const canOpen = editingId === null || !hasUnsavedChanges;
+    if (!(await savePreset(created)) || !canOpen) return;
+    // A new preset lands at the end of the list. Open it for editing and
+    // bring it into view, so there is no hunting for it.
+    setSearch('');
+    setOpFilter('all');
+    setDeviceFilter('all');
+    beginEditing(created);
+    setRevealId(created.id);
+  }
+
+  function handleDelete(preset: MaterialPreset): void {
+    void Promise.resolve(deletePreset(preset.id)).then(() => {
+      useNotificationStore.getState().push(
+        t('panels.machine.material_library.deleted_notice', { name: preset.name }),
+        'info',
+        {
+          actionLabel: t('menus.edit.undo'),
+          onAction: () => { void savePreset(preset); },
+          autoDismissMs: 12000,
+        },
+      );
+    });
   }
 
   const hasUnsavedChanges = editingPreset !== null && (
@@ -500,6 +534,8 @@ export function MaterialLibrary() {
             editingId === preset.id ? (
               <div
                 key={preset.id}
+                ref={preset.id === revealId ? revealEditor : undefined}
+                data-testid="material-preset-editor"
                 className="flex flex-col gap-1 rounded-bb-control bg-bb-surface-2 p-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
               >
                 {!!preset.entries?.length && <p className="m-0 text-hint text-bb-text-muted">{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</p>}
@@ -585,7 +621,7 @@ export function MaterialLibrary() {
                     size="header"
                     icon={<Trash2 size={14} />}
                     label={t('panels.machine.material_library.delete')}
-                    onClick={() => deletePreset(preset.id)}
+                    onClick={() => handleDelete(preset)}
                   />
                 </div>
               </div>

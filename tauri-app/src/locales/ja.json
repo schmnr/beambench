@@ -3198,6 +3198,7 @@
         "laser_not_listed": "自分のレーザーが一覧にありません"
       },
       "material_library": {
+        "deleted_notice": "{name} を削除しました",
         "operation": {
           "line": "ライン",
           "fill": "埋める",

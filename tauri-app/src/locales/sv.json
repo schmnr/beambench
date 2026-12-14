@@ -3198,6 +3198,7 @@
         "laser_not_listed": "Min laser finns inte i listan"
       },
       "material_library": {
+        "deleted_notice": "Tog bort {name}",
         "operation": {
           "line": "Linje",
           "fill": "Fyll",

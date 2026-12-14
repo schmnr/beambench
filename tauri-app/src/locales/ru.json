@@ -3198,6 +3198,7 @@
         "laser_not_listed": "Моего лазера нет в списке"
       },
       "material_library": {
+        "deleted_notice": "Удалено: {name}",
         "operation": {
           "line": "Линия",
           "fill": "Заполнить",

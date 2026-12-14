@@ -3198,6 +3198,7 @@
         "laser_not_listed": "Meu laser não está na lista"
       },
       "material_library": {
+        "deleted_notice": "{name} excluído",
         "operation": {
           "line": "Linha",
           "fill": "Preencher",

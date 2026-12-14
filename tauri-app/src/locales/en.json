@@ -3350,6 +3350,7 @@
         "laser_not_listed": "My laser is not listed"
       },
       "material_library": {
+        "deleted_notice": "Deleted {name}",
         "operation": {
           "line": "Line",
           "fill": "Fill",

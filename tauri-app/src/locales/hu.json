@@ -3198,6 +3198,7 @@
         "laser_not_listed": "A lézerem nincs a listán"
       },
       "material_library": {
+        "deleted_notice": "Törölve: {name}",
         "operation": {
           "line": "Vonal",
           "fill": "Töltse ki",

@@ -3198,6 +3198,7 @@
         "laser_not_listed": "Mi láser no aparece en la lista"
       },
       "material_library": {
+        "deleted_notice": "Se ha eliminado {name}",
         "operation": {
           "line": "Línea",
           "fill": "Rellenar",

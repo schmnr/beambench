@@ -3198,6 +3198,7 @@
         "laser_not_listed": "Min laser er ikke på listen"
       },
       "material_library": {
+        "deleted_notice": "Slettede {name}",
         "operation": {
           "line": "Linje",
           "fill": "Fyld",

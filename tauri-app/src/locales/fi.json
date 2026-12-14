@@ -3198,6 +3198,7 @@
         "laser_not_listed": "Laserini ei ole luettelossa"
       },
       "material_library": {
+        "deleted_notice": "Poistettu: {name}",
         "operation": {
           "line": "rivi",
           "fill": "Täytä",
