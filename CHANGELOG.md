@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The cut settings in the Layers panel have the refreshed look: sub-layers are
+  tabs, Mode and the other choices use the app's own drop-down lists, and each
+  group of settings (Vector, Raster, 3D Sliced, galvo) sits under a plain
+  heading. Every setting keeps its value, range and behavior. The Cut settings
+  window can now be moved and resized, and the eye on each layer tab above the
+  canvas is its own button that says which layer it shows or hides.
+
 - The top of the Layers panel has the refreshed look: a plain "Layer" heading
   with small named icon buttons, arrow icons for moving a layer earlier or later
   in the run order, and Show, Output and Air Assist as switches you can also flip
