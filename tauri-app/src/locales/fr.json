@@ -1538,6 +1538,8 @@
       "review_probe_included": "Inclut {count} vérification(s) série en lecture seule.",
       "review_diff_only_note": "Seuls les périphériques apparus pendant l'analyse sont inclus. Les numéros de série USB et votre projet ouvert ne sont jamais envoyés.",
       "sent_remembered": "Merci. Beam Bench retiendra ce laser. Lorsqu'une nouvelle version pourra faire davantage avec lui, vous le verrez ici.",
+      "saved_local": "Enregistré sur cet ordinateur. Rien n’a été envoyé. Une fois en ligne, vérifiez et envoyez le rapport.",
+      "remember_failed": "Beam Bench n’a pas pu mémoriser ce laser sur cet ordinateur.",
       "sent_network_only": "Merci. Nous avons reçu les informations de votre laser et allons les examiner."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "L'accès USB n'a pas été modifié. La demande de mot de passe a été fermée ou le mot de passe n'a pas été accepté.",
     "usb_access_no_prompt": "Ce bureau n'a pas pu demander le mot de passe administrateur. La documentation de Beam Bench explique comment autoriser l'accès USB à la main.",
     "depth_map_too_large": "Cette image 3D par couches est trop grande pour être préparée. Utilisez moins de passes, un intervalle de ligne plus large ou une taille plus petite.",
+    "onboarding_scan_failed": "Impossible de lister les appareils. Relancez l’analyse.",
     "onboarding_job_active": "Terminez ou arrêtez la tâche en cours avant d'analyser ou d'interroger.",
     "onboarding_no_baseline": "Lancez d'abord la première analyse avec le laser débranché avant d'analyser à nouveau.",
     "onboarding_port_not_in_diff": "Ce port série n'a pas été trouvé dans les résultats de l'analyse."

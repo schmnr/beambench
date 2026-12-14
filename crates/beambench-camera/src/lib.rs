@@ -98,7 +98,7 @@ fn native_camera_slug(display_name: &str) -> String {
 }
 
 #[cfg(target_os = "macos")]
-fn query_macos_native_devices() -> Vec<CameraDeviceInfo> {
+fn query_macos_native_devices() -> Option<Vec<CameraDeviceInfo>> {
     let output = match std::process::Command::new("system_profiler")
         .args(["-json", "SPCameraDataType"])
         .output()
@@ -106,7 +106,7 @@ fn query_macos_native_devices() -> Vec<CameraDeviceInfo> {
         Ok(output) => output,
         Err(err) => {
             warn!("Failed to run system_profiler SPCameraDataType for camera discovery: {err}");
-            return Vec::new();
+            return None;
         }
     };
     if !output.status.success() {
@@ -115,53 +115,55 @@ fn query_macos_native_devices() -> Vec<CameraDeviceInfo> {
             stderr = %String::from_utf8_lossy(&output.stderr),
             "system_profiler SPCameraDataType failed during camera discovery",
         );
-        return Vec::new();
+        return None;
     }
 
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(&output.stdout) else {
         warn!("system_profiler SPCameraDataType returned invalid JSON during camera discovery");
-        return Vec::new();
+        return None;
     };
     let Some(devices) = value
         .get("SPCameraDataType")
         .and_then(serde_json::Value::as_array)
     else {
         warn!("system_profiler SPCameraDataType JSON did not contain a camera device array");
-        return Vec::new();
+        return None;
     };
 
     let mut counts = std::collections::HashMap::<String, usize>::new();
-    devices
-        .iter()
-        .filter_map(|info| {
-            let display_name = info.get("_name")?.as_str()?.trim().to_string();
-            if display_name.is_empty() {
-                return None;
-            }
-            let stable_name = info
-                .get("spcamera_unique-id")
-                .and_then(serde_json::Value::as_str)
-                .filter(|value| !value.trim().is_empty())
-                .unwrap_or(&display_name);
-            let base_slug = native_camera_slug(stable_name);
-            let count = counts.entry(base_slug.clone()).or_insert(0);
-            *count += 1;
-            let camera_slug = if *count == 1 {
-                base_slug
-            } else {
-                format!("{base_slug}-{count}")
-            };
-            Some(CameraDeviceInfo {
-                camera_id: format!("{NATIVE_CAMERA_PREFIX}{camera_slug}"),
-                display_name: display_name.to_string(),
-                backend_kind: CameraBackendKind::Native,
-                available: true,
-                width_px: 0,
-                height_px: 0,
-                status_text: "Ready".to_string(),
+    Some(
+        devices
+            .iter()
+            .filter_map(|info| {
+                let display_name = info.get("_name")?.as_str()?.trim().to_string();
+                if display_name.is_empty() {
+                    return None;
+                }
+                let stable_name = info
+                    .get("spcamera_unique-id")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or(&display_name);
+                let base_slug = native_camera_slug(stable_name);
+                let count = counts.entry(base_slug.clone()).or_insert(0);
+                *count += 1;
+                let camera_slug = if *count == 1 {
+                    base_slug
+                } else {
+                    format!("{base_slug}-{count}")
+                };
+                Some(CameraDeviceInfo {
+                    camera_id: format!("{NATIVE_CAMERA_PREFIX}{camera_slug}"),
+                    display_name: display_name.to_string(),
+                    backend_kind: CameraBackendKind::Native,
+                    available: true,
+                    width_px: 0,
+                    height_px: 0,
+                    status_text: "Ready".to_string(),
+                })
             })
-        })
-        .collect()
+            .collect(),
+    )
 }
 
 #[cfg(target_os = "macos")]
@@ -174,7 +176,7 @@ fn native_devices() -> Vec<CameraDeviceInfo> {
         return cached.devices.clone();
     }
 
-    let devices = query_macos_native_devices();
+    let devices = query_macos_native_devices().unwrap_or_default();
     if let Ok(mut guard) = cache.lock() {
         *guard = Some(MacosNativeDeviceCache {
             devices: devices.clone(),
@@ -186,39 +188,46 @@ fn native_devices() -> Vec<CameraDeviceInfo> {
 
 #[cfg(not(target_os = "macos"))]
 fn native_devices() -> Vec<CameraDeviceInfo> {
+    query_native_devices().unwrap_or_default()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn query_native_devices() -> Option<Vec<CameraDeviceInfo>> {
     let Some(backend) = nokhwa::native_api_backend() else {
         warn!("No native camera backend is available");
-        return Vec::new();
+        return None;
     };
     let devices = match nokhwa::query(backend) {
         Ok(devices) => devices,
         Err(err) => {
             warn!("Failed to query native cameras: {err}");
-            return Vec::new();
+            return None;
         }
     };
 
-    devices
-        .into_iter()
-        .enumerate()
-        .map(|(idx, info)| {
-            let human_name = camera_display_name(&info.human_name());
-            let display_name = if human_name.is_empty() {
-                format!("Camera {}", idx + 1)
-            } else {
-                human_name
-            };
-            CameraDeviceInfo {
-                camera_id: native_camera_id(&info),
-                display_name,
-                backend_kind: CameraBackendKind::Native,
-                available: true,
-                width_px: 0,
-                height_px: 0,
-                status_text: "Ready".to_string(),
-            }
-        })
-        .collect()
+    Some(
+        devices
+            .into_iter()
+            .enumerate()
+            .map(|(idx, info)| {
+                let human_name = camera_display_name(&info.human_name());
+                let display_name = if human_name.is_empty() {
+                    format!("Camera {}", idx + 1)
+                } else {
+                    human_name
+                };
+                CameraDeviceInfo {
+                    camera_id: native_camera_id(&info),
+                    display_name,
+                    backend_kind: CameraBackendKind::Native,
+                    available: true,
+                    width_px: 0,
+                    height_px: 0,
+                    status_text: "Ready".to_string(),
+                }
+            })
+            .collect(),
+    )
 }
 
 pub fn list_cameras() -> Vec<CameraDeviceInfo> {
@@ -232,22 +241,14 @@ pub fn list_cameras() -> Vec<CameraDeviceInfo> {
 /// List native OS cameras without debug mock cameras and without returning a
 /// stale macOS cache entry, so before/after hardware diffs see newly plugged
 /// cameras immediately. Never opens a camera stream.
-pub fn list_native_cameras_fresh() -> Vec<CameraDeviceInfo> {
+pub fn list_native_cameras_fresh() -> Option<Vec<CameraDeviceInfo>> {
     #[cfg(target_os = "macos")]
     {
-        let devices = query_macos_native_devices();
-        let cache = MACOS_NATIVE_DEVICE_CACHE.get_or_init(|| Mutex::new(None));
-        if let Ok(mut guard) = cache.lock() {
-            *guard = Some(MacosNativeDeviceCache {
-                devices: devices.clone(),
-                updated_at: Instant::now(),
-            });
-        }
-        devices
+        query_macos_native_devices()
     }
     #[cfg(not(target_os = "macos"))]
     {
-        native_devices()
+        query_native_devices()
     }
 }
 

@@ -64,6 +64,7 @@ export function ScanStep() {
         <button
           type="button"
           className="text-xs text-bb-accent underline underline-offset-2 hover:text-bb-accent-hover"
+          disabled={busy}
           onClick={skipToNetworkDossier}
           data-testid="onboarding-network-skip-btn"
         >

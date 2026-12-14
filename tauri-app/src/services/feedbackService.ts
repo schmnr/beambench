@@ -24,6 +24,10 @@ export const feedbackService = {
     return invoke<DiagnosticBundleV1>('preview_feedback_report', { input });
   },
 
+  previewOnboardingReport(input: FeedbackReportInput): Promise<unknown> {
+    return invoke('preview_onboarding_report', { input });
+  },
+
   async saveReport(input: FeedbackReportInput): Promise<SavedReport> {
     const extension = input.include_project_file ? 'zip' : 'json';
     const selected = await save({

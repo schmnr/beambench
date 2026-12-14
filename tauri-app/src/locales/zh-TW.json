@@ -1538,6 +1538,8 @@
       "review_probe_included": "包含 {count} 次唯讀序列埠查詢紀錄。",
       "review_diff_only_note": "僅包含掃描期間新出現的裝置。絕不會傳送 USB 序號或您目前開啟的專案。",
       "sent_remembered": "謝謝您。Beam Bench 會記住這台雷射機。當新版本支援更多功能時，您會在這裡看到提示。",
+      "saved_local": "已儲存在這台電腦，尚未傳送。連線後，請檢查並傳送報告。",
+      "remember_failed": "Beam Bench 無法在這台電腦記住此雷射機。",
       "sent_network_only": "謝謝您。我們已收到您雷射機的資訊，並將進行檢視。"
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "USB 存取未變更。密碼提示已關閉，或密碼未被接受。",
     "usb_access_no_prompt": "此桌面無法詢問管理員密碼。Beam Bench 文件說明了如何手動允許 USB 存取。",
     "depth_map_too_large": "此 3D 分層影像過大，無法準備。請減少通過次數、加大線間距或縮小尺寸。",
+    "onboarding_scan_failed": "無法列出裝置。請重新掃描。",
     "onboarding_job_active": "掃描或查詢之前，請先完成或停止正在執行的工作。",
     "onboarding_no_baseline": "再次掃描之前，請先在拔下雷射機的狀態下執行第一次掃描。",
     "onboarding_port_not_in_diff": "掃描結果中找不到該序列埠。"

@@ -26,7 +26,7 @@ struct UsbPort {
 }
 
 fn usb_ports() -> Option<Vec<UsbPort>> {
-    let ports = serialport::available_ports().ok()?;
+    let ports = serialport::port_metadata().ok()?;
     Some(
         ports
             .into_iter()

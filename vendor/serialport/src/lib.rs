@@ -914,6 +914,15 @@ pub fn new<'a>(path: impl Into<std::borrow::Cow<'a, str>>, baud_rate: u32) -> Se
     }
 }
 
+/// Enumerate metadata without opening legacy UARTs on Linux.
+pub fn port_metadata() -> Result<Vec<SerialPortInfo>> {
+    #[cfg(all(target_os = "linux", not(target_env = "musl"), feature = "libudev"))]
+    return crate::posix::port_metadata();
+
+    #[cfg(not(all(target_os = "linux", not(target_env = "musl"), feature = "libudev")))]
+    available_ports()
+}
+
 /// Returns a list of all serial ports on system
 ///
 /// It is not guaranteed that these ports exist or are available even if they're

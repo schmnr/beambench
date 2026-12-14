@@ -6,7 +6,7 @@ import { feedbackService } from '../../../services/feedbackService';
 import { onboardingService } from '../../../services/onboardingService';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { isUserCancel } from '../../../utils/userCancel';
-import type { DiagnosticBundleV1, FeedbackReportInput } from '../../../types/feedback';
+import type { FeedbackReportInput } from '../../../types/feedback';
 
 export function ReviewStep() {
   const { t } = useTranslation();
@@ -19,7 +19,7 @@ export function ReviewStep() {
   const setError = useOnboardingStore((s) => s.setError);
 
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [preview, setPreview] = useState<DiagnosticBundleV1 | null>(null);
+  const [preview, setPreview] = useState<unknown>(null);
   const [busyAction, setBusyAction] = useState<'preview' | 'save' | 'submit' | null>(null);
 
   const notesSummary = useMemo(() => {
@@ -52,11 +52,8 @@ export function ReviewStep() {
     [dossier.brand_and_model, notesSummary, replyToEmail],
   );
 
-  const rememberIfFingerprinted = async (): Promise<boolean> => {
-    if (!triage?.fingerprint) return false;
-    await onboardingService.rememberLaser(triage.fingerprint, dossier, true);
-    return true;
-  };
+  const session = useOnboardingStore((s) => s.session);
+  const isCurrent = () => useOnboardingStore.getState().session === session;
 
   const handleTogglePreview = async () => {
     if (previewOpen) {
@@ -66,45 +63,45 @@ export function ReviewStep() {
     setBusyAction('preview');
     setError(null);
     try {
-      const bundle = await feedbackService.previewReport(reportInput);
-      setPreview(bundle);
+      const request = await feedbackService.previewOnboardingReport(reportInput);
+      if (!isCurrent()) return;
+      setPreview(request);
       setPreviewOpen(true);
     } catch (err) {
-      setError(String(err));
+      if (isCurrent()) setError(String(err));
     } finally {
       setBusyAction(null);
     }
   };
 
-  const handleSubmit = async () => {
-    setBusyAction('submit');
-    setError(null);
+  const deliver = async (action: 'save' | 'submit') => {
+    setBusyAction(action);
+    useOnboardingStore.setState({ delivering: true, error: null });
     try {
-      const response = await feedbackService.submitReport(reportInput);
-      const remembered = await rememberIfFingerprinted();
-      markSent({ reportId: response.report_id, remembered });
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleSave = async () => {
-    setBusyAction('save');
-    setError(null);
-    try {
-      const saved = await feedbackService.saveReport(reportInput);
-      const remembered = await rememberIfFingerprinted();
-      markSent({ savedPath: saved.path, remembered });
-    } catch (err) {
-      if (!isUserCancel(err)) {
-        setError(String(err));
+      const receipt = action === 'submit'
+        ? { reportId: (await feedbackService.submitReport(reportInput)).report_id }
+        : { savedPath: (await feedbackService.saveReport(reportInput)).path };
+      if (!isCurrent()) return;
+      // A subsequent local write failure must never invite a second submission.
+      markSent({ ...receipt, remembered: false });
+      if (triage?.fingerprint) {
+        try {
+          await onboardingService.rememberLaser(triage.fingerprint, dossier, action === 'submit');
+          if (isCurrent()) useOnboardingStore.setState({ remembered: true });
+        } catch {
+          if (isCurrent()) setError(t('dialog.onboarding.remember_failed'));
+        }
       }
+    } catch (err) {
+      if (isCurrent() && !isUserCancel(err)) setError(String(err));
     } finally {
+      if (isCurrent()) useOnboardingStore.setState({ delivering: false });
       setBusyAction(null);
     }
   };
+
+  const handleSave = () => void deliver('save');
+  const handleSubmit = () => void deliver('submit');
 
   const deviceCount = triage
     ? triage.diff.usb_devices.length +
@@ -171,7 +168,7 @@ export function ReviewStep() {
             icon={<Save size={14} />}
             busy={busyAction === 'save'}
             disabled={busyAction !== null && busyAction !== 'save'}
-            onClick={() => void handleSave()}
+            onClick={handleSave}
             data-testid="onboarding-save-file-btn"
           >
             {t('dialog.feedback.save_report_to_file')}
@@ -181,7 +178,7 @@ export function ReviewStep() {
             icon={<Send size={14} />}
             busy={busyAction === 'submit'}
             disabled={busyAction !== null && busyAction !== 'submit'}
-            onClick={() => void handleSubmit()}
+            onClick={handleSubmit}
             data-testid="onboarding-submit-btn"
           >
             {t('dialog.feedback.send_to_beam_bench')}

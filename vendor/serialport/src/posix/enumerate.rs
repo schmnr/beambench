@@ -509,8 +509,18 @@ cfg_if! {
         /// The `SerialPortInfo` struct contains the name of the port
         /// which can be used for opening it.
         pub fn available_ports() -> Result<Vec<SerialPortInfo>> {
+            enumerate_tty(|node| crate::new(node, 9600).open().is_ok())
+        }
+
+        /// Read-only enumeration. Legacy UARTs need an active check, so omit them.
+        pub fn port_metadata() -> Result<Vec<SerialPortInfo>> {
+            enumerate_tty(|_| false)
+        }
+
+        fn enumerate_tty(legacy_uart_available: impl Fn(&str) -> bool) -> Result<Vec<SerialPortInfo>> {
             let mut vec = Vec::new();
-            if let Ok(context) = libudev::Context::new() {
+            {
+                let context = libudev::Context::new()?;
                 let mut enumerator = libudev::Enumerator::new(&context)?;
                 enumerator.match_subsystem("tty")?;
                 let devices = enumerator.scan_devices()?;
@@ -519,7 +529,7 @@ cfg_if! {
                         let parent = d.parent();
                         if parent.is_some() || is_rfcomm(&d) {
                             if let Some(driver) = parent.as_ref().and_then(|d| d.driver()) {
-                                if driver == "serial8250" && crate::new(devnode, 9600).open().is_err() {
+                                if driver == "serial8250" && !legacy_uart_available(devnode) {
                                     continue;
                                 }
                             }

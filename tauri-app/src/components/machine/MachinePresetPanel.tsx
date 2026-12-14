@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
-import { openFeedbackReport, openLaserOnboarding } from '../../feedbackEvents';
+import { openFeedbackReport } from '../../feedbackEvents';
 import type { MachineProfile, MachineProfilePreset, ProfileFieldDiff } from '../../types/machine';
 import { Select } from '../shared/Select';
 import { DialogButton } from '../shared/DialogPrimitives';
 
 interface MachinePresetPanelProps {
+  onOnboard?: () => void;
   profile: MachineProfile;
   profileExists: boolean;
   dirty: boolean;
@@ -27,6 +28,7 @@ export function MachinePresetPanel({
   profileExists,
   dirty,
   onApplied,
+  onOnboard,
 }: MachinePresetPanelProps) {
   const { t } = useTranslation();
   const pushNotification = useNotificationStore((s) => s.push);
@@ -170,7 +172,7 @@ export function MachinePresetPanel({
           <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.community_help')}</p>
           <div className="flex flex-wrap gap-1.5">
             <DialogButton
-              onClick={() => openLaserOnboarding()}
+              onClick={onOnboard}
               data-testid="machine-preset-laser-not-listed"
             >
               {t('panels.machine.preset.laser_not_listed')}

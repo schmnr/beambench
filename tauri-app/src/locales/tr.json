@@ -1538,6 +1538,8 @@
       "review_probe_included": "{count} salt okunur seri kontrol içerir.",
       "review_diff_only_note": "Yalnızca tarama sırasında görünen aygıtlar dahil edilir. USB seri numaraları ve açık projeniz asla gönderilmez.",
       "sent_remembered": "Teşekkürler. Beam Bench bu lazeri hatırlayacak. Yeni bir sürüm onunla daha fazlasını yapabildiğinde bunu burada göreceksiniz.",
+      "saved_local": "Bu bilgisayara kaydedildi. Hiçbir şey gönderilmedi. Çevrimiçi olduğunuzda raporu inceleyip gönderin.",
+      "remember_failed": "Beam Bench bu lazeri bu bilgisayarda hatırlayamadı.",
       "sent_network_only": "Teşekkürler. Lazer bilgilerinizi aldık ve inceleyeceğiz."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "USB erişimi değiştirilmedi. Parola penceresi kapatıldı veya parola kabul edilmedi.",
     "usb_access_no_prompt": "Bu masaüstü yönetici parolasını soramadı. Beam Bench belgeleri USB erişimine elle nasıl izin verileceğini gösterir.",
     "depth_map_too_large": "Bu 3D katmanlı resim hazırlanamayacak kadar büyük. Daha az geçiş, daha geniş çizgi aralığı veya daha küçük boyut kullanın.",
+    "onboarding_scan_failed": "Cihazlar listelenemedi. Tekrar tarayın.",
     "onboarding_job_active": "Tarama veya sorgulama yapmadan önce çalışan işi bitirin veya durdurun.",
     "onboarding_no_baseline": "Tekrar taramadan önce lazer takılı değilken ilk taramayı çalıştırın.",
     "onboarding_port_not_in_diff": "Bu seri port tarama sonuçlarında bulunamadı."

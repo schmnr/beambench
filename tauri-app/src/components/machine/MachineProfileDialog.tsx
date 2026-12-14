@@ -19,6 +19,7 @@ import { Toggle } from '../shared/Toggle';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { LaserOnboardingDialog } from '../dialogs/LaserOnboardingDialog';
 import { MachinePresetPanel } from './MachinePresetPanel';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
@@ -29,6 +30,7 @@ import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared
 
 interface MachineProfileDialogProps {
   onClose: () => void;
+  onConnect?: () => void;
 }
 type PendingProfileAction =
   | { type: 'new' }
@@ -41,7 +43,9 @@ function formatErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
+export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialogProps) {
+  const [onboarding, setOnboarding] = useState(false);
+  const [connectAfterClose, setConnectAfterClose] = useState(false);
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   const profiles = useMachineStore((s) => s.profiles);
@@ -246,6 +250,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
   const handleSaveAndClose = async () => {
     if (await handleSave()) {
       onClose();
+      if (connectAfterClose) onConnect?.();
     }
   };
 
@@ -253,6 +258,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
     setIsDirty(false);
     setClosePromptVisible(false);
     onClose();
+    if (connectAfterClose) onConnect?.();
   };
 
   const handleDelete = async () => {
@@ -307,6 +313,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
   const isRuidaProfile = editingProfile?.firmware_type.trim().toLowerCase() === 'ruida';
 
   return createPortal(
+    <>
     <MovableResizableDialogFrame
       title={t('dialog.machine_profile.title')}
       titleId="machine-profiles-dialog-title"
@@ -355,7 +362,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
             role="alert"
             actions={(
               <>
-                <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setClosePromptVisible(false)}>{t('dialog.machine_profile.keep_editing')}</DialogButton>
+                <DialogButton tone={DIALOG_TONE.quiet} onClick={() => { setConnectAfterClose(false); setClosePromptVisible(false); }}>{t('dialog.machine_profile.keep_editing')}</DialogButton>
                 <DialogButton tone={DIALOG_TONE.danger} onClick={handleDiscardAndClose}>{t('dialog.machine_profile.discard')}</DialogButton>
                 <DialogButton tone={DIALOG_TONE.primary} onClick={() => void handleSaveAndClose()}>{t('dialog.machine_profile.save_and_close')}</DialogButton>
               </>
@@ -514,6 +521,7 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
                   onChange={(v) => updateField('notes', v)}
                 />
                 <MachinePresetPanel
+                  onOnboard={() => setOnboarding(true)}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}
@@ -747,7 +755,18 @@ export function MachineProfileDialog({ onClose }: MachineProfileDialogProps) {
           </div>
         </div>
       </div>
-    </MovableResizableDialogFrame>,
+    </MovableResizableDialogFrame>
+    {onboarding && (
+      <LaserOnboardingDialog
+        onClose={() => setOnboarding(false)}
+        onSetupKnownController={() => {
+          if (isDirty) setConnectAfterClose(true);
+          else onConnect?.();
+          handleRequestClose();
+        }}
+      />
+    )}
+    </>,
     document.body
   );
 }

@@ -21,6 +21,8 @@ export function LaserOnboardingDialog({
 }: LaserOnboardingDialogProps) {
   const { t } = useTranslation();
   const step = useOnboardingStore((s) => s.step);
+  const saved = useOnboardingStore((s) => Boolean(s.savedReportPath));
+  const delivering = useOnboardingStore((s) => s.delivering);
   const error = useOnboardingStore((s) => s.error);
   const reset = useOnboardingStore((s) => s.reset);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -28,15 +30,17 @@ export function LaserOnboardingDialog({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.stopPropagation();
+        if (delivering) return;
         event.preventDefault();
         reset();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, reset]);
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose, reset, delivering]);
 
   const handleClose = () => {
     reset();
@@ -58,11 +62,12 @@ export function LaserOnboardingDialog({
           ? t('dialog.onboarding.title_dossier')
           : step === 'review'
             ? t('dialog.onboarding.title_review')
-            : t('dialog.onboarding.title_sent');
+            : saved ? t('dialog.feedback.report_saved') : t('dialog.onboarding.title_sent');
 
   return (
     <div
       ref={dialogRef}
+      data-bb-dialog-frame
       role="dialog"
       aria-modal="true"
       aria-labelledby="laser-onboarding-heading"
@@ -77,6 +82,7 @@ export function LaserOnboardingDialog({
           <button
             type="button"
             aria-label={t('common.close')}
+            disabled={delivering}
             onClick={handleClose}
             className="rounded p-1 text-bb-text-dim hover:bg-bb-hover"
           >

@@ -1538,6 +1538,8 @@
       "review_probe_included": "Enthält {count} schreibgeschützte serielle Abfrage(n).",
       "review_diff_only_note": "Nur Geräte, die während der Suche erschienen sind, werden übermittelt. USB-Seriennummern und Ihr offenes Projekt werden niemals gesendet.",
       "sent_remembered": "Vielen Dank. Beam Bench merkt sich diesen Laser. Sobald eine neue Version mehr damit kann, sehen Sie es hier.",
+      "saved_local": "Auf diesem Computer gespeichert. Es wurde nichts gesendet. Sobald Sie online sind, können Sie den Bericht prüfen und senden.",
+      "remember_failed": "Beam Bench konnte sich diesen Laser auf diesem Computer nicht merken.",
       "sent_network_only": "Vielen Dank. Wir haben Ihre Laser-Angaben erhalten und prüfen sie."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "Der USB-Zugriff wurde nicht geändert. Die Passwortabfrage wurde geschlossen oder das Passwort wurde nicht akzeptiert.",
     "usb_access_no_prompt": "Diese Desktop-Umgebung konnte nicht nach dem Administratorpasswort fragen. Die Beam Bench-Dokumentation zeigt, wie du den USB-Zugriff von Hand erlaubst.",
     "depth_map_too_large": "Dieses Bild für 3D in Schichten ist zu groß für die Vorbereitung. Verwenden Sie weniger Durchgänge, einen größeren Linienabstand oder eine kleinere Größe.",
+    "onboarding_scan_failed": "Geräteliste nicht verfügbar. Wiederholen Sie den Suchlauf.",
     "onboarding_job_active": "Beenden oder stoppen Sie den laufenden Auftrag, bevor Sie suchen oder abfragen.",
     "onboarding_no_baseline": "Führen Sie zuerst den Suchlauf mit abgestecktem Laser durch, bevor Sie erneut suchen.",
     "onboarding_port_not_in_diff": "Dieser serielle Anschluss wurde im Suchergebnis nicht gefunden."

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LaserOnboardingDialog } from '../LaserOnboardingDialog';
 import { onboardingService } from '../../../services/onboardingService';
@@ -24,7 +24,7 @@ vi.mock('../../../services/onboardingService', () => ({
 
 vi.mock('../../../services/feedbackService', () => ({
   feedbackService: {
-    previewReport: vi.fn(),
+    previewOnboardingReport: vi.fn(),
     submitReport: vi.fn(),
     saveReport: vi.fn(),
     revealReport: vi.fn(),
@@ -167,28 +167,6 @@ describe('LaserOnboardingDialog', () => {
       wave_done: 0,
       recordings_sent: [],
       steps_passed: [],
-    });
-    vi.mocked(feedbackService.previewReport).mockResolvedValue({
-      schema_version: 2,
-      kind: 'connectivity',
-      created_at: '2026-12-13T10:01:00Z',
-      client: { app_version: '0.2.52', build_target: 'test', git_sha: 'abc' },
-      system: { os: 'macos', arch: 'aarch64' },
-      machine: { connected: false, session_state: 'unknown' },
-      ports_detected: [],
-      connection_events: [],
-      recent_serial: { tx_hex: '', tx_ascii: '', rx_hex: '', rx_ascii: '' },
-      recent_logs: [
-        {
-          ts: '2026-12-13T10:01:00Z',
-          level: 'info',
-          target: 'machine_onboarding',
-          message: '{"kind":"usb","device":{"product":"Mystery Laser"}}',
-        },
-      ],
-      recent_panics: [],
-      known_issues: [],
-      project_file_attached: false,
     });
     vi.mocked(feedbackService.submitReport).mockResolvedValue({ report_id: 'RPT-1234' });
   });
@@ -352,5 +330,92 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
     await waitFor(() => expect(screen.getByTestId('onboarding-sent-step')).toBeTruthy());
     expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
+  });
+
+  it('ignores the result of an attached scan after closing', async () => {
+    let finish!: (result: OnboardingTriageResult) => void;
+    vi.mocked(onboardingService.captureAttached).mockImplementationOnce(
+      () => new Promise((resolve) => { finish = resolve; }),
+    );
+    const pending = useOnboardingStore.getState().captureAttached();
+    await waitFor(() => expect(onboardingService.captureAttached).toHaveBeenCalled());
+    useOnboardingStore.getState().reset();
+    finish(serialDiffTriage);
+    await pending;
+    expect(useOnboardingStore.getState()).toMatchObject({ step: 'scan', triage: null, busy: false });
+  });
+
+  it('locks probing and navigation until the exclusion is acknowledged', async () => {
+    let finish!: (result: OnboardingTriageResult) => void;
+    vi.mocked(onboardingService.setExcludedDevices).mockImplementationOnce(
+      () => new Promise((resolve) => { finish = resolve; }),
+    );
+    useOnboardingStore.setState({ step: 'found', triage: serialDiffTriage, rawDiff: serialDiffTriage.diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-diff-checkbox-serial:COM5'));
+    await waitFor(() => expect(onboardingService.setExcludedDevices).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
+    fireEvent.click(screen.getByTestId('onboarding-skip-probe-btn'));
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    expect(useOnboardingStore.getState().step).toBe('found');
+    await act(async () => finish(emptyTriage));
+    expect(screen.queryByTestId('onboarding-ask-laser-btn')).toBeNull();
+  });
+
+  it('requires an explicit port choice for multiple serial endpoints', async () => {
+    const diff = { ...serialDiffTriage.diff, serial_ports: [{ port_name: 'COM1' }, { port_name: 'COM5' }] };
+    useOnboardingStore.setState({ step: 'found', triage: { ...serialDiffTriage, diff }, rawDiff: diff });
+    vi.mocked(onboardingService.runSafeProbe).mockResolvedValueOnce(emptyTriage);
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    const ask = screen.getByTestId('onboarding-ask-laser-btn') as HTMLButtonElement;
+    expect(ask.disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('onboarding-port'));
+    fireEvent.click(screen.getByRole('option', { name: 'COM5' }));
+    fireEvent.click(ask);
+    await screen.findByTestId('onboarding-rescan-btn');
+    expect(onboardingService.runSafeProbe).toHaveBeenCalledExactlyOnceWith('COM5');
+  });
+
+  it.each([true, false])('distinguishes offline save from sending (network only %s)', async (networkOnly) => {
+    useOnboardingStore.setState({ step: 'review', networkOnly, triage: networkOnly ? null : serialDiffTriage });
+    vi.mocked(feedbackService.saveReport).mockResolvedValueOnce({ path: 'local.json', size_bytes: 12 });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-save-file-btn'));
+    expect(await screen.findByText('Report Saved')).toBeTruthy();
+    expect(screen.getByText(/Nothing was sent/)).toBeTruthy();
+    expect(screen.getByText('local.json')).toBeTruthy();
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+    if (networkOnly) expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
+    else expect(onboardingService.rememberLaser).toHaveBeenCalledWith(serialDiffTriage.fingerprint, expect.anything(), false);
+    fireEvent.click(screen.getByRole('button', { name: 'Review and send' }));
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    expect(await screen.findByText('RPT-1234')).toBeTruthy();
+    expect(screen.queryByText('local.json')).toBeNull();
+    if (!networkOnly) expect(onboardingService.rememberLaser).toHaveBeenLastCalledWith(serialDiffTriage.fingerprint, expect.anything(), true);
+  });
+
+  it.each(['save', 'submit'])('keeps the %s receipt when local persistence fails', async (action) => {
+    useOnboardingStore.setState({ step: 'review', triage: serialDiffTriage });
+    vi.mocked(onboardingService.rememberLaser).mockRejectedValueOnce('disk full');
+    vi.mocked(feedbackService.saveReport).mockResolvedValue({ path: 'receipt.json', size_bytes: 1 });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId(action === 'save' ? 'onboarding-save-file-btn' : 'onboarding-submit-btn'));
+    expect(await screen.findByText(/could not remember/)).toBeTruthy();
+    expect(screen.getByText(action === 'save' ? 'receipt.json' : 'RPT-1234')).toBeTruthy();
+    expect(screen.queryByTestId('onboarding-submit-btn')).toBeNull();
+  });
+
+  it('shows the complete sanitized submission, including notes and reply address', async () => {
+    useOnboardingStore.setState({ step: 'review', replyToEmail: 'reply@example.org' });
+    vi.mocked(feedbackService.previewOnboardingReport).mockResolvedValueOnce({
+      notes: 'Sanitized text', reply_to_email: 'reply@example.org', bundle: { recent_logs: [] },
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-preview-toggle'));
+    const preview = await screen.findByTestId('onboarding-preview-json');
+    expect(preview.textContent).toContain('Sanitized text');
+    expect(preview.textContent).toContain('reply@example.org');
+    expect(preview.textContent).toContain('recent_logs');
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
   });
 });

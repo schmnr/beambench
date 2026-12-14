@@ -37,6 +37,8 @@ interface OnboardingStoreState {
   networkOnly: boolean;
   dossier: OnboardingDossierInput;
   replyToEmail: string;
+  session: number;
+  delivering: boolean;
   busy: boolean;
   probing: boolean;
   error: string | null;
@@ -62,149 +64,133 @@ interface OnboardingStoreState {
   setError: (error: string | null) => void;
 }
 
-export const useOnboardingStore = create<OnboardingStoreState>((set, get) => ({
-  step: 'scan',
-  scanPhase: 'before',
-  baselineCount: null,
-  rawDiff: null,
-  triage: null,
-  excludedItemKeys: [],
-  networkOnly: false,
-  dossier: { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } },
-  replyToEmail: '',
-  busy: false,
-  probing: false,
-  error: null,
-  submittedReportId: null,
-  savedReportPath: null,
-  remembered: false,
+function initialState() {
+  return {
+    step: 'scan' as const,
+    scanPhase: 'before' as const,
+    baselineCount: null,
+    rawDiff: null,
+    triage: null,
+    excludedItemKeys: [],
+    networkOnly: false,
+    dossier: { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } },
+    replyToEmail: '',
+    busy: false,
+    probing: false,
+    delivering: false,
+    error: null,
+    submittedReportId: null,
+    savedReportPath: null,
+    remembered: false,
+  };
+}
 
-  reset: () => {
-    set({
-      step: 'scan',
-      scanPhase: 'before',
-      baselineCount: null,
-      rawDiff: null,
-      triage: null,
-      excludedItemKeys: [],
-      networkOnly: false,
-      dossier: { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } },
-      replyToEmail: '',
-      busy: false,
-      probing: false,
-      error: null,
-      submittedReportId: null,
-      savedReportPath: null,
-      remembered: false,
-    });
-    void onboardingService.clearSession().catch(() => {
-      // Best-effort cleanup when closing the wizard.
-    });
-  },
-
-  captureBaseline: async () => {
-    set({ busy: true, error: null });
+export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
+  let clearing = Promise.resolve();
+  // One selection mutation at a time. A reset invalidates both success and
+  // failure handlers, even if a new wizard has already opened.
+  async function run(
+    operation: () => Promise<Partial<OnboardingStoreState>>,
+    pending: Partial<OnboardingStoreState> = {},
+    rollback: Partial<OnboardingStoreState> = {},
+  ): Promise<boolean> {
+    const { session, busy } = get();
+    if (busy) return false;
+    set({ ...pending, busy: true, error: null });
     try {
-      const count = await onboardingService.captureBaseline();
+      await clearing;
+      if (session !== get().session) return false;
+      const result = await operation();
+      if (session !== get().session) return false;
+      set({ ...result, busy: false, probing: false });
+      return true;
+    } catch (err) {
+      if (session === get().session) {
+        set({ ...rollback, busy: false, probing: false, error: String(err) });
+      }
+      return false;
+    }
+  }
+
+  return {
+    ...initialState(),
+    session: 0,
+    reset: () => {
+      set({ ...initialState(), session: get().session + 1 });
+      clearing = clearing.then(() => onboardingService.clearSession()).catch(() => {});
+    },
+
+    captureBaseline: async () => {
+      await run(async () => ({
+        baselineCount: await onboardingService.captureBaseline(),
+        scanPhase: 'after', rawDiff: null, triage: null, excludedItemKeys: [], networkOnly: false,
+      }));
+    },
+
+    captureAttached: async () => {
+      await run(async () => {
+        const triage = await onboardingService.captureAttached();
+        return { rawDiff: triage.diff, triage, excludedItemKeys: [], networkOnly: false, step: 'found' };
+      });
+    },
+
+    toggleItemIncluded: async (itemKey) => {
+      const current = get().excludedItemKeys;
+      const next = current.includes(itemKey)
+        ? current.filter((key) => key !== itemKey)
+        : [...current, itemKey];
+      await run(
+        async () => ({ triage: await onboardingService.setExcludedDevices(next) }),
+        { excludedItemKeys: next }, { excludedItemKeys: current },
+      );
+    },
+
+    runSafeProbe: async (portName) => {
+      await run(async () => ({ triage: await onboardingService.runSafeProbe(portName) }), { probing: true });
+    },
+
+    skipToNetworkDossier: () => {
+      if (get().busy) return;
       set({
-        baselineCount: count,
-        scanPhase: 'after',
+        networkOnly: true,
         rawDiff: null,
         triage: null,
         excludedItemKeys: [],
-        networkOnly: false,
-        busy: false,
+        step: 'dossier',
+        error: null,
       });
-    } catch (err) {
-      set({ busy: false, error: String(err) });
-    }
-  },
+    },
 
-  captureAttached: async () => {
-    set({ busy: true, error: null });
-    try {
-      const triage = await onboardingService.captureAttached();
-      set({
-        rawDiff: triage.diff,
-        triage,
-        excludedItemKeys: [],
-        networkOnly: false,
-        step: 'found',
-        busy: false,
-      });
-    } catch (err) {
-      set({ busy: false, error: String(err) });
-    }
-  },
+    updateDossier: (patch) => {
+      set((state) => ({
+        dossier: { ...state.dossier, ...patch },
+        error: null,
+      }));
+    },
 
-  toggleItemIncluded: async (itemKey: string) => {
-    const current = get().excludedItemKeys;
-    const next = current.includes(itemKey)
-      ? current.filter((key) => key !== itemKey)
-      : [...current, itemKey];
-    set({ excludedItemKeys: next, error: null });
-    try {
-      const triage = await onboardingService.setExcludedDevices(next);
-      set({ triage });
-    } catch (err) {
-      set({ excludedItemKeys: current, error: String(err) });
-    }
-  },
+    setReplyToEmail: (replyToEmail) => set({ replyToEmail, error: null }),
 
-  runSafeProbe: async (portName: string) => {
-    set({ probing: true, error: null });
-    try {
-      const triage = await onboardingService.runSafeProbe(portName);
-      set({ triage, probing: false });
-    } catch (err) {
-      set({ probing: false, error: String(err) });
-    }
-  },
+    goToStep: (step) => {
+      if (!get().busy && !get().delivering) set({ step, error: null });
+    },
 
-  skipToNetworkDossier: () => {
-    set({
-      networkOnly: true,
-      rawDiff: null,
-      triage: null,
-      excludedItemKeys: [],
-      step: 'dossier',
-      error: null,
-    });
-  },
-
-  updateDossier: (patch) => {
-    set((state) => ({
-      dossier: { ...state.dossier, ...patch },
-      error: null,
-    }));
-  },
-
-  setReplyToEmail: (replyToEmail) => set({ replyToEmail, error: null }),
-
-  goToStep: (step) => set({ step, error: null }),
-
-  stageAndReview: async () => {
-    const { dossier } = get();
-    set({ busy: true, error: null });
-    try {
+    stageAndReview: () => run(async () => {
+      const { dossier, networkOnly } = get();
+      if (networkOnly) await onboardingService.clearSession();
       await onboardingService.stageDossier(dossier);
-      set({ step: 'review', busy: false });
-      return true;
-    } catch (err) {
-      set({ busy: false, error: String(err) });
-      return false;
-    }
-  },
+      return { step: 'review' };
+    }),
 
-  markSent: ({ reportId = null, savedPath = null, remembered }) => {
-    set({
-      submittedReportId: reportId,
-      savedReportPath: savedPath,
-      remembered,
-      step: 'sent',
-      error: null,
-    });
-  },
+    markSent: ({ reportId = null, savedPath = null, remembered }) => {
+      set({
+        submittedReportId: reportId,
+        savedReportPath: savedPath,
+        remembered,
+        step: 'sent',
+        error: null,
+      });
+    },
 
-  setError: (error) => set({ error }),
-}));
+    setError: (error) => set({ error }),
+  };
+});

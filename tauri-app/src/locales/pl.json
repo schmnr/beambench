@@ -1538,6 +1538,8 @@
       "review_probe_included": "Zawiera {count} odczytowych sprawdzeń portu szeregowego.",
       "review_diff_only_note": "Dołączane są tylko urządzenia wykryte podczas skanowania. Numery seryjne USB i otwarty projekt nigdy nie są wysyłane.",
       "sent_remembered": "Dziękujemy. Beam Bench zapamięta ten laser. Gdy nowa wersja będzie mogła zrobić z nim więcej, zobaczysz to tutaj.",
+      "saved_local": "Zapisano na tym komputerze. Nic nie wysłano. Po połączeniu z internetem sprawdź i wyślij raport.",
+      "remember_failed": "Beam Bench nie mógł zapamiętać tego lasera na tym komputerze.",
       "sent_network_only": "Dziękujemy. Otrzymaliśmy dane Twojego lasera i je sprawdzimy."
     }
   },
@@ -3804,6 +3806,7 @@
     "usb_access_not_allowed": "Dostęp do USB nie został zmieniony. Okno hasła zostało zamknięte albo hasło nie zostało przyjęte.",
     "usb_access_no_prompt": "Ten pulpit nie mógł poprosić o hasło administratora. Dokumentacja Beam Bench pokazuje, jak ręcznie zezwolić na dostęp do USB.",
     "depth_map_too_large": "Ten obraz 3D warstwami jest zbyt duży, aby go przygotować. Użyj mniejszej liczby przebiegów, większego interwału linii lub mniejszego rozmiaru.",
+    "onboarding_scan_failed": "Nie udało się pobrać listy urządzeń. Ponów skanowanie.",
     "onboarding_job_active": "Zakończ lub zatrzymaj bieżące zadanie przed skanowaniem lub odpytywaniem.",
     "onboarding_no_baseline": "Wykonaj najpierw skanowanie z odłączonym laserem, zanim zeskanujesz ponownie.",
     "onboarding_port_not_in_diff": "Tego portu szeregowego nie znaleziono w wynikach skanowania."

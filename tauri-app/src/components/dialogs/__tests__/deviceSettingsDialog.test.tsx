@@ -93,6 +93,40 @@ afterEach(() => {
 });
 
 describe('DeviceSettingsDialog', () => {
+  it('keeps Devices open on wizard Escape and reuses it for known controller setup', async () => {
+    const onClose = vi.fn();
+    useMachineStore.setState({
+      loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      discoveryState: {
+        phase: 'completed', status_text: '', started_at: null, completed_at: null,
+        scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 0, candidates: [],
+      },
+    });
+    mockInvoke.mockImplementation(async (command) => {
+      if (command === 'onboarding_capture_baseline') return 0;
+      if (command === 'onboarding_capture_attached') return {
+        tier: 'known_protocol', summary_code: 'onboarding.triage.known_protocol',
+        diff: { usb_devices: [], serial_ports: [], network_interfaces: [], cameras: [] },
+        probe_transcript: [],
+      };
+      return command === 'get_machine_profiles' ? [] : null;
+    });
+    render(<DeviceSettingsDialog onClose={onClose} initialTab="discovery" />);
+    const launch = await screen.findByTestId('discovery-tab-laser-not-listed');
+    fireEvent.click(launch);
+    fireEvent.keyDown(screen.getByTestId('onboarding-scan-before-btn'), { key: 'Escape' });
+    expect(screen.queryByTestId('laser-onboarding-dialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(launch);
+    fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+    fireEvent.click(await screen.findByTestId('onboarding-scan-after-btn'));
+    fireEvent.click(await screen.findByTestId('onboarding-setup-known-btn'));
+    expect(screen.getByTestId('tab-connection').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getAllByTestId('device-settings-dialog')).toHaveLength(1);
+    expect(screen.queryByTestId('laser-onboarding-dialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it.each(['machine', 'profiles', 'standalone'] as const)(
     'steps and saves a galvo profile speed above the gantry range in the %s editor',
     async (editor) => {

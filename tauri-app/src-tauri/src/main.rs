@@ -336,6 +336,7 @@ fn main() {
             commands::app::update_app_settings,
             commands::feedback::get_connection_diagnostics,
             commands::feedback::preview_feedback_report,
+            commands::feedback::preview_onboarding_report,
             commands::feedback::save_feedback_report,
             commands::feedback::submit_feedback_report,
             commands::feedback::reveal_feedback_report,

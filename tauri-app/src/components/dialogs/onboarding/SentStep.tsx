@@ -12,14 +12,18 @@ export function SentStep({ onDone }: SentStepProps) {
   const { t } = useTranslation();
   const submittedReportId = useOnboardingStore((s) => s.submittedReportId);
   const savedReportPath = useOnboardingStore((s) => s.savedReportPath);
+  const delivering = useOnboardingStore((s) => s.delivering);
+  const goToStep = useOnboardingStore((s) => s.goToStep);
   const remembered = useOnboardingStore((s) => s.remembered);
 
   return (
     <div className="space-y-4" data-testid="onboarding-sent-step">
       <p className="text-sm text-bb-text">
-        {remembered
-          ? t('dialog.onboarding.sent_remembered')
-          : t('dialog.onboarding.sent_network_only')}
+        {savedReportPath
+          ? t('dialog.onboarding.saved_local')
+          : remembered
+            ? t('dialog.onboarding.sent_remembered')
+            : t('dialog.onboarding.sent_network_only')}
       </p>
 
       {submittedReportId && (
@@ -57,7 +61,12 @@ export function SentStep({ onDone }: SentStepProps) {
             {t('dialog.feedback.reveal')}
           </Button>
         )}
-        <Button tone="primary" onClick={onDone} data-testid="onboarding-done-btn">
+        {savedReportPath && (
+          <Button disabled={delivering} onClick={() => goToStep('review')}>
+            {t('dialog.onboarding.review_and_send_button')}
+          </Button>
+        )}
+        <Button tone="primary" disabled={delivering} onClick={onDone} data-testid="onboarding-done-btn">
           {t('dialog.feedback.done')}
         </Button>
       </div>

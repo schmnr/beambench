@@ -25,6 +25,27 @@ pub fn preview_feedback_report(
     feedback::preview_feedback_report(&svc, input).map_err(Into::into)
 }
 
+/// Show the same sanitized envelope used for transport, including notes and reply address.
+#[tauri::command]
+pub fn preview_onboarding_report(
+    svc: State<'_, Arc<ServiceContext>>,
+    input: FeedbackReportInput,
+) -> Result<serde_json::Value, String> {
+    if input.include_project_file
+        || input.kind != beambench_common::feedback::FeedbackKind::Connectivity
+        || input
+            .source_context
+            .as_ref()
+            .and_then(|c| c.feature.as_deref())
+            != Some("machine_onboarding")
+    {
+        return Err("Expected a laser onboarding report".into());
+    }
+    let request =
+        feedback::build_submit_request_for_transport(&svc, input).map_err(|e| e.to_string())?;
+    serde_json::from_slice(&request.body).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn save_feedback_report(
     svc: State<'_, Arc<ServiceContext>>,
@@ -71,8 +92,9 @@ pub async fn submit_feedback_report(
         .json::<SubmitFeedbackResponse>()
         .await
         .map_err(|e| format!("Invalid feedback response: {e}"))?;
-    feedback::record_feedback_submission(&input, result.report_id.clone())
-        .map_err(|e| e.to_string())?;
+    if feedback::record_feedback_submission(&input, result.report_id.clone()).is_err() {
+        tracing::warn!("Could not record submitted report in local history");
+    }
     feedback::delete_included_panic_files(&svc, &transport.bundle.recent_panics);
     Ok(result)
 }
