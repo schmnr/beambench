@@ -224,6 +224,11 @@ describe('standard parts', () => {
     expect(screen.getByRole('radiogroup', { name: 'Default' })).toHaveClass('h-bb-control');
     expect(screen.getByRole('radio', { name: 'A' })).toHaveClass('text-label');
   });
+  it('SegmentedControl: testId names an option for tests; options without one have none', () => {
+    render(<SegmentedControl label="Mode" value="a" onChange={vi.fn()} options={[{ value: 'a', label: 'A', testId: 'mode-a' }, { value: 'b', label: 'B' }]} />);
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveAttribute('data-testid', 'mode-a');
+    expect(screen.getByRole('radio', { name: 'B' })).not.toHaveAttribute('data-testid');
+  });
   it('SegmentedControl: ariaLabel names an icon option and shows as its tooltip; plain options are unchanged', () => {
     vi.useFakeTimers();
     try {

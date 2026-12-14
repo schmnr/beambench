@@ -5,6 +5,20 @@ import {
   collapseWhitespace,
   findAppearanceViolations,
 } from '../../test-utils/appearanceRules';
+import unsavedChangesDialog from '../dialogs/UnsavedChangesDialog.tsx?raw';
+import deleteDuplicatesDialog from '../dialogs/DeleteDuplicatesDialog.tsx?raw';
+import dockDialog from '../dialogs/DockDialog.tsx?raw';
+import resizeSlotsDialog from '../dialogs/ResizeSlotsDialog.tsx?raw';
+import closeSelectedPathsDialog from '../dialogs/CloseSelectedPathsWithToleranceDialog.tsx?raw';
+import artworkBoundsDialog from '../dialogs/ArtworkBoundsDialog.tsx?raw';
+import nestDialog from '../dialogs/NestDialog.tsx?raw';
+import copyAlongPathDialog from '../dialogs/CopyAlongPathDialog.tsx?raw';
+import printDialog from '../dialogs/PrintDialog.tsx?raw';
+import barcodeDialog from '../dialogs/BarcodeDialog.tsx?raw';
+import textPersonalizationDialog from '../dialogs/TextPersonalizationDialog.tsx?raw';
+import booleanAssistantDialog from '../dialogs/BooleanAssistantDialog.tsx?raw';
+import pdfPagePickerDialog from '../import/PdfPagePickerDialog.tsx?raw';
+import recoveryDialog from '../settings/RecoveryDialog.tsx?raw';
 
 /**
  * The stage 4 sweep dialogs keep to the stage 1 appearance rules plus two
@@ -13,14 +27,33 @@ import {
  * Decision keeps a line, its exact trimmed content to ALLOWED with the
  * reason next to it.
  */
-const FILES: Record<string, string> = {};
+const FILES: Record<string, string> = {
+  'UnsavedChangesDialog.tsx': unsavedChangesDialog,
+  'DeleteDuplicatesDialog.tsx': deleteDuplicatesDialog,
+  'DockDialog.tsx': dockDialog,
+  'ResizeSlotsDialog.tsx': resizeSlotsDialog,
+  'CloseSelectedPathsWithToleranceDialog.tsx': closeSelectedPathsDialog,
+  'ArtworkBoundsDialog.tsx': artworkBoundsDialog,
+  'NestDialog.tsx': nestDialog,
+  'CopyAlongPathDialog.tsx': copyAlongPathDialog,
+  'PrintDialog.tsx': printDialog,
+  'BarcodeDialog.tsx': barcodeDialog,
+  'TextPersonalizationDialog.tsx': textPersonalizationDialog,
+  'BooleanAssistantDialog.tsx': booleanAssistantDialog,
+  'PdfPagePickerDialog.tsx': pdfPagePickerDialog,
+  'RecoveryDialog.tsx': recoveryDialog,
+};
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
-const ALLOWED: Record<string, string[]> = {};
+const ALLOWED: Record<string, string[]> = {
+  // The page field starts empty and is required (the form will not submit
+  // without a page); the controlled NumberInput cannot hold an empty value.
+  'PdfPagePickerDialog.tsx': ['<input ref={input} type="number" min={1} max={request.pageCount} step={1} required'],
+};
 
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([
-  'Section', 'SectionCard', 'PlainSection', 'MovableResizableDialogFrame', 'DialogSectionHeader', 'EmptyState',
+  'Section', 'SectionCard', 'PlainSection', 'MovableResizableDialogFrame', 'DialogSection', 'DialogSectionHeader', 'EmptyState',
 ]);
 
 function violations(

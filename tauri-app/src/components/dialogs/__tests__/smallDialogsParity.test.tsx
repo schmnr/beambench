@@ -106,13 +106,11 @@ const spin = (name: string | RegExp) => screen.getByRole('spinbutton', { name })
 const radio = (name: string | RegExp) => screen.getByRole('radio', { name });
 const dialogNamed = (name: string | RegExp) => screen.getByRole('dialog', { name });
 
-/** The dialog's backdrop: the shared frame's backdrop, or the dialog's own top-level element. */
+/** The dialog's backdrop: every small dialog sits in the shared frame. */
 function backdropOf(element: HTMLElement): HTMLElement {
   const frame = element.closest<HTMLElement>('[data-bb-dialog-frame]');
-  if (frame) return frame;
-  let node = element;
-  while (node.parentElement && node.parentElement !== document.body) node = node.parentElement;
-  return node;
+  if (!frame) throw new Error('Dialog is not in the shared dialog frame');
+  return frame;
 }
 
 function pressEscape() {
@@ -608,7 +606,7 @@ describe('Barcode', () => {
     expect(screen.queryByRole('checkbox', { name: 'Show Text' }) !== null).toBe(ONE_D.includes(type));
     expect(screen.queryByRole('checkbox', { name: 'Force Square' }) !== null).toBe(type === 'data_matrix');
     expect(screen.queryByRole('combobox', { name: 'QR Error' }) !== null).toBe(isQr);
-    expect(screen.queryByRole('button', { name: 'WIFI' }) !== null).toBe(isQr);
+    expect(screen.queryByRole('radiogroup', { name: 'Mode' }) !== null).toBe(isQr);
     expect(button('Cancel')).toBeInTheDocument();
     expect(button('Create')).toHaveAttribute('data-testid', 'barcode-submit');
     expect(button('Create')).toBeDisabled();
@@ -616,13 +614,13 @@ describe('Barcode', () => {
 
   it('QR WIFI and Contact modes swap in their own fields', () => {
     renderDialog(<BarcodeDialog layerId="layer-1" onClose={vi.fn()} />);
-    expect(button('Text')).toBeInTheDocument();
-    fireEvent.click(button('WIFI'));
+    expect(radio('Text')).toBeChecked();
+    fireEvent.click(radio('WIFI'));
     expect(screen.queryByRole('textbox', { name: 'Data' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'SSID' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Password' })).toBeInTheDocument();
     expect(optionLabels('Security')).toEqual(['WPA/WPA2', 'WEP', 'None']);
-    fireEvent.click(button('Contact'));
+    fireEvent.click(radio('Contact'));
     for (const name of ['Name', 'Organization', 'Phone', 'Email']) expect(screen.getByRole('textbox', { name })).toBeInTheDocument();
     expect(optionLabels('QR Error')).toEqual(['Low', 'Medium', 'Quartile', 'High']);
   });
@@ -760,9 +758,10 @@ describe('Boolean assistant', () => {
     const onClose = vi.fn();
     renderDialog(<BooleanAssistantDialog objectIds={['shape-a', 'shape-b', 'shape-c']} onClose={onClose} />);
     expect(dialogNamed('Boolean Assistant')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Boolean Assistant' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Boolean Assistant' })).toBeInTheDocument();
     await screen.findByTestId('boolean-assistant-preview');
-    fireEvent.click(button(label));
+    fireEvent.click(radio(label));
+    expect(radio(label)).toBeChecked();
     const ids = operation === 'weld' ? ['shape-a', 'shape-b', 'shape-c'] : ['shape-a', 'shape-b'];
     await waitFor(() => expect(mockInvoke).toHaveBeenLastCalledWith('boolean_assistant_preview', { objectIds: ids, operation }));
     await screen.findByTestId('boolean-assistant-preview');
@@ -860,7 +859,7 @@ describe('Recovery', () => {
     return { ...handlers, recoveries };
   }
 
-  const recoveryDialog = () => screen.getByText('Recovery Files Found');
+  const recoveryDialog = () => dialogNamed('Recovery Files Found');
 
   it('one file: title, description, Restore, Discard, Discard All and Close', () => {
     const h = show(1);

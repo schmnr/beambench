@@ -5,6 +5,7 @@ import { FileText, Printer } from '../../icons';
 import { printService, type PrintAppearance, type PrintMode } from '../../services/printService';
 import { wrapBackendError } from '../../i18n/errors';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { SegmentedControl } from '../shared/SegmentedControl';
 import {
   DIALOG_TONE,
   DialogButton,
@@ -30,31 +31,15 @@ function ChoiceGroup<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-xs font-medium text-bb-text-muted">{label}</legend>
-      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={label}>
-        {options.map((option) => {
-          const selected = option.value === value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              data-testid={`print-option-${option.value}`}
-              onClick={() => onChange(option.value)}
-              className={`h-9 rounded-lg border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent ${
-                selected
-                  ? 'border-bb-accent/55 bg-bb-accent/12 text-bb-text'
-                  : 'border-bb-border bg-bb-bg text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
+    <div className="space-y-1.5">
+      <div aria-hidden="true" className="text-label text-bb-text-muted">{label}</div>
+      <SegmentedControl
+        label={label}
+        value={value}
+        onChange={onChange}
+        options={options.map((option) => ({ ...option, testId: `print-option-${option.value}` }))}
+      />
+    </div>
   );
 }
 
@@ -91,7 +76,7 @@ export function PrintDialog({ onClose }: { onClose: () => void }) {
       closeOnBackdropClick={!printing}
       footer={(
         <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.quiet} disabled={printing} onClick={onClose}>
+          <DialogButton tone={DIALOG_TONE.secondary} disabled={printing} onClick={onClose}>
             {t('common.cancel')}
           </DialogButton>
           <DialogButton tone={DIALOG_TONE.primary} icon={<Printer size={13} />} disabled={printing} onClick={() => { void print(); }}>

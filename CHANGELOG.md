@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fourteen small windows have the refreshed look: Unsaved Changes, Delete
+  Duplicates, Dock, Resize Slots, Close Selected Paths, Artwork Outside the
+  Workspace, Nest, Copy Along Path, Print, Create Barcode, Personalize Text,
+  Boolean Assistant, the PDF page picker and Recovery Files Found. Dock, Resize
+  Slots, Close Selected Paths and Recovery Files Found can now be moved and
+  resized like the others. Each window closes the same way as before, and the
+  Delete and Don't Save buttons are no longer red.
 - The sub-layer header no longer has a "Collapse" button. It never hid
   anything. The numbered tabs above it switch between sub-layers.
 - Laser setup now waits for your device selection, asks which serial port to

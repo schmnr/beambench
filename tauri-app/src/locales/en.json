@@ -411,7 +411,7 @@
     },
     "print": {
       "title": "Print",
-      "output": "Print Output",
+      "output": "Print output",
       "description": "Choose how the project should appear, then continue in the system print dialog.",
       "color": "Color",
       "black": "Black",
