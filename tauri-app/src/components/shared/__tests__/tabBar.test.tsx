@@ -1,0 +1,64 @@
+import '@testing-library/jest-dom/vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { TabBar } from '../TabBar';
+
+afterEach(cleanup);
+
+const Icon = () => <svg data-testid="tab-icon" />;
+
+function setup(extra: Partial<React.ComponentProps<typeof TabBar>> = {}) {
+  const handlers = { onTabChange: vi.fn(), onTabDragStart: vi.fn(), onTabContextMenu: vi.fn() };
+  render(
+    <TabBar
+      tabs={[
+        { id: 'a', label: 'Layers', icon: <Icon /> },
+        { id: 'b', label: 'Notes' },
+      ]}
+      activeTab="a"
+      {...handlers}
+      {...extra}
+    />,
+  );
+  return handlers;
+}
+
+describe('TabBar', () => {
+  it('draws an optional icon before the label; the tab name stays the label', () => {
+    setup();
+    const layers = screen.getByRole('tab', { name: 'Layers' });
+    const icon = within(layers).getByTestId('tab-icon');
+    expect(icon.parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(layers).toHaveTextContent('Layers');
+    const notes = screen.getByRole('tab', { name: 'Notes' });
+    expect(within(notes).queryByTestId('tab-icon')).toBeNull();
+    expect(notes.textContent).toBe('Notes');
+  });
+
+  it('keeps the drag, click and context menu handlers on the tab element', () => {
+    const { onTabChange, onTabDragStart, onTabContextMenu } = setup();
+    const notes = screen.getByRole('tab', { name: 'Notes' });
+    fireEvent.mouseDown(notes, { button: 0 });
+    expect(onTabDragStart).toHaveBeenCalledWith('b', expect.anything());
+    fireEvent.mouseDown(notes, { button: 2 });
+    expect(onTabDragStart).toHaveBeenCalledTimes(1);
+    fireEvent.click(notes);
+    expect(onTabChange).toHaveBeenCalledWith('b');
+    fireEvent.contextMenu(notes);
+    expect(onTabContextMenu).toHaveBeenCalledWith('b', expect.anything());
+  });
+
+  it('marks the active tab selected and shows the drop indicator', () => {
+    setup({ dropInsertIndex: 1 });
+    expect(screen.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Notes' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByTestId('drop-indicator')).toBeInTheDocument();
+  });
+
+  it('strip has no bottom border or background of its own and scrolls when it overflows', () => {
+    setup();
+    const strip = screen.getByTestId('tab-bar');
+    expect(strip.className).not.toMatch(/\bborder-b\b|\bbg-bb-panel\b/);
+    expect(strip.className).toContain('overflow-x-auto');
+  });
+});

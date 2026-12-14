@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { LayerSettingsPanel } from '../LayerSettingsPanel';
+import { SubLayerStack } from '../SubLayerStack';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import {
@@ -35,7 +35,7 @@ function showImageLayer(mode: RasterMode, updateCutEntry = vi.fn(), interval = 0
     selectedLayerId: 'l1',
     updateCutEntry,
   });
-  render(<LayerSettingsPanel />);
+  render(<SubLayerStack layerId="l1" />);
   return updateCutEntry;
 }
 
@@ -54,7 +54,7 @@ function imageModeOptions(): Array<string | null> {
   return Array.from(select?.querySelectorAll('option') ?? []).map((option) => option.getAttribute('value'));
 }
 
-describe('3D Sliced in the layer settings', () => {
+describe('3D Sliced in the sub-layer stack', () => {
   it('offers 3D Sliced on a GRBL gantry with overscan and gantry cleanup settings', () => {
     const profile = makeMachineProfile();
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
@@ -92,7 +92,7 @@ describe('3D Sliced in the layer settings', () => {
     useProjectStore.setState({
       project: makeProject({ layers: [layer] }), selectedLayerId: 'l1', updateCutEntry,
     });
-    render(<LayerSettingsPanel />);
+    render(<SubLayerStack layerId="l1" />);
     expect(screen.queryByLabelText(/Cleanup frequency/)).toBeNull();
     expect(screen.queryByLabelText(/Cleanup pulse width/)).toBeNull();
     const power = screen.getByLabelText('Cleanup power (%)');

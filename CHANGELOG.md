@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Right-click menus have the refreshed look and work fully from the keyboard:
+  arrow keys move, Enter or Space chooses, Escape closes, and typing a letter
+  jumps to a matching item. While a menu is open, these keys act on the menu
+  only. Select Similar is greyed out when nothing is selected.
+
+- Panel docks have the refreshed look: each panel tab shows an icon, floating
+  panels sit on a raised card with named Dock and Close buttons, the dock edges
+  are thin lines that can also be moved with the arrow keys, and the machine
+  profile chip above the right dock shows the connection state as a dot and
+  tells screen readers which profile is active. The dock recovery buttons are
+  now translated.
+
+- Opening another project no longer carries an unfinished edit in the Layers
+  panel's cut settings over into the newly opened project.
+
 - The Devices dialog has the refreshed look: sections sit directly on the
   dialog, Connect is one full-width button, and every control keeps its place.
 

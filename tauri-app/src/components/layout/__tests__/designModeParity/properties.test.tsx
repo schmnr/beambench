@@ -1,0 +1,438 @@
+/**
+ * Design mode parity, Properties panel (parity Part 11 and 10.19): empty
+ * states, multi and single selection, Transform, layer assignment, Arrange,
+ * the image object panel, text and the font picker, tool sections and the
+ * modifier sections.
+ */
+import '@testing-library/jest-dom/vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { PropertiesPanel } from '../../../properties/PropertiesPanel';
+import { useProjectStore } from '../../../../stores/projectStore';
+import { useUiStore } from '../../../../stores/uiStore';
+import { optionLabels, selectedOptionLabel } from '../../../../test-utils/selectHelpers';
+import {
+  circularArraySession,
+  inches,
+  ellipseSelected,
+  gridArraySession,
+  groupSelected,
+  imageMaskSelected,
+  imageSelected,
+  lineLayer,
+  measureTool,
+  multiSelected,
+  nodeTool,
+  noProject,
+  offsetSession,
+  polygonSelected,
+  radiusTool,
+  rectSelected,
+  renderDesign,
+  renderSurface,
+  resetDesignStores,
+  starSelected,
+  tabsTool,
+  textOnPath,
+  textSelected,
+  textTool,
+  warpTool,
+  wideBottomDock,
+} from './fixtures';
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(async (command: string) => (command === 'get_system_fonts' ? ['Arial', 'Roboto'] : null)),
+  convertFileSrc: (p: string) => p,
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
+vi.mock('@tauri-apps/api/webviewWindow', () => ({ getCurrentWebviewWindow: () => ({ onDragDropEvent: vi.fn(async () => () => {}) }) }));
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ onDragDropEvent: vi.fn(async () => () => {}), listen: vi.fn(async () => () => {}) }) }));
+vi.mock('../../../canvas/Canvas', () => ({ Canvas: () => <div data-testid="canvas-stub" /> }));
+
+afterEach(() => resetDesignStores());
+
+const props = () => within(screen.getByTestId('panel-zone-top-right'));
+const card = () => within(screen.getByTestId('properties-card'));
+const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
+
+describe('Design parity: Properties empty states and tool cards (11.0, 11.1)', () => {
+  it('11.1 no project: "Select an object to edit its properties"', async () => {
+    await renderDesign(noProject, { panel: 'properties' });
+    expect(props().getByText('Select an object to edit its properties')).toBeInTheDocument();
+    expect(screen.queryByTestId('properties-card')).toBeNull();
+  });
+
+  it('11.1 a project with nothing selected shows the same empty text from PropertiesPanel', async () => {
+    await renderDesign(lineLayer, { panel: 'properties' });
+    expect(props().getByText('Select an object to edit its properties')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['measure', measureTool, 'measurement-tool-card'],
+    ['node', nodeTool, 'node-editing-card'],
+    ['radius', radiusTool, 'radius-tool-card'],
+  ])('11.1 the %s tool card', async (_tool, fixture, id) => {
+    await renderDesign(fixture, { panel: 'properties' });
+    expect(screen.getByTestId(id)).toBeInTheDocument();
+  });
+
+  it('11.1 the text tool renders TextDefaultsSection bare in the panel, and in text-defaults-card when PropertiesPanel is direct', async () => {
+    await renderDesign(textTool, { panel: 'properties' });
+    expect(props().getByText('Text tool')).toBeInTheDocument();
+    expect(screen.queryByTestId('text-defaults-card')).toBeNull();
+    resetDesignStores();
+    await renderSurface(textTool, <PropertiesPanel />);
+    expect(screen.getByTestId('text-defaults-card')).toBeInTheDocument();
+  });
+
+  it('11.1 warp, tabs and modifier cards render with nothing selected', async () => {
+    await renderSurface(() => { warpTool(); }, <PropertiesPanel />);
+    // The warp fixture selects a rectangle; clear it to reach the tool card.
+    await act(async () => { useProjectStore.setState({ selectedObjectIds: [] }); });
+    expect(screen.getByTestId('warp-tool-card')).toBeInTheDocument();
+    await act(async () => { useUiStore.getState().setActiveTool('tabs'); });
+    expect(screen.getByTestId('tab-tool-card')).toBeInTheDocument();
+    await act(async () => {
+      useUiStore.getState().setActiveTool('select');
+      useUiStore.setState({ modifierPropertiesSession: { kind: 'offset', objectIds: ['obj-rect'] } as never });
+    });
+    expect(screen.getByTestId('modifier-properties-card')).toBeInTheDocument();
+  });
+});
+
+describe('Design parity: multi-selection (11.2, 11.5, 11.6)', () => {
+  it('11.2 count, batch Visible, help, booleans', async () => {
+    await renderDesign(multiSelected, { panel: 'properties' });
+    expect(card().getByText('3 objects selected')).toBeInTheDocument();
+    expect(card().getByTestId('batch-visible')).toBeChecked();
+    expect(card().getByRole('checkbox', { name: 'Visible' })).toBe(card().getByTestId('batch-visible'));
+    expect(card().getByText('Hidden objects are excluded from the job. Restore them in the Outliner.')).toBeInTheDocument();
+    expect(card().getByText('Boolean Operations')).toBeInTheDocument();
+    for (const name of ['Union', 'Subtract A − (B…)', 'Subtract B − (A…)', 'Intersect', 'Exclude']) {
+      expect(card().getByRole('button', { name }), name).toBeEnabled();
+    }
+  });
+
+  it('11.5 the Layer select with options and the assignment help', async () => {
+    await renderDesign(multiSelected, { panel: 'properties' });
+    const layer = card().getByRole('combobox', { name: 'Layer' });
+    expect(optionTexts(layer)).toContain('Cut Layer · Line');
+    expect(card().getByText(/Moves only the selected object\(s\)/)).toBeInTheDocument();
+  });
+
+  it('11.6 Arrange, Align and Distribute with every button', async () => {
+    await renderDesign(multiSelected, { panel: 'properties' });
+    const section = within(screen.getByTestId('selection-arrange-section'));
+    expect(section.getByText('Arrange')).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Group' })).toBeEnabled();
+    expect(section.getByRole('button', { name: 'Ungroup' })).toBeDisabled();
+    expect(section.getByText('Align')).toBeInTheDocument();
+    for (const name of ['Align Left', 'Align Right', 'Align Top', 'Align Bottom', 'Align Vertical Centers', 'Align Horizontal Centers']) {
+      expect(section.getByRole('button', { name }), name).toBeEnabled();
+    }
+    expect(section.getByText('Distribute')).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Distribute H-Centered' })).toBeEnabled();
+    expect(section.getByRole('button', { name: 'Distribute V-Centered' })).toBeEnabled();
+  });
+
+  it('11.2 an image and a closed shape: Use as Image Mask with Keep Inside and Keep Outside', async () => {
+    await renderDesign(imageMaskSelected, { panel: 'properties' });
+    const section = within(screen.getByTestId('image-mask-section'));
+    expect(section.getByText('Use as Image Mask')).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Keep Inside' })).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Keep Outside' })).toBeInTheDocument();
+  });
+
+  it.todo('Task 8: the batch Visible checkbox becomes the shared Toggle with the tri-state kept');
+});
+
+describe('Design parity: single selection (11.3) and Transform (11.4)', () => {
+  it('11.3 name, Show, help, Power Scale, Cut Priority, Vector and Break Apart', async () => {
+    await renderDesign(rectSelected, { panel: 'properties' });
+    expect(card().getByLabelText('Name')).toHaveValue('Rect 1');
+    expect(card().getByTestId('object-show-toggle')).toHaveAccessibleName('Show');
+    expect(card().getByTestId('object-visibility-help')).toBeInTheDocument();
+    expect(card().getByRole('slider', { name: 'Power Scale %' })).toHaveAttribute('data-testid', 'properties-power-scale-slider');
+    expect(card().getByText('Multiplies this object’s layer power without changing the layer.')).toBeInTheDocument();
+    expect(card().getByLabelText('Cut Priority')).toBeInTheDocument();
+    expect(card().getByText('Lower values run earlier when Priority optimization is enabled.')).toBeInTheDocument();
+    expect(within(card().getByTestId('vector-actions-section')).getByText('Vector')).toBeInTheDocument();
+    expect(card().getByRole('button', { name: 'Break Apart' })).toBeEnabled();
+    expect(card().getByText('Shape')).toBeInTheDocument();
+    expect(card().getByLabelText('Corner Radius')).toHaveValue(5);
+    expect(card().getByRole('button', { name: 'Convert to Path' })).toBeInTheDocument();
+    expect(screen.queryByTestId('selection-arrange-section')).toBeNull();
+  });
+
+  it('11.3 ellipse shows the Shape heading with no fields', async () => {
+    await renderDesign(ellipseSelected, { panel: 'properties' });
+    expect(card().getByText('Shape')).toBeInTheDocument();
+    expect(card().queryByLabelText('Corner Radius')).toBeNull();
+    expect(card().getByRole('button', { name: 'Convert to Path' })).toBeInTheDocument();
+  });
+
+  it('11.3 polygon shows Sides', async () => {
+    await renderDesign(polygonSelected, { panel: 'properties' });
+    expect(card().getByLabelText('Sides')).toBeInTheDocument();
+  });
+
+  it('11.3 star shows Points, Bulge, Ratio, Dual Radius and Ratio 2', async () => {
+    await renderDesign(starSelected, { panel: 'properties' });
+    for (const label of ['Points', 'Bulge', 'Ratio', 'Ratio 2']) expect(card().getByLabelText(label), label).toBeInTheDocument();
+    expect(card().getByRole('checkbox', { name: 'Dual Radius' })).toBeChecked();
+  });
+
+  it('11.3 a group: Arrange with Group disabled and Ungroup enabled, no Convert to Path', async () => {
+    await renderDesign(groupSelected, { panel: 'properties' });
+    const section = within(screen.getByTestId('selection-arrange-section'));
+    expect(section.getByRole('button', { name: 'Group' })).toBeDisabled();
+    expect(section.getByRole('button', { name: 'Ungroup' })).toBeEnabled();
+    expect(section.queryByText('Align')).toBeNull();
+    expect(card().queryByRole('button', { name: 'Convert to Path' })).toBeNull();
+  });
+
+  it('11.4 Transform heading, actions, anchors, unit toggle, fields and locks', async () => {
+    await renderDesign(rectSelected, { panel: 'properties' });
+    const transform = within(screen.getByTestId('transform-section'));
+    expect(within(screen.getByTestId('transform-title-bar')).getByText('Transform')).toBeInTheDocument();
+    expect(transform.getByRole('button', { name: 'Center on Page' })).toBeEnabled();
+    expect(transform.getByRole('button', { name: 'Fit Selection' })).toBeEnabled();
+    expect(transform.getByRole('button', { name: 'Lock all transforms' })).toHaveAttribute('aria-pressed', 'false');
+    for (const name of ['Top left', 'Top center', 'Top right', 'Center left', 'Center', 'Center right', 'Bottom left', 'Bottom center', 'Bottom right']) {
+      expect(transform.getByRole('button', { name }), name).toHaveAttribute('aria-pressed');
+    }
+    // Task 9 converts the unit toggle to a named control; today its handle is the title.
+    expect(transform.getByTitle('Switch to inches')).toHaveTextContent('mm');
+    expect(transform.getAllByRole('spinbutton')).toHaveLength(7);
+    for (const label of ['X', 'Y', 'W', 'H', 'SX', 'SY', '⟳']) expect(transform.getByText(label), label).toBeInTheDocument();
+    for (const name of ['Move', 'Lock aspect ratio', 'Lock aspect ratio (SX / SY)', 'Size', 'Rotate', 'Shear']) {
+      expect(transform.getByRole('button', { name }), name).toBeInTheDocument();
+    }
+  });
+
+  it('11.4 in inches the unit toggle reads "in" and offers mm', async () => {
+    await renderDesign(() => { rectSelected(); inches(); }, { panel: 'properties' });
+    expect(screen.getByTitle('Switch to mm')).toHaveTextContent('in');
+  });
+
+  it('wide bottom dock: Properties in the bottom dock uses the wide Transform layout', async () => {
+    await renderDesign(() => {
+      wideBottomDock();
+      rectSelected();
+      useUiStore.getState().movePanelBetweenZones('properties', 'top-right', 'bottom');
+    });
+    await act(async () => { useUiStore.getState().setZoneActiveTab('bottom', 'properties'); });
+    const dock = within(screen.getByTestId('bottom-dock'));
+    expect(dock.getByTestId('transform-section')).toHaveClass('bb-bottom-transform');
+  });
+
+  it.todo('Task 9: the nine anchors are a radiogroup with arrow-key movement');
+  it.todo('Task 9: the rotation field has an accessible name, not only the glyph');
+  it.todo('Task 8: Convert to Path and the image mask buttons become the shared Button');
+});
+
+describe('Design parity: image object panel (10.19)', () => {
+  it('10.19 Image heading, Adjust, Trace, Export, masks with Clear, polarity and Remove', async () => {
+    await renderDesign(imageSelected, { panel: 'properties' });
+    expect(card().getByRole('button', { name: 'Adjust Image' })).toBeInTheDocument();
+    expect(card().getByRole('button', { name: 'Trace Image' })).toBeInTheDocument();
+    expect(card().getByRole('button', { name: 'Export Processed Image...' })).toBeInTheDocument();
+    expect(card().getByText('Masks: 1')).toBeInTheDocument();
+    expect(card().getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+    expect(card().getByText('Mask shape')).toBeInTheDocument();
+    // Task 7 gives the polarity select an accessible name; today it is the select offering Keep Inside.
+    const polarity = card().getAllByRole('combobox').find((s) => optionTexts(s).includes('Keep Outside'))!;
+    expect(optionTexts(polarity)).toEqual(['Keep Inside', 'Keep Outside']);
+    expect(card().getByRole('button', { name: 'Remove' })).toHaveAttribute('title', 'Remove mask');
+  });
+});
+
+describe('Design parity: text (11.7, 11.8, 11.9, 11.10)', () => {
+  it('11.7 Text heading, Edit on canvas, Content, Personalize Text', async () => {
+    await renderDesign(textSelected, { panel: 'properties' });
+    expect(within(screen.getByTestId('text-properties-header')).getByText('Text')).toBeInTheDocument();
+    const panel = within(screen.getByTestId('text-properties-panel'));
+    expect(panel.getByRole('button', { name: 'Edit on canvas' })).toBeInTheDocument();
+    expect(panel.getByLabelText('Content')).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Personalize Text...' })).toBeEnabled();
+  });
+
+  it('11.8 text controls: type, typography, alignment, advanced shape, laser output', async () => {
+    await renderDesign(textSelected, { panel: 'properties' });
+    const panel = within(screen.getByTestId('text-properties-panel'));
+    for (const heading of ['Text type', 'Typography', 'Alignment & spacing', 'Laser output']) {
+      expect(panel.getByText(heading), heading).toBeInTheDocument();
+    }
+    for (const name of ['Point', 'Box', 'Regular', 'Bold', 'Italic', 'Bold italic']) {
+      expect(panel.getByRole('button', { name }), name).toBeInTheDocument();
+    }
+    expect(panel.getAllByRole('button', { name: /^(Left|Center|Right)$/ })).toHaveLength(3);
+    expect(panel.getAllByRole('button', { name: /^(Top|Middle|Bottom)$/ })).toHaveLength(3);
+    expect(panel.getByLabelText(/^Size/)).toBeInTheDocument();
+    expect(panel.getByLabelText(/^Tracking/)).toBeInTheDocument();
+    expect(panel.getByLabelText(/^Line spacing/)).toBeInTheDocument();
+    for (const name of ['Uppercase', 'RTL', 'Weld']) expect(panel.getByRole('checkbox', { name }), name).toBeInTheDocument();
+    expect(panel.getByText('Advanced text shape')).toBeInTheDocument();
+    expect(panel.getByText('Convert to Path freezes the lettering into editable cut geometry.')).toBeInTheDocument();
+  });
+
+  it('11.8 Box mode shows the width field and Squeeze to fit', async () => {
+    await renderDesign(() => {
+      textSelected();
+      const object = useProjectStore.getState().project!.objects[0];
+      if (object.data.type === 'text') object.data.max_width = 40;
+    }, { panel: 'properties' });
+    const panel = within(screen.getByTestId('text-properties-panel'));
+    expect(panel.getByLabelText('Box width (mm)')).toBeInTheDocument();
+    expect(panel.getByRole('checkbox', { name: 'Squeeze to fit' })).toBeInTheDocument();
+  });
+
+  it('11.7 text on a path: Linked, Select Path, Clear, Baseline Offset', async () => {
+    await renderDesign(textOnPath, { panel: 'properties' });
+    const panel = within(screen.getByTestId('text-properties-panel'));
+    expect(panel.getByText('Linked')).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+    expect(panel.getByLabelText(/^Baseline Offset/)).toBeInTheDocument();
+  });
+
+  it('11.9 the font picker opens a searchable list with groups and favourites', async () => {
+    await renderDesign(textSelected, { panel: 'properties' });
+    const trigger = screen.getByRole('button', { name: /^Font: / });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
+    await act(async () => { fireEvent.click(trigger); });
+    expect(screen.getByPlaceholderText('Search fonts')).toHaveAttribute('role', 'combobox');
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Favorite font: / }).length).toBeGreaterThan(0);
+    await act(async () => { fireEvent.change(screen.getByPlaceholderText('Search fonts'), { target: { value: 'zzzz-no-font' } }); });
+    expect(screen.getByText('No fonts found')).toBeInTheDocument();
+  });
+
+  it('11.10 text tool defaults: heading, hint and Text type first', async () => {
+    await renderDesign(textTool, { panel: 'properties' });
+    expect(props().getByText('Text tool')).toBeInTheDocument();
+    expect(props().getByText('Choose Point to click and type, or Box to drag a wrapping region.')).toBeInTheDocument();
+    expect(props().getByRole('button', { name: 'Point' })).toBeInTheDocument();
+    expect(props().queryByRole('button', { name: 'Edit on canvas' })).toBeNull();
+  });
+
+  it.todo('Task 10: Box width uses the panels.text_properties.box_width key');
+  it.todo('Task 10: Point/Box, Style and Align groups become the shared SegmentedControl with group names');
+});
+
+describe('Design parity: tool sections (11.11 to 11.16)', () => {
+  it('11.12 node editing: heading, ten modes, readout and Close Path', async () => {
+    await renderDesign(nodeTool, { panel: 'properties' });
+    const section = within(screen.getByTestId('node-editing-section'));
+    expect(section.getByRole('button', { name: 'Node Edit' })).toHaveAttribute('aria-expanded', 'true');
+    for (const name of ['Select / Move (Esc)', 'Insert Node (I)', 'Insert Midpoint (M)', 'Break at Node (B)', 'Delete Node (D)', 'Delete Segment (X)', 'Convert to Line (L)', 'Convert to Smooth (S)', 'Convert to Corner (C)', 'Extend to Intersection (E)']) {
+      expect(section.getByRole('button', { name }), name).toHaveAttribute('aria-pressed');
+    }
+    expect(section.getByRole('button', { name: 'Close Path' })).toBeDisabled();
+  });
+
+  it('11.11 the contextual title bar collapses the body', async () => {
+    await renderDesign(nodeTool, { panel: 'properties' });
+    const section = within(screen.getByTestId('node-editing-section'));
+    await act(async () => { fireEvent.click(section.getByRole('button', { name: 'Node Edit' })); });
+    expect(section.getByRole('button', { name: 'Node Edit' })).toHaveAttribute('aria-expanded', 'false');
+    expect(section.queryByRole('button', { name: 'Close Path' })).toBeNull();
+  });
+
+  it('11.13 measure: heading, modes toolbar, hint and keyboard hint', async () => {
+    await renderDesign(measureTool, { panel: 'properties' });
+    const section = within(screen.getByTestId('measurement-properties-section'));
+    const modes = section.getByRole('toolbar', { name: 'Measurement modes' });
+    for (const name of ['Linear', 'Angle', 'Radius', 'Gap']) expect(within(modes).getByRole('button', { name }), name).toBeInTheDocument();
+    expect(section.getByText('Click-drag, or click two points')).toBeInTheDocument();
+    expect(section.getByText('Shift constrains angles. Escape clears, then returns to Select.')).toBeInTheDocument();
+    expect(section.queryByRole('button', { name: 'Clear measurement' })).toBeNull();
+  });
+
+  it('11.14 tabs: heading, Width, count, Clear and hint', async () => {
+    await renderDesign(tabsTool, { panel: 'properties' });
+    const section = within(screen.getByTestId('tab-properties-section'));
+    expect(section.getByLabelText(/^Width/)).toBeEnabled();
+    expect(section.getByText('Tabs: 0')).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Clear' })).toBeDisabled();
+    expect(section.getByText('Click on path to add tab')).toBeInTheDocument();
+  });
+
+  it('11.15 warp: heading, 4 and 16 point modes and hint', async () => {
+    await renderDesign(warpTool, { panel: 'properties' });
+    const section = within(screen.getByTestId('warp-properties-section'));
+    expect(section.getByRole('button', { name: 'Warp Selection (4 Points)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(section.getByRole('button', { name: 'Deform Selection (16 Points)' })).toHaveAttribute('aria-pressed', 'false');
+    expect(section.getByText('Drag a corner handle to warp selected vector geometry')).toBeInTheDocument();
+  });
+
+  it('11.16 radius: heading, R mm and hint', async () => {
+    await renderDesign(radiusTool, { panel: 'properties' });
+    const section = within(screen.getByTestId('radius-properties-section'));
+    expect(section.getByLabelText('R mm')).toBeInTheDocument();
+    expect(section.getByText('Click corner to apply radius fillet')).toBeInTheDocument();
+  });
+});
+
+describe('Design parity: modifier sections (11.17)', () => {
+  it('11.17 offset: Distance, Direction, Corner Style, Delete original, Cancel and Apply', async () => {
+    await renderDesign(offsetSession, { panel: 'properties' });
+    const section = within(screen.getByTestId('offset-properties-section'));
+    expect(section.getByText('Offset Shapes')).toBeInTheDocument();
+    expect(section.getByLabelText(/^Distance/)).toBeInTheDocument();
+    // Both are already the shared themed Select (combobox + listbox).
+    expect(section.getByRole('combobox', { name: 'Direction' })).toBeInTheDocument();
+    expect(selectedOptionLabel('Direction')).toBe('Outward');
+    expect(optionLabels('Direction')).toEqual(['Outward', 'Inward', 'Both']);
+    expect(section.getByRole('combobox', { name: 'Corner Style' })).toBeInTheDocument();
+    expect(optionLabels('Corner Style')).toEqual(['Miter', 'Round', 'Bevel']);
+    expect(section.getByRole('checkbox', { name: 'Delete original' })).toBeInTheDocument();
+    expect(section.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(section.getByTestId('offset-submit')).toHaveTextContent('Apply');
+  });
+
+  it('11.17 grid array: sections, mode selects, fields, toggles, footprint and Apply', async () => {
+    await renderDesign(gridArraySession, { panel: 'properties' });
+    const section = within(screen.getByTestId('grid-array-properties-section'));
+    for (const heading of ['Grid Size', 'Spacing', 'Layout', 'Options']) expect(section.getByText(heading), heading).toBeInTheDocument();
+    // Task 11 names the three native selects; today they are found by their options.
+    const selects = section.getAllByRole('combobox');
+    expect(selects.map(optionTexts)).toEqual([
+      ['Count', 'Total Width'], ['Count', 'Total Height'], ['Center to Center', 'Edge to Edge'],
+    ]);
+    for (const label of [/^Columns/, /^Total Width/, /^Rows/, /^Total Height/, /^H Spacing/, /^V Spacing/, /^X Column Shift/, /^Y Row Shift/]) {
+      expect(section.getByLabelText(label), String(label)).toBeInTheDocument();
+    }
+    // Task 11 names these toggles; today each is an unlabelled checkbox in its label row.
+    const toggleTexts = ['Mirror Alternate Cols', 'Mirror Alternate Rows', 'Half Shift (Brickwork)', 'Reverse Horizontal', 'Reverse Vertical', 'Random Orientation', 'Group Results', 'Create Virtual Array'];
+    for (const text of toggleTexts) {
+      expect(within(section.getByText(text).parentElement!).getByRole('checkbox'), text).toBeInTheDocument();
+    }
+    expect(section.getAllByRole('checkbox')).toHaveLength(toggleTexts.length);
+    expect(section.getByText(/Current footprint/)).toBeInTheDocument();
+    expect(section.getByTestId('grid-array-submit')).toBeEnabled();
+  });
+
+  it('11.17 circular array: sections, count, radius, center mode, angles, toggles and Apply', async () => {
+    await renderDesign(circularArraySession, { panel: 'properties' });
+    const section = within(screen.getByTestId('circular-array-properties-section'));
+    for (const heading of ['Array', 'Center', 'Angles', 'Options']) expect(section.getByText(heading), heading).toBeInTheDocument();
+    expect(section.getByLabelText(/^Count/)).toBeInTheDocument();
+    expect(section.getByLabelText(/^Radius/)).toBeInTheDocument();
+    const mode = section.getAllByRole('combobox')[0];
+    expect(optionTexts(mode)).toEqual(['Auto from selection', 'Object as center', 'Explicit X, Y']);
+    expect(section.getByLabelText(/^Start Angle/)).toBeInTheDocument();
+    expect(section.getByLabelText(/^End Angle/)).toBeInTheDocument();
+    expect(section.getByText('Step Angle')).toBeInTheDocument();
+    // Task 11 names these toggles; today each is an unlabelled checkbox in its label row.
+    const toggleTexts = ['Rotate Copies', 'Group Results', 'Create Virtual Array'];
+    for (const text of toggleTexts) {
+      expect(within(section.getByText(text).parentElement!).getByRole('checkbox'), text).toBeInTheDocument();
+    }
+    expect(section.getAllByRole('checkbox')).toHaveLength(toggleTexts.length);
+    expect(section.getByTestId('circular-array-submit')).toBeInTheDocument();
+    await act(async () => { fireEvent.change(mode, { target: { value: 'chooseObject' } }); });
+    expect(section.getByTestId('center-object-select')).toBeInTheDocument();
+  });
+
+  it.todo('Task 11: grid and circular array toggles and native selects get accessible names');
+});

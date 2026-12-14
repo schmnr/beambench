@@ -37,7 +37,7 @@ describe('FloatingPanel', () => {
         <div>Content</div>
       </FloatingPanel>,
     );
-    fireEvent.click(screen.getByTitle('Close panel'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -48,7 +48,7 @@ describe('FloatingPanel', () => {
         <div>Content</div>
       </FloatingPanel>,
     );
-    fireEvent.click(screen.getByTitle('Dock panel'));
+    fireEvent.click(screen.getByRole('button', { name: 'Dock panel' }));
     expect(onDock).toHaveBeenCalledTimes(1);
   });
 
@@ -60,6 +60,22 @@ describe('FloatingPanel', () => {
     );
     const panel = screen.getByTestId('floating-panel-test_panel');
     expect(panel.style.zIndex).toBe('35'); // 30 + 5
+  });
+
+  it('draws on the elevated surface with the title in the title type', () => {
+    render(
+      <FloatingPanel {...defaultProps}>
+        <div>Content</div>
+      </FloatingPanel>,
+    );
+    const panel = screen.getByTestId('floating-panel-test_panel');
+    for (const cls of ['bg-bb-surface-elevated', 'shadow-bb-popover', 'rounded-bb-panel']) {
+      expect(panel.className).toContain(cls);
+    }
+    expect(screen.getByText('Test Panel').className).toContain('text-title');
+    for (const name of ['Close panel', 'Dock panel']) {
+      expect(screen.getByRole('button', { name }).getAttribute('title')).toBeNull();
+    }
   });
 
   it('mousedown on panel calls onFocus', () => {

@@ -12,6 +12,8 @@ interface SelectProps {
   selectClassName?: string;
   /** Test id for the trigger. */
   testId?: string;
+  /** Keep the label as the accessible name but do not show it (the trigger stands alone). */
+  hideLabel?: boolean;
 }
 
 const ROW_HEIGHT = 28;
@@ -38,7 +40,7 @@ function computePosition(trigger: HTMLElement, optionCount: number): CSSProperti
     : { ...base, top: rect.bottom + GAP };
 }
 
-export function Select({ label, value, options, onChange, disabled, selectClassName, testId }: SelectProps) {
+export function Select({ label, value, options, onChange, disabled, selectClassName, testId, hideLabel }: SelectProps) {
   const baseId = useId();
   const labelId = `${baseId}-label`;
   const listId = `${baseId}-list`;
@@ -224,7 +226,11 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
 
   return (
     <div className="flex min-h-8 items-center justify-between gap-3 text-xs">
-      <span id={labelId} className="shrink-0 text-bb-text-muted" onClick={() => triggerRef.current?.focus()}>
+      <span
+        id={labelId}
+        className={hideLabel ? 'sr-only' : 'shrink-0 text-bb-text-muted'}
+        onClick={() => triggerRef.current?.focus()}
+      >
         {label}
       </span>
       <button

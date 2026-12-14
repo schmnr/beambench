@@ -1725,6 +1725,14 @@
       "close_tooltip": "Stäng panel",
       "float_tooltip": "Frigör panel"
     },
+    "dock": {
+      "open_left": "Öppna vänster dockningsområde",
+      "open_right": "Öppna höger dockningsområde",
+      "open_bottom": "Öppna nedre dockningsområde",
+      "resize_left": "Ändra storlek på vänster dockningsområde",
+      "resize_right": "Ändra storlek på höger dockningsområde",
+      "resize_bottom": "Ändra storlek på nedre dockningsområde"
+    },
     "outliner": {
       "help": "Dra för att ändra ordning eller flytta. Dubbelklicka för att byta namn. Dolda objekt finns kvar här så att du kan återställa dem.",
       "summary": "{layers} lager · {objects} objekt",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Välj ett lager",
-      "name": "Namn",
-      "enabled": "Aktiverad",
-      "visible": "Synlig",
-      "tool_layer": "Verktygslager",
       "sub_layers_count": "{count} underlager",
       "single_sub_layer": "Ett underlager"
     },
@@ -2014,25 +2017,6 @@
       "title": "Skärinställningar",
       "previous_layer": "Föregående lager",
       "next_layer": "Nästa lager"
-    },
-    "dither_sample": {
-      "title": "Ditherprov",
-      "preview_unavailable": "Förhandsvisning saknas",
-      "alt": "Ditherprov: {mode}",
-      "help": {
-        "grayscale": "Gråskala med variabel effekt för foton och material som svarar på tonvärden.",
-        "threshold": "Ren svartvit utdata för linjegrafik och logotyper.",
-        "floyd_steinberg": "Klassisk feldiffusion för foton med mjuka tonövergångar.",
-        "ordered_dither": "Bayer-ordnad dither, snabb och repeterbar, med synligt mönster.",
-        "stucki": "Stucki använder en bredare kärna för mjukare toner.",
-        "jarvis": "Jarvis-Judice-Ninke bevarar detaljer i högupplösta foton.",
-        "sierra": "Sierra balanserar Floyd-Steinberg-hastighet med mjukare toner.",
-        "atkinson": "Atkinson ger skarpa kanter och högre kontrast.",
-        "halftone": "Ordnad approximation av ett tryckhalvtonsraster.",
-        "newsprint": "Ordnad approximation av ett tidningsraster.",
-        "sketch": "Experimentell blyertsskiss; använd oftast Floyd-Steinberg eller Stucki för foton.",
-        "depth_map": "Graverar en höjdbild i många pass. Vitt lämnas orört och svart graveras djupast."
-      }
     },
     "layers": {
       "tool_layer_help": "Verktygslager fungerar som hjälplinjer och ger aldrig laserutmatning.",

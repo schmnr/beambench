@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
-import { LayerSettingsPanel } from '../LayerSettingsPanel';
+import { SubLayerStack } from '../SubLayerStack';
+import { LayerList } from '../../layers/LayerList';
 import { useProjectStore } from '../../../stores/projectStore';
 import {
   makeLayer,
@@ -19,7 +20,7 @@ afterEach(() => {
   useProjectStore.setState(initialState, true);
 });
 
-describe('LayerSettingsPanel', () => {
+describe('SubLayerStack', () => {
   it('keeps output and reset controls available for a single cut entry', () => {
     const layer = makeLayer({ id: 'l1' });
     layer.entries[0].output_enabled = false;
@@ -32,7 +33,7 @@ describe('LayerSettingsPanel', () => {
       resetCutEntryToDefaults,
     });
 
-    render(<LayerSettingsPanel />);
+    render(<SubLayerStack layerId="l1" />);
 
     const output = screen.getByRole('button', { name: 'Output' });
     expect(output.getAttribute('aria-pressed')).toBe('false');
@@ -52,7 +53,7 @@ describe('LayerSettingsPanel', () => {
       updateCutEntry,
     });
 
-    render(<LayerSettingsPanel />);
+    render(<SubLayerStack layerId="l1" />);
 
     const airAssist = screen.getByRole('button', { name: 'Air Assist' });
     expect(airAssist.getAttribute('aria-pressed')).toBe('true');
@@ -73,9 +74,7 @@ describe('LayerSettingsPanel', () => {
       selectedLayerId: 'l1',
     });
 
-    render(<LayerSettingsPanel />);
-
-    expect(screen.getByDisplayValue('Image Layer')).toBeDefined();
+    render(<SubLayerStack layerId="l1" />);
 
     const modeSelect = screen.getAllByRole('combobox')[1];
     const options = Array.from(modeSelect.querySelectorAll('option')).map((option) =>
@@ -109,7 +108,7 @@ describe('LayerSettingsPanel', () => {
       selectedLayerId: 'l1',
     });
 
-    render(<LayerSettingsPanel />);
+    render(<SubLayerStack layerId="l1" />);
 
 
     expect(screen.getByTestId('offset-fill-mode-graphic')).toBeDefined();
@@ -124,11 +123,11 @@ describe('LayerSettingsPanel', () => {
   });
 });
 
-it('document replacement discards cut-entry drafts with identical IDs and values', () => {
+it('the Layers card discards cut-entry drafts on document replacement with identical IDs and values', () => {
   const makeDocument = () => makeProject({ layers: [makeLayer({ id: 'l1', operation: 'image', raster_settings: makeRasterSettings({ overscan_mm: 0 }) })], objects: [], assets: [] });
   const updateCutEntry = vi.fn();
   useProjectStore.setState({ project: makeDocument(), selectedLayerId: 'l1', updateCutEntry });
-  render(<LayerSettingsPanel />);
+  render(<LayerList />);
   const draftInput = () => screen.getByLabelText(/^Overscan/) as HTMLInputElement;
   const initial = draftInput().value;
   fireEvent.change(draftInput(), { target: { value: '7' } });

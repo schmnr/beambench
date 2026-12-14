@@ -382,4 +382,17 @@ describe('Select', () => {
     rerender(<Select label="Port" value="a" options={opts} onChange={onChange} disabled />);
     expect(screen.queryByRole('listbox')).toBeNull();
   });
+
+  it('hideLabel keeps the label as the accessible name but hides it visually', () => {
+    const { trigger } = setup({ hideLabel: true });
+    const label = document.getElementById(trigger.getAttribute('aria-labelledby') ?? '');
+    expect(label?.textContent).toBe('Port');
+    expect(label?.className).toContain('sr-only');
+  });
+
+  it('shows the label by default', () => {
+    const { trigger } = setup();
+    const label = document.getElementById(trigger.getAttribute('aria-labelledby') ?? '');
+    expect(label?.className).not.toContain('sr-only');
+  });
 });

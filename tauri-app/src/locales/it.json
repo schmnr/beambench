@@ -1725,6 +1725,14 @@
       "close_tooltip": "Chiudi pannello",
       "float_tooltip": "Sgancia pannello"
     },
+    "dock": {
+      "open_left": "Apri l'area di aggancio sinistra",
+      "open_right": "Apri l'area di aggancio destra",
+      "open_bottom": "Apri l'area di aggancio inferiore",
+      "resize_left": "Ridimensiona l'area di aggancio sinistra",
+      "resize_right": "Ridimensiona l'area di aggancio destra",
+      "resize_bottom": "Ridimensiona l'area di aggancio inferiore"
+    },
     "outliner": {
       "help": "Trascina per riordinare o spostare. Fai doppio clic per rinominare. Gli oggetti nascosti restano qui per poterli ripristinare.",
       "summary": "{layers} livelli · {objects} oggetti",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Seleziona un livello",
-      "name": "Nome",
-      "enabled": "Abilitato",
-      "visible": "Visibile",
-      "tool_layer": "Livello strumento",
       "sub_layers_count": "{count} sottolivelli",
       "single_sub_layer": "Un sottolivello"
     },
@@ -2014,25 +2017,6 @@
       "title": "Impostazioni di taglio",
       "previous_layer": "Livello precedente",
       "next_layer": "Livello successivo"
-    },
-    "dither_sample": {
-      "title": "Campione dithering",
-      "preview_unavailable": "Anteprima non disponibile",
-      "alt": "Campione dithering: {mode}",
-      "help": {
-        "grayscale": "Scala di grigi a potenza variabile per foto e materiali sensibili ai toni.",
-        "threshold": "Bianco e nero puro per line art e loghi.",
-        "floyd_steinberg": "Diffusione d’errore classica per foto con gradazioni morbide.",
-        "ordered_dither": "Dithering ordinato Bayer, veloce e ripetibile, con pattern visibile.",
-        "stucki": "Stucki usa un kernel più ampio per gradazioni più morbide.",
-        "jarvis": "Jarvis-Judice-Ninke conserva i dettagli nelle foto ad alta risoluzione.",
-        "sierra": "Sierra bilancia la velocità di Floyd-Steinberg con toni più morbidi.",
-        "atkinson": "Atkinson mantiene bordi netti e contrasto più alto.",
-        "halftone": "Approssimazione ordinata di uno schermo mezzatinta da stampa.",
-        "newsprint": "Approssimazione ordinata di una retinatura da giornale.",
-        "sketch": "Effetto sperimentale schizzo a matita; per le foto preferisci Floyd-Steinberg o Stucki.",
-        "depth_map": "Incide un’immagine di altezze in molte passate. Il bianco resta intatto e il nero viene inciso più in profondità."
-      }
     },
     "layers": {
       "tool_layer_help": "I livelli strumento fungono da guide e non producono mai un’uscita laser.",

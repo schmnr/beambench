@@ -1725,6 +1725,14 @@
       "close_tooltip": "Fermer le panneau",
       "float_tooltip": "Détacher le panneau"
     },
+    "dock": {
+      "open_left": "Ouvrir la zone d'ancrage gauche",
+      "open_right": "Ouvrir la zone d'ancrage droite",
+      "open_bottom": "Ouvrir la zone d'ancrage inférieure",
+      "resize_left": "Redimensionner la zone d'ancrage gauche",
+      "resize_right": "Redimensionner la zone d'ancrage droite",
+      "resize_bottom": "Redimensionner la zone d'ancrage inférieure"
+    },
     "outliner": {
       "help": "Faites glisser pour réorganiser ou déplacer. Double-cliquez pour renommer. Les objets masqués restent ici afin de pouvoir les restaurer.",
       "summary": "{layers} calques · {objects} objets",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Sélectionner un calque",
-      "name": "Nom",
-      "enabled": "Activé",
-      "visible": "Visible",
-      "tool_layer": "Calque outil",
       "sub_layers_count": "{count} sous-calques",
       "single_sub_layer": "Un sous-calque"
     },
@@ -2014,25 +2017,6 @@
       "title": "Paramètres de coupe",
       "previous_layer": "Calque précédent",
       "next_layer": "Calque suivant"
-    },
-    "dither_sample": {
-      "title": "Échantillon de tramage",
-      "preview_unavailable": "Aperçu indisponible",
-      "alt": "Échantillon de tramage: {mode}",
-      "help": {
-        "grayscale": "Niveaux de gris à puissance variable pour photos et matériaux sensibles aux tons.",
-        "threshold": "Noir et blanc pur pour dessins au trait et logos.",
-        "floyd_steinberg": "Diffusion d’erreur classique pour photos aux dégradés doux.",
-        "ordered_dither": "Tramage ordonné Bayer, rapide et répétable, avec motif visible.",
-        "stucki": "Stucki utilise un noyau plus large pour des tons plus doux.",
-        "jarvis": "Jarvis-Judice-Ninke conserve les détails des photos haute résolution.",
-        "sierra": "Sierra équilibre la vitesse de Floyd-Steinberg et des tons plus doux.",
-        "atkinson": "Atkinson garde des bords nets et un contraste plus élevé.",
-        "halftone": "Approximation ordonnée d’une trame de demi-teinte d’imprimante.",
-        "newsprint": "Approximation ordonnée d’une trame de journal.",
-        "sketch": "Effet expérimental de croquis au crayon; préférez Floyd-Steinberg ou Stucki pour la plupart des photos.",
-        "depth_map": "Grave une image de hauteur en de nombreuses passes. Le blanc reste intact et le noir est gravé le plus profondément."
-      }
     },
     "layers": {
       "tool_layer_help": "Les calques d’outil servent de guides et ne produisent jamais de sortie laser.",

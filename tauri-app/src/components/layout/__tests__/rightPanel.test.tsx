@@ -10,6 +10,8 @@ import { INSPECTOR_CARD_CLASS } from '../../shared/panelAppearance';
 import { PanelDndProvider } from '../../../panels/DndContext';
 import { makeMachineProfile, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import { useMachineStore } from '../../../stores/machineStore';
+import { chooseOption, optionLabels, chooseOptionByValue } from '../../../test-utils/selectHelpers';
+import { STATE_TONE_DOT_CLASS } from '../../machine/stateColors';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn().mockReturnValue(new Promise(() => {})),
@@ -134,10 +136,50 @@ describe('RightPanel', () => {
     renderWithDnd(<PanelColumn side="right" showMachineProfile />);
     const chip = screen.getByTestId('machine-profile-chip');
     expect(chip).toBeDefined();
+    // The chip is a quiet chip above the first card now, so the card is rounded on every corner.
     const card = screen.getByTestId('panel-zone-top-right').parentElement as HTMLElement;
-    expect(card.className).toContain('rounded-tr-bb-panel');
+    expect(card.className).toContain('rounded-bb-panel');
+    expect(card.className).not.toContain('rounded-tr');
     fireEvent.click(chip);
     expect(screen.getByRole('dialog')).toBeDefined();
+  });
+
+  it('draws the profile chip as a quiet chip with the machine state dot', () => {
+    useUiStore.setState({ workspaceMode: 'design' });
+    useMachineStore.setState({
+      profiles: [makeMachineProfile({ id: 'p1', name: 'Diode' })],
+      activeProfileId: 'p1',
+      sessionState: 'ready',
+    });
+    renderWithDnd(<PanelColumn side="right" showMachineProfile />);
+    const chip = screen.getByTestId('machine-profile-chip');
+    expect(chip.textContent).toContain('Diode');
+    expect(chip.getAttribute('aria-label')).toBe('Diode. Manage Machine Profiles...');
+    expect(chip.getAttribute('title')).toBeNull();
+    expect(chip.className).not.toMatch(/\bbg-bb-accent\b/);
+    expect(chip.className).toContain('bg-bb-surface-2');
+    const dot = screen.getByTestId('machine-profile-chip-state');
+    for (const cls of STATE_TONE_DOT_CLASS.ready.split(' ')) expect(dot.className).toContain(cls);
+    act(() => useMachineStore.setState({ sessionState: 'alarm' }));
+    expect(screen.getByTestId('machine-profile-chip-state').className).toContain(STATE_TONE_DOT_CLASS.alarm);
+  });
+
+  it('gives each docked tab its panel icon and keeps the tab name', () => {
+    renderWithDnd(<RightPanel />);
+    for (const name of ['Layers', 'Properties', 'Outliner']) {
+      const tab = screen.getByRole('tab', { name });
+      expect(tab.querySelector('svg'), name).not.toBeNull();
+      expect(tab.textContent).toBe(name);
+    }
+  });
+
+  it('gives the Run tabs their panel icons too', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<RightPanel />);
+    for (const name of ['Camera', 'Macros', 'Console']) {
+      const tab = screen.getByRole('tab', { name });
+      expect(tab.querySelector('svg'), name).not.toBeNull();
+    }
   });
 
   it('can split the Run Move column and add a panel below it', () => {
@@ -153,13 +195,12 @@ describe('RightPanel', () => {
     expect(useUiStore.getState().panelLayout.runZones['middle-left'].panelIds).toContain('camera');
   });
 
-  it('adds a selected panel to the revealed dock', () => {
+  it('adds a selected panel to the revealed dock', async () => {
     useUiStore.getState().setUpperSplitRatio(0.62);
     renderWithDnd(<RightPanel />);
 
-    fireEvent.change(screen.getByTestId('empty-zone-panel-picker-middle-right'), {
-      target: { value: 'console' },
-    });
+    expect(screen.getByTestId('empty-zone-panel-picker-middle-right')).toBeDefined();
+    await chooseOption('Panels', 'Console');
 
     const layout = useUiStore.getState().panelLayout;
     expect(layout.zones['middle-right'].panelIds).toContain('console');
@@ -196,17 +237,20 @@ describe('RightPanel', () => {
     expect(useUiStore.getState().panelLayout.runZones['middle-right'].panelIds).toEqual(['camera', 'macros', 'console']);
   });
 
-  it('does not offer Move, Console or Macros in an empty dock for a galvo', () => {
+  it('does not offer Move, Console or Macros in an empty dock for a galvo', async () => {
     useGalvo();
     useUiStore.getState().setUpperSplitRatio(0.62);
     renderWithDnd(<RightPanel />);
 
-    const picker = screen.getByTestId('empty-zone-panel-picker-middle-right');
-    const options = Array.from(picker.querySelectorAll('option')).map((option) => option.value);
-    expect(options).toContain('camera');
-    expect(options).not.toContain('move');
-    expect(options).not.toContain('console');
-    expect(options).not.toContain('macros');
+    expect(screen.getByTestId('empty-zone-panel-picker-middle-right')).toBeDefined();
+    const options = optionLabels('Panels');
+    expect(options).toContain('Camera');
+    expect(options).not.toContain('Move');
+    expect(options).not.toContain('Console');
+    expect(options).not.toContain('Macros');
+    // Values are panel ids, as the native options were.
+    await chooseOptionByValue('Panels', 'camera');
+    expect(useUiStore.getState().panelLayout.zones['middle-right'].panelIds).toContain('camera');
   });
 
   it('keeps Design and Run active tabs independent', () => {

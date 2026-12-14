@@ -1,6 +1,8 @@
 import { useRef, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { Import, X } from '../../icons';
+import { IconButton } from '../shared/IconButton';
 
 interface FloatingPanelProps {
   panelId: string;
@@ -127,14 +129,14 @@ export function FloatingPanel({
   return createPortal(
     <div
       data-testid={`floating-panel-${panelId}`}
-      className="fixed bg-bb-panel border border-bb-border rounded-lg shadow-xl flex flex-col overflow-hidden"
+      className="fixed flex flex-col overflow-hidden rounded-bb-panel bg-bb-surface-elevated shadow-bb-popover"
       style={{ left: x, top: y, width, height, zIndex: 30 + zIndex }}
       onMouseDown={onFocus}
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Title bar */}
       <div
-        className="h-7 flex items-center px-2 bg-bb-panel-header border-b border-bb-border cursor-move select-none shrink-0"
+        className="flex h-9 shrink-0 cursor-move select-none items-center gap-0.5 border-b border-bb-border pl-3 pr-1"
         onMouseDown={handleTitleMouseDown}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -142,21 +144,9 @@ export function FloatingPanel({
           onTitleContextMenu?.(e);
         }}
       >
-        <span className="text-xs text-bb-text font-medium flex-1 truncate">{title}</span>
-        <button
-          className="text-bb-text-muted hover:text-bb-text text-[10px] px-1"
-          onClick={onDock}
-          title={t('panels.floating.dock_tooltip')}
-        >
-          {t('context_menu.dock')}
-        </button>
-        <button
-          className="text-bb-text-muted hover:text-bb-text text-sm px-1 leading-none"
-          onClick={onClose}
-          title={t('panels.floating.close_tooltip')}
-        >
-          ×
-        </button>
+        <span className="min-w-0 flex-1 truncate text-title text-bb-text">{title}</span>
+        <IconButton icon={<Import size={16} />} label={t('panels.floating.dock_tooltip')} onClick={onDock} size="xs" />
+        <IconButton icon={<X size={16} />} label={t('panels.floating.close_tooltip')} onClick={onClose} size="xs" />
       </div>
 
       {/* Content */}

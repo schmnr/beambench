@@ -1725,6 +1725,14 @@
       "close_tooltip": "パネルを閉じる",
       "float_tooltip": "パネルをフロート"
     },
+    "dock": {
+      "open_left": "左のドック領域を開く",
+      "open_right": "右のドック領域を開く",
+      "open_bottom": "下のドック領域を開く",
+      "resize_left": "左のドック領域のサイズを変更",
+      "resize_right": "右のドック領域のサイズを変更",
+      "resize_bottom": "下のドック領域のサイズを変更"
+    },
     "outliner": {
       "help": "ドラッグして並べ替えまたは移動します。ダブルクリックして名前を変更します。非表示のオブジェクトは、復元できるようここに残ります。",
       "summary": "{layers} レイヤー · {objects} オブジェクト",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "レイヤーを選択",
-      "name": "名前",
-      "enabled": "有効",
-      "visible": "表示",
-      "tool_layer": "ツールレイヤー",
       "sub_layers_count": "{count} 個のサブレイヤー",
       "single_sub_layer": "単一サブレイヤー"
     },
@@ -2014,25 +2017,6 @@
       "title": "カット設定",
       "previous_layer": "前のレイヤー",
       "next_layer": "次のレイヤー"
-    },
-    "dither_sample": {
-      "title": "ディザサンプル",
-      "preview_unavailable": "プレビューを利用できません",
-      "alt": "ディザサンプル: {mode}",
-      "help": {
-        "grayscale": "写真や階調に反応する素材向けの可変出力グレースケールです。",
-        "threshold": "線画やロゴ向けの純粋な白黒出力です。",
-        "floyd_steinberg": "なめらかな階調の写真に向く標準的な誤差拡散です。",
-        "ordered_dither": "Bayer 行列の順序ディザです。高速で再現性があり、パターンが見えます。",
-        "stucki": "Stucki は広いカーネルでより滑らかな階調を作ります。",
-        "jarvis": "Jarvis-Judice-Ninke は高解像度写真の細部を保ちます。",
-        "sierra": "Sierra は Floyd-Steinberg の速度と滑らかな階調の中間です。",
-        "atkinson": "Atkinson は輪郭をくっきりさせ、コントラストを高めます。",
-        "halftone": "プリンタの網点スクリーンを順序ディザで近似します。",
-        "newsprint": "新聞印刷スクリーンを順序ディザで近似します。",
-        "sketch": "実験的な鉛筆スケッチ効果です。写真には通常 Floyd-Steinberg または Stucki を使います。",
-        "depth_map": "高さ画像を多数のパスで彫刻します。白は加工されず、黒が最も深く彫刻されます。"
-      }
     },
     "layers": {
       "tool_layer_help": "ツールレイヤーはガイドとして使用され、レーザー出力には含まれません。",

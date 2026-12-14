@@ -1725,6 +1725,14 @@
       "close_tooltip": "Bereich schließen",
       "float_tooltip": "Bereich lösen"
     },
+    "dock": {
+      "open_left": "Linken Andockbereich öffnen",
+      "open_right": "Rechten Andockbereich öffnen",
+      "open_bottom": "Unteren Andockbereich öffnen",
+      "resize_left": "Größe des linken Andockbereichs ändern",
+      "resize_right": "Größe des rechten Andockbereichs ändern",
+      "resize_bottom": "Größe des unteren Andockbereichs ändern"
+    },
     "outliner": {
       "help": "Ziehen zum Sortieren oder Verschieben. Doppelklicken zum Umbenennen. Ausgeblendete Objekte bleiben hier, damit sie wieder eingeblendet werden können.",
       "summary": "{layers} Ebenen · {objects} Objekte",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Ebene auswählen",
-      "name": "Name",
-      "enabled": "Aktiviert",
-      "visible": "Sichtbar",
-      "tool_layer": "Werkzeugebene",
       "sub_layers_count": "{count} Unterebenen",
       "single_sub_layer": "Einzelne Unterebene"
     },
@@ -2014,25 +2017,6 @@
       "title": "Schnitteinstellungen",
       "previous_layer": "Vorherige Ebene",
       "next_layer": "Nächste Ebene"
-    },
-    "dither_sample": {
-      "title": "Dither-Probe",
-      "preview_unavailable": "Vorschau nicht verfügbar",
-      "alt": "Dither-Probe: {mode}",
-      "help": {
-        "grayscale": "Graustufen mit variabler Leistung für Fotos und Materialien mit guter Tonwertreaktion.",
-        "threshold": "Reines Schwarzweiß für Strichgrafiken und Logos.",
-        "floyd_steinberg": "Klassisches Fehlerdiffusions-Dithering für Fotos mit weichen Tonwerten.",
-        "ordered_dither": "Geordnetes Bayer-Dithering. Schnell und wiederholbar, mit sichtbarem Muster.",
-        "stucki": "Stucki-Fehlerdiffusion nutzt einen größeren Kernel für weichere Tonwerte.",
-        "jarvis": "Jarvis-Judice-Ninke-Fehlerdiffusion erhält Details in hochauflösenden Fotos.",
-        "sierra": "Sierra-Fehlerdiffusion balanciert Floyd-Steinberg-Geschwindigkeit und weichere Töne.",
-        "atkinson": "Atkinson-Dithering liefert klare Kanten und höheren Kontrast.",
-        "halftone": "Geordnete Dither-Näherung eines Druckrasterbildschirms.",
-        "newsprint": "Geordnete Dither-Näherung eines Zeitungsrasters.",
-        "sketch": "Experimenteller Bleistiftskizzen-Effekt; für Fotos meist Floyd-Steinberg oder Stucki verwenden.",
-        "depth_map": "Graviert ein Höhenbild in vielen Durchgängen. Weiß bleibt unberührt, Schwarz wird am tiefsten graviert."
-      }
     },
     "layers": {
       "tool_layer_help": "Werkzeugebenen dienen als Hilfslinien und erzeugen niemals eine Laserausgabe.",

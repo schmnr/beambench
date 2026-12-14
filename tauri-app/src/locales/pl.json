@@ -1725,6 +1725,14 @@
       "close_tooltip": "Zamknij panel",
       "float_tooltip": "Odłącz panel"
     },
+    "dock": {
+      "open_left": "Otwórz lewy obszar dokowania",
+      "open_right": "Otwórz prawy obszar dokowania",
+      "open_bottom": "Otwórz dolny obszar dokowania",
+      "resize_left": "Zmień rozmiar lewego obszaru dokowania",
+      "resize_right": "Zmień rozmiar prawego obszaru dokowania",
+      "resize_bottom": "Zmień rozmiar dolnego obszaru dokowania"
+    },
     "outliner": {
       "help": "Przeciągnij, aby zmienić kolejność lub położenie. Kliknij dwukrotnie, aby zmienić nazwę. Ukryte obiekty pozostają tutaj, aby można je było przywrócić.",
       "summary": "{layers} warstwy · {objects} obiekty",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Wybierz warstwę",
-      "name": "Nazwa",
-      "enabled": "Włączona",
-      "visible": "Widoczna",
-      "tool_layer": "Warstwa narzędziowa",
       "sub_layers_count": "{count} podwarstwy",
       "single_sub_layer": "Jedna podwarstwa"
     },
@@ -2014,25 +2017,6 @@
       "title": "Ustawienia cięcia",
       "previous_layer": "Poprzednia warstwa",
       "next_layer": "Następna warstwa"
-    },
-    "dither_sample": {
-      "title": "Próbka ditheringu",
-      "preview_unavailable": "Podgląd niedostępny",
-      "alt": "Próbka ditheringu: {mode}",
-      "help": {
-        "grayscale": "Skala szarości ze zmienną mocą do zdjęć i materiałów reagujących na odcienie.",
-        "threshold": "Czysta czerń i biel do rysunków liniowych oraz logo.",
-        "floyd_steinberg": "Klasyczna dyfuzja błędu do zdjęć z łagodnymi przejściami tonalnymi.",
-        "ordered_dither": "Uporządkowany dithering Bayera, szybki i powtarzalny, z widocznym wzorem.",
-        "stucki": "Stucki używa szerszego jądra, aby uzyskać gładsze tony.",
-        "jarvis": "Jarvis-Judice-Ninke zachowuje szczegóły w zdjęciach o wysokiej rozdzielczości.",
-        "sierra": "Sierra łączy szybkość Floyd-Steinberga z gładszymi tonami.",
-        "atkinson": "Atkinson daje ostrzejsze krawędzie i wyższy kontrast.",
-        "halftone": "Uporządkowane przybliżenie drukarskiego rastra półtonowego.",
-        "newsprint": "Uporządkowane przybliżenie rastra gazetowego.",
-        "sketch": "Eksperymentalny efekt szkicu ołówkiem; do zdjęć zwykle lepszy jest Floyd-Steinberg lub Stucki.",
-        "depth_map": "Graweruje obraz wysokości w wielu przebiegach. Biel pozostaje nietknięta, a czerń jest grawerowana najgłębiej."
-      }
     },
     "layers": {
       "tool_layer_help": "Warstwy narzędziowe są prowadnicami i nigdy nie generują wyjścia lasera.",

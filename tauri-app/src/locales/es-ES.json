@@ -1725,6 +1725,14 @@
       "close_tooltip": "Cerrar panel",
       "float_tooltip": "Desacoplar panel"
     },
+    "dock": {
+      "open_left": "Abrir el área de acoplamiento izquierda",
+      "open_right": "Abrir el área de acoplamiento derecha",
+      "open_bottom": "Abrir el área de acoplamiento inferior",
+      "resize_left": "Cambiar el tamaño del área de acoplamiento izquierda",
+      "resize_right": "Cambiar el tamaño del área de acoplamiento derecha",
+      "resize_bottom": "Cambiar el tamaño del área de acoplamiento inferior"
+    },
     "outliner": {
       "help": "Arrastra para reordenar o mover. Haz doble clic para cambiar el nombre. Los objetos ocultos permanecen aquí para que puedas restaurarlos.",
       "summary": "{layers} capas · {objects} objetos",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Seleccionar una capa",
-      "name": "Nombre",
-      "enabled": "Activada",
-      "visible": "Visible",
-      "tool_layer": "Capa de herramienta",
       "sub_layers_count": "{count} subcapas",
       "single_sub_layer": "Una subcapa"
     },
@@ -2014,25 +2017,6 @@
       "title": "Ajustes de corte",
       "previous_layer": "Capa anterior",
       "next_layer": "Capa siguiente"
-    },
-    "dither_sample": {
-      "title": "Muestra de tramado",
-      "preview_unavailable": "Vista previa no disponible",
-      "alt": "Muestra de tramado: {mode}",
-      "help": {
-        "grayscale": "Escala de grises con potencia variable para fotos y materiales sensibles al tono.",
-        "threshold": "Salida pura en blanco y negro para arte lineal y logotipos.",
-        "floyd_steinberg": "Tramado clásico por difusión de error para fotos con gradientes suaves.",
-        "ordered_dither": "Tramado ordenado de matriz Bayer. Rápido y repetible, con patrón visible.",
-        "stucki": "La difusión de error Stucki usa un núcleo más amplio para tonos más suaves.",
-        "jarvis": "Jarvis-Judice-Ninke conserva detalles en fotos de alta resolución.",
-        "sierra": "Sierra equilibra la velocidad de Floyd-Steinberg con tonos más suaves.",
-        "atkinson": "Atkinson mantiene bordes nítidos y mayor contraste.",
-        "halftone": "Aproximación con tramado ordenado de una trama de semitonos de impresora.",
-        "newsprint": "Aproximación con tramado ordenado de una trama de periódico.",
-        "sketch": "Efecto experimental de boceto a lápiz; para fotos suele ir mejor Floyd-Steinberg o Stucki.",
-        "depth_map": "Graba una imagen de alturas en muchas pasadas. El blanco queda intacto y el negro se graba más profundo."
-      }
     },
     "layers": {
       "tool_layer_help": "Las capas de herramienta sirven de guía y nunca producen salida láser.",

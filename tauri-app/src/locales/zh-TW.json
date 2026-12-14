@@ -1725,6 +1725,14 @@
       "close_tooltip": "關閉面板",
       "float_tooltip": "浮動面板"
     },
+    "dock": {
+      "open_left": "開啟左側停駐區",
+      "open_right": "開啟右側停駐區",
+      "open_bottom": "開啟底部停駐區",
+      "resize_left": "調整左側停駐區大小",
+      "resize_right": "調整右側停駐區大小",
+      "resize_bottom": "調整底部停駐區大小"
+    },
     "outliner": {
       "help": "拖曳可重新排序或移動。按兩下可重新命名。隱藏的物件會保留在這裡，以便還原。",
       "summary": "{layers} 個圖層 · {objects} 個物件",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "選擇圖層",
-      "name": "名稱",
-      "enabled": "已啟用",
-      "visible": "可見",
-      "tool_layer": "工具圖層",
       "sub_layers_count": "{count} 個子圖層",
       "single_sub_layer": "單一子圖層"
     },
@@ -2014,25 +2017,6 @@
       "title": "切割設定",
       "previous_layer": "上一圖層",
       "next_layer": "下一圖層"
-    },
-    "dither_sample": {
-      "title": "抖動樣本",
-      "preview_unavailable": "預覽無法使用",
-      "alt": "抖動樣本：{mode}",
-      "help": {
-        "grayscale": "適合照片和會回應明暗層次材料的可變功率灰階。",
-        "threshold": "適合線稿和標誌的純黑白輸出。",
-        "floyd_steinberg": "適合柔和色調過渡照片的經典誤差擴散。",
-        "ordered_dither": "Bayer 矩陣有序抖動，快速且可重複，但會有可見圖案。",
-        "stucki": "Stucki 使用較寬的核心產生更平滑的色調。",
-        "jarvis": "Jarvis-Judice-Ninke 可保留高解析照片中的細節。",
-        "sierra": "Sierra 在 Floyd-Steinberg 的速度和更平滑色調之間折衷。",
-        "atkinson": "Atkinson 保持銳利邊緣和較高對比。",
-        "halftone": "列印半色調網屏的有序抖動近似。",
-        "newsprint": "新聞印刷網屏的有序抖動近似。",
-        "sketch": "實驗性鉛筆素描效果；照片通常優先使用 Floyd-Steinberg 或 Stucki。",
-        "depth_map": "分多次通過雕刻高度圖。白色不加工，黑色雕刻最深。"
-      }
     },
     "layers": {
       "tool_layer_help": "工具圖層僅用作輔助線，不會產生雷射輸出。",

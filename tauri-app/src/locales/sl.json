@@ -1725,6 +1725,14 @@
       "close_tooltip": "Zapri podokno",
       "float_tooltip": "Odpni podokno"
     },
+    "dock": {
+      "open_left": "Odpri levo območje podoken",
+      "open_right": "Odpri desno območje podoken",
+      "open_bottom": "Odpri spodnje območje podoken",
+      "resize_left": "Spremeni velikost levega območja podoken",
+      "resize_right": "Spremeni velikost desnega območja podoken",
+      "resize_bottom": "Spremeni velikost spodnjega območja podoken"
+    },
     "outliner": {
       "help": "Povlecite za prerazporeditev ali premik. Dvokliknite za preimenovanje. Skriti predmeti ostanejo tukaj, da jih lahko obnovite.",
       "summary": "{layers} plasti · {objects} predmetov",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Izberite plast",
-      "name": "Ime",
-      "enabled": "Omogočeno",
-      "visible": "Vidno",
-      "tool_layer": "Plast orodja",
       "sub_layers_count": "{count} podplasti",
       "single_sub_layer": "Ena podplast"
     },
@@ -2014,25 +2017,6 @@
       "title": "Nastavitve reza",
       "previous_layer": "Prejšnja plast",
       "next_layer": "Naslednja plast"
-    },
-    "dither_sample": {
-      "title": "Vzorec ditheringa",
-      "preview_unavailable": "Predogled ni na voljo",
-      "alt": "Vzorec ditheringa: {mode}",
-      "help": {
-        "grayscale": "Sivine s spremenljivo močjo za fotografije in materiale, občutljive na tone.",
-        "threshold": "Čist črno-bel izhod za črtno grafiko in logotipe.",
-        "floyd_steinberg": "Klasična difuzija napake za fotografije z mehkimi tonskimi prehodi.",
-        "ordered_dither": "Bayerjevo urejeno dithering, hitro in ponovljivo, z vidnim vzorcem.",
-        "stucki": "Stucki uporablja širše jedro za mehkejše tone.",
-        "jarvis": "Jarvis-Judice-Ninke ohranja podrobnosti pri fotografijah visoke ločljivosti.",
-        "sierra": "Sierra uravnoteži hitrost Floyd-Steinberga z mehkejšimi toni.",
-        "atkinson": "Atkinson ohrani ostre robove in večji kontrast.",
-        "halftone": "Urejena aproksimacija tiskarskega poltonskega rastra.",
-        "newsprint": "Urejena aproksimacija časopisnega rastra.",
-        "sketch": "Eksperimentalni učinek svinčnika; za fotografije običajno uporabite Floyd-Steinberg ali Stucki.",
-        "depth_map": "Gravira višinsko sliko v več prehodih. Bela ostane nedotaknjena, črna se gravira najgloblje."
-      }
     },
     "layers": {
       "tool_layer_help": "Orodne plasti služijo kot vodila in nikoli ne ustvarijo laserskega izhoda.",

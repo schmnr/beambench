@@ -1725,6 +1725,14 @@
       "close_tooltip": "Fechar painel",
       "float_tooltip": "Desacoplar painel"
     },
+    "dock": {
+      "open_left": "Abrir a área de acoplamento esquerda",
+      "open_right": "Abrir a área de acoplamento direita",
+      "open_bottom": "Abrir a área de acoplamento inferior",
+      "resize_left": "Redimensionar a área de acoplamento esquerda",
+      "resize_right": "Redimensionar a área de acoplamento direita",
+      "resize_bottom": "Redimensionar a área de acoplamento inferior"
+    },
     "outliner": {
       "help": "Arraste para reordenar ou mover. Clique duas vezes para renomear. Os objetos ocultos permanecem aqui para que você possa restaurá-los.",
       "summary": "{layers} camadas · {objects} objetos",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "Selecionar uma camada",
-      "name": "Nome",
-      "enabled": "Ativada",
-      "visible": "Visível",
-      "tool_layer": "Camada de ferramenta",
       "sub_layers_count": "{count} subcamadas",
       "single_sub_layer": "Uma subcamada"
     },
@@ -2014,25 +2017,6 @@
       "title": "Configurações de corte",
       "previous_layer": "Camada anterior",
       "next_layer": "Próxima camada"
-    },
-    "dither_sample": {
-      "title": "Amostra de dithering",
-      "preview_unavailable": "Prévia indisponível",
-      "alt": "Amostra de dithering: {mode}",
-      "help": {
-        "grayscale": "Escala de cinza com potência variável para fotos e materiais sensíveis a tons.",
-        "threshold": "Preto e branco puro para arte vetorial e logotipos.",
-        "floyd_steinberg": "Difusão de erro clássica para fotos com gradientes suaves.",
-        "ordered_dither": "Dithering ordenado Bayer, rápido e repetível, com padrão visível.",
-        "stucki": "Stucki usa um kernel mais amplo para tons mais suaves.",
-        "jarvis": "Jarvis-Judice-Ninke preserva detalhes em fotos de alta resolução.",
-        "sierra": "Sierra equilibra a velocidade do Floyd-Steinberg com tons mais suaves.",
-        "atkinson": "Atkinson mantém bordas nítidas e maior contraste.",
-        "halftone": "Aproximação ordenada de uma tela de meio-tom de impressora.",
-        "newsprint": "Aproximação ordenada de uma tela de jornal.",
-        "sketch": "Efeito experimental de esboço a lápis; para fotos use Floyd-Steinberg ou Stucki.",
-        "depth_map": "Grava uma imagem de alturas em muitas passadas. O branco fica intacto e o preto é gravado mais fundo."
-      }
     },
     "layers": {
       "tool_layer_help": "Camadas de ferramenta funcionam como guias e nunca produzem saída do laser.",

@@ -1725,6 +1725,14 @@
       "close_tooltip": "패널 닫기",
       "float_tooltip": "패널 분리"
     },
+    "dock": {
+      "open_left": "왼쪽 도킹 영역 열기",
+      "open_right": "오른쪽 도킹 영역 열기",
+      "open_bottom": "아래쪽 도킹 영역 열기",
+      "resize_left": "왼쪽 도킹 영역 크기 조정",
+      "resize_right": "오른쪽 도킹 영역 크기 조정",
+      "resize_bottom": "아래쪽 도킹 영역 크기 조정"
+    },
     "outliner": {
       "help": "드래그하여 순서를 바꾸거나 이동하세요. 두 번 클릭하여 이름을 바꾸세요. 숨긴 객체는 복원할 수 있도록 여기에 남아 있습니다.",
       "summary": "{layers}개 레이어 · {objects}개 객체",
@@ -1796,11 +1804,6 @@
       }
     },
     "layer_settings": {
-      "select_layer": "레이어 선택",
-      "name": "이름",
-      "enabled": "활성화",
-      "visible": "표시",
-      "tool_layer": "도구 레이어",
       "sub_layers_count": "{count}개 하위 레이어",
       "single_sub_layer": "단일 하위 레이어"
     },
@@ -2014,25 +2017,6 @@
       "title": "컷 설정",
       "previous_layer": "이전 레이어",
       "next_layer": "다음 레이어"
-    },
-    "dither_sample": {
-      "title": "디더 샘플",
-      "preview_unavailable": "미리보기를 사용할 수 없음",
-      "alt": "디더 샘플: {mode}",
-      "help": {
-        "grayscale": "사진과 톤에 반응하는 재료용 가변 출력 그레이스케일입니다.",
-        "threshold": "라인 아트와 로고용 순수 흑백 출력입니다.",
-        "floyd_steinberg": "부드러운 톤 그라데이션 사진용 클래식 오류 확산입니다.",
-        "ordered_dither": "Bayer 행렬 순서 디더입니다. 빠르고 반복 가능하며 패턴이 보입니다.",
-        "stucki": "Stucki는 더 넓은 커널로 더 부드러운 톤을 만듭니다.",
-        "jarvis": "Jarvis-Judice-Ninke는 고해상도 사진의 세부를 보존합니다.",
-        "sierra": "Sierra는 Floyd-Steinberg 속도와 부드러운 톤의 균형을 맞춥니다.",
-        "atkinson": "Atkinson은 선명한 가장자리와 높은 대비를 제공합니다.",
-        "halftone": "프린터 하프톤 스크린의 순서 디더 근사입니다.",
-        "newsprint": "신문 인쇄 스크린의 순서 디더 근사입니다.",
-        "sketch": "실험적인 연필 스케치 효과입니다. 사진에는 보통 Floyd-Steinberg 또는 Stucki를 사용하세요.",
-        "depth_map": "높이 이미지를 여러 패스로 각인합니다. 흰색은 그대로 두고 검은색을 가장 깊게 각인합니다."
-      }
     },
     "layers": {
       "tool_layer_help": "도구 레이어는 가이드로만 사용되며 레이저 출력을 생성하지 않습니다.",
