@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Library opens at once with a large art library loaded. It used to
+  wait several seconds while every full-size image was read in.
 - Material library groups can be folded. Click a material's heading to hide
   or show its presets, or use Collapse all. Groups are listed in name order
   with a count, and the library remembers which ones you folded.
