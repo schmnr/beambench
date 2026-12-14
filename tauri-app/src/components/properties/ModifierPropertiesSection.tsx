@@ -3,7 +3,8 @@ import { GridArrayPropertiesSection } from '../dialogs/GridArrayDialog';
 import { OffsetPropertiesSection } from '../dialogs/OffsetDialog';
 import { useUiStore } from '../../stores/uiStore';
 
-export function ModifierPropertiesSection() {
+/** The open modifier session as a Properties section; `className` comes from the Properties card. */
+export function ModifierPropertiesSection({ className }: { className?: string }) {
   const session = useUiStore((state) => state.modifierPropertiesSession);
   const close = useUiStore((state) => state.closeModifierProperties);
 
@@ -11,10 +12,10 @@ export function ModifierPropertiesSection() {
 
   switch (session.kind) {
     case 'offset':
-      return <OffsetPropertiesSection objectIds={session.objectIds} onClose={close} />;
+      return <OffsetPropertiesSection objectIds={session.objectIds} onClose={close} className={className} />;
     case 'grid_array':
-      return <GridArrayPropertiesSection objectIds={session.objectIds} onClose={close} />;
+      return <GridArrayPropertiesSection objectIds={session.objectIds} onClose={close} className={className} />;
     case 'circular_array':
-      return <CircularArrayPropertiesSection objectIds={session.objectIds} onClose={close} />;
+      return <CircularArrayPropertiesSection objectIds={session.objectIds} onClose={close} className={className} />;
   }
 }

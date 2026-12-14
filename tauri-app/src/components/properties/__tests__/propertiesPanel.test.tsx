@@ -90,8 +90,8 @@ describe('PropertiesPanel', () => {
     render(<PropertiesPanel />);
 
     expect(screen.getByTestId('measurement-properties-section')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Linear' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Gap' }));
+    expect(screen.getByRole('radio', { name: 'Linear' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Gap' }));
     expect(useMeasurementStore.getState().mode).toBe('gap');
     expect(screen.getByText('Click two objects to measure their closest gap')).toBeDefined();
   });
@@ -123,15 +123,15 @@ describe('PropertiesPanel', () => {
     render(<PropertiesPanel />);
 
     const section = screen.getByTestId('warp-properties-section');
-    const fourPoint = screen.getByRole('button', { name: 'Warp Selection (4 Points)' });
-    const sixteenPoint = screen.getByRole('button', { name: 'Deform Selection (16 Points)' });
-    expect(fourPoint.getAttribute('aria-pressed')).toBe('true');
+    const fourPoint = screen.getByRole('radio', { name: 'Warp Selection (4 Points)' });
+    const sixteenPoint = screen.getByRole('radio', { name: 'Deform Selection (16 Points)' });
+    expect(fourPoint.getAttribute('aria-checked')).toBe('true');
     expect(screen.getByTestId('properties-power-scale-slider').compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(sixteenPoint);
     expect(useUiStore.getState().activeTool).toBe('warp');
     expect(useUiStore.getState().meshDeformMode).toBe('mesh');
-    expect(sixteenPoint.getAttribute('aria-pressed')).toBe('true');
+    expect(sixteenPoint.getAttribute('aria-checked')).toBe('true');
   });
 
   it('shows NodeCraft-style node modes in Properties instead of a canvas-side toolbar', () => {

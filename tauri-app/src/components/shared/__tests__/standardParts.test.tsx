@@ -113,6 +113,24 @@ describe('standard parts', () => {
     rerender(<Section title="Arrange" testId="arrange"><p>x</p></Section>);
     expect(screen.getByTestId('arrange')).toHaveTextContent('Arrange');
   });
+  it('Section: onToggleExpanded makes the title a collapse button; an icon is dim and adds nothing to the name', () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(<Section title="Tabs" icon={<svg data-testid="sec-icon" />} expanded onToggleExpanded={onToggle}><p>body</p></Section>);
+    const toggle = screen.getByRole('button', { name: 'Tabs' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle.closest('h4')).not.toBeNull();
+    expect(screen.getByTestId('sec-icon').parentElement).toHaveClass('text-bb-text-dim');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    rerender(<Section title="Tabs" expanded={false} onToggleExpanded={onToggle}><p>body</p></Section>);
+    expect(screen.getByRole('button', { name: 'Tabs' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('body')).toBeNull();
+    const ref = { current: null as HTMLDivElement | null };
+    rerender(<Section title="Plain" ref={ref} testId="plain"><p>body</p></Section>);
+    expect(ref.current).toBe(screen.getByTestId('plain'));
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('body')).toBeInTheDocument();
+  });
   it('Section: headerTestId marks the heading row, and is absent by default', () => {
     const { container, rerender } = render(<Section title="Text" actions={<button type="button">Edit</button>}><p>x</p></Section>);
     expect(container.querySelector('[data-testid]')).toBeNull();

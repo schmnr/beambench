@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { defaultVectorSettings } from '../../types/cutEntryDefaults';
-import { displayToMm, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
+import { displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { NumberInput } from '../shared/NumberInput';
+import { Button } from '../shared/Button';
+import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { ContextualToolSection } from './ContextualToolSection';
 
-export function TabPropertiesSection() {
+export function TabPropertiesSection({ className }: { className?: string }) {
   const { t } = useTranslation();
   const settings = useAppStore((state) => state.settings);
   const project = useProjectStore((state) => state.project);
@@ -61,9 +63,10 @@ export function TabPropertiesSection() {
       title={t('toolbars.creation.tabs')}
       icon={<LineSegments size={16} />}
       testId="tab-properties-section"
+      className={className}
     >
       <NumberInput commit="blur"
-        label={`${t('panels.properties.width')} (${lengthUnitLabel(displayUnit)})`}
+        label={labelWithUnit(t('panels.properties.width'), lengthUnitLabel(displayUnit))}
         value={roundDisplayLength(mmToDisplay(widthMm, displayUnit), displayUnit)}
         onChange={updateWidth}
         min={mmToDisplay(0.1, displayUnit)}
@@ -73,27 +76,22 @@ export function TabPropertiesSection() {
       />
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-bb-text-muted">
+        <span className="min-w-0 text-label text-bb-text-soft">
           {selectedObject
             ? <>{t('toolbars.creation.tabs')}: {tabCount}</>
             : t('panels.properties.nothing_selected')}
         </span>
-        <button
-          type="button"
-          aria-label={clearLabel}
-          title={clearLabel}
-          disabled={!selectedObject || tabCount === 0 || clearing}
+        <Button
+          icon={<Trash2 size={14} />}
+          busy={clearing}
+          disabled={!selectedObject || tabCount === 0}
           onClick={() => void clearPlacedTabs()}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-bb-border bg-bb-surface px-2.5 text-[11px] font-medium text-bb-text outline-none transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-default disabled:opacity-40"
         >
-          <Trash2 size={14} />
           {clearLabel}
-        </button>
+        </Button>
       </div>
 
-      <div className="rounded-lg border border-bb-border bg-bb-panel px-2.5 py-2 text-[11px] leading-4 text-bb-text-muted">
-        {t('status.tool_hint.tabs')}
-      </div>
+      <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('status.tool_hint.tabs')}</p>
     </ContextualToolSection>
   );
 }

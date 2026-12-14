@@ -236,7 +236,6 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './components/dialogs/FeedbackReportDialog.tsx': ['bg-black/35'],
   './components/dialogs/LaserOnboardingDialog.tsx': ['bg-black/35'],
   './components/dialogs/NestDialog.tsx': ['bg-black/50'],
-  './components/dialogs/OffsetDialog.tsx': ['bg-black/50'],
   './components/dialogs/PreviewWindow.tsx': ['bg-black/40', 'bg-black/50'],
   './components/dialogs/ResizeSlotsDialog.tsx': ['bg-black/50'],
   './components/dialogs/TraceImageDialog.tsx': ['bg-black/30', 'bg-black/50'],
@@ -252,7 +251,6 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './components/panels/ArtLibraryPanel.tsx': ['bg-black/50', 'bg-white'],
   // Artwork previews keep a white background regardless of the surrounding theme.
   './components/panels/CraftgineerPanel.tsx': ['bg-white'],
-  './components/properties/ContextualToolSection.tsx': ['bg-black/50'],
   './components/settings/AboutDialog.tsx': ['bg-black/50'],
   './components/settings/RecoveryDialog.tsx': ['bg-black/50'],
   './components/settings/SettingsDialog.tsx': ['bg-white'],

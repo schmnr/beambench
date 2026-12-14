@@ -58,10 +58,10 @@ describe('Accessibility: dialogs have role and aria-labelledby', () => {
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog!.getAttribute('aria-modal')).toBe('true');
-    expect(dialog!.getAttribute('aria-labelledby')).toBe('dialog-title');
-    const title = document.getElementById('dialog-title');
+    // Task 11: on the shared dialog frame the title id is generated, so follow aria-labelledby.
+    const title = document.getElementById(dialog!.getAttribute('aria-labelledby')!);
     expect(title).not.toBeNull();
-    expect(title!.textContent).toBe('Offset Shapes');
+    expect(title!.textContent).toBe('Offset shapes');
   });
 
   it('GridArrayDialog renders with role="dialog" and aria-labelledby', () => {
@@ -88,9 +88,9 @@ describe('Accessibility: dialogs have role and aria-labelledby', () => {
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog!.getAttribute('aria-modal')).toBe('true');
-    expect(dialog!.getAttribute('aria-labelledby')).toBe('dialog-title');
-    const title = document.getElementById('dialog-title');
+    // Task 11: on the shared dialog frame the title id is generated, so follow aria-labelledby.
+    const title = document.getElementById(dialog!.getAttribute('aria-labelledby')!);
     expect(title).not.toBeNull();
-    expect(title!.textContent).toBe('Grid Array');
+    expect(title!.textContent).toBe('Grid array');
   });
 });

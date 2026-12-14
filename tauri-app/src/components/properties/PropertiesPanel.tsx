@@ -61,6 +61,7 @@ export function PropertiesPanel() {
   const cardClass = wide ? WIDE_INSPECTOR_CARD_CLASS : INSPECTOR_CARD_CLASS;
   const flowClass = wide ? 'bb-bottom-properties-layout' : 'flex flex-col gap-2.5 px-3 py-2.5';
   const sectionClass = propertiesSectionClass(wide);
+  const toolCardSectionClass = wide ? sectionClass : TOOL_CARD_SECTION_CLASS;
   const project = useProjectStore((s) => s.project);
   const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
   const updateObject = useProjectStore((s) => s.updateObject);
@@ -212,12 +213,12 @@ export function PropertiesPanel() {
           </Section>
         )}
 
-        {activeTool === 'node' && <NodeEditingSection />}
-        {activeTool === 'radius' && <RadiusPropertiesSection />}
-        {activeTool === 'warp' && <WarpPropertiesSection />}
-        {activeTool === 'tabs' && <TabPropertiesSection />}
-        {activeTool === 'measure' && <MeasurementPropertiesSection />}
-        <ModifierPropertiesSection />
+        {activeTool === 'node' && <NodeEditingSection className={sectionClass} />}
+        {activeTool === 'radius' && <RadiusPropertiesSection className={sectionClass} />}
+        {activeTool === 'warp' && <WarpPropertiesSection className={sectionClass} />}
+        {activeTool === 'tabs' && <TabPropertiesSection className={sectionClass} />}
+        {activeTool === 'measure' && <MeasurementPropertiesSection className={sectionClass} />}
+        <ModifierPropertiesSection className={sectionClass} />
       </div>
       </div>
     );
@@ -227,8 +228,8 @@ export function PropertiesPanel() {
     if (activeTool === 'measure') {
       return (
         <div className={cardClass} data-testid="measurement-tool-card">
-          <div className="p-3">
-            <MeasurementPropertiesSection />
+          <div className={flowClass}>
+            <MeasurementPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -236,8 +237,8 @@ export function PropertiesPanel() {
     if (activeTool === 'node') {
       return (
         <div className={cardClass} data-testid="node-editing-card">
-          <div className="p-3">
-            <NodeEditingSection />
+          <div className={flowClass}>
+            <NodeEditingSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -246,7 +247,7 @@ export function PropertiesPanel() {
       return (
         <div className={cardClass} data-testid="text-defaults-card">
           <div className={flowClass}>
-            <TextDefaultsSection className={wide ? sectionClass : TOOL_CARD_SECTION_CLASS} />
+            <TextDefaultsSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -254,8 +255,8 @@ export function PropertiesPanel() {
     if (activeTool === 'radius') {
       return (
         <div className={cardClass} data-testid="radius-tool-card">
-          <div className="p-3">
-            <RadiusPropertiesSection />
+          <div className={flowClass}>
+            <RadiusPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -263,8 +264,8 @@ export function PropertiesPanel() {
     if (activeTool === 'warp') {
       return (
         <div className={cardClass} data-testid="warp-tool-card">
-          <div className="p-3">
-            <WarpPropertiesSection />
+          <div className={flowClass}>
+            <WarpPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -272,8 +273,8 @@ export function PropertiesPanel() {
     if (activeTool === 'tabs') {
       return (
         <div className={cardClass} data-testid="tab-tool-card">
-          <div className="p-3">
-            <TabPropertiesSection />
+          <div className={flowClass}>
+            <TabPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -281,8 +282,8 @@ export function PropertiesPanel() {
     if (modifierPropertiesSession) {
       return (
         <div className={cardClass} data-testid="modifier-properties-card">
-          <div className="p-3">
-            <ModifierPropertiesSection />
+          <div className={flowClass}>
+            <ModifierPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -495,12 +496,12 @@ export function PropertiesPanel() {
         </Button>
       )}
 
-      {activeTool === 'node' && <NodeEditingSection />}
-      {activeTool === 'radius' && <RadiusPropertiesSection />}
-      {activeTool === 'warp' && <WarpPropertiesSection />}
-      {activeTool === 'tabs' && <TabPropertiesSection />}
-      {activeTool === 'measure' && <MeasurementPropertiesSection />}
-      <ModifierPropertiesSection />
+      {activeTool === 'node' && <NodeEditingSection className={sectionClass} />}
+      {activeTool === 'radius' && <RadiusPropertiesSection className={sectionClass} />}
+      {activeTool === 'warp' && <WarpPropertiesSection className={sectionClass} />}
+      {activeTool === 'tabs' && <TabPropertiesSection className={sectionClass} />}
+      {activeTool === 'measure' && <MeasurementPropertiesSection className={sectionClass} />}
+      <ModifierPropertiesSection className={sectionClass} />
     </div>
     </div>
   );

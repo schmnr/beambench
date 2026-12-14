@@ -423,7 +423,7 @@
       "preparing": "Preparing..."
     },
     "offset": {
-      "title": "Offset Shapes",
+      "title": "Offset shapes",
       "distance": "Distance",
       "direction": "Direction",
       "corner_style": "Corner Style",
@@ -522,8 +522,8 @@
       "error_objects_unavailable": "Boolean Assistant closed because its selected objects are no longer available."
     },
     "grid_array": {
-      "title": "Grid Array",
-      "section_grid_size": "Grid Size",
+      "title": "Grid array",
+      "section_grid_size": "Grid size",
       "section_spacing": "Spacing",
       "section_layout": "Layout",
       "section_options": "Options",
@@ -704,7 +704,7 @@
       "error_project_changed": "Resize Slots dialog closed because the active project changed."
     },
     "circular_array": {
-      "title": "Circular Array",
+      "title": "Circular array",
       "section_array": "Array",
       "section_center": "Center",
       "section_angles": "Angles",

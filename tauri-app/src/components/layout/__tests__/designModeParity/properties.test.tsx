@@ -54,7 +54,6 @@ afterEach(() => resetDesignStores());
 
 const props = () => within(screen.getByTestId('panel-zone-top-right'));
 const card = () => within(screen.getByTestId('properties-card'));
-const optionTexts = (select: HTMLElement) => within(select).getAllByRole('option').map((o) => o.textContent);
 
 describe('Design parity: Properties empty states and tool cards (11.0, 11.1)', () => {
   it('11.1 no project: "Select an object to edit its properties"', async () => {
@@ -518,8 +517,9 @@ describe('Design parity: tool sections (11.11 to 11.16)', () => {
   it('11.13 measure: heading, modes toolbar, hint and keyboard hint', async () => {
     await renderDesign(measureTool, { panel: 'properties' });
     const section = within(screen.getByTestId('measurement-properties-section'));
-    const modes = section.getByRole('toolbar', { name: 'Measurement modes' });
-    for (const name of ['Linear', 'Angle', 'Radius', 'Gap']) expect(within(modes).getByRole('button', { name }), name).toBeInTheDocument();
+    // Task 11: the modes are the shared SegmentedControl (a radio group).
+    const modes = section.getByRole('radiogroup', { name: 'Measurement modes' });
+    for (const name of ['Linear', 'Angle', 'Radius', 'Gap']) expect(within(modes).getByRole('radio', { name }), name).toBeInTheDocument();
     expect(section.getByText('Click-drag, or click two points')).toBeInTheDocument();
     expect(section.getByText('Shift constrains angles. Escape clears, then returns to Select.')).toBeInTheDocument();
     expect(section.queryByRole('button', { name: 'Clear measurement' })).toBeNull();
@@ -537,8 +537,9 @@ describe('Design parity: tool sections (11.11 to 11.16)', () => {
   it('11.15 warp: heading, 4 and 16 point modes and hint', async () => {
     await renderDesign(warpTool, { panel: 'properties' });
     const section = within(screen.getByTestId('warp-properties-section'));
-    expect(section.getByRole('button', { name: 'Warp Selection (4 Points)' })).toHaveAttribute('aria-pressed', 'true');
-    expect(section.getByRole('button', { name: 'Deform Selection (16 Points)' })).toHaveAttribute('aria-pressed', 'false');
+    // Task 11: the modes are the shared SegmentedControl, keeping their long names.
+    expect(section.getByRole('radio', { name: 'Warp Selection (4 Points)' })).toHaveAttribute('aria-checked', 'true');
+    expect(section.getByRole('radio', { name: 'Deform Selection (16 Points)' })).toHaveAttribute('aria-checked', 'false');
     expect(section.getByText('Drag a corner handle to warp selected vector geometry')).toBeInTheDocument();
   });
 
@@ -554,7 +555,8 @@ describe('Design parity: modifier sections (11.17)', () => {
   it('11.17 offset: Distance, Direction, Corner Style, Delete original, Cancel and Apply', async () => {
     await renderDesign(offsetSession, { panel: 'properties' });
     const section = within(screen.getByTestId('offset-properties-section'));
-    expect(section.getByText('Offset Shapes')).toBeInTheDocument();
+    // Task 11: the heading is in sentence case.
+    expect(section.getByRole('button', { name: 'Offset shapes' })).toHaveAttribute('aria-expanded', 'true');
     expect(section.getByLabelText(/^Distance/)).toBeInTheDocument();
     // Both are already the shared themed Select (combobox + listbox).
     expect(section.getByRole('combobox', { name: 'Direction' })).toBeInTheDocument();
@@ -570,20 +572,17 @@ describe('Design parity: modifier sections (11.17)', () => {
   it('11.17 grid array: sections, mode selects, fields, toggles, footprint and Apply', async () => {
     await renderDesign(gridArraySession, { panel: 'properties' });
     const section = within(screen.getByTestId('grid-array-properties-section'));
-    for (const heading of ['Grid Size', 'Spacing', 'Layout', 'Options']) expect(section.getByText(heading), heading).toBeInTheDocument();
-    // Task 11 names the three native selects; today they are found by their options.
-    const selects = section.getAllByRole('combobox');
-    expect(selects.map(optionTexts)).toEqual([
-      ['Count', 'Total Width'], ['Count', 'Total Height'], ['Center to Center', 'Edge to Edge'],
-    ]);
+    // Task 11: "Grid Size" is in sentence case.
+    for (const heading of ['Grid size', 'Spacing', 'Layout', 'Options']) expect(section.getByRole('heading', { name: heading }), heading).toBeInTheDocument();
+    // Task 11: the three native selects are the shared Select, named by their labels.
+    expect(optionLabels('X Axis Mode')).toEqual(['Count', 'Total Width']);
+    expect(optionLabels('Y Axis Mode')).toEqual(['Count', 'Total Height']);
+    expect(optionLabels('Spacing Mode')).toEqual(['Center to Center', 'Edge to Edge']);
     for (const label of [/^Columns/, /^Total Width/, /^Rows/, /^Total Height/, /^H Spacing/, /^V Spacing/, /^X Column Shift/, /^Y Row Shift/]) {
       expect(section.getByLabelText(label), String(label)).toBeInTheDocument();
     }
-    // Task 11 names these toggles; today each is an unlabelled checkbox in its label row.
     const toggleTexts = ['Mirror Alternate Cols', 'Mirror Alternate Rows', 'Half Shift (Brickwork)', 'Reverse Horizontal', 'Reverse Vertical', 'Random Orientation', 'Group Results', 'Create Virtual Array'];
-    for (const text of toggleTexts) {
-      expect(within(section.getByText(text).parentElement!).getByRole('checkbox'), text).toBeInTheDocument();
-    }
+    for (const text of toggleTexts) expect(section.getByRole('checkbox', { name: text }), text).toBeInTheDocument();
     expect(section.getAllByRole('checkbox')).toHaveLength(toggleTexts.length);
     expect(section.getByText(/Current footprint/)).toBeInTheDocument();
     expect(section.getByTestId('grid-array-submit')).toBeEnabled();
@@ -592,24 +591,35 @@ describe('Design parity: modifier sections (11.17)', () => {
   it('11.17 circular array: sections, count, radius, center mode, angles, toggles and Apply', async () => {
     await renderDesign(circularArraySession, { panel: 'properties' });
     const section = within(screen.getByTestId('circular-array-properties-section'));
-    for (const heading of ['Array', 'Center', 'Angles', 'Options']) expect(section.getByText(heading), heading).toBeInTheDocument();
+    for (const heading of ['Array', 'Center', 'Angles', 'Options']) expect(section.getByRole('heading', { name: heading }), heading).toBeInTheDocument();
     expect(section.getByLabelText(/^Count/)).toBeInTheDocument();
     expect(section.getByLabelText(/^Radius/)).toBeInTheDocument();
-    const mode = section.getAllByRole('combobox')[0];
-    expect(optionTexts(mode)).toEqual(['Auto from selection', 'Object as center', 'Explicit X, Y']);
+    // Task 11: Center Mode is the shared Select with the disabled option kept.
+    expect(optionLabels('Center Mode')).toEqual(['Auto from selection', 'Object as center', 'Explicit X, Y']);
     expect(section.getByLabelText(/^Start Angle/)).toBeInTheDocument();
     expect(section.getByLabelText(/^End Angle/)).toBeInTheDocument();
     expect(section.getByText('Step Angle')).toBeInTheDocument();
-    // Task 11 names these toggles; today each is an unlabelled checkbox in its label row.
     const toggleTexts = ['Rotate Copies', 'Group Results', 'Create Virtual Array'];
-    for (const text of toggleTexts) {
-      expect(within(section.getByText(text).parentElement!).getByRole('checkbox'), text).toBeInTheDocument();
-    }
+    for (const text of toggleTexts) expect(section.getByRole('checkbox', { name: text }), text).toBeInTheDocument();
     expect(section.getAllByRole('checkbox')).toHaveLength(toggleTexts.length);
     expect(section.getByTestId('circular-array-submit')).toBeInTheDocument();
-    await act(async () => { fireEvent.change(mode, { target: { value: 'chooseObject' } }); });
+    chooseOptionByValueSync('Center Mode', 'chooseObject');
     expect(section.getByTestId('center-object-select')).toBeInTheDocument();
   });
 
-  it.todo('Task 11: grid and circular array toggles and native selects get accessible names');
+  it('Task 11: grid and circular array toggles and native selects get accessible names', async () => {
+    await renderDesign(gridArraySession, { panel: 'properties' });
+    let section = screen.getByTestId('grid-array-properties-section');
+    expect(section.querySelector('select')).toBeNull();
+    for (const name of ['X Axis Mode', 'Y Axis Mode', 'Spacing Mode']) expect(within(section).getByRole('combobox', { name }), name).toBeInTheDocument();
+    for (const box of within(section).getAllByRole('checkbox')) expect(box).toHaveAccessibleName();
+    resetDesignStores();
+    await renderDesign(circularArraySession, { panel: 'properties' });
+    section = screen.getByTestId('circular-array-properties-section');
+    expect(section.querySelector('select')).toBeNull();
+    expect(within(section).getByRole('combobox', { name: 'Center Mode' })).toBeInTheDocument();
+    for (const box of within(section).getAllByRole('checkbox')) expect(box).toHaveAccessibleName();
+    chooseOptionByValueSync('Center Mode', 'chooseObject');
+    expect(within(section).getByRole('combobox', { name: 'Center Object' })).toHaveAttribute('data-testid', 'center-object-select');
+  });
 });

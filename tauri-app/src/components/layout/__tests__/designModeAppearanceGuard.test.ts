@@ -39,6 +39,17 @@ import textControls from '../../properties/TextControls.tsx?raw';
 import fontPicker from '../../properties/FontPicker.tsx?raw';
 import textDefaultsSection from '../../properties/TextDefaultsSection.tsx?raw';
 import segmentedControl from '../../shared/SegmentedControl.tsx?raw';
+import contextualToolSection from '../../properties/ContextualToolSection.tsx?raw';
+import nodeEditingSection from '../../properties/NodeEditingSection.tsx?raw';
+import measurementPropertiesSection from '../../properties/MeasurementPropertiesSection.tsx?raw';
+import tabPropertiesSection from '../../properties/TabPropertiesSection.tsx?raw';
+import warpPropertiesSection from '../../properties/WarpPropertiesSection.tsx?raw';
+import radiusPropertiesSection from '../../properties/RadiusPropertiesSection.tsx?raw';
+import modifierPropertiesSection from '../../properties/ModifierPropertiesSection.tsx?raw';
+import offsetDialog from '../../dialogs/OffsetDialog.tsx?raw';
+import gridArrayDialog from '../../dialogs/GridArrayDialog.tsx?raw';
+import circularArrayDialog from '../../dialogs/CircularArrayDialog.tsx?raw';
+import panelParts from '../../shared/Panel.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -99,6 +110,19 @@ const FILES: Record<string, string> = {
   'FontPicker.tsx': fontPicker,
   'TextDefaultsSection.tsx': textDefaultsSection,
   'SegmentedControl.tsx': segmentedControl,
+  // Task 11: the tool and modifier sections (also the Offset, Grid array and Circular array
+  // dialogs) and the shared Section they collapse through
+  'ContextualToolSection.tsx': contextualToolSection,
+  'NodeEditingSection.tsx': nodeEditingSection,
+  'MeasurementPropertiesSection.tsx': measurementPropertiesSection,
+  'TabPropertiesSection.tsx': tabPropertiesSection,
+  'WarpPropertiesSection.tsx': warpPropertiesSection,
+  'RadiusPropertiesSection.tsx': radiusPropertiesSection,
+  'ModifierPropertiesSection.tsx': modifierPropertiesSection,
+  'OffsetDialog.tsx': offsetDialog,
+  'GridArrayDialog.tsx': gridArrayDialog,
+  'CircularArrayDialog.tsx': circularArrayDialog,
+  'Panel.tsx': panelParts,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -134,6 +158,8 @@ const HEADING_TITLE_TAGS = new Set([
   'ModeBlock', 'GalvoEntryControls',
   // The heading of a text block inside the text card (Task 10).
   'InspectorGroup',
+  // The heading of a tool or modifier section and of its dialog (Task 11).
+  'ContextualToolSection', 'ContextualToolPresentation',
 ]);
 
 function violations(file: string, src: string): string[] {
