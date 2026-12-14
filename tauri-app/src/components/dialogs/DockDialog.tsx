@@ -9,7 +9,14 @@ import { useAppStore } from '../../stores/appStore';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
+
+/** About the size of the old dialog; the body scrolls if it is made smaller. */
+const INITIAL_WIDTH = 360;
+const INITIAL_HEIGHT = 330;
+const MIN_WIDTH = 320;
+const MIN_HEIGHT = 240;
 
 interface DockDialogProps {
   objectIds: string[];
@@ -25,8 +32,7 @@ export function DockDialog({ objectIds, onClose }: DockDialogProps) {
   const [settings, setSettings] = useState<DockOptions>(savedSettings);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   const initialProjectIdRef = useRef(projectId);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, true);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const directions: Array<{ value: DockDirection; label: string }> = [
     { value: 'left', label: t('dialog.dock.dock_left') },
@@ -35,13 +41,11 @@ export function DockDialog({ objectIds, onClose }: DockDialogProps) {
     { value: 'down', label: t('dialog.dock.dock_down') },
   ];
 
+  // The frame focuses its backdrop; this dialog has always opened on its
+  // first control (Dock Left).
   useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+    bodyRef.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+  }, []);
 
   useEffect(() => {
     if (projectId !== initialProjectIdRef.current) {
@@ -74,29 +78,33 @@ export function DockDialog({ objectIds, onClose }: DockDialogProps) {
   };
 
   return createPortal(
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dock-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <MovableResizableDialogFrame
+      title={t('dialog.dock.title')}
+      titleId="dock-dialog-title"
+      testId="dock-dialog"
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={onClose}
+      closeOnBackdropClick
+      footer={(
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
+            {t('common.close')}
+          </DialogButton>
+        </DialogFooter>
+      )}
     >
-      <div className="min-w-[340px] rounded-lg border border-bb-border bg-bb-panel p-4 shadow-xl">
-        <h2 id="dock-dialog-title" className="mb-3 text-sm font-semibold text-bb-text">
-          {t('dialog.dock.title')}
-        </h2>
+      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">
         <div className="grid grid-cols-2 gap-2">
           {directions.map((direction) => (
-            <button
+            <DialogButton
               key={direction.value}
               onClick={() => void applyUpdatedObjects(direction.value)}
-              className="rounded border border-bb-border bg-bb-bg px-3 py-2 text-xs font-medium text-bb-text hover:bg-bb-hover"
             >
               {direction.label}
-            </button>
+            </DialogButton>
           ))}
         </div>
         <div className="mt-3 space-y-2">
@@ -118,16 +126,8 @@ export function DockDialog({ objectIds, onClose }: DockDialogProps) {
             onChange={(value) => setSettings((current) => ({ ...current, paddingMm: Math.max(0, displayToMm(value, displayUnit)) }))}
           />
         </div>
-        <div className="mt-4 flex justify-end">
-          <button
-            onClick={onClose}
-            className="rounded bg-bb-bg px-3 py-1 text-xs font-medium text-bb-text hover:bg-bb-hover"
-          >
-            {t('common.close')}
-          </button>
-        </div>
       </div>
-    </div>,
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }

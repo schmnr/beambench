@@ -625,6 +625,18 @@ describe('LaserPanel', () => {
     expect(within(screen.getByTestId('connection-bar')).getByText('Disconnected')).toBeDefined();
   });
 
+  it.each([
+    ['jog', 'Jog'],
+    ['home', 'Home'],
+  ] as const)('names the run state in the connection row while a ready machine moves (%s)', (runState, word) => {
+    setConnectedWithProject();
+    useMachineStore.setState({ machineStatus: makeMachineStatus({ run_state: runState }) });
+    render(<LaserPanel />);
+    const bar = screen.getByTestId('connection-bar');
+    expect(within(bar).getByText(word)).toBeDefined();
+    expect(bar.querySelector('.bg-bb-accent')).not.toBeNull();
+  });
+
   it('renders profile selection and opens device settings', () => {
     useProjectStore.setState({
       project: makeProject({

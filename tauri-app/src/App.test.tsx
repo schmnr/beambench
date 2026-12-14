@@ -31,6 +31,7 @@ import type { AppEvent } from './types/events';
 import type { JobProgress, MachineProfile } from './types/machine';
 import type { DiagnosticBundleV1, DiagnosticPanic } from './types/feedback';
 import { makeLayer, makeTextObjectData, makeStarObjectData, makeProject, makeProjectObject, makeTransformLocks } from './test-utils/projectFixtures';
+import { createDefaultLayout } from './panels/layoutState';
 
 const mockListen = vi.fn();
 
@@ -583,6 +584,40 @@ describe('App bootstrap', () => {
     } finally {
       invokeSpy.mockRestore();
     }
+  });
+
+  it('keeps a saved Run right column split instead of the new default', async () => {
+    const defaults = createDefaultLayout();
+    const toSaved = (zones: typeof defaults.zones) => Object.fromEntries(
+      Object.entries(zones).map(([zone, state]) => [zone, { panel_ids: state.panelIds, active_tab: state.activeTab }]),
+    );
+    vi.spyOn(appService, 'getSettings').mockResolvedValue(makeSettings({
+      panel_layout: {
+        layout_version: 9,
+        zones: toSaved(defaults.zones),
+        hidden_panel_ids: defaults.hiddenPanelIds,
+        upper_split_ratio: defaults.upperSplitRatio,
+        run_zones: toSaved(defaults.runZones),
+        run_hidden_panel_ids: defaults.runHiddenPanelIds,
+        run_upper_split_ratio: 0.58,
+        column_split_ratios: { run_right: [0.58, 0.42, 0] },
+        right_panel_width: 440,
+        left_panel_width: 280,
+        bottom_panel_height: 36,
+        side_panels_visible: true,
+        floating_panels: [],
+        run_floating_panels: [],
+      },
+    }));
+
+    render(<App />);
+
+    await waitFor(() => {
+      const layout = useUiStore.getState().panelLayout;
+      expect(layout.runColumnRatios.right[0]).toBeCloseTo(0.58);
+      expect(layout.runColumnRatios.right[1]).toBeCloseTo(0.42);
+      expect(layout.runUpperSplitRatio).toBe(0.58);
+    });
   });
 
   it('repairs the Run Move panel lost by the v4 dock migration', async () => {

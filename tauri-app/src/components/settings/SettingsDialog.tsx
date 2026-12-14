@@ -6,7 +6,11 @@ import { useAppStore } from '../../stores/appStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { appService, type KeptSettingsCopy } from '../../services/appService';
 import { wrapBackendError } from '../../i18n/errors';
-import { NumberStepper } from '../shared/NumberStepper';
+import { NumberInput } from '../shared/NumberInput';
+import { Select } from '../shared/Select';
+import { SegmentedControl } from '../shared/SegmentedControl';
+import { ToggleSwitch } from '../shared/ToggleSwitch';
+import { DeviceSection } from '../machine/DeviceSection';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { AppSettings, ArtworkDisplayMode, UiTheme } from '../../types/commands';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -20,9 +24,7 @@ import {
   DialogNotice,
   DialogSectionHeader,
   DialogTabs,
-  DIALOG_TAB_ORIENTATION,
   DIALOG_TONE,
-  dialogControlClassName,
 } from '../shared/DialogPrimitives';
 
 type SettingsDraft = {
@@ -78,6 +80,7 @@ const SETTINGS_DRAFT_KEYS = [
 type SettingsDraftKey = (typeof SETTINGS_DRAFT_KEYS)[number];
 type TabId = 'general' | 'units_grid' | 'display' | 'file_import' | 'shortcuts' | 'accounts';
 const accountProviders = ['craftgineer', 'printcutcarve'] as const;
+const THEME_HELP_ID = 'settings-ui-theme-help';
 
 function createDraft(settings: AppSettings): SettingsDraft {
   return {
@@ -142,6 +145,7 @@ function draftValuesEqual<K extends SettingsDraftKey>(
   return JSON.stringify(normalize(left)) === JSON.stringify(normalize(right));
 }
 
+/** An on/off row: a switch with a constant name, as on the Properties panel. */
 function SwitchRow(props: {
   label: string;
   description?: string;
@@ -149,61 +153,40 @@ function SwitchRow(props: {
   onChange: (checked: boolean) => void;
   testId?: string;
 }) {
-  const generatedId = useId();
-  const controlId = props.testId ? `${props.testId}-control` : generatedId;
-  const descriptionId = props.description ? `${controlId}-description` : undefined;
+  const descriptionId = useId();
   return (
-    <div className="flex min-h-12 items-center justify-between gap-4 rounded-lg bg-bb-surface/35 px-3 py-2 transition-colors hover:bg-bb-surface/55">
-      <div>
-        <label htmlFor={controlId} className="text-sm text-bb-text">{props.label}</label>
-        {props.description && (
-          <div id={descriptionId} className="mt-0.5 max-w-md text-xs leading-5 text-bb-text-muted">
-            {props.description}
-          </div>
-        )}
-      </div>
-      <button
-        id={controlId}
-        data-testid={props.testId}
-        className={`relative h-5 w-10 shrink-0 rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent ${
-          props.checked ? 'border-bb-accent bg-bb-accent' : 'border-bb-control-border bg-bb-input'
-        }`}
-        onClick={() => props.onChange(!props.checked)}
-        role="switch"
-        aria-checked={props.checked}
-        aria-describedby={descriptionId}
-      >
-        <span
-          className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-            props.checked ? 'translate-x-5' : 'translate-x-0'
-          }`}
+    <div>
+      <label className="flex min-h-bb-control cursor-pointer items-center justify-between gap-3 text-label">
+        <span className="text-bb-text-muted">{props.label}</span>
+        <ToggleSwitch
+          role="switch"
+          active={props.checked}
+          aria-label={props.label}
+          describedBy={props.description ? descriptionId : undefined}
+          onClick={() => props.onChange(!props.checked)}
+          testId={props.testId}
         />
-      </button>
+      </label>
+      {props.description && (
+        <p id={descriptionId} className="m-0 max-w-md text-hint text-bb-text-muted">
+          {props.description}
+        </p>
+      )}
     </div>
   );
 }
 
-function NumberRow(props: {
+/** A choice row (mm | inches): the visible label names the radio group. */
+function ChoiceRow<T extends string>(props: {
   label: string;
-  value: number;
-  onChange: (value: number) => void;
-  min?: number;
-  max?: number;
-  step?: number;
-  testId?: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (value: T) => void;
 }) {
   return (
-    <div className="flex min-h-12 items-center justify-between gap-4 rounded-lg bg-bb-surface/35 px-3 py-2 transition-colors hover:bg-bb-surface/55">
-      <label className="text-sm text-bb-text">{props.label}</label>
-      <NumberStepper
-        data-testid={props.testId}
-        value={props.value}
-        onChange={(e) => props.onChange(Number(e.target.value))}
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        className={`${dialogControlClassName} w-24 text-right tabular-nums`}
-      />
+    <div className="flex min-h-bb-control items-center justify-between gap-3 text-label">
+      <span aria-hidden="true" className="text-bb-text-muted">{props.label}</span>
+      <SegmentedControl label={props.label} value={props.value} options={props.options} onChange={props.onChange} />
     </div>
   );
 }
@@ -416,6 +399,24 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     useNotificationStore.getState().push(t('notifications.preferences_reset'), 'success');
   });
 
+  const themeOptions: Array<{ value: UiTheme; label: string }> = [
+    { value: 'system', label: t('dialog.settings.theme_system') },
+    { value: 'light', label: t('dialog.settings.theme_light') },
+    { value: 'dark', label: t('dialog.settings.theme_dark') },
+  ];
+  const artworkDisplayOptions: Array<{ value: ArtworkDisplayMode; label: string }> = [
+    { value: 'by_layer', label: t('menus.window.view_style_wireframe_coarse') },
+    { value: 'wireframe', label: t('menus.window.view_style_wireframe_smooth') },
+    { value: 'filled', label: t('menus.window.view_style_filled_coarse') },
+  ];
+  const scrollOptions = [
+    { value: 'zoom', label: t('dialog.settings.scroll_zoom') },
+    { value: 'pan', label: t('dialog.settings.scroll_pan') },
+  ];
+  const activeTabInfo = tabs.find((tab) => tab.id === activeTab);
+  // The hotkey list scrolls inside itself; every other page scrolls as a whole.
+  const fillHeight = activeTab === 'shortcuts' ? 'min-h-0 flex-1' : '';
+
   return createPortal(
     <>
       <MovableResizableDialogFrame
@@ -455,7 +456,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               </div>
             )}
             <DialogFooter>
-              <DialogButton tone={DIALOG_TONE.quiet} onClick={onClose}>{t(accountsOnly ? 'common.close' : 'common.cancel')}</DialogButton>
+              <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t(accountsOnly ? 'common.close' : 'common.cancel')}</DialogButton>
               {!accountsOnly && (
                 <DialogButton
                   tone={DIALOG_TONE.primary}
@@ -471,354 +472,304 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         )}
       >
         {!ready ? (
-          <div className="px-5 py-8 text-sm text-bb-text-muted">{t('dialog.settings.loading')}</div>
+          <div className="px-5 py-8 text-label text-bb-text-muted">{t('dialog.settings.loading')}</div>
         ) : (
-          <div className="flex min-h-0 flex-1 bg-bb-bg/20">
-            <div className="w-56 shrink-0 border-r border-bb-border bg-bb-surface/30">
-              <DialogTabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} orientation={DIALOG_TAB_ORIENTATION.vertical} />
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col bg-bb-bg/20">
+            <DialogTabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
-            <div className="flex min-h-0 flex-1 flex-col bg-bb-panel">
-              <DialogSectionHeader
-                icon={tabs.find((tab) => tab.id === activeTab)?.icon}
-                title={tabs.find((tab) => tab.id === activeTab)?.label}
-              />
-              <div className="min-h-0 flex-1 overflow-y-auto p-5">
-              {activeTab === 'accounts' && (
-                <div>
-                  <p className="text-xs leading-5 text-bb-text-muted">{t('connected_accounts.help')}</p>
-                  <div className="divide-y divide-bb-border [&>section]:px-0 [&>section]:py-4">
-                    {accountProviders.map(provider => (
-                      <CraftgineerPanel key={provider} provider={provider} connections compactConnection />
-                    ))}
-                  </div>
-                </div>
-              )}
-              {activeTab === 'general' && (
-                <div className="space-y-4">
-                  <SwitchRow
-                    label={t('dialog.settings.autosave')}
-                    checked={content.autosaveEnabled}
-                    onChange={(v) => updateDraft('autosaveEnabled', v)}
-                  />
-                  {content.autosaveEnabled && (
-                    <NumberRow
-                      label={t('dialog.settings.autosave_interval')}
-                      value={content.autosaveInterval}
-                      onChange={(v) => updateDraft('autosaveInterval', Math.max(30, Math.min(3600, v)))}
-                      min={30}
-                      max={3600}
-                    />
+            <div className="scrollbar-safe-edge flex min-h-0 flex-1 flex-col overflow-y-auto bg-bb-panel px-4 py-3">
+              <div className={`mx-auto flex w-full max-w-3xl flex-col ${fillHeight}`}>
+                <DialogSectionHeader icon={activeTabInfo?.icon} title={activeTabInfo?.label} />
+                <div className={`flex flex-col pb-2 pt-3 ${fillHeight}`}>
+                  {activeTab === 'accounts' && (
+                    <div className="px-3">
+                      <p className="m-0 text-hint text-bb-text-muted">{t('connected_accounts.help')}</p>
+                      <div className="divide-y divide-bb-border [&>section]:px-0 [&>section]:py-4">
+                        {accountProviders.map(provider => (
+                          <CraftgineerPanel key={provider} provider={provider} connections compactConnection />
+                        ))}
+                      </div>
+                    </div>
                   )}
-                  <SwitchRow
-                    label={t('dialog.settings.local_api')}
-                    checked={content.apiEnabled}
-                    onChange={(v) => updateDraft('apiEnabled', v)}
-                  />
-                  {content.apiEnabled && (
-                    <>
-                      <NumberRow
-                        label={t('dialog.settings.api_port')}
-                        value={content.apiPort}
-                        onChange={(v) => updateDraft('apiPort', Math.max(1, Math.min(65535, Math.round(v))))}
-                        min={1}
-                        max={65535}
-                      />
+                  {activeTab === 'general' && (
+                    <div className="space-y-2 px-3">
                       <SwitchRow
-                        label={t('dialog.settings.allow_network_devices')}
-                        description={t('dialog.settings.allow_network_devices_help')}
-                        checked={!content.apiLocalhostOnly}
-                        onChange={(allowRemoteAccess) => updateDraft('apiLocalhostOnly', !allowRemoteAccess)}
-                        testId="toggle-network-api-access"
+                        label={t('dialog.settings.autosave')}
+                        checked={content.autosaveEnabled}
+                        onChange={(v) => updateDraft('autosaveEnabled', v)}
                       />
-                    </>
+                      {content.autosaveEnabled && (
+                        <NumberInput
+                          label={t('dialog.settings.autosave_interval')}
+                          value={content.autosaveInterval}
+                          onChange={(v) => updateDraft('autosaveInterval', Math.max(30, Math.min(3600, v)))}
+                          min={30}
+                          max={3600}
+                        />
+                      )}
+                      <SwitchRow
+                        label={t('dialog.settings.local_api')}
+                        checked={content.apiEnabled}
+                        onChange={(v) => updateDraft('apiEnabled', v)}
+                      />
+                      {content.apiEnabled && (
+                        <>
+                          <NumberInput
+                            label={t('dialog.settings.api_port')}
+                            value={content.apiPort}
+                            onChange={(v) => updateDraft('apiPort', Math.max(1, Math.min(65535, Math.round(v))))}
+                            min={1}
+                            max={65535}
+                          />
+                          <SwitchRow
+                            label={t('dialog.settings.allow_network_devices')}
+                            description={t('dialog.settings.allow_network_devices_help')}
+                            checked={!content.apiLocalhostOnly}
+                            onChange={(allowRemoteAccess) => updateDraft('apiLocalhostOnly', !allowRemoteAccess)}
+                            testId="toggle-network-api-access"
+                          />
+                        </>
+                      )}
+                      <SwitchRow
+                        label={t('dialog.settings.check_for_updates')}
+                        checked={content.checkForUpdatesOnStartup}
+                        onChange={(v) => updateDraft('checkForUpdatesOnStartup', v)}
+                        testId="toggle-startup-update-checks"
+                      />
+                    </div>
                   )}
-                  <SwitchRow
-                    label={t('dialog.settings.check_for_updates')}
-                    checked={content.checkForUpdatesOnStartup}
-                    onChange={(v) => updateDraft('checkForUpdatesOnStartup', v)}
-                    testId="toggle-startup-update-checks"
-                  />
-                </div>
-              )}
 
-              {activeTab === 'units_grid' && (
-                <div className="space-y-4">
-                    <div className="flex min-h-12 items-center justify-between gap-4 rounded-lg bg-bb-surface/35 px-3 py-2">
-                    <label className="text-sm text-bb-text">{t('dialog.settings.display_unit')}</label>
-                    <div className="flex gap-1">
-                      {displayUnits.map((unit) => (
-                        <button
-                          key={unit}
-                          className={`rounded px-3 py-1 text-xs ${
-                            content.displayUnit === unit
-                              ? 'border border-bb-accent/45 bg-bb-accent/10 text-bb-text'
-                              : 'border border-bb-border bg-bb-bg text-bb-text-muted hover:border-bb-accent/30 hover:bg-bb-hover'
-                          }`}
-                          onClick={() => updateDraft('displayUnit', unit)}
-                        >
-                          {unit}
-                        </button>
-                      ))}
+                  {activeTab === 'units_grid' && (
+                    <div className="space-y-2 px-3">
+                      <ChoiceRow
+                        label={t('dialog.settings.display_unit')}
+                        value={content.displayUnit}
+                        options={displayUnits.map((unit) => ({ value: unit, label: unit }))}
+                        onChange={(unit) => updateDraft('displayUnit', unit)}
+                      />
+                      <ChoiceRow
+                        label={t('dialog.settings.speed_time_unit')}
+                        value={content.speedTimeUnit}
+                        options={speedUnits.map(([unit, label]) => ({ value: unit, label }))}
+                        onChange={(unit) => updateDraft('speedTimeUnit', unit)}
+                      />
+                      <NumberInput
+                        // Remounts with the unit, so the field's accessible name follows its label.
+                        key={`grid_spacing-${content.displayUnit}`}
+                        label={labelWithUnit(t('dialog.settings.grid_spacing'), lengthUnitLabel(content.displayUnit))}
+                        value={roundDisplayLength(mmToDisplay(content.gridSpacing, content.displayUnit), content.displayUnit)}
+                        onChange={(v) => updateDraft('gridSpacing', Math.max(0.1, displayToMm(v, content.displayUnit)))}
+                        min={mmToDisplay(0.1, content.displayUnit)}
+                        step={lengthStep(content.displayUnit, 0.1, 0.005)}
+                        testId="input-grid-spacing"
+                      />
+                      <NumberInput
+                        label={t('dialog.settings.snap_distance')}
+                        value={content.snapThreshold}
+                        onChange={(v) => updateDraft('snapThreshold', Math.max(1, Math.min(20, v)))}
+                        min={1}
+                        max={20}
+                        testId="input-snap-threshold"
+                      />
+                      <NumberInput
+                        label={t('dialog.settings.click_tolerance')}
+                        value={content.clickTolerance}
+                        onChange={(v) => updateDraft('clickTolerance', Math.max(1, Math.min(20, v)))}
+                        min={1}
+                        max={20}
+                        testId="input-click-tolerance"
+                      />
+                      <NumberInput
+                        // Remounts with the unit, so the field's accessible name follows its label.
+                        key={`nudge_step-${content.displayUnit}`}
+                        label={labelWithUnit(t('dialog.settings.nudge_step'), lengthUnitLabel(content.displayUnit))}
+                        value={roundDisplayLength(mmToDisplay(content.nudgeStep, content.displayUnit), content.displayUnit)}
+                        onChange={(v) => updateDraft('nudgeStep', Math.max(0, displayToMm(v, content.displayUnit)))}
+                        min={0}
+                        step={lengthStep(content.displayUnit, 0.1, 0.005)}
+                      />
+                      <NumberInput
+                        // Remounts with the unit, so the field's accessible name follows its label.
+                        key={`nudge_fine-${content.displayUnit}`}
+                        label={labelWithUnit(t('dialog.settings.nudge_fine'), lengthUnitLabel(content.displayUnit))}
+                        value={roundDisplayLength(mmToDisplay(content.nudgeStepFine, content.displayUnit), content.displayUnit)}
+                        onChange={(v) => updateDraft('nudgeStepFine', Math.max(0, displayToMm(v, content.displayUnit)))}
+                        min={0}
+                        step={lengthStep(content.displayUnit, 0.1, 0.005)}
+                      />
+                      <NumberInput
+                        // Remounts with the unit, so the field's accessible name follows its label.
+                        key={`nudge_coarse-${content.displayUnit}`}
+                        label={labelWithUnit(t('dialog.settings.nudge_coarse'), lengthUnitLabel(content.displayUnit))}
+                        value={roundDisplayLength(mmToDisplay(content.nudgeStepCoarse, content.displayUnit), content.displayUnit)}
+                        onChange={(v) => updateDraft('nudgeStepCoarse', Math.max(0, displayToMm(v, content.displayUnit)))}
+                        min={0}
+                        step={lengthStep(content.displayUnit, 0.1, 0.005)}
+                      />
                     </div>
-                  </div>
-                  <div className="flex min-h-12 items-center justify-between gap-4 rounded-lg bg-bb-surface/35 px-3 py-2">
-                    <label className="text-sm text-bb-text">{t('dialog.settings.speed_time_unit')}</label>
-                    <div className="flex gap-1">
-                      {speedUnits.map(([unit, label]) => (
-                        <button
-                          key={unit}
-                          className={`rounded px-3 py-1 text-xs ${
-                            content.speedTimeUnit === unit
-                              ? 'border border-bb-accent/45 bg-bb-accent/10 text-bb-text'
-                              : 'border border-bb-border bg-bb-bg text-bb-text-muted hover:border-bb-accent/30 hover:bg-bb-hover'
-                          }`}
-                          onClick={() => updateDraft('speedTimeUnit', unit)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <NumberRow
-                    label={labelWithUnit(t('dialog.settings.grid_spacing'), lengthUnitLabel(content.displayUnit))}
-                    value={roundDisplayLength(mmToDisplay(content.gridSpacing, content.displayUnit), content.displayUnit)}
-                    onChange={(v) => updateDraft('gridSpacing', Math.max(0.1, displayToMm(v, content.displayUnit)))}
-                    min={mmToDisplay(0.1, content.displayUnit)}
-                    step={lengthStep(content.displayUnit, 0.1, 0.005)}
-                    testId="input-grid-spacing"
-                  />
-                  <NumberRow
-                    label={t('dialog.settings.snap_distance')}
-                    value={content.snapThreshold}
-                    onChange={(v) => updateDraft('snapThreshold', Math.max(1, Math.min(20, v)))}
-                    min={1}
-                    max={20}
-                    testId="input-snap-threshold"
-                  />
-                  <NumberRow
-                    label={t('dialog.settings.click_tolerance')}
-                    value={content.clickTolerance}
-                    onChange={(v) => updateDraft('clickTolerance', Math.max(1, Math.min(20, v)))}
-                    min={1}
-                    max={20}
-                    testId="input-click-tolerance"
-                  />
-                  <NumberRow
-                    label={labelWithUnit(t('dialog.settings.nudge_step'), lengthUnitLabel(content.displayUnit))}
-                    value={roundDisplayLength(mmToDisplay(content.nudgeStep, content.displayUnit), content.displayUnit)}
-                    onChange={(v) => updateDraft('nudgeStep', Math.max(0, displayToMm(v, content.displayUnit)))}
-                    min={0}
-                    step={lengthStep(content.displayUnit, 0.1, 0.005)}
-                  />
-                  <NumberRow
-                    label={labelWithUnit(t('dialog.settings.nudge_fine'), lengthUnitLabel(content.displayUnit))}
-                    value={roundDisplayLength(mmToDisplay(content.nudgeStepFine, content.displayUnit), content.displayUnit)}
-                    onChange={(v) => updateDraft('nudgeStepFine', Math.max(0, displayToMm(v, content.displayUnit)))}
-                    min={0}
-                    step={lengthStep(content.displayUnit, 0.1, 0.005)}
-                  />
-                  <NumberRow
-                    label={labelWithUnit(t('dialog.settings.nudge_coarse'), lengthUnitLabel(content.displayUnit))}
-                    value={roundDisplayLength(mmToDisplay(content.nudgeStepCoarse, content.displayUnit), content.displayUnit)}
-                    onChange={(v) => updateDraft('nudgeStepCoarse', Math.max(0, displayToMm(v, content.displayUnit)))}
-                    min={0}
-                    step={lengthStep(content.displayUnit, 0.1, 0.005)}
-                  />
-                </div>
-              )}
+                  )}
 
-              {activeTab === 'display' && (
-                <div className="space-y-4">
-                  <fieldset className="space-y-2 rounded-xl border border-bb-border bg-bb-surface/20 p-3">
-                    <legend className="text-sm font-semibold text-bb-text">
-                      {t('dialog.settings.appearance')}
-                    </legend>
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <label htmlFor="settings-ui-theme" className="text-sm text-bb-text">
-                          {t('dialog.settings.app_appearance')}
-                        </label>
-                        <div
-                          id="settings-ui-theme-help"
-                          className="mt-0.5 max-w-md text-xs leading-5 text-bb-text-muted"
-                        >
+                  {activeTab === 'display' && (
+                    <div>
+                      <DeviceSection title={t('dialog.settings.appearance')}>
+                        <Select
+                          label={t('dialog.settings.app_appearance')}
+                          value={content.uiTheme}
+                          options={themeOptions}
+                          onChange={(value) => updateDraft('uiTheme', value as UiTheme)}
+                          testId="select-ui-theme"
+                          describedBy={THEME_HELP_ID}
+                        />
+                        <p id={THEME_HELP_ID} className="m-0 max-w-md text-hint text-bb-text-muted">
                           {t('dialog.settings.app_appearance_help')}
-                        </div>
+                        </p>
+                      </DeviceSection>
+                      <div className="space-y-2 px-3 pt-4">
+                        <SwitchRow
+                          label={t('dialog.settings.dark_background')}
+                          checked={content.darkMode}
+                          onChange={(v) => updateDraft('darkMode', v)}
+                          testId="toggle-dark-mode"
+                        />
+                        <SwitchRow
+                          label={t('dialog.settings.antialiasing')}
+                          checked={content.antialiasing}
+                          onChange={(v) => updateDraft('antialiasing', v)}
+                          testId="toggle-antialiasing"
+                        />
+                        <Select
+                          label={t('menus.window.view_style')}
+                          value={content.artworkDisplayMode}
+                          options={artworkDisplayOptions}
+                          onChange={(value) => updateDraft('artworkDisplayMode', value as ArtworkDisplayMode)}
+                          testId="select-artwork-display"
+                        />
+                        <SwitchRow
+                          label={t('dialog.settings.reduce_motion')}
+                          checked={content.reduceMotion}
+                          onChange={(v) => updateDraft('reduceMotion', v)}
+                          testId="toggle-reduce-motion"
+                        />
+                        <Select
+                          label={t('dialog.settings.scroll_wheel')}
+                          value={content.scrollZoom ? 'zoom' : 'pan'}
+                          options={scrollOptions}
+                          onChange={(value) => updateDraft('scrollZoom', value === 'zoom')}
+                          testId="select-scroll-behavior"
+                        />
                       </div>
-                      <select
-                        id="settings-ui-theme"
-                        data-testid="select-ui-theme"
-                        aria-describedby="settings-ui-theme-help"
-                        value={content.uiTheme}
-                        onChange={(event) => updateDraft('uiTheme', event.target.value as UiTheme)}
-                        className={`${dialogControlClassName} shrink-0`}
-                      >
-                        <option value="system">{t('dialog.settings.theme_system')}</option>
-                        <option value="light">{t('dialog.settings.theme_light')}</option>
-                        <option value="dark">{t('dialog.settings.theme_dark')}</option>
-                      </select>
                     </div>
-                  </fieldset>
-                  <SwitchRow
-                    label={t('dialog.settings.dark_background')}
-                    checked={content.darkMode}
-                    onChange={(v) => updateDraft('darkMode', v)}
-                    testId="toggle-dark-mode"
-                  />
-                  <SwitchRow
-                    label={t('dialog.settings.antialiasing')}
-                    checked={content.antialiasing}
-                    onChange={(v) => updateDraft('antialiasing', v)}
-                    testId="toggle-antialiasing"
-                  />
-                  <div className="flex min-h-12 items-start justify-between gap-4 rounded-lg bg-bb-surface/35 px-3 py-2">
-                    <label htmlFor="settings-artwork-display" className="self-center text-sm text-bb-text">
-                      {t('menus.window.view_style')}
-                    </label>
-                    <select
-                      id="settings-artwork-display"
-                      data-testid="select-artwork-display"
-                      value={content.artworkDisplayMode}
-                      onChange={(event) => updateDraft('artworkDisplayMode', event.target.value as ArtworkDisplayMode)}
-                      className={`${dialogControlClassName} shrink-0`}
-                    >
-                      <option value="by_layer">{t('menus.window.view_style_wireframe_coarse')}</option>
-                      <option value="wireframe">{t('menus.window.view_style_wireframe_smooth')}</option>
-                      <option value="filled">{t('menus.window.view_style_filled_coarse')}</option>
-                    </select>
-                  </div>
-                  <SwitchRow
-                    label={t('dialog.settings.reduce_motion')}
-                    checked={content.reduceMotion}
-                    onChange={(v) => updateDraft('reduceMotion', v)}
-                    testId="toggle-reduce-motion"
-                  />
-                  <div className="flex min-h-12 items-center justify-between gap-4 rounded-lg bg-bb-surface/35 px-3 py-2">
-                    <label className="text-sm text-bb-text">{t('dialog.settings.scroll_wheel')}</label>
-                    <select
-                      data-testid="select-scroll-behavior"
-                      value={content.scrollZoom ? 'zoom' : 'pan'}
-                      onChange={(e) => updateDraft('scrollZoom', e.target.value === 'zoom')}
-                      className={dialogControlClassName}
-                    >
-                      <option value="zoom">{t('dialog.settings.scroll_zoom')}</option>
-                      <option value="pan">{t('dialog.settings.scroll_pan')}</option>
-                    </select>
-                  </div>
-                </div>
-              )}
+                  )}
 
-              {activeTab === 'file_import' && (
-                <div className="space-y-4">
-                  <SwitchRow
-                    label={t('dialog.settings.allow_import_tool_layers')}
-                    checked={content.allowImportingToToolLayers}
-                    onChange={(v) => updateDraft('allowImportingToToolLayers', v)}
-                    testId="toggle-allow-import-tool-layers"
-                  />
-                  <div className="overflow-hidden rounded-xl border border-bb-border bg-bb-surface/20">
-                    <div className="border-b border-bb-border bg-gradient-to-r from-bb-accent/10 via-bb-surface/45 to-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-bb-text">
-                      {t('menus.file.preferences')}
-                    </div>
-                    <div className="space-y-2 p-3">
-                      {dataError && (
-                        <DialogNotice tone={DIALOG_TONE.error} role="alert">{dataError}</DialogNotice>
-                      )}
-                      <div className="grid grid-cols-2 gap-2">
-                        <DialogButton
-                          icon={<Upload size={13} />}
-                          disabled={dataAction !== null}
-                          onClick={() => { void importPreferences(); }}
-                        >
-                          {t('menus.file.import_preferences')}
-                        </DialogButton>
-                        <DialogButton
-                          icon={<Download size={13} />}
-                          disabled={dataAction !== null}
-                          onClick={() => { void exportPreferences(); }}
-                        >
-                          {t('menus.file.export_preferences')}
-                        </DialogButton>
-                        <DialogButton
-                          icon={<FolderOpen size={13} />}
-                          className="col-span-2"
-                          disabled={dataAction !== null}
-                          onClick={() => { void openPreferencesFolder(); }}
-                        >
-                          {t('menus.file.open_preferences_folder')}
-                        </DialogButton>
+                  {activeTab === 'file_import' && (
+                    <div>
+                      <div className="px-3">
+                        <SwitchRow
+                          label={t('dialog.settings.allow_import_tool_layers')}
+                          checked={content.allowImportingToToolLayers}
+                          onChange={(v) => updateDraft('allowImportingToToolLayers', v)}
+                          testId="toggle-allow-import-tool-layers"
+                        />
                       </div>
-                      {keptSettings && (confirmRestore ? (
-                        <DialogNotice
-                          tone={DIALOG_TONE.warning}
-                          role="alert"
-                          actions={(
-                            <>
-                              <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setConfirmRestore(false)}>
-                                {t('common.cancel')}
-                              </DialogButton>
-                              <DialogButton tone={DIALOG_TONE.danger} disabled={dataAction !== null} onClick={() => { void restoreKeptSettings(); }}>
-                                {t('common.ok')}
-                              </DialogButton>
-                            </>
+                      <DeviceSection title={t('menus.file.preferences')}>
+                        <div className="space-y-2">
+                          {dataError && (
+                            <DialogNotice tone={DIALOG_TONE.error} role="alert">{dataError}</DialogNotice>
                           )}
-                        >
-                          {t('menus.file.restore_kept_settings_confirm', {
-                            date: new Date(keptSettings.kept_at).toLocaleString(i18n.language),
-                          })}
-                        </DialogNotice>
-                      ) : (
-                        <DialogButton
-                          icon={<History size={13} />}
-                          className="w-full"
-                          disabled={dataAction !== null}
-                          onClick={() => setConfirmRestore(true)}
-                        >
-                          {t('menus.file.restore_kept_settings')}
-                        </DialogButton>
-                      ))}
-                      {confirmReset ? (
-                        <DialogNotice
-                          tone={DIALOG_TONE.warning}
-                          role="alert"
-                          actions={(
-                            <>
-                              <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setConfirmReset(false)}>
-                                {t('common.cancel')}
-                              </DialogButton>
-                              <DialogButton tone={DIALOG_TONE.danger} disabled={dataAction !== null} onClick={() => { void resetPreferences(); }}>
-                                {t('common.ok')}
-                              </DialogButton>
-                            </>
+                          <div className="grid grid-cols-2 gap-2">
+                            <DialogButton
+                              icon={<Upload size={13} />}
+                              disabled={dataAction !== null}
+                              onClick={() => { void importPreferences(); }}
+                            >
+                              {t('menus.file.import_preferences')}
+                            </DialogButton>
+                            <DialogButton
+                              icon={<Download size={13} />}
+                              disabled={dataAction !== null}
+                              onClick={() => { void exportPreferences(); }}
+                            >
+                              {t('menus.file.export_preferences')}
+                            </DialogButton>
+                            <DialogButton
+                              icon={<FolderOpen size={13} />}
+                              className="col-span-2"
+                              disabled={dataAction !== null}
+                              onClick={() => { void openPreferencesFolder(); }}
+                            >
+                              {t('menus.file.open_preferences_folder')}
+                            </DialogButton>
+                          </div>
+                          {keptSettings && (confirmRestore ? (
+                            <DialogNotice
+                              tone={DIALOG_TONE.warning}
+                              role="alert"
+                              actions={(
+                                <>
+                                  <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setConfirmRestore(false)}>
+                                    {t('common.cancel')}
+                                  </DialogButton>
+                                  <DialogButton tone={DIALOG_TONE.secondary} disabled={dataAction !== null} onClick={() => { void restoreKeptSettings(); }}>
+                                    {t('common.ok')}
+                                  </DialogButton>
+                                </>
+                              )}
+                            >
+                              {t('menus.file.restore_kept_settings_confirm', {
+                                date: new Date(keptSettings.kept_at).toLocaleString(i18n.language),
+                              })}
+                            </DialogNotice>
+                          ) : (
+                            <DialogButton
+                              icon={<History size={13} />}
+                              className="w-full"
+                              disabled={dataAction !== null}
+                              onClick={() => setConfirmRestore(true)}
+                            >
+                              {t('menus.file.restore_kept_settings')}
+                            </DialogButton>
+                          ))}
+                          {confirmReset ? (
+                            <DialogNotice
+                              tone={DIALOG_TONE.warning}
+                              role="alert"
+                              actions={(
+                                <>
+                                  <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setConfirmReset(false)}>
+                                    {t('common.cancel')}
+                                  </DialogButton>
+                                  <DialogButton tone={DIALOG_TONE.secondary} disabled={dataAction !== null} onClick={() => { void resetPreferences(); }}>
+                                    {t('common.ok')}
+                                  </DialogButton>
+                                </>
+                              )}
+                            >
+                              {t('menus.file.reset_preferences_confirm')}
+                            </DialogNotice>
+                          ) : (
+                            <DialogButton
+                              icon={<RotateCcw size={13} />}
+                              className="w-full"
+                              disabled={dataAction !== null}
+                              onClick={() => setConfirmReset(true)}
+                            >
+                              {t('menus.file.reset_preferences')}
+                            </DialogButton>
                           )}
-                        >
-                          {t('menus.file.reset_preferences_confirm')}
-                        </DialogNotice>
-                      ) : (
-                        <DialogButton
-                          tone={DIALOG_TONE.danger}
-                          icon={<RotateCcw size={13} />}
-                          className="w-full"
-                          disabled={dataAction !== null}
-                          onClick={() => setConfirmReset(true)}
-                        >
-                          {t('menus.file.reset_preferences')}
-                        </DialogButton>
-                      )}
+                        </div>
+                      </DeviceSection>
                     </div>
-                  </div>
+                  )}
+                  {activeTab === 'shortcuts' && (
+                    <div className="flex min-h-[360px] flex-1 px-3">
+                      <HotkeySettingsPanel
+                        value={content.customHotkeys}
+                        onChange={(value) => updateDraft('customHotkeys', value)}
+                        disabled={isSaving}
+                      />
+                    </div>
+                  )}
                 </div>
-              )}
-              {activeTab === 'shortcuts' && (
-                <div className="flex h-full min-h-[360px]">
-                  <HotkeySettingsPanel
-                    value={content.customHotkeys}
-                    onChange={(value) => updateDraft('customHotkeys', value)}
-                    disabled={isSaving}
-                  />
-                </div>
-              )}
               </div>
             </div>
           </div>

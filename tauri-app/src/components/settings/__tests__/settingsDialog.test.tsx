@@ -9,6 +9,7 @@ import { LibraryDrawer } from '../../layout/LibraryDrawer';
 import { useConnectedLibraryStore as cg, usePrintcutcarveLibraryStore as pcc } from '../../../stores/connectedLibraryStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
+import { chooseOptionByValueSync, selectedOptionValue } from '../../../test-utils/selectHelpers';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -171,8 +172,9 @@ describe('SettingsDialog', () => {
 
     fireEvent.click(screen.getByText('Display'));
     expect(screen.getByTestId('toggle-dark-mode').getAttribute('aria-checked')).toBe('true');
-    expect((screen.getByTestId('select-scroll-behavior') as HTMLSelectElement).value).toBe('pan');
-    fireEvent.click(screen.getByText('Units & Grid'));
+    expect(screen.getByRole('combobox', { name: 'Scroll wheel' })).toBe(screen.getByTestId('select-scroll-behavior'));
+    expect(selectedOptionValue('Scroll wheel')).toBe('pan');
+    fireEvent.click(screen.getByText('Units & grid'));
     expect((screen.getByTestId('input-snap-threshold') as HTMLInputElement).value).toBe('11');
   });
 
@@ -198,7 +200,8 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Dark workspace background')).toBeDefined();
     expect(screen.getByRole('switch', { name: 'Dark workspace background' })).toBeDefined();
     expect(screen.getByText('Smooth edges')).toBeDefined();
-    expect((screen.getByTestId('select-artwork-display') as HTMLSelectElement).value).toBe('by_layer');
+    expect(screen.getByRole('combobox', { name: 'Artwork Display:' })).toBe(screen.getByTestId('select-artwork-display'));
+    expect(selectedOptionValue('Artwork Display:')).toBe('by_layer');
     expect(screen.getByText('Reduce motion')).toBeDefined();
   });
 
@@ -211,7 +214,7 @@ describe('SettingsDialog', () => {
 
     render(<SettingsDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByText('Display'));
-    fireEvent.change(screen.getByLabelText('App appearance'), { target: { value: 'light' } });
+    chooseOptionByValueSync('App appearance', 'light');
 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(screen.getByTestId('toggle-dark-mode').getAttribute('aria-checked')).toBe('false');
@@ -235,7 +238,7 @@ describe('SettingsDialog', () => {
 
     render(<SettingsDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByText('Display'));
-    fireEvent.change(screen.getByLabelText('App appearance'), { target: { value: 'light' } });
+    chooseOptionByValueSync('App appearance', 'light');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('save failed'));
@@ -315,12 +318,12 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Scroll wheel')).toBeDefined();
     expect(screen.getByTestId('select-scroll-behavior')).toBeDefined();
 
-    fireEvent.click(screen.getByText('Units & Grid'));
+    fireEvent.click(screen.getByText('Units & grid'));
     expect(screen.getByText('Speed Time Unit')).toBeDefined();
     expect(screen.getByText('Click tolerance (px)')).toBeDefined();
     expect(screen.getByTestId('input-grid-spacing')).toBeDefined();
 
-    fireEvent.click(screen.getByText('File & Import'));
+    fireEvent.click(screen.getByText('File & import'));
     expect(screen.getByText('Allow importing to tool layers')).toBeDefined();
     expect(screen.queryByText('Include tool layers in job bounds')).toBeNull();
 
@@ -380,7 +383,7 @@ describe('SettingsDialog', () => {
     });
 
     render(<SettingsDialog onClose={vi.fn()} />);
-    fireEvent.click(screen.getByText('File & Import'));
+    fireEvent.click(screen.getByText('File & import'));
 
     expect(screen.getByRole('button', { name: 'Import Prefs' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Export Prefs' })).toBeDefined();
@@ -398,7 +401,7 @@ describe('SettingsDialog', () => {
     vi.mocked(invoke).mockImplementation(async () => null);
 
     render(<SettingsDialog onClose={vi.fn()} />);
-    fireEvent.click(screen.getByText('File & Import'));
+    fireEvent.click(screen.getByText('File & import'));
 
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith('get_kept_settings_copy');
@@ -425,7 +428,7 @@ describe('SettingsDialog', () => {
     });
 
     render(<SettingsDialog onClose={vi.fn()} />);
-    fireEvent.click(screen.getByText('File & Import'));
+    fireEvent.click(screen.getByText('File & import'));
     fireEvent.click(await screen.findByRole('button', { name: 'Restore Kept Settings' }));
 
     // Nothing is replaced until the user confirms.
@@ -465,7 +468,7 @@ describe('SettingsDialog', () => {
     const spy = vi.spyOn(useAppStore.getState(), 'updateSettings').mockResolvedValue(undefined);
     render(<SettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByText('File & Import'));
+    fireEvent.click(screen.getByText('File & import'));
     fireEvent.click(screen.getByTestId('toggle-allow-import-tool-layers'));
     fireEvent.click(screen.getByText('Save'));
 
@@ -484,7 +487,7 @@ describe('SettingsDialog', () => {
 
     render(<SettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByText('Units & Grid'));
+    fireEvent.click(screen.getByText('Units & grid'));
     expect(screen.getByText('Object snap distance (px)')).toBeDefined();
     const input = screen.getByTestId('input-snap-threshold') as HTMLInputElement;
     expect(input.value).toBe('8');
@@ -499,7 +502,7 @@ describe('SettingsDialog', () => {
     render(<SettingsDialog onClose={vi.fn()} />);
 
     // Change snap threshold to 12
-    fireEvent.click(screen.getByText('Units & Grid'));
+    fireEvent.click(screen.getByText('Units & grid'));
     const input = screen.getByTestId('input-snap-threshold') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '12' } });
 
@@ -521,7 +524,7 @@ describe('SettingsDialog', () => {
     const spy = vi.spyOn(useAppStore.getState(), 'updateSettings').mockResolvedValue(undefined);
     render(<SettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByText('Units & Grid'));
+    fireEvent.click(screen.getByText('Units & grid'));
     fireEvent.click(screen.getByText('sec'));
     fireEvent.click(screen.getByText('Save'));
 
@@ -572,7 +575,7 @@ describe('SettingsDialog', () => {
     // smooth edge rendering ships enabled by default
     const aaToggle = screen.getByTestId('toggle-antialiasing');
     expect(aaToggle.getAttribute('aria-checked')).toBe('true');
-    expect((screen.getByTestId('select-artwork-display') as HTMLSelectElement).value).toBe('by_layer');
+    expect(selectedOptionValue('Artwork Display:')).toBe('by_layer');
     expect(screen.queryByTestId('toggle-filled-rendering')).toBeNull();
     // reduce_motion default: false
     const rmToggle = screen.getByTestId('toggle-reduce-motion');
@@ -581,9 +584,9 @@ describe('SettingsDialog', () => {
     expect(screen.queryByTestId('toggle-palette-labels')).toBeNull();
     expect(screen.queryByTestId('select-cursor-size')).toBeNull();
     expect(screen.queryByTestId('select-toolbar-icon-size')).toBeNull();
-    const scrollSelect = screen.getByTestId('select-scroll-behavior') as HTMLSelectElement;
-    expect(scrollSelect.value).toBe('zoom');
-    fireEvent.click(screen.getByText('Units & Grid'));
+    expect(screen.getByRole('combobox', { name: 'Scroll wheel' })).toBe(screen.getByTestId('select-scroll-behavior'));
+    expect(selectedOptionValue('Scroll wheel')).toBe('zoom');
+    fireEvent.click(screen.getByText('Units & grid'));
     // click_tolerance_px default: 5.0
     const clickInput = screen.getByTestId('input-click-tolerance') as HTMLInputElement;
     expect(clickInput.value).toBe('5');
@@ -633,7 +636,7 @@ describe('SettingsDialog', () => {
     // Toggle dark mode
     fireEvent.click(screen.getByText('Display'));
     fireEvent.click(screen.getByTestId('toggle-dark-mode'));
-    fireEvent.change(screen.getByTestId('select-artwork-display'), { target: { value: 'filled' } });
+    chooseOptionByValueSync('Artwork Display:', 'filled');
 
     // Click Save
     fireEvent.click(screen.getByText('Save'));
@@ -675,7 +678,7 @@ describe('SettingsDialog', () => {
     const spy = vi.spyOn(useAppStore.getState(), 'updateSettings').mockResolvedValue(undefined);
     render(<SettingsDialog onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByText('Units & Grid'));
+    fireEvent.click(screen.getByText('Units & grid'));
     act(() => {
       useAppStore.setState({
         settings: makeSettings({ display_unit: 'inches', autosave_enabled: false }),
@@ -683,7 +686,7 @@ describe('SettingsDialog', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('inches').className).toContain('bg-bb-accent');
+      expect(screen.getByRole('radio', { name: 'inches' }).getAttribute('aria-checked')).toBe('true');
     });
 
     fireEvent.click(screen.getByText('Save'));

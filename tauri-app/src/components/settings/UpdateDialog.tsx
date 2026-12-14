@@ -47,13 +47,13 @@ export function UpdateDialog() {
       closeOnBackdropClick={!isBusy}
       zIndexClassName="z-[9000]"
       headerActions={(
-        <span className="rounded-full border border-bb-border bg-bb-bg/70 px-2 py-0.5 text-[11px] text-bb-text-muted">
+        <span className="rounded-full border border-bb-border bg-bb-bg/70 px-2 py-0.5 text-hint text-bb-text-muted">
           {t('dialog.update.installed', { version: update.currentVersion })}
         </span>
       )}
       footer={(
         <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.quiet} onClick={() => void snoozeAvailableUpdate()} disabled={isBusy}>{t('dialog.update.not_now')}</DialogButton>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={() => void snoozeAvailableUpdate()} disabled={isBusy}>{t('dialog.update.not_now')}</DialogButton>
           <DialogButton tone={DIALOG_TONE.secondary} onClick={() => void skipAvailableUpdate()} disabled={isBusy}>{t('dialog.update.skip_version')}</DialogButton>
           <DialogButton tone={DIALOG_TONE.primary} icon={<Download size={13} />} onClick={() => void installAvailableUpdate()} disabled={!canInstall}>
             {status === 'downloading' ? t('dialog.update.downloading') : status === 'installing' ? t('dialog.update.installing') : t('dialog.update.install_button')}
@@ -70,22 +70,22 @@ export function UpdateDialog() {
         <div className="space-y-4 p-4">
 
         {update.body ? (
-          <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border border-bb-border bg-bb-panel p-3 text-sm leading-6 text-bb-text">
+          <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-bb-panel border border-bb-border bg-bb-panel p-3 text-label leading-5 text-bb-text">
             {update.body}
           </div>
         ) : (
-          <div className="text-sm text-bb-text-muted">{t('dialog.update.no_notes')}</div>
+          <div className="text-label text-bb-text-muted">{t('dialog.update.no_notes')}</div>
         )}
 
         {progress ? (
-          <div className="space-y-2 rounded-xl border border-bb-border bg-bb-panel p-3">
+          <div className="space-y-2 rounded-bb-panel border border-bb-border bg-bb-panel p-3">
             <div className="h-2 overflow-hidden rounded-full bg-bb-border">
               <div
                 className="h-full bg-bb-accent transition-[width]"
                 style={{ width: `${percent ?? 0}%` }}
               />
             </div>
-            <div className="text-xs text-bb-text-muted">
+            <div className="text-hint text-bb-text-muted">
               {progress.phase === 'finished'
                 ? t('dialog.update.download_complete')
                 : progress.totalBytes

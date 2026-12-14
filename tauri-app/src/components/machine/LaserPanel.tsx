@@ -20,7 +20,7 @@ import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { Tooltip } from '../shared/Tooltip';
 import { JobOriginPicker } from './JobOriginPicker';
 import { MachineStateBanner, MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
-import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, useMachineTone } from './stateColors';
+import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, movingRunState, useMachineTone } from './stateColors';
 import { CONNECTION_LABEL_KEYS } from './connectionLabels';
 import { G3BoardPanel } from './G3BoardPanel';
 import { G3DoorCheck } from './G3DoorCheck';
@@ -550,6 +550,8 @@ function LocalLaserPanel() {
   };
 
   // State row: a dot in the machine's colour, the detailed label, and the line count during a job.
+  // A ready machine that is moving shows teal, so the label names the run state.
+  const connectionRunState = movingRunState(effectiveSessionState, machineStatus?.run_state ?? null);
   const connectionStatus = (
     <div className="flex min-h-[18px] flex-wrap items-center gap-x-2 gap-y-0.5 text-label" data-testid="connection-bar">
       <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[machineTone]}`} />
@@ -558,9 +560,11 @@ function LocalLaserPanel() {
           machineTone === 'alarm' || machineTone === 'paused' ? STATE_TONE_TEXT_CLASS[machineTone] : 'text-bb-text'
         }`}
       >
-        {CONNECTION_LABEL_KEYS[effectiveSessionState]
-          ? t(CONNECTION_LABEL_KEYS[effectiveSessionState])
-          : effectiveSessionState}
+        {connectionRunState
+          ? t(`panels.machine.status.run_state.${connectionRunState}`)
+          : CONNECTION_LABEL_KEYS[effectiveSessionState]
+            ? t(CONNECTION_LABEL_KEYS[effectiveSessionState])
+            : effectiveSessionState}
       </span>
       {jobProgress && (
         <span className="ml-auto text-hint text-bb-text-muted tabular-nums">

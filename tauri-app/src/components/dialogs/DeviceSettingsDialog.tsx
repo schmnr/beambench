@@ -8,7 +8,7 @@ import { HomeOnConnectSetting } from '../machine/HomeOnConnectSetting';
 import { G3ImportedValues, G3Setup } from '../machine/G3Setup';
 import { LaserConnectionMode } from '../machine/LaserConnectionMode';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
@@ -40,7 +40,7 @@ import { BslUsbInspection } from '../machine/BslUsbInspection';
 import { GalvoSourceLimits } from '../machine/GalvoSourceLimits';
 import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
-import { STATE_TONE_DOT_CLASS, useMachineTone } from '../machine/stateColors';
+import { STATE_TONE_DOT_CLASS, movingRunState, useMachineTone } from '../machine/stateColors';
 import { DeviceSection } from '../machine/DeviceSection';
 import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
@@ -162,6 +162,7 @@ export function DeviceSettingsDialog({
   };
   const openOnboarding = () => setSetupKnown(() => connect);
   const activeTab = !showGrbl && selectedTab === 'grbl' ? 'machine' : selectedTab;
+  const tabIdPrefix = `device-settings-${useId().replace(/:/g, '')}`;
   const [machineCloseGuard, setMachineCloseGuard] = useState<CloseGuard | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
 
@@ -273,19 +274,23 @@ export function DeviceSettingsDialog({
             </DialogNotice>
           </div>
         )}
-        <DialogTabs tabs={tabs.filter(tab => showGrbl || tab.id !== 'grbl')} activeTab={activeTab} onChange={setActiveTab} />
+        <DialogTabs
+          tabs={tabs.filter(tab => showGrbl || tab.id !== 'grbl')}
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          idPrefix={tabIdPrefix}
+        />
 
         <div
           className="scrollbar-safe-edge min-h-0 flex-1 overflow-y-auto bg-bb-panel px-4 py-3"
           data-testid="device-settings-scroll-region"
+          role="tabpanel"
+          id={`${tabIdPrefix}-panel`}
+          aria-labelledby={`${tabIdPrefix}-tab-${activeTab}`}
         >
-          {/* Sections sit directly on the dialog surface, one column. */}
+          {/* Sections sit directly on the dialog surface, one column. The tab names the panel. */}
           <div className="mx-auto max-w-3xl">
-            <DialogSectionHeader
-              icon={tabs.find((tab) => tab.id === activeTab)?.icon}
-              title={tabs.find((tab) => tab.id === activeTab)?.label}
-            />
-            <div className="pb-2 pt-3">
+            <div className="pb-2">
               <ConnectionTab key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !setupKnown} />
               <MachineTab
                 active={activeTab === 'machine'}
@@ -316,6 +321,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
   const sessionState = useMachineStore((s) => s.sessionState);
   // Same inputs as the top-bar connection pill, so the two dots always agree.
   const connectionTone = useMachineTone();
+  const connectionRunState = useMachineStore((s) => movingRunState(s.sessionState, s.machineStatus?.run_state ?? null));
   const availablePorts = useMachineStore((s) => s.availablePorts);
   const availableLihuiyuUsbDevices = useMachineStore((s) => s.availableLihuiyuUsbDevices);
   const availableJczUsbDevices = useMachineStore((s) => s.availableJczUsbDevices);
@@ -727,12 +733,12 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
         {profileControl}
         {activeProfile.galvo?.g3_import && <G3ImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (
-          <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-label text-bb-text-muted">{stateLabels[sessionState]}</p>
-            <DialogButton disabled={loading} onClick={() => void disconnect()} className="w-full">
+            <DialogButton disabled={loading} onClick={() => void disconnect()}>
               {t('dialog.device_settings.disconnect')}
             </DialogButton>
-          </>
+          </div>
         ) : <DiscoveryTab bslProfile onOnboard={onOnboard} />}
         {error && <p role="alert" className="text-label text-bb-error-fg">{wrapBackendError(error)}</p>}
       </div>
@@ -890,20 +896,21 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
 
       {profileControl}
 
-      <div className="pt-1">
+      {/* One row for Connect and Disconnect: state left, button right, so the button stays put. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex min-w-0 items-center gap-2 text-label">
+          <div className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[connectionTone]}`} data-testid="device-settings-connection-dot" />
+          <span className="text-bb-text-muted">
+            {connectionRunState ? t(`panels.machine.status.run_state.${connectionRunState}`) : stateLabels[sessionState]}
+          </span>
+        </div>
         <DialogButton
           tone={isConnected ? DIALOG_TONE.secondary : DIALOG_TONE.primary}
           onClick={handleConnect}
           disabled={!isConnected && isConnectDisabled}
-          className="w-full"
         >
           {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
         </DialogButton>
-      </div>
-
-      <div className="flex items-center gap-2 text-label">
-        <div className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[connectionTone]}`} data-testid="device-settings-connection-dot" />
-        <span className="text-bb-text-muted">{stateLabels[sessionState]}</span>
       </div>
 
       {error && (

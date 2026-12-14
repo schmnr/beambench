@@ -30,6 +30,8 @@ interface SelectProps {
   hideLabel?: boolean;
   /** Let a long visible label (an object name) shrink and truncate; the trigger keeps its width. */
   truncateLabel?: boolean;
+  /** Id of the element that describes the select (aria-describedby on the trigger). */
+  describedBy?: string;
 }
 
 const ROW_HEIGHT = 28;
@@ -62,7 +64,7 @@ function computePosition(trigger: HTMLElement, optionCount: number): CSSProperti
     : { ...base, top: rect.bottom + GAP };
 }
 
-export function Select({ label, value, options, onChange, disabled, selectClassName, testId, hideLabel, truncateLabel }: SelectProps) {
+export function Select({ label, value, options, onChange, disabled, selectClassName, testId, hideLabel, truncateLabel, describedBy }: SelectProps) {
   const baseId = useId();
   const labelId = `${baseId}-label`;
   const listId = `${baseId}-list`;
@@ -286,6 +288,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-labelledby={labelId}
+        aria-describedby={describedBy}
         aria-activedescendant={activeId}
         data-testid={testId}
         disabled={disabled}

@@ -10,6 +10,15 @@ import {
 } from '../../commands/commandRegistry';
 import { hotkeyFromKeyboardEvent, normalizeHotkey } from '../../utils/hotkeyMatch';
 import { useMacroStore } from '../../stores/macroStore';
+import { Search } from '../../icons';
+import { Button } from '../shared/Button';
+import { DialogButton, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
+
+/** A key binding drawn as a key chip (the text colour is added per column). */
+const KEY_CHIP_CLASS =
+  'inline-block h-5 max-w-full truncate rounded-bb-control bg-bb-surface-2 px-1.5 font-sans text-hint leading-5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]';
+
+const COLUMNS_CLASS = 'grid grid-cols-[minmax(180px,1fr)_120px_110px_150px] items-center gap-3';
 
 interface HotkeySettingsPanelProps {
   value: CustomHotkeys;
@@ -96,15 +105,17 @@ export function HotkeySettingsPanel({ value, onChange, disabled = false }: Hotke
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="hotkey-settings-panel">
       <div className="flex gap-2">
-        <input
-          className="h-9 min-w-0 flex-1 rounded-md border border-bb-border bg-bb-surface px-3 text-sm text-bb-text outline-none focus:border-bb-accent"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('dialog.hotkey_editor.search')}
-        />
-        <button
-          type="button"
-          className="shrink-0 rounded-md border border-bb-border px-3 py-1.5 text-sm text-bb-text hover:bg-bb-surface disabled:cursor-not-allowed disabled:opacity-50"
+        {/* The search field pattern of the connected library panels. */}
+        <div className="flex h-bb-control min-w-0 flex-1 items-center gap-2 rounded-bb-control bg-bb-input px-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
+          <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
+          <input aria-label={t('dialog.hotkey_editor.search')}
+            className="min-w-0 flex-1 bg-transparent text-label text-bb-text placeholder:text-bb-text-muted"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('dialog.hotkey_editor.search')}
+          />
+        </div>
+        <DialogButton
           disabled={disabled || Object.keys(value).length === 0}
           onClick={() => {
             onChange({});
@@ -113,58 +124,63 @@ export function HotkeySettingsPanel({ value, onChange, disabled = false }: Hotke
           }}
         >
           {t('dialog.hotkey_editor.reset_all')}
-        </button>
+        </DialogButton>
       </div>
       {error && (
-        <div className="rounded-md border border-bb-error-border bg-bb-error-bg px-3 py-2 text-sm text-bb-error-fg" role="alert">
+        <DialogNotice tone={DIALOG_TONE.error} role="alert">
           {error}
-        </div>
+        </DialogNotice>
       )}
-      <div className="grid grid-cols-[minmax(180px,1fr)_120px_110px_150px] gap-3 border-b border-bb-border px-3 pb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-bb-text-muted">
+      <div className={`${COLUMNS_CLASS} border-b border-bb-border px-3 pb-2 text-hint font-semibold text-bb-text-muted`}>
         <span>{t('dialog.hotkey_editor.function')}</span>
         <span>{t('dialog.hotkey_editor.current')}</span>
         <span>{t('dialog.hotkey_editor.default')}</span>
         <span className="text-right">{t('dialog.hotkey_editor.actions')}</span>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto rounded-md border border-bb-border">
+      <div className="min-h-0 flex-1 overflow-auto rounded-bb-control border border-bb-border">
         {commands.map((command) => {
           const effectiveHotkey = getEffectiveHotkey(command.id, value);
           const defaultHotkey = normalizeHotkey(command.defaultHotkey);
           const overridden = Object.prototype.hasOwnProperty.call(value, command.id);
+          const capturing = capturingId === command.id;
           return (
             <div
               key={command.id}
-              className="grid grid-cols-[minmax(180px,1fr)_120px_110px_150px] items-center gap-3 border-b border-bb-border px-3 py-2 text-sm last:border-b-0"
+              className={`${COLUMNS_CLASS} border-b border-bb-border px-3 py-2 text-label last:border-b-0`}
             >
               <div className="min-w-0">
                 <div className="truncate text-bb-text">{command.displayLabel}</div>
-                <div className="truncate text-xs text-bb-text-muted">{command.displayGroup}</div>
+                <div className="truncate text-hint text-bb-text-muted">{command.displayGroup}</div>
               </div>
-              <div className="truncate text-xs text-bb-text">
-                {effectiveHotkey ?? t('dialog.hotkey_editor.none')}
-                {overridden && <span className="ml-1 text-bb-accent">{t('dialog.hotkey_editor.custom')}</span>}
+              <div className="flex min-w-0 items-center gap-1">
+                {effectiveHotkey
+                  ? <kbd className={`${KEY_CHIP_CLASS} text-bb-text`}>{effectiveHotkey}</kbd>
+                  : <span className="truncate text-hint text-bb-text-muted">{t('dialog.hotkey_editor.none')}</span>}
+                {overridden && <span className="shrink-0 text-hint text-bb-accent">{t('dialog.hotkey_editor.custom')}</span>}
               </div>
-              <div className="truncate text-xs text-bb-text-muted">{defaultHotkey ?? t('dialog.hotkey_editor.none')}</div>
+              <div className="flex min-w-0 items-center">
+                {defaultHotkey
+                  ? <kbd className={`${KEY_CHIP_CLASS} text-bb-text-muted`}>{defaultHotkey}</kbd>
+                  : <span className="truncate text-hint text-bb-text-muted">{t('dialog.hotkey_editor.none')}</span>}
+              </div>
               <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  className="rounded-md border border-bb-border px-2 py-1 text-xs text-bb-text hover:bg-bb-surface disabled:cursor-not-allowed disabled:opacity-50"
+                <Button
+                  tone={capturing ? 'tint' : 'default'}
                   disabled={!command.editable || disabled}
                   onClick={() => {
                     setCapturingId(command.id);
                     setError(t('dialog.hotkey_editor.prompt', { command: command.displayLabel }));
                   }}
                 >
-                  {capturingId === command.id ? t('dialog.hotkey_editor.press_keys') : t('dialog.hotkey_editor.assign')}
-                </button>
-                <button
-                  type="button"
-                  className="rounded-md border border-bb-border px-2 py-1 text-xs text-bb-text hover:bg-bb-surface disabled:cursor-not-allowed disabled:opacity-50"
+                  {capturing ? t('dialog.hotkey_editor.press_keys') : t('dialog.hotkey_editor.assign')}
+                </Button>
+                <Button
+                  tone="quiet"
                   disabled={!command.editable || !overridden || disabled}
                   onClick={() => resetCommand(command.id)}
                 >
                   {t('dialog.hotkey_editor.reset')}
-                </button>
+                </Button>
               </div>
             </div>
           );

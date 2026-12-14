@@ -9,7 +9,15 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { useAppStore } from '../../stores/appStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { mmToDisplay, roundDisplayLength, lengthUnitLabel } from '../../utils/lengthUnits';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { rangeTrackBackground } from '../shared/RangeInput';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
+
+/** About the size of the old dialog; the body scrolls if it is made smaller. */
+const INITIAL_WIDTH = 380;
+const INITIAL_HEIGHT = 340;
+const MIN_WIDTH = 340;
+const MIN_HEIGHT = 260;
 
 interface CloseSelectedPathsWithToleranceDialogProps {
   objectIds: string[];
@@ -38,8 +46,13 @@ export function CloseSelectedPathsWithToleranceDialog({
     remainingOpen: 0,
   });
   const [busy, setBusy] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, true);
+  const sliderRef = useRef<HTMLInputElement>(null);
+
+  // The frame focuses its backdrop; this dialog has always opened on its
+  // first control (the threshold slider).
+  useEffect(() => {
+    sliderRef.current?.focus();
+  }, []);
 
   const thresholdLabel = useMemo(() => {
     const display = mmToDisplay(distanceThreshold, displayUnit);
@@ -85,77 +98,81 @@ export function CloseSelectedPathsWithToleranceDialog({
   };
 
   return createPortal(
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="close-selected-paths-title"
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    <MovableResizableDialogFrame
+      title={t('dialog.close_paths.title')}
+      titleId="close-selected-paths-title"
+      testId="close-selected-paths-dialog"
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={onClose}
+      closeOnBackdropClick
+      // Escape has never closed this dialog; only the backdrop and Cancel do.
+      closeOnEscape={false}
+      footer={(
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
+            {t('common.cancel')}
+          </DialogButton>
+          <DialogButton tone={DIALOG_TONE.primary} onClick={() => void handleApply()} disabled={busy}>
+            {t('common.apply')}
+          </DialogButton>
+        </DialogFooter>
+      )}
     >
-      <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 min-w-[340px]">
-        <h2 id="close-selected-paths-title" className="text-sm font-semibold text-bb-text mb-3">
-          {t('dialog.close_paths.title')}
-        </h2>
-        <label className="block text-xs text-bb-text-muted mb-1" htmlFor="distance-threshold">
+      <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">
+        <label className="mb-1 block text-label text-bb-text-muted" htmlFor="distance-threshold">
           {t('dialog.close_paths.distance_threshold')}
         </label>
         <div className="flex items-start gap-3">
           <div className="flex-1">
-            <input
+            {/* type stays on the tag line: the sweep appearance guard reads it there. */}
+            <input type="range"
+              ref={sliderRef}
               id="distance-threshold"
-              type="range"
               min={SLIDER_MIN_MM}
               max={SLIDER_MAX_MM}
               step={SLIDER_STEP_MM}
               value={distanceThreshold}
               onChange={(event) => setDistanceThreshold(Number(event.currentTarget.value))}
-              className="w-full"
+              className="bb-range w-full"
+              style={{ background: rangeTrackBackground(distanceThreshold, SLIDER_MIN_MM, SLIDER_MAX_MM) }}
             />
-            <div className="flex justify-between text-[10px] tabular-nums text-bb-text-dim">
+            <div className="flex justify-between text-hint tabular-nums text-bb-text-dim">
               <span>{roundDisplayLength(mmToDisplay(SLIDER_MIN_MM, displayUnit), displayUnit)}</span>
               <span>{roundDisplayLength(mmToDisplay(SLIDER_MAX_MM, displayUnit), displayUnit)}</span>
             </div>
           </div>
-          <span className="text-xs tabular-nums text-bb-text-muted w-20 text-right">{thresholdLabel}</span>
+          <span className="w-20 text-right text-label tabular-nums text-bb-text-muted">{thresholdLabel}</span>
         </div>
-        <div className="mt-3 space-y-1 text-xs text-bb-text">
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
+        <div className="mt-3 space-y-1 text-label text-bb-text">
+          <label className="flex min-h-bb-control items-center gap-2">
+            {/* type stays on the tag line: the sweep appearance guard reads it there. */}
+            <input type="radio"
+              className="accent-bb-accent"
               checked={mode === 'move_ends_together'}
               onChange={() => setMode('move_ends_together')}
             />
             {t('dialog.close_paths.mode_move_ends')}
           </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="radio"
+          <label className="flex min-h-bb-control items-center gap-2">
+            {/* type stays on the tag line: the sweep appearance guard reads it there. */}
+            <input type="radio"
+              className="accent-bb-accent"
               checked={mode === 'join_with_line'}
               onChange={() => setMode('join_with_line')}
             />
             {t('dialog.close_paths.mode_join_line')}
           </label>
         </div>
-        <div className="mt-3 rounded bg-bb-bg px-3 py-2 text-xs text-bb-text-muted space-y-1">
+        <div className="mt-3 space-y-1 rounded-bb-control bg-bb-surface px-3 py-2 text-label text-bb-text-muted">
           <div>{t('dialog.close_paths.open_shapes_found', { count: status.openShapesFound })}</div>
           <div>{t('dialog.close_paths.shapes_closed', { count: status.shapesClosed })}</div>
           <div>{t('dialog.close_paths.remaining_open', { count: status.remainingOpen })}</div>
         </div>
-        <div className="flex justify-end gap-2 mt-4">
-          <button onClick={onClose} className="px-3 py-1 text-xs font-medium rounded bg-bb-bg hover:bg-bb-hover text-bb-text">
-            {t('common.cancel')}
-          </button>
-          <button
-            onClick={() => void handleApply()}
-            disabled={busy}
-            className="px-3 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent disabled:opacity-60"
-          >
-            {t('common.apply')}
-          </button>
-        </div>
       </div>
-    </div>,
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }

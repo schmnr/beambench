@@ -161,12 +161,18 @@ export function DialogTabs<T extends string>({
   onChange,
   orientation = 'horizontal',
   testId = 'tab-bar',
+  idPrefix,
 }: {
   tabs: ReadonlyArray<{ id: T; label: ReactNode; icon?: ReactNode }>;
   activeTab: T;
   onChange: (tab: T) => void;
   orientation?: 'horizontal' | 'vertical';
   testId?: string;
+  /**
+   * Gives each tab the id `${idPrefix}-tab-${id}` and points it at the panel
+   * `${idPrefix}-panel`, so the panel can take its name from the active tab.
+   */
+  idPrefix?: string;
 }) {
   const vertical = orientation === 'vertical';
   return (
@@ -187,6 +193,8 @@ export function DialogTabs<T extends string>({
             key={tab.id}
             type="button"
             role="tab"
+            id={idPrefix ? `${idPrefix}-tab-${tab.id}` : undefined}
+            aria-controls={idPrefix ? `${idPrefix}-panel` : undefined}
             aria-selected={active}
             data-testid={`tab-${tab.id}`}
             onClick={() => onChange(tab.id)}

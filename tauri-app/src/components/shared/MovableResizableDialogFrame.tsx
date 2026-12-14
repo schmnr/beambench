@@ -26,6 +26,12 @@ interface MovableResizableDialogFrameProps {
   minHeight: number;
   onRequestClose?: () => void;
   closeOnBackdropClick?: boolean;
+  /**
+   * Whether Escape calls onRequestClose. Default true. Off for a dialog that
+   * closes from its backdrop and buttons only. An Escape pressed inside the
+   * dialog still stops there; with focus on the page body it is not handled.
+   */
+  closeOnEscape?: boolean;
   zIndexClassName?: string;
   backdropClassName?: string;
   headerActions?: ReactNode;
@@ -66,6 +72,7 @@ export function MovableResizableDialogFrame({
   minHeight,
   onRequestClose,
   closeOnBackdropClick = false,
+  closeOnEscape = true,
   zIndexClassName = 'z-[9700]',
   backdropClassName = 'bg-black/20',
   headerActions,
@@ -91,7 +98,7 @@ export function MovableResizableDialogFrame({
   }, []);
 
   useEffect(() => {
-    if (!onRequestClose) return;
+    if (!onRequestClose || !closeOnEscape) return;
     const handleDocumentKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       const dialogFrames = document.querySelectorAll<HTMLElement>('[data-bb-dialog-frame]');
@@ -105,7 +112,7 @@ export function MovableResizableDialogFrame({
     // active dialog even when the key event can no longer bubble from inside it.
     document.addEventListener('keydown', handleDocumentKeyDown);
     return () => document.removeEventListener('keydown', handleDocumentKeyDown);
-  }, [onRequestClose]);
+  }, [onRequestClose, closeOnEscape]);
 
   // Runs after the backdrop-focus effect above, so the backdrop keeps initial
   // focus (Escape works immediately) while Tab cycling stays inside the dialog.
@@ -208,7 +215,7 @@ export function MovableResizableDialogFrame({
         if (event.key === 'Escape') {
           event.preventDefault();
           event.stopPropagation();
-          onRequestClose?.();
+          if (closeOnEscape) onRequestClose?.();
           return;
         }
         // Plain keys pressed in a dialog stay in it, so Delete or an arrow never

@@ -314,6 +314,7 @@ describe('DeviceSettingsDialog', () => {
     ['ready', 'hold', 'paused'],
     ['running', 'door', 'paused'],
     ['ready', 'idle', 'ready'],
+    ['ready', 'jog', 'running'],
     ['connecting', null, 'busy'],
   ] as const)('colours the connection state dot like the top bar for session %s / run %s (%s)', async (sessionState, runState, tone) => {
     act(() => {
@@ -325,6 +326,15 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     const dot = await screen.findByTestId('device-settings-connection-dot');
     expect(dot.className.split(/\s+/)).toEqual(expect.arrayContaining(STATE_TONE_DOT_CLASS[tone].split(' ')));
+  });
+
+  it('names the run state beside the connection dot while a ready machine jogs', async () => {
+    act(() => {
+      useMachineStore.setState({ sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: 'jog' }) });
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    const dot = await screen.findByTestId('device-settings-connection-dot');
+    expect(dot.parentElement?.textContent).toBe('Jog');
   });
 
   it('keeps an actionable connection error visible in the Connection tab', async () => {
