@@ -3,11 +3,18 @@
 This project is maintained by its owner. Finish completed work with a clean
 checkout on `main`, committed and pushed to `origin/main`.
 
-- Temporary branches and pull requests are useful while work is underway.
-  Merge validated work and remove its branches before handing completed work
-  back to the owner.
-- Respect required checks and repository rules. Do not bypass a failing check
-  or merge incomplete changes just to remove a branch. Explain any blocker.
+- The owner is the sole developer. Run the local checks for what you changed
+  (Rust tests, clippy and format; front-end type-check, lint, tests and build),
+  then land tested work on `main` without waiting for GitHub's checks: push a
+  fast-forward, or open a pull request and squash-merge it. Keep history
+  linear. Never force-push `main`.
+- GitHub's checks run on `main` after each push. Look at the result
+  afterwards. A red run on `main` is a defect to fix before other work.
+- All checks must be green on the release commit before a release is
+  published. See `docs/releasing.md`.
+- Temporary branches are useful while work is underway. Remove them before
+  handing completed work back to the owner. Do not land incomplete changes
+  just to remove a branch. Explain any blocker.
 - Review untracked files as well as tracked changes. Preserve unrelated work;
   do not discard it or publish private planning material without authorization.
 - Remove obsolete worktrees after preserving any needed files and verifying

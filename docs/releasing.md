@@ -10,6 +10,9 @@ CLI archives, checksums, and corresponding source.
 2. Set the same version in the workspace `Cargo.toml`, `tauri-app/package.json`,
    and `tauri-app/src-tauri/tauri.conf.json`.
 3. Refresh both lockfiles and run the project quality checks.
+   Changes land on `main` without waiting for GitHub's checks, so confirm
+   that every check of the CI workflow is green on the release commit before
+   going further. Fix a red check first; do not release around it.
 4. Copy `docs/testing/release-smoke-record.md`, complete the high-risk smoke
    record, and keep it with the release's working files. Do not commit it.
    Record unavailable hardware or platforms as `Not run`; do not silently treat
