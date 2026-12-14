@@ -322,4 +322,30 @@ describe('MovableResizableDialogFrame', () => {
       expect(document.activeElement).toBe(screen.getByTestId('f-dialog-backdrop'));
     });
   });
+
+  it('fits its content up to the initial height until the user resizes it', () => {
+    render(
+      <MovableResizableDialogFrame
+        title="Test dialog"
+        titleId="test-dialog-title"
+        testId="test-dialog"
+        initialWidth={320}
+        initialHeight={240}
+        fitContent
+        minWidth={160}
+        minHeight={120}
+      >
+        <div>Dialog body</div>
+      </MovableResizableDialogFrame>,
+    );
+    const dialog = screen.getByTestId('test-dialog');
+    expect(dialog.style.height).toBe('');
+    expect(dialog.style.maxHeight).toBe('240px');
+
+    fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-handle'), { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(window, { clientX: 0, clientY: 10 });
+    fireEvent.mouseUp(window);
+    expect(dialog.style.maxHeight).toBe('');
+    expect(dialog.style.height).not.toBe('');
+  });
 });

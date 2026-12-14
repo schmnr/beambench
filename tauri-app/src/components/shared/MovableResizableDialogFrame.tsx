@@ -22,6 +22,11 @@ interface MovableResizableDialogFrameProps {
   backdropTestId?: string;
   initialWidth: number;
   initialHeight: number;
+  /**
+   * Let the dialog be only as tall as its content, up to initialHeight, until
+   * the user resizes it. For a wizard whose steps differ a lot in length.
+   */
+  fitContent?: boolean;
   minWidth: number;
   minHeight: number;
   onRequestClose?: () => void;
@@ -80,6 +85,7 @@ export function MovableResizableDialogFrame({
   backdropTestId,
   initialWidth,
   initialHeight,
+  fitContent = false,
   minWidth,
   minHeight,
   onRequestClose,
@@ -95,6 +101,8 @@ export function MovableResizableDialogFrame({
   const [frame, setFrame] = useState(() =>
     initialFrame(initialWidth, initialHeight, minWidth, minHeight),
   );
+  const [userSized, setUserSized] = useState(false);
+  const fitting = fitContent && !userSized;
   const backdropRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; left: number; top: number } | null>(
     null,
@@ -209,11 +217,17 @@ export function MovableResizableDialogFrame({
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    // A content-sized dialog starts its resize from the height it has on screen.
+    const height = fitting ? (dialogRef.current?.offsetHeight || frame.height) : frame.height;
+    if (fitting) {
+      setUserSized(true);
+      setFrame((current) => ({ ...current, height }));
+    }
     resizeRef.current = {
       startX: event.clientX,
       startY: event.clientY,
       width: frame.width,
-      height: frame.height,
+      height,
     };
   };
 
@@ -258,7 +272,7 @@ export function MovableResizableDialogFrame({
           left: frame.left,
           top: frame.top,
           width: frame.width,
-          height: frame.height,
+          ...(fitting ? { maxHeight: frame.height } : { height: frame.height }),
         }}
       >
         <div

@@ -116,6 +116,7 @@ export function LaserOnboardingDialog({
       testId="laser-onboarding-dialog"
       initialWidth={580}
       initialHeight={620}
+      fitContent
       minWidth={420}
       minHeight={360}
       onRequestClose={handleClose}

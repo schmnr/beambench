@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The laser setup window is now only as tall as the step it shows, so the
+  first step no longer has a large empty area. Resize it and it keeps your size.
 - Floating panels are easier to resize. Drag the right edge, the bottom edge
   or the corner, which is larger and now shows a small grip mark.
 - Laser setup can save a separate draft profile after a recognized serial
