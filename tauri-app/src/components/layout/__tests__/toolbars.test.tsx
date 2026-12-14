@@ -174,6 +174,61 @@ describe('MainToolbar', () => {
     expect(updateSettings).toHaveBeenCalledWith({ grid_spacing_mm: 6.35 });
   });
 
+  it('keeps the grid spacing popover tab order and its typed-value commit rules', () => {
+    const updateSettings = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({
+      settings: makeAppSettings({ display_unit: 'mm', grid_spacing_mm: 10 }),
+      updateSettings,
+    });
+    useUiStore.setState({ gridSpacingMm: 10 });
+    render(<MainToolbar />);
+    const open = () => fireEvent.click(screen.getByTestId('toolbar-grid-spacing-trigger'));
+    open();
+
+    // Tab order: minus, the field, plus, then the presets; nothing else takes a tab stop.
+    const popover = screen.getByRole('dialog', { name: 'Grid spacing' });
+    const stops = Array.from(popover.querySelectorAll<HTMLElement>('button, input'))
+      .filter((el) => !(el as HTMLButtonElement).disabled && el.tabIndex >= 0)
+      .map((el) => el.getAttribute('aria-label'));
+    expect(stops).toEqual([
+      'Grid spacing: −1 mm',
+      'Grid spacing (mm)',
+      'Grid spacing: +1 mm',
+      'Grid spacing: 1 mm',
+      'Grid spacing: 2.5 mm',
+      'Grid spacing: 5 mm',
+      'Grid spacing: 10 mm',
+      'Grid spacing: 25 mm',
+    ]);
+
+    // Blur commits what was typed.
+    let input = screen.getByRole('spinbutton', { name: 'Grid spacing (mm)' });
+    input.focus();
+    fireEvent.change(input, { target: { value: '3' } });
+    expect(useUiStore.getState().gridSpacingMm).toBe(10);
+    fireEvent.blur(input);
+    expect(useUiStore.getState().gridSpacingMm).toBe(3);
+
+    // Enter commits too (it leaves the field).
+    input.focus();
+    fireEvent.change(input, { target: { value: '4' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(useUiStore.getState().gridSpacingMm).toBe(4);
+    expect(updateSettings).toHaveBeenLastCalledWith({ grid_spacing_mm: 4 });
+
+    // Escape closes the popover and returns focus to the trigger. As before this task, leaving the
+    // field that way still commits what was typed (focus moving away blurs the field first).
+    input.focus();
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Grid spacing' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('toolbar-grid-spacing-trigger'));
+    expect(useUiStore.getState().gridSpacingMm).toBe(7);
+    open();
+    input = screen.getByRole('spinbutton', { name: 'Grid spacing (mm)' });
+    expect(input).toHaveValue(7);
+  });
+
   it('Import button uses the selected project layer', () => {
     const project = makeProject();
     const importFiles = vi.fn();

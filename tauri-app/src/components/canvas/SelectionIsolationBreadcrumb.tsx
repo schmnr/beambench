@@ -12,8 +12,6 @@ interface SelectionIsolationBreadcrumbProps {
   onExit: () => void;
 }
 
-/** A crumb: quiet 24 px text button with a 6 px radius (mockup menu row radius). */
-
 /** `aria-current` of the crumb for the group the user is inside. */
 const CURRENT_LOCATION = 'location';
 

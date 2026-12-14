@@ -182,6 +182,10 @@ const ALLOWED: Record<string, string[]> = {
     // The panel title is a drag source (mouse down starts the panel drag).
     '<button type="button"',
   ],
+  'GridSpacingControl.tsx': [
+    // String draft committed on blur or Enter, with its own -/+ buttons.
+    '<input type="number"',
+  ],
   'StatusBar.tsx': [
     // The zoom readout is a text button in the 24 px status bar; the shared Button is 28 px tall.
     '<button onClick={handleZoomToFit}',

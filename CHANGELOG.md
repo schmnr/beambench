@@ -6,9 +6,12 @@
   the grid spacing menu, the zoom buttons in the status bar, the machine
   profile chip, the connection button in the top bar, the remote host fields,
   the console command field, the saved position name, the font picker and the
-  G3 setup and focus cards. Nothing moved and every control works as before.
-  Screen readers now announce the status bar zoom buttons as Zoom out and
-  Zoom in instead of minus and plus.
+  G3 setup and focus cards. The status bar zoom buttons and a few small
+  buttons (the selection path, notification buttons and the machine profile
+  chip) are slightly larger. The Library drawer's Manage button is no longer
+  full width. A notification's close button is now an icon. Screen readers
+  now announce the status bar zoom buttons as Zoom out and Zoom in instead of
+  minus and plus.
 - Adjust Image and Trace Image have the refreshed look. Their settings sit in
   headed sections, the switches are plain checkboxes and the buttons match
   the rest of the app. Every slider, field, preset and preview control is

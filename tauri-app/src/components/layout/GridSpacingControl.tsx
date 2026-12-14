@@ -6,7 +6,6 @@ import { saveSettingsOrNotify } from '../../services/settingsSaveFailure';
 import { useUiStore } from '../../stores/uiStore';
 import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
-import { NumberStepper } from '../shared/NumberStepper';
 import { Tooltip } from '../shared/Tooltip';
 import {
   displayToMm,
@@ -145,7 +144,7 @@ export function GridSpacingControl({ label }: { label: string }) {
             />
 
             <label className="flex h-bb-control min-w-0 flex-1 items-center rounded-bb-control border border-bb-control-border bg-bb-input px-2 focus-within:border-bb-accent">
-              <NumberStepper
+              <input type="number"
                 min={minimum}
                 step={lengthStep(displayUnit, 0.1, 0.005)}
                 value={draft ?? formatSpacing(displayedSpacing, displayUnit)}
@@ -156,8 +155,7 @@ export function GridSpacingControl({ label }: { label: string }) {
                   if (event.key === 'Enter') event.currentTarget.blur();
                 }}
                 onBlur={(event) => applyDisplayedSpacing(Number(event.currentTarget.value))}
-                containerClassName="min-w-0 flex-1"
-                className="w-full min-w-0 bg-transparent px-0.5 text-label tabular-nums text-bb-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="min-w-0 flex-1 bg-transparent px-0.5 text-label tabular-nums text-bb-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
               <span className="shrink-0 text-hint text-bb-text-muted" aria-hidden="true">{unit}</span>
             </label>
