@@ -22,7 +22,7 @@ import { MACHINE_PROFILES_OPEN_EVENT } from '../../feedbackEvents';
 import { DockDialog } from '../dialogs/DockDialog';
 import { IconButton } from '../shared/IconButton';
 import { Tooltip } from '../shared/Tooltip';
-import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, stateTone } from '../machine/stateColors';
+import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, movingRunState, stateTone } from '../machine/stateColors';
 import type { StateTone } from '../machine/stateColors';
 // New and Open go through the app commands so they ask about unsaved changes.
 import { executeAppCommand } from '../../commands/appCommands';
@@ -239,10 +239,14 @@ export function MainToolbar() {
     : normalizedSessionState !== 'disconnected';
   // The remote host reports no run state, so its pill follows the session alone.
   const tone = stateTone(normalizedSessionState, remoteEnabled ? null : runState);
-  const connectionLabel = t(`status.connection.${normalizedSessionState}`, {
-    defaultValue:
-      normalizedSessionState.charAt(0).toUpperCase() + normalizedSessionState.slice(1),
-  });
+  // A ready machine that is moving shows teal, so its label names the run state.
+  const pillRunState = movingRunState(normalizedSessionState, remoteEnabled ? null : runState);
+  const connectionLabel = pillRunState
+    ? t(`panels.machine.status.run_state.${pillRunState}`)
+    : t(`status.connection.${normalizedSessionState}`, {
+        defaultValue:
+          normalizedSessionState.charAt(0).toUpperCase() + normalizedSessionState.slice(1),
+      });
 
   return (
     <div className="no-select relative flex flex-wrap items-center min-h-11 shrink-0 py-1 bg-bb-bg-alt px-3 gap-0.5 text-xs border-b border-bb-border">
@@ -417,7 +421,8 @@ export function MainToolbar() {
         </button>
       </Tooltip>
 
-      {tone === 'running' && (
+      {/* The sweep marks a job, not a jog or homing move of a ready machine. */}
+      {tone === 'running' && normalizedSessionState !== 'ready' && (
         <div
           aria-hidden="true"
           data-testid="running-sweep"

@@ -312,6 +312,36 @@ describe('Devices dialog parity: Connection tab', () => {
   });
 });
 
+describe('Devices dialog: review fixes', () => {
+  it('names the active tab once, on the tab, and labels the tab panel by it', async () => {
+    setStore(makeProfile());
+    await renderDialog();
+    const panel = screen.getByRole('tabpanel', { name: 'Connection' });
+    expect(panel).toBe(screen.getByTestId('device-settings-scroll-region'));
+    // The only other "Connection" text in the panel is the Laser connection field's own label.
+    const repeats = (word: string) =>
+      within(panel).queryAllByText(word).filter((el) => !el.id.endsWith('-label'));
+    expect(repeats('Connection')).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByTestId('tab-machine')); });
+    expect(screen.getByRole('tabpanel', { name: 'Machine' })).toBe(panel);
+    expect(repeats('Machine')).toEqual([]);
+  });
+
+  it('puts the BSL Disconnect on one row with the state, state left, and not full width', async () => {
+    const bsl = makeProfile({ id: 'bsl-1', name: 'G3', firmware_type: 'bsl' });
+    setStore(bsl, { sessionState: 'ready' });
+    await renderDialog();
+    const disconnect = button('Disconnect');
+    expect(disconnect.className.split(/\s+/)).not.toContain('w-full');
+    const state = screen.getByText('Ready');
+    const row = disconnect.parentElement as HTMLElement;
+    expect(row).toBe(state.parentElement);
+    expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-between']));
+    expect(row.firstElementChild).toBe(state);
+    expect(row.lastElementChild).toBe(disconnect);
+  });
+});
+
 describe('Devices dialog parity: Machine tab', () => {
   it('shows the empty state without an active profile', async () => {
     setStore(null);

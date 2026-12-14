@@ -28,16 +28,26 @@ describe('standard parts', () => {
     expect(cls).not.toContain('disabled:shadow-none');
     expect(cls).not.toContain('disabled:text-bb-text-disabled');
   });
-  it('Button: other tones keep the plain disabled look', () => {
-    const tones = ['default', 'tint', 'quiet', 'danger', 'caution', 'cautionSolid'] as const;
+  it('Button: a disabled outlined tone keeps a recessed fill and an inset edge', () => {
+    // bg-bb-surface equals the panel colour in both themes, so it would erase the shape.
+    const tones = ['default', 'tint', 'danger', 'caution', 'cautionSolid'] as const;
     render(<>{tones.map((tone) => <Button key={tone} tone={tone} disabled>{tone}</Button>)}</>);
     for (const tone of tones) {
       const cls = screen.getByRole('button', { name: tone }).className;
-      expect(cls, tone).toContain('disabled:bg-bb-surface');
+      expect(cls, tone).toContain('disabled:bg-bb-track/50');
       expect(cls, tone).toContain('disabled:text-bb-text-disabled');
-      expect(cls, tone).toContain('disabled:shadow-none');
-      expect(cls, tone).not.toContain('disabled:bg-bb-track');
+      expect(cls, tone).toContain('disabled:shadow-[inset_0_0_0_1px_rgb(var(--bb-border))]');
+      expect(cls, tone).not.toContain('disabled:bg-bb-surface');
+      expect(cls, tone).not.toContain('disabled:shadow-none');
     }
+  });
+  it('Button: a disabled quiet button stays shapeless, as it is when enabled', () => {
+    render(<Button tone="quiet" disabled>quiet</Button>);
+    const cls = screen.getByRole('button', { name: 'quiet' }).className;
+    expect(cls).toContain('disabled:text-bb-text-disabled');
+    expect(cls).toContain('disabled:shadow-none');
+    expect(cls).not.toContain('disabled:bg-bb-track');
+    expect(cls).not.toMatch(/disabled:shadow-\[inset/);
   });
   it('Button: caution is amber text with an amber edge on the raised background', () => {
     render(<><Button tone="caution">Hold to Fire</Button><Button>Plain</Button></>);

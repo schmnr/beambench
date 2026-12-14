@@ -477,12 +477,12 @@ describe('appService methods', () => {
           'middle-right': { panel_ids: ['camera', 'macros', 'console'], active_tab: 'camera' },
         },
         run_hidden_panel_ids: ['outliner', 'cuts_layers', 'properties', 'material', 'art_library', 'connection_diagnostics', 'notes'],
-        run_upper_split_ratio: 0.58,
+        run_upper_split_ratio: 0.76,
         column_split_ratios: {
           design_left: [1, 0, 0],
           design_right: [1, 0, 0],
           run_left: [1, 0, 0],
-          run_right: [0.58, 0.42, 0],
+          run_right: [0.76, 0.24, 0],
         },
         run_floating_panels: [],
         floating_panels: [{

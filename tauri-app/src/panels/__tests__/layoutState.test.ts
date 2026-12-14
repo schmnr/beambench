@@ -6,6 +6,8 @@ import {
   DEFAULT_UPPER_SPLIT_RATIO,
   DEFAULT_RIGHT_PANEL_WIDTH,
   DEFAULT_RUN_LEFT_PANEL_WIDTH,
+  DEFAULT_RUN_COLUMN_RATIOS,
+  DEFAULT_RUN_UPPER_SPLIT_RATIO,
 } from '../layoutState';
 import type { FloatingPanelState } from '../layoutState';
 
@@ -64,7 +66,16 @@ describe('layoutState', () => {
       panelIds: ['camera', 'macros', 'console'],
       activeTab: 'camera',
     });
-    expect(layout.runColumnRatios).toEqual({ left: [1, 0, 0], right: [0.58, 0.42, 0] });
+    expect(layout.runColumnRatios).toEqual({ left: [1, 0, 0], right: [0.76, 0.24, 0] });
+    expect(layout.runUpperSplitRatio).toBe(0.76);
+  });
+
+  it('gives Laser Control most of the Run right column by default and leaves the tabs below about 180 px at 1440 x 900', () => {
+    // At 1440 x 900 the right column has 782 px for its two cards.
+    const available = 782;
+    expect(DEFAULT_RUN_COLUMN_RATIOS.right).toEqual([0.76, 0.24, 0]);
+    expect(DEFAULT_RUN_UPPER_SPLIT_RATIO).toBe(DEFAULT_RUN_COLUMN_RATIOS.right[0]);
+    expect(Math.round(available * DEFAULT_RUN_COLUMN_RATIOS.right[1])).toBeGreaterThanOrEqual(180);
   });
 
   it('createDefaultLayout has empty floatingPanels', () => {

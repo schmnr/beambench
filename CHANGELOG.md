@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Small fixes to the refreshed look. Disabled buttons keep their outline, so
+  they no longer disappear into the panel. The machine status dot turns teal
+  and names what the laser is doing while it jogs or homes. The Devices window
+  no longer repeats the tab name under the tabs, and its Disconnect button
+  sits beside the connection state instead of spanning the window. In Run
+  mode, Move and Laser Control show a plain title instead of a single tab, and
+  Laser Control starts taller so more of it fits without scrolling. A layout
+  you saved keeps its own sizes.
 - Preferences, Edit Hotkeys, About and the update window have the refreshed
   look. Preferences now has its tabs across the top, as Devices does, and the
   units are picked with segmented buttons. The hotkey list shows each key as a

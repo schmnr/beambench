@@ -419,6 +419,8 @@ describe('MainToolbar', () => {
     ['connecting', null, 'busy'],
     ['ready', 'idle', 'ready'],
     ['running', 'run', 'running'],
+    ['ready', 'jog', 'running'],
+    ['ready', 'home', 'running'],
     ['ready', 'hold', 'paused'],
     ['running', 'door', 'paused'],
     ['ready', 'alarm', 'alarm'],
@@ -469,6 +471,30 @@ describe('MainToolbar', () => {
     expect(label).not.toContain(STATE_TONE_TEXT_CLASS.paused);
     expect(label).not.toContain(STATE_TONE_TEXT_CLASS.ready);
     expect(label).not.toContain(STATE_TONE_TEXT_CLASS.running);
+  });
+
+  it.each([
+    ['jog', 'Jog'],
+    ['home', 'Home'],
+    ['run', 'Run'],
+    ['check', 'Check'],
+  ] as const)('names the run state on the pill while a ready machine moves (%s), so the label agrees with the teal dot', (runState, word) => {
+    useMachineStore.setState({ sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: runState }) });
+    render(<MainToolbar />);
+    expect(screen.getByTestId('connection-pill').getAttribute('data-tone')).toBe('running');
+    expect(screen.getByTestId('connection-pill-label').textContent).toBe(word);
+  });
+
+  it('keeps the session word on the pill while a ready machine is idle', () => {
+    useMachineStore.setState({ sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: 'idle' }) });
+    render(<MainToolbar />);
+    expect(screen.getByTestId('connection-pill-label').textContent).toBe('Ready');
+  });
+
+  it('keeps the running sweep off while a ready machine only jogs or homes', () => {
+    useMachineStore.setState({ sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: 'jog' }) });
+    render(<MainToolbar />);
+    expect(screen.queryByTestId('running-sweep')).toBeNull();
   });
 
   it('raises the active side of the Design | Run switch above its track in both themes', () => {

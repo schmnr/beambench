@@ -182,12 +182,77 @@ describe('RightPanel', () => {
     }
   });
 
+  it('names a single Run panel with a plain title heading instead of a boxed tab', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<PanelColumn side="left" />);
+    const zone = screen.getByTestId('panel-zone-top-left');
+    expect(zone.querySelector('[data-testid="tab-bar"]')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Move' })).toBeNull();
+    const heading = screen.getByRole('heading', { name: 'Move' });
+    expect(heading.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-title', 'text-bb-text']));
+    expect(heading.className).not.toMatch(/shadow-|bg-bb-surface/);
+    expect(heading.textContent).toBe('Move');
+  });
+
+  it('keeps the panel menu on a single Run panel heading, Float included', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<PanelColumn side="left" />);
+    fireEvent.contextMenu(screen.getByRole('heading', { name: 'Move' }), { clientX: 20, clientY: 20 });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Float/ }));
+    expect(useUiStore.getState().panelLayout.runFloatingPanels.map((p) => p.panelId)).toContain('move');
+  });
+
+  it('starts a panel drag from a single Run panel heading with the left button only', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<PanelColumn side="left" />);
+    const heading = screen.getByRole('heading', { name: 'Move' });
+    fireEvent.mouseDown(heading, { button: 2, clientX: 10, clientY: 10 });
+    fireEvent.mouseMove(document, { clientX: 2000, clientY: 2000 });
+    fireEvent.mouseUp(document, { clientX: 2000, clientY: 2000 });
+    expect(useUiStore.getState().panelLayout.runFloatingPanels).toHaveLength(0);
+    fireEvent.mouseDown(heading, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.mouseMove(document, { clientX: 2000, clientY: 2000 });
+    fireEvent.mouseUp(document, { clientX: 2000, clientY: 2000 });
+    expect(useUiStore.getState().panelLayout.runFloatingPanels.map((p) => p.panelId)).toContain('move');
+  });
+
+  it('goes back to tabs once a second panel joins a Run zone', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    act(() => useUiStore.getState().addPanelInstance('console', 'top-left'));
+    renderWithDnd(<PanelColumn side="left" />);
+    expect(screen.queryByRole('heading', { name: 'Move' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Move' })).toBeDefined();
+  });
+
+  it('keeps the tabs of a shared Run zone that shows one panel only because the others are unused', () => {
+    useGalvo();
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<RightPanel />);
+    expect(screen.getByRole('tab', { name: 'Camera' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Camera' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Laser Control' })).toBeDefined();
+  });
+
+  it('keeps a single Design panel as a boxed tab', () => {
+    useUiStore.setState({ workspaceMode: 'design' });
+    act(() => {
+      useUiStore.getState().togglePanelVisibility('properties');
+      useUiStore.getState().togglePanelVisibility('outliner');
+    });
+    renderWithDnd(<RightPanel />);
+    expect(useUiStore.getState().panelLayout.zones['top-right'].panelIds.filter(
+      (id) => !useUiStore.getState().panelLayout.hiddenPanelIds.includes(id),
+    )).toEqual(['cuts_layers']);
+    expect(screen.getByRole('tab', { name: 'Layers' })).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Layers' })).toBeNull();
+  });
+
   it('can split the Run Move column and add a panel below it', () => {
     useUiStore.setState({ workspaceMode: 'run' });
     useUiStore.getState().revealColumnEdge('left', 'bottom');
     renderWithDnd(<PanelColumn side="left" />);
 
-    expect(screen.getByRole('tab', { name: 'Move' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Move' })).toBeDefined();
     expect(screen.getByTestId('empty-zone-panel-picker-middle-left')).toBeDefined();
     act(() => {
       useUiStore.getState().movePanelBetweenZones('camera', 'middle-right', 'middle-left');
@@ -217,7 +282,9 @@ describe('RightPanel', () => {
     expect(screen.getByText('Macros')).toBeDefined();
     expect(screen.getByText('Console')).toBeDefined();
     expect(screen.queryByText('Layers')).toBeNull();
-    expect(screen.getAllByTestId('tab-bar')).toHaveLength(2);
+    // Laser Control alone in its zone has a plain heading; the shared bottom zone keeps its tabs.
+    expect(screen.getAllByTestId('tab-bar')).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Laser Control' })).toBeDefined();
     expect(screen.getAllByTestId('run-inspector-card')).toHaveLength(2);
     for (const card of screen.getAllByTestId('run-inspector-card')) {
       expect(card.className).toBe(INSPECTOR_CARD_CLASS);
