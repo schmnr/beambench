@@ -23,6 +23,20 @@ export const APPEARANCE_RULES: { name: string; pattern: RegExp }[] = [
   { name: 'raw select', pattern: /<select\b/ },
 ];
 
+/**
+ * Extra rules for the stage 4 sweep dialogs only (the Run and Design guards do
+ * not pass them): shared Button parts, and shared TextInput, NumberInput or
+ * Field for text and number fields. Checkbox, radio, range, file, colour and
+ * hidden inputs are fine.
+ */
+export const SWEEP_EXTRA_RULES: { name: string; pattern: RegExp }[] = [
+  { name: 'raw button', pattern: /<button\b/ },
+  {
+    name: 'raw text or number input',
+    pattern: /<input\b(?![^>]*\btype=["'{]*(checkbox|radio|range|file|color|hidden)\b)/,
+  },
+];
+
 /** The tag whose attributes contain `index`, found by walking back over balanced braces. */
 function enclosingTag(src: string, index: number): string | null {
   let depth = 0;
@@ -66,13 +80,14 @@ export function findAppearanceViolations(
   src: string,
   allowedLines: readonly string[],
   headingTitleTags: ReadonlySet<string>,
+  extraRules: readonly { name: string; pattern: RegExp }[] = [],
 ): string[] {
   const allowed = new Set(allowedLines);
   const found: string[] = [];
   src.split('\n').forEach((raw, i) => {
     const line = raw.trim();
     if (allowed.has(line) || line.startsWith('//') || line.startsWith('*')) return;
-    for (const rule of APPEARANCE_RULES) {
+    for (const rule of [...APPEARANCE_RULES, ...extraRules]) {
       if (rule.pattern.test(line)) found.push(`${file}:${i + 1} ${rule.name}: ${line}`);
     }
   });
