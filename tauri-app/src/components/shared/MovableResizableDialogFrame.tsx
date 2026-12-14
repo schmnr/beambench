@@ -28,7 +28,8 @@ interface MovableResizableDialogFrameProps {
   closeOnBackdropClick?: boolean;
   /**
    * Whether Escape calls onRequestClose. Default true. Off for a dialog that
-   * closes from its backdrop and buttons only; Escape still stays inside it.
+   * closes from its backdrop and buttons only. An Escape pressed inside the
+   * dialog still stops there; with focus on the page body it is not handled.
    */
   closeOnEscape?: boolean;
   zIndexClassName?: string;

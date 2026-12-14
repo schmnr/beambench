@@ -127,6 +127,7 @@ export function CloseSelectedPathsWithToleranceDialog({
         </label>
         <div className="flex items-start gap-3">
           <div className="flex-1">
+            {/* type stays on the tag line: the sweep appearance guard reads it there. */}
             <input type="range"
               ref={sliderRef}
               id="distance-threshold"
@@ -147,6 +148,7 @@ export function CloseSelectedPathsWithToleranceDialog({
         </div>
         <div className="mt-3 space-y-1 text-label text-bb-text">
           <label className="flex min-h-bb-control items-center gap-2">
+            {/* type stays on the tag line: the sweep appearance guard reads it there. */}
             <input type="radio"
               className="accent-bb-accent"
               checked={mode === 'move_ends_together'}
@@ -155,6 +157,7 @@ export function CloseSelectedPathsWithToleranceDialog({
             {t('dialog.close_paths.mode_move_ends')}
           </label>
           <label className="flex min-h-bb-control items-center gap-2">
+            {/* type stays on the tag line: the sweep appearance guard reads it there. */}
             <input type="radio"
               className="accent-bb-accent"
               checked={mode === 'join_with_line'}

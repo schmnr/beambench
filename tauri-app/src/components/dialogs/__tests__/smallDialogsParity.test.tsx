@@ -48,6 +48,7 @@ import { vectorService } from '../../../services/vectorService';
 import { variableTextService } from '../../../services/variableTextService';
 import { clearCanvasViewportSize, setCanvasViewportSize } from '../../../canvas/canvasViewportRegistry';
 import { nestSelected } from '../../../commands/arrangeActions';
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import type { RecoveryInfo } from '../../../services/persistenceService';
 import { UnsavedChangesDialog } from '../UnsavedChangesDialog';
 import { DeleteDuplicatesDialog } from '../DeleteDuplicatesDialog';
@@ -364,6 +365,9 @@ describe('Close selected paths with tolerance', () => {
     expect(screen.getByRole('slider', { name: 'Distance Threshold' })).toHaveValue('0.5');
     expect(screen.getByRole('slider', { name: 'Distance Threshold' })).toHaveFocus();
     expect(screen.getByText('0.50 mm')).toBeInTheDocument();
+    // The slider's range ends, in the display unit.
+    expect(screen.getByText('0.01')).toBeInTheDocument();
+    expect(screen.getByText('5')).toBeInTheDocument();
     expect(radio('Move Ends Together')).toBeChecked();
     expect(radio('Join With Line')).not.toBeChecked();
     expect(await screen.findByText('Open shapes found: 3')).toBeInTheDocument();
@@ -393,10 +397,10 @@ describe('Close selected paths with tolerance', () => {
 // ---------------------------------------------------------------------------
 
 describe('Artwork bounds', () => {
-  async function open(design = true) {
+  async function open(design = true, bounds = { min: { x: 1200, y: 30 }, max: { x: 1220, y: 70 } }) {
     const project = makeProject({
       workspace: { bed_width_mm: 100, bed_height_mm: 80, origin: 'bottom_left' },
-      objects: [makeProjectObject({ id: 'a', name: 'Petal', bounds: { min: { x: 1200, y: 30 }, max: { x: 1220, y: 70 } } })],
+      objects: [makeProjectObject({ id: 'a', name: 'Petal', bounds })],
     });
     const edit = vi.fn().mockResolvedValue(undefined);
     useProjectStore.setState({ project, selectedObjectIds: [], updateObjectBoundsBatch: edit });
@@ -442,6 +446,17 @@ describe('Artwork bounds', () => {
   it('Cancel dismisses it', async () => {
     await open();
     fireEvent.click(button('Cancel'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('artwork too big to fit shows the scaled size and Scale to fit scales it', async () => {
+    // 200 x 40 mm on a 100 x 80 mm bed: halved to 100 x 20 mm.
+    const edit = await open(true, { min: { x: 1200, y: 30 }, max: { x: 1400, y: 70 } });
+    expect(screen.getByText('200 × 40 mm')).toBeInTheDocument();
+    expect(screen.getByText('→ 100 × 20 mm')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move inside' })).toBeNull();
+    fireEvent.click(button('Scale to fit'));
+    expect(edit).toHaveBeenCalledWith([{ id: 'a', bounds: { min: { x: 0, y: 30 }, max: { x: 100, y: 50 } } }]);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
@@ -686,12 +701,33 @@ describe('Text personalization', () => {
     renderDialog(<TextPersonalizationDialog objectId="label" onClose={vi.fn()} />);
     await chooseOptionByValue('Mode', 'date_time');
     expect(screen.getByRole('combobox', { name: 'Date format' })).toBeInTheDocument();
+    expect(screen.getByText('Dates use this computer’s local time. Choose a format, then add any text you need to the template.')).toBeInTheDocument();
     expect(button('Refresh date/time')).toBeInTheDocument();
     await chooseOptionByValue('Mode', 'merge_csv');
     expect(button('Load CSV...')).toBeInTheDocument();
     expect(screen.getByText('No CSV loaded')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(button('Create copies')).toBeDisabled();
+  });
+
+  it('a loaded CSV shows its file, one insert button per column and the first row', async () => {
+    vi.mocked(openFileDialog).mockResolvedValueOnce('/data/people.csv');
+    vi.spyOn(variableTextService, 'loadCsvFile').mockResolvedValue({ headers: ['Name', 'Code'], rows: [['Ann', '1'], ['Bo', '2'], ['Cy', '3']] });
+    renderDialog(<TextPersonalizationDialog objectId="label" onClose={vi.fn()} />);
+    await chooseOptionByValue('Mode', 'merge_csv');
+    await act(async () => { fireEvent.click(button('Load CSV...')); });
+    expect(variableTextService.loadCsvFile).toHaveBeenCalledWith('/data/people.csv');
+    expect(screen.getByText('people.csv (3 rows)')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Template' })).toHaveValue('{CSV:Name}');
+    fireEvent.click(button('Code'));
+    expect(screen.getByRole('textbox', { name: 'Template' })).toHaveValue('{CSV:Name}{CSV:Code}');
+    expect(button('Name')).toBeInTheDocument();
+    expect(spin('First data row')).toHaveValue(1);
+    expect(await screen.findByText('Preview 1')).toBeInTheDocument();
+    // Starting at row 2, three copies run past the last row.
+    fireEvent.change(spin('First data row'), { target: { value: '2' } });
+    expect(spin('First data row')).toHaveValue(2);
+    expect(screen.getByRole('alert')).toHaveTextContent('Load a CSV and choose a range within its data rows.');
   });
 
   it('Escape and Cancel close it, the backdrop does nothing', async () => {
