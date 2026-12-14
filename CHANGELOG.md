@@ -30,6 +30,14 @@
   disconnected), in shades chosen to stand out on a white or a dark work area.
   Sizes, click areas and what each part does are unchanged.
 
+- Laser setup carries the detected controller, port and speed into Connection.
+  It checks for device changes during identification, lets you retry a busy
+  port and starts a fresh USB scan after you leave network setup.
+- Onboarding keeps raw replies out of later diagnostics, removes excluded
+  adapters from the laser fingerprint and preserves questionnaire answers
+  in large reports. Tested with simulated devices and a virtual serial port.
+  Physical laser checks are still pending.
+
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.

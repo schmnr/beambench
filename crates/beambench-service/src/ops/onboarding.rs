@@ -47,6 +47,7 @@ const TOTAL_PROBE_BUDGET: Duration = Duration::from_secs(12);
 #[derive(Default)]
 pub struct Scan {
     devices: HardwareSnapshot,
+    usb_instances: HashSet<UsbInstance>,
     cameras_unavailable: bool,
     network_unavailable: bool,
 }
@@ -71,11 +72,12 @@ pub struct SystemEnumerator;
 
 impl HardwareEnumerator for SystemEnumerator {
     fn snapshot(&self) -> ServiceResult<Scan> {
-        let usb_devices = enumerate_usb_devices()?;
+        let (usb_devices, usb_instances) = enumerate_usb_devices()?;
         let serial_ports = enumerate_serial_ports()?;
         let cameras = enumerate_cameras();
         let network = enumerate_network_interfaces();
         Ok(Scan {
+            usb_instances,
             cameras_unavailable: cameras.is_none(),
             network_unavailable: network.is_none(),
             devices: HardwareSnapshot {
@@ -120,20 +122,84 @@ impl HardwareEnumerator for FixedEnumerator {
     }
 }
 
-/// Abstraction over opening a serial port for the safe probe so unit tests can
-/// inject mock transports and verify DTR is never toggled.
-pub trait SerialProbeOpener {
+/// Kept in the current scan only. OS instance IDs and USB addresses can change
+/// on re-enumeration even when the new bridge has the same VID/PID.
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub(super) struct UsbInstance {
+    id: nusb::DeviceId,
+    address: u8,
+    vendor: u16,
+    product: u16,
+    bus: String,
+    ports: Vec<u8>,
+}
+
+impl UsbInstance {
+    fn from_info(info: &nusb::DeviceInfo) -> Self {
+        Self {
+            id: info.id(),
+            address: info.device_address(),
+            vendor: info.vendor_id(),
+            product: info.product_id(),
+            bus: usb_bus_id(info).into(),
+            ports: usb_port_numbers(info),
+        }
+    }
+
+    fn could_back(&self, port: &ObservedSerialPort) -> bool {
+        port.vid.is_none_or(|id| id == self.vendor) && port.pid.is_none_or(|id| id == self.product)
+    }
+}
+
+trait SerialProbeOpener {
+    fn verify(
+        &self,
+        port: &ObservedSerialPort,
+        expected: &HashSet<UsbInstance>,
+    ) -> ServiceResult<()>;
     fn open(&self, port_name: &str, baud: u32) -> Result<Box<dyn SerialTransport>, SerialError>;
 }
 
 struct RealSerialProbeOpener;
 
 impl SerialProbeOpener for RealSerialProbeOpener {
+    fn verify(
+        &self,
+        port: &ObservedSerialPort,
+        expected: &HashSet<UsbInstance>,
+    ) -> ServiceResult<()> {
+        let current = enumerate_serial_ports()?;
+        let instances = nusb::list_devices()
+            .wait()
+            .map_err(|_| scan_failed())?
+            .map(|info| UsbInstance::from_info(&info))
+            .filter(|dev| dev.could_back(port))
+            .collect::<HashSet<_>>();
+        verify_endpoint(port, &current, expected, &instances)
+    }
+
     fn open(&self, port_name: &str, baud: u32) -> Result<Box<dyn SerialTransport>, SerialError> {
-        let mut transport = RealSerialTransport::new_without_dtr(port_name, baud);
+        let mut transport = RealSerialTransport::new_private_probe(port_name, baud);
         transport.open()?;
         Ok(Box::new(transport))
     }
+}
+
+fn verify_endpoint<T: Eq + std::hash::Hash>(
+    port: &ObservedSerialPort,
+    current: &[ObservedSerialPort],
+    expected: &HashSet<T>,
+    instances: &HashSet<T>,
+) -> ServiceResult<()> {
+    // Missing USB evidence on both scans is not a positive match for a
+    // port the OS identified as USB.
+    if !current.contains(port)
+        || (port.vid.is_some() && expected.is_empty())
+        || expected != instances
+    {
+        return Err(stale_scan());
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Default)]
@@ -143,6 +209,7 @@ pub struct OnboardingSessionState {
     pub(super) network_unavailable: bool,
     pub before: Option<HardwareSnapshot>,
     pub after: Option<HardwareSnapshot>,
+    pub(super) usb_instances: HashSet<UsbInstance>,
     pub raw_diff: Option<HardwareDiff>,
     pub triage: Option<OnboardingTriageResult>,
     pub excluded_item_keys: HashSet<String>,
@@ -248,11 +315,31 @@ pub fn capture_attached_and_triage_with(
         .filter(|s| s.revision == revision)
         .ok_or_else(stale_scan)?;
     session.after = Some(after);
+    session.usb_instances = scan.usb_instances;
     session.raw_diff = Some(raw_diff);
     session.excluded_item_keys.clear();
     session.probed_port = None;
     session.triage = Some(triage.clone());
     Ok(triage)
+}
+
+/// A serial reply identifies only its own endpoint. Never fall back to a
+/// different USB device when the OS omitted this port's USB IDs.
+fn probed_fingerprint(diff: &HardwareDiff, port: &ObservedSerialPort) -> Option<LaserFingerprint> {
+    let (vid, pid) = (port.vid?, port.pid?);
+    let selected = HardwareDiff {
+        serial_ports: vec![port.clone()],
+        usb_devices: diff
+            .usb_devices
+            .iter()
+            .filter(|d| {
+                d.vendor_id == vid && d.product_id == pid && is_generic_usb_serial_bridge(d)
+            })
+            .cloned()
+            .collect(),
+        ..Default::default()
+    };
+    beambench_discovery::hardware_snapshot::fingerprint_from_diff(&selected)
 }
 
 /// Update which newly detected devices are excluded (unticked on the Found
@@ -276,22 +363,23 @@ pub fn set_excluded_devices(
     let filtered = filter_diff_excluding(raw_diff, &excluded);
     let mut triage = classify_selection(&filtered, raw_diff);
 
-    // Preserve probe results only if the probed serial port is still included.
+    // Keep evidence for the selected endpoint, never an old USB selection.
     if let (Some(probed_port), Some(previous)) = (&session.probed_port, &session.triage)
-        && filtered
+        && let Some(port) = filtered
             .serial_ports
             .iter()
-            .any(|port| &port.port_name == probed_port)
+            .find(|port| &port.port_name == probed_port)
         && !previous.probe_transcript.is_empty()
     {
         triage.probe_transcript = previous.probe_transcript.clone();
         triage.parsed_grbl_settings = previous.parsed_grbl_settings.clone();
-        if let Some(model) = previous.matched_adapter {
-            triage.matched_adapter = Some(model);
-            triage.tier = OnboardingTier::KnownProtocol;
-            triage.summary_code = "onboarding.triage.known_protocol".to_owned();
+        triage.matched_adapter = previous.matched_adapter;
+        triage.tier = previous.tier;
+        triage.summary_code.clone_from(&previous.summary_code);
+        triage.fingerprint = probed_fingerprint(&filtered, port);
+        if let (Some(fp), Some(old)) = (&mut triage.fingerprint, &previous.fingerprint) {
+            fp.reply_signature.clone_from(&old.reply_signature);
         }
-        triage.fingerprint.clone_from(&previous.fingerprint);
     }
 
     session.revision = Uuid::new_v4();
@@ -328,7 +416,7 @@ pub fn run_safe_probe(
     )
 }
 
-pub fn run_safe_probe_with(
+fn run_safe_probe_with(
     ctx: &ServiceContext,
     port_name: &str,
     opener: &dyn SerialProbeOpener,
@@ -337,7 +425,7 @@ pub fn run_safe_probe_with(
 ) -> ServiceResult<OnboardingTriageResult> {
     ensure_no_active_job(ctx)?;
 
-    let (mut triage, revision) = {
+    let (mut triage, revision, port, instances) = {
         let mut guard = ctx
             .onboarding_session
             .lock()
@@ -352,26 +440,39 @@ pub fn run_safe_probe_with(
                 "[onboarding_port_not_in_diff] Run the scan before asking the laser.",
             )
         })?;
-        if triage.summary_code != "onboarding.triage.serial_needs_probe"
-            || !triage
-                .diff
-                .serial_ports
-                .iter()
-                .any(|port| port.port_name == port_name)
-            || session
-                .raw_diff
-                .as_ref()
-                .is_some_and(requires_explicit_profile)
+        let port = triage
+            .diff
+            .serial_ports
+            .iter()
+            .find(|p| p.port_name == port_name)
+            .ok_or_else(|| {
+                ServiceError::invalid_input("[onboarding_port_not_in_diff] Port unavailable.")
+            })?
+            .clone();
+        if !matches!(
+            triage.summary_code.as_str(),
+            "onboarding.triage.serial_needs_probe" | "onboarding.triage.serial_unavailable"
+        ) || session
+            .raw_diff
+            .as_ref()
+            .is_some_and(requires_explicit_profile)
         {
             return Err(ServiceError::invalid_input(
                 "[onboarding_port_not_in_diff] That port is unavailable for automatic probing.",
             ));
         }
         session.revision = Uuid::new_v4();
-        (triage, session.revision)
+        let instances = session
+            .usb_instances
+            .iter()
+            .filter(|dev| dev.could_back(&port))
+            .cloned()
+            .collect();
+        (triage, session.revision, port, instances)
     };
 
     let check_selection = || -> ServiceResult<()> {
+        opener.verify(&port, &instances)?;
         ensure_no_active_job(ctx)?;
         let guard = ctx
             .onboarding_session
@@ -500,26 +601,21 @@ pub fn run_safe_probe_with(
         }
     }
 
-    // With multiple ports the selection, not enumeration order, identifies the laser.
-    if let Some(port) = triage
-        .diff
-        .serial_ports
-        .iter()
-        .find(|p| p.port_name == port_name)
-    {
-        let selected = HardwareDiff {
-            serial_ports: vec![port.clone()],
-            ..triage.diff.clone()
-        };
-        triage.fingerprint =
-            beambench_discovery::hardware_snapshot::fingerprint_from_diff(&selected);
-    }
+    check_selection()?;
+    triage.fingerprint = probed_fingerprint(&triage.diff, &port);
     triage.probe_transcript = transcript;
     triage.parsed_grbl_settings = parsed_grbl_settings;
     if let Some(model) = matched_adapter {
         triage.matched_adapter = Some(model);
         triage.tier = OnboardingTier::KnownProtocol;
         triage.summary_code = "onboarding.triage.known_protocol".to_owned();
+    } else if triage
+        .probe_transcript
+        .iter()
+        .all(|step| step.outcome == ProbeOutcome::OpenFailed)
+    {
+        triage.tier = OnboardingTier::KnownTransportNeedsReview;
+        triage.summary_code = "onboarding.triage.serial_unavailable".into();
     } else if triage
         .probe_transcript
         .iter()
@@ -677,8 +773,20 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
         scrub_fields(&mut value);
         let mut message = value.to_string();
         if message.chars().count() > MAX_ONBOARDING_LOG_MESSAGE_CHARS {
-            // Never cut JSON in the middle of a string.
-            message = json!({"kind":value["kind"], "truncated":true}).to_string();
+            // The full text is also in the report title and notes. Keep
+            // structured answers even when the expanded text is too long.
+            if value["kind"] == "dossier" {
+                for key in ["notes", "manual_url", "laser_sources", "brand_and_model"] {
+                    value[key] = serde_json::Value::Null;
+                    value["truncated"] = true.into();
+                    message = value.to_string();
+                    if message.chars().count() <= MAX_ONBOARDING_LOG_MESSAGE_CHARS {
+                        break;
+                    }
+                }
+            } else {
+                message = json!({"kind":value["kind"], "truncated":true}).to_string();
+            }
         }
         entries.push(DiagnosticLogEntry {
             ts: ts.to_owned(),
@@ -703,7 +811,24 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
             "unchanged_count": triage.diff.unchanged_count,
             "parsed_grbl_settings": triage.parsed_grbl_settings,
         }));
+    }
 
+    // Reserve space for the questionnaire before any variable-length lists.
+    if let Some(dossier) = &session.staged_dossier {
+        let bounded_notes: String = scrub_text(&dossier.notes).chars().take(600).collect();
+        push_json(json!({
+            "kind": "dossier",
+            "brand_and_model": dossier.brand_and_model,
+            "laser_sources": dossier.laser_sources,
+            "motion_kind": dossier.motion_kind,
+            "workspace_mm": dossier.workspace_mm,
+            "peripherals": dossier.peripherals,
+            "manual_url": dossier.manual_url,
+            "willing_to_test": dossier.willing_to_test,
+            "notes": bounded_notes,
+        }));
+    }
+    if let Some(triage) = &session.triage {
         for dev in &triage.diff.usb_devices {
             push_json(json!({
                 "kind": "usb",
@@ -741,21 +866,6 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
                 "outcome": step.outcome,
             }));
         }
-    }
-
-    if let Some(dossier) = &session.staged_dossier {
-        let bounded_notes: String = scrub_text(&dossier.notes).chars().take(600).collect();
-        push_json(json!({
-            "kind": "dossier",
-            "brand_and_model": dossier.brand_and_model,
-            "laser_sources": dossier.laser_sources,
-            "motion_kind": dossier.motion_kind,
-            "workspace_mm": dossier.workspace_mm,
-            "peripherals": dossier.peripherals,
-            "manual_url": dossier.manual_url,
-            "willing_to_test": dossier.willing_to_test,
-            "notes": bounded_notes,
-        }));
     }
 
     entries
@@ -1031,9 +1141,13 @@ fn parse_grbl_settings(text: &str) -> Option<ParsedGrblSettings> {
     found_any.then_some(parsed)
 }
 
-fn enumerate_usb_devices() -> ServiceResult<Vec<ObservedUsbDevice>> {
+fn enumerate_usb_devices() -> ServiceResult<(Vec<ObservedUsbDevice>, HashSet<UsbInstance>)> {
+    let mut instances = HashSet::new();
     let listed = nusb::list_devices().wait().map_err(|_| scan_failed())?;
     let mut devices: Vec<ObservedUsbDevice> = listed
+        .inspect(|info| {
+            instances.insert(UsbInstance::from_info(info));
+        })
         .map(|info| ObservedUsbDevice {
             vendor_id: info.vendor_id(),
             product_id: info.product_id(),
@@ -1076,7 +1190,7 @@ fn enumerate_usb_devices() -> ServiceResult<Vec<ObservedUsbDevice>> {
             .then_with(|| a.vendor_id.cmp(&b.vendor_id))
             .then_with(|| a.product_id.cmp(&b.product_id))
     });
-    Ok(devices)
+    Ok((devices, instances))
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -1455,6 +1569,10 @@ mod tests {
     }
 
     impl SerialProbeOpener for MockProbeOpener {
+        fn verify(&self, _: &ObservedSerialPort, _: &HashSet<UsbInstance>) -> ServiceResult<()> {
+            Ok(())
+        }
+
         fn open(
             &self,
             port_name: &str,
@@ -1895,6 +2013,14 @@ mod tests {
     fn explicit_profile_devices_never_open_for_automatic_probing() {
         struct NeverOpen;
         impl SerialProbeOpener for NeverOpen {
+            fn verify(
+                &self,
+                _: &ObservedSerialPort,
+                _: &HashSet<UsbInstance>,
+            ) -> ServiceResult<()> {
+                Ok(())
+            }
+
             fn open(&self, _: &str, _: u32) -> Result<Box<dyn SerialTransport>, SerialError> {
                 panic!("restricted port opened")
             }
@@ -1955,6 +2081,162 @@ mod tests {
         assert_eq!(result.fingerprint.unwrap().key, "serial:0403:6001");
         let updated = set_excluded_devices(&ctx, vec!["serial:COM1".into()]).unwrap();
         assert_eq!(updated.fingerprint.unwrap().key, "serial:0403:6001");
+    }
+
+    #[test]
+    fn probed_port_without_ids_never_inherits_an_excluded_adapter() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        let other = sample_usb(0x0403, 0x6001, 0xff, "Other", 1);
+        let en = FixedEnumerator::new([
+            HardwareSnapshot::default(),
+            HardwareSnapshot {
+                serial_ports: vec![sample_serial("COM5", None, None)],
+                usb_devices: vec![other.clone()],
+                ..Default::default()
+            },
+        ]);
+        capture_baseline_with(&ctx, &en).unwrap();
+        capture_attached_and_triage_with(&ctx, &en).unwrap();
+        let opener = MockProbeOpener {
+            dtr_calls: Default::default(),
+            sent: Default::default(),
+            responder: Arc::new(|_, _| b"<Idle|MPos:0,1,0>".to_vec()),
+        };
+        let result = probe_fixture(&ctx, &opener).unwrap();
+        assert!(result.fingerprint.is_none());
+        let selected = set_excluded_devices(&ctx, vec![other.item_key()]).unwrap();
+        assert!(selected.diff.usb_devices.is_empty());
+        assert!(selected.fingerprint.is_none());
+        assert_eq!(selected.matched_adapter, Some(ControllerModel::Grbl));
+        let guard = ctx.onboarding_session.lock().unwrap();
+        let entries = format_log_entries(guard.as_ref().unwrap(), "ts");
+        assert!(!entries.iter().any(|e| e.message.contains("0403:6001")));
+    }
+
+    #[test]
+    fn endpoint_changes_abort_before_open_and_before_each_query() {
+        struct Swapped {
+            checks: std::cell::Cell<usize>,
+            change_at: usize,
+            inner: MockProbeOpener,
+        }
+        impl SerialProbeOpener for Swapped {
+            fn verify(
+                &self,
+                port: &ObservedSerialPort,
+                _: &HashSet<UsbInstance>,
+            ) -> ServiceResult<()> {
+                self.checks.set(self.checks.get() + 1);
+                let instance = if self.checks.get() >= self.change_at {
+                    2
+                } else {
+                    1
+                };
+                verify_endpoint(
+                    port,
+                    std::slice::from_ref(port),
+                    &HashSet::from([1]),
+                    &HashSet::from([instance]),
+                )
+            }
+            fn open(&self, name: &str, baud: u32) -> Result<Box<dyn SerialTransport>, SerialError> {
+                assert!(self.checks.get() < self.change_at);
+                self.inner.open(name, baud)
+            }
+        }
+        let port = sample_serial("COM5", Some(0x1a86), Some(0x7523));
+        let other = sample_serial("COM5", Some(0x0403), Some(0x6001));
+        let ids = HashSet::from([1]);
+        assert!(verify_endpoint(&port, &[other], &ids, &ids).is_err());
+        assert!(verify_endpoint(&port, &[], &ids, &ids).is_err());
+        let missing = HashSet::<u8>::new();
+        assert!(verify_endpoint(&port, std::slice::from_ref(&port), &missing, &missing).is_err());
+        for (change_at, writes) in [(1, 0), (2, 0), (3, 1), (4, 2), (5, 3)] {
+            let ctx = ServiceContext::with_settings(Default::default());
+            mock_scan(&ctx, vec![port.clone()]);
+            let opener = Swapped {
+                checks: Default::default(),
+                change_at,
+                inner: MockProbeOpener {
+                    dtr_calls: Default::default(),
+                    sent: Default::default(),
+                    responder: Arc::new(|_, _| b"<Idle|MPos:0,1,0>".to_vec()),
+                },
+            };
+            assert!(
+                probe_fixture(&ctx, &opener)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("[onboarding_no_baseline]")
+            );
+            assert_eq!(opener.inner.sent.lock().unwrap().len(), writes);
+        }
+    }
+
+    #[test]
+    fn a_busy_port_can_be_retried_without_being_reported_as_silent() {
+        struct Busy;
+        impl SerialProbeOpener for Busy {
+            fn verify(
+                &self,
+                _: &ObservedSerialPort,
+                _: &HashSet<UsbInstance>,
+            ) -> ServiceResult<()> {
+                Ok(())
+            }
+            fn open(&self, _: &str, _: u32) -> Result<Box<dyn SerialTransport>, SerialError> {
+                Err(SerialError::AlreadyOpen)
+            }
+        }
+        let ctx = ServiceContext::with_settings(Default::default());
+        mock_scan(&ctx, vec![sample_serial("COM5", None, None)]);
+        let result = probe_fixture(&ctx, &Busy).unwrap();
+        assert!(
+            result
+                .probe_transcript
+                .iter()
+                .all(|s| s.outcome == ProbeOutcome::OpenFailed)
+        );
+        assert_eq!(result.summary_code, "onboarding.triage.serial_unavailable");
+        let available = MockProbeOpener {
+            dtr_calls: Default::default(),
+            sent: Default::default(),
+            responder: Arc::new(|_, _| b"<Idle|MPos:0,1,0>".to_vec()),
+        };
+        assert_eq!(
+            probe_fixture(&ctx, &available).unwrap().matched_adapter,
+            Some(ControllerModel::Grbl)
+        );
+    }
+
+    #[test]
+    fn a_large_report_keeps_the_questionnaire_within_both_limits() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        mock_scan(
+            &ctx,
+            (0..30)
+                .map(|n| sample_serial(&format!("COM{n}"), None, None))
+                .collect(),
+        );
+        for length in [10, 2000] {
+            let mut dossier = sample_dossier("A");
+            dossier.peripherals.rotary = true;
+            dossier.laser_sources = "x".repeat(length);
+            stage_dossier(&ctx, dossier).unwrap();
+            let guard = ctx.onboarding_session.lock().unwrap();
+            let entries = format_log_entries(guard.as_ref().unwrap(), "ts");
+            assert_eq!(entries.len(), MAX_ONBOARDING_LOG_ENTRIES);
+            assert!(
+                entries
+                    .iter()
+                    .all(|e| e.message.chars().count() <= MAX_ONBOARDING_LOG_MESSAGE_CHARS)
+            );
+            let answers: serde_json::Value = serde_json::from_str(&entries[1].message).unwrap();
+            assert_eq!(answers["kind"], "dossier");
+            assert_eq!(answers["brand_and_model"], "A");
+            assert_eq!(answers["peripherals"]["rotary"], true);
+            assert_eq!(answers["workspace_mm"], json!([400.0, 400.0]));
+        }
     }
 
     #[test]

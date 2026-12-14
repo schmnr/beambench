@@ -1,3 +1,4 @@
+import type { ControllerSetup } from '../../types/onboarding';
 import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
 import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
@@ -30,7 +31,7 @@ import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared
 
 interface MachineProfileDialogProps {
   onClose: () => void;
-  onConnect?: () => void;
+  onConnect?: (target: ControllerSetup) => void;
 }
 type PendingProfileAction =
   | { type: 'new' }
@@ -45,7 +46,7 @@ function formatErrorMessage(error: unknown): string {
 
 export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialogProps) {
   const [onboarding, setOnboarding] = useState(false);
-  const [connectAfterClose, setConnectAfterClose] = useState(false);
+  const [connectAfterClose, setConnectAfterClose] = useState<ControllerSetup | null>(null);
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   const profiles = useMachineStore((s) => s.profiles);
@@ -250,7 +251,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   const handleSaveAndClose = async () => {
     if (await handleSave()) {
       onClose();
-      if (connectAfterClose) onConnect?.();
+      if (connectAfterClose) onConnect?.(connectAfterClose);
     }
   };
 
@@ -258,7 +259,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
     setIsDirty(false);
     setClosePromptVisible(false);
     onClose();
-    if (connectAfterClose) onConnect?.();
+    if (connectAfterClose) onConnect?.(connectAfterClose);
   };
 
   const handleDelete = async () => {
@@ -362,7 +363,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
             role="alert"
             actions={(
               <>
-                <DialogButton tone={DIALOG_TONE.quiet} onClick={() => { setConnectAfterClose(false); setClosePromptVisible(false); }}>{t('dialog.machine_profile.keep_editing')}</DialogButton>
+                <DialogButton tone={DIALOG_TONE.quiet} onClick={() => { setConnectAfterClose(null); setClosePromptVisible(false); }}>{t('dialog.machine_profile.keep_editing')}</DialogButton>
                 <DialogButton tone={DIALOG_TONE.danger} onClick={handleDiscardAndClose}>{t('dialog.machine_profile.discard')}</DialogButton>
                 <DialogButton tone={DIALOG_TONE.primary} onClick={() => void handleSaveAndClose()}>{t('dialog.machine_profile.save_and_close')}</DialogButton>
               </>
@@ -759,9 +760,9 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
     {onboarding && (
       <LaserOnboardingDialog
         onClose={() => setOnboarding(false)}
-        onSetupKnownController={() => {
-          if (isDirty) setConnectAfterClose(true);
-          else onConnect?.();
+        onSetupKnownController={(target) => {
+          if (isDirty) setConnectAfterClose(target);
+          else onConnect?.(target);
           handleRequestClose();
         }}
       />

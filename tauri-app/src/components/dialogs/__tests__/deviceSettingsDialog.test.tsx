@@ -95,7 +95,18 @@ afterEach(() => {
 describe('DeviceSettingsDialog', () => {
   it('keeps Devices open on wizard Escape and reuses it for known controller setup', async () => {
     const onClose = vi.fn();
+    const board = {
+      bus_id: '1', port_numbers: [2], device_address: 7, vendor_id: 0x1a86, product_id: 0x5512,
+      manufacturer: null, product: 'CH341 USB', driver: null, serial_number: null,
+      has_required_bulk_endpoints: true, windows_driver_compatible: true,
+    };
+    const connectUsb = vi.fn();
     useMachineStore.setState({
+      connectUsb,
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+      refreshLihuiyuUsbDevices: async () => {
+        useMachineStore.setState({ availableLihuiyuUsbDevices: [{ ...board, port_numbers: [1] }, board] });
+      },
       loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
       discoveryState: {
         phase: 'completed', status_text: '', started_at: null, completed_at: null,
@@ -106,7 +117,10 @@ describe('DeviceSettingsDialog', () => {
       if (command === 'onboarding_capture_baseline') return 0;
       if (command === 'onboarding_capture_attached') return {
         tier: 'known_protocol', summary_code: 'onboarding.triage.known_protocol',
-        diff: { usb_devices: [], serial_ports: [], network_interfaces: [], cameras: [] },
+        matched_adapter: 'lihuiyu_m2_nano',
+        diff: {
+          usb_devices: [{ ...board, known_hint: 'lihuiyu_ch341' }], serial_ports: [], network_interfaces: [], cameras: [],
+        },
         probe_transcript: [],
       };
       return command === 'get_machine_profiles' ? [] : null;
@@ -125,6 +139,65 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.getAllByTestId('device-settings-dialog')).toHaveLength(1);
     expect(screen.queryByTestId('laser-onboarding-dialog')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+    expect(connectUsb).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(connectUsb).toHaveBeenCalledExactlyOnceWith(board);
+  });
+
+  it('sets up the confirmed port and rate instead of reconnecting the saved profile', async () => {
+    const port = (port_name: string) => ({
+      port_name, vid: 0x1a86, pid: 0x7523, manufacturer: 'WCH', description: 'USB Serial',
+    });
+    const profile = makeProfile({
+      connection_preference: {
+        type: 'serial', port_name: 'COM3', baud_rate: 115200,
+        controller_selection: { mode: 'known_driver', driver: 'grbl' },
+      },
+    });
+    const connect = vi.fn();
+    const refreshPorts = vi.fn().mockImplementation(async () => {
+      useMachineStore.setState({ availablePorts: [port('COM3')] });
+    });
+    useMachineStore.setState({
+      loading: false, profiles: [profile], activeProfileId: profile.id,
+      sessionState: 'disconnected', connectedPort: null, connect, refreshPorts,
+    });
+    const diff = { usb_devices: [], cameras: [], network_interfaces: [], serial_ports: [port('COM4'), port('COM5')] };
+    mockInvoke.mockImplementation(async (command) => {
+      if (command === 'onboarding_capture_baseline') return 1;
+      if (command === 'onboarding_capture_attached') return {
+        diff, tier: 'known_transport_needs_review', summary_code: 'onboarding.triage.serial_needs_probe', probe_transcript: [],
+      };
+      if (command === 'onboarding_run_safe_probe') return {
+        diff, tier: 'known_protocol', summary_code: 'onboarding.triage.known_protocol', matched_adapter: 'marlin',
+        probe_transcript: [{ baud: 115200, outcome: 'silent' }, { baud: 250000, outcome: 'recognized' }],
+      };
+      return null;
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    const click = async (id: string) => {
+      const button = await screen.findByTestId(id);
+      await act(async () => { fireEvent.click(button); });
+    };
+    await click('connection-tab-laser-not-listed');
+    await click('onboarding-scan-before-btn');
+    await click('onboarding-scan-after-btn');
+    await click('onboarding-port');
+    fireEvent.click(screen.getByRole('option', { name: 'COM5' }));
+    await click('onboarding-ask-laser-btn');
+    await click('onboarding-setup-known-btn');
+    const button = screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement;
+    expect(refreshPorts).toHaveBeenCalledTimes(2);
+    expect(button.disabled).toBe(true);
+    act(() => useMachineStore.setState({ availablePorts: [{ ...port('COM5'), vid: 123 }] }));
+    expect(button.disabled).toBe(true);
+    act(() => useMachineStore.setState({ availablePorts: [port('COM3'), port('COM4'), port('COM5')] }));
+    expect(selectedOptionValue('Port')).toBe('COM5');
+    expect(selectedOptionValue('Baud Rate')).toBe('250000');
+    expect(selectedOptionValue('Controller')).toBe('marlin');
+    expect(connect).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(connect).toHaveBeenCalledExactlyOnceWith('COM5', 250000);
   });
 
   it.each(['machine', 'profiles', 'standalone'] as const)(

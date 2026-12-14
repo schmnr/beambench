@@ -1,3 +1,4 @@
+import type { ControllerSetup } from '../../types/onboarding';
 import { isUserCancel } from '../../utils/userCancel';
 import { useState, useRef, useEffect, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -136,6 +137,7 @@ export function MenuBar() {
 
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [showProfileDialog, setShowProfileDialog] = useState(false);
+  const [setupTarget, setSetupTarget] = useState<ControllerSetup>();
   const [showDeviceSettingsDialog, setShowDeviceSettingsDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [showAboutDialog, setShowAboutDialog] = useState(false);
@@ -1443,12 +1445,12 @@ export function MenuBar() {
       {showProfileDialog && (
         <MachineProfileDialog
           onClose={() => setShowProfileDialog(false)}
-          onConnect={() => setShowDeviceSettingsDialog(true)}
+          onConnect={(target) => { setSetupTarget(target); setShowDeviceSettingsDialog(true); }}
         />
       )}
 
       {showDeviceSettingsDialog && (
-        <DeviceSettingsDialog onClose={() => setShowDeviceSettingsDialog(false)} />
+        <DeviceSettingsDialog initialSetup={setupTarget} onClose={() => { setSetupTarget(undefined); setShowDeviceSettingsDialog(false); }} />
       )}
 
       {showSettingsDialog && (

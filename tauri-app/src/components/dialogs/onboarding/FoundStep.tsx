@@ -81,15 +81,17 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
   const runSafeProbe = useOnboardingStore((s) => s.runSafeProbe);
   const goToStep = useOnboardingStore((s) => s.goToStep);
 
-  const [selectedPort, setSelectedPort] = useState('');
+  const probedPort = useOnboardingStore((s) => s.probedPort);
+  const [selectedPort, setSelectedPort] = useState(probedPort ?? '');
   if (!triage) return null;
 
   const items = rawDiff ? collectDisplayItems(rawDiff, t) : [];
   const ports = triage.diff.serial_ports;
   const portName = ports.length === 1 ? ports[0].port_name
     : ports.find((port) => port.port_name === selectedPort)?.port_name;
-  const canProbeSerial = triage.summary_code === 'onboarding.triage.serial_needs_probe'
-    && ports.length > 0 && triage.probe_transcript.length === 0;
+  const unavailable = triage.summary_code === 'onboarding.triage.serial_unavailable';
+  const canProbeSerial = ports.length > 0 && (unavailable ||
+    (triage.summary_code === 'onboarding.triage.serial_needs_probe' && !triage.probe_transcript.length));
 
   return (
     <div className="space-y-4" data-testid="onboarding-found-step">
@@ -182,6 +184,11 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
 
       {canProbeSerial && (
         <div className="space-y-3">
+          {unavailable && probedPort && (
+            <p role="alert" className="text-sm text-bb-error-fg">
+              {t('errors.serial_port_unavailable', { port: probedPort })}
+            </p>
+          )}
           <p className="text-sm text-bb-text">
             {t('dialog.onboarding.found_serial_probe_prompt')}
           </p>
