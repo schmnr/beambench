@@ -1542,7 +1542,28 @@
       "sent_remembered": "Děkujeme. Beam Bench si tento laser zapamatuje. Až s ním nová verze zvládne víc, uvidíte to zde.",
       "saved_local": "Uloženo v tomto počítači. Nic se neodeslalo. Po připojení k internetu zvolte kontrolu a odeslání zprávy.",
       "remember_failed": "Beam Bench si na tomto počítači nemohl laser zapamatovat.",
-      "sent_network_only": "Děkujeme. Údaje o vašem laseru jsme přijali a zkontrolujeme je."
+      "sent_network_only": "Děkujeme. Údaje o vašem laseru jsme přijali a zkontrolujeme je.",
+      "draft": "Vytvořit návrh profilu",
+      "draft_review": "Před použitím tohoto profilu zkontrolujte pracovní plochu a nastavení výkonu. Aktivní profil zůstane vybraný.",
+      "draft_smaller": "Rozměry se liší. Pro každou osu se v návrhu použije menší hodnota ({size} mm).",
+      "simulate": "Simulovat kontroly",
+      "simulation_note": "Jde pouze o simulaci. Do laseru se neposílají žádné příkazy. Výsledky zůstanou zde.",
+      "read_status": "Načíst stav",
+      "wait_job": "Čekat bez pohybu",
+      "beam_off_job": "Projet obrys čtverce s vypnutým paprskem",
+      "low_power_mark": "Vyznačit čtverec a písmeno F",
+      "moved": "Pohnula se hlava nebo se zapnul paprsek?",
+      "idle": "Vrátil se řadič do stavu nečinnosti?",
+      "square": "Projela hlava obrys čtverce s vypnutým paprskem?",
+      "mark": "Vidíte čtverec se vzpřímeným písmenem F v levém horním rohu?",
+      "yes": "Ano",
+      "no": "Ne",
+      "stopped": "Simulace zastavena",
+      "complete": "Simulace dokončena",
+      "news": "S modelem {model} můžete vyzkoušet něco nového.",
+      "later": "Později",
+      "cold_start_status": "Načíst stav po zapnutí",
+      "different_laser": "Tento řadič neodpovídá uloženému laseru."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "Zařízení se nepodařilo vypsat. Zkuste skenování znovu.",
     "onboarding_job_active": "Před skenováním nebo dotazováním dokončete nebo zastavte běžící úlohu.",
     "onboarding_no_baseline": "Nejprve spusťte první skenování s odpojeným laserem, než budete skenovat znovu.",
-    "onboarding_port_not_in_diff": "Tento sériový port nebyl nalezen ve výsledcích skenování."
+    "onboarding_port_not_in_diff": "Tento sériový port nebyl nalezen ve výsledcích skenování.",
+    "onboarding_draft_model": "Zadejte název modelu na jednom řádku (nejvýše 128 znaků).",
+    "onboarding_draft_workspace": "Pro každou osu zadejte rozměr pracovní plochy od 20 do 3000 mm.",
+    "onboarding_draft_power": "Řadič neoznámil použitelnou hodnotu maximálního výkonu."
   },
   "import": {
     "drop_to_import": "Přetáhněte soubory k importu",

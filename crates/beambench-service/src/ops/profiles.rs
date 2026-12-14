@@ -347,15 +347,18 @@ fn unique_imported_profile_name(name: &str, existing: &[MachineProfile]) -> Stri
     if !existing.iter().any(|profile| profile.name == base) {
         return base.to_string();
     }
+    unique_labeled_name(base, "Imported", existing)
+}
 
-    let imported = format!("{base} (Imported)");
-    if !existing.iter().any(|profile| profile.name == imported) {
-        return imported;
+fn unique_labeled_name(base: &str, label: &str, existing: &[MachineProfile]) -> String {
+    let labeled = format!("{base} ({label})");
+    if !existing.iter().any(|profile| profile.name == labeled) {
+        return labeled;
     }
 
     let mut suffix = 2;
     loop {
-        let candidate = format!("{base} (Imported {suffix})");
+        let candidate = format!("{base} ({label} {suffix})");
         if !existing.iter().any(|profile| profile.name == candidate) {
             return candidate;
         }
@@ -3297,23 +3300,7 @@ pub fn import_machine_profile_from_path(
     // Parse and validate the complete untrusted payload before taking the
     // settings lock or changing application state.
     let payload = read_portable_machine_profile(path)?;
-    let mut imported = payload.profile;
-
-    let _settings_edit = ctx.lock_settings_edits();
-    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
-    imported.id = fresh_profile_id(&settings.machine_profiles);
-    imported.name = unique_imported_profile_name(&imported.name, &settings.machine_profiles);
-    super::output::normalize_scanning_offsets(&mut imported.scanning_offsets);
-
-    let mut candidate = settings.clone();
-    candidate.machine_profiles.push(imported.clone());
-    // Persist the candidate before publishing it in memory. A disk failure
-    // therefore leaves both the active profile and profile list untouched.
-    crate::persist::save_settings(&candidate).map_err(|e| {
-        ServiceError::persistence(format!("Failed to persist imported machine profile: {e}"))
-    })?;
-    *settings = candidate;
-    drop(settings);
+    let imported = insert_new_profile(ctx, payload.profile, unique_imported_profile_name)?;
 
     ctx.emit_event(
         "profile.imported",
@@ -3325,6 +3312,45 @@ pub fn import_machine_profile_from_path(
         }),
     );
     Ok(imported)
+}
+
+pub(super) fn insert_draft_profile(
+    ctx: &ServiceContext,
+    profile: MachineProfile,
+) -> ServiceResult<MachineProfile> {
+    validate_profile(&profile)?;
+    let draft = insert_new_profile(ctx, profile, |model, existing| {
+        unique_labeled_name(model, "draft", existing)
+    })?;
+    ctx.emit_event(
+        "profile.saved",
+        json!({ "profile": events::profile_summary(&draft) }),
+    );
+    Ok(draft)
+}
+
+/// Assign both identity and name while holding the edit lock. Imports and drafts
+/// must never update or activate a profile, even on concurrent submissions.
+fn insert_new_profile(
+    ctx: &ServiceContext,
+    mut profile: MachineProfile,
+    unique_name: fn(&str, &[MachineProfile]) -> String,
+) -> ServiceResult<MachineProfile> {
+    let _settings_edit = ctx.lock_settings_edits();
+    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    profile.id = fresh_profile_id(&settings.machine_profiles);
+    profile.name = unique_name(&profile.name, &settings.machine_profiles);
+    super::output::normalize_scanning_offsets(&mut profile.scanning_offsets);
+
+    let mut candidate = settings.clone();
+    candidate.machine_profiles.push(profile.clone());
+    // Persist the candidate before publishing it in memory. A disk failure
+    // therefore leaves both the active profile and profile list untouched.
+    crate::persist::save_settings(&candidate).map_err(|e| {
+        ServiceError::persistence(format!("Failed to persist new machine profile: {e}"))
+    })?;
+    *settings = candidate;
+    Ok(profile)
 }
 
 pub fn save_profile(

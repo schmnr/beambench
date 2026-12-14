@@ -1,5 +1,7 @@
+import type { MachineProfile } from '../types/machine';
 import { invoke } from './invoke';
 import type {
+  ControllerSetup,
   LaserFingerprint,
   OnboardingDossierInput,
   OnboardingTriageResult,
@@ -15,6 +17,18 @@ export const onboardingService = {
     invoke<OnboardingTriageResult>('onboarding_set_excluded_devices', {
       excludedItemKeys,
     }),
+
+  createDraftProfile: (
+    dossier: OnboardingDossierInput,
+    target: Extract<ControllerSetup, { kind: 'serial' }>,
+  ) => invoke<Pick<MachineProfile, 'id' | 'name' | 'bed_width_mm' | 'bed_height_mm'>>(
+    'onboarding_create_draft_profile', {
+      dossier,
+      expectedPort: target.port.port_name,
+      expectedAdapter: target.driver,
+      expectedBaud: target.baud,
+    },
+  ),
 
   stageDossier: (dossier: OnboardingDossierInput) =>
     invoke<void>('onboarding_stage_dossier', { dossier }),

@@ -43,12 +43,7 @@ export function DossierStep() {
     { value: 'unknown', label: t('dialog.onboarding.motion_unknown') },
   ];
 
-  const handleReview = async () => {
-    if (!dossier.brand_and_model.trim()) {
-      setModelError(t('dialog.onboarding.validation_model_required'));
-      return;
-    }
-    setModelError(null);
+  const saveDimensions = () => {
     const w = Number(widthText);
     const h = Number(heightText);
     const workspace_mm: [number, number] | null =
@@ -56,6 +51,15 @@ export function DossierStep() {
         ? [w, h]
         : null;
     updateDossier({ workspace_mm });
+  };
+
+  const handleReview = async () => {
+    if (!dossier.brand_and_model.trim()) {
+      setModelError(t('dialog.onboarding.validation_model_required'));
+      return;
+    }
+    setModelError(null);
+    saveDimensions();
     await stageAndReview();
   };
 
@@ -185,7 +189,10 @@ export function DossierStep() {
         <Button
           tone="default"
           disabled={busy}
-          onClick={() => goToStep(networkOnly ? 'scan' : 'found')}
+          onClick={() => {
+            saveDimensions();
+            goToStep(networkOnly ? 'scan' : 'found');
+          }}
         >
           {t('dialog.onboarding.back_button')}
         </Button>

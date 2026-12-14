@@ -1542,7 +1542,28 @@
       "sent_remembered": "Kiitos. Beam Bench muistaa tämän laserin. Kun uusi versio osaa tehdä sillä enemmän, näet sen täällä.",
       "saved_local": "Tallennettu tälle tietokoneelle. Mitään ei lähetetty. Kun olet verkossa, tarkista ja lähetä raportti.",
       "remember_failed": "Beam Bench ei voinut tallentaa laseria tälle tietokoneelle.",
-      "sent_network_only": "Kiitos. Saimme laserisi tiedot ja tarkistamme ne."
+      "sent_network_only": "Kiitos. Saimme laserisi tiedot ja tarkistamme ne.",
+      "draft": "Luo profiililuonnos",
+      "draft_review": "Tarkista työalue ja tehoasetukset ennen tämän profiilin käyttöä. Nykyinen profiilisi pysyy valittuna.",
+      "draft_smaller": "Mitat eivät täsmää. Luonnoksessa käytetään kummallakin akselilla pienempää raja-arvoa ({size} mm).",
+      "simulate": "Simuloi tarkistukset",
+      "simulation_note": "Tämä on vain simulaatio. Laserille ei lähetetä komentoja. Tulokset jäävät tänne.",
+      "read_status": "Lue tila",
+      "wait_job": "Odota paikallaan",
+      "beam_off_job": "Seuraa neliön ääriviivoja säde sammutettuna",
+      "low_power_mark": "Merkitse neliö ja F-kirjain",
+      "moved": "Liikkuiko pää tai syttyikö säde?",
+      "idle": "Palasiko ohjain joutokäyntitilaan?",
+      "square": "Seurasiko pää neliön ääriviivoja säde sammutettuna?",
+      "mark": "Näetkö neliön, jonka vasemmassa yläkulmassa on oikein päin oleva F-kirjain?",
+      "yes": "Kyllä",
+      "no": "Ei",
+      "stopped": "Simulaatio pysäytetty",
+      "complete": "Simulaatio valmis",
+      "news": "Mallille {model} on uutta kokeiltavaa.",
+      "later": "Myöhemmin",
+      "cold_start_status": "Lue tila virran kytkemisen jälkeen",
+      "different_laser": "Tämä ohjain ei vastaa tallennettua laseria."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "Laiteluetteloa ei saatu. Hae uudelleen.",
     "onboarding_job_active": "Viimeistele tai pysäytä käynnissä oleva työ ennen skannausta tai kyselyä.",
     "onboarding_no_baseline": "Tee ensin skannaus laser irrotettuna ennen kuin skannaat uudelleen.",
-    "onboarding_port_not_in_diff": "Tätä sarjaporttia ei löytynyt skannaustuloksista."
+    "onboarding_port_not_in_diff": "Tätä sarjaporttia ei löytynyt skannaustuloksista.",
+    "onboarding_draft_model": "Anna mallin nimi yhdelle riville (enintään 128 merkkiä).",
+    "onboarding_draft_workspace": "Anna työalueen mitaksi kummallakin akselilla 20–3000 mm.",
+    "onboarding_draft_power": "Ohjain ei ilmoittanut kelvollista enimmäistehon arvoa."
   },
   "import": {
     "drop_to_import": "Pudota tiedostot tuotavaksi",

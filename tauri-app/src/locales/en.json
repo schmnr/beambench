@@ -1542,7 +1542,28 @@
       "sent_remembered": "Thank you. Beam Bench will remember this laser. When a new version can do more with it, you will see it here.",
       "saved_local": "Saved on this computer. Nothing was sent. When online, choose Review and send to share this report.",
       "remember_failed": "Beam Bench could not remember this laser on this computer.",
-      "sent_network_only": "Thank you. We received your laser details and will review them."
+      "sent_network_only": "Thank you. We received your laser details and will review them.",
+      "draft": "Create draft profile",
+      "draft_review": "Check the work area and power settings before using this profile. Your active profile stays selected.",
+      "draft_smaller": "The sizes differ. The draft uses the smaller limit on each axis ({size} mm).",
+      "simulate": "Simulate checks",
+      "simulation_note": "Simulation only. No commands go to your laser. Results stay here.",
+      "read_status": "Read status",
+      "wait_job": "Wait without moving",
+      "beam_off_job": "Trace a square with the beam off",
+      "low_power_mark": "Mark a square and an F",
+      "moved": "Did the head move or the beam turn on?",
+      "idle": "Did the controller return to idle?",
+      "square": "Did the head trace a square with the beam off?",
+      "mark": "Do you see a square with an upright F in the top left?",
+      "yes": "Yes",
+      "no": "No",
+      "stopped": "Simulation stopped",
+      "complete": "Simulation complete",
+      "news": "There is something new to try with your {model}.",
+      "later": "Later",
+      "cold_start_status": "Read status after power-up",
+      "different_laser": "This controller does not match the remembered laser."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "Could not list devices. Retry the scan.",
     "onboarding_job_active": "Finish or stop the running job before scanning or probing.",
     "onboarding_no_baseline": "Run the first scan with the laser unplugged before scanning again.",
-    "onboarding_port_not_in_diff": "That serial port was not found in the scan results."
+    "onboarding_port_not_in_diff": "That serial port was not found in the scan results.",
+    "onboarding_draft_model": "Enter a single-line model name of up to 128 characters.",
+    "onboarding_draft_workspace": "Enter a work area between 20 and 3000 mm on each axis.",
+    "onboarding_draft_power": "The controller did not report a usable power maximum."
   },
   "import": {
     "drop_to_import": "Drop files to import",

@@ -1542,7 +1542,28 @@
       "sent_remembered": "Bedankt. Beam Bench onthoudt deze laser. Zodra een nieuwe versie er meer mee kan, ziet u het hier.",
       "saved_local": "Op deze computer opgeslagen. Er is niets verzonden. Controleer en verstuur het rapport zodra je online bent.",
       "remember_failed": "Beam Bench kon deze laser niet onthouden op deze computer.",
-      "sent_network_only": "Bedankt. We hebben de gegevens van uw laser ontvangen en bekijken ze."
+      "sent_network_only": "Bedankt. We hebben de gegevens van uw laser ontvangen en bekijken ze.",
+      "draft": "Conceptprofiel maken",
+      "draft_review": "Controleer het werkgebied en de vermogensinstellingen voordat u dit profiel gebruikt. Uw actieve profiel blijft geselecteerd.",
+      "draft_smaller": "De afmetingen verschillen. Het conceptprofiel gebruikt voor elke as de laagste grenswaarde ({size} mm).",
+      "simulate": "Controles simuleren",
+      "simulation_note": "Dit is alleen een simulatie. Er worden geen opdrachten naar uw laser gestuurd. De resultaten blijven hier.",
+      "read_status": "Status uitlezen",
+      "wait_job": "Wachten zonder beweging",
+      "beam_off_job": "De omtrek van een vierkant volgen met de straal uit",
+      "low_power_mark": "Een vierkant en een F markeren",
+      "moved": "Heeft de kop bewogen of is de straal ingeschakeld?",
+      "idle": "Is de controller weer inactief?",
+      "square": "Heeft de kop de omtrek van een vierkant gevolgd met de straal uit?",
+      "mark": "Ziet u een vierkant met een rechtopstaande F in de linkerbovenhoek?",
+      "yes": "Ja",
+      "no": "Nee",
+      "stopped": "Simulatie gestopt",
+      "complete": "Simulatie voltooid",
+      "news": "U kunt iets nieuws proberen met uw {model}.",
+      "later": "Later",
+      "cold_start_status": "Status uitlezen na het inschakelen",
+      "different_laser": "Deze controller komt niet overeen met de opgeslagen laser."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "Kan de apparatenlijst niet ophalen. Scan opnieuw.",
     "onboarding_job_active": "Voltooi of stop de lopende taak voordat u scant of bevraagt.",
     "onboarding_no_baseline": "Voer eerst de scan uit met de laser losgekoppeld voordat u opnieuw scant.",
-    "onboarding_port_not_in_diff": "Die seriële poort is niet gevonden in de scanresultaten."
+    "onboarding_port_not_in_diff": "Die seriële poort is niet gevonden in de scanresultaten.",
+    "onboarding_draft_model": "Voer de modelnaam in op één regel van maximaal 128 tekens.",
+    "onboarding_draft_workspace": "Geef voor elke as van het werkgebied een afmeting tussen 20 en 3000 mm op.",
+    "onboarding_draft_power": "De controller heeft geen bruikbare waarde voor het maximale vermogen doorgegeven."
   },
   "import": {
     "drop_to_import": "Sleep bestanden om te importeren",

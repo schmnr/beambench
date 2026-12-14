@@ -1542,7 +1542,28 @@
       "sent_remembered": "Gracias. Beam Bench recordará este láser. Cuando una nueva versión pueda hacer más con él, lo verás aquí.",
       "saved_local": "Guardado en este ordenador. No se ha enviado nada. Cuando tengas conexión, revisa y envía el informe.",
       "remember_failed": "Beam Bench no ha podido recordar este láser en este ordenador.",
-      "sent_network_only": "Gracias. Recibimos los detalles de tu láser y los revisaremos."
+      "sent_network_only": "Gracias. Recibimos los detalles de tu láser y los revisaremos.",
+      "draft": "Crear borrador de perfil",
+      "draft_review": "Revisa el área de trabajo y los ajustes de potencia antes de usar este perfil. Tu perfil activo seguirá seleccionado.",
+      "draft_smaller": "Las dimensiones no coinciden. El borrador usa el límite menor de cada eje ({size} mm).",
+      "simulate": "Simular comprobaciones",
+      "simulation_note": "Es solo una simulación. No se envían órdenes al láser. Los resultados se quedan aquí.",
+      "read_status": "Leer estado",
+      "wait_job": "Esperar sin movimiento",
+      "beam_off_job": "Recorrer un cuadrado con el haz apagado",
+      "low_power_mark": "Marcar un cuadrado y una F",
+      "moved": "¿Se movió el cabezal o se encendió el haz?",
+      "idle": "¿Volvió el controlador al estado inactivo?",
+      "square": "¿Recorrió el cabezal un cuadrado con el haz apagado?",
+      "mark": "¿Ves un cuadrado con una F en posición vertical en la esquina superior izquierda?",
+      "yes": "Sí",
+      "no": "No",
+      "stopped": "Simulación detenida",
+      "complete": "Simulación completada",
+      "news": "Hay algo nuevo que probar con tu {model}.",
+      "later": "Más tarde",
+      "cold_start_status": "Leer estado tras el encendido",
+      "different_laser": "Este controlador no corresponde al láser guardado."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "No se ha podido obtener la lista de dispositivos. Vuelve a escanear.",
     "onboarding_job_active": "Termina o detén el trabajo en curso antes de escanear o consultar.",
     "onboarding_no_baseline": "Realiza primero el escaneo con el láser desconectado antes de escanear de nuevo.",
-    "onboarding_port_not_in_diff": "Ese puerto serie no se encontró en los resultados del escaneo."
+    "onboarding_port_not_in_diff": "Ese puerto serie no se encontró en los resultados del escaneo.",
+    "onboarding_draft_model": "Introduce el nombre del modelo en una sola línea de hasta 128 caracteres.",
+    "onboarding_draft_workspace": "Introduce una medida de entre 20 y 3000 mm para cada eje del área de trabajo.",
+    "onboarding_draft_power": "El controlador no indicó un valor válido de potencia máxima."
   },
   "import": {
     "drop_to_import": "Suelta archivos para importar",

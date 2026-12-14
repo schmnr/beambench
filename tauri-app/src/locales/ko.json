@@ -1542,7 +1542,28 @@
       "sent_remembered": "감사합니다. Beam Bench가 이 레이저를 기억합니다. 새 버전에서 더 많은 기능을 지원하면 여기에서 알려드립니다.",
       "saved_local": "이 컴퓨터에 저장했습니다. 전송된 내용은 없습니다. 온라인 상태가 되면 보고서를 검토하고 전송하세요.",
       "remember_failed": "Beam Bench가 이 컴퓨터에 레이저 정보를 저장하지 못했습니다.",
-      "sent_network_only": "감사합니다. 레이저 정보를 받았으며 검토하겠습니다."
+      "sent_network_only": "감사합니다. 레이저 정보를 받았으며 검토하겠습니다.",
+      "draft": "프로필 초안 만들기",
+      "draft_review": "이 프로필을 사용하기 전에 작업 영역과 출력 설정을 확인하세요. 현재 활성 프로필은 선택된 상태로 유지됩니다.",
+      "draft_smaller": "치수가 일치하지 않습니다. 초안에는 각 축의 한곗값 중 더 작은 값이 적용됩니다({size} mm).",
+      "simulate": "점검 시뮬레이션",
+      "simulation_note": "시뮬레이션만 진행합니다. 레이저에 명령을 보내지 않습니다. 결과는 여기에서만 볼 수 있습니다.",
+      "read_status": "상태 읽기",
+      "wait_job": "이동 없이 대기",
+      "beam_off_job": "빔을 끈 채 정사각형 윤곽 따라가기",
+      "low_power_mark": "정사각형과 문자 F 새기기",
+      "moved": "헤드가 움직이거나 빔이 켜졌나요?",
+      "idle": "컨트롤러가 대기 상태로 돌아왔나요?",
+      "square": "헤드가 빔을 끈 채 정사각형 윤곽을 따라 움직였나요?",
+      "mark": "정사각형의 왼쪽 위 모서리에 똑바로 선 F가 보이나요?",
+      "yes": "예",
+      "no": "아니요",
+      "stopped": "시뮬레이션 중지됨",
+      "complete": "시뮬레이션 완료",
+      "news": "{model}에서 새로 시도해 볼 수 있는 기능이 있습니다.",
+      "later": "나중에",
+      "cold_start_status": "전원을 켠 후 상태 읽기",
+      "different_laser": "이 컨트롤러는 저장된 레이저의 컨트롤러와 일치하지 않습니다."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "장치 목록을 가져오지 못했습니다. 다시 스캔하세요.",
     "onboarding_job_active": "스캔하거나 문의하기 전에 실행 중인 작업을 완료하거나 중지하세요.",
     "onboarding_no_baseline": "다시 스캔하기 전에 레이저를 분리한 상태로 첫 번째 스캔을 먼저 실행하세요.",
-    "onboarding_port_not_in_diff": "해당 시리얼 포트는 스캔 결과에서 찾을 수 없습니다."
+    "onboarding_port_not_in_diff": "해당 시리얼 포트는 스캔 결과에서 찾을 수 없습니다.",
+    "onboarding_draft_model": "모델 이름을 128자 이내로 한 줄에 입력하세요.",
+    "onboarding_draft_workspace": "각 축의 작업 영역 크기를 20~3000 mm 범위로 입력하세요.",
+    "onboarding_draft_power": "컨트롤러가 유효한 최대 출력값을 보내지 않았습니다."
   },
   "import": {
     "drop_to_import": "가져올 파일을 놓으세요",

@@ -4,10 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { X } from '../../icons';
 import { wrapBackendError } from '../../i18n/errors';
 import { useOnboardingStore, type OnboardingWizardStep } from '../../stores/onboardingStore';
-import { controllerSetup, type ControllerSetup } from '../../types/onboarding';
+import { controllerSetup, type ControllerSetup, type RememberedLaser } from '../../types/onboarding';
+import type { LaserNews } from '../../services/onboardingNews';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
 import { IconButton } from '../shared/IconButton';
+import { DraftStep } from './onboarding/DraftStep';
+import { TryStep } from './onboarding/TryStep';
 import { DossierStep } from './onboarding/DossierStep';
 import { FoundStep } from './onboarding/FoundStep';
 import { ReviewStep } from './onboarding/ReviewStep';
@@ -26,15 +29,20 @@ function firstEnabledButton(dialog: HTMLElement): HTMLElement | null {
 
 export interface LaserOnboardingDialogProps {
   onClose: () => void;
+  resumeLaser?: RememberedLaser;
+  news?: LaserNews;
   onSetupKnownController?: (target: ControllerSetup) => void;
 }
 
 export function LaserOnboardingDialog({
   onClose,
+  resumeLaser,
+  news,
   onSetupKnownController,
 }: LaserOnboardingDialogProps) {
   const { t } = useTranslation();
   const step = useOnboardingStore((s) => s.step);
+  const triage = useOnboardingStore((s) => s.triage);
   const saved = useOnboardingStore((s) => Boolean(s.savedReportPath));
   const delivering = useOnboardingStore((s) => s.delivering);
   const error = useOnboardingStore((s) => s.error);
@@ -71,14 +79,35 @@ export function LaserOnboardingDialog({
       ? t('dialog.onboarding.title_scan')
       : name === 'found'
         ? t('dialog.onboarding.title_found')
-        : name === 'dossier'
-          ? t('dialog.onboarding.title_dossier')
-          : name === 'review'
-            ? t('dialog.onboarding.title_review')
-            : saved ? t('dialog.feedback.report_saved') : t('dialog.onboarding.title_sent');
+        : name === 'draft'
+          ? t('dialog.onboarding.draft')
+          : name === 'simulate'
+            ? t('dialog.onboarding.simulate')
+            : name === 'dossier'
+              ? t('dialog.onboarding.title_dossier')
+              : name === 'review'
+                ? t('dialog.onboarding.title_review')
+                : saved ? t('dialog.feedback.report_saved') : t('dialog.onboarding.title_sent');
+
+  // A remembered device may have moved. Reconfirm it before offering any action.
+  const next = news?.new_steps[0];
+  const request = news?.new_recording_requests[0];
+  const nextTitle = next === 'stop' ? t('dialog.quality_test.stop')
+    : next ? t(`dialog.onboarding.${next}`)
+    : request ? t(request.title_key) : null;
+  const remembered = resumeLaser?.fingerprint;
+  const found = triage?.fingerprint;
+  const matched = remembered && found && remembered.key === found.key &&
+    (remembered.reply_signature
+      ? remembered.reply_signature === found.reply_signature
+      : !remembered.generic_bridge && !found.generic_bridge);
+  const showNext = step === 'scan' || (step === 'found' && matched);
+  const mismatch = step === 'found' && remembered && found && !matched &&
+    (remembered.key !== found.key || Boolean(found.reply_signature));
 
   const steps = networkOnly ? NETWORK_STEPS : STEPS;
-  const current = steps.indexOf(step);
+  // Draft and Try branch off What was found, so that step stays marked.
+  const current = steps.indexOf(step === 'draft' || step === 'simulate' ? 'found' : step);
 
   return createPortal(
     <MovableResizableDialogFrame
@@ -110,6 +139,12 @@ export function LaserOnboardingDialog({
           </DialogNotice>
         )}
 
+        {mismatch && (
+          <DialogNotice tone={DIALOG_TONE.warning} role="alert">
+            {t('dialog.onboarding.different_laser')}
+          </DialogNotice>
+        )}
+
         <section className="overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel">
           <DialogSectionHeader
             title={t('panels.machine.preset.laser_not_listed')}
@@ -128,8 +163,15 @@ export function LaserOnboardingDialog({
             )}
           />
           <div className="space-y-3 p-3">
+            {showNext && resumeLaser && news?.laser_id === resumeLaser.id && nextTitle && (
+              <div className="border-b border-bb-border pb-3 text-label text-bb-text" data-testid="onboarding-next">
+                {resumeLaser.brand_and_model} · {nextTitle}
+              </div>
+            )}
             {step === 'scan' && <ScanStep />}
-            {step === 'found' && <FoundStep onSetupKnownController={handleSetupKnown} />}
+            {step === 'draft' && <DraftStep onClose={handleClose} />}
+            {step === 'simulate' && <TryStep />}
+            {step === 'found' && <FoundStep onSetupKnownController={onSetupKnownController && handleSetupKnown} />}
             {step === 'dossier' && <DossierStep />}
             {step === 'review' && <ReviewStep />}
             {step === 'sent' && <SentStep onDone={handleClose} />}

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Laser setup can save a separate draft profile after a recognized serial
+  reply. It keeps the smaller work area on each axis when sizes disagree
+  and leaves the active profile unchanged.
+- Try five simulated checks for GRBL, Marlin and Smoothieware without a
+  connected laser. The preview shows the path and controller replies.
+  Physical laser checks are still pending.
+- Beam Bench can show a startup notice when a release adds a step for a
+  remembered laser. Choose Later to hide it for that version. This build
+  includes no new steps for remembered lasers.
 - More buttons and fields share the refreshed look: the notification buttons,
   the grid spacing menu, the zoom buttons in the status bar, the machine
   profile chip, the connection button in the top bar, the remote host fields,

@@ -74,6 +74,12 @@ const ALLOWED: Record<string, string[]> = {
     '<input type="number" min={1} value={widthText}',
     '<input type="number" min={1} value={heightText}',
   ],
+  // The draft profile's work area keeps the same string drafts and native
+  // required/min/max checks its form submit relies on.
+  'DraftStep.tsx': [
+    '<input type="number" value={width} onChange={(e) => setWidth(e.target.value)}',
+    '<input type="number" value={height} onChange={(e) => setHeight(e.target.value)}',
+  ],
   'MaterialLibrary.tsx': [
     // The one text field of the library (search box and preset editor, each
     // inside Field or with its own aria-label). It keeps the editor's string

@@ -1542,7 +1542,28 @@
       "sent_remembered": "Hvala. Beam Bench si bo ta laser zapomnil. Ko bo nova različica z njim zmogla več, boš to videl tukaj.",
       "saved_local": "Shranjeno v tem računalniku. Nič ni bilo poslano. Ko imate internetno povezavo, preglejte in pošljite poročilo.",
       "remember_failed": "Beam Bench si tega laserja ni mogel zapomniti v tem računalniku.",
-      "sent_network_only": "Hvala. Prejeli smo podatke o tvojem laserju in jih bomo pregledali."
+      "sent_network_only": "Hvala. Prejeli smo podatke o tvojem laserju in jih bomo pregledali.",
+      "draft": "Ustvari osnutek profila",
+      "draft_review": "Pred uporabo tega profila preveri delovno površino in nastavitve moči. Aktivni profil ostane izbran.",
+      "draft_smaller": "Mere se razlikujejo. V osnutku se za vsako os uporabi manjša mejna vrednost ({size} mm).",
+      "simulate": "Simuliraj preverjanja",
+      "simulation_note": "To je le simulacija. Laserju se ne pošlje noben ukaz. Rezultati ostanejo tukaj.",
+      "read_status": "Preberi stanje",
+      "wait_job": "Počakaj brez premikanja",
+      "beam_off_job": "Sledi obrisu kvadrata z izklopljenim žarkom",
+      "low_power_mark": "Označi kvadrat in črko F",
+      "moved": "Se je glava premaknila ali se je vklopil žarek?",
+      "idle": "Se je krmilnik vrnil v stanje mirovanja?",
+      "square": "Je glava z izklopljenim žarkom sledila obrisu kvadrata?",
+      "mark": "Vidiš kvadrat s pokončno črko F v zgornjem levem kotu?",
+      "yes": "Da",
+      "no": "Ne",
+      "stopped": "Simulacija ustavljena",
+      "complete": "Simulacija končana",
+      "news": "Z modelom {model} lahko preizkusiš nekaj novega.",
+      "later": "Pozneje",
+      "cold_start_status": "Preberi stanje po vklopu",
+      "different_laser": "Ta krmilnik se ne ujema s shranjenim laserjem."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "Seznama naprav ni bilo mogoče pridobiti. Ponovite iskanje.",
     "onboarding_job_active": "Dokončaj ali ustavi trenutno opravilo pred skeniranjem ali povpraševanjem.",
     "onboarding_no_baseline": "Najprej zaženi prvo skeniranje z odklopljenim laserjem, preden skeniraš znova.",
-    "onboarding_port_not_in_diff": "Teh serijskih vrat ni bilo v rezultatih skeniranja."
+    "onboarding_port_not_in_diff": "Teh serijskih vrat ni bilo v rezultatih skeniranja.",
+    "onboarding_draft_model": "Vnesi ime modela v eni vrstici z največ 128 znaki.",
+    "onboarding_draft_workspace": "Za vsako os vnesi mero delovne površine med 20 in 3000 mm.",
+    "onboarding_draft_power": "Krmilnik ni sporočil veljavne vrednosti največje moči."
   },
   "import": {
     "drop_to_import": "Spustite datoteke za uvoz",

@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use beambench_common::onboarding::{
-    LaserFingerprint, OnboardingDossierInput, OnboardingTriageResult, RememberedLaser,
+    LaserFingerprint, LaserNews, OnboardingDossierInput, OnboardingTriageResult, RememberedLaser,
 };
 use beambench_service::ServiceContext;
-use beambench_service::ops::onboarding;
+use beambench_service::ops::{onboarding, onboarding_progress};
 use tauri::State;
 
 #[tauri::command]
@@ -39,6 +39,29 @@ pub async fn onboarding_set_excluded_devices(
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
         onboarding::set_excluded_devices(&svc, excluded_item_keys).map_err(Into::into)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn onboarding_create_draft_profile(
+    svc: State<'_, Arc<ServiceContext>>,
+    dossier: OnboardingDossierInput,
+    expected_port: String,
+    expected_adapter: beambench_common::machine::ControllerModel,
+    expected_baud: u32,
+) -> Result<beambench_core::MachineProfile, String> {
+    let svc = Arc::clone(&svc);
+    tokio::task::spawn_blocking(move || {
+        onboarding::create_draft_profile_from_session(
+            &svc,
+            &dossier,
+            &expected_port,
+            expected_adapter,
+            expected_baud,
+        )
+        .map_err(Into::into)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -81,6 +104,18 @@ pub async fn onboarding_remember_laser(
     tokio::task::spawn_blocking(move || {
         onboarding::remember_laser(&svc, fingerprint, &dossier, mark_report_sent)
             .map_err(Into::into)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn onboarding_news(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<LaserNews>, String> {
+    let svc = Arc::clone(&svc);
+    tokio::task::spawn_blocking(move || {
+        onboarding_progress::onboarding_news(&svc).map_err(Into::into)
     })
     .await
     .map_err(|error| error.to_string())?

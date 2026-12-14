@@ -1542,7 +1542,28 @@
       "sent_remembered": "Tak. Beam Bench husker denne laser. Når en ny version kan gøre mere med den, ser du det her.",
       "saved_local": "Gemt på denne computer. Intet blev sendt. Når du er online, kan du gennemse og sende rapporten.",
       "remember_failed": "Beam Bench kunne ikke huske laseren på denne computer.",
-      "sent_network_only": "Tak. Vi har modtaget oplysningerne om din laser og vil gennemgå dem."
+      "sent_network_only": "Tak. Vi har modtaget oplysningerne om din laser og vil gennemgå dem.",
+      "draft": "Opret profiludkast",
+      "draft_review": "Kontrollér arbejdsområdet og effektindstillingerne, før du bruger denne profil. Din aktive profil forbliver valgt.",
+      "draft_smaller": "Målene er forskellige. Udkastet bruger den laveste grænse for hver akse ({size} mm).",
+      "simulate": "Simuler kontroller",
+      "simulation_note": "Dette er kun en simulering. Der sendes ingen kommandoer til din laser. Resultaterne bliver her.",
+      "read_status": "Aflæs status",
+      "wait_job": "Vent uden bevægelse",
+      "beam_off_job": "Følg omridset af et kvadrat med strålen slukket",
+      "low_power_mark": "Markér et kvadrat og et F",
+      "moved": "Bevægede hovedet sig, eller blev strålen tændt?",
+      "idle": "Gik controlleren tilbage til tomgang?",
+      "square": "Fulgte hovedet omridset af et kvadrat med strålen slukket?",
+      "mark": "Ser du et kvadrat med et opretstående F i øverste venstre hjørne?",
+      "yes": "Ja",
+      "no": "Nej",
+      "stopped": "Simulering stoppet",
+      "complete": "Simulering fuldført",
+      "news": "Der er noget nyt at prøve med din {model}.",
+      "later": "Senere",
+      "cold_start_status": "Aflæs status efter opstart",
+      "different_laser": "Denne controller matcher ikke den gemte laser."
     }
   },
   "toolbars": {
@@ -3809,7 +3830,10 @@
     "onboarding_scan_failed": "Kunne ikke hente enhedslisten. Scan igen.",
     "onboarding_job_active": "Afslut eller stop det kørende job, før du scanner eller spørger.",
     "onboarding_no_baseline": "Kør den første scanning med laseren frakoblet, før du scanner igen.",
-    "onboarding_port_not_in_diff": "Den serielle port blev ikke fundet i scanningsresultaterne."
+    "onboarding_port_not_in_diff": "Den serielle port blev ikke fundet i scanningsresultaterne.",
+    "onboarding_draft_model": "Indtast modelnavnet på én linje med højst 128 tegn.",
+    "onboarding_draft_workspace": "Angiv arbejdsområdets størrelse på hver akse til mellem 20 og 3000 mm.",
+    "onboarding_draft_power": "Controlleren oplyste ikke en brugbar værdi for den maksimale effekt."
   },
   "import": {
     "drop_to_import": "Slip filer for at importere",
