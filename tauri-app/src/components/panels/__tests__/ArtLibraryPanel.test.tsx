@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, createEvent } from '@testing-library/react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 
 import { ArtLibraryPanel } from '../ArtLibraryPanel';
@@ -435,5 +435,227 @@ describe('ArtLibraryPanel', () => {
 
     expect(screen.getByText('No items in this library.')).toBeDefined();
     expect(screen.queryByText('Add File...')).toBeNull();
+  });
+});
+
+describe('ArtLibraryPanel behaviour (characterisation, Task 13)', () => {
+  const two = () => makeLibrary({ items: [makeItem(), makeItem({ id: 'item-2', name: 'Coaster', tags: [] })] });
+
+  it('search writes the store query and filters by name and tag, then shows no matches', async () => {
+    const library = two();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    const search = screen.getByPlaceholderText('Search...');
+    fireEvent.change(search, { target: { value: 'coast' } });
+    expect(useArtLibraryStore.getState().searchQuery).toBe('coast');
+    expect(screen.queryByTestId('art-item-item-1')).toBeNull();
+    expect(screen.getByTestId('art-item-item-2')).toBeDefined();
+    fireEvent.change(search, { target: { value: 'kerf' } });
+    expect(screen.getByTestId('art-item-item-1')).toBeDefined();
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(screen.getByText('No matching items.')).toBeDefined();
+  });
+
+  it('a thumbnail drag sets exactly the art library MIME, text/plain and the drag state; drag end clears it', async () => {
+    const library = makeLibrary();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    const dataTransfer = { effectAllowed: '', setData: vi.fn() };
+    fireEvent.dragStart(screen.getByTestId('art-item-item-1'), { dataTransfer });
+    expect(dataTransfer.effectAllowed).toBe('copyMove');
+    expect(dataTransfer.setData.mock.calls).toEqual([
+      [ART_LIBRARY_DRAG_MIME, JSON.stringify({ sourceLibraryId: 'library-1', itemId: 'item-1' })],
+      ['text/plain', 'item-1'],
+    ]);
+    expect(useArtLibraryStore.getState().dragState).toEqual({
+      sourceLibraryId: 'library-1', itemId: 'item-1', dropEffect: 'copy', dropAllowed: true, targetLibraryId: null,
+    });
+    fireEvent.dragEnd(screen.getByTestId('art-item-item-1'));
+    expect(useArtLibraryStore.getState().dragState).toBeNull();
+  });
+
+  it('dropping an item on another library row copies it, Shift moves it', async () => {
+    const source = makeLibrary();
+    const target = makeLibrary({ library_id: 'library-2', name: 'Second', items: [], path: '/tmp/Second.bbart' });
+    const moveItem = vi.fn().mockResolvedValue(undefined);
+    await renderPanel({ libraries: [source, target], selectedLibraryId: source.library_id, moveItem } as never);
+    fireEvent.dragStart(screen.getByTestId('art-item-item-1'), { dataTransfer: { effectAllowed: '', setData: vi.fn() } });
+    const row = screen.getByText('Second');
+    fireEvent.dragOver(row, { dataTransfer: { dropEffect: '' } });
+    expect(useArtLibraryStore.getState().dragState?.targetLibraryId).toBe('library-2');
+    // jsdom's DragEvent has no shiftKey, so it is set on the event by hand.
+    const drop = createEvent.drop(row);
+    Object.defineProperty(drop, 'shiftKey', { value: true });
+    fireEvent(row, drop);
+    expect(moveItem).toHaveBeenCalledWith('library-1', 'item-1', 'library-2', true);
+    expect(useArtLibraryStore.getState().dragState).toBeNull();
+  });
+
+  it('the item delete control asks first, Delete removes the item, Cancel keeps it', async () => {
+    const library = makeLibrary();
+    const removeItem = vi.fn().mockResolvedValue(true);
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id, removeItem } as never);
+    fireEvent.click(screen.getByTestId('art-item-delete-item-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(removeItem).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('art-item-delete-item-1'));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Artwork Item' });
+    const buttons = Array.from(dialog.querySelectorAll('button')).map((b) => b.textContent);
+    expect(buttons.slice(-2)).toEqual(['Cancel', 'Delete']);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })); });
+    expect(removeItem).toHaveBeenCalledWith('library-1', 'item-1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('rename: Enter saves the trimmed name, Escape cancels, an empty name does nothing', async () => {
+    const library = makeLibrary();
+    const renameItem = vi.fn().mockResolvedValue(true);
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id, renameItem } as never);
+    const openRename = async () => {
+      fireEvent.contextMenu(screen.getByTestId('art-item-item-1'));
+      await waitFor(() => expect(screen.getByTestId('context-menu-item-art-rename')).toBeDefined());
+      fireEvent.click(screen.getByTestId('context-menu-item-art-rename'));
+      return screen.getByTestId('art-library-rename-input');
+    };
+    let input = await openRename();
+    fireEvent.change(input, { target: { value: '   ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(renameItem).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    input = await openRename();
+    fireEvent.change(input, { target: { value: '  Renamed  ' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    expect(renameItem).toHaveBeenCalledWith('library-1', 'item-1', 'Renamed');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('library menu: rename, save as and delete call the store with the library', async () => {
+    const library = makeLibrary();
+    const renameLibrary = vi.fn().mockResolvedValue(true);
+    const deleteLibrary = vi.fn().mockResolvedValue(true);
+    const saveLibraryAs = vi.fn().mockResolvedValue(true);
+    vi.mocked(save).mockResolvedValue('/tmp/Copy.bbart');
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id, renameLibrary, deleteLibrary, saveLibraryAs } as never);
+    const menu = async (id: string) => {
+      fireEvent.contextMenu(screen.getByText('Projects and Art'));
+      await waitFor(() => expect(screen.getByTestId(`context-menu-item-${id}`)).toBeDefined());
+      fireEvent.click(screen.getByTestId(`context-menu-item-${id}`));
+    };
+    await menu('library-rename');
+    expect(screen.getByRole('dialog', { name: 'Rename Library' })).toBeDefined();
+    fireEvent.change(screen.getByTestId('art-library-rename-input'), { target: { value: 'Shop' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
+    expect(renameLibrary).toHaveBeenCalledWith('library-1', 'Shop');
+    await act(async () => { await menu('library-save-as'); });
+    await waitFor(() => expect(saveLibraryAs).toHaveBeenCalledWith('library-1', '/tmp/Copy.bbart'));
+    expect(save).toHaveBeenCalledWith({
+      title: 'Save Art Library As',
+      defaultPath: '/tmp/Projects and Art.bbart',
+      filters: [{ name: 'Beam Bench Art Library', extensions: ['bbart'] }],
+    });
+    await menu('library-delete');
+    expect(screen.getByText('Delete library "Projects and Art"?')).toBeDefined();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })); });
+    expect(deleteLibrary).toHaveBeenCalledWith('library-1');
+  });
+
+  it('a library row selects on click and unloads from its X; Insert into Project inserts the item', async () => {
+    const first = makeLibrary();
+    const second = makeLibrary({ library_id: 'library-2', name: 'Second', items: [], path: '/tmp/Second.bbart' });
+    const unloadLibrary = vi.fn().mockResolvedValue(undefined);
+    const insertToProject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [makeLayer({ id: 'layer-1' })], objects: [], assets: [] }) });
+    await renderPanel({ libraries: [first, second], selectedLibraryId: first.library_id, unloadLibrary, insertToProject } as never);
+    fireEvent.click(screen.getByText('Second'));
+    expect(useArtLibraryStore.getState().selectedLibraryId).toBe('library-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Unload Library: Second' }));
+    expect(unloadLibrary).toHaveBeenCalledWith('library-2');
+    act(() => useArtLibraryStore.setState({ selectedLibraryId: 'library-1' }));
+    fireEvent.contextMenu(screen.getByTestId('art-item-item-1'));
+    await waitFor(() => expect(screen.getByTestId('context-menu-item-art-insert')).toBeDefined());
+    fireEvent.click(screen.getByTestId('context-menu-item-art-insert'));
+    expect(insertToProject).toHaveBeenCalledWith('library-1', 'item-1');
+  });
+
+  it('the empty-area menu offers Import, Add Selection and Save As', async () => {
+    const library = makeLibrary({ items: [] });
+    const addSelectionItem = vi.fn().mockResolvedValue(undefined);
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id, addSelectionItem } as never);
+    fireEvent.contextMenu(screen.getByText('No items in this library.'));
+    await waitFor(() => expect(screen.getByTestId('context-menu-item-art-add-file')).toBeDefined());
+    expect(screen.getByTestId('context-menu-item-library-save-as')).toBeDefined();
+    fireEvent.click(screen.getByTestId('context-menu-item-art-add-selection'));
+    await waitFor(() => expect(addSelectionItem).toHaveBeenCalledWith('library-1', 'Selection', 'General', []));
+  });
+
+  it('the icon size slider keeps its range, step and test id', async () => {
+    const library = makeLibrary();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    const slider = screen.getByTestId('art-library-icon-size');
+    expect(slider).toHaveProperty('type', 'range');
+    expect(slider.getAttribute('min')).toBe('96');
+    expect(slider.getAttribute('max')).toBe('160');
+    expect(slider.getAttribute('step')).toBe('8');
+    expect(slider.className).toContain('bb-range');
+  });
+});
+
+describe('ArtLibraryPanel new look (Task 13)', () => {
+  it('the search field has a name and keeps typed keys away from window shortcuts', async () => {
+    const library = makeLibrary();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    const search = screen.getByRole('textbox', { name: 'Search...' });
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    fireEvent.keyDown(search, { key: 'r' });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    window.removeEventListener('keydown', onWindowKey);
+    expect(onWindowKey).not.toHaveBeenCalled();
+  });
+
+  it('the icon size slider is named by its label', async () => {
+    const library = makeLibrary();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    expect(screen.getByRole('slider', { name: 'Icon Size:' })).toHaveProperty('dataset.testid', 'art-library-icon-size');
+  });
+
+  it('the thumbnails are a list of named buttons inside draggable list items', async () => {
+    const library = makeLibrary();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    const list = screen.getByRole('list');
+    const item = screen.getByTestId('art-item-item-1');
+    expect(list.contains(item)).toBe(true);
+    expect(item.getAttribute('role')).toBe('listitem');
+    expect(item.getAttribute('draggable')).toBe('true');
+    const thumb = screen.getByRole('button', { name: 'Test -Kerf width card' });
+    expect(item.contains(thumb)).toBe(true);
+    expect(thumb.getAttribute('draggable')).toBeNull();
+  });
+
+  it('no library and no items use the shared empty state', async () => {
+    await renderPanel();
+    expect(screen.getByText('Create or load a .bbart library to begin.').tagName).toBe('STRONG');
+    expect(screen.getByText('No libraries loaded.').tagName).toBe('STRONG');
+  });
+
+  it('the rename dialog is a shared dialog frame, focuses its input, and the delete dialog closes on Escape', async () => {
+    const library = makeLibrary();
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    fireEvent.contextMenu(screen.getByTestId('art-item-item-1'));
+    await waitFor(() => expect(screen.getByTestId('context-menu-item-art-rename')).toBeDefined());
+    fireEvent.click(screen.getByTestId('context-menu-item-art-rename'));
+    expect(screen.getByRole('dialog').closest('[data-bb-dialog-frame]')).not.toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('art-library-rename-input'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByTestId('art-item-delete-item-1'));
+    expect(screen.getByRole('dialog', { name: 'Delete Artwork Item' })).toBeDefined();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the save error is an alert', async () => {
+    const library = makeLibrary({ save_error: 'Permission denied' });
+    await renderPanel({ libraries: [library], selectedLibraryId: library.library_id });
+    expect(screen.getByRole('alert').textContent).toContain('Save failed: Permission denied');
   });
 });

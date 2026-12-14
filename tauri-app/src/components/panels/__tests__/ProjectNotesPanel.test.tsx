@@ -79,3 +79,34 @@ describe('ProjectNotesPanel', () => {
     expect(screen.queryByTestId('notes-textarea')).toBeNull();
   });
 });
+
+describe('ProjectNotesPanel commit timing and look (Task 13)', () => {
+  it('characterisation: typing and leaving the field do not write; only Save does', async () => {
+    useProjectStore.setState({ project: project('p1', '') });
+    const updateProjectNotes = vi.spyOn(useProjectStore.getState(), 'updateProjectNotes').mockResolvedValue(true);
+    render(<ProjectNotesPanel />);
+    const textarea = screen.getByRole('textbox', { name: 'Project Notes' });
+    fireEvent.change(textarea, { target: { value: 'Draft' } });
+    fireEvent.blur(textarea);
+    expect(updateProjectNotes).not.toHaveBeenCalled();
+    expect((screen.getByTestId('notes-save') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('keys typed in the notes never reach window shortcuts; Save is the primary button', () => {
+    useProjectStore.setState({ project: project('p1', '') });
+    render(<ProjectNotesPanel />);
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    fireEvent.keyDown(screen.getByTestId('notes-textarea'), { key: 'Delete' });
+    window.removeEventListener('keydown', onWindowKey);
+    expect(onWindowKey).not.toHaveBeenCalled();
+    expect(screen.getByTestId('notes-save').className).toContain('h-bb-control');
+    expect(screen.getByTestId('notes-textarea').className).toContain('rounded-bb-control');
+  });
+
+  it('no project uses the shared empty state', () => {
+    useProjectStore.setState({ project: null });
+    render(<ProjectNotesPanel />);
+    expect(screen.getByText('No project').tagName).toBe('STRONG');
+  });
+});

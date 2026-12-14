@@ -11,6 +11,7 @@ import { useArtLibraryStore } from '../../../../stores/artLibraryStore';
 import { useProjectStore } from '../../../../stores/projectStore';
 import { useUiStore } from '../../../../stores/uiStore';
 import type { LoadedArtLibrary } from '../../../../types/artLibrary';
+import { tabButtonClass } from '../../../shared/TabBar';
 import {
   button,
   groupSelected,
@@ -220,7 +221,30 @@ describe('Design parity: library drawer (12.3) and Art Library (12.4)', () => {
     expect(drawer.getByRole('tabpanel').childElementCount).toBeGreaterThan(0);
   });
 
-  it.todo('Task 13: the drawer tabs become the shared TabBar and the art search gets an accessible name');
+  it('Task 13: the drawer tabs take the shared TabBar look in a 2 x 2 tab list, and the art search gets an accessible name', async () => {
+    await renderDesign(withArtLibrary(lineLayer));
+    const drawer = await openDrawer();
+    expect(screen.getByTestId('library-drawer').className).toContain('bg-bb-surface-elevated');
+    const tablist = drawer.getByRole('tablist');
+    expect(tablist.className).toContain('grid-cols-2');
+    const tabs = within(tablist).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Art Library', 'Material Library', 'Craftgineer', 'PrintCutCarve']);
+    expect(tabs[0].className).toContain(tabButtonClass(true));
+    expect(tabs[1].className).toContain(tabButtonClass(false));
+    tabs.forEach((tab) => expect(tab).toHaveAttribute('aria-controls', 'library-content'));
+    // Arrow keys move between tabs without reaching the canvas nudge.
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    await act(async () => { fireEvent.keyDown(tabs[0], { key: 'ArrowRight' }); });
+    window.removeEventListener('keydown', onWindowKey);
+    expect(onWindowKey).not.toHaveBeenCalled();
+    expect(useUiStore.getState().libraryDrawerTab).toBe('materials');
+    await act(async () => { fireEvent.click(tabs[0]); });
+    expect(drawer.getByRole('textbox', { name: 'Search...' })).toHaveAttribute('placeholder', 'Search...');
+    expect(drawer.getByRole('slider', { name: 'Icon Size:' })).toHaveAttribute('data-testid', 'art-library-icon-size');
+    expect(drawer.getByRole('list')).toContainElement(drawer.getByTestId('art-item-item-1'));
+    expect(within(drawer.getByTestId('art-item-item-1')).getByRole('button', { name: 'Kerf card' })).toBeInTheDocument();
+  });
 });
 
 describe('Design parity: connected libraries (12.5)', () => {

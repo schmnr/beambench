@@ -50,6 +50,10 @@ import offsetDialog from '../../dialogs/OffsetDialog.tsx?raw';
 import gridArrayDialog from '../../dialogs/GridArrayDialog.tsx?raw';
 import circularArrayDialog from '../../dialogs/CircularArrayDialog.tsx?raw';
 import panelParts from '../../shared/Panel.tsx?raw';
+import libraryDrawer from '../LibraryDrawer.tsx?raw';
+import artLibraryPanel from '../../panels/ArtLibraryPanel.tsx?raw';
+import craftgineerPanel from '../../panels/CraftgineerPanel.tsx?raw';
+import projectNotesPanel from '../../panels/ProjectNotesPanel.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -123,6 +127,11 @@ const FILES: Record<string, string> = {
   'GridArrayDialog.tsx': gridArrayDialog,
   'CircularArrayDialog.tsx': circularArrayDialog,
   'Panel.tsx': panelParts,
+  // Library drawer and libraries (Task 13).
+  'LibraryDrawer.tsx': libraryDrawer,
+  'ArtLibraryPanel.tsx': artLibraryPanel,
+  'CraftgineerPanel.tsx': craftgineerPanel,
+  'ProjectNotesPanel.tsx': projectNotesPanel,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -140,6 +149,15 @@ const ALLOWED: Record<string, string[]> = {
     // disabled; the wrapper's native title explains why, as a disabled control cannot
     // show the shared Tooltip.
     'title={offsetFillUnsupportedHelp}',
+  ],
+  'ArtLibraryPanel.tsx': [
+    // The thumbnail's paper: artwork is drawn on white in both themes, like the canvas bed
+    // (allow-listed in themeTokens.test.ts).
+    'className="flex items-center justify-center overflow-hidden rounded-bb-control bg-white shadow-[inset_0_0_0_1px_rgb(var(--bb-border))]"',
+  ],
+  'CraftgineerPanel.tsx': [
+    // A connected library preview on white paper in both themes (allow-listed in themeTokens.test.ts).
+    'className="flex h-28 items-center justify-center overflow-hidden rounded-bb-control bg-white"',
   ],
   'TextControls.tsx': [
     // The i18n key of the Uppercase toggle, not a text-transform class.
@@ -160,6 +178,8 @@ const HEADING_TITLE_TAGS = new Set([
   'InspectorGroup',
   // The heading of a tool or modifier section and of its dialog (Task 11).
   'ContextualToolSection', 'ContextualToolPresentation',
+  // The Art Library's rename and delete prompt (Task 13).
+  'ArtLibraryDialog',
 ]);
 
 function violations(file: string, src: string): string[] {

@@ -1,21 +1,30 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { CopyPlus, FolderOpen, Import, Plus, X } from '../../icons';
+import { CopyPlus, FolderOpen, Import, Plus, Search, X } from '../../icons';
 
 import { useArtLibraryStore } from '../../stores/artLibraryStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { ContextMenu } from '../shared/ContextMenu';
 import type { ContextMenuEntry } from '../shared/ContextMenu';
 import { IconButton } from '../shared/IconButton';
+import { EmptyState } from '../shared/EmptyState';
+import { Tooltip } from '../shared/Tooltip';
+import { DialogButton, DialogFooter, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { ART_LIBRARY_DRAG_MIME, encodeArtLibraryDragData } from '../shared/artLibraryDragData';
 import { rangeTrackBackground } from '../shared/RangeInput';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { usePanelHost } from '../../panels';
 
-const inputClass =
-  'px-2 py-1 rounded border border-bb-border bg-bb-surface text-xs text-bb-text placeholder:text-bb-text-dim focus:outline-none focus:border-bb-accent';
-const sectionHeaderClass = 'text-xs font-medium text-bb-accent uppercase tracking-wider';
+/** A text field on the input well (mockup `.field`). */
+const fieldClass =
+  'h-bb-control rounded-bb-control bg-bb-input px-2 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] placeholder:text-bb-text-muted';
+/** A section heading inside the panel (as `Section`): sentence case, muted, never accent. */
+const headingClass = 'm-0 min-w-0 flex-1 truncate text-label font-medium text-bb-text-muted';
+/** Mockup `--accent-soft`: 0.14 in dark, 0.10 in light (the selected library row). */
+const ACCENT_SOFT = "bg-bb-accent/[0.14] [html[data-theme='light']_&]:bg-bb-accent/10";
 const ICON_SIZE_STORAGE_KEY = 'beam-bench.art-library.icon-size';
 const DEFAULT_ICON_SIZE = 128;
 const MIN_ICON_SIZE = 96;
@@ -54,62 +63,52 @@ type DeleteDialogState =
   | { target: 'library'; libraryId: string; name: string }
   | { target: 'item'; libraryId: string; itemId: string; name: string };
 
-function InlineModal({
+/** Keys typed in a field of the panel belong to it: none reach the canvas or app shortcuts. */
+function keepKeysInField(event: KeyboardEvent<HTMLElement>) {
+  event.stopPropagation();
+}
+
+/**
+ * The rename and delete prompts on the shared dialog frame. Escape and a click
+ * outside close it; `initialFocus` gets focus when it opens (the frame focuses
+ * itself otherwise, so no button is focused by default).
+ */
+function ArtLibraryDialog({
   title,
   children,
+  footer,
   onClose,
+  initialFocus,
 }: {
   title: string;
   children: ReactNode;
+  footer: ReactNode;
   onClose: () => void;
+  initialFocus?: React.RefObject<HTMLElement | null>;
 }) {
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  const titleId = useId();
+  // Runs after the frame's own focus effect (a parent's effects run after its children's).
+  useEffect(() => {
+    initialFocus?.current?.focus();
+  }, [initialFocus]);
+  return createPortal(
+    <MovableResizableDialogFrame
+      title={title}
+      titleId={titleId}
+      testId="art-library-dialog"
+      initialWidth={384}
+      initialHeight={190}
+      minWidth={320}
+      minHeight={170}
+      onRequestClose={onClose}
+      closeOnBackdropClick
+      footer={<DialogFooter>{footer}</DialogFooter>}
     >
-      <div className="w-full max-w-sm rounded border border-bb-border bg-bb-panel p-4 shadow-xl">
-        <div className="mb-3 text-xs font-medium uppercase tracking-wider text-bb-accent">{title}</div>
+      <div className="flex min-h-0 flex-1 flex-col justify-center px-[18px] py-3 text-label text-bb-text">
         {children}
       </div>
-    </div>
-  );
-}
-
-function ActionButton({
-  children,
-  icon,
-  disabled,
-  title,
-  className = '',
-  onClick,
-  testId,
-}: {
-  children: ReactNode;
-  icon?: ReactNode;
-  disabled?: boolean;
-  title?: string;
-  className?: string;
-  onClick: () => void;
-  testId?: string;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      data-testid={testId}
-      disabled={disabled}
-      onClick={onClick}
-      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded border border-bb-border bg-bb-surface px-3 text-[11px] font-medium text-bb-text transition hover:bg-bb-hover disabled:cursor-default disabled:opacity-40 disabled:text-bb-text-dim ${className}`}
-    >
-      {icon ? <span className="shrink-0 text-bb-text-muted [&_svg]:h-4 [&_svg]:w-4">{icon}</span> : null}
-      <span>{children}</span>
-    </button>
+    </MovableResizableDialogFrame>,
+    document.body,
   );
 }
 
@@ -146,6 +145,8 @@ export function ArtLibraryPanel() {
   const [renameDialog, setRenameDialog] = useState<RenameDialogState | null>(null);
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [iconSize, setIconSize] = useState<number>(readStoredIconSize);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const iconSizeId = useId();
 
   useEffect(() => {
     void loadLibraries();
@@ -308,36 +309,36 @@ export function ArtLibraryPanel() {
   );
 
   return (
-    <div className="h-full min-h-0 overflow-hidden px-2 py-2 text-xs text-bb-text">
+    <div className="h-full min-h-0 overflow-hidden px-2 py-2 text-label text-bb-text">
       <div className="flex h-full min-h-0 flex-col">
         <div className={orientation === 'wide'
           ? 'bb-wide-art-library min-h-0 flex-1'
-          : 'flex min-h-0 flex-1 flex-col gap-1.5'}>
+          : 'flex min-h-0 flex-1 flex-col gap-2'}>
           <div
-            className="flex min-h-0 flex-col rounded border border-bb-border bg-bb-surface"
+            className="flex min-h-0 flex-col overflow-hidden rounded-bb-control bg-bb-input shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
             style={{ height: 132, flex: '0 0 auto' }}
             data-testid="art-library-libraries"
           >
-            <div className="flex h-9 shrink-0 items-center gap-1 border-b border-bb-border px-2">
-              <div className={`${sectionHeaderClass} min-w-0 flex-1 truncate`}>
-                {t('panels.registry.art_library')}
-              </div>
+            <div className="flex h-8 shrink-0 items-center gap-1 pl-2.5 pr-1 shadow-[inset_0_-1px_0_rgb(var(--bb-border))]">
+              <h4 className={headingClass}>{t('panels.registry.art_library')}</h4>
               <IconButton
-                size="xs"
-                icon={<Plus size={17} />}
+                size="header"
+                icon={<Plus size={16} />}
                 label={t('panels.art_library.new_library')}
                 onClick={() => void handleNewLibrary()}
               />
               <IconButton
-                size="xs"
-                icon={<FolderOpen size={17} />}
+                size="header"
+                icon={<FolderOpen size={16} />}
                 label={t('panels.art_library.load_library')}
                 onClick={() => void handleLoadLibrary()}
               />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto py-1" data-testid="art-library-list">
+            <div className="min-h-0 flex-1 overflow-y-auto p-1" data-testid="art-library-list">
               {libraries.length === 0 ? (
-                <div className="px-3 py-3 text-sm text-bb-text-dim">{t('panels.art_library.no_libraries')}</div>
+                <div className="p-1">
+                  <EmptyState title={t('panels.art_library.no_libraries')} />
+                </div>
               ) : (
                 libraries.map((library) => {
                   const isActive = library.library_id === selectedLibraryId;
@@ -345,7 +346,7 @@ export function ArtLibraryPanel() {
                   return (
                     <div
                       key={library.library_id}
-                      className={`group flex w-full items-center border-l-2 pr-1 transition ${isActive ? 'border-bb-accent bg-bb-accent/10 text-bb-text' : 'border-transparent hover:bg-bb-hover'} ${isDragTarget ? 'ring-1 ring-bb-accent ring-inset' : ''}`}
+                      className={`group flex w-full items-center rounded-[6px] pr-0.5 transition-colors ${isActive ? `${ACCENT_SOFT} text-bb-text` : 'text-bb-text-soft hover:bg-bb-hover'} ${isDragTarget ? 'shadow-[inset_0_0_0_1px_rgb(var(--bb-accent))]' : ''}`}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -408,20 +409,22 @@ export function ArtLibraryPanel() {
                         setDragState(null);
                       }}
                     >
-                      <button
-                        type="button"
-                        title={library.path ?? library.name}
-                        className="min-w-0 flex-1 px-3 py-1.5 text-left"
-                        onClick={() => setSelectedLibrary(library.library_id)}
-                      >
-                        <span className="block truncate text-[12px] font-semibold leading-5">
-                          {library.name}
-                        </span>
-                      </button>
+                      {/* The file path shows only here, as the row's tooltip. */}
+                      <Tooltip label={library.path ?? library.name}>
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 px-2 py-1 text-left"
+                          onClick={() => setSelectedLibrary(library.library_id)}
+                        >
+                          <span className="block truncate text-label font-medium">
+                            {library.name}
+                          </span>
+                        </button>
+                      </Tooltip>
                       <span className={isActive ? 'opacity-80' : 'opacity-0 group-hover:opacity-70 group-focus-within:opacity-70'}>
                         <IconButton
-                          size="xs"
-                          icon={<X size={15} />}
+                          size="header"
+                          icon={<X size={14} />}
                           label={`${t('panels.art_library.unload_library')}: ${library.name}`}
                           disabled={!!library.save_error}
                           onClick={() => void unloadLibrary(library.library_id)}
@@ -435,19 +438,17 @@ export function ArtLibraryPanel() {
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-            <div className="flex h-8 shrink-0 items-center gap-1 px-1">
-              <div className={`${sectionHeaderClass} min-w-0 flex-1 truncate`}>
-                {t('panels.art_library.graphic')}
-              </div>
+            <div className="flex h-7 shrink-0 items-center gap-1 pl-1">
+              <h4 className={headingClass}>{t('panels.art_library.graphic')}</h4>
               <IconButton
-                size="xs"
+                size="header"
                 icon={<Import size={16} />}
                 label={t('context_menu.import')}
                 disabled={!currentLibrary || !!currentLibrary.save_error}
                 onClick={() => void handleAddFile()}
               />
               <IconButton
-                size="xs"
+                size="header"
                 icon={<CopyPlus size={16} />}
                 label={t('panels.art_library.import_from_project')}
                 disabled={!currentLibrary || !!currentLibrary.save_error}
@@ -455,16 +456,22 @@ export function ArtLibraryPanel() {
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                className={`min-w-[140px] flex-[1_1_180px] ${inputClass}`}
-                placeholder={t('panels.art_library.search')}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              <div className="flex min-w-[150px] flex-[1_1_220px] items-center justify-end gap-2">
-                <label className="shrink-0 text-[11px] font-semibold text-bb-text">{t('panels.art_library.icon_size')}</label>
+              <div className={`flex min-w-[140px] flex-[1_1_180px] items-center gap-2 ${fieldClass}`}>
+                <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
                 <input
+                  type="text"
+                  aria-label={t('panels.art_library.search')}
+                  className="min-w-0 flex-1 bg-transparent text-label text-bb-text placeholder:text-bb-text-muted"
+                  placeholder={t('panels.art_library.search')}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={keepKeysInField}
+                />
+              </div>
+              <div className="flex min-w-[150px] flex-[1_1_220px] items-center justify-end gap-2">
+                <label htmlFor={iconSizeId} className="shrink-0 text-label text-bb-text-soft">{t('panels.art_library.icon_size')}</label>
+                <input
+                  id={iconSizeId}
                   data-testid="art-library-icon-size"
                   type="range"
                   min={MIN_ICON_SIZE}
@@ -477,7 +484,7 @@ export function ArtLibraryPanel() {
                 />
                 <div
                   data-testid="art-library-icon-size-readout"
-                  className="min-w-[68px] text-right text-[11px] font-semibold text-bb-text"
+                  className="min-w-[68px] text-right text-label tabular-nums text-bb-text"
                 >
                   {iconSize} x {iconSize}
                 </div>
@@ -493,28 +500,32 @@ export function ArtLibraryPanel() {
             )}
 
             {currentLibrary?.save_error ? (
-              <div className="rounded border border-bb-error-border bg-bb-error-bg px-2 py-1.5 text-[11px] font-medium text-bb-error-fg">
+              <DialogNotice tone={DIALOG_TONE.error} role="alert">
                 {t('panels.art_library.save_error', { detail: currentLibrary.save_error })}
-              </div>
+              </DialogNotice>
             ) : null}
 
             <div
-              className="min-h-0 flex-1 overflow-hidden rounded border border-bb-border bg-bb-bg p-2"
+              className="min-h-0 flex-1 overflow-hidden rounded-bb-control bg-bb-bg p-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-border))]"
               onContextMenu={(e) => {
                 e.preventDefault();
                 setContextMenu({ x: e.clientX, y: e.clientY, items: buildEmptyMenu() });
               }}
             >
               {!currentLibrary ? (
-                <div className="flex h-full items-center justify-center text-sm text-bb-text-dim">
-                  {t('panels.art_library.empty_hint')}
+                <div className="flex h-full items-center justify-center">
+                  <EmptyState title={t('panels.art_library.empty_hint')} />
                 </div>
               ) : filteredItems.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-sm text-bb-text-dim">
-                  {currentLibrary.items.length === 0 ? t('panels.art_library.no_items') : t('panels.art_library.no_matches')}
+                <div className="flex h-full items-center justify-center">
+                  <EmptyState
+                    title={currentLibrary.items.length === 0 ? t('panels.art_library.no_items') : t('panels.art_library.no_matches')}
+                  />
                 </div>
               ) : (
                 <div
+                  role="list"
+                  aria-label={t('panels.art_library.graphic')}
                   className="grid h-full content-start gap-x-4 gap-y-4 overflow-y-auto"
                   style={browserGridStyle}
                   data-testid="art-library-browser-grid"
@@ -528,7 +539,7 @@ export function ArtLibraryPanel() {
                         role="listitem"
                         aria-label={item.name}
                         data-testid={`art-item-${item.id}`}
-                        className="group relative flex flex-col items-center gap-2 rounded px-1 py-2 text-center transition hover:bg-bb-hover"
+                        className="group relative flex flex-col items-center rounded-bb-control text-center transition-colors hover:bg-bb-hover"
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -558,49 +569,60 @@ export function ArtLibraryPanel() {
                         }}
                         onDragEnd={() => setDragState(null)}
                       >
-                        <button
-                          type="button"
+                        {/*
+                          The tile's focusable part. A click does nothing, as before: artwork is
+                          placed by dragging the tile, and the context menu key opens its menu.
+                        */}
+                        <Tooltip label={item.name}>
+                          <button
+                            type="button"
+                            aria-label={item.name}
+                            className="flex w-full flex-col items-center gap-2 rounded-bb-control px-1 py-2"
+                          >
+                            <span
+                              className="flex items-center justify-center overflow-hidden rounded-bb-control bg-white shadow-[inset_0_0_0_1px_rgb(var(--bb-border))]"
+                              style={{ width: thumbBoxSize, height: thumbBoxSize }}
+                            >
+                              {item.thumbnail ? (
+                                <img
+                                  src={`data:image/png;base64,${item.thumbnail}`}
+                                  alt={item.name}
+                                  className="h-full w-full object-contain"
+                                />
+                              ) : (
+                                <span aria-hidden="true" className="text-readout text-bb-text-dim">
+                                  {item.kind === 'selection_snapshot' ? '◫' : item.media_type.includes('svg') ? '◇' : '▣'}
+                                </span>
+                              )}
+                            </span>
+                            <span className="max-w-full truncate text-hint font-medium text-bb-text">
+                              {item.name}
+                            </span>
+                          </button>
+                        </Tooltip>
+                        {/* Stops the press, drag and menu here so the tile under it does not get them. */}
+                        <span
                           draggable={false}
-                          data-testid={`art-item-delete-${item.id}`}
-                          aria-label={`${t('panels.art_library.delete_item')}: ${item.name}`}
-                          title={t('panels.art_library.delete_item')}
-                          className="absolute right-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-md border border-bb-border bg-bb-panel/90 text-bb-text-muted opacity-70 shadow-sm transition hover:bg-bb-error-bg hover:text-bb-error-fg hover:opacity-100 focus:opacity-100"
+                          className="absolute right-2 top-2 z-10 rounded-bb-control bg-bb-panel/90 opacity-70 shadow-bb-raised transition-opacity hover:opacity-100 focus-within:opacity-100"
                           onMouseDown={(e) => e.stopPropagation()}
                           onDragStart={(e) => e.preventDefault()}
                           onContextMenu={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteDialog({
-                              target: 'item',
-                              libraryId: currentLibrary.library_id,
-                              itemId: item.id,
-                              name: item.name,
-                            });
-                          }}
                         >
-                          <X size={14} />
-                        </button>
-                        <div
-                          className="flex items-center justify-center overflow-hidden rounded border border-bb-border bg-white"
-                          style={{ width: thumbBoxSize, height: thumbBoxSize }}
-                        >
-                          {item.thumbnail ? (
-                            <img
-                              src={`data:image/png;base64,${item.thumbnail}`}
-                              alt={item.name}
-                              className="h-full w-full object-contain"
-                            />
-                          ) : (
-                            <span className="text-[30px] text-bb-text-dim">
-                              {item.kind === 'selection_snapshot' ? '◫' : item.media_type.includes('svg') ? '◇' : '▣'}
-                            </span>
-                          )}
-                        </div>
-                        <span
-                          className="max-w-full truncate text-[11px] font-medium text-bb-text"
-                          title={item.name}
-                        >
-                          {item.name}
+                          <IconButton
+                            size="header"
+                            testId={`art-item-delete-${item.id}`}
+                            icon={<X size={14} />}
+                            label={`${t('panels.art_library.delete_item')}: ${item.name}`}
+                            onClick={(e) => {
+                              e?.stopPropagation();
+                              setDeleteDialog({
+                                target: 'item',
+                                libraryId: currentLibrary.library_id,
+                                itemId: item.id,
+                                name: item.name,
+                              });
+                            }}
+                          />
                         </span>
                       </div>
                     );
@@ -622,56 +644,58 @@ export function ArtLibraryPanel() {
       ) : null}
 
       {renameDialog ? (
-        <InlineModal
+        <ArtLibraryDialog
           title={renameDialog.target === 'library' ? t('context_menu.rename_library') : t('panels.art_library.rename_item')}
           onClose={() => setRenameDialog(null)}
-        >
-          <div className="flex flex-col gap-2">
-            <input
-              autoFocus
-              type="text"
-              className={`w-full ${inputClass}`}
-              value={renameDialog.value}
-              onChange={(e) => setRenameDialog({ ...renameDialog, value: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleRenameSubmit();
-                if (e.key === 'Escape') setRenameDialog(null);
-              }}
-              data-testid="art-library-rename-input"
-            />
-            <div className="flex justify-end gap-2">
-              <ActionButton className="px-3" onClick={() => setRenameDialog(null)}>
+          initialFocus={renameInputRef}
+          footer={(
+            <>
+              <DialogButton tone={DIALOG_TONE.secondary} onClick={() => setRenameDialog(null)}>
                 {t('common.cancel')}
-              </ActionButton>
-              <ActionButton className="border-bb-accent/60 bg-bb-accent/20 px-3 text-bb-text hover:bg-bb-accent/30" onClick={() => void handleRenameSubmit()}>
+              </DialogButton>
+              <DialogButton tone={DIALOG_TONE.primary} onClick={() => void handleRenameSubmit()}>
                 {t('common.save')}
-              </ActionButton>
-            </div>
-          </div>
-        </InlineModal>
+              </DialogButton>
+            </>
+          )}
+        >
+          <input
+            ref={renameInputRef}
+            type="text"
+            aria-label={renameDialog.target === 'library' ? t('context_menu.rename_library') : t('panels.art_library.rename_item')}
+            className={`w-full ${fieldClass}`}
+            value={renameDialog.value}
+            onChange={(e) => setRenameDialog({ ...renameDialog, value: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleRenameSubmit();
+              if (e.key === 'Escape') setRenameDialog(null);
+            }}
+            data-testid="art-library-rename-input"
+          />
+        </ArtLibraryDialog>
       ) : null}
 
       {deleteDialog ? (
-        <InlineModal
+        <ArtLibraryDialog
           title={deleteDialog.target === 'library' ? t('panels.art_library.delete_library') : t('panels.art_library.delete_item')}
           onClose={() => setDeleteDialog(null)}
-        >
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-bb-text">
-              {deleteDialog.target === 'library'
-                ? t('panels.art_library.confirm_delete_library', { name: deleteDialog.name })
-                : t('panels.art_library.confirm_delete_item', { name: deleteDialog.name })}
-            </p>
-            <div className="flex justify-end gap-2">
-              <ActionButton className="px-3" onClick={() => setDeleteDialog(null)}>
+          footer={(
+            <>
+              <DialogButton tone={DIALOG_TONE.secondary} onClick={() => setDeleteDialog(null)}>
                 {t('common.cancel')}
-              </ActionButton>
-              <ActionButton className="border-bb-error-border bg-bb-error-bg px-3 text-bb-error-fg hover:bg-bb-error-bg/80" onClick={() => void handleDeleteConfirm()}>
+              </DialogButton>
+              <DialogButton tone={DIALOG_TONE.danger} onClick={() => void handleDeleteConfirm()}>
                 {t('context_menu.delete')}
-              </ActionButton>
-            </div>
-          </div>
-        </InlineModal>
+              </DialogButton>
+            </>
+          )}
+        >
+          <p className="m-0">
+            {deleteDialog.target === 'library'
+              ? t('panels.art_library.confirm_delete_library', { name: deleteDialog.name })
+              : t('panels.art_library.confirm_delete_item', { name: deleteDialog.name })}
+          </p>
+        </ArtLibraryDialog>
       ) : null}
     </div>
   );

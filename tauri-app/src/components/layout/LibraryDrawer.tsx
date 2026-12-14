@@ -10,6 +10,8 @@ import { X } from '../../icons';
 import { useUiStore } from '../../stores/uiStore';
 import { ArtLibraryPanel } from '../panels/ArtLibraryPanel';
 import { MaterialLibrary } from '../machine/MaterialLibrary';
+import { IconButton } from '../shared/IconButton';
+import { tabButtonClass } from '../shared/TabBar';
 const providers = ['craftgineer', 'printcutcarve'] as const;
 
 export function LibraryDrawer() {
@@ -36,12 +38,13 @@ export function LibraryDrawer() {
   const visibleSelected = tabs.some((value) => value.id === tab);
   return (
     <div
-      className="no-select absolute bottom-2 left-[4.75rem] top-2 z-[35] flex w-[26rem] max-w-[calc(100%-5.5rem)] flex-col overflow-hidden rounded-xl border border-bb-border bg-bb-panel shadow-xl"
+      className="no-select absolute bottom-2 left-[4.75rem] top-2 z-[35] flex w-[26rem] max-w-[calc(100%-5.5rem)] flex-col overflow-hidden rounded-bb-panel bg-bb-surface-elevated shadow-bb-popover"
       data-testid="library-drawer"
     >
-      <div className="flex items-center border-b border-bb-border px-2 pt-1.5">
+      {/* Four tabs in a 2 x 2 grid with the shared tab look: one TabBar row cannot fit them at this width in long locales. */}
+      <div className="flex items-start gap-1 px-[9px] pb-[7px] pt-[7px] shadow-[inset_0_-1px_0_rgb(var(--bb-border))]">
         <div
-          className="grid min-w-0 flex-1 grid-cols-2"
+          className="grid min-w-0 flex-1 grid-cols-2 gap-0.5"
           role="tablist"
           onKeyDown={(event) => {
             if ((event.target as HTMLElement).getAttribute('role') !== 'tab') return;
@@ -61,6 +64,8 @@ export function LibraryDrawer() {
                       : -1;
             if (next >= 0) {
               event.preventDefault();
+              // A key the tab strip handles stops here, so the canvas arrow-key nudge never also acts.
+              event.stopPropagation();
               buttons[next].focus();
               buttons[next].click();
             }
@@ -71,7 +76,7 @@ export function LibraryDrawer() {
               key={value.id}
               id={`library-tab-${value.id}`}
               data-testid={`library-tab-${value.id}`}
-              className={`whitespace-nowrap border-b-2 px-2 py-2 text-xs ${tab === value.id ? 'border-bb-accent font-semibold text-bb-accent' : 'border-transparent text-bb-text-muted hover:text-bb-text'}`}
+              className={`${tabButtonClass(tab === value.id)} min-w-0 justify-center text-center`}
               onClick={() => setTab(value.id)}
               role="tab"
               aria-selected={tab === value.id}
@@ -82,13 +87,7 @@ export function LibraryDrawer() {
             </button>
           ))}
         </div>
-        <button
-          className="ml-1 shrink-0 self-start pt-1.5 text-bb-text-dim hover:text-bb-text"
-          onClick={toggle}
-          aria-label={t('common.close')}
-        >
-          <X size={13} />
-        </button>
+        <IconButton size="header" icon={<X size={14} />} label={t('common.close')} onClick={toggle} />
       </div>
       <div
         id="library-content"
@@ -104,26 +103,30 @@ export function LibraryDrawer() {
         ) : (
           <>
             {tab === 'connections' && (
-              <div
-                className="flex flex-wrap gap-2 border-b border-bb-border p-3"
-                role="group"
-                aria-label={t('connected_library.manage')}
-              >
-                {providers.map((value) => (
-                  <button
-                    key={value}
-                    aria-pressed={provider === value}
-                    className={`rounded border px-3 py-1.5 text-xs ${provider === value ? 'border-bb-accent text-bb-accent' : 'border-bb-border text-bb-text-muted'}`}
-                    onClick={() => {
-                      setConnectionProvider(value);
-                      setTab('connections');
-                    }}
-                  >
-                    {t(
-                      `${value === 'craftgineer' ? 'connected_library' : 'printcutcarve_library'}.provider`,
-                    )}
-                  </button>
-                ))}
+              <div className="px-3.5 pt-3">
+                {/* The segmented look, kept as pressed buttons: picking a provider also opens its connection screen. */}
+                <div
+                  className="grid h-bb-control auto-cols-[minmax(max-content,1fr)] grid-flow-col rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
+                  role="group"
+                  aria-label={t('connected_library.manage')}
+                >
+                  {providers.map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={provider === value}
+                      className={`grid place-items-center whitespace-nowrap rounded-[5px] px-2 text-label transition-colors ${provider === value ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised' : 'text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text'}`}
+                      onClick={() => {
+                        setConnectionProvider(value);
+                        setTab('connections');
+                      }}
+                    >
+                      {t(
+                        `${value === 'craftgineer' ? 'connected_library' : 'printcutcarve_library'}.provider`,
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             <CraftgineerPanel
@@ -137,7 +140,8 @@ export function LibraryDrawer() {
         )}
       </div>
       <button
-        className="border-t border-bb-border px-3 py-2 text-left text-xs text-bb-text-muted hover:text-bb-text"
+        type="button"
+        className="flex h-bb-control shrink-0 items-center px-3.5 text-left text-label text-bb-text-soft shadow-[inset_0_1px_0_rgb(var(--bb-border))] transition-colors hover:bg-bb-hover hover:text-bb-text"
         onClick={() => {
           setConnectionProvider(provider);
           setTab('connections');

@@ -17,6 +17,19 @@ interface TabBarProps {
   dropInsertIndex?: number | null;
 }
 
+/**
+ * The look of one tab (mockup `.tabs`), shared with tab strips that lay their
+ * tabs out differently, such as the library drawer's 2 x 2 grid. No wrapping
+ * rule: TabBar keeps its tabs on one line, a grid may wrap a long label.
+ */
+export function tabButtonClass(active: boolean): string {
+  return `flex items-center gap-1.5 rounded-[6px] px-2.5 py-[5px] text-label font-medium transition-colors ${
+    active
+      ? 'bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]'
+      : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
+  }`;
+}
+
 export function TabBar({
   tabs,
   activeTab,
@@ -91,11 +104,7 @@ export function TabBar({
             onClick={() => onTabChange(tab.id)}
             role="tab"
             aria-selected={activeTab === tab.id}
-            className={`flex items-center gap-1.5 rounded-[6px] px-2.5 py-[5px] text-label font-medium whitespace-nowrap transition-colors ${
-              activeTab === tab.id
-                ? 'bg-bb-surface-2 text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]'
-                : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-            }`}
+            className={`${tabButtonClass(activeTab === tab.id)} whitespace-nowrap`}
           >
             {tab.icon && (
               <span aria-hidden="true" className="flex shrink-0">
