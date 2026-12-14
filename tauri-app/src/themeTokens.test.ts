@@ -256,7 +256,6 @@ const INTENTIONAL_RAW_COLORS: Readonly<Record<string, readonly string[]>> = {
   './components/settings/SettingsDialog.tsx': ['bg-white'],
   './components/settings/UpdateDialog.tsx': ['bg-black/50'],
   './components/shared/MovableResizableDialogFrame.tsx': ['bg-black/20'],
-  './components/welcome/WelcomeDialog.tsx': ['bg-black/50'],
 };
 
 describe('theme token relationships', () => {

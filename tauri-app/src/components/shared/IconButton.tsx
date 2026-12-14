@@ -46,6 +46,7 @@ export function iconButtonClass(size: IconButtonSize, active: boolean, disabled:
 export function IconButton({ icon, label, onClick, disabled, active, pressed, size = 'md', commandId, testId }: IconButtonProps) {
   const button = (
     <button
+      type="button"
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       aria-label={label}

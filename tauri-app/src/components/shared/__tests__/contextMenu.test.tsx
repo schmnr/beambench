@@ -305,6 +305,25 @@ describe('ContextMenu keyboard navigation', () => {
     }
   });
 
+  it('keys the menu does not handle stay in it (no delete, reorder or function keys), modifier chords pass', () => {
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    try {
+      const items = makeItems();
+      render(<ContextMenu x={100} y={100} items={items} onClose={vi.fn()} />);
+      for (const key of ['Delete', 'Backspace', 'PageUp', 'PageDown', 'F2', 'Insert']) {
+        fireEvent.keyDown(getKeyTarget(), { key });
+      }
+      expect(windowKeys).not.toHaveBeenCalled();
+      expect(screen.getByTestId('context-menu')).toBeInTheDocument();
+      fireEvent.keyDown(getKeyTarget(), { key: 's', ctrlKey: true });
+      fireEvent.keyDown(getKeyTarget(), { key: 'z', metaKey: true });
+      expect(windowKeys).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener('keydown', windowKeys);
+    }
+  });
+
   it('Enter activates the focused item', () => {
     const items = makeItems();
     const onClose = vi.fn();

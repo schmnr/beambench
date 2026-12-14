@@ -363,9 +363,14 @@ function MenuList({
           onClose();
           return;
       }
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        consume();
-        typeahead(e.key);
+      // Every other plain key stays in the menu too (Delete, PageUp, F-keys), so the
+      // app does not also act on it. Chords with Ctrl, Cmd or Alt pass.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.stopPropagation();
+        if (e.key.length === 1) {
+          consume();
+          typeahead(e.key);
+        }
       }
     },
     [activate, focusEdge, focusedIndex, items, moveFocus, onClose, onCloseSubmenu, openSubmenuViaKeyboard, typeahead],

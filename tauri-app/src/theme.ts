@@ -1,3 +1,4 @@
+import { create } from 'zustand';
 import type { UiTheme } from './types/commands';
 
 export type ResolvedUiTheme = Exclude<UiTheme, 'system'>;
@@ -29,6 +30,8 @@ export interface UiThemeRuntime {
   root: HTMLElement;
   storage: ThemeStorage | null;
   matchMedia: ((query: string) => ThemeMediaQuery) | null;
+  /** Told every time the resolved theme is applied: on sync and on an OS change under "System". */
+  onResolvedChange?: (resolved: ResolvedUiTheme) => void;
 }
 
 export interface UiThemeController {
@@ -155,12 +158,14 @@ export function createUiThemeController(runtime: UiThemeRuntime): UiThemeControl
 
       applyResolvedUiTheme(runtime.root, resolved);
       writeUiThemeCache(runtime.storage, selected, resolved);
+      runtime.onResolvedChange?.(resolved);
 
       if (mediaQuery) {
         const onChange = (event: MediaQueryListEvent) => {
           const nextResolved: ResolvedUiTheme = event.matches ? 'light' : 'dark';
           applyResolvedUiTheme(runtime.root, nextResolved);
           writeUiThemeCache(runtime.storage, 'system', nextResolved);
+          runtime.onResolvedChange?.(nextResolved);
         };
         try {
           unsubscribeSystemTheme = subscribeToThemeChanges(mediaQuery, onChange);
@@ -173,6 +178,32 @@ export function createUiThemeController(runtime: UiThemeRuntime): UiThemeControl
     },
     dispose,
   };
+}
+
+interface ResolvedUiThemeState {
+  /** The app theme in effect ("System" already resolved through the OS appearance). */
+  resolved: ResolvedUiTheme;
+}
+
+function initialResolvedUiTheme(): ResolvedUiTheme {
+  if (typeof document === 'undefined') return 'dark';
+  // index.html applies the cached theme before the app loads.
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+}
+
+/**
+ * The resolved app theme as a store, for surfaces that cannot follow the DOM
+ * attribute through CSS (the canvas). Updated after the DOM attribute, when
+ * the setting changes and when the OS appearance changes under "System".
+ */
+export const useResolvedUiThemeStore = create<ResolvedUiThemeState>(() => ({
+  resolved: initialResolvedUiTheme(),
+}));
+
+function setResolvedUiTheme(resolved: ResolvedUiTheme): void {
+  if (useResolvedUiThemeStore.getState().resolved !== resolved) {
+    useResolvedUiThemeStore.setState({ resolved });
+  }
 }
 
 function browserRuntime(): UiThemeRuntime {
@@ -188,6 +219,7 @@ function browserRuntime(): UiThemeRuntime {
     root: document.documentElement,
     storage,
     matchMedia: typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null,
+    onResolvedChange: setResolvedUiTheme,
   };
 }
 

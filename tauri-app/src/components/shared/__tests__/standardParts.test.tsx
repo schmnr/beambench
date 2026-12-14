@@ -107,6 +107,17 @@ describe('standard parts', () => {
     expect(container.querySelector('[data-bottom-section="jog"]')).not.toBeNull();
     expect(screen.getByText('Hold to repeat')).toBeInTheDocument();
   });
+  it('Section: headingLevel 5 draws the title as an h5 for a section nested in another, h4 by default', () => {
+    const { rerender } = render(<Section title="Spacing"><p>x</p></Section>);
+    expect(screen.getByRole('heading', { name: 'Spacing', level: 4 })).toBeInTheDocument();
+    rerender(<Section title="Spacing" headingLevel={5}><p>x</p></Section>);
+    const h5 = screen.getByRole('heading', { name: 'Spacing', level: 5 });
+    expect(h5.className).toBe('m-0 text-label font-medium text-bb-text-muted');
+    rerender(<Section title="Spacing" headingLevel={5} icon={<svg />}><p>x</p></Section>);
+    expect(screen.getByRole('heading', { name: 'Spacing', level: 5 })).toBeInTheDocument();
+    rerender(<Section title="Spacing" headingLevel={5} expanded onToggleExpanded={() => {}}><p>x</p></Section>);
+    expect(screen.getByRole('heading', { name: 'Spacing', level: 5 })).toBeInTheDocument();
+  });
   it('Section: testId marks the section, and is absent by default', () => {
     const { container, rerender } = render(<Section title="Arrange"><p>x</p></Section>);
     expect(container.querySelector('[data-testid]')).toBeNull();

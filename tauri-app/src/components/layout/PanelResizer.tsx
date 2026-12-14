@@ -5,6 +5,12 @@ import { useTranslation } from 'react-i18next';
 interface PanelResizerProps {
   onResize: (delta: number) => void;
   direction: 'left' | 'right' | 'bottom';
+  /** The dock's current size in px, reported as aria-valuenow. */
+  size?: number;
+  /** Smallest size the keyboard can reach, so arrows never collapse the dock (a drag still can). */
+  minSize?: number;
+  /** Largest size the keyboard can reach. */
+  maxSize?: number;
 }
 
 /** How far one arrow key press resizes the dock. */
@@ -16,7 +22,7 @@ const LABEL_KEYS = {
   bottom: 'panels.dock.resize_bottom',
 } as const;
 
-export function PanelResizer({ onResize, direction }: PanelResizerProps) {
+export function PanelResizer({ onResize, direction, size, minSize, maxSize }: PanelResizerProps) {
   const { t } = useTranslation();
   const dragging = useRef(false);
   const lastPos = useRef(0);
@@ -73,8 +79,14 @@ export function PanelResizer({ onResize, direction }: PanelResizerProps) {
     if (move === 0) return;
     e.preventDefault();
     e.stopPropagation();
-    if (isHorizontal) onResize(-move);
-    else onResize(direction === 'left' ? move : -move);
+    // How much the dock grows, as for a mouse drag.
+    let grow = isHorizontal ? -move : direction === 'left' ? move : -move;
+    if (size !== undefined) {
+      const lowest = Math.min(size, minSize ?? size);
+      const highest = Math.max(size, maxSize ?? size);
+      grow = Math.max(lowest, Math.min(highest, size + grow)) - size;
+    }
+    if (grow !== 0) onResize(grow);
   };
 
   const active = isDragging;
@@ -84,6 +96,9 @@ export function PanelResizer({ onResize, direction }: PanelResizerProps) {
       role="separator"
       aria-orientation={isHorizontal ? 'horizontal' : 'vertical'}
       aria-label={t(LABEL_KEYS[direction])}
+      aria-valuenow={size}
+      aria-valuemin={size !== undefined ? minSize : undefined}
+      aria-valuemax={size !== undefined ? maxSize : undefined}
       tabIndex={0}
       onMouseDown={handleMouseDown}
       onKeyDown={handleKeyDown}

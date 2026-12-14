@@ -44,6 +44,24 @@ describe('NinePointPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith('top_center');
   });
 
+  it('arrow keys it handles, at the edges too, do not reach window shortcuts; other keys and chords do', () => {
+    const appKeys = vi.fn();
+    window.addEventListener('keydown', appKeys);
+    try {
+      render(<NinePointPicker value="top_left" onChange={vi.fn()} labels={LABELS} />);
+      const dot = screen.getByRole('radio', { name: 'Top left' });
+      for (const key of ['ArrowLeft', 'ArrowUp']) fireEvent.keyDown(dot, { key });
+      fireEvent.keyDown(dot, { key: 'ArrowRight' });
+      fireEvent.keyDown(screen.getByRole('radio', { name: 'Top center' }), { key: 'ArrowDown' });
+      expect(appKeys).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole('radio', { name: 'Center' }), { key: 'Delete' });
+      fireEvent.keyDown(screen.getByRole('radio', { name: 'Center' }), { key: 's', ctrlKey: true });
+      expect(appKeys).toHaveBeenCalledTimes(2);
+    } finally {
+      window.removeEventListener('keydown', appKeys);
+    }
+  });
+
   it('boxed is the default size (the Job Origin look)', () => {
     render(<NinePointPicker value="center" onChange={vi.fn()} labels={LABELS} />);
     expect(screen.getByRole('radiogroup', { name: 'Reference point' })).toHaveClass('bg-bb-track');

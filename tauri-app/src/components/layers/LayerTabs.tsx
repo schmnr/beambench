@@ -65,6 +65,8 @@ export function LayerTabs() {
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; layerId: string } | null>(null);
   const [stripMenu, setStripMenu] = useState<{ x: number; y: number } | null>(null);
+  // While the pointer is on a tab's mode icon, that tab's hint names the mode.
+  const [modeHintLayerId, setModeHintLayerId] = useState<string | null>(null);
   const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
   const [renamingLayerId, setRenamingLayerId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -173,7 +175,11 @@ export function LayerTabs() {
             // Inactive tabs compress browser-style; active keeps full detail.
             style={active ? undefined : { maxWidth: '8rem', minWidth: '1.9rem' }}
           >
-          <Tooltip label={[layer.name, sources].filter(Boolean).join(' · ')}>
+          <Tooltip
+            label={modeHintLayerId === layer.id
+              ? operationDisplayLabel(operation)
+              : [layer.name, sources].filter(Boolean).join(' · ')}
+          >
           <button
             type="button"
             onClick={(e) => handleTabClick(layer.id, e.shiftKey)}
@@ -247,6 +253,8 @@ export function LayerTabs() {
               className="flex shrink-0 items-center"
               role="img"
               aria-label={`${t('panels.layers.header.mode')}: ${operationDisplayLabel(operation)}`}
+              onMouseEnter={() => setModeHintLayerId(layer.id)}
+              onMouseLeave={() => setModeHintLayerId(null)}
             >
               <LayerModeIcon operation={operation} size={11} testId="tab-mode-icon" />
             </span>

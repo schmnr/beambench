@@ -77,8 +77,10 @@ export function SelectionLayerControl({ objects }: SelectionLayerControlProps) {
     })),
   ];
 
-  // A native select showed nothing when the current layer was not offered; so does this one.
-  const shownValue = options.some((option) => option.value === selectedLayerId) ? selectedLayerId : '';
+  // When the current layer is not offered, a native select showed its first option; so does this one.
+  const shownValue = options.some((option) => option.value === selectedLayerId)
+    ? selectedLayerId
+    : options.find((option) => !option.disabled)?.value ?? '';
 
   return (
     <div className="flex flex-col gap-1" data-testid="selection-layer-control">
@@ -89,7 +91,7 @@ export function SelectionLayerControl({ objects }: SelectionLayerControlProps) {
         selectClassName="min-w-[170px]"
         onChange={(layerId) => {
           // Re-picking the layer already shown writes nothing, as a native select fired no change.
-          if (layerId === MIXED_LAYER_VALUE || layerId === selectedLayerId) return;
+          if (layerId === MIXED_LAYER_VALUE || layerId === shownValue) return;
           void reassignLayer(objectIds, layerId);
         }}
       />

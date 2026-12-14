@@ -43,6 +43,8 @@ interface SectionProps extends PartProps {
   onToggleExpanded?: () => void;
   /** The section element (to scroll it into view). */
   ref?: Ref<HTMLDivElement>;
+  /** Heading level of the title: 5 for a section nested inside another section. Default 4. */
+  headingLevel?: 4 | 5;
 }
 
 export function Section({
@@ -56,14 +58,16 @@ export function Section({
   expanded = true,
   onToggleExpanded,
   ref,
+  headingLevel = 4,
   children,
   className,
 }: SectionProps) {
+  const Heading = headingLevel === 5 ? 'h5' : 'h4';
   const iconMark = icon ? <span aria-hidden="true" className="flex shrink-0 text-bb-text-dim">{icon}</span> : null;
   let heading: ReactNode = null;
   if (title !== undefined && onToggleExpanded) {
     heading = (
-      <h4 className="m-0 min-w-0 flex-1 text-label font-medium text-bb-text-muted">
+      <Heading className="m-0 min-w-0 flex-1 text-label font-medium text-bb-text-muted">
         <button
           type="button"
           aria-expanded={expanded}
@@ -76,16 +80,16 @@ export function Section({
             ? <ChevronDown size={12} aria-hidden className="shrink-0 text-bb-text-dim" />
             : <ChevronRight size={12} aria-hidden className="shrink-0 text-bb-text-dim" />}
         </button>
-      </h4>
+      </Heading>
     );
   } else if (title !== undefined) {
     heading = iconMark ? (
-      <h4 className="m-0 flex items-center gap-1.5 text-label font-medium text-bb-text-muted">
+      <Heading className="m-0 flex items-center gap-1.5 text-label font-medium text-bb-text-muted">
         {iconMark}
         {title}
-      </h4>
+      </Heading>
     ) : (
-      <h4 className="m-0 text-label font-medium text-bb-text-muted">{title}</h4>
+      <Heading className="m-0 text-label font-medium text-bb-text-muted">{title}</Heading>
     );
   }
   return (

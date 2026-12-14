@@ -54,6 +54,16 @@ describe('Design parity: right column (section 1)', () => {
     expect(screen.getByTestId('machine-profile-chip')).toHaveAccessibleName('No Machine. Manage Machine Profiles...');
   });
 
+  it('final fix D7: the chip name comes from one translated string, so each language orders and punctuates it', async () => {
+    await act(async () => { await i18next.changeLanguage('ja'); });
+    try {
+      await renderDesign(lineLayer);
+      expect(screen.getByTestId('machine-profile-chip')).toHaveAccessibleName('Diode。マシンプロファイルを管理...');
+    } finally {
+      await act(async () => { await i18next.changeLanguage('en'); });
+    }
+  });
+
   it('0/1 column wrapper, zone body and the three Design tabs in one strip', async () => {
     await renderDesign(lineLayer);
     expect(screen.getByTestId('panel-column-right')).toBeInTheDocument();
@@ -197,6 +207,19 @@ describe('Design parity: resizers and recovery strips (sections 3, 4)', () => {
     ] as const) {
       expect(screen.getByRole('separator', { name }), name).toHaveAttribute('aria-orientation', orientation);
     }
+  });
+
+  it('final fix D6: the right dock resizer reports the dock width, and the keyboard narrows it without collapsing it', async () => {
+    await renderDesign(lineLayer);
+    const separator = screen.getByRole('separator', { name: 'Resize right dock' });
+    expect(separator).toHaveAttribute('aria-valuenow', String(useUiStore.getState().panelLayout.rightPanelWidth));
+    separator.focus();
+    for (let i = 0; i < 40; i += 1) fireEvent.keyDown(separator, { key: 'ArrowRight' });
+    expect(useUiStore.getState().panelLayout.rightPanelWidth).toBe(180);
+    const after = screen.getByRole('separator', { name: 'Resize right dock' });
+    expect(after).toBe(separator);
+    expect(document.activeElement).toBe(separator);
+    expect(after).toHaveAttribute('aria-valuenow', '180');
   });
 
   it('4 the empty left dock shows "Open left dock"; opening it shows the empty-zone picker', async () => {

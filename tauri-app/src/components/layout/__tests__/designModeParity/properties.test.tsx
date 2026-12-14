@@ -6,7 +6,7 @@
  */
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { PropertiesPanel } from '../../../properties/PropertiesPanel';
 import { useProjectStore } from '../../../../stores/projectStore';
 import { useUiStore } from '../../../../stores/uiStore';
@@ -586,6 +586,34 @@ describe('Design parity: modifier sections (11.17)', () => {
     expect(section.getAllByRole('checkbox')).toHaveLength(toggleTexts.length);
     expect(section.getByText(/Current footprint/)).toBeInTheDocument();
     expect(section.getByTestId('grid-array-submit')).toBeEnabled();
+  });
+
+  it('final fix D12: the array sections nest their headings one level below the tool heading', async () => {
+    await renderDesign(gridArraySession, { panel: 'properties' });
+    let section = within(screen.getByTestId('grid-array-properties-section'));
+    expect(section.getByRole('heading', { name: 'Grid array', level: 4 })).toBeInTheDocument();
+    for (const heading of ['Grid size', 'Spacing', 'Layout', 'Options']) {
+      expect(section.getByRole('heading', { name: heading, level: 5 }), heading).toBeInTheDocument();
+    }
+    cleanup();
+    resetDesignStores();
+    await renderDesign(circularArraySession, { panel: 'properties' });
+    section = within(screen.getByTestId('circular-array-properties-section'));
+    for (const heading of ['Array', 'Center', 'Angles', 'Options']) {
+      expect(section.getByRole('heading', { name: heading, level: 5 }), heading).toBeInTheDocument();
+    }
+    expect(section.getAllByRole('heading', { level: 4 })).toHaveLength(1);
+  });
+
+  it('final fix D11: the grid array footprint names its unit once, in mm and in inches', async () => {
+    await renderDesign(gridArraySession, { panel: 'properties' });
+    let footprint = within(screen.getByTestId('grid-array-properties-section')).getByText(/Current footprint/);
+    expect(footprint.textContent).toMatch(/^Current footprint: [\d.]+ × [\d.]+ mm$/);
+    cleanup();
+    resetDesignStores();
+    await renderDesign(() => { gridArraySession(); inches(); }, { panel: 'properties' });
+    footprint = within(screen.getByTestId('grid-array-properties-section')).getByText(/Current footprint/);
+    expect(footprint.textContent).toMatch(/^Current footprint: [\d.]+ × [\d.]+ in$/);
   });
 
   it('11.17 circular array: sections, count, radius, center mode, angles, toggles and Apply', async () => {

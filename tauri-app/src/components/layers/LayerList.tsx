@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { FocusEvent, KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { layerAirAssist } from '../../utils/airAssist';
@@ -99,6 +99,16 @@ export function LayerList() {
     event.preventDefault();
     event.stopPropagation();
     closeColorPicker();
+  };
+
+  /**
+   * Focus moving to something outside the picker (keyboard or assistive
+   * technology) closes it and leaves focus where it went. Focus lost to nowhere
+   * (the window losing focus, a click on the backdrop) is left to the backdrop.
+   */
+  const handleColorPickerBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && !event.currentTarget.contains(next)) setColorPicker(null);
   };
 
   /** Arrow keys move between swatches in the six-column grid. */
@@ -300,8 +310,8 @@ export function LayerList() {
             {t('panels.layers.settings_scope', { count: activeLayerObjs.length })}
           </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="layer-quick-controls">
-              <label className="flex flex-1 cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
+            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2" data-testid="layer-quick-controls">
+              <label className="flex cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
                 <ToggleSwitch
                   role="switch"
                   active={activeLayer.visible !== false}
@@ -313,7 +323,7 @@ export function LayerList() {
                 {t('panels.layers.header.show')}
               </label>
               {!activeLayer.is_tool_layer && (
-                <label className="flex flex-1 cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
+                <label className="flex cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
                   <ToggleSwitch
                     role="switch"
                     active={activeLayer.enabled}
@@ -326,7 +336,7 @@ export function LayerList() {
                 </label>
               )}
               {!activeLayer.is_tool_layer && singleCutEntry && airAssist === 'toggle' && (
-                <label className="flex flex-1 cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
+                <label className="flex cursor-pointer items-center gap-[7px] whitespace-nowrap text-label text-bb-text-soft">
                   <ToggleSwitch
                     role="switch"
                     active={singleCutEntry.air_assist}
@@ -413,6 +423,7 @@ export function LayerList() {
             data-testid="layer-color-picker"
             onKeyDownCapture={handleColorPickerKeyDownCapture}
             onKeyDown={handleColorPickerKeyDown}
+            onBlur={handleColorPickerBlur}
           >
             <div ref={colorGridRef} className="grid grid-cols-6 gap-2">
               {PALETTE_COLORS.filter((c) => {

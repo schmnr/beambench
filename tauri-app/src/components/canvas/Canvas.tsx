@@ -59,7 +59,18 @@ import { hitTestPoint } from '../../canvas/hitTest';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { useArtLibraryStore } from '../../stores/artLibraryStore';
-import { ZOOM_FACTOR, MIN_ZOOM, MAX_ZOOM, DARK_THEME, LIGHT_THEME, RULER_SIZE } from '../../canvas/constants';
+import {
+  ZOOM_FACTOR,
+  MIN_ZOOM,
+  MAX_ZOOM,
+  RULER_FONT,
+  RULER_SIZE,
+  SELECTION_DASH_CYCLE,
+  selectCanvasTheme,
+  type CanvasMarkerTone,
+} from '../../canvas/constants';
+import { useResolvedUiThemeStore } from '../../theme';
+import { stateTone } from '../machine/stateColors';
 import { ContextMenu } from '../shared/ContextMenu';
 import { useCanvasContextMenu } from './useCanvasContextMenu';
 import { TextEditOverlay } from './TextEditOverlay';
@@ -267,7 +278,19 @@ export function Canvas() {
 
   const tool = TOOL_INSTANCES[resolveWorkspaceCanvasTool(workspaceMode, activeTool)];
 
-  const theme = settings?.dark_mode ? DARK_THEME : LIGHT_THEME;
+  // D2: the bed follows "Dark workspace background", the surround and rulers
+  // follow the resolved app theme. The marker colours follow the bed.
+  const resolvedAppTheme = useResolvedUiThemeStore((s) => s.resolved);
+  const darkBed = settings?.dark_mode === true;
+  const theme = useMemo(() => selectCanvasTheme(resolvedAppTheme, darkBed), [resolvedAppTheme, darkBed]);
+  // Only a visible marker needs the machine state. The selector returns
+  // undefined while "Show last position" is off, so machine-state changes do
+  // not re-render the canvas then. Busy states keep the muted marker.
+  const laserMarkerTone = useMachineStore((s): CanvasMarkerTone | undefined => {
+    if (!showLastPosition) return undefined;
+    const tone = stateTone(s.sessionState, s.machineStatus?.run_state ?? null);
+    return tone === 'busy' ? 'neutral' : tone;
+  });
   const { useLayerAppearance, filledRendering } = renderOptionsFromArtworkDisplayMode(artworkDisplayMode);
   const antialiasing = smoothEdges;
 
@@ -731,6 +754,7 @@ export function Canvas() {
       selectionIsolationObjectId: selectionIsolationPath[selectionIsolationPath.length - 1] ?? null,
       showLastPosition,
       laserPosition,
+      laserMarkerTone,
       skipObjectId: textEditObjectId,
       displayUnit: (settings?.display_unit === 'inches' ? 'inches' : 'mm') as 'mm' | 'inches',
       transformLocks: workspaceMode === 'run' ? RUN_MODE_SELECTION_LOCKS : selectionTransformLocks,
@@ -759,6 +783,7 @@ export function Canvas() {
     manualRefreshRequired,
     showLastPosition,
     laserPosition,
+    laserMarkerTone,
     textEditObjectId,
     settings?.display_unit,
     flashedLayerId,
@@ -888,6 +913,29 @@ export function Canvas() {
     baseRendererRef.current?.setRenderCallback(requestRender);
   }, [requestRender]);
 
+  // Ruler labels use Geist. Load the ruler face explicitly and repaint the
+  // base scene once it is available, in case the first paint used a fallback.
+  const requestRenderRef = useRef(requestRender);
+  requestRenderRef.current = requestRender;
+  useEffect(() => {
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (!fonts || typeof fonts.load !== 'function') return;
+    let cancelled = false;
+    fonts.load(RULER_FONT).then(
+      () => {
+        if (cancelled) return;
+        baseRendererRef.current?.invalidateBaseScene();
+        requestRenderRef.current();
+      },
+      () => {
+        // The fallback face stays; nothing to repaint.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const renderer = baseRendererRef.current;
     if (!renderer || !cameraFrame || !cameraOverlayAssetUrl) return;
@@ -929,7 +977,7 @@ export function Canvas() {
       return;
     }
     const animate = () => {
-      dashOffsetRef.current = (dashOffsetRef.current + 0.3) % 20;
+      dashOffsetRef.current = (dashOffsetRef.current + 0.3) % SELECTION_DASH_CYCLE;
       requestOverlayRender();
       animFrameRef.current = requestAnimationFrame(animate);
     };

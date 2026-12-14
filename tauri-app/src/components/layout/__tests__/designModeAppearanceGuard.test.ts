@@ -54,6 +54,7 @@ import libraryDrawer from '../LibraryDrawer.tsx?raw';
 import artLibraryPanel from '../../panels/ArtLibraryPanel.tsx?raw';
 import craftgineerPanel from '../../panels/CraftgineerPanel.tsx?raw';
 import projectNotesPanel from '../../panels/ProjectNotesPanel.tsx?raw';
+import welcomeDialog from '../../welcome/WelcomeDialog.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -132,6 +133,9 @@ const FILES: Record<string, string> = {
   'ArtLibraryPanel.tsx': artLibraryPanel,
   'CraftgineerPanel.tsx': craftgineerPanel,
   'ProjectNotesPanel.tsx': projectNotesPanel,
+  // Startup screen (Task 15). Its stylesheet is not scanned: a test in welcomeDialog.test.tsx
+  // keeps hard-coded colours out of the frame part of WelcomeDialog.css.
+  'WelcomeDialog.tsx': welcomeDialog,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
