@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Ta bort överlappande linjer",
         "resume": "Återuppta",
         "rubber_band_frame": "Ram av gummiband",
+        "frame_mode_trace": "Spår",
+        "trace_frame": "Följ motivets verkliga kanter",
         "save_gcode": "Spara GCode",
         "set_user_origin": "Ställ in användarens origo",
         "show_last_position": "Visa senaste position",
@@ -3814,6 +3816,8 @@
     "reload": "Läs in igen",
     "user_origin_not_set": "Användarorigo är valt men har inte ställts in. Flytta lasern till det avsedda origo och välj Ställ in här innan du ramar in eller startar.",
     "current_position_unavailable": "Aktuell position behöver en ansluten maskin med en rapporterad position.",
+    "frame_trace_too_many_shapes": "Det här jobbet har för många separata former för att följa dem i ett varv. Använd ramen Kontur eller Rektangel i stället.",
+    "frame_trace_galvo_only": "Ramen Spår är för galvolasrar. Använd ramen Kontur eller Rektangel i stället.",
     "dxf_no_usable_geometry": "DXF-filen innehåller ingen användbar 2D-vektorgeometri.",
     "dxf_no_usable_geometry_with_entities": "DXF-filen innehåller ingen användbar 2D-vektorgeometri. Entiteter som inte stöds eller är felaktiga: {entities}.",
     "camera": {

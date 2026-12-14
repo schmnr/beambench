@@ -388,6 +388,8 @@ describe('Laser panel parity: connected and idle', () => {
     fireEvent.click(outline);
     expect(outline).toHaveAttribute('aria-checked', 'true');
     expect(box).toHaveAttribute('aria-checked', 'false');
+    // Trace is for a galvo's positioning light: a moving head is not offered it.
+    expect(within(mode).queryByRole('radio', { name: 'Trace' })).toBeNull();
   });
 
   it('3.8 Overrides section heading in the Laser panel', async () => {
@@ -856,6 +858,38 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(galvoBlock).not.toMatch(/(^|\s)px-3\.5(\s|$)/);
   });
 
+  it('a galvo laser is offered Trace, frames with it, and falls back to Box on a moving-head laser', async () => {
+    const galvoJcz: Fixture = () => {
+      connectedIdle();
+      useProjectStore.setState({ project: makeProject({ start_from: 'absolute_coords' }) });
+      useMachineStore.setState({
+        activeProfileId: 'jcz',
+        profiles: [makeMachineProfile({
+          id: 'jcz',
+          firmware_type: 'jcz',
+          galvo: { field_width_mm: 110, field_height_mm: 110, sources: [{ id: 'fiber', name: 'Fiber' }] } as never,
+        })],
+      });
+    };
+    await renderLaser(galvoJcz);
+    const mode = () => within(screen.getByTestId('frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
+    expect(within(mode()).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
+    fireEvent.click(within(mode()).getByRole('radio', { name: 'Trace' }));
+    expect(within(mode()).getByRole('radio', { name: 'Trace' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByTestId('frame-button'));
+    fireEvent.click(screen.getByTestId('frame-button'));
+    await act(async () => {});
+    const frames = vi.mocked(machineService.frameJob).mock.calls;
+    expect(frames[frames.length - 1]?.[0]).toBe('contour');
+
+    // The same panel, now on a moving-head profile: no Trace, and Box is chosen.
+    await act(async () => {
+      useMachineStore.setState({ activeProfileId: 'gantry', profiles: [makeMachineProfile({ id: 'gantry' })] });
+    });
+    expect(within(mode()).queryByRole('radio', { name: 'Trace' })).toBeNull();
+    expect(within(mode()).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('galvoG3: lift buttons keep their names, Frame has the default tone like the gantry Frame, no native titles', async () => {
     await renderLaser(galvoG3);
     const focus = screen.getByRole('region', { name: 'Focus' });
@@ -866,11 +900,10 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     const g3Frame = within(frameCard).getByRole('button', { name: 'Frame' });
     expect(g3Frame.className).toContain('bg-bb-surface-2');
     expect(g3Frame.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
-    expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).toHaveAttribute('aria-pressed', 'false');
-    expect(within(frameCard).getByTestId('g3-frame-mode-toggle')).not.toHaveAttribute('title');
-    expect(within(frameCard).getByRole('button', { name: 'Box: Rectangular frame' })).toBe(
-      within(frameCard).getByTestId('g3-frame-mode-toggle'),
-    );
+    const g3Shape = within(within(frameCard).getByTestId('g3-frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
+    expect(within(g3Shape).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
+    expect(within(g3Shape).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
+    for (const radio of within(g3Shape).getAllByRole('radio')) expect(radio).not.toHaveAttribute('title');
     const autofocus = within(focus).getByRole('button', { name: 'Autofocus · Fiber' });
     expect(autofocus.className).toContain('bg-bb-accent/[0.14]');
     expect(autofocus.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);

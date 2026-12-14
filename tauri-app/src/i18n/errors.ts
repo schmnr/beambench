@@ -76,6 +76,8 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   machine_zero_requires_home: { instruction: true },
   user_origin_not_set: { instruction: true },
   current_position_unavailable: { instruction: true },
+  frame_trace_too_many_shapes: { instruction: true },
+  frame_trace_galvo_only: { instruction: true },
   machine_not_idle: { instruction: true },
   machine_session_not_ready: { instruction: true },
   object_not_vector: { instruction: true },

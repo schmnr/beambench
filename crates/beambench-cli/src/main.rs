@@ -1291,7 +1291,7 @@ enum JobCmd {
         /// Optionally open a project before framing
         #[arg(short, long)]
         input: Option<String>,
-        /// Frame mode to use
+        /// Frame mode: rectangular, rubber_band, or contour (galvo lasers only)
         #[arg(long, default_value = "rectangular")]
         mode: String,
         /// Frame only the specified object ids

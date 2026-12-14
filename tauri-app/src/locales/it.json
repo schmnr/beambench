@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Rimuovere le linee sovrapposte",
         "resume": "Riprendi",
         "rubber_band_frame": "Telaio in elastico",
+        "frame_mode_trace": "Traccia",
+        "trace_frame": "Segui i bordi reali del disegno",
         "save_gcode": "Salva il codice G",
         "set_user_origin": "Imposta l'origine dell'utente",
         "show_last_position": "Mostra l'ultima posizione",
@@ -3814,6 +3816,8 @@
     "reload": "Ricarica",
     "user_origin_not_set": "L'origine utente è selezionata ma non è stata impostata. Spostare il laser sull'origine prevista e scegliere Imposta qui prima di inquadrare o iniziare.",
     "current_position_unavailable": "La posizione attuale necessita di una macchina connessa con una posizione segnalata.",
+    "frame_trace_too_many_shapes": "Questo lavoro ha troppe forme separate per tracciarle in un solo giro. Usa invece la cornice Contorno o Rettangolo.",
+    "frame_trace_galvo_only": "La cornice Traccia è per i laser galvo. Usa invece la cornice Contorno o Rettangolo.",
     "dxf_no_usable_geometry": "Il file DXF non contiene geometria vettoriale 2D utilizzabile.",
     "dxf_no_usable_geometry_with_entities": "Il file DXF non contiene geometria vettoriale 2D utilizzabile. Entità non supportate o non valide: {entities}.",
     "camera": {

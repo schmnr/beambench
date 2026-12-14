@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "刪除重疊線",
         "resume": "繼續",
         "rubber_band_frame": "橡皮筋框架",
+        "frame_mode_trace": "描邊",
+        "trace_frame": "沿圖稿的實際邊緣移動",
         "save_gcode": "儲存G代碼",
         "set_user_origin": "設定使用者原點",
         "show_last_position": "顯示最後位置",
@@ -3814,6 +3816,8 @@
     "reload": "重新載入",
     "user_origin_not_set": "用戶原點已選擇但尚未設定。將雷射移至預期原點，並在取景或開始之前選擇在此處設定。",
     "current_position_unavailable": "目前位置需要具有報告位置的連接機器。",
+    "frame_trace_too_many_shapes": "此工作的獨立形狀過多，無法在一圈內描完。請改用「輪廓」或「矩形」框架。",
+    "frame_trace_galvo_only": "「描邊」框架僅適用於振鏡雷射。請改用「輪廓」或「矩形」框架。",
     "dxf_no_usable_geometry": "DXF 檔案不包含可用的 2D 向量幾何圖形。",
     "dxf_no_usable_geometry_with_entities": "DXF 檔案不包含可用的 2D 向量幾何圖形。不支援或格式錯誤的圖元：{entities}。",
     "camera": {

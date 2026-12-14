@@ -545,7 +545,8 @@ export interface DiscoveryScanState {
 }
 
 export type PreflightOutcome = 'pass' | 'pass_with_warnings' | 'fail';
-export type FrameMode = 'rectangular' | 'rubber_band';
+/** `contour` traces the artwork's real edges and is for galvo lasers only. */
+export type FrameMode = 'rectangular' | 'rubber_band' | 'contour';
 export type OverrideAction = 'reset' | 'increase_10' | 'decrease_10' | 'increase_1' | 'decrease_1';
 
 export interface PreflightCheck {

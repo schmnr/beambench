@@ -22,15 +22,17 @@ pub enum FrameShape {
     Box,
     /// The outline stretched tight around the job's shapes, like a rubber band.
     Outline,
+    /// The real outside edges of the job's shapes, one after another.
+    Contour,
 }
 
 impl FrameShape {
     /// The shape for a frame mode as the app names it.
     pub fn from_mode(mode: &str) -> Self {
-        if mode == "rubber_band" {
-            Self::Outline
-        } else {
-            Self::Box
+        match mode {
+            "rubber_band" => Self::Outline,
+            "contour" => Self::Contour,
+            _ => Self::Box,
         }
     }
 }
@@ -281,6 +283,12 @@ fn prepare_frame(
             0.0,
             FRAME_SPEED_MM_MIN,
         ),
+        FrameShape::Contour => build_hull_frame_plan(
+            &machine::job_contour_loop(&project)?,
+            &bounds,
+            0.0,
+            FRAME_SPEED_MM_MIN,
+        ),
     };
     apply_workspace_origin_transform(
         &mut plan.segments,
@@ -457,6 +465,57 @@ mod tests {
         let (_, outline) = corners.split_last().unwrap();
         MirrorList::preview_outline(110., 110., outline).unwrap();
         assert!(!list.destinations().is_empty());
+    }
+
+    #[test]
+    fn a_traced_frame_follows_each_shape_and_fits_one_guide_light_batch() {
+        use beambench_core::object::{ObjectData, ShapeKind};
+        let mut project = ellipse_project();
+        let layer_id = project.layers[0].id;
+        project.add_object(beambench_core::ProjectObject::new(
+            "Square",
+            layer_id,
+            Bounds::new(Point2D::new(10., 70.), Point2D::new(30., 90.)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 20.,
+                height: 20.,
+                corner_radius: 0.,
+            },
+        ));
+        let (boxed, _) = prepare_frame(project.clone(), None, None, FrameShape::Box).unwrap();
+        let (traced, _) = prepare_frame(project, None, None, FrameShape::Contour).unwrap();
+        let (park, tour) = traced.jumps_from_center_mm.split_last().unwrap();
+        assert_eq!(*park, Point2D::zero());
+        assert_eq!(tour.first(), tour.last());
+
+        // The same extent as the box, but no position at the box's own
+        // corners beside the ellipse: the light stays on the artwork.
+        assert!((traced.width_mm - boxed.width_mm).abs() < 0.2);
+        assert!((traced.height_mm - boxed.height_mm).abs() < 0.2);
+        let half = (boxed.width_mm / 2., boxed.height_mm / 2.);
+        let center = boxed.outline_center_mm;
+        let square_corners = tour
+            .iter()
+            .filter(|p| {
+                ((p.x - center.x).abs() - half.0).abs() < 1e-6
+                    && ((p.y - center.y).abs() - half.1).abs() < 1e-6
+            })
+            .count();
+        // Only the square's own outer corner reaches a corner of the box,
+        // once when the square is entered or left and at most once more.
+        assert!((1..=2).contains(&square_corners), "{square_corners}");
+
+        let list = MirrorList::preview_outline(110., 110., tour).unwrap();
+        assert!(list.destinations().len() <= 512);
+        assert!(FrameShape::from_mode("contour") == FrameShape::Contour);
+    }
+
+    #[test]
+    fn a_traced_frame_that_leaves_the_field_is_refused() {
+        let mut project = ellipse_project();
+        project.objects[0].bounds = Bounds::new(Point2D::new(90., 20.), Point2D::new(130., 50.));
+        assert!(prepare_frame(project, None, None, FrameShape::Contour).is_err());
     }
 
     #[test]

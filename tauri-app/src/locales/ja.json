@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "重なった線を削除する",
         "resume": "再開",
         "rubber_band_frame": "ゴムバンドフレーム",
+        "frame_mode_trace": "トレース",
+        "trace_frame": "デザインの実際の縁をなぞります",
         "save_gcode": "Gコードの保存",
         "set_user_origin": "ユーザー原点の設定",
         "show_last_position": "最後の位置を表示",
@@ -3814,6 +3816,8 @@
     "reload": "再読み込み",
     "user_origin_not_set": "ユーザー原点が選択されていますが、設定されていません。レーザーを目的の原点に移動し、フレーミングまたは開始する前に「ここに設定」を選択します。",
     "current_position_unavailable": "現在の位置には、報告された位置を持つ接続されたマシンが必要です。",
+    "frame_trace_too_many_shapes": "このジョブは個別の図形が多すぎるため、1 周でなぞれません。代わりに「輪郭」または「矩形」のフレームを使用してください。",
+    "frame_trace_galvo_only": "「トレース」フレームはガルバノレーザー用です。代わりに「輪郭」または「矩形」のフレームを使用してください。",
     "dxf_no_usable_geometry": "DXFファイルに使用可能な2Dベクタージオメトリがありません。",
     "dxf_no_usable_geometry_with_entities": "DXFファイルに使用可能な2Dベクタージオメトリがありません。サポートされていないか不正なエンティティ: {entities}。",
     "camera": {

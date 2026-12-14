@@ -2436,6 +2436,8 @@
         "remove_overlapping_lines": "Remover linhas sobrepostas",
         "resume": "Retomar",
         "rubber_band_frame": "Moldura de elástico",
+        "frame_mode_trace": "Traço",
+        "trace_frame": "Seguir as bordas reais da arte",
         "save_gcode": "Salvar GCode",
         "set_user_origin": "Definir origem do usuário",
         "show_last_position": "Mostrar última posição",
@@ -3814,6 +3816,8 @@
     "reload": "Recarregar",
     "user_origin_not_set": "A origem do usuário está selecionada, mas não foi definida. Mova o laser para a origem pretendida e escolha Definir aqui antes de enquadrar ou iniciar.",
     "current_position_unavailable": "A Posição Atual precisa de uma máquina conectada com uma posição informada.",
+    "frame_trace_too_many_shapes": "Este trabalho tem formas separadas demais para traçar em uma única volta. Use a moldura Contorno ou Retângulo.",
+    "frame_trace_galvo_only": "A moldura Traço é para lasers galvo. Use a moldura Contorno ou Retângulo.",
     "dxf_no_usable_geometry": "O arquivo DXF não contém geometria vetorial 2D utilizável.",
     "dxf_no_usable_geometry_with_entities": "O arquivo DXF não contém geometria vetorial 2D utilizável. Entidades não compatíveis ou inválidas: {entities}.",
     "camera": {
