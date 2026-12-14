@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- The Library opens at once with a large art library loaded. It used to
+  wait several seconds while every full-size image was read in.
+- Material library groups can be folded. Click a material's heading to hide
+  or show its presets, or use Collapse all. Groups are listed in name order
+  with a count, and the library remembers which ones you folded.
+- Deleting a material preset now shows a notice with Undo, so a slip no longer
+  loses it. A new preset opens straight in its editor with the name selected
+  and is scrolled into view.
+- Hold the right mouse button and drag to pan the canvas. A right-click
+  without dragging still opens the menu.
+- In the dark theme with a white bed, the area around the bed is now a mid
+  grey, not near black, so artwork parked beside the bed stays visible.
+- Opening, importing or saving a large file now shows a small notice with the
+  file name above the status bar while Beam Bench works on it. Quick files do
+  not show it.
 - Galvo Line layers have a Wobble setting. It traces small overlapping
   circles along each path to widen the cut, which helps with thin metal.
   Set the circle Diameter and the Step between circles. The preview, time

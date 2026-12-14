@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Laseren min er ikke på listen"
       },
       "material_library": {
+        "collapse_all": "Skjul alle",
+        "expand_all": "Vis alle",
+        "deleted_notice": "Slettet {name}",
         "operation": {
           "line": "Linje",
           "fill": "Fyll",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Endringer i panelordningen kunne ikke lagres. De kan gå tapt ved omstart."
   },
   "status": {
+    "busy_opening": "Åpner {name}…",
+    "busy_importing": "Importerer {name}…",
+    "busy_importing_files": "Importerer filer…",
+    "busy_saving": "Lagrer {name}…",
     "preview_in_progress": "Genererer forhåndsvisning",
     "nesting_in_progress": "Nesting pågår",
     "rotary": "Roterende",

@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Mein Laser ist nicht aufgeführt"
       },
       "material_library": {
+        "collapse_all": "Alle einklappen",
+        "expand_all": "Alle ausklappen",
+        "deleted_notice": "{name} gelöscht",
         "operation": {
           "line": "Linie",
           "fill": "Füllen",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Änderungen am Panel-Layout konnten nicht gespeichert werden. Sie gehen beim Neustart möglicherweise verloren."
   },
   "status": {
+    "busy_opening": "{name} wird geöffnet…",
+    "busy_importing": "{name} wird importiert…",
+    "busy_importing_files": "Dateien werden importiert…",
+    "busy_saving": "{name} wird gespeichert…",
     "preview_in_progress": "Vorschau wird generiert",
     "nesting_in_progress": "Schachtelung läuft",
     "rotary": "Rotation",

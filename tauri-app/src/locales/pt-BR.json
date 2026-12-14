@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Meu laser não está na lista"
       },
       "material_library": {
+        "collapse_all": "Recolher tudo",
+        "expand_all": "Expandir tudo",
+        "deleted_notice": "{name} excluído",
         "operation": {
           "line": "Linha",
           "fill": "Preencher",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Não foi possível salvar as alterações no layout dos painéis. Elas podem ser perdidas ao reiniciar."
   },
   "status": {
+    "busy_opening": "Abrindo {name}…",
+    "busy_importing": "Importando {name}…",
+    "busy_importing_files": "Importando arquivos…",
+    "busy_saving": "Salvando {name}…",
     "preview_in_progress": "Gerando visualização",
     "nesting_in_progress": "Aninhando",
     "rotary": "Rotativo",

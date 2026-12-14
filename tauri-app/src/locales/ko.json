@@ -3198,6 +3198,9 @@
         "laser_not_listed": "내 레이저가 목록에 없습니다"
       },
       "material_library": {
+        "collapse_all": "모두 접기",
+        "expand_all": "모두 펼치기",
+        "deleted_notice": "{name} 삭제됨",
         "operation": {
           "line": "라인",
           "fill": "채우기",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "패널 레이아웃 변경 내용을 저장할 수 없습니다. 다시 시작하면 사라질 수 있습니다."
   },
   "status": {
+    "busy_opening": "{name} 여는 중…",
+    "busy_importing": "{name} 가져오는 중…",
+    "busy_importing_files": "파일 가져오는 중…",
+    "busy_saving": "{name} 저장 중…",
     "preview_in_progress": "미리보기 생성 중",
     "nesting_in_progress": "네스팅 진행 중",
     "rotary": "로터리",

@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, type DragEvent, type ReactNode } from
 import { useTranslation } from 'react-i18next';
 import { getCurrentWebviewWindow, type DragDropEvent } from '@tauri-apps/api/webviewWindow';
 import { useProjectStore } from '../../stores/projectStore';
+import { withBusy } from '../../stores/busyStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import i18n from '../../i18n';
 import { localizePdfImportError } from '../../i18n/errors';
@@ -189,11 +190,16 @@ export function ImportDropZone({ children }: ImportDropZoneProps) {
       if (supported.length === 0) return;
 
       try {
-        const payload = await Promise.all(
-          supported.map(async (file) => ({
-            filename: file.name,
-            dataBase64: await blobToBase64(file),
-          })),
+        // Reading a large dropped file takes a moment too, so the notice covers it.
+        const payload = await withBusy(
+          'importing',
+          supported.length === 1 ? supported[0].name : undefined,
+          () => Promise.all(
+            supported.map(async (file) => ({
+              filename: file.name,
+              dataBase64: await blobToBase64(file),
+            })),
+          ),
         );
         await useProjectStore.getState().importFileData(payload);
       } catch (err) {

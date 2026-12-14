@@ -2,7 +2,7 @@ import { pinSource, khz, ns } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
+import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
@@ -30,7 +30,7 @@ import {
   labelWithUnit,
 } from '../../utils/lengthUnits';
 import { usePanelHost } from '../../panels';
-import { Check, CopyPlus, Pencil, Search, Trash2 } from '../../icons';
+import { Check, ChevronDown, ChevronRight, CopyPlus, Pencil, Search, Trash2 } from '../../icons';
 import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { Field } from '../shared/Field';
@@ -56,6 +56,18 @@ type PlainInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'cla
 function PlainInput({ className = '', bare = false, ...props }: PlainInputProps) {
   const inputClass = `${bare ? 'h-bb-control text-label text-bb-text placeholder:text-bb-text-muted' : FIELD_CLASS} ${className}`;
   return <input type="text" {...props} className={inputClass} />;
+}
+
+/** Which material groups the user has folded away, kept between sessions. */
+const COLLAPSED_GROUPS_KEY = 'beam-bench.material-library.collapsed-groups';
+
+function readCollapsedGroups(): Set<string> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? '[]');
+    return new Set(Array.isArray(stored) ? stored.filter((name): name is string => typeof name === 'string') : []);
+  } catch {
+    return new Set();
+  }
 }
 
 const OPERATION_OPTIONS: Array<{ value: OperationType; labelKey: string }> = [
@@ -131,6 +143,25 @@ export function MaterialLibrary() {
   const [deviceFilter, setDeviceFilter] = useState<string>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingPreset, setEditingPreset] = useState<MaterialPreset | null>(null);
+  // The preset just added: its editor scrolls into view and takes focus once.
+  const [revealId, setRevealId] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState(readCollapsedGroups);
+  const storeCollapsedGroups = (next: Set<string>) => {
+    setCollapsedGroups(next);
+    try {
+      localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...next]));
+    } catch {
+      // The choice simply does not outlive this session.
+    }
+  };
+  const revealEditor = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    element.scrollIntoView?.({ block: 'nearest' });
+    const name = element.querySelector('input');
+    name?.focus();
+    name?.select();
+    setRevealId(null);
+  }, []);
   const [editName, setEditName] = useState('');
   const [editMaterial, setEditMaterial] = useState('');
   const [editThickness, setEditThickness] = useState('');
@@ -192,6 +223,16 @@ export function MaterialLibrary() {
     thickMap.set(thickKey, arr);
   }
 
+  // Groups in name order, so a material is where you expect it in a long list.
+  const groups = [...grouped.entries()].sort(([a], [b]) =>
+    a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+  // A search shows every match, and the preset being edited is never hidden.
+  const isCollapsed = (material: string, thicknessMap: Map<string, MaterialPreset[]>) =>
+    collapsedGroups.has(material) &&
+    search === '' &&
+    ![...thicknessMap.values()].some((list) => list.some((preset) => preset.id === editingId));
+  const allCollapsed = groups.length > 0 && groups.every(([material]) => collapsedGroups.has(material));
+
   const profile = useMachineStore(s => s.profiles?.find(p => p.id === s.activeProfileId));
   const layerForRecipe = project?.layers.find(l => l.id === effectiveLayerId && !l.is_tool_layer);
   const features = machineCapabilities(profile);
@@ -200,10 +241,10 @@ export function MaterialLibrary() {
   const primary = layerForRecipe?.entries[0];
   const canAdd = !features.galvo || (primary && canCapture(primary));
 
-  function handleAdd(): void {
+  async function handleAdd(): Promise<void> {
     if (!canAdd) return;
     const seed = features.galvo && primary ? pinSource(primary, profile) : newMaterialEntry();
-    savePreset(withMaterialEntries({
+    const created = withMaterialEntries({
       id: crypto.randomUUID(),
       name: t('panels.machine.material_library.new_preset'),
       material: t('panels.machine.material_library.custom_material'),
@@ -215,7 +256,31 @@ export function MaterialLibrary() {
       passes: 1,
       notes: '',
       category: '',
-    }, [seed]));
+    }, [seed]);
+    // Leave an edit in progress alone: its unsaved changes come first.
+    const canOpen = editingId === null || !hasUnsavedChanges;
+    if (!(await savePreset(created)) || !canOpen) return;
+    // A new preset lands at the end of the list. Open it for editing and
+    // bring it into view, so there is no hunting for it.
+    setSearch('');
+    setOpFilter('all');
+    setDeviceFilter('all');
+    beginEditing(created);
+    setRevealId(created.id);
+  }
+
+  function handleDelete(preset: MaterialPreset): void {
+    void Promise.resolve(deletePreset(preset.id)).then(() => {
+      useNotificationStore.getState().push(
+        t('panels.machine.material_library.deleted_notice', { name: preset.name }),
+        'info',
+        {
+          actionLabel: t('menus.edit.undo'),
+          onAction: () => { void savePreset(preset); },
+          autoDismissMs: 12000,
+        },
+      );
+    });
   }
 
   const hasUnsavedChanges = editingPreset !== null && (
@@ -484,12 +549,42 @@ export function MaterialLibrary() {
             : t('panels.art_library.no_matches')}
         />
       )}
-      {[...grouped.entries()].map(([material, thicknessMap]) => (
+      {groups.length > 1 && search === '' && (
+        <div className="flex justify-end">
+          <Button
+            tone="quiet"
+            data-testid="material-groups-toggle-all"
+            onClick={() => storeCollapsedGroups(allCollapsed ? new Set() : new Set(groups.map(([material]) => material)))}
+          >
+            {allCollapsed
+              ? t('panels.machine.material_library.expand_all')
+              : t('panels.machine.material_library.collapse_all')}
+          </Button>
+        </div>
+      )}
+      {groups.map(([material, thicknessMap]) => {
+        const collapsed = isCollapsed(material, thicknessMap);
+        const count = [...thicknessMap.values()].reduce((total, list) => total + list.length, 0);
+        return (
         <div key={material} data-testid="material-group" className="flex flex-col gap-0.5">
-          <h4 className="m-0 truncate px-2 pt-1 text-label font-medium text-bb-text-muted">
-            {material}
+          <h4 className="m-0 flex min-w-0">
+            <Button
+              tone="quiet"
+              fill
+              className="min-w-0 !justify-start"
+              aria-expanded={!collapsed}
+              icon={collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+              onClick={() => {
+                const next = new Set(collapsedGroups);
+                if (collapsed) next.delete(material); else next.add(material);
+                storeCollapsedGroups(next);
+              }}
+            >
+              <span className="min-w-0 truncate font-medium">{material}</span>
+              <span className="shrink-0 tabular-nums text-bb-text-dim">{count}</span>
+            </Button>
           </h4>
-          {[...thicknessMap.entries()].map(([thickness, groupPresets]) => (
+          {!collapsed && [...thicknessMap.entries()].map(([thickness, groupPresets]) => (
           <div key={thickness} data-testid="thickness-group" className="flex flex-col gap-0.5">
             {thicknessMap.size > 1 && (
               <div className="px-2 text-hint text-bb-text-dim">
@@ -500,6 +595,8 @@ export function MaterialLibrary() {
             editingId === preset.id ? (
               <div
                 key={preset.id}
+                ref={preset.id === revealId ? revealEditor : undefined}
+                data-testid="material-preset-editor"
                 className="flex flex-col gap-1 rounded-bb-control bg-bb-surface-2 p-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
               >
                 {!!preset.entries?.length && <p className="m-0 text-hint text-bb-text-muted">{t(preset.entries.length > 1 ? 'panels.layer_settings.sub_layers_count' : 'panels.layer_settings.single_sub_layer', { count: preset.entries.length })}</p>}
@@ -585,7 +682,7 @@ export function MaterialLibrary() {
                     size="header"
                     icon={<Trash2 size={14} />}
                     label={t('panels.machine.material_library.delete')}
-                    onClick={() => deletePreset(preset.id)}
+                    onClick={() => handleDelete(preset)}
                   />
                 </div>
               </div>
@@ -594,7 +691,8 @@ export function MaterialLibrary() {
           </div>
           ))}
         </div>
-      ))}
+        );
+      })}
       </div>
     </div>
   );

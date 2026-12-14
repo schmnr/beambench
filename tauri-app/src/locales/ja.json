@@ -3198,6 +3198,9 @@
         "laser_not_listed": "自分のレーザーが一覧にありません"
       },
       "material_library": {
+        "collapse_all": "すべて折りたたむ",
+        "expand_all": "すべて展開",
+        "deleted_notice": "{name} を削除しました",
         "operation": {
           "line": "ライン",
           "fill": "埋める",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "パネルレイアウトの変更を保存できませんでした。再起動すると失われる可能性があります。"
   },
   "status": {
+    "busy_opening": "{name} を開いています…",
+    "busy_importing": "{name} を読み込んでいます…",
+    "busy_importing_files": "ファイルを読み込んでいます…",
+    "busy_saving": "{name} を保存しています…",
     "preview_in_progress": "プレビューを生成中",
     "nesting_in_progress": "ネスト処理中",
     "rotary": "ロータリー",

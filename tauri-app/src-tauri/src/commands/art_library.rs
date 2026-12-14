@@ -1,13 +1,30 @@
 use beambench_core::{ArtLibraryItem, ProjectObject};
 use beambench_service::ServiceContext;
 pub use beambench_service::ops::workflows::art_library::*;
+use beambench_service::persist::LoadedArtLibrary;
 use std::sync::Arc;
 use tauri::State;
+
+/// The window draws an item from its thumbnail and inserts it by id, so the
+/// stored file is left out of what is sent to it. A library of large images
+/// otherwise crosses to the window whole on every open and holds it up for
+/// seconds. An item with no thumbnail yet keeps its file: the window makes the
+/// thumbnail from it.
+fn for_window(mut library: LoadedArtLibrary) -> LoadedArtLibrary {
+    for item in &mut library.document.items {
+        if item.thumbnail.is_some() {
+            item.data = String::new();
+        }
+    }
+    library
+}
 #[tauri::command]
 pub fn get_art_libraries(
     ctx: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_service::persist::ArtLibraryLoadState, String> {
-    beambench_service::ops::workflows::art_library::get_art_libraries(&ctx)
+    let mut state = beambench_service::ops::workflows::art_library::get_art_libraries(&ctx)?;
+    state.libraries = state.libraries.into_iter().map(for_window).collect();
+    Ok(state)
 }
 #[tauri::command]
 pub fn create_art_library(
@@ -16,13 +33,14 @@ pub fn create_art_library(
     name: String,
 ) -> Result<beambench_service::persist::LoadedArtLibrary, String> {
     beambench_service::ops::workflows::art_library::create_art_library(&ctx, path, name)
+        .map(for_window)
 }
 #[tauri::command]
 pub fn load_art_library(
     ctx: State<'_, Arc<ServiceContext>>,
     path: String,
 ) -> Result<beambench_service::persist::LoadedArtLibrary, String> {
-    beambench_service::ops::workflows::art_library::load_art_library(&ctx, path)
+    beambench_service::ops::workflows::art_library::load_art_library(&ctx, path).map(for_window)
 }
 #[tauri::command]
 pub fn unload_art_library(
@@ -38,6 +56,7 @@ pub fn save_art_library_as(
     path: String,
 ) -> Result<beambench_service::persist::LoadedArtLibrary, String> {
     beambench_service::ops::workflows::art_library::save_art_library_as(&ctx, library_id, path)
+        .map(for_window)
 }
 #[tauri::command]
 pub fn rename_art_library(
@@ -46,6 +65,7 @@ pub fn rename_art_library(
     name: String,
 ) -> Result<beambench_service::persist::LoadedArtLibrary, String> {
     beambench_service::ops::workflows::art_library::rename_art_library(&ctx, library_id, name)
+        .map(for_window)
 }
 #[tauri::command]
 pub fn delete_art_library(
@@ -90,6 +110,7 @@ pub fn rename_art_library_item(
     beambench_service::ops::workflows::art_library::rename_art_library_item(
         &ctx, library_id, item_id, name,
     )
+    .map(for_window)
 }
 #[tauri::command]
 pub fn remove_art_library_item(
@@ -100,6 +121,7 @@ pub fn remove_art_library_item(
     beambench_service::ops::workflows::art_library::remove_art_library_item(
         &ctx, library_id, item_id,
     )
+    .map(for_window)
 }
 #[tauri::command]
 pub fn commit_art_library_thumbnail(
@@ -111,6 +133,7 @@ pub fn commit_art_library_thumbnail(
     beambench_service::ops::workflows::art_library::commit_art_library_thumbnail(
         &ctx, library_id, item_id, thumbnail,
     )
+    .map(for_window)
 }
 #[tauri::command]
 pub fn move_art_library_item(
@@ -140,4 +163,45 @@ pub fn insert_art_library_item_to_project(
     beambench_service::ops::workflows::art_library::insert_art_library_item_to_project(
         &ctx, library_id, item_id, layer_id, drop_x, drop_y,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_core::ArtLibraryDocument;
+
+    fn item(thumbnail: Option<&str>) -> ArtLibraryItem {
+        serde_json::from_value(serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
+            "name": "Relief",
+            "category": "General",
+            "source_filename": "relief.png",
+            "media_type": "image/png",
+            "data": "QUJD",
+            "thumbnail": thumbnail,
+            "created_at": "2026-12-14T00:00:00Z",
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn window_copy_drops_the_file_only_where_a_thumbnail_stands_in() {
+        let document: ArtLibraryDocument = serde_json::from_value(serde_json::json!({
+            "library_id": uuid::Uuid::new_v4(),
+            "name": "Maps",
+            "items": [item(Some("dGh1bWI=")), item(None)],
+        }))
+        .unwrap();
+        let sent = for_window(LoadedArtLibrary {
+            document,
+            path: "maps.bbart".into(),
+            save_error: None,
+        });
+        assert_eq!(sent.document.items[0].data, "");
+        assert_eq!(
+            sent.document.items[0].thumbnail.as_deref(),
+            Some("dGh1bWI=")
+        );
+        assert_eq!(sent.document.items[1].data, "QUJD");
+    }
 }

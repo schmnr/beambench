@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Min laser finns inte i listan"
       },
       "material_library": {
+        "collapse_all": "Fäll ihop alla",
+        "expand_all": "Fäll ut alla",
+        "deleted_notice": "Tog bort {name}",
         "operation": {
           "line": "Linje",
           "fill": "Fyll",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Ändringar i panellayouten kunde inte sparas. De kan gå förlorade vid omstart."
   },
   "status": {
+    "busy_opening": "Öppnar {name}…",
+    "busy_importing": "Importerar {name}…",
+    "busy_importing_files": "Importerar filer…",
+    "busy_saving": "Sparar {name}…",
     "preview_in_progress": "Genererar förhandsvisning",
     "nesting_in_progress": "Kapslar",
     "rotary": "Roterande",

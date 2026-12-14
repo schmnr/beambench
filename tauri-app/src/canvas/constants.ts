@@ -250,6 +250,9 @@ const SHARED_CHROME = {
 export const DARK_APP_WHITE_BED_THEME: CanvasTheme = {
   id: 'dark-app-white-bed',
   ...DARK_APP_SURROUND,
+  // Artwork for a white bed is dark. Parked beside the bed it must still show,
+  // so this surround is a mid slate, not the near-black of the dark bed look.
+  canvasBg: '#5f6c72',
   ...SHARED_CHROME,
   ...WHITE_BED_MARKER,
   bedFill: '#fafbfc',

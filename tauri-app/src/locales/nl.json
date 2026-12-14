@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Mijn laser staat niet in de lijst"
       },
       "material_library": {
+        "collapse_all": "Alles inklappen",
+        "expand_all": "Alles uitklappen",
+        "deleted_notice": "{name} verwijderd",
         "operation": {
           "line": "Lijn",
           "fill": "Vullen",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Wijzigingen in de paneelindeling konden niet worden opgeslagen. Ze kunnen bij opnieuw starten verloren gaan."
   },
   "status": {
+    "busy_opening": "{name} openen…",
+    "busy_importing": "{name} importeren…",
+    "busy_importing_files": "Bestanden importeren…",
+    "busy_saving": "{name} opslaan…",
     "preview_in_progress": "Voorbeeld wordt gegenereerd",
     "nesting_in_progress": "Nesten bezig",
     "rotary": "Roterend",

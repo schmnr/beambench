@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Mojega laserja ni na seznamu"
       },
       "material_library": {
+        "collapse_all": "Strni vse",
+        "expand_all": "Razširi vse",
+        "deleted_notice": "Izbrisano: {name}",
         "operation": {
           "line": "Linija",
           "fill": "Izpolnite",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Sprememb razporeditve plošč ni bilo mogoče shraniti. Ob ponovnem zagonu se lahko izgubijo."
   },
   "status": {
+    "busy_opening": "Odpiranje datoteke {name}…",
+    "busy_importing": "Uvažanje datoteke {name}…",
+    "busy_importing_files": "Uvažanje datotek…",
+    "busy_saving": "Shranjevanje datoteke {name}…",
     "preview_in_progress": "Ustvarjanje predogleda",
     "nesting_in_progress": "Ugnezdenje poteka",
     "rotary": "Rotacijski",

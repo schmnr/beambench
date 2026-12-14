@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Моего лазера нет в списке"
       },
       "material_library": {
+        "collapse_all": "Свернуть все",
+        "expand_all": "Развернуть все",
+        "deleted_notice": "Удалено: {name}",
         "operation": {
           "line": "Линия",
           "fill": "Заполнить",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Не удалось сохранить изменения расположения панелей. Они могут потеряться после перезапуска."
   },
   "status": {
+    "busy_opening": "Открытие файла {name}…",
+    "busy_importing": "Импорт файла {name}…",
+    "busy_importing_files": "Импорт файлов…",
+    "busy_saving": "Сохранение файла {name}…",
     "preview_in_progress": "Создание предпросмотра",
     "nesting_in_progress": "Идёт раскладка",
     "rotary": "Поворотный",

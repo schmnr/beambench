@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import '@testing-library/jest-dom/vitest';
@@ -7,6 +7,7 @@ import '@testing-library/jest-dom/vitest';
 import { MaterialLibrary } from '../MaterialLibrary.js';
 import { useMaterialStore } from '../../../stores/materialStore.js';
 import { useProjectStore } from '../../../stores/projectStore.js';
+import { useNotificationStore } from '../../../stores/notificationStore.js';
 import type { MaterialPreset } from '../../../types/material.js';
 import type { Project } from '../../../types/project.js';
 import { makeLayer, makeProject, makeRasterSettings } from '../../../test-utils/projectFixtures.js';
@@ -84,7 +85,7 @@ const samplePresets: MaterialPreset[] = [
   {
     id: 'p2',
     name: 'Acrylic 5mm',
-    material: 'Plastic',
+    material: 'Zinc',
     thickness_mm: 5,
     operation: 'line',
     speed_mm_min: 800,
@@ -250,6 +251,85 @@ describe('MaterialLibrary', () => {
     render(<MaterialLibrary />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
     expect(deletePreset).toHaveBeenCalledWith('p1');
+  });
+
+  it('offers Undo after a delete, and Undo saves the preset back unchanged', async () => {
+    const deletePreset = vi.fn().mockResolvedValue(undefined);
+    const savePreset = vi.fn().mockResolvedValue(true);
+    seedStores({ deletePreset, savePreset });
+    useNotificationStore.setState({ notifications: [] });
+    render(<MaterialLibrary />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    await waitFor(() => expect(useNotificationStore.getState().notifications).toHaveLength(1));
+    const notice = useNotificationStore.getState().notifications[0];
+    expect(notice.message).toBe(`Deleted ${samplePresets[0].name}`);
+    expect(notice.actionLabel).toBe('Undo');
+    notice.onAction?.();
+    expect(savePreset).toHaveBeenCalledWith(samplePresets[0]);
+  });
+
+  it('opens a new preset in its editor with the name selected, clearing the search', async () => {
+    const savePreset = vi.fn().mockResolvedValue(true);
+    seedStores({ savePreset });
+    render(<MaterialLibrary />);
+    fireEvent.change(screen.getByPlaceholderText('Search materials...'), { target: { value: 'Acrylic' } });
+    let created!: MaterialPreset;
+    // The store reloads as part of a save; the new preset then sits last.
+    savePreset.mockImplementation(async (preset: MaterialPreset) => {
+      created = preset;
+      useMaterialStore.setState({ presets: [...samplePresets, preset] });
+      return true;
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Add/ }));
+    });
+    expect(created).toBeDefined();
+    const editor = await screen.findByTestId('material-preset-editor');
+    const name = editor.querySelector('input') as HTMLInputElement;
+    expect(name.value).toBe('New Preset');
+    expect(document.activeElement).toBe(name);
+    expect((screen.getByPlaceholderText('Search materials...') as HTMLInputElement).value).toBe('');
+  });
+
+  it('lists material groups in name order with a count, whatever order they were saved in', () => {
+    seedStores({ presets: [...samplePresets].reverse() });
+    render(<MaterialLibrary />);
+    const groups = screen.getAllByTestId('material-group');
+    expect(groups.map((group) => within(group).getByRole('heading').textContent)).toEqual(['Wood1', 'Zinc1']);
+  });
+
+  it('folds and unfolds a material group, and remembers it', () => {
+    localStorage.clear();
+    seedStores();
+    const first = render(<MaterialLibrary />);
+    const wood = screen.getByRole('button', { name: /Wood/ });
+    expect(wood).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(wood);
+    expect(wood).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Plywood 3mm')).toBeNull();
+    expect(screen.getByText('Acrylic 5mm')).toBeInTheDocument();
+    first.unmount();
+    render(<MaterialLibrary />);
+    expect(screen.queryByText('Plywood 3mm')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Wood/ }));
+    expect(screen.getByText('Plywood 3mm')).toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it('Collapse all folds every group, Expand all opens them, and a search shows matches in a folded group', () => {
+    localStorage.clear();
+    seedStores();
+    render(<MaterialLibrary />);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByText('Plywood 3mm')).toBeNull();
+    expect(screen.queryByText('Acrylic 5mm')).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText('Search materials...'), { target: { value: 'Acrylic' } });
+    expect(screen.getByText('Acrylic 5mm')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Search materials...'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getByText('Plywood 3mm')).toBeInTheDocument();
+    expect(screen.getByText('Acrylic 5mm')).toBeInTheDocument();
+    localStorage.clear();
   });
 
   it('duplicate preserves phase 4 raster fields', () => {

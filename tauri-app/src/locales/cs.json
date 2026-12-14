@@ -3198,6 +3198,9 @@
         "laser_not_listed": "Můj laser není v seznamu"
       },
       "material_library": {
+        "collapse_all": "Sbalit vše",
+        "expand_all": "Rozbalit vše",
+        "deleted_notice": "Odstraněno: {name}",
         "operation": {
           "line": "Linka",
           "fill": "Vyplňte",
@@ -3691,6 +3694,10 @@
     "panel_layout_save_failed": "Změny rozložení panelů se nepodařilo uložit. Po restartu se mohou ztratit."
   },
   "status": {
+    "busy_opening": "Otevírání souboru {name}…",
+    "busy_importing": "Import souboru {name}…",
+    "busy_importing_files": "Import souborů…",
+    "busy_saving": "Ukládání souboru {name}…",
     "preview_in_progress": "Generování náhledu",
     "nesting_in_progress": "Probíhá vnořování",
     "rotary": "Rotační",
