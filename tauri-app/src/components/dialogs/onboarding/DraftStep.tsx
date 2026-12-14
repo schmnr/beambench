@@ -5,7 +5,9 @@ import { useMachineStore } from '../../../stores/machineStore';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { controllerSetup, type ControllerSetup, type ParsedGrblSettings } from '../../../types/onboarding';
 import { Button } from '../../shared/Button';
+import { dialogControlClassName } from '../../shared/DialogPrimitives';
 import { Field } from '../../shared/Field';
+import { TextInput } from '../../shared/TextInput';
 
 type SerialTarget = Extract<ControllerSetup, { kind: 'serial' }>;
 const names = {
@@ -26,8 +28,6 @@ export function canDraft(
 function travel(value?: number | null) {
   return value != null && value >= 20 && value <= 3000 ? value : null;
 }
-
-const control = 'h-bb-control rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text focus:border-bb-accent';
 
 export function DraftStep({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -81,43 +81,52 @@ export function DraftStep({ onClose }: { onClose: () => void }) {
 
   if (saved) {
     return (
-      <div className="space-y-3 text-sm text-bb-text" role="status">
+      <div className="space-y-3 text-label text-bb-text" role="status">
         <div className="font-semibold">{saved.name}</div>
         <p>{t('dialog.machine_profile.saved')} · {saved.bed_width_mm} × {saved.bed_height_mm} {t('panels.measurement.unit_mm')}</p>
-        <p className="text-xs text-bb-text-muted">{t('dialog.onboarding.draft_review')}</p>
+        <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.draft_review')}</p>
         <Button tone="primary" onClick={onClose}>{t('dialog.feedback.done')}</Button>
       </div>
     );
   }
   return (
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <p className="text-sm text-bb-text">
+      <p className="text-label text-bb-text">
         {t(`controller_choice.${names[target.driver]}`)} · {target.port.port_name} · {target.baud}
         {settings?.s_value_max != null && ` · $30=${settings.s_value_max}`}
         {settings?.laser_mode != null && ` · $32=${Number(settings.laser_mode)}`}
       </p>
       <Field label={t('dialog.onboarding.field_brand_model')}>
-        <input className={control + ' w-60 max-w-full'} required maxLength={128} disabled={delivering}
-          value={model} onChange={(e) => setModel(e.target.value)}
-          placeholder={t('dialog.onboarding.field_brand_model_placeholder')} />
+        <TextInput
+          label={t('dialog.onboarding.field_brand_model')}
+          required
+          maxLength={128}
+          disabled={delivering}
+          value={model}
+          onChange={setModel}
+          placeholder={t('dialog.onboarding.field_brand_model_placeholder')}
+          inputWidthClassName="w-60 max-w-full"
+        />
       </Field>
       <Field label={t('dialog.onboarding.field_work_area')}>
-        <div className="flex items-center gap-1.5 text-xs text-bb-text">
-          <input type="number" required min={20} max={3000} step="any" disabled={delivering}
-            className={control + ' w-24'} aria-label={t('dialog.onboarding.field_work_width')}
-            placeholder={t('dialog.onboarding.field_work_width')} value={width} onChange={(e) => setWidth(e.target.value)} />
+        <div className="flex items-center gap-1.5 text-label text-bb-text">
+          <input type="number" value={width} onChange={(e) => setWidth(e.target.value)}
+            required min={20} max={3000} step="any" disabled={delivering}
+            className={`${dialogControlClassName} w-24`} aria-label={t('dialog.onboarding.field_work_width')}
+            placeholder={t('dialog.onboarding.field_work_width')} />
           ×
-          <input type="number" required min={20} max={3000} step="any" disabled={delivering}
-            className={control + ' w-24'} aria-label={t('dialog.onboarding.field_work_height')}
-            placeholder={t('dialog.onboarding.field_work_height')} value={height} onChange={(e) => setHeight(e.target.value)} />
+          <input type="number" value={height} onChange={(e) => setHeight(e.target.value)}
+            required min={20} max={3000} step="any" disabled={delivering}
+            className={`${dialogControlClassName} w-24`} aria-label={t('dialog.onboarding.field_work_height')}
+            placeholder={t('dialog.onboarding.field_work_height')} />
         </div>
       </Field>
       {differs && w && h && (
-        <p role="status" data-testid="draft-size-warning" className="text-xs text-bb-warning-fg">
+        <p role="status" data-testid="draft-size-warning" className="text-hint text-bb-warning-fg">
           {t('dialog.onboarding.draft_smaller', { size: `${Math.min(w, x ?? w)} × ${Math.min(h, y ?? h)}` })}
         </p>
       )}
-      <p className="text-xs text-bb-text-muted">{t('dialog.onboarding.draft_review')}</p>
+      <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.draft_review')}</p>
       <div className="flex flex-wrap justify-end gap-2">
         <Button disabled={delivering} onClick={back}>{t('dialog.onboarding.back_button')}</Button>
         <Button type="submit" tone="primary" data-testid="draft-save" disabled={!model.trim() || !w || !h} busy={delivering}>

@@ -189,6 +189,33 @@ describe('remote host controls', () => {
     expect(fill.className).toContain(JOB_STATE_FILL_CLASSES.running);
   });
 
+  it('an emptied baud rate reads 0 and blocks Connect, as before; a typed one is sent', async () => {
+    vi.mocked(remoteHostService.request).mockImplementation(async (path: string) =>
+      path === 'machine/ports' ? { ports: [{ port_name: 'COM3' }] } : {});
+    render(<RemoteHostPanel />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I confirm the laser area is clear for motion.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh ports', hidden: true }));
+    await waitFor(() => expect(useRemoteHostStore.getState().busy).toBe(false));
+    await chooseOptionByValue('Host USB port', 'COM3');
+    const connect = screen.getByRole('button', { name: 'Connect host laser', hidden: true });
+    const baud = screen.getByRole('spinbutton', { name: 'Baud rate', hidden: true });
+    expect(connect).toBeEnabled();
+
+    fireEvent.change(baud, { target: { value: '' } });
+    expect(baud).toHaveValue(0);
+    expect(connect).toBeDisabled();
+    fireEvent.click(connect);
+    expect(remoteHostService.request).not.toHaveBeenCalledWith('remote/connect', expect.anything());
+
+    fireEvent.change(baud, { target: { value: '250000' } });
+    fireEvent.click(connect);
+    await waitFor(() => expect(remoteHostService.request).toHaveBeenCalledWith(
+      'remote/connect',
+      expect.objectContaining({ port: 'COM3', baud_rate: 250000 }),
+    ));
+    await waitFor(() => expect(useRemoteHostStore.getState().busy).toBe(false));
+  });
+
   it('opens the laser setup disclosure holding Unlock when the host is in alarm', () => {
     useRemoteHostStore.setState({ snapshot: { ...snapshot, machine: { session_state: 'alarm' } } as RemoteSnapshot });
     render(<RemoteHostPanel />);

@@ -7,8 +7,15 @@ import { Field, useFieldControl } from '../Field';
 import { SegmentedControl } from '../SegmentedControl';
 import { EmptyState } from '../EmptyState';
 import { Readout } from '../Readout';
+import { DialogButton, DialogNotice } from '../DialogPrimitives';
+import { createRef } from 'react';
 
 describe('standard parts', () => {
+  it('Button: passes a ref to the button element', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<Button ref={ref}>Open</Button>);
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Open' }));
+  });
   it('Button: primary is the only solid accent tone', () => {
     render(<><Button tone="primary">Start</Button><Button tone="tint">Go</Button></>);
     expect(screen.getByRole('button', { name: 'Start' }).className).toContain('bg-bb-accent');
@@ -315,5 +322,23 @@ describe('standard parts', () => {
   it('Readout: labels each value', () => {
     render(<Readout items={[{ label: 'X', value: '120.00' }, { label: 'Y', value: '85.50' }]} />);
     expect(screen.getByText('120.00')).toBeInTheDocument();
+  });
+  it('DialogNotice: status by default, alert on request, and no live region with role none', () => {
+    render(<>
+      <DialogNotice>Saved</DialogNotice>
+      <DialogNotice role="alert">Failed</DialogNotice>
+      <DialogNotice tone="success" role="none">Good alignment</DialogNotice>
+    </>);
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed');
+    const summary = screen.getByText('Good alignment').closest('div.border')!;
+    expect(summary).not.toHaveAttribute('role');
+    expect(summary.className).toContain('bg-bb-success-bg');
+  });
+
+  it('DialogButton: hands an optional ref to its button', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(<DialogButton ref={ref}>Done</DialogButton>);
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Done' }));
   });
 });

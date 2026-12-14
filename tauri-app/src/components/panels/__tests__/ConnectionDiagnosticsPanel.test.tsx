@@ -133,7 +133,7 @@ describe('ConnectionDiagnosticsPanel', () => {
 
     render(<ConnectionDiagnosticsPanel />);
 
-    expect(await screen.findByText('Connection Events')).toBeDefined();
+    expect(await screen.findByText('Connection events')).toBeDefined();
     expect(await screen.findByText(/banner_timeout/)).toBeDefined();
     expect(await screen.findByText(/Timeout waiting for GRBL banner/)).toBeDefined();
   });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import type { CameraFrameHandle, PatternPixel } from '../../types/camera';
+import { Button } from '../shared/Button';
 
 interface Props {
   frame: CameraFrameHandle;
@@ -45,7 +46,7 @@ export function PatternPhoto({ frame, pixels, centre, busy, onPick }: Props) {
   const top = Math.max(0, Math.min(h - height, (centre?.[1] ?? 0) - height / 2));
   const next = Math.min(3, pixels.length + 1);
   const photo = (
-    <svg viewBox={[left, top, width, height].join(' ')} className="block w-full rounded" aria-hidden="true">
+    <svg viewBox={[left, top, width, height].join(' ')} className="block w-full rounded-bb-control" aria-hidden="true">
       <image href={cameraFrameAssetUrl(frame.file_path, frame.handle_id)} width={w} height={h} />
       {pixels.map(([x, y], i) => (
         <g key={i} transform={`translate(${x} ${y}) scale(${width / 500})`}>
@@ -77,9 +78,9 @@ export function PatternPhoto({ frame, pixels, centre, busy, onPick }: Props) {
         <ReferenceDiagram next={pixels.length + 1} />
         <p>{t('dialog.camera_alignment.mark_order')}</p>
         <p aria-live="polite" className="text-bb-accent">{t('dialog.camera_alignment.picked_progress', { picked: pixels.length, total: 3 })}</p>
-        <button type="button" className="rounded bg-bb-hover px-3 py-1.5" onClick={() => setDetail(!detail)}>
+        <Button onClick={() => setDetail(!detail)}>
           {t(detail ? 'status.zoom_out' : 'status.zoom_in')}
-        </button>
+        </Button>
       </div>
     </div>
   );

@@ -307,11 +307,7 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
             label={t('panels.properties.shape')}
             value={shape}
             options={shapeOptions}
-            onChange={(nextShape) => {
-              // Like a native select, picking the shown shape again changes nothing.
-              if (nextShape === shape) return;
-              onShapeChange(nextShape as TextShapeMode);
-            }}
+            onChange={(nextShape) => onShapeChange(nextShape as TextShapeMode)}
             selectClassName={CONTROL_WIDTH_CLASS}
           />
           {shape === 'path' ? pathControls : null}

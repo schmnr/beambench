@@ -2,10 +2,7 @@ import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Check,
   Crop,
-  Eye,
-  EyeOff,
   LoaderCircle,
   Minus,
   Plus,
@@ -21,6 +18,20 @@ import { measureCanvasPerf } from '../../canvas/canvasPerf';
 import { parsePathData, type PathCommand } from '../../canvas/drawObjects';
 import { RangeInput } from '../shared/RangeInput';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { Button } from '../shared/Button';
+import { IconButton } from '../shared/IconButton';
+import { Toggle } from '../shared/Toggle';
+import { Section } from '../shared/Panel';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogSectionHeader } from '../shared/DialogPrimitives';
+import { useResolvedUiThemeStore } from '../../theme';
+import {
+  TRACE_BOUNDARY_SHADE,
+  TRACE_BOUNDARY_STROKE,
+  TRACE_CHECKERBOARD_STYLE,
+  TRACE_NODE_FILL,
+  TRACE_NODE_OUTLINE,
+  TRACE_PATH_FALLBACK_STROKE,
+} from '../../canvas/constants';
 
 interface TraceImageDialogProps {
   objectId: string;
@@ -177,6 +188,8 @@ function normalizeBoundaryPx(
 
 export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
   const { t } = useTranslation();
+  // The traced paths take the accent token at draw time; redraw when the theme changes.
+  const resolvedTheme = useResolvedUiThemeStore((state) => state.resolved);
   // Potrace parameters
   const [threshold, setThreshold] = useState(128);
   const [cutoff, setCutoff] = useState(0);
@@ -430,7 +443,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
       }
 
       const accentChannels = getComputedStyle(canvas).getPropertyValue('--bb-accent').trim();
-      ctx.strokeStyle = accentChannels ? `rgb(${accentChannels})` : '#22d3ee';
+      ctx.strokeStyle = accentChannels ? `rgb(${accentChannels})` : TRACE_PATH_FALLBACK_STROKE;
       ctx.lineWidth = 1.5 / contentScale;
       for (const path of paths) {
         let cached = path2DCacheRef.current.get(path.commands);
@@ -444,8 +457,8 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
       if (showPoints && paths.length > 0) {
         // Dark outline keeps markers visible on light images, white fill on dark ones
         const size = 5 / contentScale;
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.fillStyle = TRACE_NODE_FILL;
+        ctx.strokeStyle = TRACE_NODE_OUTLINE;
         ctx.lineWidth = 1 / contentScale;
         for (const path of paths) {
           for (const { x, y } of path.displayNodes) {
@@ -457,7 +470,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
 
       const activeBoundary = draftBoundary ?? boundary;
       if (activeBoundary) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillStyle = TRACE_BOUNDARY_SHADE;
         ctx.fillRect(0, 0, sourceWidth, activeBoundary.y);
         ctx.fillRect(
           0,
@@ -472,7 +485,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
           sourceWidth - activeBoundary.x - activeBoundary.width,
           activeBoundary.height,
         );
-        ctx.strokeStyle = '#00e5ff';
+        ctx.strokeStyle = TRACE_BOUNDARY_STROKE;
         ctx.lineWidth = 1.5 / contentScale;
         ctx.strokeRect(activeBoundary.x, activeBoundary.y, activeBoundary.width, activeBoundary.height);
       }
@@ -481,7 +494,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
     });
   }, [boundary, draftBoundary, fadeImage, pan.x, pan.y, previewData, previewViewport.height, previewViewport.width, showPoints, sourceHeight, sourceImageLoaded, sourceWidth, zoom]);
 
-  useEffect(() => { renderPreview(); }, [renderPreview]);
+  useEffect(() => { renderPreview(); }, [renderPreview, resolvedTheme]);
 
   const devicePixelRatio = typeof window === 'undefined' ? 1 : (window.devicePixelRatio || 1);
   const canvasWidth = Math.max(1, Math.round(previewViewport.width * devicePixelRatio));
@@ -666,6 +679,9 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
   const hasBoundary = Boolean(boundary || draftBoundary);
   const visibleError = previewError ?? sourceError;
 
+  const viewIsFit = Math.abs(zoom - 1) < 1e-6 && Math.abs(pan.x) < 1e-6 && Math.abs(pan.y) < 1e-6;
+  const viewIsOneToOne = Math.abs(actualScale - 1) < 1e-3;
+
   return createPortal(
     <MovableResizableDialogFrame
       title={t('dialog.trace_image.title')}
@@ -676,56 +692,48 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
       minWidth={720}
       minHeight={500}
       zIndexClassName="z-[9750]"
-      backdropClassName="bg-black/50"
       closeOnBackdropClick={!submitting}
       onRequestClose={closeDialog}
       headerActions={(
-        <button
-          type="button"
+        <IconButton
+          size="xs"
+          icon={<X size={16} />}
+          label={t('common.close')}
           onClick={closeDialog}
           disabled={submitting}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-bb-muted transition-colors hover:border-bb-border hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label={t('common.close')}
-        >
-          <X size={16} />
-        </button>
+        />
       )}
       footer={(
-        <div className="flex items-center justify-between gap-3 bg-bb-surface px-4 py-3">
-          <TraceOption
-            checked={deleteSource}
-            onChange={setDeleteSource}
-            label={t('dialog.trace_image.delete_source')}
+        <DialogFooter
+          leading={(
+            <Toggle
+              checked={deleteSource}
+              onChange={setDeleteSource}
+              label={t('dialog.trace_image.delete_source')}
+              disabled={submitting}
+            />
+          )}
+        >
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={closeDialog} disabled={submitting}>
+            {t('common.cancel')}
+          </DialogButton>
+          <DialogButton
+            tone={DIALOG_TONE.primary}
+            data-testid="trace-submit"
+            onClick={() => void handleSubmit()}
             disabled={submitting}
-          />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={closeDialog}
-              disabled={submitting}
-              className="h-9 rounded-lg border border-bb-border bg-bb-bg px-3 text-xs font-medium text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              data-testid="trace-submit"
-              onClick={() => void handleSubmit()}
-              disabled={submitting}
-              className="flex h-9 min-w-28 items-center justify-center gap-2 rounded-lg bg-bb-accent px-4 text-xs font-semibold text-bb-on-accent transition-colors hover:bg-bb-accent-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting && <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" />}
-              {submitting ? t('dialog.trace_image.tracing') : t('common.ok')}
-            </button>
-          </div>
-        </div>
+            icon={submitting ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : undefined}
+          >
+            {submitting ? t('dialog.trace_image.tracing') : t('common.ok')}
+          </DialogButton>
+        </DialogFooter>
       )}
     >
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <section className="flex min-w-0 flex-1 flex-col p-3 pr-2">
-          <div className="mb-2 flex min-h-9 items-center gap-2">
-            <div className="flex min-w-0 items-center gap-2 text-xs text-bb-text-dim" aria-live="polite">
-              <ScanLine size={14} className="shrink-0 text-bb-accent" />
+        <section className="flex min-w-0 flex-1 flex-col gap-2 p-3 pr-2">
+          <div className="flex min-h-bb-control items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 text-label text-bb-text-dim" aria-live="polite">
+              <ScanLine size={14} className="shrink-0" />
               {previewLoading ? (
                 <span>{t('dialog.trace_image.tracing')}</span>
               ) : previewData ? (
@@ -736,34 +744,35 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
               {hasBoundary && <Crop size={13} className="shrink-0 text-bb-accent" />}
             </div>
             <div className="flex-1" />
-            <span className="w-12 text-right text-xs tabular-nums text-bb-text-dim" data-testid="trace-zoom-label">
+            <span className="w-12 text-right text-label tabular-nums text-bb-text-dim" data-testid="trace-zoom-label">
               {actualZoomPercent}%
             </span>
-            <TraceIconButton
+            <IconButton
+              size="xs"
               icon={<Minus size={14} />}
               label={t('menus.view.zoom_out')}
               onClick={() => adjustZoom(zoom / 1.2)}
               testId="trace-zoom-out"
             />
-            <button
-              type="button"
+            <Button
+              tone={viewIsFit ? 'tint' : 'default'}
               onClick={resetView}
-              aria-pressed={Math.abs(zoom - 1) < 1e-6 && Math.abs(pan.x) < 1e-6 && Math.abs(pan.y) < 1e-6}
-              className="h-8 rounded-lg border border-bb-border bg-bb-bg px-2.5 text-xs text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent aria-pressed:border-bb-accent/50 aria-pressed:bg-bb-accent/10"
+              aria-pressed={viewIsFit}
               data-testid="trace-zoom-reset"
             >
               {t('dialog.trace_image.fit')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              tone={viewIsOneToOne ? 'tint' : 'default'}
               onClick={() => adjustZoom(oneToOneZoom)}
-              aria-pressed={Math.abs(actualScale - 1) < 1e-3}
-              className="h-8 rounded-lg border border-bb-border bg-bb-bg px-2.5 text-xs tabular-nums text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent aria-pressed:border-bb-accent/50 aria-pressed:bg-bb-accent/10"
+              aria-pressed={viewIsOneToOne}
+              className="tabular-nums"
               data-testid="trace-zoom-100"
             >
               100%
-            </button>
-            <TraceIconButton
+            </Button>
+            <IconButton
+              size="xs"
               icon={<Plus size={14} />}
               label={t('menus.view.zoom_in')}
               onClick={() => adjustZoom(zoom * 1.2)}
@@ -773,13 +782,8 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
 
           <div
             ref={previewFrameRef}
-            className={`relative min-h-0 flex-1 overflow-hidden rounded-xl border border-bb-accent/35 shadow-inner ${previewPanDragRef.current ? 'cursor-grabbing' : spacePanning ? 'cursor-grab' : 'cursor-crosshair'}`}
-            style={{
-              backgroundImage: 'linear-gradient(45deg, #808080 25%, transparent 25%), linear-gradient(-45deg, #808080 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #808080 75%), linear-gradient(-45deg, transparent 75%, #808080 75%)',
-              backgroundSize: '16px 16px',
-              backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
-              backgroundColor: '#a0a0a0',
-            }}
+            className={`relative min-h-0 flex-1 overflow-hidden rounded-bb-panel border border-bb-accent/30 shadow-inner ${previewPanDragRef.current ? 'cursor-grabbing' : spacePanning ? 'cursor-grab' : 'cursor-crosshair'}`}
+            style={TRACE_CHECKERBOARD_STYLE}
             onWheel={handlePreviewWheel}
             onMouseDown={handlePreviewMouseDown}
             data-testid="trace-preview-frame"
@@ -792,70 +796,59 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
               data-testid="trace-preview-canvas"
             />
             {previewLoading && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/30 backdrop-blur-[1px]">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bb-bg/60 backdrop-blur-[1px]">
                 <LoaderCircle size={20} className="animate-spin text-bb-accent motion-reduce:animate-none" />
-                <span className="text-xs text-bb-text">{t('dialog.trace_image.tracing')}</span>
+                <span className="text-label text-bb-text">{t('dialog.trace_image.tracing')}</span>
               </div>
             )}
             {visibleError && !previewLoading && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 px-8 text-center" role="alert">
-                <span className="max-w-md text-xs text-bb-error-fg">{visibleError}</span>
-                <button
-                  type="button"
-                  onClick={retryPreview}
-                  className="flex h-8 items-center gap-1.5 rounded-lg border border-bb-border bg-bb-panel px-2.5 text-xs text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent"
-                >
-                  <RefreshCw size={13} />
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bb-bg/85 px-8 text-center" role="alert">
+                <span className="max-w-md text-label text-bb-error-fg">{visibleError}</span>
+                <Button icon={<RefreshCw size={13} />} onClick={retryPreview}>
                   {t('dialog.preview.refresh')}
-                </button>
+                </Button>
               </div>
             )}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-            <TraceOption
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <Toggle
               checked={fadeImage}
               onChange={setFadeImage}
               label={t('dialog.trace_image.fade_image')}
-              icon={fadeImage ? <EyeOff size={12} /> : <Eye size={12} />}
             />
-            <TraceOption
+            <Toggle
               checked={showPoints}
               onChange={setShowPoints}
               label={t('dialog.trace_image.show_points')}
             />
-            <button
-              type="button"
+            <Button
+              icon={<Crop size={12} />}
               onClick={clearBoundary}
               disabled={!hasBoundary}
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-bb-border bg-bb-bg px-2.5 text-bb-text-muted transition-colors hover:border-bb-accent/30 hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-45"
               data-testid="trace-clear-boundary"
             >
-              <Crop size={12} />
               {t('dialog.trace_image.clear_boundary')}
-            </button>
-            <span className="ml-auto text-[11px] text-bb-text-dim">{t('dialog.trace_image.pan_hint')}</span>
+            </Button>
+            <span className="ml-auto text-hint text-bb-text-dim">{t('dialog.trace_image.pan_hint')}</span>
           </div>
         </section>
 
-        <aside className="w-[292px] shrink-0 overflow-y-auto border-l border-bb-border bg-bb-surface">
-          <div className="flex h-9 items-center justify-between border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-bb-surface/30 px-3">
-            <div className="flex items-center gap-2">
-              <ScanLine size={14} className="text-bb-accent" />
-              <span className="text-xs font-medium text-bb-text">{t('menus.edit.settings')}</span>
-            </div>
-            <button
-              type="button"
-              onClick={resetTraceSettings}
-              disabled={submitting}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-bb-text-muted transition-colors hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={t('panels.variable_text.reset')}
-              title={t('panels.variable_text.reset')}
-            >
-              <RotateCcw size={13} />
-            </button>
-          </div>
-          <div className="flex flex-col gap-4 p-3">
+        <aside className="w-[292px] shrink-0 overflow-y-auto border-l border-bb-border">
+          <DialogSectionHeader
+            icon={<ScanLine size={14} />}
+            title={t('menus.edit.settings')}
+            actions={(
+              <IconButton
+                size="xs"
+                icon={<RotateCcw size={13} />}
+                label={t('panels.variable_text.reset')}
+                onClick={resetTraceSettings}
+                disabled={submitting}
+              />
+            )}
+          />
+          <Section>
             <RangeInput
               label={t('dialog.trace_image.threshold')}
               value={threshold}
@@ -902,105 +895,24 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
               step={0.01}
               disabled={submitting}
             />
-
-            <div className="border-t border-bb-border pt-3">
-              <div className="flex flex-col gap-1.5">
-                <TraceOption
-                  checked={traceAlpha}
-                  onChange={setTraceAlpha}
-                  label={t('dialog.trace_image.trace_transparency')}
-                  fullWidth
-                  disabled={submitting}
-                />
-                <TraceOption
-                  checked={sketchTrace}
-                  onChange={setSketchTrace}
-                  label={t('dialog.trace_image.sketch_trace')}
-                  fullWidth
-                  disabled={submitting}
-                />
-              </div>
-            </div>
-          </div>
+          </Section>
+          <Section>
+            <Toggle
+              checked={traceAlpha}
+              onChange={setTraceAlpha}
+              label={t('dialog.trace_image.trace_transparency')}
+              disabled={submitting}
+            />
+            <Toggle
+              checked={sketchTrace}
+              onChange={setSketchTrace}
+              label={t('dialog.trace_image.sketch_trace')}
+              disabled={submitting}
+            />
+          </Section>
         </aside>
       </div>
     </MovableResizableDialogFrame>,
     document.body,
-  );
-}
-
-function TraceIconButton({
-  icon,
-  label,
-  onClick,
-  testId,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  testId?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      data-testid={testId}
-      className="flex h-8 w-8 items-center justify-center rounded-lg border border-bb-border bg-bb-bg text-bb-text-muted transition-colors hover:border-bb-accent/40 hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent"
-    >
-      {icon}
-    </button>
-  );
-}
-
-function TraceOption({
-  checked,
-  onChange,
-  label,
-  icon,
-  disabled = false,
-  fullWidth = false,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  label: string;
-  icon?: React.ReactNode;
-  disabled?: boolean;
-  fullWidth?: boolean;
-}) {
-  return (
-    <label
-      className={`flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors ${
-        fullWidth ? 'w-full justify-between' : ''
-      } ${
-        disabled
-          ? 'cursor-not-allowed border-bb-border bg-bb-bg text-bb-text-disabled opacity-60'
-          : checked
-            ? 'cursor-pointer border-bb-accent/45 bg-bb-accent/10 text-bb-text'
-            : 'cursor-pointer border-bb-border bg-bb-bg text-bb-text-muted hover:border-bb-accent/30 hover:bg-bb-hover'
-      }`}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        disabled={disabled}
-        className="sr-only"
-      />
-      <span className="flex min-w-0 items-center gap-1.5">
-        {icon}
-        <span className="truncate">{label}</span>
-      </span>
-      <span
-        className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
-          checked
-            ? 'border-bb-accent bg-bb-accent text-bb-on-accent'
-            : 'border-bb-control-border bg-bb-input'
-        }`}
-      >
-        {checked ? <Check size={10} strokeWidth={3} /> : null}
-      </span>
-    </label>
   );
 }

@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp, RefreshCw } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
+import { Button } from '../shared/Button';
 import { Tooltip } from '../shared/Tooltip';
 import { G3Autofocus } from './G3Autofocus';
-import { G3_CARD, G3_CARD_TITLE, G3_ICON_BTN, G3_READOUT } from './g3Ui';
+import { G3_CARD, G3_CARD_TITLE, G3_READOUT } from './g3Ui';
 
 /**
  * Lift and autofocus for the G3. The lift position is the controller's own
@@ -45,6 +46,8 @@ export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, canC
   const position = raisedMm === null
     ? t('dialog.device_settings.g3_lift_not_read')
     : `Z ${raisedMm.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })} mm`;
+  const liftUp = () => void read('up');
+  const liftDown = () => void read('down');
   return <section className={G3_CARD} aria-label={t('dialog.device_settings.g3_focus')}>
     <h3 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_focus')}</h3>
     {liftHalfMmPulses != null && liftHalfMmPulses !== 0 && <div className="flex items-center justify-between gap-2">
@@ -54,22 +57,16 @@ export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, canC
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Tooltip label={t('dialog.device_settings.g3_read_lift')}>
-          <button type="button" className={G3_ICON_BTN} disabled={!ready || pending || measuring} onClick={() => void read()}
-            aria-label={t('dialog.device_settings.g3_read_lift')}>
-            <RefreshCw size={14} aria-hidden />
-          </button>
+          <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} onClick={() => void read()}
+            aria-label={t('dialog.device_settings.g3_read_lift')} icon={<RefreshCw size={14} aria-hidden />} />
         </Tooltip>
         <Tooltip label={t('dialog.device_settings.g3_lift_up')}>
-          <button type="button" className={G3_ICON_BTN} disabled={!ready || pending || measuring} onClick={() => void read('up')}
-            aria-label={t('dialog.device_settings.g3_lift_up')}>
-            <ChevronUp size={16} aria-hidden />
-          </button>
+          <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} onClick={liftUp}
+            aria-label={t('dialog.device_settings.g3_lift_up')} icon={<ChevronUp size={16} aria-hidden />} />
         </Tooltip>
         <Tooltip label={t('dialog.device_settings.g3_lift_down')}>
-          <button type="button" className={G3_ICON_BTN} disabled={!ready || pending || measuring} onClick={() => void read('down')}
-            aria-label={t('dialog.device_settings.g3_lift_down')}>
-            <ChevronDown size={16} aria-hidden />
-          </button>
+          <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} onClick={liftDown}
+            aria-label={t('dialog.device_settings.g3_lift_down')} icon={<ChevronDown size={16} aria-hidden />} />
         </Tooltip>
       </div>
     </div>}

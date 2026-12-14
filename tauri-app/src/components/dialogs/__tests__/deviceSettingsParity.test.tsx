@@ -630,6 +630,18 @@ describe('Devices dialog parity: Profiles tab', () => {
     expect(button('Export')).toBeEnabled();
   });
 
+  it('heads the preset panel with one section heading like the sections after it', async () => {
+    setStore(makeProfile());
+    await renderDialog('profiles');
+    await act(async () => { fireEvent.click(screen.getByText('Test Machine')); });
+    const section = screen.getByTestId('machine-preset-section');
+    expect(section.tagName).toBe('SECTION');
+    const visible = within(section).getAllByText('Machine preset').filter((el) => !el.classList.contains('sr-only'));
+    expect(visible).toHaveLength(1);
+    expect(within(section).getByTestId('machine-preset-panel')).not.toHaveClass('border-t');
+    expect(within(section).getByRole('combobox', { name: 'Machine preset' })).toBe(screen.getByTestId('machine-preset-select'));
+  });
+
   it('keeps the synchronous warning and the discard prompt', async () => {
     setStore(makeProfile({ transfer_mode: 'synchronous' }));
     await renderDialog('profiles');

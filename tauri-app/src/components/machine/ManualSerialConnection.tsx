@@ -59,8 +59,7 @@ export function ManualSerialConnection({
         <fieldset className="flex flex-col gap-1">
           <legend className="font-medium">{t('controller_choice.manual.controller_label')}</legend>
           <label className="flex items-center gap-2">
-            <input
-              type="radio"
+            <input type="radio"
               name="manual-serial-controller"
               checked={controllerChosen}
               disabled={disabled}
@@ -80,8 +79,7 @@ export function ManualSerialConnection({
               })}
             </p>
             <label className="flex items-start gap-2">
-              <input
-                type="checkbox"
+              <input type="checkbox"
                 checked={powerConfirmed}
                 disabled={disabled}
                 onChange={(event) => setPowerConfirmed(event.target.checked)}

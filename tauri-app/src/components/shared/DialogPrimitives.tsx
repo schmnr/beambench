@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 export type DialogButtonTone = 'primary' | 'secondary' | 'danger' | 'quiet';
 export const DIALOG_TONE = {
@@ -38,6 +38,8 @@ export function DialogButton({
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: DialogButtonTone;
   icon?: ReactNode;
+  /** Passed through to the button (React 19 hands a ref to a function component as a prop). */
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
@@ -131,7 +133,8 @@ export function DialogNotice({
   children: ReactNode;
   actions?: ReactNode;
   testId?: string;
-  role?: 'status' | 'alert';
+  /** `none` leaves the notice out of the live regions: a result summary that sits next to its own status output. */
+  role?: 'status' | 'alert' | 'none';
 }) {
   const toneClass = {
     info: 'border-bb-accent/30 bg-bb-accent/8 text-bb-text-muted',
@@ -142,7 +145,7 @@ export function DialogNotice({
 
   return (
     <div
-      role={role}
+      role={role === 'none' ? undefined : role}
       data-testid={testId}
       className={`flex items-start justify-between gap-3 rounded-bb-control border px-3 py-2 text-xs leading-5 ${toneClass}`}
     >

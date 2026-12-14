@@ -132,4 +132,36 @@ describe('FloatingPanel', () => {
     expect(removeCalls.length).toBeGreaterThanOrEqual(2);
     removeSpy.mockRestore();
   });
+
+  it('has a resize corner large enough to grab, with a visible grip', () => {
+    render(
+      <FloatingPanel {...defaultProps}>
+        <div>Content</div>
+      </FloatingPanel>,
+    );
+    const handle = document.querySelector('[data-testid$="-resize-handle"]') as HTMLElement;
+    expect(handle.className).toContain('h-5');
+    expect(handle.className).toContain('w-5');
+    expect(handle.firstElementChild).not.toBeNull();
+  });
+
+  it('resizes only the width from the right edge and only the height from the bottom edge', () => {
+    const onResize = vi.fn();
+    render(
+      <FloatingPanel {...defaultProps} width={300} height={400} onResize={onResize}>
+        <div>Content</div>
+      </FloatingPanel>,
+    );
+    const right = document.querySelector('[data-testid$="-resize-right"]') as HTMLElement;
+    fireEvent.mouseDown(right, { clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(document, { clientX: 150, clientY: 180 });
+    fireEvent.mouseUp(document);
+    expect(onResize).toHaveBeenLastCalledWith(350, 400);
+
+    const bottom = document.querySelector('[data-testid$="-resize-bottom"]') as HTMLElement;
+    fireEvent.mouseDown(bottom, { clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(document, { clientX: 150, clientY: 180 });
+    fireEvent.mouseUp(document);
+    expect(onResize).toHaveBeenLastCalledWith(300, 480);
+  });
 });

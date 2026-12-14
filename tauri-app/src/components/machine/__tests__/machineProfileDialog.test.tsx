@@ -275,14 +275,14 @@ describe('MachineProfileDialog', () => {
     fireEvent.click(screen.getByText('Dialog Profile'));
 
     await waitFor(() => {
-      expect(screen.getByText('Output Policy')).toBeDefined();
+      expect(screen.getByText('Output policy')).toBeDefined();
     });
 
     expect(screen.getByText('Constant Power (M3)')).toBeDefined();
     expect(screen.getByText('Emit S on Every G1')).toBeDefined();
     expect(screen.getByText('Use G0 for Overscan')).toBeDefined();
     expect(screen.getByText('Origin')).toBeDefined();
-    expect(screen.getByText('Camera Metadata')).toBeDefined();
+    expect(screen.getByText('Camera metadata')).toBeDefined();
     expect(screen.getAllByText('Calibration').length).toBeGreaterThan(0);
     const scrollRegion = screen.getByTestId('machine-profile-editor-scroll-region');
     expect(scrollRegion.classList.contains('scrollbar-safe-edge')).toBe(true);

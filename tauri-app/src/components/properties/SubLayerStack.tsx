@@ -268,9 +268,6 @@ export function SubLayerModeControl({ layerId, entryId, className = '' }: SubLay
         value={displayModeValue(entry.operation)}
         options={modeOptions}
         onChange={(value) => {
-          // Like a native select, picking the shown mode again changes nothing
-          // (a legacy cut or score entry shows as Line and stays as it is).
-          if (value === displayModeValue(entry.operation)) return;
           void updateCutEntry(
             layer.id,
             entry.id,
@@ -430,8 +427,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         {entries.map((entry, index) => {
           const selected = entry.id === expandedId;
           return (
-            <button
-              key={entry.id}
+            <button key={entry.id}
               ref={(el) => {
                 tabRefs.current[index] = el;
               }}
@@ -716,8 +712,6 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                         value={rasterMode}
                         options={rasterModeOptions(rasterMode)}
                         onChange={(value) => {
-                          // Like a native select, picking the shown method again changes nothing.
-                          if (value === rasterMode) return;
                           void updateCutEntry(layer.id, entry.id, {
                             raster_settings: {
                               ...(entry.raster_settings ?? defaultRasterSettings()),
@@ -871,8 +865,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       <div role="radiogroup" aria-labelledby={groupingLabelId} className="flex flex-col gap-1.5">
                         {GROUPING_OPTIONS.map((option) => (
                           <label key={option.value} className="flex items-center gap-2 text-label text-bb-text">
-                            <input
-                              type="radio"
+                            <input type="radio"
                               name={`offset-fill-grouping-${entry.id}`}
                               value={option.value}
                               checked={groupingMode === option.value}
@@ -1043,8 +1036,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 )}
                 {orientation === 'wide' && (
                   <Tooltip label={addTitle}>
-                    <button
-                      type="button"
+                    <button type="button"
                       className="bb-bottom-sub-layer-button"
                       onClick={addEntry}
                       disabled={atMaxEntries}

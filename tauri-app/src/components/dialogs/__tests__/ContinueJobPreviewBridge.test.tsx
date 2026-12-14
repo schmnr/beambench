@@ -103,6 +103,43 @@ describe('ContinueJobPreviewBridge', () => {
     expect(frameRemaining).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the project name as title, the notice and the restart marker', () => {
+    useJobRecoveryStore.setState({
+      phase: 'choosing',
+      plan: plan(),
+      selected: 1,
+      summary: { project_name: 'Coaster' } as never,
+    });
+    render(<ContinueJobPreviewBridge />);
+    expect(screen.getByRole('dialog', { name: 'Coaster' })).toBeDefined();
+    expect(screen.getByText("Check that the material hasn't moved.")).toBeDefined();
+    expect(screen.getByTestId('continue-restart-marker')).toBeDefined();
+  });
+
+  it('Start Here calls startHere, and scrubbing sends the snapped restart point to select', () => {
+    const startHere = vi.fn().mockResolvedValue(undefined);
+    const select = vi.fn();
+    useJobRecoveryStore.setState({ phase: 'choosing', plan: plan(), selected: 1, startHere, select });
+    render(<ContinueJobPreviewBridge />);
+    const startButton = screen.getByRole('button', { name: 'Start Here' }) as HTMLButtonElement;
+    expect(startButton.disabled).toBe(false);
+    fireEvent.click(startButton);
+    expect(startHere).toHaveBeenCalledTimes(1);
+    const slider = screen.getByRole('slider');
+    fireEvent.change(slider, { target: { value: '3' } });
+    expect(select).toHaveBeenLastCalledWith(0);
+    fireEvent.change(slider, { target: { value: '19' } });
+    expect(select).toHaveBeenLastCalledWith(1);
+  });
+
+  it('Escape is ignored while starting', () => {
+    const cancelChoosing = vi.fn();
+    useJobRecoveryStore.setState({ phase: 'starting', plan: plan(), selected: 1, cancelChoosing });
+    render(<ContinueJobPreviewBridge />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(cancelChoosing).not.toHaveBeenCalled();
+  });
+
   it('disables Start Here while a frame is running', () => {
     useMachineStore.setState({ jobProgress: { state: 'running' } as never });
     useJobRecoveryStore.setState({ phase: 'choosing', plan: plan(), selected: 1 });

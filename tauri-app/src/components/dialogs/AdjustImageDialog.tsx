@@ -6,14 +6,12 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Check,
-  EyeOff,
   ImageIcon,
   LoaderCircle,
   Minus,
@@ -45,7 +43,22 @@ import type { RasterAdjustments, RasterMode, RasterSettings } from '../../types/
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { NumberInput } from '../shared/NumberInput';
 import { RangeInput } from '../shared/RangeInput';
-import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
+import { Button } from '../shared/Button';
+import { IconButton } from '../shared/IconButton';
+import { Select } from '../shared/Select';
+import { TextInput } from '../shared/TextInput';
+import { Toggle } from '../shared/Toggle';
+import { Tooltip } from '../shared/Tooltip';
+import { Section } from '../shared/Panel';
+import {
+  DIALOG_TONE,
+  DialogButton,
+  DialogFooter,
+  DialogNotice,
+  DialogSectionHeader,
+} from '../shared/DialogPrimitives';
+
+const HELP_TEXT_CLASS = 'm-0 text-hint text-bb-text-muted';
 
 interface AdjustImageDialogProps {
   objectId: string;
@@ -83,70 +96,6 @@ function nextAdjustPreviewRequestId(): number {
 
 function errorMessage(error: unknown): string {
   return wrapBackendError(error instanceof Error ? error.message : String(error));
-}
-
-function IconButton({
-  icon,
-  label,
-  onClick,
-  disabled = false,
-  testId,
-}: {
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  testId?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-      data-testid={testId}
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-bb-border bg-bb-bg text-bb-text-muted transition-colors hover:border-bb-accent/40 hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-45"
-    >
-      {icon}
-    </button>
-  );
-}
-
-function OptionChip({
-  label,
-  checked,
-  onChange,
-  icon,
-  disabled = false,
-  fullWidth = false,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  icon?: ReactNode;
-  disabled?: boolean;
-  fullWidth?: boolean;
-}) {
-  return (
-    <label
-      className={`flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs transition-colors ${fullWidth ? 'w-full' : ''} ${
-        checked
-          ? 'border-bb-accent/50 bg-bb-accent/10 text-bb-text'
-          : 'border-bb-border bg-bb-bg text-bb-text-muted hover:border-bb-accent/30 hover:bg-bb-hover'
-      } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-    >
-      {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        disabled={disabled}
-        className="h-3.5 w-3.5 accent-bb-accent"
-      />
-    </label>
-  );
 }
 
 export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps) {
@@ -643,7 +592,57 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
   }
   // A sliced depth image is read as it is: the tone controls do nothing.
   const toneDisabled = busy || isDepthMap;
-  const previewPaneClass = `relative min-h-0 flex-1 overflow-hidden rounded-xl border border-bb-accent/35 bg-bb-bg shadow-inner ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`;
+  const previewPaneClass = `relative min-h-0 flex-1 overflow-hidden rounded-bb-panel border border-bb-accent/30 bg-bb-bg shadow-inner ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`;
+  const viewIsFit = Math.abs(zoom - 1) < 1e-6 && Math.abs(pan.x) < 1e-6 && Math.abs(pan.y) < 1e-6;
+  const pixelSampleLabel = `${t('dialog.adjust_image.processed')} 1:1`;
+  const spinner = (size: number) => (
+    <LoaderCircle size={size} className="animate-spin motion-reduce:animate-none" />
+  );
+  const presetOptions = [
+    { value: '', label: t('dialog.adjust_image.select_preset') },
+    ...presets.map((preset) => ({ value: preset.name, label: preset.name })),
+  ];
+  const modeOptions = rasterModeOptions.map((option) => {
+    const unsupported = !grayscale && option.value === 'grayscale';
+    return {
+      value: option.value,
+      label: option.label,
+      disabled: unsupported,
+      secondary: unsupported ? t('common.machine_unsupported') : undefined,
+    };
+  });
+  const cancelPresetName = () => {
+    setShowSaveInput(false);
+    setSavePresetName('');
+  };
+  const renderPaneOverlays = ({
+    loading,
+    loadingLabel,
+    error,
+    onRetry,
+  }: {
+    loading: boolean;
+    loadingLabel: string;
+    error: string | null;
+    onRetry: () => void;
+  }) => (
+    <>
+      {loading && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bb-bg/60">
+          <LoaderCircle size={20} className="animate-spin text-bb-accent motion-reduce:animate-none" />
+          <span className="text-label text-bb-text">{loadingLabel}</span>
+        </div>
+      )}
+      {error && !loading && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bb-bg/85 px-6 text-center" role="alert">
+          <span className="text-label text-bb-error-fg">{error}</span>
+          <Button icon={<RefreshCw size={13} />} onClick={onRetry}>
+            {t('dialog.preview.refresh')}
+          </Button>
+        </div>
+      )}
+    </>
+  );
 
   return createPortal(
     <MovableResizableDialogFrame
@@ -655,48 +654,37 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
       minWidth={780}
       minHeight={520}
       onRequestClose={busy ? undefined : onClose}
-      backdropClassName="bg-black/50"
       headerActions={
-        <button
-          type="button"
+        <IconButton
+          size="xs"
+          icon={<X size={15} />}
+          label={t('common.close')}
           onClick={onClose}
           disabled={busy}
-          aria-label={t('common.close')}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-bb-text-muted transition-colors hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <X size={15} />
-        </button>
+        />
       }
       footer={
-        <div className="flex items-center justify-end gap-2 px-4 py-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className="h-9 rounded-lg border border-bb-border bg-bb-bg px-3 text-xs font-medium text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
-          >
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose} disabled={busy}>
             {t('common.cancel')}
-          </button>
-          <button
-            type="button"
+          </DialogButton>
+          <DialogButton
+            tone={DIALOG_TONE.primary}
             onClick={() => void handleOk()}
             disabled={busy}
             data-testid="adjust-submit"
-            className="flex h-9 min-w-28 items-center justify-center gap-2 rounded-lg bg-bb-accent px-4 text-xs font-semibold text-bb-on-accent transition-colors hover:bg-bb-accent-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-60"
+            icon={applying ? spinner(14) : undefined}
           >
-            {applying && (
-              <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" />
-            )}
             {t('common.ok')}
-          </button>
-        </div>
+          </DialogButton>
+        </DialogFooter>
       }
     >
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <section className="flex min-w-0 flex-1 flex-col p-3 pr-2">
-          <div className="mb-2 flex min-h-9 items-center gap-2">
-            <div className="flex min-w-0 items-center gap-2 text-xs text-bb-text-dim" aria-live="polite">
-              <ImageIcon size={14} className="shrink-0 text-bb-accent" />
+        <section className="flex min-w-0 flex-1 flex-col gap-2 p-3 pr-2">
+          <div className="flex min-h-bb-control items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 text-label text-bb-text-dim" aria-live="polite">
+              <ImageIcon size={14} className="shrink-0" />
               <span className="truncate">
                 {previewLoading
                   ? t('dialog.adjust_image.updating')
@@ -704,39 +692,34 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
               </span>
             </div>
             <div className="flex-1" />
-            <span className="w-12 text-right text-xs tabular-nums text-bb-text-dim">
+            <span className="w-12 text-right text-label tabular-nums text-bb-text-dim">
               {Math.round(zoom * 100)}%
             </span>
             <IconButton
+              size="xs"
               icon={<Minus size={14} />}
               label={t('menus.view.zoom_out')}
               onClick={() => adjustZoom(zoom / 1.2)}
             />
-            <button
-              type="button"
-              onClick={resetView}
-              aria-pressed={
-                Math.abs(zoom - 1) < 1e-6 && Math.abs(pan.x) < 1e-6 && Math.abs(pan.y) < 1e-6
-              }
-              className="h-8 rounded-lg border border-bb-border bg-bb-bg px-2.5 text-xs text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent aria-pressed:border-bb-accent/50 aria-pressed:bg-bb-accent/10"
-            >
+            <Button tone={viewIsFit ? 'tint' : 'default'} onClick={resetView} aria-pressed={viewIsFit}>
               {t('dialog.trace_image.fit')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPixelSample((enabled) => !enabled);
-                resetView();
-              }}
-              aria-label={`${t('dialog.adjust_image.processed')} 1:1`}
-              title={`${t('dialog.adjust_image.processed')} 1:1`}
-              aria-pressed={pixelSample}
-              data-testid="adjust-pixel-sample"
-              className="h-8 rounded-lg border border-bb-border bg-bb-bg px-2.5 text-xs text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent aria-pressed:border-bb-accent/50 aria-pressed:bg-bb-accent/10"
-            >
-              1:1
-            </button>
+            </Button>
+            <Tooltip label={pixelSampleLabel}>
+              <Button
+                tone={pixelSample ? 'tint' : 'default'}
+                onClick={() => {
+                  setPixelSample((enabled) => !enabled);
+                  resetView();
+                }}
+                aria-label={pixelSampleLabel}
+                aria-pressed={pixelSample}
+                data-testid="adjust-pixel-sample"
+              >
+                1:1
+              </Button>
+            </Tooltip>
             <IconButton
+              size="xs"
               icon={<Plus size={14} />}
               label={t('menus.view.zoom_in')}
               onClick={() => adjustZoom(zoom * 1.2)}
@@ -745,7 +728,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
 
           <div className="flex min-h-0 flex-1 gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div className="flex items-center justify-between px-1 text-xs">
+              <div className="flex items-center justify-between px-1 text-label">
                 <span className="font-medium text-bb-text">{t('dialog.adjust_image.original')}</span>
                 <span className="tabular-nums text-bb-text-dim">
                   {sourceWidth > 0 ? `${sourceWidth} × ${sourceHeight}` : ''}
@@ -772,30 +755,17 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                     }}
                   />
                 )}
-                {sourceLoading && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/30">
-                    <LoaderCircle size={20} className="animate-spin text-bb-accent motion-reduce:animate-none" />
-                    <span className="text-xs text-bb-text">{t('dialog.adjust_image.loading')}</span>
-                  </div>
-                )}
-                {sourceError && !sourceLoading && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 px-6 text-center" role="alert">
-                    <span className="text-xs text-bb-error-fg">{sourceError}</span>
-                    <button
-                      type="button"
-                      onClick={() => setSourceRefreshToken((token) => token + 1)}
-                      className="flex h-8 items-center gap-1.5 rounded-lg border border-bb-border bg-bb-panel px-2.5 text-xs text-bb-text hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent"
-                    >
-                      <RefreshCw size={13} />
-                      {t('dialog.preview.refresh')}
-                    </button>
-                  </div>
-                )}
+                {renderPaneOverlays({
+                  loading: sourceLoading,
+                  loadingLabel: t('dialog.adjust_image.loading'),
+                  error: sourceError,
+                  onRetry: () => setSourceRefreshToken((token) => token + 1),
+                })}
               </div>
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div className="flex items-center justify-between px-1 text-xs">
+              <div className="flex items-center justify-between px-1 text-label">
                 <span className="font-medium text-bb-text">{t('dialog.adjust_image.processed')}</span>
                 <span className="tabular-nums text-bb-text-dim">
                   {previewData ? `${previewData.width} × ${previewData.height}` : ''}
@@ -822,27 +792,14 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                     style={previewTransform}
                   />
                 )}
-                {previewLoading && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/30">
-                    <LoaderCircle size={20} className="animate-spin text-bb-accent motion-reduce:animate-none" />
-                    <span className="text-xs text-bb-text">{t('dialog.adjust_image.updating')}</span>
-                  </div>
-                )}
-                {previewError && !previewLoading && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/50 px-6 text-center" role="alert">
-                    <span className="text-xs text-bb-error-fg">{previewError}</span>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewRefreshToken((token) => token + 1)}
-                      className="flex h-8 items-center gap-1.5 rounded-lg border border-bb-border bg-bb-panel px-2.5 text-xs text-bb-text hover:border-bb-accent/40 hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent"
-                    >
-                      <RefreshCw size={13} />
-                      {t('dialog.preview.refresh')}
-                    </button>
-                  </div>
-                )}
+                {renderPaneOverlays({
+                  loading: previewLoading,
+                  loadingLabel: t('dialog.adjust_image.updating'),
+                  error: previewError,
+                  onRetry: () => setPreviewRefreshToken((token) => token + 1),
+                })}
                 {!previewData && !previewLoading && !previewError && (
-                  <div className="absolute inset-0 flex items-center justify-center text-xs text-bb-text-dim">
+                  <div className="absolute inset-0 flex items-center justify-center text-label text-bb-text-dim">
                     {t('dialog.adjust_image.no_preview')}
                   </div>
                 )}
@@ -850,97 +807,89 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
             </div>
           </div>
 
-          <div className="mt-2 flex items-center gap-2">
-            <OptionChip
-              label={t('dialog.adjust_image.invert_display')}
-              checked={invertDisplay}
-              onChange={setInvertDisplay}
-              icon={<EyeOff size={12} />}
-            />
-          </div>
-          <div className={`mt-1 ${INSPECTOR_HELP_TEXT_CLASS}`} data-testid="invert-display-help">
-            {t('dialog.adjust_image.invert_display_help', {
-              defaultValue: 'Preview only. The saved image and laser output are unchanged.',
-            })}
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center">
+              <Toggle
+                label={t('dialog.adjust_image.invert_display')}
+                checked={invertDisplay}
+                onChange={setInvertDisplay}
+              />
+            </div>
+            <p className={HELP_TEXT_CLASS} data-testid="invert-display-help">
+              {t('dialog.adjust_image.invert_display_help', {
+                defaultValue: 'Preview only. The saved image and laser output are unchanged.',
+              })}
+            </p>
           </div>
         </section>
 
-        <aside className="w-[330px] shrink-0 overflow-y-auto border-l border-bb-border bg-bb-surface">
-          <div className="flex h-10 items-center justify-between border-b border-bb-border bg-gradient-to-r from-bb-accent/10 to-bb-surface/30 px-3">
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal size={14} className="text-bb-accent" />
-              <span className="text-xs font-medium text-bb-text">{t('menus.edit.settings')}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                data-testid="adjust-auto"
-                onClick={() => void handleAutoAdjust()}
-                disabled={toneDisabled}
-                className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs text-bb-text-muted transition-colors hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {autoAdjusting ? (
-                  <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <Sparkles size={13} />
-                )}
-                {t('dialog.adjust_image.auto')}
-              </button>
-              <button
-                type="button"
-                onClick={handleResetAll}
-                disabled={busy}
-                aria-label={t('dialog.adjust_image.reset_all')}
-                title={t('dialog.adjust_image.reset_all')}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-bb-text-muted transition-colors hover:bg-bb-hover hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <RotateCcw size={13} />
-              </button>
-            </div>
-          </div>
+        <aside className="w-[330px] shrink-0 overflow-y-auto border-l border-bb-border">
+          <DialogSectionHeader
+            icon={<SlidersHorizontal size={14} />}
+            title={t('menus.edit.settings')}
+            actions={
+              <>
+                <Button
+                  tone="quiet"
+                  data-testid="adjust-auto"
+                  onClick={() => void handleAutoAdjust()}
+                  disabled={toneDisabled}
+                  icon={autoAdjusting ? spinner(13) : <Sparkles size={13} />}
+                >
+                  {t('dialog.adjust_image.auto')}
+                </Button>
+                <IconButton
+                  size="xs"
+                  icon={<RotateCcw size={13} />}
+                  label={t('dialog.adjust_image.reset_all')}
+                  onClick={handleResetAll}
+                  disabled={busy}
+                />
+              </>
+            }
+          />
 
-          <div className="flex flex-col gap-4 p-3">
-            <section className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-bb-text">
-                  {t('dialog.adjust_image.presets')}
-                </span>
-                <div className="flex items-center gap-1">
-                  <IconButton
-                    icon={presetSaving ? <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" /> : <Save size={13} />}
-                    label={t('common.save')}
-                    onClick={() => setShowSaveInput(true)}
-                    disabled={busy || showSaveInput}
-                  />
-                  <IconButton
-                    icon={presetDeleting ? <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" /> : <Trash2 size={13} />}
-                    label={t('dialog.adjust_image.delete')}
-                    onClick={() => void handlePresetDelete()}
-                    disabled={busy || !selectedPreset}
-                  />
-                </div>
+          <Section
+            title={t('dialog.adjust_image.presets')}
+            actions={
+              <div className="flex items-center gap-1">
+                <IconButton
+                  size="xs"
+                  icon={presetSaving ? spinner(13) : <Save size={13} />}
+                  label={t('common.save')}
+                  onClick={() => setShowSaveInput(true)}
+                  disabled={busy || showSaveInput}
+                />
+                <IconButton
+                  size="xs"
+                  icon={presetDeleting ? spinner(13) : <Trash2 size={13} />}
+                  label={t('dialog.adjust_image.delete')}
+                  onClick={() => void handlePresetDelete()}
+                  disabled={busy || !selectedPreset}
+                />
               </div>
-              <select
-                data-testid="adjust-preset-select"
-                value={selectedPreset}
-                onChange={(event) => applyPreset(event.target.value)}
-                disabled={busy}
-                aria-label={t('dialog.adjust_image.presets')}
-                className="h-8 w-full rounded-lg border border-bb-control-border bg-bb-input px-2 text-xs text-bb-text focus:border-bb-accent focus:outline-none disabled:opacity-50"
-              >
-                <option value="">{t('dialog.adjust_image.select_preset')}</option>
-                {presets.map((preset) => (
-                  <option key={preset.name} value={preset.name}>
-                    {preset.name}
-                  </option>
-                ))}
-              </select>
-              {showSaveInput && (
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
+            }
+          >
+            <Select
+              label={t('dialog.adjust_image.presets')}
+              hideLabel
+              value={selectedPreset}
+              options={presetOptions}
+              onChange={applyPreset}
+              disabled={busy}
+              selectClassName="w-full"
+              testId="adjust-preset-select"
+            />
+            {showSaveInput && (
+              <div className="flex items-center gap-1.5">
+                <div className="min-w-0 flex-1">
+                  <TextInput
+                    label={t('dialog.adjust_image.preset_name')}
+                    labelHidden
+                    placeholder={t('dialog.adjust_image.preset_name')}
+                    inputWidthClassName="w-full"
                     value={savePresetName}
-                    onChange={(event) => setSavePresetName(event.target.value)}
+                    onChange={setSavePresetName}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && savePresetName.trim()) {
                         event.preventDefault();
@@ -949,160 +898,138 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                       } else if (event.key === 'Escape') {
                         event.preventDefault();
                         event.stopPropagation();
-                        setShowSaveInput(false);
-                        setSavePresetName('');
+                        cancelPresetName();
                       }
                     }}
-                    placeholder={t('dialog.adjust_image.preset_name')}
-                    aria-label={t('dialog.adjust_image.preset_name')}
                     autoFocus
                     disabled={presetSaving}
-                    className="h-8 min-w-0 flex-1 rounded-lg border border-bb-control-border bg-bb-input px-2 text-xs text-bb-text focus:border-bb-accent focus:outline-none"
-                  />
-                  <IconButton
-                    icon={<Check size={13} />}
-                    label={t('common.ok')}
-                    onClick={() => void handlePresetSave()}
-                    disabled={!savePresetName.trim() || presetSaving}
-                    testId="adjust-save-preset-confirm"
-                  />
-                  <IconButton
-                    icon={<X size={13} />}
-                    label={t('common.cancel')}
-                    onClick={() => {
-                      setShowSaveInput(false);
-                      setSavePresetName('');
-                    }}
-                    disabled={presetSaving}
+                    data-testid="adjust-preset-name"
                   />
                 </div>
-              )}
-            </section>
+                <IconButton
+                  size="xs"
+                  icon={<Check size={13} />}
+                  label={t('common.ok')}
+                  onClick={() => void handlePresetSave()}
+                  disabled={!savePresetName.trim() || presetSaving}
+                  testId="adjust-save-preset-confirm"
+                />
+                <IconButton
+                  size="xs"
+                  icon={<X size={13} />}
+                  label={t('common.cancel')}
+                  onClick={cancelPresetName}
+                  disabled={presetSaving}
+                />
+              </div>
+            )}
+          </Section>
 
-            <div className="border-t border-bb-border pt-3">
-              <div className="mb-3 text-xs font-medium text-bb-text">
-                {t('dialog.adjust_image.image_settings')}
-              </div>
-              <div className="flex flex-col gap-3">
-                {isDepthMap && (
-                  <div className="rounded-md border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-xs text-bb-warning-fg">
-                    {t('dialog.adjust_image.depth_map_no_adjustments')}
-                  </div>
-                )}
-                <RangeInput label={t('dialog.adjust_image.contrast')} value={contrast} onChange={setContrast} min={-1} max={1} step={0.01} disabled={toneDisabled} testId="adjust-contrast" />
-                <RangeInput label={t('dialog.adjust_image.brightness')} value={brightness} onChange={setBrightness} min={-1} max={1} step={0.01} disabled={toneDisabled} testId="adjust-brightness" />
-                <RangeInput label={t('dialog.adjust_image.gamma')} value={gamma} onChange={setGamma} min={0.1} max={3} step={0.01} disabled={toneDisabled} testId="adjust-gamma" />
-                {(mode === 'threshold' || rasterSettings?.pass_through) && (
-                  <RangeInput label={t('dialog.adjust_image.threshold')} value={threshold} onChange={(value) => setThreshold(Math.round(value))} min={0} max={255} step={1} disabled={toneDisabled} testId="adjust-threshold" />
-                )}
-                {!rasterSettings?.pass_through && (
-                  <>
-                    <RangeInput label={t('dialog.adjust_image.saturation')} value={saturation} onChange={setSaturation} min={0} max={2} step={0.01} disabled={toneDisabled} testId="adjust-saturation" />
-                    <RangeInput label={t('dialog.adjust_image.sharpen')} value={sharpen} onChange={setSharpen} min={0} max={2} step={0.01} disabled={toneDisabled} testId="adjust-sharpen" />
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <OptionChip
-                        label={t('dialog.adjust_image.invert')}
-                        checked={invertAdjust}
-                        onChange={(checked) => {
-                          setInvertAdjust(checked);
-                          if (checked) setNegative(false);
-                        }}
-                        disabled={toneDisabled}
-                        fullWidth
-                      />
-                      <OptionChip label={t('dialog.adjust_image.edge_enhance')} checked={edgeEnhance} onChange={setEdgeEnhance} disabled={toneDisabled} fullWidth />
-                    </div>
-                    <div className={INSPECTOR_HELP_TEXT_CLASS}>
-                      {t('dialog.adjust_image.invert_adjustment_help', {
-                        defaultValue: 'Invert is saved with this image and runs before the layer’s raster processing.',
-                      })}
-                    </div>
-                  </>
-                )}
-                <RangeInput label={t('dialog.adjust_image.enhance_radius')} value={enhanceRadius} onChange={setEnhanceRadius} min={0} max={10} step={0.1} disabled={toneDisabled} testId="adjust-enhance-radius" />
-                <RangeInput label={t('dialog.adjust_image.enhance_amount')} value={enhanceAmount} onChange={setEnhanceAmount} min={0} max={3} step={0.1} disabled={toneDisabled} testId="adjust-enhance-amount" />
-                <RangeInput label={t('dialog.adjust_image.enhance_denoise')} value={enhanceDenoise} onChange={setEnhanceDenoise} min={0} max={3} step={0.1} disabled={toneDisabled} testId="adjust-enhance-denoise" />
-              </div>
-            </div>
-
-            <div className="border-t border-bb-border pt-3">
-              <div className="mb-3 text-xs font-medium text-bb-text">
-                {t('dialog.adjust_image.layer_settings')}
-              </div>
-              <div className="flex flex-col gap-2.5">
-                <label className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-bb-text-muted">{t('dialog.adjust_image.image_mode')}</span>
-                  <select
-                    value={mode}
-                    onChange={(event) => setMode(event.target.value as RasterMode)}
-                    disabled={busy}
-                    className="h-8 w-40 rounded-lg border border-bb-control-border bg-bb-input px-2 text-xs text-bb-text focus:border-bb-accent focus:outline-none disabled:opacity-50"
-                  >
-                    {rasterModeOptions.map((option) => (
-                      <option key={option.value} value={option.value} disabled={!grayscale && option.value === 'grayscale'}>
-                        {option.label}{!grayscale && option.value === 'grayscale' && ` · ${t('common.machine_unsupported')}`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <OptionChip
-                  label={t('dialog.adjust_image.negative_image')}
-                  checked={negative}
+          <Section title={t('dialog.adjust_image.image_settings')}>
+            {isDepthMap && (
+              <DialogNotice tone="warning">
+                {t('dialog.adjust_image.depth_map_no_adjustments')}
+              </DialogNotice>
+            )}
+            <RangeInput label={t('dialog.adjust_image.contrast')} value={contrast} onChange={setContrast} min={-1} max={1} step={0.01} disabled={toneDisabled} testId="adjust-contrast" />
+            <RangeInput label={t('dialog.adjust_image.brightness')} value={brightness} onChange={setBrightness} min={-1} max={1} step={0.01} disabled={toneDisabled} testId="adjust-brightness" />
+            <RangeInput label={t('dialog.adjust_image.gamma')} value={gamma} onChange={setGamma} min={0.1} max={3} step={0.01} disabled={toneDisabled} testId="adjust-gamma" />
+            {(mode === 'threshold' || rasterSettings?.pass_through) && (
+              <RangeInput label={t('dialog.adjust_image.threshold')} value={threshold} onChange={(value) => setThreshold(Math.round(value))} min={0} max={255} step={1} disabled={toneDisabled} testId="adjust-threshold" />
+            )}
+            {!rasterSettings?.pass_through && (
+              <>
+                <RangeInput label={t('dialog.adjust_image.saturation')} value={saturation} onChange={setSaturation} min={0} max={2} step={0.01} disabled={toneDisabled} testId="adjust-saturation" />
+                <RangeInput label={t('dialog.adjust_image.sharpen')} value={sharpen} onChange={setSharpen} min={0} max={2} step={0.01} disabled={toneDisabled} testId="adjust-sharpen" />
+                <Toggle
+                  label={t('dialog.adjust_image.invert')}
+                  checked={invertAdjust}
                   onChange={(checked) => {
-                    setNegative(checked);
-                    if (checked) setInvertAdjust(false);
+                    setInvertAdjust(checked);
+                    if (checked) setNegative(false);
                   }}
-                  disabled={busy}
-                  fullWidth
+                  disabled={toneDisabled}
                 />
-                <div
-                  data-testid={invertAdjust && negative ? 'double-invert-warning' : undefined}
-                  className={invertAdjust && negative
-                    ? 'rounded-md border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-xs text-bb-warning-fg'
-                    : INSPECTOR_HELP_TEXT_CLASS}
-                >
-                  {t('dialog.adjust_image.negative_image_help', {
-                    defaultValue: 'Negative Image inverts the layer output. If Invert above is also on, the two inversions can cancel.',
+                <Toggle label={t('dialog.adjust_image.edge_enhance')} checked={edgeEnhance} onChange={setEdgeEnhance} disabled={toneDisabled} />
+                <p className={HELP_TEXT_CLASS}>
+                  {t('dialog.adjust_image.invert_adjustment_help', {
+                    defaultValue: 'Invert is saved with this image and runs before the layer’s raster processing.',
                   })}
-                </div>
-                {mode === 'halftone' && (
-                  <>
-                    <NumberInput label={t('dialog.adjust_image.cells_per_inch')} value={halftoneCpi} onChange={(value) => setHalftoneCpi(Math.round(value))} min={1} max={100} step={1} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
-                    <NumberInput label={t('dialog.adjust_image.halftone_angle')} value={halftoneAngle} onChange={setHalftoneAngle} min={0} max={360} step={0.5} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
-                  </>
-                )}
-                {mode === 'newsprint' && (
-                  <>
-                    <NumberInput label={t('dialog.adjust_image.newsprint_angle')} value={newsprintAngle} onChange={setNewsprintAngle} min={0} max={360} step={1} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
-                    <NumberInput label={t('dialog.adjust_image.frequency')} value={newsprintFreq} onChange={setNewsprintFreq} min={1} max={100} step={1} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
-                  </>
-                )}
-                <NumberInput
-                  label={labelWithUnit(t('dialog.adjust_image.line_interval'), lengthUnitLabel(displayUnit))}
-                  value={roundDisplayLength(mmToDisplay(lineInterval, displayUnit), displayUnit)}
-                  onChange={(value) => setLineInterval(displayToMm(value, displayUnit))}
-                  min={mmToDisplay(0.01, displayUnit)}
-                  max={mmToDisplay(10, displayUnit)}
-                  step={lengthStep(displayUnit, 0.001, 0.001)}
-                  disabled={busy}
-                  inputWidthClassName={numberInputWidthClassName}
-                />
-                <NumberInput
-                  label={t('dialog.adjust_image.dpi')}
-                  value={dpi}
-                  onChange={(value) => {
-                    const nextDpi = Math.max(1, value);
-                    setLineInterval(parseFloat((25.4 / nextDpi).toFixed(4)));
-                  }}
-                  min={1}
-                  max={2540}
-                  step={1}
-                  disabled={busy}
-                  inputWidthClassName={numberInputWidthClassName}
-                />
-              </div>
-            </div>
-          </div>
+                </p>
+              </>
+            )}
+            <RangeInput label={t('dialog.adjust_image.enhance_radius')} value={enhanceRadius} onChange={setEnhanceRadius} min={0} max={10} step={0.1} disabled={toneDisabled} testId="adjust-enhance-radius" />
+            <RangeInput label={t('dialog.adjust_image.enhance_amount')} value={enhanceAmount} onChange={setEnhanceAmount} min={0} max={3} step={0.1} disabled={toneDisabled} testId="adjust-enhance-amount" />
+            <RangeInput label={t('dialog.adjust_image.enhance_denoise')} value={enhanceDenoise} onChange={setEnhanceDenoise} min={0} max={3} step={0.1} disabled={toneDisabled} testId="adjust-enhance-denoise" />
+          </Section>
+
+          <Section title={t('dialog.adjust_image.layer_settings')}>
+            <Select
+              label={t('dialog.adjust_image.image_mode')}
+              value={mode}
+              options={modeOptions}
+              onChange={(value) => setMode(value as RasterMode)}
+              disabled={busy}
+              selectClassName="w-40"
+            />
+            <Toggle
+              label={t('dialog.adjust_image.negative_image')}
+              checked={negative}
+              onChange={(checked) => {
+                setNegative(checked);
+                if (checked) setInvertAdjust(false);
+              }}
+              disabled={busy}
+            />
+            {invertAdjust && negative ? (
+              <DialogNotice tone="warning" testId="double-invert-warning">
+                {t('dialog.adjust_image.negative_image_help', {
+                  defaultValue: 'Negative Image inverts the layer output. If Invert above is also on, the two inversions can cancel.',
+                })}
+              </DialogNotice>
+            ) : (
+              <p className={HELP_TEXT_CLASS}>
+                {t('dialog.adjust_image.negative_image_help', {
+                  defaultValue: 'Negative Image inverts the layer output. If Invert above is also on, the two inversions can cancel.',
+                })}
+              </p>
+            )}
+            {mode === 'halftone' && (
+              <>
+                <NumberInput label={t('dialog.adjust_image.cells_per_inch')} value={halftoneCpi} onChange={(value) => setHalftoneCpi(Math.round(value))} min={1} max={100} step={1} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
+                <NumberInput label={t('dialog.adjust_image.halftone_angle')} value={halftoneAngle} onChange={setHalftoneAngle} min={0} max={360} step={0.5} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
+              </>
+            )}
+            {mode === 'newsprint' && (
+              <>
+                <NumberInput label={t('dialog.adjust_image.newsprint_angle')} value={newsprintAngle} onChange={setNewsprintAngle} min={0} max={360} step={1} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
+                <NumberInput label={t('dialog.adjust_image.frequency')} value={newsprintFreq} onChange={setNewsprintFreq} min={1} max={100} step={1} disabled={busy} inputWidthClassName={numberInputWidthClassName} />
+              </>
+            )}
+            <NumberInput
+              label={labelWithUnit(t('dialog.adjust_image.line_interval'), lengthUnitLabel(displayUnit))}
+              value={roundDisplayLength(mmToDisplay(lineInterval, displayUnit), displayUnit)}
+              onChange={(value) => setLineInterval(displayToMm(value, displayUnit))}
+              min={mmToDisplay(0.01, displayUnit)}
+              max={mmToDisplay(10, displayUnit)}
+              step={lengthStep(displayUnit, 0.001, 0.001)}
+              disabled={busy}
+              inputWidthClassName={numberInputWidthClassName}
+            />
+            <NumberInput
+              label={t('dialog.adjust_image.dpi')}
+              value={dpi}
+              onChange={(value) => {
+                const nextDpi = Math.max(1, value);
+                setLineInterval(parseFloat((25.4 / nextDpi).toFixed(4)));
+              }}
+              min={1}
+              max={2540}
+              step={1}
+              disabled={busy}
+              inputWidthClassName={numberInputWidthClassName}
+            />
+          </Section>
         </aside>
       </div>
     </MovableResizableDialogFrame>,

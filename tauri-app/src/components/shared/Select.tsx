@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from '../../icons';
+import { Tooltip } from './Tooltip';
 
 export interface SelectOption {
   value: string;
@@ -47,6 +48,11 @@ function optionText(option: SelectOption): string {
   return option.secondary ? `${option.label}${SECONDARY_SEPARATOR}${option.secondary}` : option.label;
 }
 
+/** True when the text in `el` is wider than the room it has (cut off with an ellipsis). */
+function overflows(el: Element | null | undefined): boolean {
+  return Boolean(el && el.scrollWidth > el.clientWidth);
+}
+
 function computePosition(trigger: HTMLElement, optionCount: number): CSSProperties {
   const rect = trigger.getBoundingClientRect();
   const wanted = Math.min(MAX_LIST_HEIGHT, Math.max(1, optionCount) * ROW_HEIGHT + LIST_PADDING);
@@ -75,6 +81,10 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState<CSSProperties>({});
+  const shownRef = useRef<HTMLSpanElement>(null);
+  // Measured when the pointer or focus arrives, so a tooltip only appears for text that is cut off.
+  const [triggerCutOff, setTriggerCutOff] = useState(false);
+  const [cutOffOption, setCutOffOption] = useState<number | null>(null);
 
   const selectedIndex = options.findIndex((o) => o.value === value);
   const shownLabel = selectedIndex >= 0 ? optionText(options[selectedIndex]) : value;
@@ -115,10 +125,11 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
       const option = options[index];
       // A disabled option (shown because the project already uses it) is not choosable.
       if (option?.disabled) return;
-      if (option) onChange(option.value);
+      // As with a native select, picking the value already selected is not a change.
+      if (option && option.value !== value) onChange(option.value);
       close(true);
     },
-    [close, onChange, options],
+    [close, onChange, options, value],
   );
 
   // Close on outside press, window resize, or scrolling that moves the trigger.
@@ -150,6 +161,12 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
   }, [open]);
 
   useEffect(() => () => clearTimeout(typed.current.timer), []);
+
+  // A pick changes the shown text while focus stays on the trigger (keyboard),
+  // so measure it again: a short value that fits must not keep the tooltip.
+  useLayoutEffect(() => {
+    setTriggerCutOff(overflows(shownRef.current));
+  }, [shownLabel]);
 
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -280,36 +297,40 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
       >
         {label}
       </span>
-      <button
-        ref={triggerRef}
-        type="button"
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        aria-labelledby={labelId}
-        aria-describedby={describedBy}
-        aria-activedescendant={activeId}
-        data-testid={testId}
-        disabled={disabled}
-        onClick={() => (open ? close(false) : openList())}
-        onKeyDown={onKeyDown}
-        style={selectClassName ? undefined : { minWidth: '6rem' }}
-        className={`${selectClassName ?? ''} ${truncateLabel ? 'shrink-0 ' : ''}inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
-      >
-        {/* Every label is stacked in one cell so the trigger is as wide as the longest and never clips. */}
-        <span className="grid min-w-0 flex-1">
-          <span className="col-start-1 row-start-1 truncate">{shownLabel}</span>
-          {options.map((o) => (
-            <span key={o.value} aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden whitespace-nowrap">
-              {optionText(o)}
-            </span>
-          ))}
-        </span>
-        {/* Drawn first (order-first) but placed after the label in the DOM, so the label stays the first nested span. */}
-        {shownAdornment ? <span aria-hidden className="order-first flex shrink-0">{shownAdornment}</span> : null}
-        <ChevronDown size={12} className="shrink-0 text-bb-text-muted" aria-hidden />
-      </button>
+      <Tooltip label={!open && triggerCutOff ? shownLabel : ''}>
+        <button
+          ref={triggerRef}
+          type="button"
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          aria-labelledby={labelId}
+          aria-describedby={describedBy}
+          aria-activedescendant={activeId}
+          data-testid={testId}
+          disabled={disabled}
+          onClick={() => (open ? close(false) : openList())}
+          onKeyDown={onKeyDown}
+          onMouseEnter={() => setTriggerCutOff(overflows(shownRef.current))}
+          onFocus={() => setTriggerCutOff(overflows(shownRef.current))}
+          style={selectClassName ? undefined : { minWidth: '6rem' }}
+          className={`${selectClassName ?? ''} ${truncateLabel ? 'shrink-0 ' : ''}inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
+        >
+          {/* Every label is stacked in one cell so the trigger is as wide as the longest and never clips. */}
+          <span className="grid min-w-0 flex-1">
+            <span ref={shownRef} className="col-start-1 row-start-1 truncate">{shownLabel}</span>
+            {options.map((o) => (
+              <span key={o.value} aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden whitespace-nowrap">
+                {optionText(o)}
+              </span>
+            ))}
+          </span>
+          {/* Drawn first (order-first) but placed after the label in the DOM, so the label stays the first nested span. */}
+          {shownAdornment ? <span aria-hidden className="order-first flex shrink-0">{shownAdornment}</span> : null}
+          <ChevronDown size={12} className="shrink-0 text-bb-text-muted" aria-hidden />
+        </button>
+      </Tooltip>
       {open &&
         createPortal(
           <ul
@@ -321,30 +342,32 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
             className="z-[9900] m-0 list-none overflow-y-auto rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover"
           >
             {options.map((o, index) => (
-              <li
-                key={o.value}
-                id={optionId(index)}
-                role="option"
-                data-value={o.value}
-                aria-selected={index === selectedIndex}
-                aria-disabled={o.disabled || undefined}
-                onMouseMove={() => {
-                  if (!o.disabled) setActive(index);
-                }}
-                onClick={() => choose(index)}
-                className={`flex h-7 items-center gap-2 whitespace-nowrap rounded-bb-control pl-2 pr-2 text-label ${
-                  o.disabled ? 'cursor-default text-bb-text-disabled' : 'cursor-pointer text-bb-text'
-                } ${index === active && !o.disabled ? 'bg-bb-hover' : ''}`}
-              >
-                {o.adornment ? <span aria-hidden className="flex shrink-0">{o.adornment}</span> : null}
-                <span className="min-w-0 flex-1">
-                  {o.label}
-                  {o.secondary && (
-                    <span className="text-bb-text-muted">{`${SECONDARY_SEPARATOR}${o.secondary}`}</span>
-                  )}
-                </span>
-                {index === selectedIndex && <Check size={12} className="shrink-0 text-bb-accent" aria-hidden />}
-              </li>
+              <Tooltip key={o.value} label={cutOffOption === index ? optionText(o) : ''}>
+                <li
+                  id={optionId(index)}
+                  role="option"
+                  data-value={o.value}
+                  aria-selected={index === selectedIndex}
+                  aria-disabled={o.disabled || undefined}
+                  onMouseMove={() => {
+                    if (!o.disabled) setActive(index);
+                  }}
+                  onMouseEnter={(e) => setCutOffOption(overflows(e.currentTarget.querySelector('[data-option-label]')) ? index : null)}
+                  onClick={() => choose(index)}
+                  className={`flex h-7 items-center gap-2 whitespace-nowrap rounded-bb-control pl-2 pr-2 text-label ${
+                    o.disabled ? 'cursor-default text-bb-text-disabled' : 'cursor-pointer text-bb-text'
+                  } ${index === active && !o.disabled ? 'bg-bb-hover' : ''}`}
+                >
+                  {o.adornment ? <span aria-hidden className="flex shrink-0">{o.adornment}</span> : null}
+                  <span data-option-label className="min-w-0 flex-1 truncate">
+                    {o.label}
+                    {o.secondary && (
+                      <span className="text-bb-text-muted">{`${SECONDARY_SEPARATOR}${o.secondary}`}</span>
+                    )}
+                  </span>
+                  {index === selectedIndex && <Check size={12} className="shrink-0 text-bb-accent" aria-hidden />}
+                </li>
+              </Tooltip>
             ))}
           </ul>,
           document.body,

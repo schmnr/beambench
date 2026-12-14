@@ -88,7 +88,9 @@ jobs:
   macos-serial:
     name: macOS serial initialization regression
     runs-on: macos-15
-    timeout-minutes: 15
+    # The tests take about two minutes. The rest is room for a hosted Mac to
+    # start: the job has been cancelled at 15 minutes before its first step.
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

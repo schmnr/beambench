@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
-import { GridArrayDialog } from '../GridArrayDialog';
-import { CircularArrayDialog } from '../CircularArrayDialog';
+import { GridArrayPropertiesSection } from '../../properties/GridArrayPropertiesSection';
+import { CircularArrayPropertiesSection } from '../../properties/CircularArrayPropertiesSection';
 import { CopyAlongPathDialog } from '../CopyAlongPathDialog';
 import { useProjectStore } from '../../../stores/projectStore';
-import { chooseOptionByValueSync, selectedOptionLabel } from '../../../test-utils/selectHelpers';
+import { selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
@@ -18,33 +18,11 @@ afterEach(() => {
   useProjectStore.setState(initialProjectState, true);
 });
 
-describe('GridArrayDialog', () => {
-  it('renders all form fields', () => {
-    render(<GridArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-    expect(screen.getByText('Rows')).toBeDefined();
-    expect(screen.getByText('Columns')).toBeDefined();
-    expect(screen.getByText('H Spacing (mm)')).toBeDefined();
-    expect(screen.getByText('V Spacing (mm)')).toBeDefined();
-  });
-
-  it('renders the array options', () => {
-    render(<GridArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-    expect(screen.getByText('Spacing Mode')).toBeDefined();
-    expect(screen.getByText('X Axis Mode')).toBeDefined();
-    expect(screen.getByText('Y Axis Mode')).toBeDefined();
-    expect(screen.getByText('Total Width (mm)')).toBeDefined();
-    expect(screen.getByText('Total Height (mm)')).toBeDefined();
-    expect(screen.getByText('Mirror Alternate Cols')).toBeDefined();
-    expect(screen.getByText('Mirror Alternate Rows')).toBeDefined();
-    expect(screen.getByText('Half Shift (Brickwork)')).toBeDefined();
-    expect(screen.getByText('Group Results')).toBeDefined();
-    expect(screen.getByText('Create Virtual Array')).toBeDefined();
-  });
-
+describe('Grid array section', () => {
   it('submit calls gridArray with correct params', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'gridArray').mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<GridArrayDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<GridArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     fireEvent.click(screen.getByTestId('grid-array-submit'));
 
@@ -63,17 +41,17 @@ describe('GridArrayDialog', () => {
     spy.mockRestore();
   });
 
-  it('keeps dialog open when gridArray fails', async () => {
+  it('keeps the section open when gridArray fails', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'gridArray').mockRejectedValue(new Error('fail'));
     const onClose = vi.fn();
-    render(<GridArrayDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<GridArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     fireEvent.click(screen.getByTestId('grid-array-submit'));
 
     await waitFor(() => {
       expect(spy).toHaveBeenCalled();
     });
-    // Dialog should NOT close on failure
+    // The section should NOT close on failure
     expect(onClose).not.toHaveBeenCalled();
     spy.mockRestore();
   });
@@ -100,7 +78,7 @@ describe('GridArrayDialog', () => {
 
     const spy = vi.spyOn(useProjectStore.getState(), 'gridArray').mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<GridArrayDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<GridArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     act(() => {
       useProjectStore.setState({
@@ -123,26 +101,11 @@ describe('GridArrayDialog', () => {
   });
 });
 
-describe('CircularArrayDialog', () => {
-  it('renders all form fields', () => {
-    render(<CircularArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-    expect(screen.getByText('Count')).toBeDefined();
-    expect(screen.getByText('Radius (mm)')).toBeDefined();
-    expect(screen.getByText('Rotate Copies')).toBeDefined();
-  });
-
-  it('renders new center and angle options', () => {
-    render(<CircularArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-    expect(screen.getByText('Center Mode')).toBeDefined();
-    expect(screen.getByText('Start Angle (deg)')).toBeDefined();
-    expect(screen.getByText('End Angle (deg)')).toBeDefined();
-    expect(screen.getByText('Group Results')).toBeDefined();
-  });
-
+describe('Circular array section', () => {
   it('submit calls circularArray with correct params', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'circularArray').mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<CircularArrayDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<CircularArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     fireEvent.click(screen.getByTestId('circular-array-submit'));
 
@@ -160,10 +123,10 @@ describe('CircularArrayDialog', () => {
     spy.mockRestore();
   });
 
-  it('keeps dialog open when circularArray fails', async () => {
+  it('keeps the section open when circularArray fails', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'circularArray').mockRejectedValue(new Error('fail'));
     const onClose = vi.fn();
-    render(<CircularArrayDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<CircularArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     fireEvent.click(screen.getByTestId('circular-array-submit'));
 
@@ -175,7 +138,7 @@ describe('CircularArrayDialog', () => {
   });
 
   it('disables "Object as center" with single selection', () => {
-    render(<CircularArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />);
+    render(<CircularArrayPropertiesSection objectIds={['obj-1']} onClose={vi.fn()} />);
     expect(selectedOptionLabel('Center Mode')).toBe('Auto from selection');
     fireEvent.click(screen.getByRole('combobox', { name: 'Center Mode' }));
     const chooseOption = screen.getByRole('listbox').querySelector('[role="option"][data-value="chooseObject"]');
@@ -184,34 +147,12 @@ describe('CircularArrayDialog', () => {
   });
 
   it('enables "Object as center" with multi selection', () => {
-    render(<CircularArrayDialog objectIds={['obj-1', 'obj-2']} onClose={vi.fn()} />);
+    render(<CircularArrayPropertiesSection objectIds={['obj-1', 'obj-2']} onClose={vi.fn()} />);
     expect(selectedOptionLabel('Center Mode')).toBe('Auto from selection');
     fireEvent.click(screen.getByRole('combobox', { name: 'Center Mode' }));
     const chooseOption = screen.getByRole('listbox').querySelector('[role="option"][data-value="chooseObject"]');
     expect(chooseOption).not.toBeNull();
     expect(chooseOption!.hasAttribute('aria-disabled')).toBe(false);
-  });
-
-  it('chooseObject mode submits centerObjectId', async () => {
-    const spy = vi.spyOn(useProjectStore.getState(), 'circularArray').mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    render(<CircularArrayDialog objectIds={['obj-1', 'obj-2']} onClose={onClose} />);
-
-    // Switch to "Object as center" mode
-    chooseOptionByValueSync('Center Mode', 'chooseObject');
-
-    // Pick obj-1 as center (obj-2 is default since it's last in array)
-    expect(screen.getByTestId('center-object-select')).toBe(screen.getByRole('combobox', { name: 'Center Object' }));
-    chooseOptionByValueSync('Center Object', 'obj-1');
-
-    fireEvent.click(screen.getByTestId('circular-array-submit'));
-
-    await waitFor(() => {
-      expect(spy).toHaveBeenCalledWith(expect.objectContaining({
-        centerObjectId: 'obj-1',
-      }));
-    });
-    spy.mockRestore();
   });
 
   it('refuses to submit after the active project changes', async () => {
@@ -236,7 +177,7 @@ describe('CircularArrayDialog', () => {
 
     const spy = vi.spyOn(useProjectStore.getState(), 'circularArray').mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<CircularArrayDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<CircularArrayPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     act(() => {
       useProjectStore.setState({

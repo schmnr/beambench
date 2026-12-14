@@ -180,9 +180,8 @@ export function LayerTabs() {
               ? operationDisplayLabel(operation)
               : [layer.name, sources].filter(Boolean).join(' · ')}
           >
-          <button
+          <button onClick={(e) => handleTabClick(layer.id, e.shiftKey)}
             type="button"
-            onClick={(e) => handleTabClick(layer.id, e.shiftKey)}
             onDoubleClick={() => {
               if (workspaceMode === 'run') return;
               if (!layer.is_tool_layer) setEditingLayerId(layer.id);
@@ -259,9 +258,8 @@ export function LayerTabs() {
               <LayerModeIcon operation={operation} size={11} testId="tab-mode-icon" />
             </span>
             {renamingLayerId === layer.id ? (
-              <input
+              <input aria-label={t('panels.properties.name')}
                 autoFocus
-                aria-label={t('panels.properties.name')}
                 className="h-5 w-24 rounded-[4px] border border-bb-accent bg-bb-input px-1 text-hint text-bb-text"
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
@@ -292,8 +290,7 @@ export function LayerTabs() {
           </button>
           </Tooltip>
           {showEye && (
-            <button
-              type="button"
+            <button type="button"
               aria-label={t(hidden ? 'panels.outliner.show_named' : 'panels.outliner.hide_named', { name })}
               // While a tab is dragged the eye lets the drag reach the tab under it.
               className={`absolute right-1 flex h-5 w-5 items-center justify-center rounded-[4px] transition-colors hover:bg-bb-hover hover:text-bb-text ${

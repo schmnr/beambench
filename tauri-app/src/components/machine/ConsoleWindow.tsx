@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useConsoleStore } from '../../stores/consoleStore';
 import { usePanelHost } from '../../panels';
 import { Button } from '../shared/Button';
+import { TextInput } from '../shared/TextInput';
 
 export function ConsoleWindow(): React.ReactElement {
   const { t } = useTranslation();
@@ -88,12 +89,13 @@ export function ConsoleWindow(): React.ReactElement {
         ))}
       </div>
       <div className="flex gap-1.5">
-        <input
+        <TextInput
+          labelHidden
+          label={placeholder}
           placeholder={placeholder}
-          aria-label={placeholder}
-          className="h-bb-control min-w-0 flex-1 rounded-bb-control border border-bb-control-border bg-bb-input px-2 font-mono text-label text-bb-text transition-colors hover:border-bb-text-muted"
+          inputWidthClassName="min-w-0 flex-1 font-mono"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={setValue}
           onKeyDown={handleKeyDown}
         />
         <Button tone="primary" onClick={() => { void handleSubmit(); }}>

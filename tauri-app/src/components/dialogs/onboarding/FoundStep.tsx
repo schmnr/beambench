@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Select } from '../../shared/Select';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
+import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import {
   controllerSetup,
@@ -102,19 +103,18 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
     <div className="space-y-4" data-testid="onboarding-found-step">
       {items.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs text-bb-text-muted">
+          <p className="text-hint text-bb-text-muted">
             {t('dialog.onboarding.found_list_hint')}
           </p>
-          <div className="divide-y divide-bb-border rounded border border-bb-border bg-bb-bg">
+          <div className="divide-y divide-bb-border border-y border-bb-border">
             {items.map((item) => {
               const checked = !excludedItemKeys.includes(item.key);
               return (
                 <label
                   key={item.key}
-                  className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-xs text-bb-text"
+                  className="flex cursor-pointer items-center gap-2.5 py-2.5 text-label text-bb-text"
                 >
-                  <input
-                    type="checkbox"
+                  <input type="checkbox"
                     checked={checked}
                     disabled={probing || busy}
                     onChange={() => {
@@ -124,7 +124,7 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
                     data-testid={`onboarding-diff-checkbox-${item.key}`}
                   />
                   <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
-                  <span className="font-mono text-[11px] text-bb-text-muted">{item.detail}</span>
+                  <span className="font-mono text-hint text-bb-text-muted">{item.detail}</span>
                 </label>
               );
             })}
@@ -133,19 +133,16 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
       )}
 
       {triage.driver_warning_code && (
-        <div
-          role="alert"
-          className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg"
-        >
+        <DialogNotice tone={DIALOG_TONE.warning} role="alert">
           {t(`dialog.onboarding.warnings.${triage.driver_warning_code.replace(/^onboarding\.driver\./, '')}`, {
             defaultValue: t('dialog.onboarding.warnings.generic_driver'),
           })}
-        </div>
+        </DialogNotice>
       )}
 
       {triage.tier === 'no_device_detected' && (
         <div className="space-y-3">
-          <p className="text-sm text-bb-text">
+          <p className="text-label text-bb-text">
             {t('dialog.onboarding.found_nothing')}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -163,7 +160,7 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
 
       {triage.tier === 'known_protocol' && (
         <div className="space-y-3">
-          <p className="text-sm text-bb-text">
+          <p className="text-label text-bb-text">
             {t('dialog.onboarding.found_known')}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -202,11 +199,11 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
       {canProbeSerial && (
         <div className="space-y-3">
           {unavailable && probedPort && (
-            <p role="alert" className="text-sm text-bb-error-fg">
+            <p role="alert" className="text-label text-bb-error-fg">
               {t('errors.serial_port_unavailable', { port: probedPort })}
             </p>
           )}
-          <p className="text-sm text-bb-text">
+          <p className="text-label text-bb-text">
             {t('dialog.onboarding.found_serial_probe_prompt')}
           </p>
           {ports.length > 1 && (
@@ -247,11 +244,11 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
       {(triage.tier === 'unknown_protocol' ||
         (triage.tier === 'known_transport_needs_review' && !canProbeSerial)) && (
         <div className="space-y-3">
-          <p className="text-sm text-bb-text">
+          <p className="text-label text-bb-text">
             {t('dialog.onboarding.found_unknown')}
           </p>
           {triage.probe_transcript.length > 0 && (
-            <p className="text-xs text-bb-text-muted" data-testid="onboarding-probe-summary">
+            <p className="text-hint text-bb-text-muted" data-testid="onboarding-probe-summary">
               {t('dialog.onboarding.probe_no_known_reply', {
                 count: triage.probe_transcript.length,
               })}

@@ -71,8 +71,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
         label={t('dialog.preview.galvo_source')}
         value={sourceValue}
         options={sourceOptions}
-        // Like a native select, picking the shown source again changes nothing.
-        onChange={value => { if (value !== sourceValue) selectSource(value); }}
+        onChange={selectSource}
       />
       {defaultSource && !settings?.source_id && <span className="text-hint text-bb-text-muted">
         {t('dialog.preview.source_default')} · {sourceLabel(defaultSource)}
@@ -102,10 +101,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
           label={t('dialog.preview.galvo_pulse_width')}
           value={widthValue}
           options={widthOptions}
-          onChange={value => {
-            if (value === widthValue) return;
-            onChange({ ...settings, pulse_width_ns: value ? Number(value) : null });
-          }}
+          onChange={value => onChange({ ...settings, pulse_width_ns: value ? Number(value) : null })}
         />
       )}
     </>

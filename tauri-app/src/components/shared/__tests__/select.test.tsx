@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { Select } from '../Select';
 import { MovableResizableDialogFrame } from '../MovableResizableDialogFrame';
 import { chooseOption } from '../../../test-utils/selectHelpers';
@@ -544,6 +545,132 @@ describe('Select', () => {
       expect(again.trigger.innerHTML).toBe(before);
       fireEvent.click(again.trigger);
       expect(screen.getByRole('option', { name: 'Beta' }).innerHTML).toBe(optionHtml);
+    });
+  });
+
+  describe('picking the value already selected', () => {
+    it('does not call onChange for a mouse pick of the current value, but still closes and refocuses', () => {
+      const { trigger, onChange } = setup({ value: 'b' });
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole('option', { name: 'Beta' }));
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    it('does not call onChange for a keyboard pick of the current value, but still closes and refocuses', () => {
+      const { trigger, onChange } = setup({ value: 'b' });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      fireEvent.keyDown(trigger, { key: ' ' });
+      expect(onChange).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('long option names', () => {
+    const LONG = 'Engrave the walnut coaster set with the family crest, pass 2';
+    const longOpts = [
+      { value: 'short', label: 'Beta' },
+      { value: 'long', label: LONG },
+    ];
+
+    /** jsdom has no layout: text wider than 100px (7px a character) is cut off. */
+    function mockTextWidths() {
+      vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+        return (this.textContent?.length ?? 0) * 7;
+      });
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => 100);
+    }
+
+    it('uses a 60-character name', () => {
+      expect(LONG).toHaveLength(60);
+    });
+
+    it('truncates the closed value and each option with an ellipsis', () => {
+      const { trigger } = setup({ value: 'long', options: longOpts });
+      const closed = trigger.querySelector('span > span')!;
+      expect(closed.textContent).toBe(LONG);
+      expect(closed.className).toContain('truncate');
+      expect(closed.parentElement!.className).toContain('min-w-0');
+      fireEvent.click(trigger);
+      const option = screen.getByRole('option', { name: LONG });
+      const label = option.querySelector('[data-option-label]')!;
+      expect(label.className).toContain('truncate');
+      expect(label.className).toContain('min-w-0');
+    });
+
+    it('shows the full closed value in a tooltip when it is cut off', () => {
+      vi.useFakeTimers();
+      mockTextWidths();
+      const { trigger } = setup({ value: 'long', options: longOpts });
+      fireEvent.mouseEnter(trigger);
+      act(() => { vi.advanceTimersByTime(450); });
+      expect(screen.getByRole('tooltip').textContent).toBe(LONG);
+      fireEvent.mouseLeave(trigger);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('drops the tooltip after a keyboard pick of a value that fits', () => {
+      vi.useFakeTimers();
+      mockTextWidths();
+      // A real caller: the shown value follows the pick.
+      function Stateful() {
+        const [value, setValue] = useState('long');
+        return <Select label="Port" value={value} options={longOpts} onChange={setValue} />;
+      }
+      render(<Stateful />);
+      const trigger = screen.getByRole('combobox', { name: 'Port' });
+      act(() => { trigger.focus(); });
+      expect(screen.getByRole('tooltip').textContent).toBe(LONG);
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fireEvent.keyDown(trigger, { key: 'Home' });
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      expect(trigger.querySelector('span > span')!.textContent).toBe('Beta');
+      expect(document.activeElement).toBe(trigger);
+      act(() => { vi.advanceTimersByTime(450); });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('shows no tooltip for a closed value that fits', () => {
+      vi.useFakeTimers();
+      mockTextWidths();
+      const { trigger } = setup({ value: 'short', options: longOpts });
+      fireEvent.mouseEnter(trigger);
+      act(() => { vi.advanceTimersByTime(450); });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('shows the full text of a cut-off option in a tooltip and none for one that fits', () => {
+      vi.useFakeTimers();
+      mockTextWidths();
+      const { trigger } = setup({ value: 'short', options: longOpts });
+      fireEvent.click(trigger);
+      const short = screen.getByRole('option', { name: 'Beta' });
+      fireEvent.mouseEnter(short);
+      act(() => { vi.advanceTimersByTime(450); });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      fireEvent.mouseLeave(short);
+      const long = screen.getByRole('option', { name: LONG });
+      fireEvent.mouseEnter(long);
+      act(() => { vi.advanceTimersByTime(450); });
+      expect(screen.getByRole('tooltip').textContent).toBe(LONG);
+    });
+
+    it('makes the list at least as wide as the control and at most the viewport', () => {
+      Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const width = this.getAttribute('role') === 'listbox' ? 784 : 240;
+        return { top: 100, bottom: 128, left: 20, right: 20 + width, width, height: 28, x: 20, y: 100, toJSON() {} };
+      });
+      const { trigger } = setup({ value: 'long', options: longOpts });
+      fireEvent.click(trigger);
+      const list = screen.getByRole('listbox');
+      expect(list.style.minWidth).toBe('240px');
+      expect(list.style.maxWidth).toBe('784px');
     });
   });
 });

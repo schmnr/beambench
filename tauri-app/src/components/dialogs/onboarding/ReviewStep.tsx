@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Save, Send } from '../../../icons';
 import { Button } from '../../shared/Button';
+import { DIALOG_TONE, DialogButton } from '../../shared/DialogPrimitives';
 import { feedbackService } from '../../../services/feedbackService';
 import { onboardingService } from '../../../services/onboardingService';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
@@ -112,7 +113,7 @@ export function ReviewStep() {
 
   return (
     <div className="space-y-4" data-testid="onboarding-review-step">
-      <div className="space-y-1.5 rounded border border-bb-border bg-bb-bg p-3 text-xs text-bb-text">
+      <div className="space-y-1.5 rounded-bb-control border border-bb-border bg-bb-bg p-3 text-label text-bb-text">
         <div className="font-semibold">{dossier.brand_and_model}</div>
         <div className="text-bb-text-muted">
           {networkOnly
@@ -131,28 +132,28 @@ export function ReviewStep() {
         </div>
       </div>
 
-      <div className="rounded border border-bb-border">
-        <button
-          type="button"
+      <section className="overflow-hidden rounded-bb-panel border border-bb-border">
+        <DialogButton
+          tone={DIALOG_TONE.quiet}
           disabled={busyAction !== null}
-          className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-bb-text hover:bg-bb-hover disabled:opacity-50"
+          className="w-full justify-between"
           onClick={() => void handleTogglePreview()}
           data-testid="onboarding-preview-toggle"
         >
           <span>{t('dialog.feedback.what_gets_sent')}</span>
           {previewOpen ? <EyeOff size={14} /> : <Eye size={14} />}
-        </button>
+        </DialogButton>
         {previewOpen && (
           <div className="border-t border-bb-border p-3">
             <pre
-              className="max-h-56 overflow-auto rounded bg-bb-bg p-2 text-[11px] text-bb-text"
+              className="max-h-56 overflow-auto rounded-bb-control bg-bb-bg p-2 text-hint text-bb-text"
               data-testid="onboarding-preview-json"
             >
               {preview ? JSON.stringify(preview, null, 2) : t('dialog.feedback.loading')}
             </pre>
           </div>
         )}
-      </div>
+      </section>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
         <Button

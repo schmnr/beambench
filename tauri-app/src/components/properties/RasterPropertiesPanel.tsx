@@ -79,8 +79,6 @@ export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelP
                     value={mask.polarity}
                     options={polarityOptions}
                     onChange={(value) => {
-                      // Like a native select, picking the shown polarity again changes nothing.
-                      if (value === mask.polarity) return;
                       void setImageMaskPolarity(objectId, mask.object_id, value as MaskPolarity);
                     }}
                   />

@@ -285,11 +285,10 @@ export function LayerList() {
               />
             </div>
               <Tooltip label={t('panels.layers.quick_edit.color')}>
-                <button
+                <button data-testid="quick-edit-color"
                   ref={colorSwatchRef}
                   type="button"
                   className="flex shrink-0 rounded-bb-control p-0 hover:ring-1 hover:ring-bb-accent"
-                  data-testid="quick-edit-color"
                   onClick={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
                     setColorPicker((cur) => (cur ? null : {
@@ -436,8 +435,7 @@ export function LayerList() {
                 const name = t(paletteColorLabelKey(c), { defaultValue: c.hex });
                 return (
                   <Tooltip key={c.hex} label={name}>
-                    <button
-                      type="button"
+                    <button type="button"
                       aria-label={name}
                       aria-pressed={current}
                       // Tool colours are dashed: picking one turns the layer into a tool layer.

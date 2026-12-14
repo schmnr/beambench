@@ -52,7 +52,7 @@ export function OnboardingNewsNotice() {
   return (
     <div
       role="status"
-      className="fixed bottom-10 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-lg border border-bb-border bg-bb-panel px-3 py-2 text-label text-bb-text shadow-bb-raised"
+      className="fixed bottom-10 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-bb-panel border border-bb-border bg-bb-panel px-3 py-2 text-label text-bb-text shadow-bb-raised"
     >
       <span className="min-w-0 break-words">
         {t('dialog.onboarding.news', { model: laser.brand_and_model })}

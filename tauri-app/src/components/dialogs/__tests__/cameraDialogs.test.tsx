@@ -355,7 +355,7 @@ describe('CameraAlignmentDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Align automatically' }));
     expect((await screen.findByRole('status')).textContent).toBe('Aligning…');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    fireEvent.click(screen.getByRole('dialog'));
+    fireEvent.click(screen.getByTestId('camera-alignment-dialog-backdrop'));
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(emergencyStop).toHaveBeenCalled();

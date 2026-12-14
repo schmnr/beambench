@@ -50,14 +50,14 @@ function Practice({ controller, onBack }: { controller: SimulationController; on
   const latest = state.transcript.filter((line) => line.step === step).slice(-3);
   return (
     <>
-      <div className="overflow-hidden rounded border border-bb-border bg-bb-bg">
-        <div className="flex items-center gap-3 border-b border-bb-border px-3 py-2 text-sm text-bb-text">
-          <span className="shrink-0 font-mono text-xs text-bb-text-muted">{number} / {Object.keys(question).length}</span>
+      <div className="overflow-hidden rounded-bb-control border border-bb-border bg-bb-bg">
+        <div className="flex items-center gap-3 border-b border-bb-border px-3 py-2 text-label text-bb-text">
+          <span className="shrink-0 font-mono text-hint text-bb-text-muted">{number} / {Object.keys(question).length}</span>
           <strong aria-live="polite">{stepTitle}</strong>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3 p-2">
           <Trace state={state} />
-          <div className="min-w-0 flex-1 basis-40 space-y-1 break-words font-mono text-xs text-bb-text">
+          <div className="min-w-0 flex-1 basis-40 space-y-1 break-words font-mono text-hint text-bb-text">
             <div className="tabular-nums">{status} · {position}</div>
             {latest.map((item, i) => (
               <p key={i} className="text-bb-text-muted">{item.command} → {item.response}</p>
@@ -105,8 +105,8 @@ export function TryStep() {
     () => simulationController(triage?.matched_adapter) ?? 'grbl',
   );
   return (
-    <div className="space-y-3 text-sm text-bb-text">
-      <p className="text-xs text-bb-text-muted">{t('dialog.onboarding.simulation_note')}</p>
+    <div className="space-y-3 text-label text-bb-text">
+      <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.simulation_note')}</p>
       <Select
         label={t('controller_choice.controller')}
         value={controller}
