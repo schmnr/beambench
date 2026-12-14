@@ -110,6 +110,7 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
       {singleRunPanel ? (
         // A Run zone with one panel names it with a plain heading. The heading
         // keeps what the lone tab offered: drag to move or float, and the panel menu.
+        // Padding copies TabBar's strip (px-[9px] pt-[7px]) and tab (px-2.5) so the title sits where the tab did.
         <div
           className="flex shrink-0 items-center px-[9px] pt-[7px]"
           data-testid={`panel-zone-heading-${zone}`}
@@ -118,14 +119,29 @@ function DockZonePanel({ zone }: { zone: ColumnDockZone }) {
           {dropInsertIndex === 0 && (
             <div className="h-5 w-0.5 self-center bg-bb-accent" data-testid="drop-indicator" />
           )}
-          <h2
-            className="min-w-0 truncate px-2.5 py-[4px] text-title text-bb-text"
-            onMouseDown={(event) => {
-              if (event.button !== 0) return; // left button only, as on a tab
-              startDrag(activeTab, zone, event);
-            }}
-          >
-            {tabs[0].label}
+          <h2 className="min-w-0 text-title text-bb-text">
+            {/* Focusable like the tab it replaces, so the panel menu stays on the keyboard. */}
+            <button
+              type="button"
+              className="block max-w-full truncate rounded-bb-control px-2.5 py-[4px] text-left"
+              onMouseDown={(event) => {
+                if (event.button !== 0) return; // left button only, as on a tab
+                startDrag(activeTab, zone, event);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+                event.preventDefault();
+                const rect = event.currentTarget.getBoundingClientRect();
+                event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: rect.left,
+                  clientY: rect.bottom,
+                }));
+              }}
+            >
+              {tabs[0].label}
+            </button>
           </h2>
           {dropInsertIndex === tabs.length && (
             <div className="h-5 w-0.5 self-center bg-bb-accent" data-testid="drop-indicator" />

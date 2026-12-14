@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react';
 import { RightPanel } from '../RightPanel';
 import { PanelColumn } from '../PanelColumn';
 import { useUiStore } from '../../../stores/uiStore';
@@ -202,10 +202,62 @@ describe('RightPanel', () => {
     expect(useUiStore.getState().panelLayout.runFloatingPanels.map((p) => p.panelId)).toContain('move');
   });
 
+  it('keeps the single Run panel heading reachable by keyboard with the same panel menu as the tab', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    const menuNames = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
+
+    // The lone tab's menu, from a zone where Move is one of two tabs.
+    act(() => useUiStore.getState().addPanelInstance('console', 'top-left'));
+    const first = renderWithDnd(<PanelColumn side="left" />);
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Move' }), { clientX: 20, clientY: 20 });
+    const tabMenu = menuNames();
+    expect(tabMenu.length).toBeGreaterThan(0);
+    first.unmount();
+    useUiStore.setState(initialUiState, true);
+    useUiStore.setState({ workspaceMode: 'run' });
+
+    renderWithDnd(<PanelColumn side="left" />);
+    const heading = screen.getByRole('heading', { name: 'Move' });
+    const control = within(heading).getByRole('button', { name: 'Move' });
+    expect((control as HTMLButtonElement).disabled).toBe(false);
+    expect(control.getAttribute('tabindex')).not.toBe('-1');
+    act(() => control.focus());
+    expect(document.activeElement).toBe(control);
+    // Plain title text: no box, no per-control focus ring.
+    expect(control.className).not.toMatch(/\bbg-|shadow-|border|focus:ring/);
+
+    fireEvent.contextMenu(control);
+    expect(menuNames()).toEqual(tabMenu);
+    fireEvent.keyDown(document, { key: 'Escape' });
+  });
+
+  it('opens the panel menu from the single Run panel heading with the menu key and Shift+F10', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<PanelColumn side="left" />);
+    const control = within(screen.getByRole('heading', { name: 'Move' })).getByRole('button', { name: 'Move' });
+    fireEvent.keyDown(control, { key: 'ContextMenu' });
+    expect(screen.getByRole('menuitem', { name: /Float/ })).toBeDefined();
+    cleanup();
+    renderWithDnd(<PanelColumn side="left" />);
+    const again = within(screen.getByRole('heading', { name: 'Move' })).getByRole('button', { name: 'Move' });
+    fireEvent.keyDown(again, { key: 'F10', shiftKey: true });
+    expect(screen.getByRole('menuitem', { name: /Float/ })).toBeDefined();
+  });
+
+  it('does nothing new when the single Run panel heading is clicked', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    renderWithDnd(<PanelColumn side="left" />);
+    const before = useUiStore.getState().panelLayout;
+    fireEvent.click(within(screen.getByRole('heading', { name: 'Move' })).getByRole('button', { name: 'Move' }));
+    expect(useUiStore.getState().panelLayout).toBe(before);
+    expect(screen.queryByRole('menuitem')).toBeNull();
+    expect(appService.persistLayout).not.toHaveBeenCalled();
+  });
+
   it('starts a panel drag from a single Run panel heading with the left button only', () => {
     useUiStore.setState({ workspaceMode: 'run' });
     renderWithDnd(<PanelColumn side="left" />);
-    const heading = screen.getByRole('heading', { name: 'Move' });
+    const heading = within(screen.getByRole('heading', { name: 'Move' })).getByRole('button', { name: 'Move' });
     fireEvent.mouseDown(heading, { button: 2, clientX: 10, clientY: 10 });
     fireEvent.mouseMove(document, { clientX: 2000, clientY: 2000 });
     fireEvent.mouseUp(document, { clientX: 2000, clientY: 2000 });

@@ -733,7 +733,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
         {profileControl}
         {activeProfile.galvo?.g3_import && <G3ImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-label text-bb-text-muted">{stateLabels[sessionState]}</p>
             <DialogButton disabled={loading} onClick={() => void disconnect()}>
               {t('dialog.device_settings.disconnect')}
@@ -896,22 +896,21 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
 
       {profileControl}
 
-      <div className="pt-1">
+      {/* One row for Connect and Disconnect: state left, button right, so the button stays put. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex min-w-0 items-center gap-2 text-label">
+          <div className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[connectionTone]}`} data-testid="device-settings-connection-dot" />
+          <span className="text-bb-text-muted">
+            {connectionRunState ? t(`panels.machine.status.run_state.${connectionRunState}`) : stateLabels[sessionState]}
+          </span>
+        </div>
         <DialogButton
           tone={isConnected ? DIALOG_TONE.secondary : DIALOG_TONE.primary}
           onClick={handleConnect}
           disabled={!isConnected && isConnectDisabled}
-          className="w-full"
         >
           {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
         </DialogButton>
-      </div>
-
-      <div className="flex items-center gap-2 text-label">
-        <div className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[connectionTone]}`} data-testid="device-settings-connection-dot" />
-        <span className="text-bb-text-muted">
-          {connectionRunState ? t(`panels.machine.status.run_state.${connectionRunState}`) : stateLabels[sessionState]}
-        </span>
       </div>
 
       {error && (

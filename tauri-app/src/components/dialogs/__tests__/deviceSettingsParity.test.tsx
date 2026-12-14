@@ -18,6 +18,7 @@ import type { DiscoveryCandidate, JczUsbDeviceInfo, MachineProfile } from '../..
 import { STATE_TONE_DOT_CLASS } from '../../machine/stateColors';
 import { makeAppSettings } from '../../../test-utils/projectFixtures';
 import { chooseOptionByValue, optionLabels } from '../../../test-utils/selectHelpers';
+import i18n, { DEFAULT_LOCALE } from '../../../i18n';
 
 const mockInvoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
@@ -339,6 +340,52 @@ describe('Devices dialog: review fixes', () => {
     expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-between']));
     expect(row.firstElementChild).toBe(state);
     expect(row.lastElementChild).toBe(disconnect);
+  });
+});
+
+describe('Devices dialog: review fixes, GRBL connection row', () => {
+  afterEach(async () => {
+    await act(async () => { await i18n.changeLanguage(DEFAULT_LOCALE); });
+  });
+
+  const connectionRow = (buttonName: string) => {
+    const control = button(buttonName);
+    const row = control.parentElement as HTMLElement;
+    const dot = screen.getByTestId('device-settings-connection-dot');
+    expect(control.className.split(/\s+/)).not.toContain('w-full');
+    expect(row.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['flex', 'flex-wrap', 'items-center', 'justify-between', 'gap-2']),
+    );
+    // State (dot and label) left, button right, in one row.
+    expect(row.contains(dot)).toBe(true);
+    expect(row.firstElementChild?.contains(dot)).toBe(true);
+    expect(row.lastElementChild).toBe(control);
+    return { control, row };
+  };
+
+  it('puts the GRBL Disconnect on one row with the connection state', async () => {
+    setStore(makeProfile(), { sessionState: 'ready', connectedPort: '/dev/ttyUSB0' });
+    await renderDialog();
+    const { control, row } = connectionRow('Disconnect');
+    expect(row.firstElementChild?.textContent).toBe('Ready');
+    expect(control).toBeEnabled();
+  });
+
+  it('uses the same row for Connect, so the button does not move when the state changes', async () => {
+    setStore(makeProfile());
+    await renderDialog();
+    const { row } = connectionRow('Connect');
+    expect(row.firstElementChild?.textContent).toBe('Disconnected');
+    act(() => useMachineStore.setState({ sessionState: 'ready', connectedPort: '/dev/ttyUSB0' }));
+    expect(connectionRow('Disconnect').row).toBe(row);
+  });
+
+  it('keeps both the state and the button in German, on a row that may wrap', async () => {
+    await act(async () => { await i18n.changeLanguage('de'); });
+    setStore(makeProfile(), { sessionState: 'ready', connectedPort: '/dev/ttyUSB0' });
+    await renderDialog();
+    const { row } = connectionRow('Trennen');
+    expect(row.firstElementChild?.textContent).toBe('Bereit');
   });
 });
 
