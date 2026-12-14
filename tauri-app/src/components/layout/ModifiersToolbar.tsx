@@ -9,52 +9,13 @@ import {
   notifyObjectLocked,
 } from '../../utils/transformLocks';
 import { IconButton } from '../shared/IconButton';
-import { LayoutGrid } from '../../icons';
-
-const RadiusIcon = ({ size = 24 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    {/* Two straight edges forming a corner */}
-    <path d="M4 3 L4 14 Q4 20, 10 20 L21 20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    {/* Radius arc indicator */}
-    <path d="M4 12 Q4 12, 4 14 Q4 18, 8 20" stroke="rgb(var(--bb-accent))" strokeWidth="1.8" strokeLinecap="round" fill="none" strokeDasharray="2 2" />
-  </svg>
-);
-
-const StartPointIcon = ({ size = 24 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    {/* Flag pole */}
-    <line x1="4" y1="3" x2="4" y2="22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    {/* Flag */}
-    <path d="M4 3 L20 7 L4 12 Z" fill="rgb(var(--bb-accent))" />
-    {/* Ground line with arrow */}
-    <line x1="2" y1="22" x2="12" y2="22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    <path d="M10 19.5 L14 22 L10 24.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-  </svg>
-);
-
-const CircularArrayIcon = ({ size = 24 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    {/* Guide circle (dashed) */}
-    <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1" strokeDasharray="2 2" opacity="0.4" />
-    {/* Circles arranged in a ring */}
-    <circle cx="12" cy="4" r="2.2" stroke="currentColor" strokeWidth="1.5" fill="none" />
-    <circle cx="18.9" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.5" fill="none" />
-    <circle cx="18.9" cy="16" r="2.2" stroke="currentColor" strokeWidth="1.5" fill="none" />
-    <circle cx="12" cy="20" r="2.2" stroke="currentColor" strokeWidth="1.5" fill="none" />
-    <circle cx="5.1" cy="16" r="2.2" stroke="currentColor" strokeWidth="1.5" fill="none" />
-    <circle cx="5.1" cy="8" r="2.2" stroke="currentColor" strokeWidth="1.5" fill="none" />
-  </svg>
-);
+import { CopySimple, DotsNine, CirclesThree, Flag, TriangleRight } from '../../icons';
 import { resolveEffectiveData, isEffectiveVector } from '../../commands/selectionContext';
+import { RailDivider } from './CreationToolbar';
 
-const OffsetIcon = ({ size = 24 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="6" y="6" width="12" height="12" rx="2.5" />
-    <rect x="2.5" y="2.5" width="19" height="19" rx="4" strokeDasharray="3 2.5" />
-  </svg>
-);
-
-const SMALL_BUTTON_SIZE = 'sm' as const;
+/** Rail glyphs are 16 px outline (mockup rail, "Outline when small"). */
+const ICON_SIZE = 16;
+const RAIL_BUTTON_SIZE = 'rail' as const;
 const TOOL_SELECT = 'select' as const;
 const TOOL_RADIUS = 'radius' as const;
 const MODIFIER_OFFSET = 'offset' as const;
@@ -99,48 +60,50 @@ export function ModifiersToolbar() {
     if (!guardLock()) ui.openModifierProperties(kind, selectedObjectIds);
   };
 
-  const GroupSeparator = () => <div className="w-10 h-px bg-bb-border my-0.5" />;
-
   return (
-    <div className="no-select w-16 bg-bb-panel py-1.5 gap-0.5 text-xs flex flex-col items-center border-t border-t-bb-border">
+    <div className="no-select flex w-16 flex-col items-center gap-0.5 bg-bb-panel py-1.5 [&:not(:first-child)]:pt-0">
+      {/* Hairline between the tool rail and this one; hidden when this rail is shown alone. */}
+      <div className="hidden [:not(:first-child)>&]:block">
+        <RailDivider />
+      </div>
       <IconButton
-        icon={<OffsetIcon size={24} />}
+        icon={<CopySimple size={ICON_SIZE} />}
         label={t('toolbars.modifiers.offset')}
         onClick={() => toggleModifierProperties(MODIFIER_OFFSET)}
         disabled={!hasSel}
-        active={modifierPropertiesSession?.kind === 'offset'}
-        size={SMALL_BUTTON_SIZE}
+        pressed={modifierPropertiesSession?.kind === 'offset'}
+        size={RAIL_BUTTON_SIZE}
       />
-      <GroupSeparator />
+      <RailDivider />
       <IconButton
-        icon={<LayoutGrid size={24} />}
+        icon={<DotsNine size={ICON_SIZE} />}
         label={t('toolbars.modifiers.grid_array')}
         onClick={() => toggleModifierProperties(MODIFIER_GRID_ARRAY)}
         disabled={!hasSel}
-        active={modifierPropertiesSession?.kind === 'grid_array'}
-        size={SMALL_BUTTON_SIZE}
+        pressed={modifierPropertiesSession?.kind === 'grid_array'}
+        size={RAIL_BUTTON_SIZE}
       />
       <IconButton
-        icon={<CircularArrayIcon size={24} />}
+        icon={<CirclesThree size={ICON_SIZE} />}
         label={t('toolbars.modifiers.circular_array')}
         onClick={() => toggleModifierProperties(MODIFIER_CIRCULAR_ARRAY)}
         disabled={!hasSel}
-        active={modifierPropertiesSession?.kind === 'circular_array'}
-        size={SMALL_BUTTON_SIZE}
+        pressed={modifierPropertiesSession?.kind === 'circular_array'}
+        size={RAIL_BUTTON_SIZE}
       />
-      <GroupSeparator />
+      <RailDivider />
       <IconButton
-        icon={<StartPointIcon size={24} />}
+        icon={<Flag size={ICON_SIZE} />}
         label={t('toolbars.modifiers.set_start_point')}
         onClick={() => {
           if (!hasVector || guardLock()) return;
           useUiStore.getState().setPendingStartPoint(selectedObjectIds[0]);
         }}
         disabled={!hasVector}
-        size={SMALL_BUTTON_SIZE}
+        size={RAIL_BUTTON_SIZE}
       />
       <IconButton
-        icon={<RadiusIcon size={24} />}
+        icon={<TriangleRight size={ICON_SIZE} />}
         label={t('toolbars.modifiers.radius_tool')}
         onClick={() => {
           if (!hasRadius || guardLock()) return;
@@ -157,8 +120,8 @@ export function ModifiersToolbar() {
           }
         }}
         disabled={!hasRadius}
-        active={activeTool === TOOL_RADIUS}
-        size={SMALL_BUTTON_SIZE}
+        pressed={activeTool === TOOL_RADIUS}
+        size={RAIL_BUTTON_SIZE}
       />
     </div>
   );

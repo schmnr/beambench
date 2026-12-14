@@ -1,5 +1,6 @@
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { MainToolbar } from '../MainToolbar';
 import { Toast } from '../../shared/Toast';
 import i18n from '../../../i18n';
@@ -533,11 +534,11 @@ describe('MainToolbar', () => {
 });
 
 describe('CreationToolbar', () => {
-  it('uses a dedicated archive-style vector for the library launcher', () => {
+  it('uses the squares library glyph for the library launcher', () => {
     render(<CreationToolbar />);
 
     const libraryButton = screen.getByRole('button', { name: 'Library' });
-    expect(libraryButton.querySelector('[data-icon="library-archive"]')).not.toBeNull();
+    expect(libraryButton.querySelector('[data-icon="library"]')).not.toBeNull();
   });
 
   it('renders standalone tool buttons and shapes submenu', () => {
@@ -555,11 +556,9 @@ describe('CreationToolbar', () => {
   it('highlights active tool', () => {
     useUiStore.setState({ activeTool: 'rect' });
     render(<CreationToolbar />);
-    // The shapes submenu button should be highlighted when a shape tool is active
-    const rectBtn = screen.getByRole('button', { name: 'Rectangle' });
-    expect(rectBtn.className).toContain('bg-bb-accent/15');
-    const selectBtn = screen.getByRole('button', { name: 'Select' });
-    expect(selectBtn.className).not.toContain('bg-bb-accent/15');
+    // The shapes submenu button is pressed when a shape tool is active
+    expect(screen.getByRole('button', { name: 'Rectangle' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('activates Warp as one contextual canvas tool', () => {
@@ -568,6 +567,77 @@ describe('CreationToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Warp' }));
 
     expect(useUiStore.getState().activeTool).toBe('warp');
-    expect(screen.getByRole('button', { name: 'Warp' }).className).toContain('bg-bb-accent/15');
+    expect(screen.getByRole('button', { name: 'Warp' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('each tool arms the same tool id as before, and only the armed tool is pressed', () => {
+    render(<CreationToolbar />);
+    const expected: Array<[string, string]> = [
+      ['Select', 'select'], ['Draw', 'line'], ['Text', 'text'], ['Node Edit', 'node'],
+      ['Trim', 'trim'], ['Tabs', 'tabs'], ['Warp', 'warp'], ['Measure', 'measure'],
+    ];
+    for (const [name, tool] of expected) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(useUiStore.getState().activeTool, name).toBe(tool);
+      const pressed = screen.getAllByRole('button', { pressed: true }).map((b) => b.getAttribute('aria-label'));
+      expect(pressed, name).toEqual([name]);
+    }
+  });
+
+  it('the Library button toggles the drawer and reports it through aria-pressed', () => {
+    render(<CreationToolbar />);
+    const library = screen.getByRole('button', { name: 'Library' });
+    expect(library).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(library);
+    expect(useUiStore.getState().libraryDrawerOpen).toBe(true);
+    expect(library).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('each shape in the flyout arms the same tool as before', () => {
+    render(<CreationToolbar />);
+    const expected: Array<[string, string, string]> = [
+      ['Rectangle', 'rect', 'rect'], ['Ellipse', 'ellipse', 'ellipse'], ['Triangle', 'triangle', 'polygon'],
+      ['Pentagon', 'pentagon', 'polygon'], ['Polygon', 'polygon', 'polygon'], ['Octagon', 'octagon', 'polygon'],
+      ['Star', 'star', 'star'], ['Dual Star', 'dual_star', 'star'],
+    ];
+    for (const [name, subTool, tool] of expected) {
+      fireEvent.click(screen.getByTestId('shape-flyout-mark'));
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name }));
+      expect(useUiStore.getState().lastShapeSubTool, name).toBe(subTool);
+      expect(useUiStore.getState().activeTool, name).toBe(tool);
+      // The trigger takes the armed shape's name and is pressed.
+      expect(screen.getByRole('button', { name, pressed: true })).toHaveAttribute('aria-haspopup', 'menu');
+    }
+  });
+
+  it('the shape trigger opens from the keyboard and arms a shape', () => {
+    render(<CreationToolbar />);
+    const trigger = screen.getByRole('button', { name: 'Rectangle' });
+    fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Rectangle' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
+    expect(useUiStore.getState().activeTool).toBe('ellipse');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ellipse' }));
+  });
+
+  it('tool tooltips show the command shortcut', () => {
+    render(<CreationToolbar />);
+    for (const [name, commandId] of [['Select', APP_COMMANDS.TOOLS_SELECT], ['Draw', APP_COMMANDS.TOOLS_LINE], ['Rectangle', APP_COMMANDS.TOOLS_RECTANGLE]] as const) {
+      const spec = getEffectiveHotkey(commandId, {});
+      expect(spec, name).toBeTruthy();
+      const btn = screen.getByRole('button', { name });
+      fireEvent.focus(btn);
+      expect(screen.getByRole('tooltip').textContent, name).toContain(formatHotkeyLabel(spec!, isMacPlatform()));
+      fireEvent.blur(btn);
+    }
+  });
+
+  it('rail icons are 16 px outline glyphs', () => {
+    render(<CreationToolbar />);
+    for (const name of ['Library', 'Select', 'Draw', 'Rectangle', 'Text', 'Node Edit', 'Trim', 'Tabs', 'Warp', 'Measure']) {
+      const svg = screen.getByRole('button', { name }).querySelector('svg');
+      expect(svg?.getAttribute('width'), name).toBe('16');
+    }
   });
 });

@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { ModifiersToolbar } from '../ModifiersToolbar';
@@ -67,7 +68,8 @@ describe('ModifiersToolbar', () => {
       objectIds: ['a', 'b'],
     });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Grid Array' }).closest('button')?.className).toContain('bg-bb-accent/15');
+    expect(screen.getByRole('button', { name: 'Grid Array' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Offset' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('Circular Array button opens a contextual Properties session instead of a dialog', () => {
@@ -123,5 +125,51 @@ describe('ModifiersToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Grid Array' }));
     expect(useUiStore.getState().modifierPropertiesSession).toBeNull();
     expect(gridArray).not.toHaveBeenCalled();
+  });
+
+  describe('gates per selection', () => {
+    const NAMES = ['Offset', 'Grid Array', 'Circular Array', 'Set Start Point', 'Radius Tool'];
+    const enabled = () => NAMES.filter((name) => !(screen.getByRole('button', { name }) as HTMLButtonElement).disabled);
+
+    it('nothing selected: every modifier disabled, each naming itself through title', () => {
+      useProjectStore.setState({ project: makeProject(), selectedObjectIds: [] });
+      render(<ModifiersToolbar />);
+      expect(enabled()).toEqual([]);
+      for (const name of NAMES) expect(screen.getByRole('button', { name })).toHaveAttribute('title', name);
+    });
+
+    it('one rectangle: every modifier enabled, none with a native title', () => {
+      useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['a'] });
+      render(<ModifiersToolbar />);
+      expect(enabled()).toEqual(NAMES);
+      for (const name of NAMES) expect(screen.getByRole('button', { name })).not.toHaveAttribute('title');
+    });
+
+    it('several objects: Set Start Point and Radius Tool need one vector', () => {
+      useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['a', 'b'] });
+      render(<ModifiersToolbar />);
+      expect(enabled()).toEqual(['Offset', 'Grid Array', 'Circular Array']);
+    });
+
+    it('one open path: every modifier enabled', () => {
+      const project = makeProject();
+      project.objects[0] = { ...project.objects[0], data: { type: 'vector_path', path_data: 'M0 0 L10 10', closed: false } };
+      useProjectStore.setState({ project, selectedObjectIds: ['a'] });
+      render(<ModifiersToolbar />);
+      expect(enabled()).toEqual(NAMES);
+    });
+
+    it('Radius Tool is pressed while armed, and Set Start Point is an action without aria-pressed', () => {
+      useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['a'] });
+      useUiStore.setState({ activeTool: 'radius' });
+      render(<ModifiersToolbar />);
+      expect(screen.getByRole('button', { name: 'Radius Tool' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Set Start Point' })).not.toHaveAttribute('aria-pressed');
+    });
+
+    it('modifier icons are 16 px glyphs', () => {
+      render(<ModifiersToolbar />);
+      for (const name of NAMES) expect(screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('width'), name).toBe('16');
+    });
   });
 });

@@ -9,6 +9,10 @@ import panelResizer from '../PanelResizer.tsx?raw';
 import appShell from '../AppShell.tsx?raw';
 import tabBar from '../../shared/TabBar.tsx?raw';
 import contextMenu from '../../shared/ContextMenu.tsx?raw';
+import creationToolbar from '../CreationToolbar.tsx?raw';
+import modifiersToolbar from '../ModifiersToolbar.tsx?raw';
+import toolbarSubmenuButton from '../../shared/ToolbarSubmenuButton.tsx?raw';
+import iconButton from '../../shared/IconButton.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -29,10 +33,21 @@ const FILES: Record<string, string> = {
   'TabBar.tsx': tabBar,
   // Task 3: the shared context menu
   'ContextMenu.tsx': contextMenu,
+  // Task 4: the tool rail, the modifiers rail, the shape flyout and the rail button
+  'CreationToolbar.tsx': creationToolbar,
+  'ModifiersToolbar.tsx': modifiersToolbar,
+  'ToolbarSubmenuButton.tsx': toolbarSubmenuButton,
+  'IconButton.tsx': iconButton,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
-const ALLOWED: Record<string, string[]> = {};
+const ALLOWED: Record<string, string[]> = {
+  'IconButton.tsx': [
+    // A disabled button gets no mouse events, so the shared Tooltip cannot show on
+    // hover; the native title is how a disabled rail modifier names itself.
+    'title={disabled ? label : undefined}',
+  ],
+};
 
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([

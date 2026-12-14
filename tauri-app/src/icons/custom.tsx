@@ -44,3 +44,18 @@ export const Slash: FC<IconProps> = (props) => (
     <path d="M16.5 1.5l-15 15" />
   </Base>
 );
+
+/**
+ * Dual star: five long tips alternating with five shorter ones, drawn from the
+ * star tool's default geometry (valleys at 0.5, secondary tips at 0.7) so it
+ * differs from the plain five-point star. Path on a 24 grid, scaled to 18.
+ */
+export const DualStar: FC<IconProps> = (props) => (
+  <Base {...props}>
+    <path
+      transform="scale(0.75)"
+      strokeWidth={2}
+      d="M12 2 L13.5 7.2 L16.1 6.3 L16 9.1 L21.5 8.9 L17 12 L18.7 14.2 L16 14.9 L17.9 20.1 L13.5 16.8 L12 19 L10.5 16.8 L6.1 20.1 L8 14.9 L5.3 14.2 L7 12 L2.5 8.9 L8 9.1 L7.9 6.3 L10.5 7.2 Z"
+    />
+  </Base>
+);

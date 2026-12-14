@@ -1,10 +1,19 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
+import { useAppStore } from '../../stores/appStore';
+import { getEffectiveHotkey, type CustomHotkeys } from '../../commands/commandRegistry';
+import { formatHotkeyLabel } from '../../commands/hotkeyLabel';
+import { isMacPlatform } from '../../utils/platform';
+import { iconButtonClass, type IconButtonSize } from './IconButton';
+import { Tooltip } from './Tooltip';
+import { CommandTooltip } from './CommandTooltip';
 
 export interface SubmenuItem {
   id: string;
   icon: React.ReactNode;
   label: string;
+  /** Command whose shortcut the trigger tooltip and the menu row show. */
+  commandId?: string;
 }
 
 interface ToolbarSubmenuButtonProps {
@@ -13,11 +22,31 @@ interface ToolbarSubmenuButtonProps {
   onSelect: (id: string) => void;
   isToolActive: boolean;
   disabled?: boolean;
-  size?: 'sm' | 'md';
+  size?: IconButtonSize;
 }
 
 const LONG_PRESS_MS = 300;
+const EMPTY_CUSTOM_HOTKEYS: CustomHotkeys = {};
 
+/** Menu surface, as the shared context menu (mockup `.menu`). */
+const MENU_SURFACE_CLASS = 'fixed z-[9999] min-w-[140px] rounded-bb-panel bg-bb-surface-elevated p-1 shadow-bb-popover';
+/** Mockup `--accent-soft`: 0.14 in dark, 0.10 in light. */
+const ACCENT_SOFT = "bg-bb-accent/[0.14] [html[data-theme='light']_&]:bg-bb-accent/10";
+const ACCENT_SOFT_HOVER = "hover:bg-bb-accent/[0.14] [html[data-theme='light']_&]:hover:bg-bb-accent/10";
+
+/** Menu row, as the shared context menu: 30 px high, 6 px radius, soft accent highlight; the armed shape in accent. */
+function menuRowClass(highlighted: boolean, checked: boolean): string {
+  const base = 'w-full h-[30px] flex items-center gap-2 px-2 rounded-[6px] text-left text-label';
+  const text = checked ? 'text-bb-accent' : highlighted ? 'text-bb-text' : 'text-bb-text-soft hover:text-bb-text';
+  return `${base} ${text} ${highlighted ? ACCENT_SOFT : ACCENT_SOFT_HOVER}`;
+}
+
+/**
+ * Rail split button: a click arms the last used item, a long press or the
+ * corner mark opens a flyout of all items. From the keyboard, Enter or Space
+ * arms like a click, and ArrowRight or Alt+ArrowDown opens the flyout, a
+ * role="menu" list driven by the arrow keys.
+ */
 export function ToolbarSubmenuButton({
   items,
   activeItemId,
@@ -27,32 +56,40 @@ export function ToolbarSubmenuButton({
   size = 'sm',
 }: ToolbarSubmenuButtonProps) {
   const [open, setOpen] = useState(false);
+  // Item with keyboard focus; -1 while the flyout was opened by pointer.
+  const [focusIndex, setFocusIndex] = useState(-1);
   const btnRef = useRef<HTMLButtonElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didLongPressRef = useRef(false);
+  const triggerId = useId();
+  const menuId = useId();
+  const customHotkeys = useAppStore((s) => s.settings?.custom_hotkeys ?? EMPTY_CUSTOM_HOTKEYS);
 
   const activeItem = items.find((i) => i.id === activeItemId) ?? items[0];
-  const dim = size === 'sm' ? 'w-9 h-9' : 'w-10 h-10';
 
   const [flyoutPos, setFlyoutPos] = useState({ top: 0, left: 0 });
 
-  const openMenu = useCallback(() => {
+  const openMenu = useCallback((focus: number = -1) => {
     if (btnRef.current) {
       const rect = btnRef.current.getBoundingClientRect();
       setFlyoutPos({ top: rect.top, left: rect.right + 2 });
     }
+    setFocusIndex(focus);
     setOpen(true);
   }, []);
 
-  const closeMenu = useCallback(() => {
+  const closeMenu = useCallback((returnFocus = false) => {
     setOpen(false);
+    setFocusIndex(-1);
+    if (returnFocus) btnRef.current?.focus({ preventScroll: true });
   }, []);
 
   const handleSelect = useCallback(
-    (id: string) => {
+    (id: string, returnFocus = false) => {
       onSelect(id);
-      closeMenu();
+      closeMenu(returnFocus);
     },
     [onSelect, closeMenu],
   );
@@ -90,6 +127,79 @@ export function ToolbarSubmenuButton({
     }
   }, []);
 
+  // Pointer clicks arm through pointerup; a click with no pointer (detail 0, as
+  // assistive technology sends) arms the current sub-tool the same way.
+  const handleClick = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.detail === 0 && !disabled) onSelect(activeItemId);
+    },
+    [disabled, onSelect, activeItemId],
+  );
+
+  const handleTriggerKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (disabled) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        // Handled here so the native click (detail 0) does not arm a second time.
+        e.preventDefault();
+        e.stopPropagation();
+        onSelect(activeItemId);
+      } else if (e.key === 'ArrowRight' || (e.key === 'ArrowDown' && e.altKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openMenu(Math.max(0, items.findIndex((i) => i.id === activeItemId)));
+      }
+    },
+    [disabled, onSelect, activeItemId, openMenu, items],
+  );
+
+  const handleMenuKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const consume = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      const count = items.length;
+      switch (e.key) {
+        case 'ArrowDown':
+          consume();
+          setFocusIndex((i) => (i + 1 + count) % count);
+          return;
+        case 'ArrowUp':
+          consume();
+          setFocusIndex((i) => (i < 0 ? count - 1 : (i - 1 + count) % count));
+          return;
+        case 'Home':
+          consume();
+          setFocusIndex(0);
+          return;
+        case 'End':
+          consume();
+          setFocusIndex(count - 1);
+          return;
+        case 'Enter':
+        case ' ': {
+          consume();
+          // The row the key was pressed on, else the keyboard row.
+          const target = itemRefs.current.indexOf(e.target as HTMLButtonElement);
+          const index = target >= 0 ? target : focusIndex;
+          if (index >= 0) handleSelect(items[index].id, true);
+          return;
+        }
+        case 'Escape':
+        case 'ArrowLeft':
+          consume();
+          closeMenu(true);
+          return;
+        case 'Tab':
+          consume();
+          closeMenu(true);
+          return;
+      }
+    },
+    [items, focusIndex, handleSelect, closeMenu],
+  );
+
   // Corner arrow click — opens submenu immediately
   const handleArrowClick = useCallback(
     (e: React.MouseEvent) => {
@@ -99,6 +209,11 @@ export function ToolbarSubmenuButton({
     },
     [disabled, openMenu],
   );
+
+  // Keep DOM focus on the keyboard item.
+  useEffect(() => {
+    if (open && focusIndex >= 0) itemRefs.current[focusIndex]?.focus({ preventScroll: true });
+  }, [open, focusIndex]);
 
   // Dismiss on Escape or click outside
   useEffect(() => {
@@ -127,58 +242,85 @@ export function ToolbarSubmenuButton({
     };
   }, []);
 
+  const shortcutFor = (commandId: string | undefined) => {
+    const spec = commandId ? getEffectiveHotkey(commandId, customHotkeys) : null;
+    return spec ? formatHotkeyLabel(spec, isMacPlatform()) : null;
+  };
+
+  const trigger = (
+    <button
+      ref={btnRef}
+      id={triggerId}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerLeave={handlePointerLeave}
+      onClick={handleClick}
+      onKeyDown={handleTriggerKeyDown}
+      disabled={disabled}
+      aria-label={activeItem.label}
+      aria-pressed={isToolActive}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-controls={open ? menuId : undefined}
+      className={`${iconButtonClass(size, isToolActive, Boolean(disabled))} relative select-none`}
+    >
+      {activeItem.icon}
+      {/* Corner mark (mockup `.fly::after`): opens the flyout on click */}
+      <span
+        data-testid="shape-flyout-mark"
+        aria-hidden="true"
+        onPointerDown={(e) => { e.stopPropagation(); }}
+        onPointerUp={(e) => { e.stopPropagation(); }}
+        onClick={handleArrowClick}
+        className="absolute bottom-0 right-0 flex h-3.5 w-3.5 cursor-pointer items-end justify-end pb-[5px] pr-[5px] text-bb-text-muted"
+      >
+        <svg width="4" height="4" viewBox="0 0 4 4" className="fill-current">
+          <polygon points="0,4 4,0 4,4" />
+        </svg>
+      </span>
+    </button>
+  );
+
   return (
     <>
-      <button
-        ref={btnRef}
-        onPointerDown={handlePointerDown}
-        onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerLeave}
-        disabled={disabled}
-        aria-label={activeItem.label}
-        title={activeItem.label}
-        className={`${dim} relative flex items-center justify-center rounded-bb-control select-none ${
-          isToolActive
-            ? 'bg-bb-accent/15 text-bb-accent'
-            : disabled
-              ? 'text-bb-text-disabled cursor-default'
-              : 'text-bb-text-soft hover:text-bb-text hover:bg-bb-hover'
-        }`}
-      >
-        {activeItem.icon}
-        {/* Corner arrow indicator */}
-        <span
-          onPointerDown={(e) => { e.stopPropagation(); }}
-          onPointerUp={(e) => { e.stopPropagation(); }}
-          onClick={handleArrowClick}
-          className="absolute bottom-0 right-0 w-2.5 h-2.5 flex items-center justify-center cursor-pointer"
-        >
-          <svg width="5" height="5" viewBox="0 0 5 5" className="fill-current opacity-50">
-            <polygon points="0,5 5,0 5,5" />
-          </svg>
-        </span>
-      </button>
+      {activeItem.commandId
+        ? <CommandTooltip label={activeItem.label} commandId={activeItem.commandId}>{trigger}</CommandTooltip>
+        : <Tooltip label={activeItem.label}>{trigger}</Tooltip>}
 
       {/* Flyout submenu */}
       {open &&
         createPortal(
           <div
             ref={flyoutRef}
-            className="fixed z-[9999] rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[140px]"
+            id={menuId}
+            role="menu"
+            aria-orientation="vertical"
+            aria-labelledby={triggerId}
+            onKeyDown={handleMenuKeyDown}
+            className={MENU_SURFACE_CLASS}
             style={{ top: flyoutPos.top, left: flyoutPos.left }}
           >
-            {items.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => handleSelect(item.id)}
-                className={`w-full flex items-center gap-2 rounded-bb-control px-2 py-1 text-xs hover:bg-bb-hover ${
-                  item.id === activeItemId ? 'text-bb-accent' : 'text-bb-text'
-                }`}
-              >
-                <span className="w-6 h-6 flex items-center justify-center shrink-0">{item.icon}</span>
-                <span>{item.label}</span>
-              </button>
-            ))}
+            {items.map((item, i) => {
+              const checked = item.id === activeItemId;
+              const shortcut = shortcutFor(item.commandId);
+              return (
+                <button
+                  key={item.id}
+                  ref={(el) => { itemRefs.current[i] = el; }}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={checked}
+                  tabIndex={-1}
+                  onClick={() => handleSelect(item.id)}
+                  onFocus={() => setFocusIndex(i)}
+                  className={menuRowClass(focusIndex === i, checked)}
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">{item.icon}</span>
+                  <span>{item.label}</span>
+                  {shortcut ? <span className="ml-auto pl-4 text-hint text-bb-text-muted" aria-hidden="true">{shortcut}</span> : null}
+                </button>
+              );
+            })}
           </div>,
           document.body,
         )}
