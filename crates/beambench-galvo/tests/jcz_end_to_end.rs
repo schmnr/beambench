@@ -214,3 +214,79 @@ fn a_profile_this_backend_cannot_drive_is_refused_before_anything_is_built() {
     settings.sources.remove(0);
     assert!(JczListConfig::from_profile(&settings, FieldPoint::CENTRE).is_err());
 }
+
+/// The dense vector project with wobble switched on for every entry, planned
+/// the way the product plans for a galvo machine.
+fn wobble_plan(
+    diameter_mm: Option<f64>,
+) -> (beambench_core::Project, beambench_planner::ExecutionPlan) {
+    let mut project =
+        beambench_project::persistence::load_project_from_bytes(FIXTURES[2].1).unwrap();
+    for layer in &mut project.layers {
+        for entry in &mut layer.entries {
+            entry.galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+                wobble: diameter_mm.map(|diameter_mm| beambench_core::galvo::GalvoWobble {
+                    enabled: true,
+                    diameter_mm,
+                    step_mm: diameter_mm / 4.0,
+                }),
+                ..Default::default()
+            });
+        }
+    }
+    let input = beambench_planner::PlannerInput::with_defaults()
+        .with_depth_map_output(beambench_planner::DepthMapOutput::Galvo);
+    let plan = beambench_planner::build_plan_with_input(&project, &input).unwrap();
+    (project, plan)
+}
+
+#[test]
+fn a_wobble_job_runs_to_a_dark_board_and_marks_more_than_the_plain_job() {
+    let marks = |diameter_mm| {
+        let (project, mut plan) = wobble_plan(diameter_mm);
+        // The artwork touches the bed edges. Move it one millimetre in and
+        // use a field with room to spare, so the wobble stays inside.
+        beambench_planner::translate_segments(&mut plan.segments, 1.0, 1.0);
+        let side = project
+            .workspace
+            .bed_width_mm
+            .max(project.workspace.bed_height_mm)
+            + 2.0;
+        let settings = fiber_profile(side, side);
+        let program = lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+        let list =
+            compile_galvo_program(&program, &settings, &GalvoCompileConfig::default()).unwrap();
+        let mut session = ready_session();
+        session.start(jcz_job(&list, &settings)).unwrap();
+        let mut ticks = 0;
+        while !session.advance().unwrap().completed {
+            ticks += 1;
+            assert!(ticks < 10_000_000, "job did not finish");
+        }
+        assert!(session.io().is_dark());
+        session.io().marks().len()
+    };
+    let plain = marks(None);
+    let wobbled = marks(Some(0.2));
+    assert!(wobbled > plain * 2, "{wobbled} marks against {plain}");
+}
+
+#[test]
+fn a_wobble_that_leaves_the_field_is_refused_not_clipped() {
+    let (project, plain) = wobble_plan(None);
+    // A field that holds the artwork with a hair to spare, but not a wobble
+    // half a millimetre wide on each side.
+    let side = plain.bounds.max.x.max(plain.bounds.max.y) + 0.01;
+    let settings = fiber_profile(side, side);
+    let compile = |plan| {
+        let program = lower_plan_to_galvo(plan, &project.layers, &settings).unwrap();
+        compile_galvo_program(&program, &settings, &GalvoCompileConfig::default())
+    };
+    compile(&plain).unwrap();
+    let (_, wobbled) = wobble_plan(Some(1.0));
+    assert!(wobbled.bounds.max.x > plain.bounds.max.x + 0.4);
+    assert!(matches!(
+        compile(&wobbled),
+        Err(beambench_galvo::GalvoCompileError::OutsideField { .. })
+    ));
+}

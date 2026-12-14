@@ -15,6 +15,7 @@ pub mod runs;
 pub mod scanline;
 pub mod stats;
 pub mod validate;
+pub mod wobble;
 
 pub use beambench_core::layer::OperationType;
 pub use builder::{
