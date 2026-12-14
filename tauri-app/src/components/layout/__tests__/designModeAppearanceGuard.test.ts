@@ -29,6 +29,9 @@ import fillAngles from '../../properties/FillAngles.tsx?raw';
 import rasterPropertiesPanel from '../../properties/RasterPropertiesPanel.tsx?raw';
 import cutSettingsEditor from '../../layers/CutSettingsEditor.tsx?raw';
 import layerTabs from '../../layers/LayerTabs.tsx?raw';
+import propertiesPanel from '../../properties/PropertiesPanel.tsx?raw';
+import selectionLayerControl from '../../properties/SelectionLayerControl.tsx?raw';
+import selectionArrangeSection from '../../properties/SelectionArrangeSection.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -74,6 +77,11 @@ const FILES: Record<string, string> = {
   'RasterPropertiesPanel.tsx': rasterPropertiesPanel,
   'CutSettingsEditor.tsx': cutSettingsEditor,
   'LayerTabs.tsx': layerTabs,
+  // Task 8: the Properties panel shell, layer assignment and Arrange (Transform, Text,
+  // tool and modifier sections are Tasks 9 to 11, in their own files)
+  'PropertiesPanel.tsx': propertiesPanel,
+  'SelectionLayerControl.tsx': selectionLayerControl,
+  'SelectionArrangeSection.tsx': selectionArrangeSection,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -83,10 +91,7 @@ const ALLOWED: Record<string, string[]> = {
     // hover; the native title is how a disabled rail modifier names itself.
     'title={disabled ? label : undefined}',
   ],
-  'panelComponents.tsx': [
-    // The Properties panel's no-project text: Task 8 converts it to EmptyState and removes this entry.
-    "return <div className=\"text-xs text-bb-text-dim italic px-2 py-2\">{t('panels.empty.nothing_selected')}</div>;",
-  ],  'SubLayerStack.tsx': [
+  'SubLayerStack.tsx': [
     // Add sub-layer is disabled at 11 entries; a disabled button gets no mouse events, so
     // the shared Tooltip cannot show and the native title says why (both layouts).
     'title={maxTitle}',

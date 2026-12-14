@@ -76,7 +76,7 @@ function PropertiesContent() {
   const hasSelection = useProjectStore((s) => s.selectedObjectIds.length > 0);
   const textToolActive = useUiStore((s) => s.activeTool === 'text');
   if (!hasProject) {
-    return <div className="text-xs text-bb-text-dim italic px-2 py-2">{t('panels.empty.nothing_selected')}</div>;
+    return <div className="m-2"><EmptyState title={t('panels.empty.nothing_selected')} /></div>;
   }
   // Text tool armed with nothing selected: edit the defaults for the next
   // text object (previously lived in the properties toolbar).

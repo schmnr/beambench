@@ -107,6 +107,12 @@ describe('standard parts', () => {
     expect(container.querySelector('[data-bottom-section="jog"]')).not.toBeNull();
     expect(screen.getByText('Hold to repeat')).toBeInTheDocument();
   });
+  it('Section: testId marks the section, and is absent by default', () => {
+    const { container, rerender } = render(<Section title="Arrange"><p>x</p></Section>);
+    expect(container.querySelector('[data-testid]')).toBeNull();
+    rerender(<Section title="Arrange" testId="arrange"><p>x</p></Section>);
+    expect(screen.getByTestId('arrange')).toHaveTextContent('Arrange');
+  });
   it('Section: heading is sentence case, not transformed', () => {
     render(<Section title="Go to position"><p>x</p></Section>);
     expect(screen.getByText('Go to position').className).not.toContain('uppercase');

@@ -5,6 +5,14 @@
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.
+- The Properties panel has the refreshed look: each group (Arrange, Vector,
+  Shape, Boolean Operations, Use as Image Mask) sits under a plain heading, and
+  "Select an object to edit its properties" shows as the new empty-state box.
+  The Layer choice is the app's own drop-down list with each layer's colour
+  mark. Show is a switch, Visible and Dual Radius are the app's checkboxes
+  (Visible still shows a dash when only some objects are visible), and Group
+  and Ungroup are labelled buttons. The align and distribute buttons and Group
+  and Ungroup now show their keyboard shortcuts in the tooltip.
 
 - The cut settings in the Layers panel have the refreshed look: sub-layers are
   tabs, Mode and the other choices use the app's own drop-down lists, and each

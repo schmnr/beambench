@@ -49,4 +49,17 @@ describe('Toggle', () => {
     expect(label.className).toContain('text-label');
     expect(label.className).not.toContain('text-xs');
   });
+
+  it('indeterminate shows the mixed state on the checkbox and follows the prop', () => {
+    const { rerender } = render(<Toggle label="Visible" checked={false} indeterminate onChange={() => {}} />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Visible' }) as HTMLInputElement;
+    expect(checkbox.indeterminate).toBe(true);
+    rerender(<Toggle label="Visible" checked onChange={() => {}} />);
+    expect(checkbox.indeterminate).toBe(false);
+  });
+
+  it('without indeterminate the checkbox is never mixed', () => {
+    render(<Toggle label="Visible" checked={false} onChange={() => {}} />);
+    expect((screen.getByRole('checkbox', { name: 'Visible' }) as HTMLInputElement).indeterminate).toBe(false);
+  });
 });

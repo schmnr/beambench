@@ -10,7 +10,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { PropertiesPanel } from '../../../properties/PropertiesPanel';
 import { useProjectStore } from '../../../../stores/projectStore';
 import { useUiStore } from '../../../../stores/uiStore';
-import { optionLabels, selectedOptionLabel } from '../../../../test-utils/selectHelpers';
+import { chooseOptionByValueSync, optionLabels, selectedOptionLabel } from '../../../../test-utils/selectHelpers';
+import { makeLayer } from '../../../../test-utils/projectFixtures';
 import {
   circularArraySession,
   inches,
@@ -115,8 +116,9 @@ describe('Design parity: multi-selection (11.2, 11.5, 11.6)', () => {
 
   it('11.5 the Layer select with options and the assignment help', async () => {
     await renderDesign(multiSelected, { panel: 'properties' });
-    const layer = card().getByRole('combobox', { name: 'Layer' });
-    expect(optionTexts(layer)).toContain('Cut Layer · Line');
+    // Task 8: the shared Select (was a native select); options read through the helpers.
+    expect(card().getByRole('combobox', { name: 'Layer' })).toBeInTheDocument();
+    expect(optionLabels('Layer')).toContain('Cut Layer · Line');
     expect(card().getByText(/Moves only the selected object\(s\)/)).toBeInTheDocument();
   });
 
@@ -143,7 +145,21 @@ describe('Design parity: multi-selection (11.2, 11.5, 11.6)', () => {
     expect(section.getByRole('button', { name: 'Keep Outside' })).toBeInTheDocument();
   });
 
-  it.todo('Task 8: the batch Visible checkbox becomes the shared Toggle with the tri-state kept');
+  it('Task 8: the batch Visible checkbox becomes the shared Toggle with the tri-state kept', async () => {
+    await renderDesign(() => {
+      multiSelected();
+      const project = useProjectStore.getState().project!;
+      useProjectStore.setState({
+        project: { ...project, objects: project.objects.map((o, i) => (i === 1 ? { ...o, visible: false } : o)) },
+      });
+    }, { panel: 'properties' });
+    const visible = card().getByRole('checkbox', { name: 'Visible' }) as HTMLInputElement;
+    expect(visible).toBe(card().getByTestId('batch-visible'));
+    expect(visible).not.toBeChecked();
+    expect(visible).toBePartiallyChecked();
+    // The shared Toggle row: label first, then the drawn box.
+    expect(visible.closest('label')?.firstElementChild).toHaveTextContent('Visible');
+  });
 });
 
 describe('Design parity: single selection (11.3) and Transform (11.4)', () => {
@@ -228,7 +244,117 @@ describe('Design parity: single selection (11.3) and Transform (11.4)', () => {
 
   it.todo('Task 9: the nine anchors are a radiogroup with arrow-key movement');
   it.todo('Task 9: the rotation field has an accessible name, not only the glyph');
-  it.todo('Task 8: Convert to Path and the image mask buttons become the shared Button');
+  it('Task 8: Convert to Path and the image mask buttons become the shared Button', async () => {
+    await renderDesign(rectSelected, { panel: 'properties' });
+    const convert = card().getByRole('button', { name: 'Convert to Path' });
+    expect(convert).toHaveAttribute('type', 'button');
+    expect(convert.className).toContain('h-bb-control');
+    expect(convert.className).toContain('rounded-bb-control');
+    resetDesignStores();
+    await renderDesign(imageMaskSelected, { panel: 'properties' });
+    for (const name of ['Keep Inside', 'Keep Outside']) {
+      const button = within(screen.getByTestId('image-mask-section')).getByRole('button', { name });
+      expect(button.className, name).toContain('rounded-bb-control');
+      expect(button.className, name).not.toContain('text-xs');
+    }
+  });
+});
+
+describe('Task 8: Properties routing per selection, layer assignment and Arrange', () => {
+  const sectionIds = () => ['selection-arrange-section', 'image-mask-section', 'vector-actions-section', 'selection-layer-control']
+    .filter((id) => screen.queryByTestId(id) !== null);
+
+  it('a rectangle: Transform, Object rows, Vector, Shape and Convert to Path; no Arrange', async () => {
+    await renderDesign(rectSelected, { panel: 'properties' });
+    expect(screen.getByTestId('transform-section')).toBeInTheDocument();
+    expect(sectionIds()).toEqual(['vector-actions-section', 'selection-layer-control']);
+    expect(card().getByRole('switch', { name: 'Show' })).toBe(card().getByTestId('object-show-toggle'));
+    expect(card().getByRole('switch', { name: 'Show' })).toHaveAttribute('aria-checked', 'true');
+    expect(card().getByText('Shape')).toBeInTheDocument();
+    expect(card().getByRole('button', { name: 'Convert to Path' })).toBeInTheDocument();
+    // The Vector section is a Section: its heading is a sentence-case h4, never accent coloured.
+    const heading = within(screen.getByTestId('vector-actions-section')).getByText('Vector');
+    expect(heading.tagName).toBe('H4');
+    expect(heading.className).not.toContain('accent');
+  });
+
+  it('a group: Arrange with Group and Ungroup only, the layer of its artwork, no Shape or Convert', async () => {
+    await renderDesign(groupSelected, { panel: 'properties' });
+    expect(sectionIds()).toEqual(['selection-arrange-section', 'selection-layer-control']);
+    expect(selectedOptionLabel('Layer')).toBe('Cut Layer · Line');
+    const arrange = within(screen.getByTestId('selection-arrange-section'));
+    expect(arrange.getAllByRole('button').map((b) => b.textContent)).toEqual(['Group', 'Ungroup']);
+    expect(card().queryByText('Shape')).toBeNull();
+  });
+
+  it('three objects: count, Layer, Visible, Arrange with all ten buttons and Boolean Operations', async () => {
+    await renderDesign(multiSelected, { panel: 'properties' });
+    expect(sectionIds()).toEqual(['selection-arrange-section', 'selection-layer-control']);
+    expect(card().getByText('3 objects selected')).toBeInTheDocument();
+    const arrange = within(screen.getByTestId('selection-arrange-section'));
+    expect(arrange.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
+      'Group', 'Ungroup',
+      'Align Left', 'Align Right', 'Align Top', 'Align Bottom', 'Align Vertical Centers', 'Align Horizontal Centers',
+      'Distribute H-Centered', 'Distribute V-Centered',
+    ]);
+    expect(card().getByText('Boolean Operations')).toBeInTheDocument();
+  });
+
+  it('an image: Object rows, the image panel and the image-layer choice; no Vector, Shape or Arrange', async () => {
+    await renderDesign(imageSelected, { panel: 'properties' });
+    expect(sectionIds()).toEqual(['selection-layer-control']);
+    expect(card().getByRole('button', { name: 'Adjust Image' })).toBeInTheDocument();
+    expect(optionLabels('Layer')).toEqual(['Image Layer · Image']);
+    expect(card().queryByRole('button', { name: 'Convert to Path' })).toBeNull();
+  });
+
+  it('layer reassignment goes through reassignLayer with the selection, and re-picking writes nothing', async () => {
+    const reassignLayer = vi.fn().mockResolvedValue(true);
+    await renderDesign(() => {
+      multiSelected();
+      const project = useProjectStore.getState().project!;
+      useProjectStore.setState({
+        project: { ...project, layers: [...project.layers, makeLayer({ id: 'layer-score', name: 'Score Layer', operation: 'score', order_index: 1, color_tag: '#00AA00' })] },
+        reassignLayer,
+      });
+    }, { panel: 'properties' });
+    chooseOptionByValueSync('Layer', 'layer-line');
+    expect(reassignLayer).not.toHaveBeenCalled();
+    chooseOptionByValueSync('Layer', 'layer-score');
+    expect(reassignLayer).toHaveBeenCalledWith(['obj-a', 'obj-b', 'obj-c'], 'layer-score');
+  });
+
+  it('each arrange button calls the same store action as before', async () => {
+    const groupObjects = vi.fn().mockResolvedValue(undefined);
+    const alignObjects = vi.fn().mockResolvedValue(undefined);
+    const distributeObjects = vi.fn().mockResolvedValue(undefined);
+    await renderDesign(() => {
+      multiSelected();
+      useProjectStore.setState({ groupObjects, alignObjects, distributeObjects });
+    }, { panel: 'properties' });
+    const arrange = within(screen.getByTestId('selection-arrange-section'));
+    fireEvent.click(arrange.getByRole('button', { name: 'Group' }));
+    expect(groupObjects).toHaveBeenCalledWith(['obj-a', 'obj-b', 'obj-c']);
+    fireEvent.click(arrange.getByRole('button', { name: 'Align Top' }));
+    expect(alignObjects).toHaveBeenCalledWith(['obj-a', 'obj-b', 'obj-c'], 'top');
+    fireEvent.click(arrange.getByRole('button', { name: 'Distribute V-Centered' }));
+    expect(distributeObjects).toHaveBeenCalledWith(['obj-a', 'obj-b', 'obj-c'], 'v_centered');
+    resetDesignStores();
+    const ungroupObjects = vi.fn().mockResolvedValue(undefined);
+    await renderDesign(() => {
+      groupSelected();
+      useProjectStore.setState({ ungroupObjects });
+    }, { panel: 'properties' });
+    fireEvent.click(within(screen.getByTestId('selection-arrange-section')).getByRole('button', { name: 'Ungroup' }));
+    expect(ungroupObjects).toHaveBeenCalledWith('obj-group');
+  });
+
+  it('no project: the shared empty state', async () => {
+    await renderDesign(noProject, { panel: 'properties' });
+    const title = props().getByText('Select an object to edit its properties');
+    expect(title.tagName).toBe('STRONG');
+    expect(title.parentElement?.className).toContain('border-dashed');
+  });
 });
 
 describe('Design parity: image object panel (10.19)', () => {

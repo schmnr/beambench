@@ -7,7 +7,7 @@ import { useMeasurementStore } from '../../../stores/measurementStore';
 import { importService } from '../../../services/importService';
 import { INSPECTOR_CARD_CLASS } from '../../shared/panelAppearance';
 import { projectService } from '../../../services/projectService';
-import { chooseOption } from '../../../test-utils/selectHelpers';
+import { chooseOption, chooseOptionByValueSync, selectedOptionLabel, selectedOptionValue } from '../../../test-utils/selectHelpers';
 import { makeLayer, makeProject as makeProjectFixture, makeProjectObject, makeStarObjectData, makeTextObjectData } from '../../../test-utils/projectFixtures';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -562,7 +562,8 @@ describe('PropertiesPanel', () => {
     });
 
     render(<PropertiesPanel />);
-    fireEvent.change(screen.getByLabelText('Layer'), { target: { value: 'l2' } });
+    // Task 8: the Layer control is the shared Select (was a native select).
+    chooseOptionByValueSync('Layer', 'l2');
 
     expect(reassignLayer).toHaveBeenCalledWith(['obj1'], 'l2');
   });
@@ -601,10 +602,10 @@ describe('PropertiesPanel', () => {
     });
 
     render(<PropertiesPanel />);
-    const layerSelect = screen.getByLabelText('Layer') as HTMLSelectElement;
-    expect(layerSelect.value).toBe('__mixed_layer__');
+    expect(selectedOptionLabel('Layer')).toBe('Mixed');
+    expect(selectedOptionValue('Layer')).toBe('__mixed_layer__');
 
-    fireEvent.change(layerSelect, { target: { value: 'l3' } });
+    chooseOptionByValueSync('Layer', 'l3');
     expect(reassignLayer).toHaveBeenCalledWith(['obj1', 'obj2'], 'l3');
   });
 
@@ -642,7 +643,9 @@ describe('PropertiesPanel', () => {
     render(<PropertiesPanel />);
     const showToggle = screen.getByTestId('object-show-toggle');
 
-    expect(showToggle.getAttribute('aria-pressed')).toBe('true');
+    // Task 8: Show is a switch (was an eye toggle button with aria-pressed).
+    expect(showToggle.getAttribute('role')).toBe('switch');
+    expect(showToggle.getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByText('Output')).toBeNull();
 
     fireEvent.click(showToggle);
@@ -670,14 +673,92 @@ describe('PropertiesPanel', () => {
     render(<PropertiesPanel />);
     const groupButton = screen.getByRole('button', { name: 'Group' });
     const ungroupButton = screen.getByRole('button', { name: 'Ungroup' });
-    expect(groupButton.className).toContain('w-7');
-    expect(ungroupButton.className).toContain('w-7');
+    // Task 8: Group and Ungroup are text buttons with an icon (were 28 px icon buttons).
+    expect(groupButton.textContent).toBe('Group');
+    expect(ungroupButton.textContent).toBe('Ungroup');
+    expect(groupButton.querySelector('svg')).not.toBeNull();
     expect((ungroupButton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(groupButton);
     fireEvent.click(screen.getByRole('button', { name: 'Align Left' }));
 
     expect(groupObjects).toHaveBeenCalledWith(['obj1', 'obj2']);
     expect(alignObjects).toHaveBeenCalledWith(['obj1', 'obj2'], 'left');
+  });
+
+  it('the batch Visible checkbox is mixed when only some objects are visible', () => {
+    const base = makeProject();
+    useProjectStore.setState({
+      project: { ...base, objects: [base.objects[0], { ...base.objects[0], id: 'obj2', name: 'Rect2', visible: false }] },
+      selectedObjectIds: ['obj1', 'obj2'],
+    });
+    render(<PropertiesPanel />);
+    const visible = screen.getByRole('checkbox', { name: 'Visible' }) as HTMLInputElement;
+    expect(visible).toBe(screen.getByTestId('batch-visible'));
+    expect(visible.checked).toBe(false);
+    expect(visible.indeterminate).toBe(true);
+  });
+
+  it('routes every align and distribute button to its action and shows the command shortcut', () => {
+    const base = makeProject();
+    const project = {
+      ...base,
+      objects: ['obj1', 'obj2', 'obj3'].map((id) => ({ ...base.objects[0], id })),
+    };
+    const alignObjects = vi.fn().mockResolvedValue(undefined);
+    const distributeObjects = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project, selectedObjectIds: ['obj1', 'obj2', 'obj3'], alignObjects, distributeObjects });
+
+    render(<PropertiesPanel />);
+    const aligns: Array<[string, string]> = [
+      ['Align Left', 'left'],
+      ['Align Right', 'right'],
+      ['Align Top', 'top'],
+      ['Align Bottom', 'bottom'],
+      ['Align Vertical Centers', 'centers_v'],
+      ['Align Horizontal Centers', 'centers_h'],
+    ];
+    for (const [name, type] of aligns) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(alignObjects).toHaveBeenLastCalledWith(['obj1', 'obj2', 'obj3'], type);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Distribute H-Centered' }));
+    expect(distributeObjects).toHaveBeenLastCalledWith(['obj1', 'obj2', 'obj3'], 'h_centered');
+    fireEvent.click(screen.getByRole('button', { name: 'Distribute V-Centered' }));
+    expect(distributeObjects).toHaveBeenLastCalledWith(['obj1', 'obj2', 'obj3'], 'v_centered');
+
+    // Buttons with a command show its shortcut in the tooltip.
+    fireEvent.focus(screen.getByRole('button', { name: 'Group' }));
+    expect(screen.getByRole('tooltip').textContent).toMatch(/^Group.+G/);
+  });
+
+  it('locked objects disable Group and every align button, and hide Distribute', () => {
+    const base = makeProject();
+    const project = {
+      ...base,
+      objects: ['obj1', 'obj2', 'obj3'].map((id) => ({ ...base.objects[0], id, locked: id === 'obj2' })),
+    };
+    useProjectStore.setState({ project, selectedObjectIds: ['obj1', 'obj2', 'obj3'] });
+    render(<PropertiesPanel />);
+    expect((screen.getByRole('button', { name: 'Group' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Align Left' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Distribute H-Centered' })).toBeNull();
+  });
+
+  it('Dual Radius is the shared Toggle and writes the same patch', () => {
+    const updateObjectData = vi.fn();
+    const star = makeStarObjectData({ dual_radius: false, ratio2: null });
+    useProjectStore.setState({ project: makeProject({ data: star }), selectedObjectIds: ['obj1'], updateObjectData });
+    render(<PropertiesPanel />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Dual Radius' }));
+    expect(updateObjectData).toHaveBeenCalledWith('obj1', { ...star, dual_radius: true, ratio2: 0.7, corner_radii: [] });
+  });
+
+  it('nothing selected shows the empty state', () => {
+    useProjectStore.setState({ project: makeProjectFixture({ objects: [] }), selectedObjectIds: [] });
+    render(<PropertiesPanel />);
+    const empty = screen.getByText('Select an object to edit its properties');
+    expect(empty.tagName).toBe('STRONG');
+    expect(empty.parentElement?.className).toContain('border-dashed');
   });
 
   it('shows the complete icon-based Boolean operation set and routes each action', () => {

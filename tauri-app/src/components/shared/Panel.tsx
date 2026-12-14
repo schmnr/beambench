@@ -28,12 +28,15 @@ interface SectionProps extends PartProps {
   bottomSection?: string;
   /** Short note at the right of the heading row. */
   hint?: ReactNode;
+  /** Test id for the section. */
+  testId?: string;
 }
 
-export function Section({ title, actions, hint, bottomSection, children, className }: SectionProps) {
+export function Section({ title, actions, hint, bottomSection, testId, children, className }: SectionProps) {
   return (
     <div
       data-bottom-section={bottomSection}
+      data-testid={testId}
       className={`flex flex-col gap-[7px] px-3.5 py-[9px] [&+&]:shadow-[inset_0_1px_0_rgb(var(--bb-border))] ${className ?? ''}`}
     >
       {title !== undefined || actions || hint ? (
