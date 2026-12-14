@@ -1,11 +1,11 @@
+import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { TransformSection } from '../TransformSection';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useAppStore } from '../../../stores/appStore';
 import { useUiStore } from '../../../stores/uiStore';
-import { INSPECTOR_TITLE_BAR_CLASS } from '../../shared/panelAppearance';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { makeAppSettings, makeLayer, makeProject as makeProjectFixture, makeProjectObject, makeTransformLocks } from '../../../test-utils/projectFixtures';
 import { clearCanvasViewportSize, setCanvasViewportSize } from '../../../canvas/canvasViewportRegistry';
@@ -79,12 +79,17 @@ describe('TransformSection — position/size', () => {
     expect(screen.getAllByRole('spinbutton').length).toBe(7);
   });
 
-  it('uses the shared inspector title treatment', () => {
+  it('heads the section with a plain sentence-case title and the header actions in one row', () => {
     useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
     render(<TransformSection />);
 
-    const titleBar = screen.getByTestId('transform-title-bar');
-    expect(titleBar.className.startsWith(INSPECTOR_TITLE_BAR_CLASS)).toBe(true);
+    const titleBar = within(screen.getByTestId('transform-title-bar'));
+    const title = titleBar.getByText('Transform');
+    expect(title).toHaveClass('text-title');
+    expect(title.className).not.toMatch(/uppercase|text-bb-accent/);
+    expect(titleBar.getByRole('button', { name: 'Center on Page' })).toBeInTheDocument();
+    expect(titleBar.getByRole('radiogroup', { name: 'Reference point' })).toBeInTheDocument();
+    expect(titleBar.getByRole('radiogroup', { name: 'Display Unit' })).toBeInTheDocument();
   });
 
   it('displays correct values from selected object bounds', () => {
@@ -208,14 +213,11 @@ describe('TransformSection — position/size', () => {
     });
   });
 
-  it('Anchor grid renders 9 buttons', () => {
+  it('Anchor grid renders 9 radios', () => {
     useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
     render(<TransformSection />);
-    // 9 anchor buttons + the tool/field buttons
-    const allButtons = screen.getAllByRole('button');
-    // Anchor grid has exactly 9 circular buttons
-    const anchorButtons = allButtons.filter((b) => b.classList.contains('rounded-full'));
-    expect(anchorButtons.length).toBe(9);
+    const group = screen.getByRole('radiogroup', { name: 'Reference point' });
+    expect(within(group).getAllByRole('radio')).toHaveLength(9);
   });
 
   it('saves the selected reference point and restores it after reloading settings', async () => {
@@ -227,10 +229,10 @@ describe('TransformSection — position/size', () => {
     render(<TransformSection />);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Bottom left' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Bottom left' }));
     });
     expect(invoke).toHaveBeenCalledWith('update_app_settings', { transformAnchor: 'bottom_left' });
-    expect(screen.getByRole('button', { name: 'Bottom left' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Bottom left' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByRole('spinbutton')[IDX_Y]).toHaveProperty('value', '230');
 
     cleanup();
@@ -241,7 +243,7 @@ describe('TransformSection — position/size', () => {
       await useAppStore.getState().fetchSettings();
     });
     render(<TransformSection />);
-    expect(screen.getByRole('button', { name: 'Bottom left' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Bottom left' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByRole('spinbutton')[IDX_Y]).toHaveProperty('value', '230');
     expect(useProjectStore.getState().project).toBe(project);
   });
@@ -250,7 +252,7 @@ describe('TransformSection — position/size', () => {
     useProjectStore.setState({ project: makeBottomLeftProject(), selectedObjectIds: ['obj1'] });
     useAppStore.setState({ settings: makeAppSettings({ transform_anchor: 'center' }) });
     render(<TransformSection />);
-    expect(screen.getByRole('button', { name: 'Center' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Center' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByRole('spinbutton')[IDX_Y]).toHaveProperty('value', '255');
   });
 
@@ -261,9 +263,9 @@ describe('TransformSection — position/size', () => {
     vi.mocked(invoke).mockRejectedValueOnce(new Error('Could not save preferences'));
     render(<TransformSection />);
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Bottom left' }));
+      fireEvent.click(screen.getByRole('radio', { name: 'Bottom left' }));
     });
-    expect(screen.getByRole('button', { name: 'Center' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Center' }).getAttribute('aria-checked')).toBe('true');
     const notifications = useNotificationStore.getState().notifications;
     expect(notifications[notifications.length - 1]?.message).toBe('Could not save preferences');
   });
@@ -274,11 +276,10 @@ describe('TransformSection — position/size', () => {
 
     const centerButton = screen.getByRole('button', { name: 'Center on Page' });
     const fitSelectionButton = screen.getByRole('button', { name: 'Fit Selection' });
-    const firstAnchor = screen.getByRole('button', { name: 'Top left' });
-    expect(centerButton.className).toContain('h-7');
-    expect(centerButton.className).toContain('w-7');
-    expect(fitSelectionButton.className).toContain('h-7');
-    expect(fitSelectionButton.className).toContain('w-7');
+    const firstAnchor = screen.getByRole('radio', { name: 'Top left' });
+    const titleBar = screen.getByTestId('transform-title-bar');
+    expect(titleBar).toContainElement(centerButton);
+    expect(titleBar).toContainElement(fitSelectionButton);
     expect(centerButton.compareDocumentPosition(fitSelectionButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(fitSelectionButton.compareDocumentPosition(firstAnchor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -310,7 +311,9 @@ describe('TransformSection — position/size', () => {
 
     const { rerender } = render(<TransformSection />);
     const lockAllButton = screen.getByRole('button', { name: 'Lock all transforms' });
-    expect(lockAllButton.getAttribute('aria-pressed')).toBe('false');
+    // The name says the next action, so the state is not announced as pressed.
+    expect(lockAllButton).not.toHaveAttribute('aria-pressed');
+    expect(lockAllButton.className).not.toContain('text-bb-accent');
     fireEvent.click(lockAllButton);
     expect(updateObjectTransformState).toHaveBeenCalledWith(['obj1'], {
       transformLocks: makeTransformLocks({
@@ -334,7 +337,8 @@ describe('TransformSection — position/size', () => {
     rerender(<TransformSection />);
 
     const unlockAllButton = screen.getByRole('button', { name: 'Unlock all transforms' });
-    expect(unlockAllButton.getAttribute('aria-pressed')).toBe('true');
+    expect(unlockAllButton).not.toHaveAttribute('aria-pressed');
+    expect(unlockAllButton.className).toContain('text-bb-accent');
     fireEvent.click(unlockAllButton);
     expect(updateObjectTransformState).toHaveBeenLastCalledWith(['obj1'], {
       transformLocks: makeTransformLocks(),
@@ -359,7 +363,7 @@ describe('TransformSection — position/size', () => {
   it('renders Rotate and Scale % fields', () => {
     useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
     render(<TransformSection />);
-    expect(screen.getByText('⟳')).toBeDefined();
+    expect(screen.getByRole('spinbutton', { name: 'Rotation' })).toBeDefined();
     // Scale % fields are unlabeled — verify they exist as spinbuttons
     const inputs = screen.getAllByRole('spinbutton');
     expect(inputs[IDX_SCALE_X]).toHaveProperty('value', '100');
@@ -429,7 +433,7 @@ describe('TransformSection — position/size', () => {
 
     const { rerender } = render(<TransformSection />);
 
-    const aspectButton = screen.getByTitle('Lock aspect ratio');
+    const aspectButton = screen.getByRole('button', { name: 'Lock aspect ratio' });
     expect(aspectButton.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(aspectButton);
     expect(updateObjectTransformState).toHaveBeenCalledWith(['obj1'], { lockAspectRatio: true });
@@ -439,7 +443,7 @@ describe('TransformSection — position/size', () => {
       useProjectStore.setState({ project: lockedProject });
     });
     rerender(<TransformSection />);
-    expect(screen.getByTitle('Lock aspect ratio').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Lock aspect ratio' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('exposes a distinct aspect link directly between the scale fields', () => {
@@ -484,7 +488,7 @@ describe('TransformSection — position/size', () => {
 
     const lockButtons = [
       screen.getByRole('button', { name: 'Move' }),
-      screen.getByTitle('Lock aspect ratio'),
+      screen.getByRole('button', { name: 'Lock aspect ratio' }),
       screen.getByRole('button', { name: 'Lock aspect ratio (SX / SY)' }),
       screen.getByRole('button', { name: 'Size' }),
       screen.getByRole('button', { name: 'Rotate' }),
@@ -577,10 +581,8 @@ describe('TransformSection — position/size', () => {
     useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'], updateObject });
     render(<TransformSection />);
     // Select center anchor (5th button in grid = index 4 of anchor buttons)
-    const allButtons = screen.getAllByRole('button');
-    const anchorButtons = allButtons.filter((b) => b.classList.contains('rounded-full'));
     vi.mocked(invoke).mockResolvedValueOnce(makeAppSettings({ transform_anchor: 'center' }));
-    await act(async () => { fireEvent.click(anchorButtons[4]); });
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'Center' })); });
     // Change W from 50 to 100 — center should stay fixed at 35 (10 + 50/2)
     const inputs = screen.getAllByRole('spinbutton');
     typeAndCommit(inputs[IDX_W], '100');
@@ -1028,14 +1030,251 @@ describe('TransformSection — mm/in toggle', () => {
     });
   });
 
-  it('shows mm toggle button that switches units', () => {
+  it('shows the mm | in switch with mm selected, and switches units', () => {
     useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm' }) });
     useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
     render(<TransformSection />);
-    const toggleBtn = screen.getByTitle('Switch to inches');
-    expect(toggleBtn.textContent).toBe('mm');
-    fireEvent.click(toggleBtn);
+    expect(screen.getByRole('radio', { name: 'mm' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'in' })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('radio', { name: 'in' }));
     // Optimistic update sets display_unit directly in the store
     expect(useAppStore.getState().settings?.display_unit).toBe('inches');
+  });
+});
+
+/**
+ * Task 9 characterisation: the store calls, units, limits and gates of the
+ * Transform fields, written against the markup before the restyle and kept
+ * green through it. Controls are found by role and name only.
+ */
+describe('TransformSection — Task 9 characterisation', () => {
+  const unitOption = (unit: 'mm' | 'in') => screen.getByRole('radio', { name: unit });
+
+  it('W in inches with the aspect lock on converts to mm and scales H with it', () => {
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) });
+    const updateObject = vi.fn().mockResolvedValue(undefined);
+    const project = makeProject();
+    project.objects[0].lock_aspect_ratio = true;
+    useProjectStore.setState({ project, selectedObjectIds: ['obj1'], updateObject });
+    render(<TransformSection />);
+    typeAndCommit(screen.getAllByRole('spinbutton')[IDX_W], '1');
+    expect(updateObject).toHaveBeenCalledTimes(1);
+    const { bounds } = updateObject.mock.calls[0][1];
+    expect(bounds.min.x).toBeCloseTo(10);
+    expect(bounds.min.y).toBeCloseTo(20);
+    expect(bounds.max.x).toBeCloseTo(35.4);
+    expect(bounds.max.y).toBeCloseTo(45.4);
+  });
+
+  it('W with the aspect lock off leaves H unchanged', () => {
+    const updateObject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'], updateObject });
+    render(<TransformSection />);
+    typeAndCommit(screen.getAllByRole('spinbutton')[IDX_W], '100');
+    expect(updateObject).toHaveBeenCalledWith('obj1', {
+      bounds: { min: { x: 10, y: 20 }, max: { x: 110, y: 70 } },
+    });
+  });
+
+  it('H with the aspect lock on scales W with it; Enter commits', () => {
+    const updateObject = vi.fn().mockResolvedValue(undefined);
+    const project = makeProject();
+    project.objects[0].lock_aspect_ratio = true;
+    useProjectStore.setState({ project, selectedObjectIds: ['obj1'], updateObject });
+    render(<TransformSection />);
+    const h = screen.getAllByRole('spinbutton')[IDX_H];
+    fireEvent.change(h, { target: { value: '25' } });
+    fireEvent.keyDown(h, { key: 'Enter' });
+    expect(updateObject).toHaveBeenCalledWith('obj1', {
+      bounds: { min: { x: 10, y: 20 }, max: { x: 35, y: 45 } },
+    });
+  });
+
+  it('Y in inches converts back to mm', () => {
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) });
+    const updateObject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'], updateObject });
+    render(<TransformSection />);
+    typeAndCommit(screen.getAllByRole('spinbutton')[IDX_Y], '2');
+    const { bounds } = updateObject.mock.calls[0][1];
+    expect(bounds.min.y).toBeCloseTo(50.8);
+    expect(bounds.max.y).toBeCloseTo(100.8);
+    expect(bounds.min.x).toBeCloseTo(10);
+  });
+
+  it.each(['0', '-5'])('a W of %s is rejected and the field shows the committed width again', (value) => {
+    const updateObject = vi.fn().mockResolvedValue(undefined);
+    const updateObjectBoundsBatch = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'], updateObject, updateObjectBoundsBatch });
+    render(<TransformSection />);
+    const w = screen.getAllByRole('spinbutton')[IDX_W];
+    typeAndCommit(w, value);
+    expect(updateObject).not.toHaveBeenCalled();
+    expect(updateObjectBoundsBatch).not.toHaveBeenCalled();
+    expect(w).toHaveProperty('value', '50');
+  });
+
+  it('a scale of 0 % is rejected', () => {
+    const updateObject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'], updateObject });
+    render(<TransformSection />);
+    const sx = screen.getAllByRole('spinbutton')[IDX_SCALE_X];
+    typeAndCommit(sx, '0');
+    expect(updateObject).not.toHaveBeenCalled();
+    expect(sx).toHaveProperty('value', '100');
+  });
+
+  it('rotation commits the difference from the current angle, without wrapping', () => {
+    const rotateObjects = vi.fn().mockResolvedValue(undefined);
+    const project = makeProject();
+    const rad = (30 * Math.PI) / 180;
+    project.objects[0].transform = { a: Math.cos(rad), b: Math.sin(rad), c: -Math.sin(rad), d: Math.cos(rad), tx: 0, ty: 0 };
+    useProjectStore.setState({ project, selectedObjectIds: ['obj1'], rotateObjects });
+    render(<TransformSection />);
+    const rot = screen.getAllByRole('spinbutton')[IDX_ROT];
+    expect(rot).toHaveProperty('value', '30');
+    typeAndCommit(rot, '400');
+    expect(rotateObjects).toHaveBeenLastCalledWith(['obj1'], 370);
+  });
+
+  it('keeps each field step and minimum in mm and in inches', () => {
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
+    const { unmount } = render(<TransformSection />);
+    let inputs = screen.getAllByRole('spinbutton');
+    expect(inputs.map((i) => i.getAttribute('step'))).toEqual(['0.1', '0.1', '0.1', '0.1', '1', '1', '1']);
+    expect(inputs.map((i) => i.getAttribute('min'))).toEqual([null, null, '0.01', '0.01', '1', '1', null]);
+    unmount();
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) });
+    render(<TransformSection />);
+    inputs = screen.getAllByRole('spinbutton');
+    expect(inputs.map((i) => i.getAttribute('step'))).toEqual(['0.005', '0.005', '0.005', '0.005', '1', '1', '1']);
+    expect(inputs.map((i) => i.getAttribute('min'))).toEqual([null, null, '0.001', '0.001', '1', '1', null]);
+  });
+
+  it('a selection whose object is missing disables the fields and aspect locks but not the axis locks', () => {
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['missing'] });
+    render(<TransformSection />);
+    screen.getAllByRole('spinbutton').forEach((input) => expect(input).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Center on Page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Fit Selection' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lock all transforms' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lock aspect ratio' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lock aspect ratio (SX / SY)' })).toBeDisabled();
+    for (const name of ['Move', 'Size', 'Rotate', 'Shear']) {
+      expect(screen.getByRole('button', { name })).toBeEnabled();
+    }
+  });
+
+  it('Center on Page is disabled while a selected object is locked', () => {
+    const project = makeProject();
+    project.objects[0].locked = true;
+    useProjectStore.setState({ project, selectedObjectIds: ['obj1'] });
+    render(<TransformSection />);
+    expect(screen.getByRole('button', { name: 'Center on Page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Fit Selection' })).toBeEnabled();
+  });
+
+  it('the Size, Rotate and Shear locks write their own lock key', () => {
+    const updateObjectTransformState = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'], updateObjectTransformState });
+    render(<TransformSection />);
+    fireEvent.click(screen.getByRole('button', { name: 'Size' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Shear' }));
+    expect(updateObjectTransformState.mock.calls).toEqual([
+      [['obj1'], { transformLockKey: 'size_enabled', transformEnabled: false }],
+      [['obj1'], { transformLockKey: 'rotate_enabled', transformEnabled: false }],
+      [['obj1'], { transformLockKey: 'shear_enabled', transformEnabled: false }],
+    ]);
+  });
+
+  it('switching from inches to mm writes the app-wide display unit', () => {
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches' }) });
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
+    vi.mocked(invoke).mockClear();
+    render(<TransformSection />);
+    fireEvent.click(unitOption('mm'));
+    expect(useAppStore.getState().settings?.display_unit).toBe('mm');
+    expect(invoke).toHaveBeenCalledWith('update_app_settings', { displayUnit: 'mm' });
+  });
+
+  it('a failed unit save restores the old unit and says so', async () => {
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm' }) });
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
+    useNotificationStore.setState({ notifications: [] });
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('disk full'));
+    render(<TransformSection />);
+    await act(async () => { fireEvent.click(unitOption('in')); });
+    expect(useAppStore.getState().settings?.display_unit).toBe('mm');
+    const notifications = useNotificationStore.getState().notifications;
+    expect(notifications[notifications.length - 1]?.message).toBe('Failed to save display unit');
+  });
+});
+
+describe('TransformSection — Task 9 new structure', () => {
+  it('the nine anchors are a radio group; arrow keys move and stop at the edges without nudging', async () => {
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
+    useAppStore.setState({ settings: makeAppSettings({ transform_anchor: 'top_left' }) });
+    const nudgeObjects = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ nudgeObjects });
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockResolvedValue(makeAppSettings({ transform_anchor: 'top_center' }));
+    try {
+      render(<TransformSection />);
+      const group = screen.getByRole('radiogroup', { name: 'Reference point' });
+      const radios = within(group).getAllByRole('radio');
+      expect(radios).toHaveLength(9);
+      expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1', '-1', '-1', '-1', '-1']);
+      const topLeft = within(group).getByRole('radio', { name: 'Top left' });
+      expect(topLeft).toHaveAttribute('aria-checked', 'true');
+
+      await act(async () => { fireEvent.keyDown(topLeft, { key: 'ArrowLeft' }); });
+      await act(async () => { fireEvent.keyDown(topLeft, { key: 'ArrowUp' }); });
+      expect(invoke).not.toHaveBeenCalledWith('update_app_settings', expect.anything());
+
+      await act(async () => { fireEvent.keyDown(topLeft, { key: 'ArrowRight' }); });
+      expect(invoke).toHaveBeenCalledWith('update_app_settings', { transformAnchor: 'top_center' });
+      const topCenter = within(group).getByRole('radio', { name: 'Top center' });
+      expect(topCenter).toHaveAttribute('aria-checked', 'true');
+      expect(document.activeElement).toBe(topCenter);
+      expect(windowKeys).not.toHaveBeenCalled();
+      expect(nudgeObjects).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', windowKeys);
+      vi.mocked(invoke).mockReset();
+      vi.mocked(invoke).mockImplementation((cmd: string) => (
+        cmd === 'get_system_fonts' ? Promise.resolve(['Arial', 'Helvetica', 'Times New Roman']) : Promise.resolve(null)
+      ));
+    }
+  });
+
+  it('arrow keys on the unit switch do not reach the canvas nudge', () => {
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm' }) });
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    try {
+      render(<TransformSection />);
+      const group = screen.getByRole('radiogroup', { name: 'Display Unit' });
+      fireEvent.keyDown(within(group).getByRole('radio', { name: 'mm' }), { key: 'ArrowRight' });
+      expect(useAppStore.getState().settings?.display_unit).toBe('inches');
+      expect(windowKeys).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', windowKeys);
+    }
+  });
+
+  it('the rotation field is named Rotation', () => {
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
+    render(<TransformSection />);
+    expect(screen.getAllByRole('spinbutton')[IDX_ROT]).toHaveAccessibleName('Rotation');
+  });
+
+  it('Lock all names its next action and so carries no aria-pressed', () => {
+    useProjectStore.setState({ project: makeProject(), selectedObjectIds: ['obj1'] });
+    render(<TransformSection />);
+    expect(screen.getByRole('button', { name: 'Lock all transforms' })).not.toHaveAttribute('aria-pressed');
   });
 });

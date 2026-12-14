@@ -1687,6 +1687,7 @@
       "select_path": "Vybrat cestu",
       "select_guide_path_hint": "Klikněte na vektorový objekt nebo tvar na plátně (Escape pro zrušení)",
       "error_save_display_unit": "Nepodařilo se uložit jednotku zobrazení",
+      "reference_point": "Referenční bod",
       "anchor": {
         "top_left": "Nahoře vlevo",
         "top_center": "Nahoře střed",
@@ -1988,7 +1989,7 @@
       "width_mode": "Režim",
       "auto_width": "Bod",
       "fixed_width": "Box",
-      "width": "Šířka krabice",
+      "box_width": "Šířka textového pole",
       "squeeze_to_fit": "Zmáčkněte, aby se vešly",
       "advanced_shape": "Pokročilý tvar textu",
       "transform": "Obálka",

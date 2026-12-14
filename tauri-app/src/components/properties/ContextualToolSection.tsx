@@ -1,33 +1,33 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronRight } from '../../icons';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
-import {
-  INSPECTOR_TITLE_BAR_CLASS,
-  INSPECTOR_TITLE_BAR_ICON_CLASS,
-  INSPECTOR_TITLE_BAR_LABEL_CLASS,
-} from '../shared/panelAppearance';
+import { useTranslation } from 'react-i18next';
+import { Section } from '../shared/Panel';
+import { Button } from '../shared/Button';
+import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 
 interface ContextualToolSectionProps {
   title: string;
   icon: ReactNode;
   children: ReactNode;
   testId: string;
+  /** Section class from the Properties card (flush in a tool card, a block in the selection flow). */
+  className?: string;
 }
 
 /**
- * Shared in-panel shell for canvas tools and selection modifiers. It mirrors
- * the Node Editing section so every contextual workflow has the same place,
- * hierarchy, collapse behavior, and active accent.
+ * Shared in-panel shell for canvas tools and selection modifiers: a Section whose
+ * heading collapses the body (open by default, kept per mount).
  */
 export function ContextualToolSection({
   title,
   icon,
   children,
   testId,
+  className,
 }: ContextualToolSectionProps) {
   const [expanded, setExpanded] = useState(true);
-  const sectionRef = useRef<HTMLElement>(null);
+  const sectionRef = useRef<HTMLDivElement>(null);
 
   // Contextual controls are appended after the object's regular properties and
   // can otherwise open below the visible part of a long inspector. Reveal the
@@ -46,111 +46,132 @@ export function ContextualToolSection({
   }, [testId]);
 
   return (
-    <section
+    <Section
       ref={sectionRef}
-      data-testid={testId}
-      className="scroll-mt-2 overflow-hidden rounded-lg border border-bb-border bg-bb-bg/40"
+      testId={testId}
+      title={title}
+      icon={icon}
+      expanded={expanded}
+      onToggleExpanded={() => setExpanded((current) => !current)}
+      className={`scroll-mt-2 ${className ?? ''}`}
     >
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-label={title}
-        onClick={() => setExpanded((current) => !current)}
-        className={`${INSPECTOR_TITLE_BAR_CLASS} text-left outline-none transition-[filter] hover:brightness-110 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-bb-accent`}
-      >
-        <span className={INSPECTOR_TITLE_BAR_ICON_CLASS}>{icon}</span>
-        <span className={INSPECTOR_TITLE_BAR_LABEL_CLASS}>
-          {title}
-        </span>
-        {expanded
-          ? <ChevronDown className="ml-auto h-3.5 w-3.5 text-bb-text-dim" />
-          : <ChevronRight className="ml-auto h-3.5 w-3.5 text-bb-text-dim" />}
-      </button>
-
-      {expanded && <div className="flex flex-col gap-2.5 p-3">{children}</div>}
-    </section>
+      {children}
+    </Section>
   );
 }
 
+export interface ContextualToolActionsProps {
+  onCancel: () => void;
+  onApply: () => void;
+  applyDisabled?: boolean;
+  applyTestId?: string;
+}
+
+/** Cancel (quiet) then Apply (primary), at the end of a modifier section. */
 export function ContextualToolActions({
   onCancel,
   onApply,
-  cancelLabel,
-  applyLabel,
   applyDisabled = false,
   applyTestId,
-}: {
-  onCancel: () => void;
-  onApply: () => void;
-  cancelLabel: string;
-  applyLabel: string;
-  applyDisabled?: boolean;
-  applyTestId?: string;
-}) {
+}: ContextualToolActionsProps) {
+  const { t } = useTranslation();
   return (
-    <div className="flex justify-end gap-1.5 border-t border-bb-border pt-2.5">
-      <button
-        type="button"
-        onClick={onCancel}
-        className="h-8 rounded-lg border border-bb-border bg-bb-surface px-3 text-[11px] font-medium text-bb-text outline-none transition-colors hover:bg-bb-hover focus-visible:ring-1 focus-visible:ring-bb-accent"
-      >
-        {cancelLabel}
-      </button>
-      <button
-        type="button"
-        data-testid={applyTestId}
-        onClick={onApply}
-        disabled={applyDisabled}
-        className="h-8 rounded-lg bg-bb-accent px-3 text-[11px] font-semibold text-bb-on-accent outline-none transition-colors hover:bg-bb-accent-hover focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-default disabled:opacity-50"
-      >
-        {applyLabel}
-      </button>
+    <div className="flex justify-end gap-1.5 pt-1">
+      <Button tone="quiet" onClick={onCancel}>
+        {t('common.cancel')}
+      </Button>
+      <Button tone="primary" data-testid={applyTestId} onClick={onApply} disabled={applyDisabled}>
+        {t('common.apply')}
+      </Button>
     </div>
   );
 }
 
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Dialog size per modifier; the frame keeps it inside the window and the body scrolls. */
+export interface ContextualDialogSize {
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+}
+
+/**
+ * A modifier shown either as a Properties section or as a modal dialog on the
+ * shared movable frame. The same controls and actions in both.
+ */
 export function ContextualToolPresentation({
   presentation,
   title,
   icon,
   testId,
-  minWidthClass,
+  dialogSize,
+  className,
   onClose,
+  actions,
   children,
 }: {
   presentation: 'dialog' | 'properties';
   title: string;
   icon: ReactNode;
   testId: string;
-  minWidthClass: string;
+  dialogSize: ContextualDialogSize;
+  className?: string;
   onClose: () => void;
+  actions: ContextualToolActionsProps;
   children: ReactNode;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, presentation === 'dialog');
+  const { t } = useTranslation();
+  const titleId = useId();
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const isDialog = presentation === 'dialog';
 
-  if (presentation === 'properties') {
+  // The frame focuses its backdrop; these dialogs have always opened on their first control.
+  useEffect(() => {
+    if (!isDialog) return;
+    bodyRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }, [isDialog]);
+
+  if (!isDialog) {
     return (
-      <ContextualToolSection title={title} icon={icon} testId={testId}>
+      <ContextualToolSection title={title} icon={icon} testId={testId} className={className}>
         {children}
+        <ContextualToolActions {...actions} />
       </ContextualToolSection>
     );
   }
 
   return createPortal(
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    <MovableResizableDialogFrame
+      title={title}
+      titleId={titleId}
+      initialWidth={dialogSize.width}
+      initialHeight={dialogSize.height}
+      minWidth={dialogSize.minWidth}
+      minHeight={dialogSize.minHeight}
+      onRequestClose={onClose}
+      closeOnBackdropClick
+      footer={
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.quiet} onClick={actions.onCancel}>
+            {t('common.cancel')}
+          </DialogButton>
+          <DialogButton
+            tone={DIALOG_TONE.primary}
+            data-testid={actions.applyTestId}
+            onClick={actions.onApply}
+            disabled={actions.applyDisabled}
+          >
+            {t('common.apply')}
+          </DialogButton>
+        </DialogFooter>
+      }
     >
-      <div className={`max-h-[80vh] overflow-y-auto rounded-lg border border-bb-border bg-bb-panel p-4 shadow-xl ${minWidthClass}`}>
-        <h2 id="dialog-title" className="mb-3 text-sm font-semibold text-bb-text">{title}</h2>
+      <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-[18px] py-3">
         {children}
       </div>
-    </div>,
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }

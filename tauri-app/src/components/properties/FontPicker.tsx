@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Clock3, Search, Star } from '../../icons';
+import { EmptyState } from '../shared/EmptyState';
+import { IconToggleButton } from '../shared/IconToggleButton';
 
 const RECENT_FONTS_KEY = 'beambench.recent-fonts';
 const FAVORITE_FONTS_KEY = 'beambench.favorite-fonts';
 const MAX_RECENT_FONTS = 6;
 const MAX_VISIBLE_FONTS = 120;
 const STAR_FILLED = 'currentColor';
-const STAR_EMPTY = 'none';
+/** Mockup `--accent-soft` for the highlighted row, as the shared context menu. */
+const ACCENT_SOFT = "bg-bb-accent/[0.14] [html[data-theme='light']_&]:bg-bb-accent/10";
 
 interface FontPickerProps {
   label: string;
@@ -160,9 +163,27 @@ export function FontPicker({
     return null;
   };
 
+  const closePicker = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+
+  /** Escape closes the picker at once (before a star tooltip can use it up). */
+  const handlePopoverKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    closePicker();
+  };
+
+  /** Keys typed in the picker belong to it: none reach the canvas or app shortcuts. */
+  const handlePopoverKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+  };
+
   return (
-    <label className="flex items-center justify-between gap-2 text-xs">
-      <span className="shrink-0 text-bb-text-muted">{label}</span>
+    <label className="flex min-h-bb-control items-center justify-between gap-2 text-label">
+      <span className="min-w-0 text-bb-text-muted">{label}</span>
       <button
         ref={buttonRef}
         type="button"
@@ -171,24 +192,27 @@ export function FontPicker({
         aria-expanded={open}
         aria-label={`${label}: ${value}`}
         onClick={() => setOpen((current) => !current)}
-        className="flex h-7 w-40 min-w-0 items-center justify-between gap-2 rounded border border-bb-control-border bg-bb-input px-2 text-left text-xs text-bb-text hover:bg-bb-hover focus:border-bb-accent disabled:opacity-60"
+        className="inline-flex h-bb-control w-40 min-w-0 shrink-0 items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span className="truncate" style={{ fontFamily: value }}>{value}</span>
-        <ChevronDown size={13} className="shrink-0 text-bb-text-dim" />
+        <ChevronDown size={12} className="shrink-0 text-bb-text-muted" aria-hidden />
       </button>
 
       {open && createPortal(
         <div
           ref={popoverRef}
-          className="fixed z-[80] overflow-hidden rounded-lg border border-bb-control-border bg-bb-surface-elevated shadow-lg"
+          className="fixed z-[80] overflow-hidden rounded-bb-panel bg-bb-surface-elevated shadow-bb-popover"
           style={{ left: position.left, top: position.top, width: position.width }}
+          onKeyDownCapture={handlePopoverKeyDownCapture}
+          onKeyDown={handlePopoverKeyDown}
         >
-          <div className="border-b border-bb-border p-2">
-            <div className="flex h-8 items-center gap-2 rounded border border-bb-control-border bg-bb-input px-2 focus-within:border-bb-accent">
-              <Search size={14} className="shrink-0 text-bb-text-dim" />
+          <div className="p-1.5 shadow-[inset_0_-1px_0_rgb(var(--bb-border))]">
+            <div className="flex h-bb-control items-center gap-2 rounded-bb-control bg-bb-input px-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
+              <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
               <input
                 ref={searchRef}
                 role="combobox"
+                aria-label={searchLabel}
                 aria-expanded="true"
                 aria-controls="font-picker-options"
                 aria-autocomplete="list"
@@ -200,11 +224,7 @@ export function FontPicker({
                   setActiveIndex(0);
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    setOpen(false);
-                    buttonRef.current?.focus();
-                  } else if (event.key === 'ArrowDown') {
+                  if (event.key === 'ArrowDown') {
                     event.preventDefault();
                     setActiveIndex((index) => Math.min(filteredFonts.length - 1, index + 1));
                   } else if (event.key === 'ArrowUp') {
@@ -215,54 +235,56 @@ export function FontPicker({
                     chooseFont(filteredFonts[activeIndex]);
                   }
                 }}
-                className="min-w-0 flex-1 bg-transparent text-xs text-bb-text outline-none placeholder:text-bb-text-muted"
+                className="min-w-0 flex-1 bg-transparent text-label text-bb-text placeholder:text-bb-text-muted"
               />
             </div>
           </div>
 
-          <div id="font-picker-options" role="listbox" className="max-h-[274px] overflow-y-auto p-1 scrollbar-safe-edge">
-            {filteredFonts.map((font, index) => {
-              const favorite = favoriteFonts.includes(font);
-              const heading = sectionLabel(index);
-              return (
-                <div key={font}>
-                  {heading ? (
-                    <div className="flex items-center gap-1.5 px-2 pb-1 pt-2 text-[10px] font-semibold text-bb-text-dim">
-                      {heading === favoritesLabel ? <Star size={11} /> : heading === recentLabel ? <Clock3 size={11} /> : null}
-                      {heading}
+          <div className="max-h-[274px] overflow-y-auto p-1 scrollbar-safe-edge">
+            <div id="font-picker-options" role="listbox" aria-label={label}>
+              {filteredFonts.map((font, index) => {
+                const favorite = favoriteFonts.includes(font);
+                const heading = sectionLabel(index);
+                return (
+                  <div key={font}>
+                    {heading ? (
+                      <div className="flex items-center gap-1.5 px-2 pb-1 pt-2 text-hint font-medium text-bb-text-muted">
+                        {heading === favoritesLabel ? <Star size={12} aria-hidden /> : heading === recentLabel ? <Clock3 size={12} aria-hidden /> : null}
+                        {heading}
+                      </div>
+                    ) : null}
+                    <div
+                      id={`font-option-${index}`}
+                      role="option"
+                      aria-selected={font === value}
+                      className={`group flex min-h-8 items-center gap-1 rounded-[6px] px-2 ${index === activeIndex ? ACCENT_SOFT : ''}`}
+                      onMouseEnter={() => setActiveIndex(index)}
+                    >
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        onClick={() => chooseFont(font)}
+                      >
+                        <span className="flex w-4 shrink-0 text-bb-accent">{font === value ? <Check size={14} aria-hidden /> : null}</span>
+                        <span className="truncate text-title font-normal text-bb-text" style={{ fontFamily: font }}>{font}</span>
+                      </button>
+                      <span className={favorite ? 'flex' : 'flex opacity-0 focus-within:opacity-100 group-hover:opacity-100'}>
+                        <IconToggleButton
+                          size="row"
+                          active={favorite}
+                          announcePressed={false}
+                          label={`${favorite ? unfavoriteFontLabel : favoriteFontLabel}: ${font}`}
+                          icon={<Star size={14} fill={STAR_FILLED} />}
+                          inactiveIcon={<Star size={14} />}
+                          onClick={() => toggleFavorite(font)}
+                        />
+                      </span>
                     </div>
-                  ) : null}
-                  <div
-                    id={`font-option-${index}`}
-                    role="option"
-                    aria-selected={font === value}
-                    className={`group flex min-h-9 items-center rounded px-2 ${index === activeIndex ? 'bg-bb-hover' : ''}`}
-                    onMouseEnter={() => setActiveIndex(index)}
-                  >
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                      onClick={() => chooseFont(font)}
-                    >
-                      <span className="w-4 shrink-0 text-bb-accent">{font === value ? <Check size={14} /> : null}</span>
-                      <span className="truncate text-sm text-bb-text" style={{ fontFamily: font }}>{font}</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${favorite ? unfavoriteFontLabel : favoriteFontLabel}: ${font}`}
-                      aria-pressed={favorite}
-                      onClick={() => toggleFavorite(font)}
-                      className={`rounded p-1 hover:bg-bb-surface-3 ${favorite ? 'text-bb-accent' : 'text-bb-text-dim opacity-0 group-hover:opacity-100 focus:opacity-100'}`}
-                    >
-                      <Star size={13} fill={favorite ? STAR_FILLED : STAR_EMPTY} />
-                    </button>
                   </div>
-                </div>
-              );
-            })}
-            {filteredFonts.length === 0 ? (
-              <div className="px-3 py-6 text-center text-xs text-bb-text-dim">{noFontsFoundLabel}</div>
-            ) : null}
+                );
+              })}
+            </div>
+            {filteredFonts.length === 0 ? <EmptyState title={noFontsFoundLabel} /> : null}
           </div>
         </div>,
         document.body,

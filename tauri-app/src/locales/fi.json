@@ -1687,6 +1687,7 @@
       "select_path": "Valitse polku",
       "select_guide_path_hint": "Napsauta vektori- tai muoto-objektia piirtoalueella (Escape peruuttaa)",
       "error_save_display_unit": "Näyttöyksikön tallennus epäonnistui",
+      "reference_point": "Viitepiste",
       "anchor": {
         "top_left": "Ylävasen",
         "top_center": "Yläkeskellä",
@@ -1988,7 +1989,7 @@
       "width_mode": "tila",
       "auto_width": "Point",
       "fixed_width": "Laatikko",
-      "width": "Laatikon leveys",
+      "box_width": "Tekstiruudun leveys",
       "squeeze_to_fit": "Purista sopivaksi",
       "advanced_shape": "Edistynyt tekstimuoto",
       "transform": "Kirjekuori",

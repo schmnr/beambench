@@ -1687,6 +1687,7 @@
       "select_path": "Seleziona percorso",
       "select_guide_path_hint": "Fai clic su un vettore o una forma nell'area di lavoro (Escape per annullare)",
       "error_save_display_unit": "Impossibile salvare l'unità di visualizzazione",
+      "reference_point": "Punto di riferimento",
       "anchor": {
         "top_left": "Alto sinistra",
         "top_center": "Alto centro",
@@ -1988,7 +1989,7 @@
       "width_mode": "Modalità",
       "auto_width": "Punto",
       "fixed_width": "Scatola",
-      "width": "Larghezza della scatola",
+      "box_width": "Larghezza della casella di testo",
       "squeeze_to_fit": "Stringere per adattarlo",
       "advanced_shape": "Forma di testo avanzata",
       "transform": "Busta",

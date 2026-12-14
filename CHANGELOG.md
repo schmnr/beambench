@@ -6,6 +6,45 @@
   what was plugged in and sends its details. Not yet tried on lasers we do not
   own.
 
+- The tool settings in Properties (Node Edit, Measure, Tabs, Warp, Radius Tool)
+  and the Offset, Grid array and Circular array settings have the refreshed
+  look: each sits under a plain heading that still folds the section away, with
+  the tool's rail icon beside it. Node modes are icon buttons with tooltips, the
+  Measure and Warp modes are small switches, and Apply is the main button with
+  Cancel beside it. The Grid array and Circular array drop-down lists and
+  checkboxes now have names for screen readers. Every value, unit and limit
+  works as before.
+
+- Arrow keys on a small switch (for example text alignment or mm | in) change
+  only that switch and no longer also nudge the selected objects on the canvas.
+
+- The text settings in Properties have the refreshed look, for a selected text
+  object and for the Text tool's settings for the next text alike (both now sit
+  in the same card). Point or Box, alignment, direction and circle placement are
+  small switches, and Bold and Italic are two toggles you can combine. The font
+  list opens on a raised card with a named search field, each font shown in its
+  own face, and an empty-state box when nothing matches; keys typed there no
+  longer reach the canvas, and Escape only closes the list. Picking the shape
+  that is already shown changes nothing. The text box resize handle on the
+  canvas is now named "Box width" instead of showing an internal name.
+
+- The Transform section in Properties has the refreshed look: a plain
+  "Transform" heading with small icon buttons, the reference point as a compact
+  grid of dots and mm | in as a small switch beside it, and the X, Y, W, H,
+  scale and rotation fields as matching boxes with each lock between the fields
+  it governs. Every value, unit, limit and lock works as before. The reference
+  point now works with the arrow keys (without nudging the selection), and the
+  rotation field is named Rotation for screen readers.
+
+- The Properties panel has the refreshed look: each group (Arrange, Vector,
+  Shape, Boolean Operations, Use as Image Mask) sits under a plain heading, and
+  "Select an object to edit its properties" shows as the new empty-state box.
+  The Layer choice is the app's own drop-down list with each layer's colour
+  mark. Show is a switch, Visible and Dual Radius are the app's checkboxes
+  (Visible still shows a dash when only some objects are visible), and Group
+  and Ungroup are labelled buttons. The align and distribute buttons and Group
+  and Ungroup now show their keyboard shortcuts in the tooltip.
+
 - The cut settings in the Layers panel have the refreshed look: sub-layers are
   tabs, Mode and the other choices use the app's own drop-down lists, and each
   group of settings (Vector, Raster, 3D Sliced, galvo) sits under a plain

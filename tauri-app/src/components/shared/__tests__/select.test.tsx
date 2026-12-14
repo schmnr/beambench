@@ -476,4 +476,46 @@ describe('Select', () => {
       expect(onChange).toHaveBeenCalledWith('b');
     });
   });
+
+  describe('option adornment', () => {
+    const dot = (color: string) => <span data-testid={`dot-${color}`} />;
+    const adorned = [
+      { value: 'a', label: 'Alpha', adornment: dot('red') },
+      { value: 'b', label: 'Beta', adornment: dot('green') },
+      { value: 'c', label: 'Bravo' },
+    ];
+
+    it('shows each adornment before its option label in the list, without changing its name', () => {
+      const { trigger } = setup({ options: adorned });
+      fireEvent.click(trigger);
+      const alpha = screen.getByRole('option', { name: 'Alpha' });
+      expect(alpha.firstElementChild?.querySelector('[data-testid="dot-red"]')).not.toBeNull();
+      expect(screen.getByRole('option', { name: 'Beta' }).querySelector('[data-testid="dot-green"]')).not.toBeNull();
+      expect(screen.getByRole('option', { name: 'Bravo' }).querySelector('[data-testid^="dot-"]')).toBeNull();
+    });
+
+    it('shows the selected option\'s adornment in the trigger, and the shown label is unchanged', () => {
+      const { trigger } = setup({ value: 'b', options: adorned });
+      expect(trigger.querySelector('[data-testid="dot-green"]')).not.toBeNull();
+      expect(trigger.querySelector('[data-testid="dot-red"]')).toBeNull();
+      expect(shown(trigger)).toBe('Beta');
+    });
+
+    it('an option without an adornment shows none in the trigger', () => {
+      const { trigger } = setup({ value: 'c', options: adorned });
+      expect(trigger.querySelector('[data-testid^="dot-"]')).toBeNull();
+    });
+
+    it('without adornments the trigger and options render exactly as before', () => {
+      const { trigger } = setup({ value: 'b' });
+      const before = trigger.innerHTML;
+      fireEvent.click(trigger);
+      const optionHtml = screen.getByRole('option', { name: 'Beta' }).innerHTML;
+      cleanup();
+      const again = setup({ value: 'b', options: opts.map((o) => ({ ...o, adornment: undefined })) });
+      expect(again.trigger.innerHTML).toBe(before);
+      fireEvent.click(again.trigger);
+      expect(screen.getByRole('option', { name: 'Beta' }).innerHTML).toBe(optionHtml);
+    });
+  });
 });

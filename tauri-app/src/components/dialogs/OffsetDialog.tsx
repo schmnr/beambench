@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -11,21 +10,23 @@ import { Select } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { OffsetCornerStyle, OffsetDirection } from '../../types/vector';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { Layers3 } from '../../icons';
-import { ContextualToolActions, ContextualToolSection } from '../properties/ContextualToolSection';
+import { CopySimple } from '../../icons';
+import { ContextualToolPresentation, type ContextualDialogSize } from '../properties/ContextualToolSection';
 import { createOffsetPreviewSourceFrame } from '../../canvas/offsetPreview';
 
 const OFFSET_SUBMIT_TEST_ID = 'offset-submit';
 const PROPERTIES_PRESENTATION = 'properties' as const;
+const OFFSET_DIALOG_SIZE: ContextualDialogSize = { width: 360, height: 330, minWidth: 300, minHeight: 260 };
 
 interface OffsetDialogProps {
   objectIds: string[];
   onClose: () => void;
   presentation?: 'dialog' | 'properties';
+  /** Section class from the Properties card. */
+  className?: string;
 }
 
-export function OffsetDialog({ objectIds, onClose, presentation = 'dialog' }: OffsetDialogProps) {
+export function OffsetDialog({ objectIds, onClose, presentation = 'dialog', className }: OffsetDialogProps) {
   const { t } = useTranslation();
   const projectId = useProjectStore((s) => s.project?.metadata.project_id ?? null);
   // Object-array identity changes after a committed move/resize/rotate/shear.
@@ -42,7 +43,6 @@ export function OffsetDialog({ objectIds, onClose, presentation = 'dialog' }: Of
   // the relabel (Side A/B/Both sides) and the live ghost preview.
   const [sourceAllOpen, setSourceAllOpen] = useState(false);
   const initialProjectIdRef = useRef(projectId);
-  const dialogRef = useRef<HTMLDivElement>(null);
   // Stale-response guard (mirrors TrimTool/NodeTool request-id pattern).
   const previewReqRef = useRef(0);
   // Skip the debounce for the next preview run: true on mount (labels + ghost
@@ -53,7 +53,6 @@ export function OffsetDialog({ objectIds, onClose, presentation = 'dialog' }: Of
   const userChangedDirectionRef = useRef(false);
   const appliedOpenDefaultRef = useRef(false);
   const previewObjectsRef = useRef(projectObjects);
-  useFocusTrap(dialogRef, presentation === 'dialog');
 
   const objectIdsKey = objectIds.join(',');
 
@@ -182,73 +181,44 @@ export function OffsetDialog({ objectIds, onClose, presentation = 'dialog' }: Of
     }
   };
 
-  const controls = (
-    <>
-      <div className="space-y-2">
-        <NumberInput
-          label={labelWithUnit(t('dialog.offset.distance'), lengthUnitLabel(displayUnit))}
-          value={roundDisplayLength(mmToDisplay(distance, displayUnit), displayUnit)}
-          onChange={(v) => setDistance(displayToMm(v, displayUnit))}
-          min={mmToDisplay(0.1, displayUnit)}
-          step={lengthStep(displayUnit, 0.5, 0.02)}
-        />
-        <Select
-          label={sourceAllOpen ? t('dialog.offset.side') : t('dialog.offset.direction')}
-          value={direction}
-          options={directionOptions}
-          onChange={(value) => {
-            userChangedDirectionRef.current = true;
-            setDirection(value as OffsetDirection);
-          }}
-        />
-        <Select
-          label={t('dialog.offset.corner_style')}
-          value={cornerStyle}
-          options={cornerOptions}
-          onChange={(value) => setCornerStyle(value as OffsetCornerStyle)}
-        />
-        <Toggle label={t('dialog.offset.delete_original')} checked={deleteOriginal} onChange={setDeleteOriginal} />
-      </div>
-      {presentation === 'properties' ? (
-        <ContextualToolActions
-          onCancel={onClose}
-          onApply={() => void handleSubmit()}
-          cancelLabel={t('common.cancel')}
-          applyLabel={t('common.apply')}
-          applyTestId={OFFSET_SUBMIT_TEST_ID}
-        />
-      ) : (
-        <div className="flex justify-end gap-2 mt-4">
-          <button onClick={onClose} className="px-3 py-1 text-xs font-medium rounded bg-bb-bg hover:bg-bb-hover text-bb-text">{t('common.cancel')}</button>
-          <button data-testid="offset-submit" onClick={() => void handleSubmit()} className="px-3 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent">{t('common.apply')}</button>
-        </div>
-      )}
-    </>
-  );
-
-  if (presentation === 'properties') {
-    return (
-      <ContextualToolSection
-        title={t('dialog.offset.title')}
-        icon={<Layers3 size={16} />}
-        testId="offset-properties-section"
-      >
-        {controls}
-      </ContextualToolSection>
-    );
-  }
-
-  return createPortal(
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 min-w-[320px]">
-        <h2 id="dialog-title" className="text-sm font-semibold text-bb-text mb-3">{t('dialog.offset.title')}</h2>
-        {controls}
-      </div>
-    </div>,
-    document.body
+  return (
+    <ContextualToolPresentation
+      presentation={presentation}
+      title={t('dialog.offset.title')}
+      icon={<CopySimple size={16} />}
+      testId="offset-properties-section"
+      dialogSize={OFFSET_DIALOG_SIZE}
+      className={className}
+      onClose={onClose}
+      actions={{ onCancel: onClose, onApply: () => void handleSubmit(), applyTestId: OFFSET_SUBMIT_TEST_ID }}
+    >
+      <NumberInput
+        label={labelWithUnit(t('dialog.offset.distance'), lengthUnitLabel(displayUnit))}
+        value={roundDisplayLength(mmToDisplay(distance, displayUnit), displayUnit)}
+        onChange={(v) => setDistance(displayToMm(v, displayUnit))}
+        min={mmToDisplay(0.1, displayUnit)}
+        step={lengthStep(displayUnit, 0.5, 0.02)}
+      />
+      <Select
+        label={sourceAllOpen ? t('dialog.offset.side') : t('dialog.offset.direction')}
+        value={direction}
+        options={directionOptions}
+        onChange={(value) => {
+          userChangedDirectionRef.current = true;
+          setDirection(value as OffsetDirection);
+        }}
+      />
+      <Select
+        label={t('dialog.offset.corner_style')}
+        value={cornerStyle}
+        options={cornerOptions}
+        onChange={(value) => setCornerStyle(value as OffsetCornerStyle)}
+      />
+      <Toggle label={t('dialog.offset.delete_original')} checked={deleteOriginal} onChange={setDeleteOriginal} />
+    </ContextualToolPresentation>
   );
 }
 
-export function OffsetPropertiesSection({ objectIds, onClose }: Omit<OffsetDialogProps, 'presentation'>) {
-  return <OffsetDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} />;
+export function OffsetPropertiesSection({ objectIds, onClose, className }: Omit<OffsetDialogProps, 'presentation'>) {
+  return <OffsetDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} className={className} />;
 }

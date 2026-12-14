@@ -1687,6 +1687,7 @@
       "select_path": "Pfad wählen",
       "select_guide_path_hint": "Klicke auf ein Vektor- oder Formobjekt auf der Arbeitsfläche (Escape zum Abbrechen)",
       "error_save_display_unit": "Anzeigeeinheit konnte nicht gespeichert werden",
+      "reference_point": "Referenzpunkt",
       "anchor": {
         "top_left": "Oben links",
         "top_center": "Oben Mitte",
@@ -1988,7 +1989,7 @@
       "width_mode": "Modus",
       "auto_width": "Punkt",
       "fixed_width": "Kiste",
-      "width": "Kastenbreite",
+      "box_width": "Textfeldbreite",
       "squeeze_to_fit": "Passend zusammendrücken",
       "advanced_shape": "Erweiterte Textform",
       "transform": "Umschlag",

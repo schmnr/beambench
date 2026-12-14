@@ -29,6 +29,27 @@ import fillAngles from '../../properties/FillAngles.tsx?raw';
 import rasterPropertiesPanel from '../../properties/RasterPropertiesPanel.tsx?raw';
 import cutSettingsEditor from '../../layers/CutSettingsEditor.tsx?raw';
 import layerTabs from '../../layers/LayerTabs.tsx?raw';
+import propertiesPanel from '../../properties/PropertiesPanel.tsx?raw';
+import selectionLayerControl from '../../properties/SelectionLayerControl.tsx?raw';
+import selectionArrangeSection from '../../properties/SelectionArrangeSection.tsx?raw';
+import transformSection from '../../properties/TransformSection.tsx?raw';
+import ninePointPicker from '../../shared/NinePointPicker.tsx?raw';
+import textPropertiesPanel from '../../properties/TextPropertiesPanel.tsx?raw';
+import textControls from '../../properties/TextControls.tsx?raw';
+import fontPicker from '../../properties/FontPicker.tsx?raw';
+import textDefaultsSection from '../../properties/TextDefaultsSection.tsx?raw';
+import segmentedControl from '../../shared/SegmentedControl.tsx?raw';
+import contextualToolSection from '../../properties/ContextualToolSection.tsx?raw';
+import nodeEditingSection from '../../properties/NodeEditingSection.tsx?raw';
+import measurementPropertiesSection from '../../properties/MeasurementPropertiesSection.tsx?raw';
+import tabPropertiesSection from '../../properties/TabPropertiesSection.tsx?raw';
+import warpPropertiesSection from '../../properties/WarpPropertiesSection.tsx?raw';
+import radiusPropertiesSection from '../../properties/RadiusPropertiesSection.tsx?raw';
+import modifierPropertiesSection from '../../properties/ModifierPropertiesSection.tsx?raw';
+import offsetDialog from '../../dialogs/OffsetDialog.tsx?raw';
+import gridArrayDialog from '../../dialogs/GridArrayDialog.tsx?raw';
+import circularArrayDialog from '../../dialogs/CircularArrayDialog.tsx?raw';
+import panelParts from '../../shared/Panel.tsx?raw';
 
 /**
  * Design mode keeps to the stage 1 appearance rules: type tokens, the radius
@@ -74,6 +95,34 @@ const FILES: Record<string, string> = {
   'RasterPropertiesPanel.tsx': rasterPropertiesPanel,
   'CutSettingsEditor.tsx': cutSettingsEditor,
   'LayerTabs.tsx': layerTabs,
+  // Task 8: the Properties panel shell, layer assignment and Arrange (Transform, Text,
+  // tool and modifier sections are Tasks 9 to 11, in their own files)
+  'PropertiesPanel.tsx': propertiesPanel,
+  'SelectionLayerControl.tsx': selectionLayerControl,
+  'SelectionArrangeSection.tsx': selectionArrangeSection,
+  // Task 9: the Transform section and the shared nine-point picker it shares with Job Origin
+  'TransformSection.tsx': transformSection,
+  'NinePointPicker.tsx': ninePointPicker,
+  // Task 10: the text object panel, the shared text controls, the font picker and the
+  // text tool defaults, and the shared segmented control they now use
+  'TextPropertiesPanel.tsx': textPropertiesPanel,
+  'TextControls.tsx': textControls,
+  'FontPicker.tsx': fontPicker,
+  'TextDefaultsSection.tsx': textDefaultsSection,
+  'SegmentedControl.tsx': segmentedControl,
+  // Task 11: the tool and modifier sections (also the Offset, Grid array and Circular array
+  // dialogs) and the shared Section they collapse through
+  'ContextualToolSection.tsx': contextualToolSection,
+  'NodeEditingSection.tsx': nodeEditingSection,
+  'MeasurementPropertiesSection.tsx': measurementPropertiesSection,
+  'TabPropertiesSection.tsx': tabPropertiesSection,
+  'WarpPropertiesSection.tsx': warpPropertiesSection,
+  'RadiusPropertiesSection.tsx': radiusPropertiesSection,
+  'ModifierPropertiesSection.tsx': modifierPropertiesSection,
+  'OffsetDialog.tsx': offsetDialog,
+  'GridArrayDialog.tsx': gridArrayDialog,
+  'CircularArrayDialog.tsx': circularArrayDialog,
+  'Panel.tsx': panelParts,
 };
 
 /** Exact lines (trimmed), or for `title=` the whole attribute with whitespace collapsed. */
@@ -83,10 +132,7 @@ const ALLOWED: Record<string, string[]> = {
     // hover; the native title is how a disabled rail modifier names itself.
     'title={disabled ? label : undefined}',
   ],
-  'panelComponents.tsx': [
-    // The Properties panel's no-project text: Task 8 converts it to EmptyState and removes this entry.
-    "return <div className=\"text-xs text-bb-text-dim italic px-2 py-2\">{t('panels.empty.nothing_selected')}</div>;",
-  ],  'SubLayerStack.tsx': [
+  'SubLayerStack.tsx': [
     // Add sub-layer is disabled at 11 entries; a disabled button gets no mouse events, so
     // the shared Tooltip cannot show and the native title says why (both layouts).
     'title={maxTitle}',
@@ -94,6 +140,10 @@ const ALLOWED: Record<string, string[]> = {
     // disabled; the wrapper's native title explains why, as a disabled control cannot
     // show the shared Tooltip.
     'title={offsetFillUnsupportedHelp}',
+  ],
+  'TextControls.tsx': [
+    // The i18n key of the Uppercase toggle, not a text-transform class.
+    "label={t('panels.text_properties.uppercase')}",
   ],
 };
 
@@ -106,6 +156,10 @@ const HEADING_TITLE_TAGS = new Set([
   'FloatingPanel',
   // The heading of a cut settings mode block and of the galvo source group (Task 7).
   'ModeBlock', 'GalvoEntryControls',
+  // The heading of a text block inside the text card (Task 10).
+  'InspectorGroup',
+  // The heading of a tool or modifier section and of its dialog (Task 11).
+  'ContextualToolSection', 'ContextualToolPresentation',
 ]);
 
 function violations(file: string, src: string): string[] {

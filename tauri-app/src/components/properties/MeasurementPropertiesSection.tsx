@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, CircleDot, Ruler, TriangleRight, X } from '../../icons';
+import { useEffect, useMemo, useState } from 'react';
+import { Ruler, X } from '../../icons';
 import { useTranslation } from 'react-i18next';
 import type { MeasurementMode } from '../../canvas/measurement';
 import { useAppStore } from '../../stores/appStore';
@@ -8,16 +8,20 @@ import { useProjectStore } from '../../stores/projectStore';
 import type { Point2D, Workspace } from '../../types/project';
 import { canvasToDisplayPoint } from '../../utils/workspaceCoordinates';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
+import { Button } from '../shared/Button';
+import { SegmentedControl } from '../shared/SegmentedControl';
+import { Tooltip } from '../shared/Tooltip';
+import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { ContextualToolSection } from './ContextualToolSection';
 
 type DisplayUnit = 'mm' | 'inches';
 type MetricRow = { key: string; label: string; value: string };
 
-const MODE_DEFINITIONS: Array<{ mode: MeasurementMode; labelKey: string; fallback: string; icon: ReactNode }> = [
-  { mode: 'linear', labelKey: 'panels.measurement.mode_linear', fallback: 'Linear', icon: <Ruler size={15} /> },
-  { mode: 'angle', labelKey: 'panels.measurement.mode_angle', fallback: 'Angle', icon: <TriangleRight size={15} /> },
-  { mode: 'radius', labelKey: 'panels.measurement.mode_radius', fallback: 'Radius', icon: <CircleDot size={15} /> },
-  { mode: 'gap', labelKey: 'panels.measurement.mode_gap', fallback: 'Gap', icon: <ArrowLeftRight size={15} /> },
+const MODE_DEFINITIONS: Array<{ mode: MeasurementMode; labelKey: string; fallback: string }> = [
+  { mode: 'linear', labelKey: 'panels.measurement.mode_linear', fallback: 'Linear' },
+  { mode: 'angle', labelKey: 'panels.measurement.mode_angle', fallback: 'Angle' },
+  { mode: 'radius', labelKey: 'panels.measurement.mode_radius', fallback: 'Radius' },
+  { mode: 'gap', labelKey: 'panels.measurement.mode_gap', fallback: 'Gap' },
 ];
 
 function displayUnit(value: string | undefined): DisplayUnit {
@@ -48,7 +52,7 @@ function midpoint(start: Point2D, end: Point2D): Point2D {
   return { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
 }
 
-export function MeasurementPropertiesSection() {
+export function MeasurementPropertiesSection({ className }: { className?: string }) {
   const { t } = useTranslation();
   const measurement = useMeasurementStore((state) => state);
   const unit = displayUnit(useAppStore((state) => state.settings?.display_unit));
@@ -140,71 +144,51 @@ export function MeasurementPropertiesSection() {
     setCopiedKey(row.key);
   };
 
+  const copyLabel = t('panels.measurement.copy_value', { defaultValue: 'Copy value' });
+
   return (
     <ContextualToolSection
       title={t('panels.measurement.title', { defaultValue: 'Measure' })}
-      icon={<Ruler size={15} />}
+      icon={<Ruler size={16} />}
       testId="measurement-properties-section"
+      className={className}
     >
-      <div className="grid grid-cols-4 overflow-hidden rounded-lg border border-bb-border bg-bb-surface/70" role="toolbar" aria-label={t('panels.measurement.modes', { defaultValue: 'Measurement modes' })}>
-        {MODE_DEFINITIONS.map(({ mode, labelKey, fallback, icon }) => {
-          const active = measurement.mode === mode;
-          const label = t(labelKey, { defaultValue: fallback });
-          return (
-            <button
-              key={mode}
-              type="button"
-              aria-label={label}
-              aria-pressed={active}
-              title={label}
-              onClick={() => useMeasurementStore.getState().setMode(mode)}
-              className={`flex h-10 min-w-0 flex-col items-center justify-center gap-0.5 border-r border-bb-border text-[9px] outline-none transition-colors last:border-r-0 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-bb-accent ${
-                active ? 'bg-bb-accent/15 text-bb-accent' : 'text-bb-text-dim hover:bg-bb-hover hover:text-bb-text'
-              }`}
-            >
-              {icon}
-              <span className="truncate px-1">{label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        label={t('panels.measurement.modes', { defaultValue: 'Measurement modes' })}
+        value={measurement.mode}
+        options={MODE_DEFINITIONS.map(({ mode, labelKey, fallback }) => ({ value: mode, label: t(labelKey, { defaultValue: fallback }) }))}
+        onChange={(mode) => useMeasurementStore.getState().setMode(mode)}
+      />
 
-      <div className="rounded-lg border border-bb-border bg-bb-surface/45 px-2.5 py-2 text-[11px] text-bb-text-dim">
-        {hint}
-      </div>
+      <p className="m-0 text-label text-bb-text-soft">{hint}</p>
 
       {rows.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-bb-border" data-testid="measurement-results">
+        <dl className="m-0 flex flex-col" data-testid="measurement-results">
           {rows.map((row) => (
-            <div key={row.key} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] items-center border-b border-bb-border last:border-b-0">
-              <span className="truncate px-2 py-1.5 text-[11px] text-bb-text-dim">{row.label}</span>
-              <button
-                type="button"
-                title={t('panels.measurement.copy_value', { defaultValue: 'Copy value' })}
-                onClick={() => void copyValue(row)}
-                className={`min-w-0 truncate px-2 py-1.5 text-right font-mono text-[11px] outline-none transition-colors hover:bg-bb-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-bb-accent ${
-                  copiedKey === row.key ? 'text-bb-accent' : 'text-bb-text'
-                }`}
-              >
-                {copiedKey === row.key ? t('panels.measurement.copied', { defaultValue: 'Copied' }) : row.value}
-              </button>
+            <div key={row.key} className="flex min-h-bb-control items-center justify-between gap-2">
+              <dt className="min-w-0 truncate text-label text-bb-text-muted">{row.label}</dt>
+              <dd className="m-0 flex min-w-0 justify-end">
+                {/* Named by the value it copies; "Copy value" is its tooltip. */}
+                <Tooltip label={copyLabel}>
+                  <Button tone="quiet" className="min-w-0 max-w-full !shrink tabular-nums" onClick={() => void copyValue(row)}>
+                    <span className="truncate">
+                      {copiedKey === row.key ? t('panels.measurement.copied', { defaultValue: 'Copied' }) : row.value}
+                    </span>
+                  </Button>
+                </Tooltip>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       )}
 
       {(measurement.result || measurement.pending || measurement.draft) && (
-        <button
-          type="button"
-          onClick={() => useMeasurementStore.getState().clearMeasurement()}
-          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-bb-border bg-bb-surface px-2 text-[11px] font-medium text-bb-text outline-none transition-colors hover:bg-bb-hover focus-visible:ring-1 focus-visible:ring-bb-accent"
-        >
-          <X size={13} />
+        <Button icon={<X size={14} />} className="w-full" onClick={() => useMeasurementStore.getState().clearMeasurement()}>
           {t('panels.measurement.clear_measurement', { defaultValue: 'Clear measurement' })}
-        </button>
+        </Button>
       )}
 
-      <div className="text-[10px] text-bb-text-dim">{t('panels.measurement.keyboard_hint', { defaultValue: 'Shift constrains angles. Escape clears, then returns to Select.' })}</div>
+      <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('panels.measurement.keyboard_hint', { defaultValue: 'Shift constrains angles. Escape clears, then returns to Select.' })}</p>
     </ContextualToolSection>
   );
 }

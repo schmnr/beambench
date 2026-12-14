@@ -1687,6 +1687,7 @@
       "select_path": "경로 선택",
       "select_guide_path_hint": "캔버스에서 벡터 또는 도형 객체를 클릭하세요 (취소하려면 Escape)",
       "error_save_display_unit": "표시 단위를 저장하지 못했습니다",
+      "reference_point": "기준점",
       "anchor": {
         "top_left": "왼쪽 위",
         "top_center": "위 가운데",
@@ -1988,7 +1989,7 @@
       "width_mode": "모드",
       "auto_width": "포인트",
       "fixed_width": "상자",
-      "width": "상자 너비",
+      "box_width": "텍스트 상자 너비",
       "squeeze_to_fit": "꼭 맞게 짜주세요",
       "advanced_shape": "고급 텍스트 모양",
       "transform": "봉투",

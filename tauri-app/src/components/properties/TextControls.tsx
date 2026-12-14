@@ -7,7 +7,9 @@ import {
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
+  Bold,
   ChevronRight,
+  Italic,
 } from '../../icons';
 import { appService } from '../../services/appService';
 import { useAppStore } from '../../stores/appStore';
@@ -26,10 +28,13 @@ import {
   mmToDisplay,
   roundDisplayLength,
 } from '../../utils/lengthUnits';
+import { IconToggleButton } from '../shared/IconToggleButton';
 import { NumberInput } from '../shared/NumberInput';
+import { Section } from '../shared/Panel';
+import { SegmentedControl } from '../shared/SegmentedControl';
 import { Select } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
-import { INSPECTOR_SECTION_HEADER_CLASS } from '../shared/panelAppearance';
+import { INSPECTOR_BLOCK_SECTION_CLASS, INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { FontPicker } from './FontPicker';
 import {
   activeTextShape,
@@ -56,6 +61,11 @@ const CIRCLE_TOP = 'top' as const;
 const CIRCLE_BOTTOM = 'bottom' as const;
 const CIRCLE_OUTSIDE = 'outside' as const;
 const CIRCLE_INSIDE = 'inside' as const;
+const WIDTH_AUTO = 'auto' as const;
+const WIDTH_FIXED = 'fixed' as const;
+const DIRECTION_NORMAL = 'normal' as const;
+const DIRECTION_REVERSE = 'reverse' as const;
+const ICON_SIZE = 16;
 
 const fallbackFonts = ['Arial', 'Helvetica', 'sans-serif', 'serif', 'monospace'];
 
@@ -105,49 +115,18 @@ function useSystemFonts(currentFont: string): string[] {
   return useMemo(() => Array.from(new Set([currentFont, ...(fonts.length ? fonts : fallbackFonts)])), [currentFont, fonts]);
 }
 
+/** A text block heading inside the text card: a Section flush with the card, with a hairline above. */
 function InspectorGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2 border-t border-bb-border pt-2">
-      <div className={INSPECTOR_SECTION_HEADER_CLASS}>{title}</div>
-      {children}
-    </section>
-  );
+  return <Section title={title} className={INSPECTOR_BLOCK_SECTION_CLASS}>{children}</Section>;
 }
 
-function SegmentedControl({ children, label }: { children: ReactNode; label: string }) {
+/** Label on the left, a fixed-width control on the right (the Size and Shape field width). */
+function ControlRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="flex h-7 overflow-hidden rounded border border-bb-control-border bg-bb-input">
-      {children}
+    <div className="flex min-h-bb-control items-center justify-between gap-2">
+      <span className="min-w-0 text-label text-bb-text-muted">{label}</span>
+      <div className={`${CONTROL_WIDTH_CLASS} shrink-0`}>{children}</div>
     </div>
-  );
-}
-
-function SegmentButton({
-  active,
-  label,
-  children,
-  onClick,
-  grow = true,
-}: {
-  active: boolean;
-  label: string;
-  children: ReactNode;
-  onClick: () => void;
-  grow?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={active}
-      title={label}
-      onClick={onClick}
-      className={`${grow ? 'flex-1' : 'w-8'} flex items-center justify-center border-r border-bb-border px-1.5 text-[11px] last:border-r-0 ${
-        active ? 'bg-bb-accent/15 text-bb-accent' : 'text-bb-text-muted hover:bg-bb-hover hover:text-bb-text'
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -184,19 +163,23 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
 
   const textTypeControls = (
     <InspectorGroup title={t('panels.text_properties.text_box')}>
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-bb-text-muted">{t('panels.text_properties.width_mode')}</span>
-        <div className="w-40">
-          <SegmentedControl label={t('panels.text_properties.width_mode')}>
-            <SegmentButton active={!fixedWidth} label={t('panels.text_properties.auto_width')} onClick={() => onPatch({ max_width: null, squeeze: false })}>{t('panels.text_properties.auto_width')}</SegmentButton>
-            <SegmentButton active={fixedWidth} label={t('panels.text_properties.fixed_width')} onClick={() => onPatch({ max_width: value.max_width && value.max_width > 0 ? value.max_width : Math.max(40, value.font_size_mm * 6) })}>{t('panels.text_properties.fixed_width')}</SegmentButton>
-          </SegmentedControl>
-        </div>
-      </div>
+      <ControlRow label={t('panels.text_properties.width_mode')}>
+        <SegmentedControl
+          label={t('panels.text_properties.width_mode')}
+          value={fixedWidth ? WIDTH_FIXED : WIDTH_AUTO}
+          options={[
+            { value: WIDTH_AUTO, label: t('panels.text_properties.auto_width') },
+            { value: WIDTH_FIXED, label: t('panels.text_properties.fixed_width') },
+          ]}
+          onChange={(mode) => onPatch(mode === WIDTH_AUTO
+            ? { max_width: null, squeeze: false }
+            : { max_width: value.max_width && value.max_width > 0 ? value.max_width : Math.max(40, value.font_size_mm * 6) })}
+        />
+      </ControlRow>
       {fixedWidth ? (
         <>
           <NumberInput commit="blur"
-            label={labelWithUnit(t('panels.text_properties.width'), unitLabel)}
+            label={labelWithUnit(t('panels.text_properties.box_width'), unitLabel)}
             value={roundDisplayLength(mmToDisplay(value.max_width!, displayUnit), displayUnit)}
             onChange={(width) => onPatch({ max_width: Math.max(0.1, displayToMm(width, displayUnit)) })}
             min={mmToDisplay(0.1, displayUnit)}
@@ -210,7 +193,7 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
   );
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col">
       {creationMode ? textTypeControls : null}
       <InspectorGroup title={t('panels.text_properties.typography')}>
         <FontPicker
@@ -235,15 +218,23 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
           step={lengthStep(displayUnit, 0.5, 0.02)}
           inputWidthClassName={CONTROL_WIDTH_CLASS}
         />
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-bb-text-muted">{t('panels.text_properties.style')}</span>
-          <div className="w-40">
-            <SegmentedControl label={t('panels.text_properties.style')}>
-              <SegmentButton active={!value.bold && !value.italic} label={t('panels.text_properties.style_regular')} onClick={() => onPatch({ bold: false, italic: false })}>R</SegmentButton>
-              <SegmentButton active={value.bold && !value.italic} label={t('panels.text_properties.bold')} onClick={() => onPatch({ bold: true, italic: false })}><strong>B</strong></SegmentButton>
-              <SegmentButton active={!value.bold && value.italic} label={t('panels.text_properties.italic')} onClick={() => onPatch({ bold: false, italic: true })}><em>I</em></SegmentButton>
-              <SegmentButton active={value.bold && value.italic} label={t('panels.text_properties.style_bold_italic')} onClick={() => onPatch({ bold: true, italic: true })}><strong><em>BI</em></strong></SegmentButton>
-            </SegmentedControl>
+        <div className="flex min-h-bb-control items-center justify-between gap-2">
+          <span className="min-w-0 text-label text-bb-text-muted">{t('panels.text_properties.style')}</span>
+          <div role="group" aria-label={t('panels.text_properties.style')} className="flex shrink-0 gap-1">
+            <IconToggleButton
+              active={value.bold}
+              label={t('panels.text_properties.bold')}
+              icon={<Bold size={ICON_SIZE} />}
+              inactiveIcon={<Bold size={ICON_SIZE} />}
+              onClick={() => onPatch({ bold: !value.bold, italic: value.italic })}
+            />
+            <IconToggleButton
+              active={value.italic}
+              label={t('panels.text_properties.italic')}
+              icon={<Italic size={ICON_SIZE} />}
+              inactiveIcon={<Italic size={ICON_SIZE} />}
+              onClick={() => onPatch({ bold: value.bold, italic: !value.italic })}
+            />
           </div>
         </div>
         <Toggle
@@ -256,26 +247,30 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
       <InspectorGroup title={t('panels.text_properties.alignment_spacing')}>
         {shape === 'straight' ? (
           <>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-bb-text-muted">{t('panels.text_properties.align')}</span>
-              <div className="w-40">
-                <SegmentedControl label={t('panels.text_properties.align')}>
-                  <SegmentButton active={value.alignment === ALIGN_LEFT} label={t('panels.text_properties.align_left')} onClick={() => onPatch({ alignment: ALIGN_LEFT })}><AlignLeft size={14} /></SegmentButton>
-                  <SegmentButton active={value.alignment === ALIGN_CENTER} label={t('panels.text_properties.align_center')} onClick={() => onPatch({ alignment: ALIGN_CENTER })}><AlignCenter size={14} /></SegmentButton>
-                  <SegmentButton active={value.alignment === ALIGN_RIGHT} label={t('panels.text_properties.align_right')} onClick={() => onPatch({ alignment: ALIGN_RIGHT })}><AlignRight size={14} /></SegmentButton>
-                </SegmentedControl>
-              </div>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-bb-text-muted">{t('panels.text_properties.v_align')}</span>
-              <div className="w-40">
-                <SegmentedControl label={t('panels.text_properties.v_align')}>
-                  <SegmentButton active={value.alignment_v === ALIGN_TOP} label={t('panels.text_properties.align_top')} onClick={() => onPatch({ alignment_v: ALIGN_TOP })}><AlignVerticalJustifyStart size={14} /></SegmentButton>
-                  <SegmentButton active={value.alignment_v === ALIGN_MIDDLE} label={t('panels.text_properties.align_middle')} onClick={() => onPatch({ alignment_v: ALIGN_MIDDLE })}><AlignVerticalJustifyCenter size={14} /></SegmentButton>
-                  <SegmentButton active={value.alignment_v === ALIGN_BOTTOM} label={t('panels.text_properties.align_bottom')} onClick={() => onPatch({ alignment_v: ALIGN_BOTTOM })}><AlignVerticalJustifyEnd size={14} /></SegmentButton>
-                </SegmentedControl>
-              </div>
-            </div>
+            <ControlRow label={t('panels.text_properties.align')}>
+              <SegmentedControl
+                label={t('panels.text_properties.align')}
+                value={value.alignment}
+                options={[
+                  { value: ALIGN_LEFT, label: <AlignLeft size={ICON_SIZE} />, ariaLabel: t('panels.text_properties.align_left') },
+                  { value: ALIGN_CENTER, label: <AlignCenter size={ICON_SIZE} />, ariaLabel: t('panels.text_properties.align_center') },
+                  { value: ALIGN_RIGHT, label: <AlignRight size={ICON_SIZE} />, ariaLabel: t('panels.text_properties.align_right') },
+                ]}
+                onChange={(alignment) => onPatch({ alignment })}
+              />
+            </ControlRow>
+            <ControlRow label={t('panels.text_properties.v_align')}>
+              <SegmentedControl
+                label={t('panels.text_properties.v_align')}
+                value={value.alignment_v}
+                options={[
+                  { value: ALIGN_TOP, label: <AlignVerticalJustifyStart size={ICON_SIZE} />, ariaLabel: t('panels.text_properties.align_top') },
+                  { value: ALIGN_MIDDLE, label: <AlignVerticalJustifyCenter size={ICON_SIZE} />, ariaLabel: t('panels.text_properties.align_middle') },
+                  { value: ALIGN_BOTTOM, label: <AlignVerticalJustifyEnd size={ICON_SIZE} />, ariaLabel: t('panels.text_properties.align_bottom') },
+                ]}
+                onChange={(alignment_v) => onPatch({ alignment_v })}
+              />
+            </ControlRow>
           </>
         ) : null}
         <NumberInput commit="blur"
@@ -299,21 +294,25 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
       {!creationMode ? textTypeControls : null}
 
       <details
-        className="group border-t border-bb-border pt-1"
+        className="group pt-[9px] shadow-[inset_0_1px_0_rgb(var(--bb-border))]"
         open={advancedOpen}
         onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
       >
-        <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-[10px] font-semibold uppercase tracking-wider text-bb-text-dim hover:text-bb-text">
-          <ChevronRight size={12} className="transition-transform duration-150 group-open:rotate-90" />
+        <summary className="flex min-h-[18px] cursor-pointer list-none items-center gap-1 text-label font-medium text-bb-text-muted hover:text-bb-text">
+          <ChevronRight size={ICON_SIZE} className="shrink-0 transition-transform duration-150 group-open:rotate-90" />
           {t('panels.text_properties.advanced_shape')}
         </summary>
-        <div className="flex flex-col gap-2 pb-1 pt-1">
+        <div className="flex flex-col gap-[7px] pt-[7px]">
           <Select
             label={t('panels.properties.shape')}
             value={shape}
             options={shapeOptions}
-            onChange={(nextShape) => onShapeChange(nextShape as TextShapeMode)}
-            selectClassName="w-40"
+            onChange={(nextShape) => {
+              // Like a native select, picking the shown shape again changes nothing.
+              if (nextShape === shape) return;
+              onShapeChange(nextShape as TextShapeMode);
+            }}
+            selectClassName={CONTROL_WIDTH_CLASS}
           />
           {shape === 'path' ? pathControls : null}
           {shape === 'path' || shape === 'bend' ? (
@@ -342,31 +341,22 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
             />
           ) : null}
           {(shape === 'bend' || usesEnvelopeStrength) ? (
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-bb-text-muted">{t('dialog.offset.direction')}</span>
-              <div className="w-40">
-                <SegmentedControl label={t('dialog.offset.direction')}>
-                  <SegmentButton
-                    active={!reverseDirection}
-                    label={t('panels.text_properties.direction_normal')}
-                    onClick={() => onPatch(shape === 'bend'
-                      ? { bend_radius: signedTextShapeValue(value.bend_radius, false, DEFAULT_BEND_RADIUS_MM) }
-                      : { transform_curve: signedTextShapeValue(value.transform_curve, false, DEFAULT_TEXT_SHAPE_STRENGTH) })}
-                  >
-                    {t('panels.text_properties.direction_normal')}
-                  </SegmentButton>
-                  <SegmentButton
-                    active={reverseDirection}
-                    label={t('panels.text_properties.direction_reverse')}
-                    onClick={() => onPatch(shape === 'bend'
-                      ? { bend_radius: signedTextShapeValue(value.bend_radius, true, DEFAULT_BEND_RADIUS_MM) }
-                      : { transform_curve: signedTextShapeValue(value.transform_curve, true, DEFAULT_TEXT_SHAPE_STRENGTH) })}
-                  >
-                    {t('panels.text_properties.direction_reverse')}
-                  </SegmentButton>
-                </SegmentedControl>
-              </div>
-            </div>
+            <ControlRow label={t('dialog.offset.direction')}>
+              <SegmentedControl
+                label={t('dialog.offset.direction')}
+                value={reverseDirection ? DIRECTION_REVERSE : DIRECTION_NORMAL}
+                options={[
+                  { value: DIRECTION_NORMAL, label: t('panels.text_properties.direction_normal') },
+                  { value: DIRECTION_REVERSE, label: t('panels.text_properties.direction_reverse') },
+                ]}
+                onChange={(direction) => {
+                  const reverse = direction === DIRECTION_REVERSE;
+                  onPatch(shape === 'bend'
+                    ? { bend_radius: signedTextShapeValue(value.bend_radius, reverse, DEFAULT_BEND_RADIUS_MM) }
+                    : { transform_curve: signedTextShapeValue(value.transform_curve, reverse, DEFAULT_TEXT_SHAPE_STRENGTH) });
+                }}
+              />
+            </ControlRow>
           ) : null}
           {usesEnvelopeStrength ? (
             <NumberInput commit="blur"
@@ -392,24 +382,28 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
                 step={5}
                 inputWidthClassName={CONTROL_WIDTH_CLASS}
               />
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-bb-text-muted">{t('panels.text_properties.circle_position')}</span>
-                <div className="w-40">
-                  <SegmentedControl label={t('panels.text_properties.circle_position')}>
-                    <SegmentButton active={circlePlacement.vertical === CIRCLE_TOP} label={t('panels.text_properties.circle_top')} onClick={() => onPatch({ circle_placement: circlePlacementFromParts(CIRCLE_TOP, circlePlacement.side) })}>{t('panels.text_properties.circle_top')}</SegmentButton>
-                    <SegmentButton active={circlePlacement.vertical === CIRCLE_BOTTOM} label={t('panels.text_properties.circle_bottom')} onClick={() => onPatch({ circle_placement: circlePlacementFromParts(CIRCLE_BOTTOM, circlePlacement.side) })}>{t('panels.text_properties.circle_bottom')}</SegmentButton>
-                  </SegmentedControl>
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-bb-text-muted">{t('panels.text_properties.circle_side')}</span>
-                <div className="w-40">
-                  <SegmentedControl label={t('panels.text_properties.circle_side')}>
-                    <SegmentButton active={circlePlacement.side === CIRCLE_OUTSIDE} label={t('panels.text_properties.circle_outside')} onClick={() => onPatch({ circle_placement: circlePlacementFromParts(circlePlacement.vertical, CIRCLE_OUTSIDE) })}>{t('panels.text_properties.circle_outside')}</SegmentButton>
-                    <SegmentButton active={circlePlacement.side === CIRCLE_INSIDE} label={t('panels.text_properties.circle_inside')} onClick={() => onPatch({ circle_placement: circlePlacementFromParts(circlePlacement.vertical, CIRCLE_INSIDE) })}>{t('panels.text_properties.circle_inside')}</SegmentButton>
-                  </SegmentedControl>
-                </div>
-              </div>
+              <ControlRow label={t('panels.text_properties.circle_position')}>
+                <SegmentedControl
+                  label={t('panels.text_properties.circle_position')}
+                  value={circlePlacement.vertical}
+                  options={[
+                    { value: CIRCLE_TOP, label: t('panels.text_properties.circle_top') },
+                    { value: CIRCLE_BOTTOM, label: t('panels.text_properties.circle_bottom') },
+                  ]}
+                  onChange={(vertical) => onPatch({ circle_placement: circlePlacementFromParts(vertical, circlePlacement.side) })}
+                />
+              </ControlRow>
+              <ControlRow label={t('panels.text_properties.circle_side')}>
+                <SegmentedControl
+                  label={t('panels.text_properties.circle_side')}
+                  value={circlePlacement.side}
+                  options={[
+                    { value: CIRCLE_OUTSIDE, label: t('panels.text_properties.circle_outside') },
+                    { value: CIRCLE_INSIDE, label: t('panels.text_properties.circle_inside') },
+                  ]}
+                  onChange={(side) => onPatch({ circle_placement: circlePlacementFromParts(circlePlacement.vertical, side) })}
+                />
+              </ControlRow>
             </>
           ) : null}
           {supportsDistort ? (
@@ -424,7 +418,7 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
 
       <InspectorGroup title={t('panels.text_properties.laser_output')}>
         <Toggle label={t('panels.text_properties.weld')} checked={value.welded} onChange={(welded) => onPatch({ welded })} />
-        <div className="text-[10px] leading-4 text-bb-text-dim">{t('panels.text_properties.convert_hint')}</div>
+        <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('panels.text_properties.convert_hint')}</p>
       </InspectorGroup>
     </div>
   );

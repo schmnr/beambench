@@ -14,11 +14,14 @@ import {
   getPendingContentForObject,
   subscribePendingTextEdit,
 } from '../../canvas/textEditSession';
-import {
-  INSPECTOR_TITLE_BAR_CLASS,
-  INSPECTOR_TITLE_BAR_ICON_CLASS,
-  INSPECTOR_TITLE_BAR_LABEL_CLASS,
-} from '../shared/panelAppearance';
+import { usePanelHost } from '../../panels';
+import { Button } from '../shared/Button';
+import { Section } from '../shared/Panel';
+import { propertiesSectionClass } from '../shared/panelAppearance';
+
+const TOAST_INFO = 'info' as const;
+const EDIT_SESSION_SOURCE = 'double-click' as const;
+const HEADER_TEST_ID = 'text-properties-header';
 
 interface TextPropertiesPanelProps {
   objectId: string;
@@ -42,7 +45,7 @@ function TextContentEditor({
   };
 
   return (
-    <label className="flex flex-col gap-1 text-xs">
+    <label className="flex flex-col gap-1 text-label">
       <span className="text-bb-text-muted">{label}</span>
       <textarea
         value={draft}
@@ -56,7 +59,7 @@ function TextContentEditor({
             event.currentTarget.blur();
           }
         }}
-        className="min-h-14 w-full resize-y rounded border border-bb-control-border bg-bb-input px-2 py-1.5 text-xs leading-4 text-bb-text focus:border-bb-accent focus:outline-none"
+        className="min-h-14 w-full resize-y rounded-bb-control bg-bb-input px-2 py-1.5 text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]"
       />
     </label>
   );
@@ -64,6 +67,7 @@ function TextContentEditor({
 
 export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps) {
   const { t } = useTranslation();
+  const { orientation } = usePanelHost();
   const updateObjectData = useProjectStore((state) => state.updateObjectData);
   const pendingContentSave = useRef<Promise<boolean> | null>(null);
   const pendingContent = useSyncExternalStore(
@@ -120,95 +124,79 @@ export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps
     : data.layout_mode ?? 'straight';
 
   const pathControls = effectiveMode === 'path' ? (
-    <div className="flex items-center justify-between gap-2 rounded bg-bb-bg px-2 py-1.5 text-xs">
-      <span className={data.guide_path_id ? 'text-bb-text-muted' : 'text-bb-warning-fg'}>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-bb-control bg-bb-surface-2 px-2 py-1.5">
+      <span className={`text-label ${data.guide_path_id ? 'text-bb-text-muted' : 'text-bb-warning-fg'}`}>
         {data.guide_path_id ? t('toolbars.properties.linked') : t('toolbars.properties.no_path')}
       </span>
       <div className="flex gap-1">
-        <button
-          type="button"
-          className="h-6 rounded border border-bb-control-border bg-bb-input px-2 text-[10px] text-bb-text hover:bg-bb-hover"
+        <Button
           onClick={() => {
             useUiStore.getState().setPendingGuidePathText(objectId);
-            useNotificationStore.getState().push(t('toolbars.properties.select_guide_path_hint'), 'info');
+            useNotificationStore.getState().push(t('toolbars.properties.select_guide_path_hint'), TOAST_INFO);
           }}
         >
           {data.guide_path_id ? t('toolbars.properties.pick') : t('toolbars.properties.select_path')}
-        </button>
+        </Button>
         {data.guide_path_id ? (
-          <button
-            type="button"
-            className="h-6 rounded border border-bb-control-border bg-bb-input px-2 text-[10px] text-bb-text hover:bg-bb-hover"
-            onClick={() => void clearTextGuidePath(objectId)}
-          >
+          <Button tone="quiet" onClick={() => void clearTextGuidePath(objectId)}>
             {t('toolbars.properties.clear')}
-          </button>
+          </Button>
         ) : null}
       </div>
     </div>
   ) : null;
 
   return (
-    <section
-      className="overflow-hidden rounded-lg border border-bb-border bg-bb-bg/40"
-      data-testid="text-properties-panel"
-    >
-      <div
-        className={INSPECTOR_TITLE_BAR_CLASS}
-        data-testid="text-properties-header"
-      >
-        <Type size={14} className={INSPECTOR_TITLE_BAR_ICON_CLASS} />
-        <div className={INSPECTOR_TITLE_BAR_LABEL_CLASS}>
-          {t('panels.text_properties.title')}
-        </div>
-        <button
-          type="button"
-          onClick={() => useUiStore.getState().beginTextEditSession(objectId, 'double-click')}
-          className="ml-auto flex h-6 items-center gap-1 rounded border border-bb-control-border bg-bb-input px-2 text-[10px] text-bb-text hover:bg-bb-hover"
+    <Section
+      title={t('panels.text_properties.title')}
+      testId="text-properties-panel"
+      headerTestId={HEADER_TEST_ID}
+      className={propertiesSectionClass(orientation === 'wide')}
+      actions={(
+        <Button
+          icon={<Type size={16} />}
+          onClick={() => useUiStore.getState().beginTextEditSession(objectId, EDIT_SESSION_SOURCE)}
         >
-          <Type size={12} />
           {t('panels.text_properties.edit_on_canvas')}
-        </button>
-      </div>
+        </Button>
+      )}
+    >
+      <TextContentEditor
+        label={t('panels.text_properties.content')}
+        value={pendingContent ?? data.content}
+        onCommit={(content) => { pendingContentSave.current = updateObjectData(objectId, { ...data, content, variable_text: undefined }); }}
+      />
 
-      <div className="flex flex-col gap-2.5 p-3">
-        <TextContentEditor
-          label={t('panels.text_properties.content')}
-          value={pendingContent ?? data.content}
-          onCommit={(content) => { pendingContentSave.current = updateObjectData(objectId, { ...data, content, variable_text: undefined }); }}
-        />
+      {(data.missing_font || missingGlyphs.length > 0) ? (
+        <div className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-hint text-bb-warning-fg">
+          {data.missing_font
+            ? t('toolbars.properties.font_missing', { font: data.font_family })
+            : t('toolbars.properties.missing_glyphs', { glyphs: missingGlyphs.join(' ') })}
+        </div>
+      ) : null}
 
-        {(data.missing_font || missingGlyphs.length > 0) ? (
-          <div className="rounded border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-[11px] leading-4 text-bb-warning-fg">
-            {data.missing_font
-              ? t('toolbars.properties.font_missing', { font: data.font_family })
-              : t('toolbars.properties.missing_glyphs', { glyphs: missingGlyphs.join(' ') })}
-          </div>
-        ) : null}
+      <Button
+        wrap
+        className="w-full"
+        disabled={useProjectStore.getState().project?.objects.find((object) => object.id === objectId)?.locked}
+        onClick={() => void (async () => {
+          const projectId = useProjectStore.getState().project?.metadata.project_id;
+          if (pendingContentSave.current && !await pendingContentSave.current) return;
+          const current = useProjectStore.getState();
+          if (current.project?.metadata.project_id === projectId && current.selectedObjectIds.length === 1 && current.selectedObjectIds[0] === objectId) {
+            await executeAppCommand(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
+          }
+        })()}
+      >
+        {t('personalization.title')}
+      </Button>
 
-        <button
-          type="button"
-          disabled={useProjectStore.getState().project?.objects.find((object) => object.id === objectId)?.locked}
-          onClick={() => void (async () => {
-            const projectId = useProjectStore.getState().project?.metadata.project_id;
-            if (pendingContentSave.current && !await pendingContentSave.current) return;
-            const current = useProjectStore.getState();
-            if (current.project?.metadata.project_id === projectId && current.selectedObjectIds.length === 1 && current.selectedObjectIds[0] === objectId) {
-              await executeAppCommand(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
-            }
-          })()}
-          className="h-8 rounded-lg border border-bb-control-border bg-bb-input px-3 text-xs text-bb-text hover:bg-bb-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:opacity-50"
-        >
-          {t('personalization.title')}
-        </button>
-
-        <TextControls
-          value={controlValue}
-          onPatch={patchData}
-          onShapeChange={(shape) => void changeShape(shape)}
-          pathControls={pathControls}
-        />
-      </div>
-    </section>
+      <TextControls
+        value={controlValue}
+        onPatch={patchData}
+        onShapeChange={(shape) => void changeShape(shape)}
+        pathControls={pathControls}
+      />
+    </Section>
   );
 }

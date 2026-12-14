@@ -3,8 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { bumpSettingsMutationSeq, useAppStore } from '../../stores/appStore';
 import { appService } from '../../services/appService';
-import { Focus, Link2, Lock, Move, Search, Unlink2, Unlock } from '../../icons';
+import { Focus, Link2, Lock, RotateCw, Search, Unlink2, Unlock } from '../../icons';
 import { NumberStepper } from '../shared/NumberStepper';
+import { IconButton } from '../shared/IconButton';
+import { Button } from '../shared/Button';
+import { Tooltip } from '../shared/Tooltip';
+import { SegmentedControl } from '../shared/SegmentedControl';
+import { NinePointPicker } from '../shared/NinePointPicker';
+import { APP_COMMANDS } from '../../commands/appCommandIds';
 import type { AnchorPoint, TransformLocks } from '../../types/project';
 import { useNotificationStore } from '../../stores/notificationStore';
 import {
@@ -24,11 +30,6 @@ import {
   anchorLabelKeys,
   useBufferedNumericField,
 } from '../shared/transformFields';
-import {
-  INSPECTOR_TITLE_BAR_CLASS,
-  INSPECTOR_TITLE_BAR_ICON_CLASS,
-  INSPECTOR_TITLE_BAR_LABEL_CLASS,
-} from '../shared/panelAppearance';
 import { computeVisualBoundsWorld, getCombinedBounds } from '../../canvas/alignment';
 import { getCanvasViewportSize } from '../../canvas/canvasViewportRegistry';
 import { zoomToFitBounds } from '../../canvas/ViewportTransform';
@@ -40,95 +41,72 @@ const DISPLAY_UNIT_INCHES = 'inches' as const;
 type DisplayUnit = typeof DISPLAY_UNIT_MM | typeof DISPLAY_UNIT_INCHES;
 const UNIT_LABEL_INCHES = 'in';
 const TOAST_ERROR = 'error' as const;
-const ROTATION_FIELD_LABEL = '⟳';
 const MOVE_LOCK_KEY: keyof TransformLocks = 'move_enabled';
 const SIZE_LOCK_KEY: keyof TransformLocks = 'size_enabled';
 const ROTATE_LOCK_KEY: keyof TransformLocks = 'rotate_enabled';
 const SHEAR_LOCK_KEY: keyof TransformLocks = 'shear_enabled';
 const fieldClass =
-  'w-full min-w-0 bg-transparent px-0 text-right text-xs text-bb-text focus:outline-none';
+  'w-full min-w-0 bg-transparent px-0 text-right text-label tabular-nums text-bb-text focus:outline-none';
+/** Mockup `.tf`: `1fr 22px 1fr`, the middle column widened to hold two 24 px locks (scale row). */
+const ROW_CLASS = 'grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1fr)] items-center gap-[5px]';
+const LOCK_ICON_SIZE = 14;
+const HEADER_ICON_SIZE = 16;
 
-/** Boxed field with the label inside (mockup style: [X  6.34  mm]). */
+/** Mockup `.field`: the axis letter, the right-aligned value and the unit in one box. */
 function FieldBox({
   label,
   suffix,
   children,
 }: {
-  label: string;
+  label: React.ReactNode;
   suffix?: string;
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-lg border border-bb-border bg-bb-bg px-1.5 focus-within:border-bb-accent">
-      <span className="min-w-[0.875rem] shrink-0 text-[9px] font-semibold uppercase text-bb-text-dim">{label}</span>
+    <label className="flex h-bb-control min-w-0 items-center gap-1 rounded-bb-control border border-bb-control-border bg-bb-input pl-2 pr-1.5 transition-colors hover:border-bb-text-muted focus-within:border-bb-accent">
+      <span className="flex min-w-[0.875rem] shrink-0 items-center text-hint font-semibold text-bb-text-soft">{label}</span>
       {children}
-      {suffix && <span className="shrink-0 pl-0.5 text-[9px] text-bb-text-dim">{suffix}</span>}
+      {suffix && <span className="shrink-0 pl-0.5 text-hint text-bb-text-muted">{suffix}</span>}
     </label>
   );
 }
 
-function TransformLockButton({
+/** A per-object lock between two fields: a named toggle, its name never changes. */
+function LockButton({
   label,
   locked,
   onClick,
   disabled = false,
+  lockedIcon,
+  unlockedIcon,
 }: {
   label: string;
   locked: boolean;
   onClick: () => void;
   disabled?: boolean;
+  lockedIcon?: React.ReactNode;
+  unlockedIcon?: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <IconButton
+      size="header"
+      label={label}
+      pressed={locked}
       disabled={disabled}
-      aria-label={label}
-      aria-pressed={locked}
-      title={label}
-      className={`flex h-7 w-5 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-default ${
-        disabled
-          ? 'text-bb-text-disabled'
-          : locked
-            ? 'text-bb-accent hover:text-bb-accent'
-            : 'text-bb-text-dim hover:text-bb-text'
-      }`}
-    >
-      {locked ? <Lock size={13} /> : <Unlock size={13} />}
-    </button>
+      onClick={onClick}
+      icon={locked
+        ? (lockedIcon ?? <Lock size={LOCK_ICON_SIZE} />)
+        : (unlockedIcon ?? <Unlock size={LOCK_ICON_SIZE} />)}
+    />
   );
 }
 
-function AspectLinkButton({
-  label,
-  linked,
-  onClick,
-  disabled = false,
-}: {
-  label: string;
-  linked: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      aria-pressed={linked}
-      title={label}
-      className={`flex h-7 w-5 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-default ${
-        disabled
-          ? 'text-bb-text-disabled'
-          : linked
-            ? 'text-bb-accent hover:text-bb-accent'
-            : 'text-bb-text-dim hover:text-bb-text'
-      }`}
-    >
-      {linked ? <Link2 size={13} /> : <Unlink2 size={13} />}
-    </button>
-  );
+/**
+ * Arrow keys on the reference point and the unit switch move within them; the
+ * window-level handler would otherwise also nudge the selection on the canvas.
+ */
+function keepArrowKeysHere(event: React.KeyboardEvent) {
+  if (event.key.startsWith('Arrow')) event.stopPropagation();
 }
 
 /**
@@ -525,8 +503,8 @@ export function TransformSection() {
     zoomToFit(result.offset, result.zoom);
   };
 
-  const toggleUnit = () => {
-    const newUnit: DisplayUnit = displayUnit === DISPLAY_UNIT_MM ? DISPLAY_UNIT_INCHES : DISPLAY_UNIT_MM;
+  const setUnit = (newUnit: DisplayUnit) => {
+    if (newUnit === displayUnit) return;
     const cur = useAppStore.getState().settings;
     if (!cur) return;
     const oldUnit = cur.display_unit;
@@ -568,129 +546,123 @@ export function TransformSection() {
 
   if (!hasSelection) return null;
 
+  const wide = orientation === 'wide';
+  const anchorLabels = Object.fromEntries(
+    anchorPoints.map((point) => [point, t(anchorLabelKeys[point])]),
+  ) as Record<AnchorPoint, string>;
+  const shearLabel = t('toolbars.transform_toggles.shear');
+  const shearLocked = locks.shear_enabled === false;
+
   return (
     <div
-      className={orientation === 'wide' ? 'bb-bottom-transform' : 'mb-1 border-b border-bb-border pb-3'}
+      className={wide ? 'bb-bottom-transform' : 'flex flex-col gap-[5px] border-b border-bb-border pb-2.5'}
       data-testid="transform-section"
     >
-      {/* Header: label, anchor grid, unit toggle */}
-      <div className={`${INSPECTOR_TITLE_BAR_CLASS} -mx-3 -mt-2.5 mb-3`} data-testid="transform-title-bar">
-        <Move size={14} className={INSPECTOR_TITLE_BAR_ICON_CLASS} />
-        <span className={INSPECTOR_TITLE_BAR_LABEL_CLASS}>
+      {/* Heading row: title, actions, reference point, unit switch */}
+      <div
+        className={`flex min-h-[22px] flex-wrap items-center gap-x-2 gap-y-1 ${wide ? '' : 'mb-0.5'}`}
+        data-testid="transform-title-bar"
+      >
+        <span className="mr-auto text-title text-bb-text">
           {t('panels.properties.transform')}
         </span>
-        <div className="ml-auto flex items-center gap-2">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handleCenterOnPage}
-              disabled={disabled || selectedObjects.some((object) => object.locked)}
-              aria-label={t('toolbars.main.center_on_page')}
-              title={t('toolbars.main.center_on_page')}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-bb-border bg-bb-bg text-bb-text-muted transition-colors hover:border-bb-accent/40 hover:bg-bb-hover hover:text-bb-text disabled:cursor-default disabled:text-bb-text-disabled disabled:hover:border-bb-border disabled:hover:bg-bb-bg"
-            >
-              <Focus size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={handleFitSelection}
-              disabled={disabled}
-              aria-label={t('toolbars.main.fit_selection')}
-              title={t('toolbars.main.fit_selection')}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-bb-border bg-bb-bg text-bb-text-muted transition-colors hover:border-bb-accent/40 hover:bg-bb-hover hover:text-bb-text disabled:cursor-default disabled:text-bb-text-disabled disabled:hover:border-bb-border disabled:hover:bg-bb-bg"
-            >
-              <Search size={17} />
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={toggleAllTransformLocks}
+        <div className="flex items-center gap-px">
+          <IconButton
+            size="header"
+            icon={<Focus size={HEADER_ICON_SIZE} />}
+            label={t('toolbars.main.center_on_page')}
+            commandId={APP_COMMANDS.ARRANGE_MOVE_TO_PAGE_CENTER}
+            disabled={disabled || selectedObjects.some((object) => object.locked)}
+            onClick={handleCenterOnPage}
+          />
+          <IconButton
+            size="header"
+            icon={<Search size={HEADER_ICON_SIZE} />}
+            label={t('toolbars.main.fit_selection')}
             disabled={disabled}
-            aria-label={allTransformsLockLabel}
-            aria-pressed={allLocksLocked}
-            title={allTransformsLockLabel}
-            className={`flex h-7 w-7 items-center justify-center rounded-lg border bg-bb-bg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent disabled:cursor-default disabled:text-bb-text-disabled ${
-              allLocksLocked
-                ? 'border-bb-accent/50 text-bb-accent hover:bg-bb-hover'
-                : 'border-bb-border text-bb-text-muted hover:border-bb-accent/40 hover:bg-bb-hover hover:text-bb-text'
-            }`}
-          >
-            {allLocksLocked ? <Lock size={17} /> : <Unlock size={17} />}
-          </button>
-          <div className="grid grid-cols-3 gap-1">
-            {anchorPoints.map((ap) => (
-              <button
-                key={ap}
-                onClick={() => setAnchor(ap)}
-                aria-pressed={anchor === ap}
-                disabled={disabled}
-                className={`shrink-0 rounded-full ${
-                  anchor === ap
-                    ? 'bg-bb-accent w-2 h-2'
-                    : 'border border-bb-text-dim w-2 h-2 hover:border-bb-text-muted'
-                }`}
-                title={t(anchorLabelKeys[ap])}
-              />
-            ))}
-          </div>
-          <button
-            onClick={toggleUnit}
-            className="flex items-center justify-center px-1.5 rounded-lg text-xs font-medium border border-bb-border bg-bb-bg text-bb-text hover:bg-bb-hover h-6 min-w-[2rem]"
-            title={t('toolbars.properties.switch_to_unit', {
-              unit: displayUnit === DISPLAY_UNIT_MM
-                ? t('toolbars.properties.unit_inches')
-                : t('toolbars.properties.unit_millimeters'),
-            })}
-          >
-            {unitLabel}
-          </button>
+            onClick={handleFitSelection}
+          />
+          {/* The name says the next action, so the state shows by look only (no aria-pressed). */}
+          <IconButton
+            size="header"
+            icon={allLocksLocked ? <Lock size={HEADER_ICON_SIZE} /> : <Unlock size={HEADER_ICON_SIZE} />}
+            label={allTransformsLockLabel}
+            active={allLocksLocked}
+            disabled={disabled}
+            onClick={toggleAllTransformLocks}
+          />
+        </div>
+        <div className="flex items-center gap-2" onKeyDown={keepArrowKeysHere}>
+          <NinePointPicker
+            size="compact"
+            value={anchor}
+            onChange={setAnchor}
+            disabled={disabled}
+            labels={{ group: t('toolbars.properties.reference_point'), anchors: anchorLabels }}
+          />
+          <SegmentedControl<DisplayUnit>
+            size="sm"
+            label={t('dialog.settings.display_unit')}
+            value={displayUnit}
+            onChange={setUnit}
+            options={[
+              { value: DISPLAY_UNIT_MM, label: DISPLAY_UNIT_MM },
+              { value: DISPLAY_UNIT_INCHES, label: UNIT_LABEL_INCHES },
+            ]}
+          />
         </div>
       </div>
 
-      {/* X / Y */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
+      {/* X / move lock / Y */}
+      <div className={ROW_CLASS}>
         <FieldBox label="X" suffix={unitLabel}>
           <NumberStepper {...xField} step={posStep} disabled={disabled} className={fieldClass} containerClassName="min-w-0 flex-1" />
         </FieldBox>
-        <TransformLockButton
-          label={t('toolbars.transform_toggles.move')}
-          locked={locks.move_enabled === false}
-          onClick={() => toggleTransformLock(MOVE_LOCK_KEY)}
-        />
+        <div className="flex items-center justify-center">
+          <LockButton
+            label={t('toolbars.transform_toggles.move')}
+            locked={locks.move_enabled === false}
+            onClick={() => toggleTransformLock(MOVE_LOCK_KEY)}
+          />
+        </div>
         <FieldBox label="Y" suffix={unitLabel}>
           <NumberStepper {...yField} step={posStep} disabled={disabled} className={fieldClass} containerClassName="min-w-0 flex-1" />
         </FieldBox>
       </div>
 
       {/* W / proportional lock / H */}
-      <div className="mt-1.5 flex items-center gap-1">
+      <div className={ROW_CLASS}>
         <FieldBox label="W" suffix={unitLabel}>
           <NumberStepper {...wField} step={posStep} min={sizeMin} disabled={disabled} className={fieldClass} containerClassName="min-w-0 flex-1" />
         </FieldBox>
-        <TransformLockButton
-          label={t('toolbars.properties.lock_aspect_ratio')}
-          locked={lockAspect}
-          onClick={toggleLockAspect}
-          disabled={disabled}
-        />
+        <div className="flex items-center justify-center">
+          <LockButton
+            label={t('toolbars.properties.lock_aspect_ratio')}
+            locked={lockAspect}
+            onClick={toggleLockAspect}
+            disabled={disabled}
+          />
+        </div>
         <FieldBox label="H" suffix={unitLabel}>
           <NumberStepper {...hField} step={posStep} min={sizeMin} disabled={disabled} className={fieldClass} containerClassName="min-w-0 flex-1" />
         </FieldBox>
       </div>
 
-      {/* Scale, rotation, and canvas-only shear lock */}
-      <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
+      {/* SX / aspect link and size lock / SY */}
+      <div className={ROW_CLASS}>
         <FieldBox label="SX" suffix="%">
           <NumberStepper {...scaleXField} step={1} min={1} disabled={disabled} className={fieldClass} containerClassName="min-w-0 flex-1" />
         </FieldBox>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <AspectLinkButton
+        <div className="flex items-center justify-center">
+          <LockButton
             label={`${t('toolbars.properties.lock_aspect_ratio')} (SX / SY)`}
-            linked={lockAspect}
+            locked={lockAspect}
             onClick={toggleLockAspect}
             disabled={disabled}
+            lockedIcon={<Link2 size={LOCK_ICON_SIZE} />}
+            unlockedIcon={<Unlink2 size={LOCK_ICON_SIZE} />}
           />
-          <TransformLockButton
+          <LockButton
             label={t('toolbars.transform_toggles.size')}
             locked={locks.size_enabled === false}
             onClick={() => toggleTransformLock(SIZE_LOCK_KEY)}
@@ -700,28 +672,37 @@ export function TransformSection() {
           <NumberStepper {...scaleYField} step={1} min={1} disabled={disabled} className={fieldClass} containerClassName="min-w-0 flex-1" />
         </FieldBox>
       </div>
-      <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1">
-        <FieldBox label={ROTATION_FIELD_LABEL} suffix="°">
-          <NumberStepper {...rotationField} step={1} disabled={disabled} className={fieldClass} containerClassName="min-w-0 flex-1" />
+
+      {/* Rotation / rotate lock / shear lock (canvas only) */}
+      <div className={ROW_CLASS}>
+        <FieldBox label={<RotateCw size={13} aria-hidden={true} />} suffix="°">
+          <NumberStepper
+            {...rotationField}
+            aria-label={t('toolbars.properties.rotation')}
+            step={1}
+            disabled={disabled}
+            className={fieldClass}
+            containerClassName="min-w-0 flex-1"
+          />
         </FieldBox>
-        <TransformLockButton
-          label={t('toolbars.transform_toggles.rotate')}
-          locked={locks.rotate_enabled === false}
-          onClick={() => toggleTransformLock(ROTATE_LOCK_KEY)}
-        />
-        <button
-          type="button"
-          onClick={() => toggleTransformLock(SHEAR_LOCK_KEY)}
-          aria-label={t('toolbars.transform_toggles.shear')}
-          aria-pressed={locks.shear_enabled === false}
-          title={t('toolbars.transform_toggles.shear')}
-          className={`flex h-7 min-w-0 items-center justify-between rounded-lg border border-bb-border bg-bb-bg px-2 text-[9px] font-semibold uppercase transition-colors hover:border-bb-accent/40 hover:text-bb-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-bb-accent ${
-            locks.shear_enabled === false ? 'text-bb-accent' : 'text-bb-text-dim'
-          }`}
-        >
-          <span>{t('toolbars.transform_toggles.shear')}</span>
-          {locks.shear_enabled === false ? <Lock size={13} /> : <Unlock size={13} />}
-        </button>
+        <div className="flex items-center justify-center">
+          <LockButton
+            label={t('toolbars.transform_toggles.rotate')}
+            locked={locks.rotate_enabled === false}
+            onClick={() => toggleTransformLock(ROTATE_LOCK_KEY)}
+          />
+        </div>
+        <Tooltip label={shearLabel}>
+          <Button
+            tone={shearLocked ? 'tint' : 'quiet'}
+            aria-pressed={shearLocked}
+            icon={shearLocked ? <Lock size={LOCK_ICON_SIZE} /> : <Unlock size={LOCK_ICON_SIZE} />}
+            className="justify-self-end"
+            onClick={() => toggleTransformLock(SHEAR_LOCK_KEY)}
+          >
+            {shearLabel}
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );

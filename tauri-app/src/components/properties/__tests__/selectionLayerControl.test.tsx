@@ -1,9 +1,17 @@
+import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { SelectionLayerControl } from '../SelectionLayerControl';
 import { useProjectStore } from '../../../stores/projectStore';
 import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import type { ProjectObject } from '../../../types/project';
+import {
+  chooseOptionByValueSync,
+  optionLabels,
+  optionValues,
+  selectedOptionLabel,
+  selectedOptionValue,
+} from '../../../test-utils/selectHelpers';
 
 const initialState = useProjectStore.getState();
 
@@ -47,10 +55,6 @@ function groupedProject(memberData?: ProjectObject['data'], memberLayer = 'l2') 
   return { project, group };
 }
 
-function layerSelect() {
-  return screen.getByLabelText('Layer') as HTMLSelectElement;
-}
-
 describe('SelectionLayerControl with a group selected', () => {
   it('shows the layer of the artwork inside the group, not of its frame', () => {
     const { project, group } = groupedProject();
@@ -58,7 +62,7 @@ describe('SelectionLayerControl with a group selected', () => {
 
     render(<SelectionLayerControl objects={[group]} />);
 
-    expect(layerSelect().value).toBe('l2');
+    expect(selectedOptionValue('Layer')).toBe('l2');
   });
 
   it('offers only layers that can hold the artwork inside the group', () => {
@@ -67,8 +71,8 @@ describe('SelectionLayerControl with a group selected', () => {
 
     render(<SelectionLayerControl objects={[group]} />);
 
-    expect(layerSelect().value).toBe('img');
-    expect([...layerSelect().options].map((option) => option.value)).toEqual(['img']);
+    expect(selectedOptionValue('Layer')).toBe('img');
+    expect(optionValues('Layer')).toEqual(['img']);
   });
 
   it('asks to move the group, which carries its artwork', () => {
@@ -77,8 +81,73 @@ describe('SelectionLayerControl with a group selected', () => {
     useProjectStore.setState({ project, reassignLayer });
 
     render(<SelectionLayerControl objects={[group]} />);
-    fireEvent.change(layerSelect(), { target: { value: 'l1' } });
+    chooseOptionByValueSync('Layer', 'l1');
 
     expect(reassignLayer).toHaveBeenCalledWith(['group'], 'l1');
+  });
+});
+
+describe('SelectionLayerControl as a themed Select', () => {
+  function twoLayerProject() {
+    const a = makeProjectObject({ id: 'a', layer_id: 'l1' });
+    const b = makeProjectObject({ id: 'b', layer_id: 'l2' });
+    const project = makeProject({
+      layers: [
+        makeLayer({ id: 'l1', name: 'L1', operation: 'line', color_tag: '#ff0000' }),
+        makeLayer({ id: 'l2', name: 'L2', operation: 'cut', order_index: 1, color_tag: '#00ff00' }),
+        makeLayer({ id: 'img', name: 'Photo', operation: 'image', order_index: 2, color_tag: '#0000ff' }),
+      ],
+      objects: [a, b],
+    });
+    return { project, a, b };
+  }
+
+  it('lists "{name} · {operation}" in layer order with each layer colour dot, and shows the chosen layer\'s dot', () => {
+    const { project, a } = twoLayerProject();
+    useProjectStore.setState({ project });
+    render(<SelectionLayerControl objects={[a]} />);
+
+    const trigger = screen.getByRole('combobox', { name: 'Layer' });
+    expect(selectedOptionLabel('Layer')).toBe('L1 · Line');
+    expect(trigger.querySelector<HTMLElement>('[data-color-dot]')?.style.backgroundColor).toBe('rgb(255, 0, 0)');
+    // Image layers do not take a vector object.
+    expect(optionLabels('Layer')).toEqual(['L1 · Line', 'L2 · Cut']);
+    fireEvent.click(trigger);
+    const l2 = within(screen.getByRole('listbox')).getByRole('option', { name: 'L2 · Cut' });
+    expect(l2.querySelector<HTMLElement>('[data-color-dot]')?.style.backgroundColor).toBe('rgb(0, 255, 0)');
+  });
+
+  it('re-picking the layer already shown writes nothing', () => {
+    const { project, a } = twoLayerProject();
+    const reassignLayer = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ project, reassignLayer });
+    render(<SelectionLayerControl objects={[a]} />);
+
+    chooseOptionByValueSync('Layer', 'l1');
+    expect(reassignLayer).not.toHaveBeenCalled();
+    chooseOptionByValueSync('Layer', 'l2');
+    expect(reassignLayer).toHaveBeenCalledWith(['a'], 'l2');
+  });
+
+  it('a selection on two layers shows Mixed first, which cannot be chosen', () => {
+    const { project, a, b } = twoLayerProject();
+    const reassignLayer = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ project, reassignLayer });
+    render(<SelectionLayerControl objects={[a, b]} />);
+
+    expect(selectedOptionLabel('Layer')).toBe('Mixed');
+    expect(selectedOptionValue('Layer')).toBe('__mixed_layer__');
+    expect(optionLabels('Layer')).toEqual(['Mixed', 'L1 · Line', 'L2 · Cut']);
+    chooseOptionByValueSync('Layer', '__mixed_layer__');
+    expect(reassignLayer).not.toHaveBeenCalled();
+    expect(screen.getByRole('option', { name: 'Mixed' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('combobox', { name: 'Layer' }).querySelector('[data-color-dot]')).toBeNull();
+  });
+
+  it('keeps the assignment help line', () => {
+    const { project, a } = twoLayerProject();
+    useProjectStore.setState({ project });
+    render(<SelectionLayerControl objects={[a]} />);
+    expect(screen.getByText(/Moves only the selected object\(s\)/)).toHaveAttribute('data-property-helper');
   });
 });

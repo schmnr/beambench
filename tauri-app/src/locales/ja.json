@@ -1687,6 +1687,7 @@
       "select_path": "パスを選択",
       "select_guide_path_hint": "キャンバス上のベクターまたは図形オブジェクトをクリックします (Escapeでキャンセル)",
       "error_save_display_unit": "表示単位を保存できませんでした",
+      "reference_point": "基準点",
       "anchor": {
         "top_left": "左上",
         "top_center": "上中央",
@@ -1988,7 +1989,7 @@
       "width_mode": "モード",
       "auto_width": "ポイント",
       "fixed_width": "ボックス",
-      "width": "ボックスの幅",
+      "box_width": "テキストボックスの幅",
       "squeeze_to_fit": "絞ってフィットさせる",
       "advanced_shape": "高度なテキスト形状",
       "transform": "封筒",

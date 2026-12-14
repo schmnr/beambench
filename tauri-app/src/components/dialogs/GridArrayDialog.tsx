@@ -7,12 +7,21 @@ import { useAppStore } from '../../stores/appStore';
 import { notifyObjectLocked } from '../../utils/transformLocks';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
+import { Select } from '../shared/Select';
+import { Section } from '../shared/Panel';
+import { DialogNotice } from '../shared/DialogPrimitives';
+import { INSPECTOR_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { GridArraySizingMode, GridSpacingMode } from '../../types/vector';
 import { computeGridArrayFootprint, fitGridArrayCounts } from '../../utils/gridArraySizing';
-import { ContextualToolActions, ContextualToolPresentation } from '../properties/ContextualToolSection';
+import { ContextualToolPresentation, type ContextualDialogSize } from '../properties/ContextualToolSection';
 
-const GRID_ARRAY_MIN_WIDTH_CLASS = 'min-w-[360px]';
+const GRID_ARRAY_DIALOG_SIZE: ContextualDialogSize = { width: 400, height: 640, minWidth: 340, minHeight: 320 };
+const NOTICE_WARNING = 'warning' as const;
+const MODE_COUNT: GridArraySizingMode = 'count';
+const MODE_TOTAL: GridArraySizingMode = 'total';
+const SPACING_CENTER: GridSpacingMode = 'centerToCenter';
+const SPACING_EDGE: GridSpacingMode = 'edgeToEdge';
 const GRID_ARRAY_SUBMIT_TEST_ID = 'grid-array-submit';
 const PROPERTIES_PRESENTATION = 'properties' as const;
 
@@ -20,9 +29,11 @@ interface GridArrayDialogProps {
   objectIds: string[];
   onClose: () => void;
   presentation?: 'dialog' | 'properties';
+  /** Section class from the Properties card. */
+  className?: string;
 }
 
-export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog' }: GridArrayDialogProps) {
+export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', className }: GridArrayDialogProps) {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const projectId = project?.metadata.project_id ?? null;
@@ -189,138 +200,94 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog' }:
     }
   };
 
+  const toDisplay = (valueMm: number) => roundDisplayLength(mmToDisplay(valueMm, displayUnit), displayUnit);
+  const fromDisplay = (value: number) => displayToMm(value, displayUnit);
+  const lengthStepValue = lengthStep(displayUnit, 0.5, 0.02);
+
   return (
     <ContextualToolPresentation
       presentation={presentation}
       title={t('dialog.grid_array.title')}
       icon={<DotsNine size={16} />}
       testId="grid-array-properties-section"
-      minWidthClass={GRID_ARRAY_MIN_WIDTH_CLASS}
+      dialogSize={GRID_ARRAY_DIALOG_SIZE}
+      className={className}
       onClose={onClose}
+      actions={{
+        onCancel: onClose,
+        onApply: () => void handleSubmit(),
+        applyDisabled: !isValid,
+        applyTestId: GRID_ARRAY_SUBMIT_TEST_ID,
+      }}
     >
+      <Section title={t('dialog.grid_array.section_grid_size')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <Select
+          label={t('dialog.grid_array.x_axis_mode')}
+          value={sizingModeX}
+          options={[
+            { value: MODE_COUNT, label: t('dialog.grid_array.mode_count') },
+            { value: MODE_TOTAL, label: t('dialog.grid_array.mode_total_width') },
+          ]}
+          onChange={(value) => setSizingModeX(value as GridArraySizingMode)}
+        />
+        <NumberInput label={t('dialog.grid_array.columns')} value={effectiveCols} onChange={setCols} min={1} max={100} disabled={sizingModeX === 'total'} />
+        <NumberInput label={labelWithUnit(t('dialog.grid_array.total_width'), lengthUnitLabel(displayUnit))} value={toDisplay(totalWidth)} onChange={(v) => setTotalWidth(fromDisplay(v))} min={mmToDisplay(0.01, displayUnit)} step={lengthStepValue} disabled={sizingModeX === 'count'} />
+        <Select
+          label={t('dialog.grid_array.y_axis_mode')}
+          value={sizingModeY}
+          options={[
+            { value: MODE_COUNT, label: t('dialog.grid_array.mode_count') },
+            { value: MODE_TOTAL, label: t('dialog.grid_array.mode_total_height') },
+          ]}
+          onChange={(value) => setSizingModeY(value as GridArraySizingMode)}
+        />
+        <NumberInput label={t('dialog.grid_array.rows')} value={effectiveRows} onChange={setRows} min={1} max={100} disabled={sizingModeY === 'total'} />
+        <NumberInput label={labelWithUnit(t('dialog.grid_array.total_height'), lengthUnitLabel(displayUnit))} value={toDisplay(totalHeight)} onChange={(v) => setTotalHeight(fromDisplay(v))} min={mmToDisplay(0.01, displayUnit)} step={lengthStepValue} disabled={sizingModeY === 'count'} />
+      </Section>
 
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.grid_array.section_grid_size')}</div>
-        <div className="space-y-2 mb-3">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.x_axis_mode')}</span>
-            <select
-              value={sizingModeX}
-              onChange={(event) => setSizingModeX(event.target.value as GridArraySizingMode)}
-              className="bg-bb-bg border border-bb-border rounded px-2 py-0.5 text-xs text-bb-text"
-            >
-              <option value="count">{t('dialog.grid_array.mode_count')}</option>
-              <option value="total">{t('dialog.grid_array.mode_total_width')}</option>
-            </select>
-          </div>
-          <NumberInput label={t('dialog.grid_array.columns')} value={effectiveCols} onChange={setCols} min={1} max={100} disabled={sizingModeX === 'total'} />
-          <NumberInput label={labelWithUnit(t('dialog.grid_array.total_width'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(totalWidth, displayUnit), displayUnit)} onChange={(v) => setTotalWidth(displayToMm(v, displayUnit))} min={mmToDisplay(0.01, displayUnit)} step={lengthStep(displayUnit, 0.5, 0.02)} disabled={sizingModeX === 'count'} />
+      <Section title={t('dialog.grid_array.section_spacing')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <NumberInput label={labelWithUnit(t('dialog.grid_array.h_spacing'), lengthUnitLabel(displayUnit))} value={toDisplay(hSpacing)} onChange={(v) => setHSpacing(fromDisplay(v))} min={0} step={lengthStepValue} />
+        <NumberInput label={labelWithUnit(t('dialog.grid_array.v_spacing'), lengthUnitLabel(displayUnit))} value={toDisplay(vSpacing)} onChange={(v) => setVSpacing(fromDisplay(v))} min={0} step={lengthStepValue} />
+        <Select
+          label={t('dialog.grid_array.spacing_mode')}
+          value={spacingMode}
+          options={[
+            { value: SPACING_CENTER, label: t('dialog.grid_array.spacing_center') },
+            { value: SPACING_EDGE, label: t('dialog.grid_array.spacing_edge') },
+          ]}
+          onChange={(value) => setSpacingMode(value as GridSpacingMode)}
+        />
+        <p className="m-0 text-label tabular-nums text-bb-text-soft">
+          {t('dialog.grid_array.footprint', { width: toDisplay(footprint.width), height: toDisplay(footprint.height) })} {lengthUnitLabel(displayUnit)}
+        </p>
+      </Section>
 
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.y_axis_mode')}</span>
-            <select
-              value={sizingModeY}
-              onChange={(event) => setSizingModeY(event.target.value as GridArraySizingMode)}
-              className="bg-bb-bg border border-bb-border rounded px-2 py-0.5 text-xs text-bb-text"
-            >
-              <option value="count">{t('dialog.grid_array.mode_count')}</option>
-              <option value="total">{t('dialog.grid_array.mode_total_height')}</option>
-            </select>
-          </div>
-          <NumberInput label={t('dialog.grid_array.rows')} value={effectiveRows} onChange={setRows} min={1} max={100} disabled={sizingModeY === 'total'} />
-          <NumberInput label={labelWithUnit(t('dialog.grid_array.total_height'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(totalHeight, displayUnit), displayUnit)} onChange={(v) => setTotalHeight(displayToMm(v, displayUnit))} min={mmToDisplay(0.01, displayUnit)} step={lengthStep(displayUnit, 0.5, 0.02)} disabled={sizingModeY === 'count'} />
-        </div>
+      <Section title={t('dialog.grid_array.section_layout')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <Toggle label={t('dialog.grid_array.mirror_cols')} checked={mirrorAlternateCols} onChange={setMirrorAlternateCols} />
+        <Toggle label={t('dialog.grid_array.mirror_rows')} checked={mirrorAlternateRows} onChange={setMirrorAlternateRows} />
+        <NumberInput label={labelWithUnit(t('dialog.grid_array.x_col_shift'), lengthUnitLabel(displayUnit))} value={toDisplay(xColShift)} onChange={(v) => setXColShift(fromDisplay(v))} step={lengthStepValue} />
+        <NumberInput label={labelWithUnit(t('dialog.grid_array.y_row_shift'), lengthUnitLabel(displayUnit))} value={toDisplay(yRowShift)} onChange={(v) => setYRowShift(fromDisplay(v))} step={lengthStepValue} />
+        <Toggle label={t('dialog.grid_array.half_shift')} checked={halfShift} onChange={setHalfShift} />
+        <Toggle label={t('dialog.grid_array.reverse_h')} checked={reverseH} onChange={setReverseH} />
+        <Toggle label={t('dialog.grid_array.reverse_v')} checked={reverseV} onChange={setReverseV} />
+      </Section>
 
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.grid_array.section_spacing')}</div>
-        <div className="space-y-2 mb-3">
-          <NumberInput label={labelWithUnit(t('dialog.grid_array.h_spacing'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(hSpacing, displayUnit), displayUnit)} onChange={(v) => setHSpacing(displayToMm(v, displayUnit))} min={0} step={lengthStep(displayUnit, 0.5, 0.02)} />
-          <NumberInput label={labelWithUnit(t('dialog.grid_array.v_spacing'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(vSpacing, displayUnit), displayUnit)} onChange={(v) => setVSpacing(displayToMm(v, displayUnit))} min={0} step={lengthStep(displayUnit, 0.5, 0.02)} />
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.spacing_mode')}</span>
-            <select
-              value={spacingMode}
-              onChange={(e) => setSpacingMode(e.target.value as GridSpacingMode)}
-              className="bg-bb-bg border border-bb-border rounded px-2 py-0.5 text-xs text-bb-text"
-            >
-              <option value="centerToCenter">{t('dialog.grid_array.spacing_center')}</option>
-              <option value="edgeToEdge">{t('dialog.grid_array.spacing_edge')}</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="mb-3 rounded border border-bb-border bg-bb-bg px-2 py-1 text-xs text-bb-text-muted">
-          {t('dialog.grid_array.footprint', { width: roundDisplayLength(mmToDisplay(footprint.width, displayUnit), displayUnit), height: roundDisplayLength(mmToDisplay(footprint.height, displayUnit), displayUnit) })} {lengthUnitLabel(displayUnit)}
-        </div>
-
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.grid_array.section_layout')}</div>
-        <div className="space-y-2 mb-3">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.mirror_cols')}</span>
-            <Toggle checked={mirrorAlternateCols} onChange={setMirrorAlternateCols} />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.mirror_rows')}</span>
-            <Toggle checked={mirrorAlternateRows} onChange={setMirrorAlternateRows} />
-          </div>
-          <NumberInput label={labelWithUnit(t('dialog.grid_array.x_col_shift'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(xColShift, displayUnit), displayUnit)} onChange={(v) => setXColShift(displayToMm(v, displayUnit))} step={lengthStep(displayUnit, 0.5, 0.02)} />
-          <NumberInput label={labelWithUnit(t('dialog.grid_array.y_row_shift'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(yRowShift, displayUnit), displayUnit)} onChange={(v) => setYRowShift(displayToMm(v, displayUnit))} step={lengthStep(displayUnit, 0.5, 0.02)} />
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.half_shift')}</span>
-            <Toggle checked={halfShift} onChange={setHalfShift} />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.reverse_h')}</span>
-            <Toggle checked={reverseH} onChange={setReverseH} />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.reverse_v')}</span>
-            <Toggle checked={reverseV} onChange={setReverseV} />
-          </div>
-        </div>
-
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.grid_array.section_options')}</div>
-        <div className="space-y-2 mb-3">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.random_orientation')}</span>
-            <Toggle checked={randomOrientation} onChange={setRandomOrientation} />
-          </div>
-          {randomOrientation && (
-            <NumberInput label={t('dialog.grid_array.random_seed')} value={randomSeed} onChange={setRandomSeed} min={0} />
-          )}
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.group_results')}</span>
-            <Toggle checked={groupResults} onChange={setGroupResults} />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.grid_array.create_virtual')}</span>
-            <Toggle checked={createVirtual} onChange={setCreateVirtual} />
-          </div>
-        </div>
-
-        {!isValid && (
-          <div className="mb-3 rounded border border-bb-warning-border bg-bb-warning-bg px-2 py-1 text-xs text-bb-warning-fg">
-            {t('dialog.grid_array.validation_error')}
-          </div>
+      <Section title={t('dialog.grid_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <Toggle label={t('dialog.grid_array.random_orientation')} checked={randomOrientation} onChange={setRandomOrientation} />
+        {randomOrientation && (
+          <NumberInput label={t('dialog.grid_array.random_seed')} value={randomSeed} onChange={setRandomSeed} min={0} />
         )}
+        <Toggle label={t('dialog.grid_array.group_results')} checked={groupResults} onChange={setGroupResults} />
+        <Toggle label={t('dialog.grid_array.create_virtual')} checked={createVirtual} onChange={setCreateVirtual} />
+      </Section>
 
-        {presentation === 'properties' ? (
-          <ContextualToolActions
-            onCancel={onClose}
-            onApply={() => void handleSubmit()}
-            cancelLabel={t('common.cancel')}
-            applyLabel={t('common.apply')}
-            applyDisabled={!isValid}
-            applyTestId={GRID_ARRAY_SUBMIT_TEST_ID}
-          />
-        ) : (
-          <div className="flex justify-end gap-2 mt-4">
-            <button onClick={onClose} className="px-3 py-1 text-xs font-medium rounded bg-bb-bg hover:bg-bb-hover text-bb-text">{t('common.cancel')}</button>
-            <button data-testid="grid-array-submit" onClick={() => void handleSubmit()} disabled={!isValid} className="px-3 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent disabled:opacity-50">{t('common.apply')}</button>
-          </div>
-        )}
+      {!isValid && (
+        <DialogNotice tone={NOTICE_WARNING}>{t('dialog.grid_array.validation_error')}</DialogNotice>
+      )}
     </ContextualToolPresentation>
   );
 }
 
-export function GridArrayPropertiesSection({ objectIds, onClose }: Omit<GridArrayDialogProps, 'presentation'>) {
-  return <GridArrayDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} />;
+export function GridArrayPropertiesSection({ objectIds, onClose, className }: Omit<GridArrayDialogProps, 'presentation'>) {
+  return <GridArrayDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} className={className} />;
 }

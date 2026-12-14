@@ -1,9 +1,6 @@
 export const INSPECTOR_CARD_CLASS =
   'm-2 overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel';
 
-export const INSPECTOR_EMPTY_CLASS =
-  'm-2 rounded-bb-panel bg-bb-panel px-3 py-4 text-center text-xs text-bb-text-muted shadow-bb-panel';
-
 export const INSPECTOR_SECTION_HEADER_CLASS =
   'text-label font-medium text-bb-text-muted';
 
@@ -23,9 +20,23 @@ export const WIDE_INSPECTOR_CARD_CLASS =
   'bb-wide-inspector-card';
 
 /**
- * A mode block inside the cut settings (Raster, Offset Fill, Vector, 3D Sliced,
- * Laser source): a Section flush with the card's own padding, divided from the
- * rows above it by a hairline.
+ * A block inside a padded inspector card: a Section flush with the card's own
+ * padding, divided from the rows above it by a hairline.
  */
-export const CUT_BLOCK_SECTION_CLASS =
+export const INSPECTOR_BLOCK_SECTION_CLASS =
   '!px-0 !pb-0 shadow-[inset_0_1px_0_rgb(var(--bb-border))]';
+
+/**
+ * A mode block inside the cut settings (Raster, Offset Fill, Vector, 3D Sliced,
+ * Laser source).
+ */
+export const CUT_BLOCK_SECTION_CLASS = INSPECTOR_BLOCK_SECTION_CLASS;
+
+/**
+ * A Properties section (Arrange, Vector, Shape, ...). In the wide bottom dock each
+ * section is a column: `index.css` gives it its padding and left rule, so the
+ * hairline between stacked sections is dropped there.
+ */
+export function propertiesSectionClass(wide: boolean): string {
+  return wide ? '!shadow-none' : INSPECTOR_BLOCK_SECTION_CLASS;
+}

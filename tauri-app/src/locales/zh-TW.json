@@ -1687,6 +1687,7 @@
       "select_path": "選擇路徑",
       "select_guide_path_hint": "在畫布上按一下向量或形狀物件（按 Escape 取消）",
       "error_save_display_unit": "無法儲存顯示單位",
+      "reference_point": "參考點",
       "anchor": {
         "top_left": "左上",
         "top_center": "上中",
@@ -1988,7 +1989,7 @@
       "width_mode": "模式",
       "auto_width": "觀點",
       "fixed_width": "盒子",
-      "width": "箱體寬度",
+      "box_width": "文字方塊寬度",
       "squeeze_to_fit": "擠壓以適合",
       "advanced_shape": "高級文字形狀",
       "transform": "信封",

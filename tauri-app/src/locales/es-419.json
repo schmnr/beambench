@@ -1687,6 +1687,7 @@
       "select_path": "Seleccionar ruta",
       "select_guide_path_hint": "Haz clic en un vector o forma en el lienzo (Escape para cancelar)",
       "error_save_display_unit": "No se pudo guardar la unidad de visualización",
+      "reference_point": "Punto de referencia",
       "anchor": {
         "top_left": "Arriba izquierda",
         "top_center": "Arriba centro",
@@ -1988,7 +1989,7 @@
       "width_mode": "Modo",
       "auto_width": "punto",
       "fixed_width": "Caja",
-      "width": "Ancho de la caja",
+      "box_width": "Ancho del cuadro de texto",
       "squeeze_to_fit": "Apretar para encajar",
       "advanced_shape": "Forma de texto avanzada",
       "transform": "sobre",

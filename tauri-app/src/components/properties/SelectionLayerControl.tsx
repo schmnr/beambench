@@ -2,10 +2,16 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import type { Layer, Project, ProjectObject } from '../../types/project';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
+import { Select } from '../shared/Select';
+import type { SelectOption } from '../shared/Select';
+import { ColorDot } from '../shared/ColorDot';
 import { displayLayerName, layerOperation } from '../layers/layerNaming';
 import { collectGroupDescendantIds } from '../../utils/arrangementSelection';
 
 const MIXED_LAYER_VALUE = '__mixed_layer__';
+/** The layer colour mark (mockup: 9 px, 3 px radius); layer colours are data, drawn only as dots. */
+const LAYER_MARK_SIZE = 9;
+const LAYER_MARK_SHAPE = 'square' as const;
 
 function isRasterObject(object: ProjectObject): boolean {
   return object.data.type === 'raster_image';
@@ -55,44 +61,38 @@ export function SelectionLayerControl({ objects }: SelectionLayerControlProps) {
   const layerIds = [...new Set(artwork.map((object) => object.layer_id))];
   const selectedLayerId = layerIds.length === 1 ? layerIds[0] : MIXED_LAYER_VALUE;
   const compatibleLayers = project.layers.filter((layer) => layerAcceptsSelection(layer, artwork));
-  const selectedLayer = project.layers.find((layer) => layer.id === selectedLayerId) ?? null;
-
   const operationLabel = (layer: Layer) => t(
     `panels.machine.material_library.operation.${layerOperation(layer)}`,
   );
 
+  const options: SelectOption[] = [
+    ...(selectedLayerId === MIXED_LAYER_VALUE
+      ? [{ value: MIXED_LAYER_VALUE, label: t('panels.properties.mixed'), disabled: true }]
+      : []),
+    ...compatibleLayers.map((layer) => ({
+      value: layer.id,
+      label: displayLayerName(layer),
+      secondary: operationLabel(layer),
+      adornment: <ColorDot color={layer.color_tag} size={LAYER_MARK_SIZE} shape={LAYER_MARK_SHAPE} />,
+    })),
+  ];
+
+  // A native select showed nothing when the current layer was not offered; so does this one.
+  const shownValue = options.some((option) => option.value === selectedLayerId) ? selectedLayerId : '';
+
   return (
-    <div className="flex flex-col gap-1.5" data-testid="selection-layer-control">
-      <label className="flex items-center justify-between gap-3 text-xs text-bb-text-muted">
-        <span>{t('panels.properties.layer')}</span>
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-2.5 w-2.5 shrink-0 rounded-full border border-bb-border"
-            style={{ backgroundColor: selectedLayer?.color_tag ?? 'transparent' }}
-          />
-          <select
-            aria-label={t('panels.properties.layer')}
-            className="min-w-0 flex-1 rounded border border-bb-border bg-bb-input px-2 py-1 text-xs text-bb-text"
-            value={selectedLayerId}
-            onChange={(event) => {
-              if (event.target.value === MIXED_LAYER_VALUE) return;
-              void reassignLayer(objectIds, event.target.value);
-            }}
-          >
-            {selectedLayerId === MIXED_LAYER_VALUE && (
-              <option value={MIXED_LAYER_VALUE} disabled>
-                {t('panels.properties.mixed')}
-              </option>
-            )}
-            {compatibleLayers.map((layer) => (
-              <option key={layer.id} value={layer.id}>
-                {displayLayerName(layer)} · {operationLabel(layer)}
-              </option>
-            ))}
-          </select>
-        </span>
-      </label>
+    <div className="flex flex-col gap-1" data-testid="selection-layer-control">
+      <Select
+        label={t('panels.properties.layer')}
+        value={shownValue}
+        options={options}
+        selectClassName="min-w-[170px]"
+        onChange={(layerId) => {
+          // Re-picking the layer already shown writes nothing, as a native select fired no change.
+          if (layerId === MIXED_LAYER_VALUE || layerId === selectedLayerId) return;
+          void reassignLayer(objectIds, layerId);
+        }}
+      />
       <div className={INSPECTOR_HELP_TEXT_CLASS} data-property-helper>
         {t('panels.properties.layer_assignment_help')}
       </div>

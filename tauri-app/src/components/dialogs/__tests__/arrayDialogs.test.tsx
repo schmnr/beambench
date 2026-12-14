@@ -4,6 +4,7 @@ import { GridArrayDialog } from '../GridArrayDialog';
 import { CircularArrayDialog } from '../CircularArrayDialog';
 import { CopyAlongPathDialog } from '../CopyAlongPathDialog';
 import { useProjectStore } from '../../../stores/projectStore';
+import { chooseOptionByValueSync, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 const mockInvoke = vi.fn().mockResolvedValue(null);
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
@@ -175,20 +176,20 @@ describe('CircularArrayDialog', () => {
 
   it('disables "Object as center" with single selection', () => {
     render(<CircularArrayDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-    const select = screen.getByDisplayValue('Auto from selection');
-    const options = select.querySelectorAll('option');
-    const chooseOption = Array.from(options).find((o) => o.value === 'chooseObject');
-    expect(chooseOption).toBeDefined();
-    expect(chooseOption!.disabled).toBe(true);
+    expect(selectedOptionLabel('Center Mode')).toBe('Auto from selection');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Center Mode' }));
+    const chooseOption = screen.getByRole('listbox').querySelector('[role="option"][data-value="chooseObject"]');
+    expect(chooseOption).not.toBeNull();
+    expect(chooseOption!.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('enables "Object as center" with multi selection', () => {
     render(<CircularArrayDialog objectIds={['obj-1', 'obj-2']} onClose={vi.fn()} />);
-    const select = screen.getByDisplayValue('Auto from selection');
-    const options = select.querySelectorAll('option');
-    const chooseOption = Array.from(options).find((o) => o.value === 'chooseObject');
-    expect(chooseOption).toBeDefined();
-    expect(chooseOption!.disabled).toBe(false);
+    expect(selectedOptionLabel('Center Mode')).toBe('Auto from selection');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Center Mode' }));
+    const chooseOption = screen.getByRole('listbox').querySelector('[role="option"][data-value="chooseObject"]');
+    expect(chooseOption).not.toBeNull();
+    expect(chooseOption!.hasAttribute('aria-disabled')).toBe(false);
   });
 
   it('chooseObject mode submits centerObjectId', async () => {
@@ -197,12 +198,11 @@ describe('CircularArrayDialog', () => {
     render(<CircularArrayDialog objectIds={['obj-1', 'obj-2']} onClose={onClose} />);
 
     // Switch to "Object as center" mode
-    const modeSelect = screen.getByDisplayValue('Auto from selection');
-    fireEvent.change(modeSelect, { target: { value: 'chooseObject' } });
+    chooseOptionByValueSync('Center Mode', 'chooseObject');
 
     // Pick obj-1 as center (obj-2 is default since it's last in array)
-    const centerSelect = screen.getByTestId('center-object-select');
-    fireEvent.change(centerSelect, { target: { value: 'obj-1' } });
+    expect(screen.getByTestId('center-object-select')).toBe(screen.getByRole('combobox', { name: 'Center Object' }));
+    chooseOptionByValueSync('Center Object', 'obj-1');
 
     fireEvent.click(screen.getByTestId('circular-array-submit'));
 

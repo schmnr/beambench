@@ -1687,6 +1687,7 @@
       "select_path": "Izberi pot",
       "select_guide_path_hint": "Kliknite vektorski objekt ali obliko na platnu (Escape za preklic)",
       "error_save_display_unit": "Shranjevanje prikazne enote ni uspelo",
+      "reference_point": "Referenčna točka",
       "anchor": {
         "top_left": "Zgoraj levo",
         "top_center": "Zgoraj sredina",
@@ -1988,7 +1989,7 @@
       "width_mode": "Način",
       "auto_width": "točka",
       "fixed_width": "Škatla",
-      "width": "Širina škatle",
+      "box_width": "Širina besedilnega polja",
       "squeeze_to_fit": "Stisnite, da se prilega",
       "advanced_shape": "Napredna oblika besedila",
       "transform": "ovojnica",

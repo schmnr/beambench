@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { Button } from '../Button';
 import { Section, Panel } from '../Panel';
 import { Field, useFieldControl } from '../Field';
@@ -107,6 +107,38 @@ describe('standard parts', () => {
     expect(container.querySelector('[data-bottom-section="jog"]')).not.toBeNull();
     expect(screen.getByText('Hold to repeat')).toBeInTheDocument();
   });
+  it('Section: testId marks the section, and is absent by default', () => {
+    const { container, rerender } = render(<Section title="Arrange"><p>x</p></Section>);
+    expect(container.querySelector('[data-testid]')).toBeNull();
+    rerender(<Section title="Arrange" testId="arrange"><p>x</p></Section>);
+    expect(screen.getByTestId('arrange')).toHaveTextContent('Arrange');
+  });
+  it('Section: onToggleExpanded makes the title a collapse button; an icon is dim and adds nothing to the name', () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(<Section title="Tabs" icon={<svg data-testid="sec-icon" />} expanded onToggleExpanded={onToggle}><p>body</p></Section>);
+    const toggle = screen.getByRole('button', { name: 'Tabs' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle.closest('h4')).not.toBeNull();
+    expect(screen.getByTestId('sec-icon').parentElement).toHaveClass('text-bb-text-dim');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    rerender(<Section title="Tabs" expanded={false} onToggleExpanded={onToggle}><p>body</p></Section>);
+    expect(screen.getByRole('button', { name: 'Tabs' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('body')).toBeNull();
+    const ref = { current: null as HTMLDivElement | null };
+    rerender(<Section title="Plain" ref={ref} testId="plain"><p>body</p></Section>);
+    expect(ref.current).toBe(screen.getByTestId('plain'));
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('body')).toBeInTheDocument();
+  });
+  it('Section: headerTestId marks the heading row, and is absent by default', () => {
+    const { container, rerender } = render(<Section title="Text" actions={<button type="button">Edit</button>}><p>x</p></Section>);
+    expect(container.querySelector('[data-testid]')).toBeNull();
+    rerender(<Section title="Text" headerTestId="text-header" actions={<button type="button">Edit</button>}><p>body</p></Section>);
+    const header = screen.getByTestId('text-header');
+    expect(header).toHaveTextContent('TextEdit');
+    expect(header).not.toHaveTextContent('body');
+  });
   it('Section: heading is sentence case, not transformed', () => {
     render(<Section title="Go to position"><p>x</p></Section>);
     expect(screen.getByText('Go to position').className).not.toContain('uppercase');
@@ -169,6 +201,45 @@ describe('standard parts', () => {
     expect(onChange).toHaveBeenLastCalledWith('c');
     fireEvent.keyDown(screen.getByRole('radio', { name: 'C' }), { key: 'Home' });
     expect(onChange).toHaveBeenLastCalledWith('a');
+  });
+  it('SegmentedControl: size sm is 22 px tall; the default keeps the control height', () => {
+    const options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }];
+    const { unmount } = render(<SegmentedControl label="Small" size="sm" value="a" onChange={vi.fn()} options={options} />);
+    expect(screen.getByRole('radiogroup', { name: 'Small' })).toHaveClass('h-[22px]');
+    expect(screen.getByRole('radiogroup', { name: 'Small' })).not.toHaveClass('h-bb-control');
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveClass('text-hint');
+    unmount();
+    render(<SegmentedControl label="Default" value="a" onChange={vi.fn()} options={options} />);
+    expect(screen.getByRole('radiogroup', { name: 'Default' })).toHaveClass('h-bb-control');
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveClass('text-label');
+  });
+  it('SegmentedControl: ariaLabel names an icon option and shows as its tooltip; plain options are unchanged', () => {
+    vi.useFakeTimers();
+    try {
+      render(<SegmentedControl label="Align" value="l" onChange={vi.fn()} options={[{ value: 'l', label: <svg />, ariaLabel: 'Left' }, { value: 'r', label: 'R' }]} />);
+      const left = screen.getByRole('radio', { name: 'Left' });
+      expect(left).toHaveAttribute('aria-label', 'Left');
+      expect(screen.getByRole('radio', { name: 'R' })).not.toHaveAttribute('aria-label');
+      fireEvent.mouseEnter(left);
+      act(() => { vi.advanceTimersByTime(500); });
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Left');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('SegmentedControl: keys it handles stay inside; other keys reach window shortcuts', () => {
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    try {
+      render(<SegmentedControl label="L" value="a" onChange={vi.fn()} options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} />);
+      const a = screen.getByRole('radio', { name: 'A' });
+      for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End']) fireEvent.keyDown(a, { key });
+      expect(windowKeys).not.toHaveBeenCalled();
+      fireEvent.keyDown(a, { key: 'a' });
+      expect(windowKeys).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', windowKeys);
+    }
   });
   it('SegmentedControl: disabled blocks changes', () => {
     const onChange = vi.fn();

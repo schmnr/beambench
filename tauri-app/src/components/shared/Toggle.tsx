@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+
 interface ToggleProps {
   label?: string;
   checked: boolean;
@@ -10,6 +12,8 @@ interface ToggleProps {
   testId?: string;
   /** Id of the element that describes the checkbox (aria-describedby). */
   describedBy?: string;
+  /** Mixed state (some of a selection on, some off): drawn as a dash and exposed as mixed. */
+  indeterminate?: boolean;
 }
 
 /**
@@ -25,7 +29,14 @@ export function Toggle({
   className = '',
   testId,
   describedBy,
+  indeterminate = false,
 }: ToggleProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  // `indeterminate` is a DOM property only. A click clears it natively, so it is set
+  // again after every render.
+  useLayoutEffect(() => {
+    if (inputRef.current) inputRef.current.indeterminate = indeterminate;
+  });
   return (
     <label
       className={`flex min-h-8 items-center justify-between gap-3 text-label ${
@@ -36,17 +47,22 @@ export function Toggle({
       {/* A real checkbox drawn as a custom box; the tick is drawn on top. */}
       <span className="relative inline-flex shrink-0">
         <input
+          ref={inputRef}
           type="checkbox"
           data-testid={testId}
           aria-describedby={describedBy}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           disabled={disabled}
-          className="peer m-0 h-[15px] w-[15px] cursor-[inherit] appearance-none rounded-[4px] bg-bb-input shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors checked:bg-bb-accent checked:shadow-none disabled:opacity-50"
+          className="peer m-0 h-[15px] w-[15px] cursor-[inherit] appearance-none rounded-[4px] bg-bb-input shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors checked:bg-bb-accent checked:shadow-none indeterminate:bg-bb-accent indeterminate:shadow-none disabled:opacity-50"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-[3.5px] top-[4px] hidden h-[4px] w-[8px] -rotate-45 border-b-2 border-l-2 border-bb-on-accent peer-checked:block peer-disabled:opacity-50"
+          className="pointer-events-none absolute left-[3.5px] top-[4px] hidden h-[4px] w-[8px] -rotate-45 border-b-2 border-l-2 border-bb-on-accent peer-checked:block peer-indeterminate:hidden peer-disabled:opacity-50"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-[3.5px] top-[6.5px] hidden h-[2px] w-[8px] rounded-full bg-bb-on-accent peer-indeterminate:block peer-disabled:opacity-50"
         />
       </span>
     </label>

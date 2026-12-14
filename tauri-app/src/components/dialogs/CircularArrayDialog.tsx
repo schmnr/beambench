@@ -1,28 +1,36 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleDot } from '../../icons';
+import { CirclesThree } from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { notifyObjectLocked } from '../../utils/transformLocks';
 import { useAppStore } from '../../stores/appStore';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
+import { Select } from '../shared/Select';
+import { Section } from '../shared/Panel';
+import { INSPECTOR_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
-import { ContextualToolActions, ContextualToolPresentation } from '../properties/ContextualToolSection';
+import { ContextualToolPresentation, type ContextualDialogSize } from '../properties/ContextualToolSection';
 
-const CIRCULAR_ARRAY_MIN_WIDTH_CLASS = 'min-w-[340px]';
+const CIRCULAR_ARRAY_DIALOG_SIZE: ContextualDialogSize = { width: 380, height: 580, minWidth: 320, minHeight: 320 };
 const CIRCULAR_ARRAY_SUBMIT_TEST_ID = 'circular-array-submit';
 const PROPERTIES_PRESENTATION = 'properties' as const;
 
 type CenterMode = 'auto' | 'chooseObject' | 'explicit';
+const CENTER_AUTO: CenterMode = 'auto';
+const CENTER_OBJECT: CenterMode = 'chooseObject';
+const CENTER_EXPLICIT: CenterMode = 'explicit';
 
 interface CircularArrayDialogProps {
   objectIds: string[];
   onClose: () => void;
   presentation?: 'dialog' | 'properties';
+  /** Section class from the Properties card. */
+  className?: string;
 }
 
-export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog' }: CircularArrayDialogProps) {
+export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog', className }: CircularArrayDialogProps) {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const projectId = project?.metadata.project_id ?? null;
@@ -98,108 +106,75 @@ export function CircularArrayDialog({ objectIds, onClose, presentation = 'dialog
     }
   };
 
+  const toDisplay = (valueMm: number) => roundDisplayLength(mmToDisplay(valueMm, displayUnit), displayUnit);
+  const centerStep = lengthStep(displayUnit, 1, 0.05);
+
   return (
     <ContextualToolPresentation
       presentation={presentation}
       title={t('dialog.circular_array.title')}
-      icon={<CircleDot size={16} />}
+      icon={<CirclesThree size={16} />}
       testId="circular-array-properties-section"
-      minWidthClass={CIRCULAR_ARRAY_MIN_WIDTH_CLASS}
+      dialogSize={CIRCULAR_ARRAY_DIALOG_SIZE}
+      className={className}
       onClose={onClose}
+      actions={{ onCancel: onClose, onApply: () => void handleSubmit(), applyTestId: CIRCULAR_ARRAY_SUBMIT_TEST_ID }}
     >
+      <Section title={t('dialog.circular_array.section_array')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <NumberInput label={t('dialog.circular_array.count')} value={count} onChange={setCount} min={2} max={100} />
+        <NumberInput label={labelWithUnit(t('dialog.circular_array.radius'), lengthUnitLabel(displayUnit))} value={toDisplay(radius)} onChange={(v) => setRadius(displayToMm(v, displayUnit))} min={mmToDisplay(0.1, displayUnit)} step={centerStep} />
+      </Section>
 
-        {/* Array */}
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.circular_array.section_array')}</div>
-        <div className="space-y-2 mb-3">
-          <NumberInput label={t('dialog.circular_array.count')} value={count} onChange={setCount} min={2} max={100} />
-          <NumberInput label={labelWithUnit(t('dialog.circular_array.radius'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(radius, displayUnit), displayUnit)} onChange={(v) => setRadius(displayToMm(v, displayUnit))} min={mmToDisplay(0.1, displayUnit)} step={lengthStep(displayUnit, 1, 0.05)} />
-        </div>
-
-        {/* Center */}
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.circular_array.section_center')}</div>
-        <div className="space-y-2 mb-3">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.circular_array.center_mode')}</span>
-            <select
-              value={centerMode}
-              onChange={(e) => setCenterMode(e.target.value as CenterMode)}
-              className="bg-bb-bg border border-bb-border rounded px-2 py-0.5 text-xs text-bb-text"
-            >
-              <option value="auto">{t('dialog.circular_array.center_mode_auto')}</option>
-              <option value="chooseObject" disabled={objectIds.length < 2}>{t('dialog.circular_array.center_mode_object')}</option>
-              <option value="explicit">{t('dialog.circular_array.center_mode_explicit')}</option>
-            </select>
-          </div>
-          {centerMode === 'chooseObject' && objectIds.length >= 2 && (
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-bb-text-muted">{t('dialog.circular_array.center_object')}</span>
-              <select
-                value={centerObjectId}
-                onChange={(e) => setCenterObjectId(e.target.value)}
-                className="bg-bb-bg border border-bb-border rounded px-2 py-0.5 text-xs text-bb-text"
-                data-testid="center-object-select"
-              >
-                {objectIds.map((id) => {
-                  const obj = (project?.objects ?? []).find((o) => o.id === id);
-                  return <option key={id} value={id}>{obj?.name ?? id}</option>;
-                })}
-              </select>
-            </div>
-          )}
-          {centerMode === 'explicit' && (
-            <>
-              <NumberInput label={labelWithUnit(t('dialog.circular_array.center_x'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(explicitCX, displayUnit), displayUnit)} onChange={(v) => setExplicitCX(displayToMm(v, displayUnit))} step={lengthStep(displayUnit, 1, 0.05)} />
-              <NumberInput label={labelWithUnit(t('dialog.circular_array.center_y'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(explicitCY, displayUnit), displayUnit)} onChange={(v) => setExplicitCY(displayToMm(v, displayUnit))} step={lengthStep(displayUnit, 1, 0.05)} />
-            </>
-          )}
-        </div>
-
-        {/* Angles */}
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.circular_array.section_angles')}</div>
-        <div className="space-y-2 mb-3">
-          <NumberInput label={t('dialog.circular_array.start_angle')} value={startAngle} onChange={setStartAngle} min={-360} max={360} step={15} />
-          <NumberInput label={t('dialog.circular_array.end_angle')} value={endAngle} onChange={setEndAngle} min={-360} max={720} step={15} />
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.circular_array.step_angle')}</span>
-            <span className="text-bb-text">{stepAngle.toFixed(1)}&deg;</span>
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.circular_array.rotate_copies')}</span>
-            <Toggle checked={rotateCopies} onChange={setRotateCopies} />
-          </div>
-        </div>
-
-        {/* Options */}
-        <div className="text-xs text-bb-text-muted font-medium mb-1">{t('dialog.circular_array.section_options')}</div>
-        <div className="space-y-2 mb-3">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.circular_array.group_results')}</span>
-            <Toggle checked={groupResults} onChange={setGroupResults} />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-bb-text-muted">{t('dialog.circular_array.create_virtual')}</span>
-            <Toggle checked={createVirtual} onChange={setCreateVirtual} />
-          </div>
-        </div>
-
-        {presentation === 'properties' ? (
-          <ContextualToolActions
-            onCancel={onClose}
-            onApply={() => void handleSubmit()}
-            cancelLabel={t('common.cancel')}
-            applyLabel={t('common.apply')}
-            applyTestId={CIRCULAR_ARRAY_SUBMIT_TEST_ID}
+      <Section title={t('dialog.circular_array.section_center')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <Select
+          label={t('dialog.circular_array.center_mode')}
+          value={centerMode}
+          options={[
+            { value: CENTER_AUTO, label: t('dialog.circular_array.center_mode_auto') },
+            { value: CENTER_OBJECT, label: t('dialog.circular_array.center_mode_object'), disabled: objectIds.length < 2 },
+            { value: CENTER_EXPLICIT, label: t('dialog.circular_array.center_mode_explicit') },
+          ]}
+          onChange={(value) => setCenterMode(value as CenterMode)}
+        />
+        {centerMode === 'chooseObject' && objectIds.length >= 2 && (
+          <Select
+            label={t('dialog.circular_array.center_object')}
+            value={centerObjectId}
+            options={objectIds.map((id) => {
+              const obj = (project?.objects ?? []).find((o) => o.id === id);
+              return { value: id, label: obj?.name ?? id };
+            })}
+            onChange={setCenterObjectId}
+            testId="center-object-select"
+            truncateLabel
           />
-        ) : (
-          <div className="flex justify-end gap-2 mt-4">
-            <button onClick={onClose} className="px-3 py-1 text-xs font-medium rounded bg-bb-bg hover:bg-bb-hover text-bb-text">{t('common.cancel')}</button>
-            <button data-testid="circular-array-submit" onClick={() => void handleSubmit()} className="px-3 py-1 text-xs font-medium rounded bg-bb-accent hover:bg-bb-accent-hover text-bb-on-accent">{t('common.apply')}</button>
-          </div>
         )}
+        {centerMode === 'explicit' && (
+          <>
+            <NumberInput label={labelWithUnit(t('dialog.circular_array.center_x'), lengthUnitLabel(displayUnit))} value={toDisplay(explicitCX)} onChange={(v) => setExplicitCX(displayToMm(v, displayUnit))} step={centerStep} />
+            <NumberInput label={labelWithUnit(t('dialog.circular_array.center_y'), lengthUnitLabel(displayUnit))} value={toDisplay(explicitCY)} onChange={(v) => setExplicitCY(displayToMm(v, displayUnit))} step={centerStep} />
+          </>
+        )}
+      </Section>
+
+      <Section title={t('dialog.circular_array.section_angles')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <NumberInput label={t('dialog.circular_array.start_angle')} value={startAngle} onChange={setStartAngle} min={-360} max={360} step={15} />
+        <NumberInput label={t('dialog.circular_array.end_angle')} value={endAngle} onChange={setEndAngle} min={-360} max={720} step={15} />
+        <div className="flex min-h-8 items-center justify-between gap-3 text-label">
+          <span className="text-bb-text-muted">{t('dialog.circular_array.step_angle')}</span>
+          <span className="tabular-nums text-bb-text">{stepAngle.toFixed(1)}&deg;</span>
+        </div>
+        <Toggle label={t('dialog.circular_array.rotate_copies')} checked={rotateCopies} onChange={setRotateCopies} />
+      </Section>
+
+      <Section title={t('dialog.circular_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+        <Toggle label={t('dialog.circular_array.group_results')} checked={groupResults} onChange={setGroupResults} />
+        <Toggle label={t('dialog.circular_array.create_virtual')} checked={createVirtual} onChange={setCreateVirtual} />
+      </Section>
     </ContextualToolPresentation>
   );
 }
 
-export function CircularArrayPropertiesSection({ objectIds, onClose }: Omit<CircularArrayDialogProps, 'presentation'>) {
-  return <CircularArrayDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} />;
+export function CircularArrayPropertiesSection({ objectIds, onClose, className }: Omit<CircularArrayDialogProps, 'presentation'>) {
+  return <CircularArrayDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} className={className} />;
 }

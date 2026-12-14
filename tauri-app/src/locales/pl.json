@@ -1687,6 +1687,7 @@
       "select_path": "Wybierz ścieżkę",
       "select_guide_path_hint": "Kliknij obiekt wektorowy lub kształt na obszarze roboczym (Escape, aby anulować)",
       "error_save_display_unit": "Nie udało się zapisać jednostki wyświetlania",
+      "reference_point": "Punkt odniesienia",
       "anchor": {
         "top_left": "Góra lewo",
         "top_center": "Góra środek",
@@ -1988,7 +1989,7 @@
       "width_mode": "Tryb",
       "auto_width": "Punkt",
       "fixed_width": "Pudełko",
-      "width": "Szerokość pudełka",
+      "box_width": "Szerokość pola tekstowego",
       "squeeze_to_fit": "Ściśnij, aby dopasować",
       "advanced_shape": "Zaawansowany kształt tekstu",
       "transform": "Koperta",

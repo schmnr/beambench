@@ -1687,6 +1687,7 @@
       "select_path": "Vælg sti",
       "select_guide_path_hint": "Klik på et vektor- eller formobjekt på lærredet (Escape for at annullere)",
       "error_save_display_unit": "Kunne ikke gemme visningsenhed",
+      "reference_point": "Referencepunkt",
       "anchor": {
         "top_left": "Top venstre",
         "top_center": "Top midt",
@@ -1988,7 +1989,7 @@
       "width_mode": "tilstand",
       "auto_width": "Punkt",
       "fixed_width": "æske",
-      "width": "Kassens bredde",
+      "box_width": "Tekstfeltets bredde",
       "squeeze_to_fit": "Klem for at passe",
       "advanced_shape": "Avanceret tekstform",
       "transform": "Konvolut",

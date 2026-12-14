@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { TextInput } from '../shared/TextInput';
@@ -20,8 +21,12 @@ import { TabPropertiesSection } from './TabPropertiesSection';
 import { MeasurementPropertiesSection } from './MeasurementPropertiesSection';
 import { createSelectionContext, isBooleanCompatible, isEffectiveVector } from '../../commands/selectionContext';
 import { IconButton } from '../shared/IconButton';
-import { IconToggleButton } from '../shared/IconToggleButton';
-import { Eye, EyeOff, Split } from '../../icons';
+import { ToggleSwitch } from '../shared/ToggleSwitch';
+import { Toggle } from '../shared/Toggle';
+import { Button } from '../shared/Button';
+import { EmptyState } from '../shared/EmptyState';
+import { Section } from '../shared/Panel';
+import { Split } from '../../icons';
 import {
   ExcludeIcon,
   IntersectIcon,
@@ -31,10 +36,9 @@ import {
 } from '../shared/BooleanOperationIcons';
 import {
   INSPECTOR_CARD_CLASS,
-  INSPECTOR_EMPTY_CLASS,
   INSPECTOR_HELP_TEXT_CLASS,
-  INSPECTOR_SECTION_HEADER_CLASS,
   WIDE_INSPECTOR_CARD_CLASS,
+  propertiesSectionClass,
 } from '../shared/panelAppearance';
 import { usePanelHost } from '../../panels';
 import { SelectionLayerControl } from './SelectionLayerControl';
@@ -44,13 +48,20 @@ const TOAST_ERROR = 'error' as const;
 const VECTOR_BUTTON_SIZE = 'xs' as const;
 const BOOLEAN_BUTTON_SIZE = 'sm' as const;
 const BOOLEAN_ICON_SIZE = 24;
+const MASK_KEEP_INSIDE = 'keep_inside' as const;
+const MASK_KEEP_OUTSIDE = 'keep_outside' as const;
+/** A tool card's one Section sits flush in the card flow (no hairline above it). */
+const TOOL_CARD_SECTION_CLASS = '!p-0';
 
 export function PropertiesPanel() {
   const { t } = useTranslation();
   const { orientation } = usePanelHost();
+  const visibilityHelpId = useId();
   const wide = orientation === 'wide';
   const cardClass = wide ? WIDE_INSPECTOR_CARD_CLASS : INSPECTOR_CARD_CLASS;
   const flowClass = wide ? 'bb-bottom-properties-layout' : 'flex flex-col gap-2.5 px-3 py-2.5';
+  const sectionClass = propertiesSectionClass(wide);
+  const toolCardSectionClass = wide ? sectionClass : TOOL_CARD_SECTION_CLASS;
   const project = useProjectStore((s) => s.project);
   const selectedObjectIds = useProjectStore((s) => s.selectedObjectIds);
   const updateObject = useProjectStore((s) => s.updateObject);
@@ -93,23 +104,18 @@ export function PropertiesPanel() {
       <div className={flowClass}>
         <TransformSection />
         <section className="flex flex-col gap-2" data-properties-primary>
-          <div className="text-xs text-bb-text-dim">{t('panels.properties.objects_selected', { count: selectedObjectIds.length })}</div>
+          <div className="text-label text-bb-text-soft">{t('panels.properties.objects_selected', { count: selectedObjectIds.length })}</div>
 
           <SelectionLayerControl objects={selectedObjects} />
 
-          {/* Batch controls */}
-          <div className="flex items-center text-xs">
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                data-testid="batch-visible"
-                checked={allVisible}
-                ref={(el) => { if (el) el.indeterminate = !allVisible && !noneVisible; }}
-                onChange={() => void setObjectsVisible(selectedObjectIds, !allVisible)}
-              />
-              {t('panels.properties.visible')}
-            </label>
-          </div>
+          {/* Batch controls: mixed when only some of the selection is visible. */}
+          <Toggle
+            label={t('panels.properties.visible')}
+            checked={allVisible}
+            indeterminate={!allVisible && !noneVisible}
+            onChange={() => void setObjectsVisible(selectedObjectIds, !allVisible)}
+            testId="batch-visible"
+          />
           <div className={INSPECTOR_HELP_TEXT_CLASS}>
             {t('panels.properties.visibility_help', {
               defaultValue: 'Hidden objects are excluded from the job. Restore them in the Outliner.',
@@ -120,46 +126,44 @@ export function PropertiesPanel() {
         <SelectionArrangeSection />
 
         {selectionContext.canUseAsImageMask && (
-          <section className="flex flex-col gap-1.5 border-t border-bb-border pt-3" data-testid="image-mask-section">
-            <div className={INSPECTOR_SECTION_HEADER_CLASS}>{t('context_menu.use_as_image_mask')}</div>
+          <Section title={t('context_menu.use_as_image_mask')} testId="image-mask-section" className={sectionClass}>
             {selectionContext.imageMaskSelectionHasInvalidMasks && (
-              <div className="text-[11px] text-bb-text-dim">
+              <div className={INSPECTOR_HELP_TEXT_CLASS}>
                 {t('context_menu.image_mask_requires_closed')}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-1">
-              <button
-                type="button"
-                className="h-8 rounded-lg border border-bb-border bg-bb-bg px-2 text-xs font-medium text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover disabled:cursor-default disabled:text-bb-text-disabled disabled:hover:border-bb-border disabled:hover:bg-bb-bg"
+            <div className="grid grid-cols-2 gap-1.5">
+              <Button
+                wrap
+                className="w-full"
                 disabled={!canApplyImageMask}
                 onClick={() => void assignImageMask(
                   selectionContext.imageMaskTargetId!,
                   selectionContext.imageMaskObjectIds,
-                  'keep_inside',
+                  MASK_KEEP_INSIDE,
                 )}
               >
                 {t('panels.raster_properties.keep_inside')}
-              </button>
-              <button
-                type="button"
-                className="h-8 rounded-lg border border-bb-border bg-bb-bg px-2 text-xs font-medium text-bb-text transition-colors hover:border-bb-accent/40 hover:bg-bb-hover disabled:cursor-default disabled:text-bb-text-disabled disabled:hover:border-bb-border disabled:hover:bg-bb-bg"
+              </Button>
+              <Button
+                wrap
+                className="w-full"
                 disabled={!canApplyImageMask}
                 onClick={() => void assignImageMask(
                   selectionContext.imageMaskTargetId!,
                   selectionContext.imageMaskObjectIds,
-                  'keep_outside',
+                  MASK_KEEP_OUTSIDE,
                 )}
               >
                 {t('panels.raster_properties.keep_outside')}
-              </button>
+              </Button>
             </div>
-          </section>
+          </Section>
         )}
 
         {allBooleanCompatible && (
-          <div className="flex flex-col gap-1.5 border-t border-bb-border pt-3">
-            <div className={INSPECTOR_SECTION_HEADER_CLASS}>{t('panels.properties.boolean_operations')}</div>
-            <div className="mt-1 grid grid-cols-5 gap-0.5">
+          <Section title={t('panels.properties.boolean_operations')} className={sectionClass}>
+            <div className="grid grid-cols-5 gap-0.5">
               <IconButton
                 icon={<UnionIcon size={BOOLEAN_ICON_SIZE} />}
                 label={t('toolbars.modifiers.union')}
@@ -206,15 +210,15 @@ export function PropertiesPanel() {
                 size={BOOLEAN_BUTTON_SIZE}
               />
             </div>
-          </div>
+          </Section>
         )}
 
-        {activeTool === 'node' && <NodeEditingSection />}
-        {activeTool === 'radius' && <RadiusPropertiesSection />}
-        {activeTool === 'warp' && <WarpPropertiesSection />}
-        {activeTool === 'tabs' && <TabPropertiesSection />}
-        {activeTool === 'measure' && <MeasurementPropertiesSection />}
-        <ModifierPropertiesSection />
+        {activeTool === 'node' && <NodeEditingSection className={sectionClass} />}
+        {activeTool === 'radius' && <RadiusPropertiesSection className={sectionClass} />}
+        {activeTool === 'warp' && <WarpPropertiesSection className={sectionClass} />}
+        {activeTool === 'tabs' && <TabPropertiesSection className={sectionClass} />}
+        {activeTool === 'measure' && <MeasurementPropertiesSection className={sectionClass} />}
+        <ModifierPropertiesSection className={sectionClass} />
       </div>
       </div>
     );
@@ -224,8 +228,8 @@ export function PropertiesPanel() {
     if (activeTool === 'measure') {
       return (
         <div className={cardClass} data-testid="measurement-tool-card">
-          <div className="p-3">
-            <MeasurementPropertiesSection />
+          <div className={flowClass}>
+            <MeasurementPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -233,8 +237,8 @@ export function PropertiesPanel() {
     if (activeTool === 'node') {
       return (
         <div className={cardClass} data-testid="node-editing-card">
-          <div className="p-3">
-            <NodeEditingSection />
+          <div className={flowClass}>
+            <NodeEditingSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -242,15 +246,17 @@ export function PropertiesPanel() {
     if (activeTool === 'text') {
       return (
         <div className={cardClass} data-testid="text-defaults-card">
-          <TextDefaultsSection />
+          <div className={flowClass}>
+            <TextDefaultsSection className={toolCardSectionClass} />
+          </div>
         </div>
       );
     }
     if (activeTool === 'radius') {
       return (
         <div className={cardClass} data-testid="radius-tool-card">
-          <div className="p-3">
-            <RadiusPropertiesSection />
+          <div className={flowClass}>
+            <RadiusPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -258,8 +264,8 @@ export function PropertiesPanel() {
     if (activeTool === 'warp') {
       return (
         <div className={cardClass} data-testid="warp-tool-card">
-          <div className="p-3">
-            <WarpPropertiesSection />
+          <div className={flowClass}>
+            <WarpPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -267,8 +273,8 @@ export function PropertiesPanel() {
     if (activeTool === 'tabs') {
       return (
         <div className={cardClass} data-testid="tab-tool-card">
-          <div className="p-3">
-            <TabPropertiesSection />
+          <div className={flowClass}>
+            <TabPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
@@ -276,13 +282,17 @@ export function PropertiesPanel() {
     if (modifierPropertiesSession) {
       return (
         <div className={cardClass} data-testid="modifier-properties-card">
-          <div className="p-3">
-            <ModifierPropertiesSection />
+          <div className={flowClass}>
+            <ModifierPropertiesSection className={toolCardSectionClass} />
           </div>
         </div>
       );
     }
-    return <div className={INSPECTOR_EMPTY_CLASS}>{t('panels.properties.nothing_selected')}</div>;
+    return (
+      <div className="m-2">
+        <EmptyState title={t('panels.properties.nothing_selected')} />
+      </div>
+    );
   }
 
   const canConvertToPath =
@@ -315,18 +325,19 @@ export function PropertiesPanel() {
         onChange={(name) => updateObject(selectedObject.id, { name })}
       />
       <SelectionLayerControl objects={[selectedObject]} />
-      <div className="flex items-center justify-between gap-2 text-xs">
+      {/* A switch with a constant name, as on the layer card. */}
+      <label className="flex min-h-bb-control cursor-pointer items-center justify-between gap-3 text-label">
         <span className="text-bb-text-muted">{t('panels.layers.header.show')}</span>
-        <IconToggleButton
+        <ToggleSwitch
+          role="switch"
           active={selectedObject.visible !== false}
-          label={t('panels.layers.header.show')}
-          icon={<Eye size={16} />}
-          inactiveIcon={<EyeOff size={16} />}
+          aria-label={t('panels.layers.header.show')}
+          describedBy={visibilityHelpId}
           onClick={() => void setObjectsVisible([selectedObject.id], selectedObject.visible === false)}
           testId="object-show-toggle"
         />
-      </div>
-      <div className={`-mt-1.5 ${INSPECTOR_HELP_TEXT_CLASS}`} data-property-helper data-testid="object-visibility-help">
+      </label>
+      <div id={visibilityHelpId} className={`-mt-1.5 ${INSPECTOR_HELP_TEXT_CLASS}`} data-property-helper data-testid="object-visibility-help">
         {t('panels.properties.visibility_help', {
           defaultValue: 'Hidden objects are excluded from the job. Restore them in the Outliner.',
         })}
@@ -364,18 +375,17 @@ export function PropertiesPanel() {
       <SelectionArrangeSection />
 
       {isVectorObject && (
-        <section className="border-t border-bb-border pt-3" data-testid="vector-actions-section">
-          <div className={INSPECTOR_SECTION_HEADER_CLASS}>{t('panels.sub_layer_stack.vector')}</div>
-          <div className="mt-1 flex gap-0.5">
+        <Section title={t('panels.sub_layer_stack.vector')} testId="vector-actions-section" className={sectionClass}>
+          <div className="flex gap-0.5">
             <IconButton
               size={VECTOR_BUTTON_SIZE}
-              icon={<Split size={17} />}
+              icon={<Split size={16} />}
               label={t('menus.arrange.break_apart')}
               disabled={workspaceMode !== 'design' || selectedObject.locked}
               onClick={() => void breakApart(selectedObject.id)}
             />
           </div>
-        </section>
+        </Section>
       )}
 
       {isTextObject && selectedObject.data.type === 'text' && (
@@ -383,8 +393,7 @@ export function PropertiesPanel() {
       )}
 
       {(isRectangleShape || isEllipseShape || isPolygonShape || isStarShape) && (
-        <section className="flex flex-col gap-1.5 border-t border-bb-border pt-1">
-          <div className={INSPECTOR_SECTION_HEADER_CLASS}>{t('panels.properties.shape')}</div>
+        <Section title={t('panels.properties.shape')} className={sectionClass}>
           {isRectangleShape && selectedObject.data.type === 'shape' && (
             <NumberInput commit="blur"
               label={t('panels.properties.corner_radius')}
@@ -407,60 +416,57 @@ export function PropertiesPanel() {
             />
           )}
           {starData && (
-            <div className="flex flex-col gap-1.5">
-          <NumberInput commit="blur"
-            label={t('panels.properties.points')}
-            value={starData.points}
-            onChange={(points) => updateObjectData(selectedObject.id, {
-              ...starData,
-              points: Math.max(3, Math.round(points)),
-              corner_radii: [],
-            })}
-            step={1}
-            min={3}
-          />
-          <NumberInput commit="blur"
-            label={t('panels.properties.bulge')}
-            value={starData.bulge}
-            onChange={(bulge) => updateObjectData(selectedObject.id, { ...starData, bulge })}
-            step={0.01}
-            min={0}
-            max={1}
-          />
-          <NumberInput commit="blur"
-            label={t('panels.properties.ratio')}
-            value={starData.ratio}
-            onChange={(ratio) => updateObjectData(selectedObject.id, { ...starData, ratio })}
-            step={0.01}
-            min={0.05}
-            max={0.95}
-          />
-          <label className="flex items-center gap-2 text-xs">
-            <span className="text-bb-text-muted shrink-0">{t('panels.properties.dual_radius')}</span>
-            <input
-              type="checkbox"
-              checked={starData.dual_radius}
-              onChange={(e) => updateObjectData(selectedObject.id, {
-                ...starData,
-                dual_radius: e.target.checked,
-                ratio2: e.target.checked ? (starData.ratio2 ?? 0.7) : null,
-                corner_radii: [],
-              })}
-            />
-          </label>
-          {starData.dual_radius && (
-            <NumberInput commit="blur"
-              label={t('panels.properties.ratio_2')}
-              value={starData.ratio2 ?? 0.7}
-              onChange={(ratio2) => updateObjectData(selectedObject.id, { ...starData, ratio2 })}
-              step={0.01}
-              min={0.05}
-              max={1}
-            />
+            <>
+              <NumberInput commit="blur"
+                label={t('panels.properties.points')}
+                value={starData.points}
+                onChange={(points) => updateObjectData(selectedObject.id, {
+                  ...starData,
+                  points: Math.max(3, Math.round(points)),
+                  corner_radii: [],
+                })}
+                step={1}
+                min={3}
+              />
+              <NumberInput commit="blur"
+                label={t('panels.properties.bulge')}
+                value={starData.bulge}
+                onChange={(bulge) => updateObjectData(selectedObject.id, { ...starData, bulge })}
+                step={0.01}
+                min={0}
+                max={1}
+              />
+              <NumberInput commit="blur"
+                label={t('panels.properties.ratio')}
+                value={starData.ratio}
+                onChange={(ratio) => updateObjectData(selectedObject.id, { ...starData, ratio })}
+                step={0.01}
+                min={0.05}
+                max={0.95}
+              />
+              <Toggle
+                label={t('panels.properties.dual_radius')}
+                checked={starData.dual_radius}
+                onChange={(checked) => updateObjectData(selectedObject.id, {
+                  ...starData,
+                  dual_radius: checked,
+                  ratio2: checked ? (starData.ratio2 ?? 0.7) : null,
+                  corner_radii: [],
+                })}
+              />
+              {starData.dual_radius && (
+                <NumberInput commit="blur"
+                  label={t('panels.properties.ratio_2')}
+                  value={starData.ratio2 ?? 0.7}
+                  onChange={(ratio2) => updateObjectData(selectedObject.id, { ...starData, ratio2 })}
+                  step={0.01}
+                  min={0.05}
+                  max={1}
+                />
+              )}
+            </>
           )}
-            </div>
-          )}
-        </section>
+        </Section>
       )}
 
       {selectedObject.data?.type === 'raster_image' && (
@@ -471,8 +477,9 @@ export function PropertiesPanel() {
       )}
 
       {canConvertToPath && (
-        <button
-          className="w-full text-xs px-2 py-1 rounded bg-bb-surface-2 border border-bb-border hover:bg-bb-surface-3 text-bb-text mt-1"
+        <Button
+          wrap
+          className="w-full"
           onClick={() => {
             vectorService
               .convertToPath(selectedObject.id)
@@ -486,15 +493,15 @@ export function PropertiesPanel() {
           }}
         >
           {t('panels.properties.convert_to_path')}
-        </button>
+        </Button>
       )}
 
-      {activeTool === 'node' && <NodeEditingSection />}
-      {activeTool === 'radius' && <RadiusPropertiesSection />}
-      {activeTool === 'warp' && <WarpPropertiesSection />}
-      {activeTool === 'tabs' && <TabPropertiesSection />}
-      {activeTool === 'measure' && <MeasurementPropertiesSection />}
-      <ModifierPropertiesSection />
+      {activeTool === 'node' && <NodeEditingSection className={sectionClass} />}
+      {activeTool === 'radius' && <RadiusPropertiesSection className={sectionClass} />}
+      {activeTool === 'warp' && <WarpPropertiesSection className={sectionClass} />}
+      {activeTool === 'tabs' && <TabPropertiesSection className={sectionClass} />}
+      {activeTool === 'measure' && <MeasurementPropertiesSection className={sectionClass} />}
+      <ModifierPropertiesSection className={sectionClass} />
     </div>
     </div>
   );

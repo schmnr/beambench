@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from '../../icons';
 
@@ -10,6 +10,11 @@ export interface SelectOption {
   disabled?: boolean;
   /** Muted text after the label, joined with " · " (for example "Unsupported on this machine"). */
   secondary?: string;
+  /**
+   * A leading mark (a layer ColorDot), shown before the label in the list and in the
+   * trigger while this option is selected. Decorative: it adds nothing to the name.
+   */
+  adornment?: ReactNode;
 }
 
 interface SelectProps {
@@ -71,6 +76,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
 
   const selectedIndex = options.findIndex((o) => o.value === value);
   const shownLabel = selectedIndex >= 0 ? optionText(options[selectedIndex]) : value;
+  const shownAdornment = selectedIndex >= 0 ? options[selectedIndex].adornment : undefined;
   const enabled = (index: number) => Boolean(options[index]) && !options[index].disabled;
   /** The next choosable option from `from` in `direction`, or `from` when there is none. */
   const nextEnabled = (from: number, direction: 1 | -1) => {
@@ -292,6 +298,8 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
             </span>
           ))}
         </span>
+        {/* Drawn first (order-first) but placed after the label in the DOM, so the label stays the first nested span. */}
+        {shownAdornment ? <span aria-hidden className="order-first flex shrink-0">{shownAdornment}</span> : null}
         <ChevronDown size={12} className="shrink-0 text-bb-text-muted" aria-hidden />
       </button>
       {open &&
@@ -320,6 +328,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
                   o.disabled ? 'cursor-default text-bb-text-disabled' : 'cursor-pointer text-bb-text'
                 } ${index === active && !o.disabled ? 'bg-bb-hover' : ''}`}
               >
+                {o.adornment ? <span aria-hidden className="flex shrink-0">{o.adornment}</span> : null}
                 <span className="min-w-0 flex-1">
                   {o.label}
                   {o.secondary && (

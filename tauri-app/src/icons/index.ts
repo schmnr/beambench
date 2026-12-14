@@ -12,6 +12,7 @@ import {
   AlignTop as PhAlignTop,
   AlignTopSimple as PhAlignTopSimple,
   Angle as PhAngle,
+  ArrowClockwise as PhArrowClockwise,
   ArrowCounterClockwise as PhArrowCounterClockwise,
   ArrowDown as PhArrowDown,
   ArrowDownLeft as PhArrowDownLeft,
@@ -132,6 +133,8 @@ import {
   TextAlignLeft as PhTextAlignLeft,
   TextAlignRight as PhTextAlignRight,
   TextT as PhTextT,
+  TextB as PhTextB,
+  TextItalic as PhTextItalic,
   Trash as PhTrash,
   WebcamSlash as PhWebcamSlash,
   TreeStructure as PhTreeStructure,
@@ -259,6 +262,7 @@ export const Radar = makeIcon(PhBroadcast);
 export const Redo2 = makeIcon(PhArrowUUpRight);
 export const RefreshCw = makeIcon(PhArrowsClockwise);
 export const RotateCcw = makeIcon(PhArrowCounterClockwise);
+export const RotateCw = makeIcon(PhArrowClockwise);
 export const Route = makeIcon(PhPath);
 export const Ruler = makeIcon(PhRuler);
 export const Save = makeIcon(PhFloppyDisk);
@@ -288,6 +292,8 @@ export const Triangle = makeIcon(PhTriangle);
 export const TriangleAlert = makeIcon(PhWarning);
 export const TriangleRight = makeIcon(PhAngle);
 export const Type = makeIcon(PhTextT);
+export const Bold = makeIcon(PhTextB);
+export const Italic = makeIcon(PhTextItalic);
 export const Undo2 = makeIcon(PhArrowUUpLeft);
 export const Ungroup = makeIcon(PhSelectionSlash);
 export const Unlink2 = makeIcon(PhLinkBreak);
