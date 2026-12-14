@@ -169,11 +169,10 @@ export function MacrosWindow(): React.ReactElement {
           title={t('panels.machine.macros.discard_unsaved_changes')}
         >
           <span className="mt-2 flex flex-wrap justify-end gap-1.5">
-            <Button onClick={() => setPendingEditMacro(null)}>
+            <Button tone="quiet" onClick={() => setPendingEditMacro(null)}>
               {t('panels.machine.macros.keep_editing')}
             </Button>
             <Button
-              tone="caution"
               onClick={() => {
                 const macro = pendingEditMacro;
                 if (macro) beginEditing(macro);

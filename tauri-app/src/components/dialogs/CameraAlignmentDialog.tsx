@@ -12,11 +12,22 @@ import { mapCameraPixelThroughWarp, mapCameraPixelToWorkspace } from '../../canv
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { canvasToMachinePoint, machineToCanvasPoint } from '../../utils/workspaceCoordinates';
 import { NumberInput } from '../shared/NumberInput';
+import { Button } from '../shared/Button';
+import { SegmentedControl } from '../shared/SegmentedControl';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
+import { Square } from '../../icons';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import { machineService } from '../../services/machineService';
 import { cameraService } from '../../services/cameraService';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { withFocusCamera } from '../machine/g3Ui';
+
+/** About the size of the old dialog (up to 920 wide, 88% of the screen tall); the body scrolls. */
+const INITIAL_WIDTH = 920;
+const INITIAL_HEIGHT = 760;
+const MIN_WIDTH = 560;
+const MIN_HEIGHT = 420;
 
 interface CameraAlignmentDialogProps {
   onClose: () => void;
@@ -544,46 +555,72 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const bedHeight = workspace?.bed_height_mm ?? 100;
   const canSolve = points.length >= 4 && validationIssues.length === 0;
 
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby="dialog-title" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="bg-bb-panel border border-bb-border rounded-lg shadow-xl p-4 w-[min(920px,calc(100vw-2rem))] max-h-[88vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-3">
-          <h2 id="dialog-title" className="text-sm font-semibold text-bb-text">{t('dialog.camera_alignment.title')}</h2>
-          <button className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={autoAligning || patternSavingNow} onClick={close}>
-            {t('common.close')}
-          </button>
-        </div>
+  const qualityTone = solvedAlignment && solvedAlignment.quality_score >= 0.9
+    ? DIALOG_TONE.success
+    : solvedAlignment && solvedAlignment.quality_score >= 0.7 ? DIALOG_TONE.warning : DIALOG_TONE.error;
+  const alignmentDetails = solvedAlignment && <>
+    {lensDescriptionKey(solvedAlignment) && <div>{t(lensDescriptionKey(solvedAlignment)!)}</div>}
+    <div>{t('dialog.camera_alignment.scale', { value: solvedAlignment.transform.scale.toFixed(5) })}</div>
+    <div>{t('dialog.camera_alignment.rotation', { value: solvedAlignment.transform.rotation_deg.toFixed(3) })}</div>
+    <div>
+      {t('dialog.camera_alignment.translation', {
+        x: solvedAlignment.transform.translation_x.toFixed(3),
+        y: solvedAlignment.transform.translation_y.toFixed(3),
+      })}
+    </div>
+  </>;
 
-        <div
-          role="radiogroup"
-          aria-label={t('dialog.camera_alignment.mode_label')}
-          className="mb-3 flex flex-wrap gap-1 rounded border border-bb-border p-1 text-xs"
-        >
-          {lineUpModes(canAutoAlign).map(([value, labelKey]) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              disabled={autoAligning || patternSavingNow || patternBusy}
-              className={`rounded px-3 py-1 disabled:opacity-60 ${mode === value ? 'bg-bb-accent text-bb-on-accent' : 'text-bb-text hover:bg-bb-hover'}`}
-              onClick={() => chooseMode(value)}
-            >
-              {t(labelKey)}
-            </button>
-          ))}
+  // Escape never closed this dialog, so the frame keeps it that way; the
+  // backdrop and Close go through close(), which waits while a G3 aligns
+  // itself or a pattern result saves.
+  return createPortal(
+    <MovableResizableDialogFrame
+      title={t('dialog.camera_alignment.title')}
+      titleId="camera-alignment-dialog-title"
+      testId="camera-alignment-dialog"
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={close}
+      closeOnBackdropClick
+      closeOnEscape={false}
+      footer={(
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} disabled={autoAligning || patternSavingNow} onClick={close}>
+            {t('common.close')}
+          </DialogButton>
+        </DialogFooter>
+      )}
+    >
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3 text-label">
+        <div className="flex">
+          <SegmentedControl
+            label={t('dialog.camera_alignment.mode_label')}
+            value={mode}
+            options={lineUpModes(canAutoAlign).map(([value, labelKey]) => ({ value, label: t(labelKey) }))}
+            onChange={chooseMode}
+            disabled={autoAligning || patternSavingNow || patternBusy}
+          />
         </div>
 
         {mode === 'pattern' && (
-          <div className="space-y-3 text-xs">
-            <ol className="grid grid-cols-4 gap-1">
-              {phases.map((phase, index) => (
-                <li key={phase} aria-current={index === step ? 'step' : undefined}
-                  className={`border-b-2 pb-2 ${index === step ? 'border-bb-accent font-semibold text-bb-accent' : 'border-bb-border text-bb-text-muted'}`}>
-                  {index + 1}. {t(`dialog.camera_alignment.step_${phase}`)}
-                </li>
-              ))}
-            </ol>
+          <section className="overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel">
+            {/* Step header: the flow's name, then its steps with the current one marked. */}
+            <DialogSectionHeader
+              title={t('dialog.camera_alignment.mode_pattern')}
+              description={(
+                <ol className="flex flex-wrap gap-x-4 gap-y-1">
+                  {phases.map((phase, index) => (
+                    <li key={phase} aria-current={index === step ? 'step' : undefined}
+                      className={index === step ? 'font-semibold text-bb-accent' : 'text-bb-text-muted'}>
+                      {index + 1}. {t(`dialog.camera_alignment.step_${phase}`)}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            />
+            <div className="space-y-3 p-3">
             {!review && !patternLiningUp && (
               <details key={String(lineUpReady)} open={!lineUpReady} className="space-y-2 text-bb-text-muted">
                 <summary className={lineUpReady ? 'cursor-pointer' : 'hidden'}>{t('dialog.camera_alignment.pattern_place')}</summary>
@@ -606,14 +643,13 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                     step={lengthStep(displayUnit, 10, 0.5)}
                     disabled={patternBusy}
                   />
-                  <button
-                    type="button"
-                    className={`px-3 py-1.5 rounded disabled:opacity-60 ${lineUpReady ? 'bg-bb-hover text-bb-text hover:bg-bb-border' : 'bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover'}`}
+                  <Button
+                    tone={lineUpReady ? 'default' : 'primary'}
                     disabled={patternBusy}
                     onClick={() => void handlePlacePattern()}
                   >
                     {t('dialog.camera_alignment.pattern_place')}
-                  </button>
+                  </Button>
                 </div>
               </details>
             )}
@@ -621,9 +657,9 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               <>
                 {justPlaced && <p className="text-bb-text">{t('dialog.camera_alignment.pattern_placed')}</p>}
                 {patternNotice && (
-                  <p className="rounded border border-bb-info-border bg-bb-info-bg px-3 py-2 text-bb-info-fg">
+                  <DialogNotice tone={DIALOG_TONE.info} role="none">
                     {patternNotice}
-                  </p>
+                  </DialogNotice>
                 )}
                 <p className="text-bb-text">{t(justPlaced ? 'dialog.camera_alignment.after_burn' : 'dialog.camera_alignment.pattern_ready')}</p>
               </>
@@ -631,27 +667,24 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
             {lineUpReady && !patternResult && !patternLiningUp && !marks && (
               <>
                 {recovery && (
-                  <p role="alert" className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-bb-warning-fg">
+                  <DialogNotice tone={DIALOG_TONE.warning} role="alert">
                     {t('dialog.camera_alignment.mark_missing', { found: recovery.found, total: recovery.total })}
-                  </p>
+                  </DialogNotice>
                 )}
                 {canAutoAlign && !justPlaced && <p className="text-bb-text">{t('dialog.camera_alignment.pattern_g3')}</p>}
                 <div className="flex flex-wrap gap-2">
                   {justPlaced && (
-                    <button type="button" disabled={patternBusy} onClick={close}
-                      className="px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60">
+                    <Button tone="primary" disabled={patternBusy} onClick={close}>
                       {t('common.close')}
-                    </button>
+                    </Button>
                   )}
-                  <button type="button" disabled={patternBusy} onClick={() => void handlePatternLineUp()}
-                    className={`px-3 py-1.5 rounded disabled:opacity-60 ${justPlaced ? 'bg-bb-hover text-bb-text' : 'bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover'}`}>
+                  <Button tone={justPlaced ? 'default' : 'primary'} disabled={patternBusy} onClick={() => void handlePatternLineUp()}>
                     {t(recovery ? 'dialog.camera_alignment.pattern_again' : 'dialog.camera_alignment.pattern_line_up')}
-                  </button>
+                  </Button>
                   {recovery?.centre && (
-                    <button type="button" className="px-3 py-1.5 rounded bg-bb-hover text-bb-text"
-                      onClick={() => { setMarks([]); setPatternError(null); }}>
+                    <Button onClick={() => { setMarks([]); setPatternError(null); }}>
                       {t('dialog.camera_alignment.mark_manually')}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </>
@@ -660,19 +693,17 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               <>
                 <PatternPhoto frame={review.frame} pixels={marks} centre={recovery.centre} busy={patternBusy}
                   onPick={(p) => { setMarks((prev) => prev && prev.length < 3 ? [...prev, p] : prev); setPatternError(null); }} />
-                <div className="flex flex-wrap gap-2 text-bb-text">
-                  <button type="button" className="rounded bg-bb-accent text-bb-on-accent px-3 py-1.5 disabled:opacity-50"
+                <div className="flex flex-wrap gap-2">
+                  <Button tone="primary"
                     disabled={patternBusy || marks.length !== 3} onClick={() => void handlePatternLineUp([marks[0], marks[1], marks[2]])}>
                     {t('dialog.camera_alignment.solve')}
-                  </button>
-                  <button type="button" className="rounded bg-bb-hover px-3 py-1.5 disabled:opacity-50"
-                    disabled={patternBusy || !marks.length} onClick={() => setMarks(marks.slice(0, -1))}>
+                  </Button>
+                  <Button disabled={patternBusy || !marks.length} onClick={() => setMarks(marks.slice(0, -1))}>
                     {t('menus.edit.undo')}
-                  </button>
-                  <button type="button" className="rounded bg-bb-hover px-3 py-1.5"
-                    disabled={patternBusy} onClick={() => { setMarks(null); setPatternError(null); }}>
+                  </Button>
+                  <Button disabled={patternBusy} onClick={() => { setMarks(null); setPatternError(null); }}>
                     {t('common.cancel')}
-                  </button>
+                  </Button>
                 </div>
               </>
             )}
@@ -680,9 +711,9 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               <p role="status" className="text-bb-text">{t('dialog.camera_alignment.pattern_lining_up')}</p>
             )}
             {patternError && (
-              <p role="alert" className="rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-bb-warning-fg">
+              <DialogNotice tone={DIALOG_TONE.warning} role="alert">
                 {patternError}
-              </p>
+              </DialogNotice>
             )}
             {review && 'pixels' in review.solution && (
               <div className="space-y-2 text-bb-text">
@@ -691,81 +722,73 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               </div>
             )}
             {patternResult?.pattern_fit && (
-              <div className="rounded border border-bb-success-border bg-bb-success-bg p-3 text-bb-success-fg space-y-1">
-                <p className="font-medium">
-                  {t('dialog.camera_alignment.pattern_result', {
-                    rings: patternResult.pattern_fit.point_count,
-                    typical: formatLength(patternResult.pattern_fit.typical_error_mm),
-                    worst: formatLength(patternResult.pattern_fit.worst_error_mm),
-                  })}
-                </p>
-                <p>{t('dialog.camera_alignment.pattern_estimated')}</p>
-                {lensDescriptionKey(patternResult) && <p>{t(lensDescriptionKey(patternResult)!)}</p>}
-                <div className="flex gap-2 pt-1">
-                  <button
-                    type="button"
-                    className="px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60"
-                    disabled={patternSavingNow}
-                    onClick={() => void handleSavePattern()}
-                  >
-                    {t('common.save')}
-                  </button>
-                  <button
-                    type="button"
-                    className="px-3 py-1.5 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60"
-                    disabled={patternBusy || patternSavingNow}
-                    onClick={() => void handlePatternLineUp()}
-                  >
-                    {t('dialog.camera_alignment.pattern_again')}
-                  </button>
+              <DialogNotice tone={DIALOG_TONE.success} role="none">
+                <div className="space-y-1">
+                  <p className="font-medium">
+                    {t('dialog.camera_alignment.pattern_result', {
+                      rings: patternResult.pattern_fit.point_count,
+                      typical: formatLength(patternResult.pattern_fit.typical_error_mm),
+                      worst: formatLength(patternResult.pattern_fit.worst_error_mm),
+                    })}
+                  </p>
+                  <p>{t('dialog.camera_alignment.pattern_estimated')}</p>
+                  {lensDescriptionKey(patternResult) && <p>{t(lensDescriptionKey(patternResult)!)}</p>}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button tone="primary" disabled={patternSavingNow} onClick={() => void handleSavePattern()}>
+                      {t('common.save')}
+                    </Button>
+                    <Button disabled={patternBusy || patternSavingNow} onClick={() => void handlePatternLineUp()}>
+                      {t('dialog.camera_alignment.pattern_again')}
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              </DialogNotice>
             )}
-          </div>
+            </div>
+          </section>
         )}
 
         {mode === 'auto' && canAutoAlign && (
-          <div className="mb-3 rounded border border-bb-border px-3 py-2 text-xs">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="font-medium text-bb-text">{t('dialog.camera_alignment.auto_title')}</div>
-                <div className="text-bb-text-muted">{t('dialog.camera_alignment.auto_help')}</div>
-              </div>
-              {autoAligning ? (
-                <button
-                  type="button"
-                  className="shrink-0 px-3 py-1.5 rounded bg-bb-error text-bb-on-error hover:bg-bb-error-hover"
+          <section className="overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel">
+            <DialogSectionHeader
+              title={t('dialog.camera_alignment.auto_title')}
+              description={t('dialog.camera_alignment.auto_help')}
+              actions={autoAligning ? (
+                // Red edge, as the Laser Control Stop: it stops the machine.
+                <Button
+                  tone="danger"
+                  icon={<Square size={14} weight="fill" aria-hidden />}
                   onClick={() => void useMachineStore.getState().emergencyStop()}
                 >
                   {t('panels.machine.laser.stop')}
-                </button>
+                </Button>
               ) : (
-                <button
-                  type="button"
-                  className="shrink-0 px-3 py-1.5 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover"
-                  onClick={() => void handleAutoAlign()}
-                >
+                <Button tone="primary" onClick={() => void handleAutoAlign()}>
                   {t('dialog.camera_alignment.auto_button')}
-                </button>
+                </Button>
               )}
-            </div>
-            {autoAligning && <p role="status" className="mt-2 text-bb-text">{t('dialog.camera_alignment.auto_running')}</p>}
-            {autoError && <p role="alert" className="mt-2 text-bb-warning-fg">{autoError}</p>}
-          </div>
+            />
+            {(autoAligning || autoError) && (
+              <div className="space-y-2 p-3">
+                {autoAligning && <p role="status" className="text-bb-text">{t('dialog.camera_alignment.auto_running')}</p>}
+                {autoError && <DialogNotice tone={DIALOG_TONE.warning} role="alert">{autoError}</DialogNotice>}
+              </div>
+            )}
+          </section>
         )}
 
         {mode === 'points' && <>
-        <div className="text-xs text-bb-text-muted mb-3">
+        <p className="text-bb-text-muted">
           {t('dialog.camera_alignment.help')}
-        </div>
+        </p>
 
         {draftWasRestored && (
-          <div className="mb-3 rounded border border-bb-info-border bg-bb-info-bg px-3 py-2 text-xs text-bb-info-fg">
+          <DialogNotice tone={DIALOG_TONE.info} role="none">
             {t('dialog.camera_alignment.draft_restored')}
-          </div>
+          </DialogNotice>
         )}
 
-        <div className="mb-3 flex items-center justify-between gap-3 text-xs">
+        <div className="flex items-center justify-between gap-3">
           <div className="font-medium text-bb-text">
             {t('dialog.camera_alignment.progress', {
               current: activePointIndex + 1,
@@ -780,39 +803,28 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
           </div>
         </div>
 
-        <div className="flex gap-2 mb-3" role="group" aria-label={t('dialog.camera_alignment.layout')}>
-          <button
-            type="button"
-            className="px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border"
-            onClick={() => applyPointLayout(4)}
-          >
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('dialog.camera_alignment.layout')}>
+          <Button onClick={() => applyPointLayout(4)}>
             {t('dialog.camera_alignment.quick_points')}
-          </button>
-          <button
-            type="button"
-            className="px-2 py-1 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover"
-            onClick={() => applyPointLayout(9)}
-          >
+          </Button>
+          <Button tone="primary" onClick={() => applyPointLayout(9)}>
             {t('dialog.camera_alignment.wide_angle_points')}
-          </button>
+          </Button>
         </div>
 
         {frameUrl && activePoint && (
-          <div className={`grid grid-cols-1 gap-3 mb-3 ${activeCheck ? '' : 'md:grid-cols-[minmax(0,1fr)_15rem]'}`}>
+          <div className={`grid grid-cols-1 gap-3 ${activeCheck ? '' : 'md:grid-cols-[minmax(0,1fr)_15rem]'}`}>
             <div className="min-w-0">
-              <div className="mb-1 text-xs text-bb-text-muted">
-                <button
-                  type="button"
-                  className="mb-1 rounded bg-bb-hover px-2 py-1 text-bb-text hover:bg-bb-border"
+              <div className="mb-1 space-y-1 text-bb-text-muted">
+                <Button
                   aria-pressed={Boolean(zoomCenter)}
                   onClick={() => setZoomCenter(zoomCenter ? null : checkPixel ?? { x: activePoint.camera_x, y: activePoint.camera_y })}
                 >
                   {t('dialog.camera_alignment.actual_pixels')}
-                </button>
+                </Button>
                 {canCheck && (
-                  <label className="mb-1 flex items-center gap-2 text-bb-text">
-                    <input
-                      type="checkbox"
+                  <label className="flex items-center gap-2 text-bb-text">
+                    <input type="checkbox"
                       checked={Boolean(activeCheck)}
                       onChange={(event) => setCheck(event.target.checked
                         ? { alignment: solvedAlignment, frameId: frame.handle_id, pixel: null }
@@ -821,16 +833,16 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                     {t('dialog.camera_alignment.check_position')}
                   </label>
                 )}
-                {activeCheck
-                  ? t('dialog.camera_alignment.check_instruction')
-                  : t('dialog.camera_alignment.click_instruction', { index: activePointIndex + 1 })}
+                <div>
+                  {activeCheck
+                    ? t('dialog.camera_alignment.check_instruction')
+                    : t('dialog.camera_alignment.click_instruction', { index: activePointIndex + 1 })}
+                </div>
               </div>
               <div ref={imageViewport} className="max-h-72 overflow-auto">
-                <button
-                  type="button"
-                  className={`relative mx-auto block overflow-hidden rounded outline outline-1 outline-bb-control-border bg-bb-bg cursor-crosshair ${zoomCenter ? 'max-w-none' : 'max-w-full'}`}
+                <button type="button" onClick={pickImagePoint}
+                  className={`relative mx-auto block overflow-hidden rounded-bb-control outline outline-1 outline-bb-control-border bg-bb-bg cursor-crosshair ${zoomCenter ? 'max-w-none' : 'max-w-full'}`}
                   aria-label={activeCheck ? t('dialog.camera_alignment.check_position') : t('dialog.camera_alignment.point', { index: activePointIndex + 1 })}
-                  onClick={pickImagePoint}
                 >
                   <img
                     src={frameUrl}
@@ -849,7 +861,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   {!activeCheck && points.map((point, index) => pickedPointIndexes.has(index) && (
                     <span
                       key={index}
-                      className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-[10px] font-semibold pointer-events-none ${index === activePointIndex ? 'border-bb-accent bg-bb-bg text-bb-accent' : 'border-bb-success bg-bb-success text-bb-on-success'}`}
+                      className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-hint font-semibold pointer-events-none ${index === activePointIndex ? 'border-bb-accent bg-bb-bg text-bb-accent' : 'border-bb-success bg-bb-success text-bb-on-success'}`}
                       style={{
                         left: `${Math.max(0, Math.min(100, (point.camera_x / frameWidth) * 100))}%`,
                         top: `${Math.max(0, Math.min(100, (point.camera_y / frameHeight) * 100))}%`,
@@ -861,7 +873,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                 </button>
               </div>
               {checkPixel && (
-                <output className="mt-1 block text-xs text-bb-text" aria-live="polite">
+                <output className="mt-1 block text-bb-text" aria-live="polite">
                   {t('dialog.camera_alignment.active_coordinate', {
                     x: bedPoint ? roundDisplayLength(mmToDisplay(bedPoint.x, displayUnit), displayUnit) : '—',
                     y: bedPoint ? roundDisplayLength(mmToDisplay(bedPoint.y, displayUnit), displayUnit) : '—',
@@ -872,19 +884,18 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
             </div>
 
             {!activeCheck && <div>
-              <div className="mb-1 text-xs text-bb-text-muted">
+              <div className="mb-1 text-bb-text-muted">
                 {t('dialog.camera_alignment.bed_reference')}
               </div>
-              <div className="relative aspect-[4/3] rounded border border-bb-control-border bg-bb-bg">
+              {/* 4:3 by padding, which old WebKit lays out like aspect-ratio. */}
+              <div className="relative h-0 rounded-bb-control border border-bb-control-border bg-bb-bg pb-[75%]">
                 {points.map((point, index) => {
                   const left = Math.max(0, Math.min(100, (point.workspace_x_mm / bedWidth) * 100));
                   const rawTop = Math.max(0, Math.min(100, (point.workspace_y_mm / bedHeight) * 100));
                   const top = workspace?.origin === 'bottom_left' ? 100 - rawTop : rawTop;
                   return (
-                    <button
-                      key={index}
-                      type="button"
-                      className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-[10px] font-semibold ${index === activePointIndex ? 'border-bb-accent bg-bb-bg text-bb-accent' : pickedPointIndexes.has(index) ? 'border-bb-success bg-bb-success text-bb-on-success' : 'border-bb-control-border bg-bb-surface text-bb-text'}`}
+                    <button key={index} type="button"
+                      className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-hint font-semibold ${index === activePointIndex ? 'border-bb-accent bg-bb-bg text-bb-accent' : pickedPointIndexes.has(index) ? 'border-bb-success bg-bb-success text-bb-on-success' : 'border-bb-control-border bg-bb-surface text-bb-text'}`}
                       style={{ left: `${left}%`, top: `${top}%` }}
                       onClick={() => setActivePointIndex(index)}
                       aria-label={t('dialog.camera_alignment.select_bed_point', { index: index + 1 })}
@@ -894,7 +905,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   );
                 })}
               </div>
-              <div className="mt-2 text-xs text-bb-text-muted">
+              <div className="mt-2 text-bb-text-muted">
                 {t('dialog.camera_alignment.active_coordinate', {
                   x: roundDisplayLength(mmToDisplay(activePoint.workspace_x_mm, displayUnit), displayUnit),
                   y: roundDisplayLength(mmToDisplay(activePoint.workspace_y_mm, displayUnit), displayUnit),
@@ -906,25 +917,24 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
         )}
 
         {!activeCheck && validationIssues.length > 0 && (
-          <div className="mb-3 rounded border border-bb-warning-border bg-bb-warning-bg px-3 py-2 text-xs text-bb-warning-fg">
+          <DialogNotice tone={DIALOG_TONE.warning} role="none">
             <div className="font-medium">{t('dialog.camera_alignment.check_points')}</div>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
               {validationIssues.map((issue) => <li key={issue}>{issue}</li>)}
             </ul>
-          </div>
+          </DialogNotice>
         )}
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           {points.map((point, index) => (
             <div
               key={index}
               data-alignment-point-index={index}
-              className={`border rounded p-2 ${index === activePointIndex ? 'border-bb-accent bg-bb-accent/5' : 'border-bb-border'}`}
+              className={`rounded-bb-control border p-2 ${index === activePointIndex ? 'border-bb-accent bg-bb-accent/5' : 'border-bb-border'}`}
             >
-              <div className="flex items-center justify-between mb-2">
-                <label className="flex items-center gap-2 text-xs font-medium text-bb-text">
-                  <input
-                    type="radio"
+              <div className="mb-1 flex items-center justify-between">
+                <label className="flex items-center gap-2 font-medium text-bb-text">
+                  <input type="radio"
                     name="camera-alignment-point"
                     checked={index === activePointIndex}
                     onChange={() => setActivePointIndex(index)}
@@ -932,15 +942,12 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   {t('dialog.camera_alignment.point', { index: index + 1 })}
                 </label>
                 {points.length > 3 && (
-                  <button
-                    className="text-xs px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border"
-                    onClick={() => removePoint(index)}
-                  >
+                  <Button tone="quiet" onClick={() => removePoint(index)}>
                     {t('dialog.camera_alignment.remove')}
-                  </button>
+                  </Button>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                 <NumberInput label={t('dialog.camera_alignment.camera_x')} value={point.camera_x} onChange={(value) => updatePoint(index, { camera_x: value })} onKeyDown={(event) => handleInputKeyDown(event, index)} step={0.1} />
                 <NumberInput label={t('dialog.camera_alignment.camera_y')} value={point.camera_y} onChange={(value) => updatePoint(index, { camera_y: value })} onKeyDown={(event) => handleInputKeyDown(event, index)} step={0.1} />
                 <NumberInput label={labelWithUnit(t('dialog.camera_alignment.workspace_x'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(point.workspace_x_mm, displayUnit), displayUnit)} onChange={(value) => updatePoint(index, { workspace_x_mm: displayToMm(value, displayUnit) })} onKeyDown={(event) => handleInputKeyDown(event, index)} step={lengthStep(displayUnit, 0.1, 0.005)} />
@@ -950,54 +957,45 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
           ))}
         </div>
 
-        <div className="flex gap-2 mt-3">
-          <button className="px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border" onClick={addPoint}>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={addPoint}>
             {t('dialog.camera_alignment.add_point')}
-          </button>
-          <button className="px-2 py-1 rounded bg-bb-accent text-bb-on-accent hover:bg-bb-accent-hover disabled:opacity-60" disabled={!canSolve} onClick={() => void handleSolve()}>
+          </Button>
+          <Button tone="primary" disabled={!canSolve} onClick={() => void handleSolve()}>
             {t('dialog.camera_alignment.solve')}
-          </button>
-          <button className="px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={!solvedAlignment} onClick={() => void handleSave()}>
+          </Button>
+          <Button disabled={!solvedAlignment} onClick={() => void handleSave()}>
             {t('dialog.camera_alignment.save_alignment')}
-          </button>
-          <button className="px-2 py-1 rounded bg-bb-hover text-bb-text hover:bg-bb-border disabled:opacity-60" disabled={!alignment} onClick={() => void handleReset()}>
+          </Button>
+          <Button disabled={!alignment} onClick={() => void handleReset()}>
             {t('dialog.camera_alignment.reset_saved')}
-          </button>
+          </Button>
         </div>
 
-        {solvedAlignment && (
-          <div className={`mt-4 text-xs border rounded p-3 ${manualAlignment ? 'border-bb-border text-bb-text-muted' : solvedAlignment.quality_score >= 0.9 ? 'border-bb-success-border bg-bb-success-bg text-bb-success-fg' : solvedAlignment.quality_score >= 0.7 ? 'border-bb-warning-border bg-bb-warning-bg text-bb-warning-fg' : 'border-bb-error-border bg-bb-error-bg text-bb-error-fg'}`}>
-            {manualAlignment ? (
-              <div className="mb-1 font-medium">
-                {t('panels.machine.camera.alignment_status', { alignment: t('panels.machine.camera.alignment.manual') })}
-              </div>
-            ) : (
-              <>
-                <div className="mb-1 font-medium">
-                  {t(solvedAlignment.quality_score >= 0.9
-                    ? 'dialog.camera_alignment.quality_good'
-                    : solvedAlignment.quality_score >= 0.7
-                      ? 'dialog.camera_alignment.quality_review'
-                      : 'dialog.camera_alignment.quality_retry')}
-                </div>
-                <div>{t('dialog.camera_alignment.quality', { value: (solvedAlignment.quality_score * 100).toFixed(1) })}</div>
-                <div>{t('dialog.camera_alignment.rmse', { value: solvedAlignment.rmse_mm.toFixed(3) })}</div>
-              </>
-            )}
-            {lensDescriptionKey(solvedAlignment) && <div>{t(lensDescriptionKey(solvedAlignment)!)}</div>}
-            <div>{t('dialog.camera_alignment.scale', { value: solvedAlignment.transform.scale.toFixed(5) })}</div>
-            <div>{t('dialog.camera_alignment.rotation', { value: solvedAlignment.transform.rotation_deg.toFixed(3) })}</div>
-            <div>
-              {t('dialog.camera_alignment.translation', {
-                x: solvedAlignment.transform.translation_x.toFixed(3),
-                y: solvedAlignment.transform.translation_y.toFixed(3),
-              })}
+        {solvedAlignment && (manualAlignment ? (
+          <div className="space-y-0.5 rounded-bb-panel bg-bb-panel p-3 text-bb-text-muted shadow-bb-panel">
+            <div className="mb-1 font-medium">
+              {t('panels.machine.camera.alignment_status', { alignment: t('panels.machine.camera.alignment.manual') })}
             </div>
+            {alignmentDetails}
           </div>
-        )}
+        ) : (
+          <DialogNotice tone={qualityTone} role="none">
+            <div className="mb-1 font-medium">
+              {t(solvedAlignment.quality_score >= 0.9
+                ? 'dialog.camera_alignment.quality_good'
+                : solvedAlignment.quality_score >= 0.7
+                  ? 'dialog.camera_alignment.quality_review'
+                  : 'dialog.camera_alignment.quality_retry')}
+            </div>
+            <div>{t('dialog.camera_alignment.quality', { value: (solvedAlignment.quality_score * 100).toFixed(1) })}</div>
+            <div>{t('dialog.camera_alignment.rmse', { value: solvedAlignment.rmse_mm.toFixed(3) })}</div>
+            {alignmentDetails}
+          </DialogNotice>
+        ))}
         </>}
       </div>
-    </div>,
+    </MovableResizableDialogFrame>,
     document.body,
   );
 }

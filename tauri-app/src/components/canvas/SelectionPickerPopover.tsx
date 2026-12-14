@@ -101,10 +101,9 @@ export function SelectionPickerPopover({
         {t('selection.overlap_title')}
       </div>
       {rows.map(({ object, layer }, index) => (
-        <button
+        <button role="option"
           key={object.id}
           type="button"
-          role="option"
           aria-selected={index === activeIndex}
           className={`flex w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left transition-colors ${
             index === activeIndex ? `${ACCENT_SOFT} text-bb-text` : 'text-bb-text-soft'

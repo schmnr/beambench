@@ -4,6 +4,9 @@ import { ChevronDown, Minus, Plus } from '../../icons';
 import { useAppStore } from '../../stores/appStore';
 import { saveSettingsOrNotify } from '../../services/settingsSaveFailure';
 import { useUiStore } from '../../stores/uiStore';
+import { Button } from '../shared/Button';
+import { IconButton } from '../shared/IconButton';
+import { Tooltip } from '../shared/Tooltip';
 import {
   displayToMm,
   labelWithUnit,
@@ -107,24 +110,21 @@ export function GridSpacingControl({ label }: { label: string }) {
 
   return (
     <div className="shrink-0">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={label}
-        title={label}
-        data-testid="toolbar-grid-spacing-trigger"
-        onClick={togglePopover}
-        className={`flex h-7 min-w-[64px] items-center justify-center gap-1 rounded-bb-control px-1.5 text-label tabular-nums transition-colors ${
-          open
-            ? 'bg-bb-accent/15 text-bb-text'
-            : 'text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
-        }`}
-      >
-        <span>{formatSpacing(displayedSpacing, displayUnit)} {unit}</span>
-        <ChevronDown size={11} className="text-bb-text-dim" aria-hidden />
-      </button>
+      <Tooltip label={label}>
+        <Button
+          ref={triggerRef}
+          tone={open ? 'tint' : 'quiet'}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label={label}
+          data-testid="toolbar-grid-spacing-trigger"
+          onClick={togglePopover}
+          className="min-w-[64px] tabular-nums"
+        >
+          <span>{formatSpacing(displayedSpacing, displayUnit)} {unit}</span>
+          <ChevronDown size={11} className="text-bb-text-dim" aria-hidden />
+        </Button>
+      </Tooltip>
 
       {open && createPortal(
         <div
@@ -135,20 +135,16 @@ export function GridSpacingControl({ label }: { label: string }) {
           style={{ top: position.top, right: position.right }}
         >
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label={`${label}: −${formatSpacing(step, displayUnit)} ${unit}`}
-              title={`−${formatSpacing(step, displayUnit)} ${unit}`}
+            <IconButton
+              size="xs"
+              icon={<Minus size={15} />}
+              label={`${label}: −${formatSpacing(step, displayUnit)} ${unit}`}
               disabled={displayedSpacing <= minimum}
               onClick={() => nudgeSpacing(-1)}
-              className="flex h-bb-control w-7 shrink-0 items-center justify-center rounded-bb-control text-bb-text-soft transition-colors hover:bg-bb-hover hover:text-bb-text disabled:cursor-default disabled:opacity-35"
-            >
-              <Minus size={15} />
-            </button>
+            />
 
             <label className="flex h-bb-control min-w-0 flex-1 items-center rounded-bb-control border border-bb-control-border bg-bb-input px-2 focus-within:border-bb-accent">
-              <input
-                type="number"
+              <input type="number"
                 min={minimum}
                 step={lengthStep(displayUnit, 0.1, 0.005)}
                 value={draft ?? formatSpacing(displayedSpacing, displayUnit)}
@@ -164,15 +160,12 @@ export function GridSpacingControl({ label }: { label: string }) {
               <span className="shrink-0 text-hint text-bb-text-muted" aria-hidden="true">{unit}</span>
             </label>
 
-            <button
-              type="button"
-              aria-label={`${label}: +${formatSpacing(step, displayUnit)} ${unit}`}
-              title={`+${formatSpacing(step, displayUnit)} ${unit}`}
+            <IconButton
+              size="xs"
+              icon={<Plus size={15} />}
+              label={`${label}: +${formatSpacing(step, displayUnit)} ${unit}`}
               onClick={() => nudgeSpacing(1)}
-              className="flex h-bb-control w-7 shrink-0 items-center justify-center rounded-bb-control text-bb-text-soft transition-colors hover:bg-bb-hover hover:text-bb-text"
-            >
-              <Plus size={15} />
-            </button>
+            />
           </div>
 
           <div className="mt-3 grid grid-cols-5 gap-1.5">
@@ -180,21 +173,17 @@ export function GridSpacingControl({ label }: { label: string }) {
               const active = Math.abs(displayedSpacing - preset) < 0.0001;
               const value = formatSpacing(preset, displayUnit);
               return (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={`${label}: ${value} ${unit}`}
-                  title={`${value} ${unit}`}
-                  onClick={() => applyDisplayedSpacing(preset)}
-                  className={`h-bb-control min-w-0 rounded-bb-control border px-1 text-label font-medium tabular-nums transition-colors ${
-                    active
-                      ? 'border-bb-accent bg-bb-accent/15 text-bb-accent'
-                      : 'border-bb-button-border bg-bb-surface-2 text-bb-text-soft hover:bg-bb-hover hover:text-bb-text'
-                  }`}
-                >
-                  {value}
-                </button>
+                <Tooltip key={preset} label={`${value} ${unit}`}>
+                  <Button
+                    tone={active ? 'tint' : 'default'}
+                    aria-pressed={active}
+                    aria-label={`${label}: ${value} ${unit}`}
+                    onClick={() => applyDisplayedSpacing(preset)}
+                    className="min-w-0 !px-1 tabular-nums"
+                  >
+                    {value}
+                  </Button>
+                </Tooltip>
               );
             })}
           </div>

@@ -467,12 +467,9 @@ export function MenuBar() {
 
       {/* File menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'file')}
-          onClick={() => setOpenMenu(openMenu === 'file' ? null : 'file')}
-        >
+        <MenuTrigger open={openMenu === 'file'} onToggle={() => setOpenMenu(openMenu === 'file' ? null : 'file')}>
           {ml("File")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'file' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[220px] z-50">
             <MenuItem
@@ -565,12 +562,9 @@ export function MenuBar() {
 
       {/* Edit menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'edit')}
-          onClick={() => setOpenMenu(openMenu === 'edit' ? null : 'edit')}
-        >
+        <MenuTrigger open={openMenu === 'edit'} onToggle={() => setOpenMenu(openMenu === 'edit' ? null : 'edit')}>
           {ml("Edit")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'edit' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[220px] z-50">
             <MenuItem label={ml("Undo")} shortcut={shortcutFor(APP_COMMANDS.EDIT_UNDO)} disabled={workspaceMode !== 'design' || !canUndo} onClick={() => { void handleAppCommand(APP_COMMANDS.EDIT_UNDO); }} />
@@ -683,12 +677,9 @@ export function MenuBar() {
 
       {/* View menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'view')}
-          onClick={() => setOpenMenu(openMenu === 'view' ? null : 'view')}
-        >
+        <MenuTrigger open={openMenu === 'view'} onToggle={() => setOpenMenu(openMenu === 'view' ? null : 'view')}>
           {ml("View")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'view' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[340px] z-50">
             <MenuItem
@@ -769,12 +760,9 @@ export function MenuBar() {
 
       {/* Tools menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'tools')}
-          onClick={() => setOpenMenu(openMenu === 'tools' ? null : 'tools')}
-        >
+        <MenuTrigger open={openMenu === 'tools'} onToggle={() => setOpenMenu(openMenu === 'tools' ? null : 'tools')}>
           {ml("Tools")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'tools' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[240px] z-50">
             <MenuItem
@@ -931,12 +919,9 @@ export function MenuBar() {
 
       {/* Arrange menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'arrange')}
-          onClick={() => setOpenMenu(openMenu === 'arrange' ? null : 'arrange')}
-        >
+        <MenuTrigger open={openMenu === 'arrange'} onToggle={() => setOpenMenu(openMenu === 'arrange' ? null : 'arrange')}>
           {ml("Arrange")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'arrange' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[340px] z-50">
             <MenuItem label={ml("Group")} shortcut={shortcutFor(APP_COMMANDS.ARRANGE_GROUP)} disabled={workspaceMode !== 'design' || !canGroup} onClick={handleGroup} />
@@ -1045,12 +1030,9 @@ export function MenuBar() {
 
       {/* Machine menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'machine')}
-          onClick={() => setOpenMenu(openMenu === 'machine' ? null : 'machine')}
-        >
+        <MenuTrigger open={openMenu === 'machine'} onToggle={() => setOpenMenu(openMenu === 'machine' ? null : 'machine')}>
           {ml("Machine")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'machine' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-50">
             <MenuItem
@@ -1129,12 +1111,9 @@ export function MenuBar() {
 
       {/* Laser Tools menu (M3 quality-test workflows) */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'laserTools')}
-          onClick={() => setOpenMenu(openMenu === 'laserTools' ? null : 'laserTools')}
-        >
+        <MenuTrigger open={openMenu === 'laserTools'} onToggle={() => setOpenMenu(openMenu === 'laserTools' ? null : 'laserTools')}>
           {ml("Laser Tools")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'laserTools' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] z-50">
             {!galvo && (<>
@@ -1199,12 +1178,9 @@ export function MenuBar() {
 
       {/* Window menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'window')}
-          onClick={() => setOpenMenu(openMenu === 'window' ? null : 'window')}
-        >
+        <MenuTrigger open={openMenu === 'window'} onToggle={() => setOpenMenu(openMenu === 'window' ? null : 'window')}>
           {ml("Window")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'window' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[260px] z-50">
             <MenuItem
@@ -1355,12 +1331,9 @@ export function MenuBar() {
 
       {/* Language menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'language')}
-          onClick={() => setOpenMenu(openMenu === 'language' ? null : 'language')}
-        >
+        <MenuTrigger open={openMenu === 'language'} onToggle={() => setOpenMenu(openMenu === 'language' ? null : 'language')}>
           {t('menus.language.label')}
-        </button>
+        </MenuTrigger>
         {openMenu === 'language' && (
           <div className="absolute top-full left-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[260px] max-h-[80vh] overflow-y-auto z-50">
             {SUPPORTED_LOCALES.map((code) => (
@@ -1393,12 +1366,9 @@ export function MenuBar() {
 
       {/* Help menu */}
       <div className="relative">
-        <button
-          className={menuTriggerClass(openMenu === 'help')}
-          onClick={() => setOpenMenu(openMenu === 'help' ? null : 'help')}
-        >
+        <MenuTrigger open={openMenu === 'help'} onToggle={() => setOpenMenu(openMenu === 'help' ? null : 'help')}>
           {ml("Help")}
-        </button>
+        </MenuTrigger>
         {openMenu === 'help' && (
           <div className="absolute top-full right-0 mt-0.5 rounded-[9px] bg-bb-surface-elevated p-1 shadow-bb-popover min-w-[180px] w-max max-w-[calc(100vw-1rem)] z-50">
             <MenuItem
@@ -1508,6 +1478,15 @@ export function MenuBar() {
         <PrintDialog onClose={() => setShowPrintDialog(false)} />
       )}
     </div>
+  );
+}
+
+/** A menu bar title: opens and closes its menu (menu bar semantics, so no shared Button). */
+function MenuTrigger({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <button className={menuTriggerClass(open)} onClick={onToggle}>
+      {children}
+    </button>
   );
 }
 
@@ -1625,11 +1604,7 @@ function MenuSubmenu({
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
     >
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
+      <button ref={buttonRef} type="button" aria-haspopup="menu" aria-expanded={open}
         className={menuItemClass(disabled)}
         onClick={handleButtonClick}
         disabled={disabled}
@@ -1666,11 +1641,7 @@ function MenuItem({
   onClick: (event?: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
-    <button
-      className={menuItemClass(disabled)}
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-    >
+    <button className={menuItemClass(disabled)} onClick={disabled ? undefined : onClick} disabled={disabled}>
       <span>{label}</span>
       {shortcut && <MenuShortcut spec={shortcut} />}
     </button>
@@ -1691,11 +1662,8 @@ function MenuCheckItem({
   onClick: () => void;
 }) {
   return (
-    <button
-      className={menuItemClass(disabled)}
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-    >
+    <button className={menuItemClass(disabled)} onClick={disabled ? undefined : onClick}
+      disabled={disabled}>
       <span>
         <span className="inline-block w-4 text-center">{checked ? CHECK_MARK : ''}</span>
         {label}

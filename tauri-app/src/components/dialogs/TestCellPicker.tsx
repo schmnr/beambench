@@ -9,6 +9,9 @@ import { machineCapabilities } from '../../utils/machineCapabilities';
 import { pinSource } from '../../utils/marking';
 import { withMaterialEntries } from '../../utils/materialPresets';
 import { MarkingSettings } from '../machine/MarkingSummary';
+import { Button } from '../shared/Button';
+import { TextInput } from '../shared/TextInput';
+import { DIALOG_TONE, DialogNotice } from '../shared/DialogPrimitives';
 
 export function TestCellPicker({ response, profile }: {
   response: QualityTestPreviewResponse; profile: MachineProfile;
@@ -59,37 +62,31 @@ export function TestCellPicker({ response, profile }: {
   };
 
   return (
-    <div className="mb-3 space-y-2 rounded border border-bb-border p-3 text-xs">
-      <p>{t('marking.pick')}</p>
+    <div className="mb-3 space-y-2 rounded-bb-panel border border-bb-border p-3 text-label">
+      <p className="m-0 text-bb-text-muted">{t('marking.pick')}</p>
       <div className="grid gap-1 overflow-x-auto" style={{ gridTemplateColumns: 'repeat(' + columns + ', minmax(2rem, 1fr))' }}>
         {ids.map((id, i) => (
-          <button type="button" key={id} aria-pressed={index === i} disabled={!cells[i] || busy}
-            onClick={() => setIndex(i)}
-            className={'rounded border py-1 ' + (index === i
-              ? 'border-bb-accent bg-bb-accent text-bb-on-accent' : 'border-bb-border hover:bg-bb-hover')}>
+          // The chosen cell is the selected value: teal, as everywhere.
+          <Button key={id} aria-pressed={index === i} disabled={!cells[i] || busy}
+            tone={index === i ? 'primary' : 'default'} className="w-full"
+            onClick={() => setIndex(i)}>
             {label(i)}
-          </button>
+          </Button>
         ))}
       </div>
       <MarkingSettings entry={entry} profile={profile} />
-      {duplicate && <p className="text-bb-warning-fg">{t('marking.duplicates')}</p>}
-      {!valid && <p className="text-bb-warning-fg">{t('common.machine_unsupported')}</p>}
-      <div className="flex flex-wrap gap-2">
-        <label className="flex flex-1 flex-col gap-1">
-          {t('panels.machine.material_library.name')}
-          <input className="rounded border border-bb-border bg-bb-input p-1" value={name}
-            placeholder={defaultName} onChange={event => setName(event.target.value)} />
-        </label>
-        <label className="flex flex-1 flex-col gap-1">
-          {t('panels.machine.material_library.material')}
-          <input className="rounded border border-bb-border bg-bb-input p-1" value={material}
-            placeholder={t('panels.machine.material_library.custom_material')} onChange={event => setMaterial(event.target.value)} />
-        </label>
+      {duplicate && <DialogNotice tone={DIALOG_TONE.warning}>{t('marking.duplicates')}</DialogNotice>}
+      {!valid && <DialogNotice tone={DIALOG_TONE.warning}>{t('common.machine_unsupported')}</DialogNotice>}
+      <div className="grid grid-cols-2 gap-x-4">
+        <TextInput label={t('panels.machine.material_library.name')} value={name}
+          placeholder={defaultName} inputWidthClassName="min-w-0 flex-1" onChange={setName} />
+        <TextInput label={t('panels.machine.material_library.material')} value={material}
+          placeholder={t('panels.machine.material_library.custom_material')} inputWidthClassName="min-w-0 flex-1"
+          onChange={setMaterial} />
       </div>
-      <button type="button" disabled={!valid || busy} onClick={() => void saveCell()}
-        className="rounded border border-bb-border px-2 py-1 hover:bg-bb-hover disabled:opacity-50">
+      <Button disabled={!valid || busy} onClick={() => void saveCell()}>
         {t('marking.save')}
-      </button>
+      </Button>
     </div>
   );
 }

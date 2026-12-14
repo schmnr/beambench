@@ -1,6 +1,6 @@
-import { CircularArrayPropertiesSection } from '../dialogs/CircularArrayDialog';
-import { GridArrayPropertiesSection } from '../dialogs/GridArrayDialog';
-import { OffsetPropertiesSection } from '../dialogs/OffsetDialog';
+import { CircularArrayPropertiesSection } from './CircularArrayPropertiesSection';
+import { GridArrayPropertiesSection } from './GridArrayPropertiesSection';
+import { OffsetPropertiesSection } from './OffsetPropertiesSection';
 import { useUiStore } from '../../stores/uiStore';
 
 /** The open modifier session as a Properties section; `className` comes from the Properties card. */

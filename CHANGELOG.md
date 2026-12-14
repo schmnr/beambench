@@ -10,7 +10,10 @@
 - Remembered laser notices use the same setup window and check the
   controller before offering setup or simulation. You can restart a
   simulation after stopping, failing or finishing it.
-
+- The laser setup window is now only as tall as the step it shows, so the
+  first step no longer has a large empty area. Resize it and it keeps your size.
+- Floating panels are easier to resize. Drag the right edge, the bottom edge
+  or the corner, which is larger and now shows a small grip mark.
 - Laser setup can save a separate draft profile after a recognized serial
   reply. It keeps the smaller work area on each axis when sizes disagree
   and leaves the active profile unchanged.
@@ -20,7 +23,22 @@
 - Beam Bench can show a startup notice when a release adds a step for a
   remembered laser. Choose Later to hide it for that version. This build
   includes no new steps for remembered lasers.
-
+- More buttons and fields share the refreshed look: the notification buttons,
+  the grid spacing menu, the zoom buttons in the status bar, the machine
+  profile chip, the connection button in the top bar, the remote host fields,
+  the console command field, the saved position name, the font picker and the
+  G3 setup and focus cards. The status bar zoom buttons and a few small
+  buttons (the selection path, notification buttons and the machine profile
+  chip) are slightly larger. The Library drawer's Manage button is no longer
+  full width. A notification's close button is now an icon. Screen readers
+  now announce the status bar zoom buttons as Zoom out and Zoom in instead of
+  minus and plus.
+- Adjust Image and Trace Image have the refreshed look. Their settings sit in
+  headed sections, the switches are plain checkboxes and the buttons match
+  the rest of the app. Every slider, field, preset and preview control is
+  where it was, both windows close the same way as before, and what they send
+  to the laser is unchanged. Trace Image now follows a theme switch while it
+  is open.
 - Small fixes to the refreshed look. Disabled buttons keep their outline, so
   they no longer disappear into the panel. The machine status dot turns teal
   and names what the laser is doing while it jogs or homes. The Devices window
@@ -30,12 +48,66 @@
   mode, Move and Laser Control show a plain title instead of a single tab, and
   Laser Control starts taller so more of it fits without scrolling. A layout
   you saved keeps its own sizes.
+- Every Discard button now has the same neutral colour. Devices showed it in
+  red, Macros and the material library in amber, and some were faint. A
+  dropdown value or option too long for its box ends in an ellipsis and shows its full text when you point at
+  it. In Windows high contrast mode, cards, fields, switches and the selected
+  tab have a visible edge. The laser setup step list shows only the steps your
+  path takes, so a Wi-Fi or network laser no longer lists What was found. The
+  bug report's saved and sent windows open with keyboard focus on Done. In
+  Devices, the machine preset has its own section heading. Number fields keep
+  their spoken name in step with a mm/in switch.
+- Tab and Shift+Tab now move between buttons and fields when one of them
+  has focus, and still step through artwork when the canvas has focus.
+- The bug report window, the "My laser is not listed" setup and the screen
+  shown after a display error have the refreshed look. The bug report and the
+  laser setup can now be moved and resized, and the laser setup shows its
+  steps in a header above the step you are on. What a report contains, what
+  is saved or sent, the privacy wording and how each window closes are
+  unchanged.
+- Labels that still showed in English in the other 22 languages are now
+  translated, including the Move panel, the controller choice when
+  connecting, Select Similar and several error messages. In German, the
+  material test's Operation field no longer reads "Betrieb". The Grid Array
+  warning now only says that counts must be at least 1. Job origin and user
+  origin no longer read as "where something comes from" in several
+  languages, and the laser Score operation no longer reads as a points score.
+- The Preview window has the refreshed look. Its bed and surround now use the
+  same colours as the main canvas: the bed is white or dark by the Dark
+  workspace background setting, and Invert shows the other one. The playback
+  speed uses the app's own drop-down, and the speed list and the playback
+  slider have names for screen readers. Playback, the time and distance
+  figures and what the job draws are unchanged.
 - Preferences, Edit Hotkeys, About and the update window have the refreshed
   look. Preferences now has its tabs across the top, as Devices does, and the
   units are picked with segmented buttons. The hotkey list shows each key as a
   key chip. Every setting, button and message is where it was, and each window
   closes the same way as before. The Reset Prefs to Defaults button is no
   longer red.
+- Camera Alignment has the refreshed look and can be moved and resized.
+  "Laser a pattern" shows its steps in a header above the step you are on.
+  The automatic alignment's Stop button is now a red outline, like the Stop in
+  Laser Control. When and how the laser is used, what is sent to the machine
+  and how points and rings are marked on the photo are unchanged, and each
+  window still closes the same way as before.
+- Machine Profiles, the Preflight Check and the Connection Diagnostics panel
+  have the refreshed look. The Preflight Check can now be moved and resized,
+  shows a failed check in red, and still closes the same way as before. Its
+  checks and when a job may start are unchanged. Every switch in Machine
+  Profiles now reads its name to screen readers, and the Delete and Discard
+  buttons are no longer red.
+- The Material Test, Focus Test and Interval Test windows have the refreshed
+  look. Their lists use the app's own drop-downs, the recipe name and the
+  saved cell's name and material fields have labels, and notices use the
+  standard warning style. The grids they generate are exactly the same as
+  before for the same settings. In German, a long field name such as
+  "Geschwindigkeit (mm/min)" now wraps inside its column instead of covering
+  the next field.
+- The material library has the refreshed look, in the library drawer and as a
+  panel. Each preset's Apply, Duplicate, Edit and Delete are now icon buttons,
+  the editor fields have labels with their unit, and an empty library or a
+  search with no results now says so. Apply, Add, Edit and Delete work exactly
+  as before. Delete is no longer red.
 - Fourteen small windows have the refreshed look: Unsaved Changes, Delete
   Duplicates, Dock, Resize Slots, Close Selected Paths, Artwork Outside the
   Workspace, Nest, Copy Along Path, Print, Create Barcode, Personalize Text,

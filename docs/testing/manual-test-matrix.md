@@ -140,6 +140,7 @@ Manual case inventory in this suite:
 | `Console` | `HW-013`, `HW-034` |
 | `Macros` | `NL-069`, `NL-070`, `HW-014` |
 | `Shape Properties` | `NL-048` to `NL-050` |
+| `Offset, Grid array and Circular array (Properties sections)` | `NL-058` |
 | `Laser` | `HW-015` to `HW-031` |
 | `Material Library` | `NL-065`, `NL-066` |
 | `Color Palette` | `NL-013`, `NL-015`, `NL-031` |
@@ -155,16 +156,13 @@ Manual case inventory in this suite:
 | `BarcodeDialog` | `NL-052` |
 | `CameraAlignmentDialog` | `CAM-005` |
 | `CameraCalibrationDialog` | `CAM-004` |
-| `CircularArrayDialog` | `NL-058` |
 | `CopyAlongPathDialog` | `NL-059` |
 | `DeviceSettingsDialog` | `HW-002`, `DSP-004`, `GAL-004` |
 | `DockDialog` | `NL-059` |
 | `FocusTestDialog` | `HW-036` |
-| `GridArrayDialog` | `NL-058` |
 | `IntervalTestDialog` | `HW-036` |
 | `MaterialTestDialog` | `HW-036` |
 | `NotesDialog` | `NL-017`, `NL-071` |
-| `OffsetDialog` | `NL-058` |
 | `PreviewWindow` | `NL-016`, `NL-064` |
 | `QualityTestShell` | `HW-036` |
 | `ResizeSlotsDialog` | `NL-059` |

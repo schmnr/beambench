@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 export type ButtonTone = 'default' | 'primary' | 'tint' | 'quiet' | 'danger' | 'caution' | 'cautionSolid';
 
@@ -17,6 +17,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
    */
   wrap?: boolean;
   className?: string;
+  /** The button element, for a trigger that places a popover by its own position. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 const TONES: Record<ButtonTone, string> = {

@@ -62,8 +62,7 @@ export function GalvoCutFields({
     <>
       <div data-cut-control="advanced">
         <Field label={t('panels.sub_layer_stack.galvo_frequency')}>
-          <input
-            type="number"
+          <input type="number"
             className={`${NULLABLE_NUMBER_CLASS} ${fieldWidthClassName}`}
             value={draft ?? (saved === null ? '' : String(saved))}
             placeholder={source?.default_frequency_khz === undefined ? '' : String(source.default_frequency_khz)}
@@ -85,8 +84,6 @@ export function GalvoCutFields({
             value={widthValue}
             options={widthOptions}
             onChange={(value) => {
-              // Like a native select, picking the shown width again changes nothing.
-              if (value === widthValue) return;
               onChange({
                 ...settings,
                 pulse_width_ns: value === '' ? null : Number(value),

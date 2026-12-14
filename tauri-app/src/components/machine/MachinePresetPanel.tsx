@@ -15,6 +15,12 @@ interface MachinePresetPanelProps {
   profileExists: boolean;
   dirty: boolean;
   onApplied: (profile: MachineProfile) => void;
+  /**
+   * Set when a section heading already names the panel (the Devices dialog):
+   * the picker keeps "Machine preset" as its accessible name but does not
+   * show it again, and the panel drops its own top rule.
+   */
+  inSection?: boolean;
 }
 
 function formatValue(value: unknown, t: (key: string) => string): string {
@@ -29,6 +35,7 @@ export function MachinePresetPanel({
   dirty,
   onApplied,
   onOnboard,
+  inSection = false,
 }: MachinePresetPanelProps) {
   const { t } = useTranslation();
   const pushNotification = useNotificationStore((s) => s.push);
@@ -118,10 +125,11 @@ export function MachinePresetPanel({
   };
 
   return (
-    <div className="space-y-2 border-t border-bb-border pt-3" data-testid="machine-preset-panel">
-      {/* The panel's heading is the preset picker's own label. */}
+    <div className={inSection ? 'space-y-2' : 'space-y-2 border-t border-bb-border pt-3'} data-testid="machine-preset-panel">
+      {/* Outside a section, the panel's heading is the preset picker's own label. */}
       <Select
         label={t('panels.machine.preset.title')}
+        hideLabel={inSection}
         value={selectedPresetId}
         options={presets.map((preset) => ({ value: preset.id, label: preset.name }))}
         onChange={setSelectedPresetId}

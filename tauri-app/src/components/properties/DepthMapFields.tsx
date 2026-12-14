@@ -240,8 +240,7 @@ function CleanupFrequency({
 
   return (
     <Field label={t('panels.sub_layer_stack.depth_cleanup_frequency')}>
-      <input
-        type="number"
+      <input type="number"
         className={`${NULLABLE_NUMBER_CLASS} ${fieldWidthClassName}`}
         value={draft ?? (saved === null ? '' : String(saved))}
         min={source?.frequency_khz_min}
@@ -282,10 +281,7 @@ function CleanupPulseWidth({
         { value: '', label: t('panels.sub_layer_stack.depth_cleanup_same_as_layer') },
         ...offered.map((width) => ({ value: String(width), label: String(width) })),
       ]}
-      onChange={(next) => {
-        // Like a native select, picking the shown width again changes nothing.
-        if (next !== value) onChange(next === '' ? null : Number(next));
-      }}
+      onChange={(next) => onChange(next === '' ? null : Number(next))}
     />
   );
 }

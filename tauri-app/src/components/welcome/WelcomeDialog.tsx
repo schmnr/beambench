@@ -124,9 +124,8 @@ export function WelcomeDialog() {
       }}
     >
       <div className="welcome-dialog-shell">
-        <button
+        <button onClick={closeDialog}
           type="button"
-          onClick={closeDialog}
           aria-label={t('dialog.welcome.close_aria')}
           className="welcome-dialog-close"
         >
@@ -180,9 +179,8 @@ export function WelcomeDialog() {
                   </div>
                 </div>
 
-                <button
+                <button onClick={() => openExternal(CRAFTGINEER_URL)}
                   type="button"
-                  onClick={() => openExternal(CRAFTGINEER_URL)}
                   className="welcome-brand-cta welcome-cg-cta"
                 >
                   {t('dialog.welcome.craftgineer_visit')}
@@ -214,9 +212,8 @@ export function WelcomeDialog() {
                   <span>{t('dialog.welcome.printcutcarve_offer_detail')}</span>
                 </div>
 
-                <button
+                <button onClick={() => openExternal(PRINTCUTCARVE_URL)}
                   type="button"
-                  onClick={() => openExternal(PRINTCUTCARVE_URL)}
                   className="welcome-brand-cta welcome-pcc-cta"
                 >
                   {t('dialog.welcome.printcutcarve_visit')}

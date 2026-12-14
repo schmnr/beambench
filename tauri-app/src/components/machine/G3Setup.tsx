@@ -8,7 +8,9 @@ import type {
   G3ImportRecord, G3SetupCandidates, G3SetupDraft,
 } from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
-import { G3_BTN, G3_CARD, G3_CARD_TITLE, G3_PRIMARY_BTN } from './g3Ui';
+import { G3_CARD, G3_CARD_TITLE } from './g3Ui';
+import { Button } from '../shared/Button';
+import { TextInput } from '../shared/TextInput';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 const DEFAULT_NAME = 'Gweike G3';
@@ -36,7 +38,6 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   // Settings that cannot be read must not keep a laser from being added.
   const [readFailed, setReadFailed] = useState(false);
   const titleId = useId();
-  const nameId = useId();
   const card = useRef<HTMLElement>(null);
   // A click must never look like it did nothing: keep the whole card in view,
   // again once it has grown to show what was found.
@@ -178,26 +179,27 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
 
     {found && !draft && busy !== 'read' && <>
       {fromLaser && <div className="space-y-1">
-        <button type="button" className={G3_PRIMARY_BTN} onClick={() => void readLaser()}>{t(k('read_laser'))}</button>
+        <Button tone="primary" wrap onClick={() => void readLaser()}>{t(k('read_laser'))}</Button>
         <p className="text-bb-text-muted">{t(k('read_laser_hint'))}</p>
       </div>}
       {!found.import_supported && !fromLaser && <p className="text-bb-text-muted">{t(k('status_only'))}</p>}
       {found.import_supported && roots.length === 0 && <>
         {!fromLaser && <p className="text-bb-text-muted">{t(k('none_found'))}</p>}
-        <button type="button" className={G3_BTN} onClick={() => void chooseSettings()}>{t(k('choose_folder'))}</button>
+        <Button wrap onClick={() => void chooseSettings()}>{t(k('choose_folder'))}</Button>
       </>}
       {/* One set is read without asking. It is listed only if that read failed, to try again. */}
       {found.import_supported && roots.length > 0 && <>
         {roots.length > 1 && <p>{t(k('choose_settings'))}</p>}
         <ul className="space-y-1">
           {roots.map((root) => <li key={root.dir}>
-            <button type="button" className="flex w-full flex-col items-start rounded-bb-control bg-bb-surface-2 px-2.5 py-1.5 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3"
-              onClick={() => void read(root.dir)}>
-              <span className="break-all">{root.dir}</span>
-              {root.modified && <time dateTime={root.modified} className="text-bb-text-muted">
-                {new Date(root.modified).toLocaleString(i18n.language)}
-              </time>}
-            </button>
+            <Button wrap className="w-full" onClick={() => void read(root.dir)}>
+              <span className="flex min-w-0 flex-1 flex-col items-start text-left font-normal">
+                <span className="break-all">{root.dir}</span>
+                {root.modified && <time dateTime={root.modified} className="text-bb-text-muted">
+                  {new Date(root.modified).toLocaleString(i18n.language)}
+                </time>}
+              </span>
+            </Button>
           </li>)}
         </ul>
         {readFailed && <p className="text-bb-text-muted">{t(k('read_failed'))}</p>}
@@ -234,18 +236,14 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
       </p>}
     </div>}
 
-    {found && busy !== 'look' && <label htmlFor={nameId} className="flex items-center gap-2">
-      <span className="text-bb-text-muted">{t(k('name'))}</span>
-      <input id={nameId} type="text" value={name} maxLength={80}
-        onChange={(event) => setName(event.currentTarget.value)}
-        className="h-bb-control min-w-0 flex-1 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-label text-bb-text transition-colors hover:border-bb-text-muted" />
-    </label>}
+    {found && busy !== 'look' && <TextInput label={t(k('name'))} value={name} maxLength={80}
+      onChange={setName} inputWidthClassName="min-w-0 flex-1" />}
 
     {error && <p role="alert" className="text-bb-error-fg">{error}</p>}
     <div className="flex justify-end gap-1.5">
-      <button type="button" className={G3_BTN} disabled={busy === 'save'} onClick={onClose}>{t('common.cancel')}</button>
-      <button type="button" className={G3_PRIMARY_BTN} disabled={!canSave} aria-busy={busy === 'save'}
-        onClick={() => void save()}>{addLabel}</button>
+      <Button disabled={busy === 'save'} onClick={onClose}>{t('common.cancel')}</Button>
+      <Button tone="primary" disabled={!canSave} busy={busy === 'save'}
+        onClick={() => void save()}>{addLabel}</Button>
     </div>
   </section>;
 }

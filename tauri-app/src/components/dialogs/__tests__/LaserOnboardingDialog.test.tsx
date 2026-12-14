@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMachineStore } from '../../../stores/machineStore';
 import { LaserOnboardingDialog } from '../LaserOnboardingDialog';
@@ -376,6 +376,34 @@ describe('LaserOnboardingDialog', () => {
     expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
   });
 
+  it('opens on its first control, Close, at any step', () => {
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+    cleanup();
+    useOnboardingStore.setState({ step: 'sent', submittedReportId: 'RPT-1', remembered: true });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+  });
+
+  it('lists only the steps the network path visits', () => {
+    useOnboardingStore.setState({ step: 'dossier', networkOnly: true });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    const list = within(screen.getByText('1. Find your laser').closest('ol')!);
+    const steps = list.getAllByRole('listitem').map((item) => item.textContent);
+    expect(steps).toEqual(['1. Find your laser', '2. About your laser', '3. Review and send', '4. Sent']);
+    expect(list.getByRole('listitem', { current: 'step' }).textContent).toBe('2. About your laser');
+  });
+
+  it('lists all five steps on the scan path', () => {
+    useOnboardingStore.setState({ step: 'found', networkOnly: false, triage: serialDiffTriage, rawDiff: serialDiffTriage.diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    const list = within(screen.getByText('1. Find your laser').closest('ol')!);
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1. Find your laser', '2. What was found', '3. About your laser', '4. Review and send', '5. Sent',
+    ]);
+    expect(list.getByRole('listitem', { current: 'step' }).textContent).toBe('2. What was found');
+  });
+
   it('ignores the result of an attached scan after closing', async () => {
     let finish!: (result: OnboardingTriageResult) => void;
     vi.mocked(onboardingService.captureAttached).mockImplementationOnce(
@@ -662,6 +690,8 @@ describe('LaserOnboardingDialog', () => {
     useOnboardingStore.setState({ step: 'found', triage: unknownUsbTriage, rawDiff: unknownUsbTriage.diff });
     render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={remembered} news={notice} />);
     expect(screen.getByTestId('onboarding-next').textContent).toContain('cannot run this check');
+    const list = within(screen.getByText('1. Find your laser').closest('ol')!);
+    expect(list.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByTestId('onboarding-continue-dossier-btn')).toBeNull();
     fireEvent.click(screen.getByTestId('onboarding-simulate-btn'));
     expect(screen.getByText('Read status')).toBeTruthy();

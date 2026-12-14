@@ -14,26 +14,27 @@ import { INSPECTOR_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { GridArraySizingMode, GridSpacingMode } from '../../types/vector';
 import { computeGridArrayFootprint, fitGridArrayCounts } from '../../utils/gridArraySizing';
-import { ContextualToolPresentation, type ContextualDialogSize } from '../properties/ContextualToolSection';
+import { ContextualToolActions, ContextualToolSection } from './ContextualToolSection';
 
-const GRID_ARRAY_DIALOG_SIZE: ContextualDialogSize = { width: 400, height: 640, minWidth: 340, minHeight: 320 };
+/** These sections sit inside the tool's own section heading. */
+const SUBSECTION_HEADING_LEVEL = 5;
+
 const NOTICE_WARNING = 'warning' as const;
 const MODE_COUNT: GridArraySizingMode = 'count';
 const MODE_TOTAL: GridArraySizingMode = 'total';
 const SPACING_CENTER: GridSpacingMode = 'centerToCenter';
 const SPACING_EDGE: GridSpacingMode = 'edgeToEdge';
 const GRID_ARRAY_SUBMIT_TEST_ID = 'grid-array-submit';
-const PROPERTIES_PRESENTATION = 'properties' as const;
 
-interface GridArrayDialogProps {
+interface GridArrayPropertiesSectionProps {
   objectIds: string[];
   onClose: () => void;
-  presentation?: 'dialog' | 'properties';
   /** Section class from the Properties card. */
   className?: string;
 }
 
-export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', className }: GridArrayDialogProps) {
+/** The GridArray modifier as a Properties section (opened from the Modifiers toolbar, menu and shortcut). */
+export function GridArrayPropertiesSection({ objectIds, onClose, className }: GridArrayPropertiesSectionProps) {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const projectId = project?.metadata.project_id ?? null;
@@ -196,7 +197,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
       });
       onClose();
     } catch {
-      // Store already showed notification — keep dialog open for correction
+      // Store already showed notification — keep the section open for correction
     }
   };
 
@@ -204,26 +205,15 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
   const fromDisplay = (value: number) => displayToMm(value, displayUnit);
   const lengthStepValue = lengthStep(displayUnit, 0.5, 0.02);
 
-  // In Properties these sections sit inside the tool's own section heading.
-  const sectionHeadingLevel = presentation === 'properties' ? 5 : 4;
 
   return (
-    <ContextualToolPresentation
-      presentation={presentation}
+    <ContextualToolSection
       title={t('dialog.grid_array.title')}
       icon={<DotsNine size={16} />}
       testId="grid-array-properties-section"
-      dialogSize={GRID_ARRAY_DIALOG_SIZE}
       className={className}
-      onClose={onClose}
-      actions={{
-        onCancel: onClose,
-        onApply: () => void handleSubmit(),
-        applyDisabled: !isValid,
-        applyTestId: GRID_ARRAY_SUBMIT_TEST_ID,
-      }}
     >
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_grid_size')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.grid_array.section_grid_size')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Select
           label={t('dialog.grid_array.x_axis_mode')}
           value={sizingModeX}
@@ -248,7 +238,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
         <NumberInput label={labelWithUnit(t('dialog.grid_array.total_height'), lengthUnitLabel(displayUnit))} value={toDisplay(totalHeight)} onChange={(v) => setTotalHeight(fromDisplay(v))} min={mmToDisplay(0.01, displayUnit)} step={lengthStepValue} disabled={sizingModeY === 'count'} />
       </Section>
 
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_spacing')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.grid_array.section_spacing')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <NumberInput label={labelWithUnit(t('dialog.grid_array.h_spacing'), lengthUnitLabel(displayUnit))} value={toDisplay(hSpacing)} onChange={(v) => setHSpacing(fromDisplay(v))} min={0} step={lengthStepValue} />
         <NumberInput label={labelWithUnit(t('dialog.grid_array.v_spacing'), lengthUnitLabel(displayUnit))} value={toDisplay(vSpacing)} onChange={(v) => setVSpacing(fromDisplay(v))} min={0} step={lengthStepValue} />
         <Select
@@ -269,7 +259,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
         </p>
       </Section>
 
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_layout')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.grid_array.section_layout')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Toggle label={t('dialog.grid_array.mirror_cols')} checked={mirrorAlternateCols} onChange={setMirrorAlternateCols} />
         <Toggle label={t('dialog.grid_array.mirror_rows')} checked={mirrorAlternateRows} onChange={setMirrorAlternateRows} />
         <NumberInput label={labelWithUnit(t('dialog.grid_array.x_col_shift'), lengthUnitLabel(displayUnit))} value={toDisplay(xColShift)} onChange={(v) => setXColShift(fromDisplay(v))} step={lengthStepValue} />
@@ -279,7 +269,7 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
         <Toggle label={t('dialog.grid_array.reverse_v')} checked={reverseV} onChange={setReverseV} />
       </Section>
 
-      <Section headingLevel={sectionHeadingLevel} title={t('dialog.grid_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
+      <Section headingLevel={SUBSECTION_HEADING_LEVEL} title={t('dialog.grid_array.section_options')} className={INSPECTOR_BLOCK_SECTION_CLASS}>
         <Toggle label={t('dialog.grid_array.random_orientation')} checked={randomOrientation} onChange={setRandomOrientation} />
         {randomOrientation && (
           <NumberInput label={t('dialog.grid_array.random_seed')} value={randomSeed} onChange={setRandomSeed} min={0} />
@@ -291,10 +281,12 @@ export function GridArrayDialog({ objectIds, onClose, presentation = 'dialog', c
       {!isValid && (
         <DialogNotice tone={NOTICE_WARNING}>{t('dialog.grid_array.validation_error')}</DialogNotice>
       )}
-    </ContextualToolPresentation>
+      <ContextualToolActions
+        onCancel={onClose}
+        onApply={() => void handleSubmit()}
+        applyDisabled={!isValid}
+        applyTestId={GRID_ARRAY_SUBMIT_TEST_ID}
+      />
+    </ContextualToolSection>
   );
-}
-
-export function GridArrayPropertiesSection({ objectIds, onClose, className }: Omit<GridArrayDialogProps, 'presentation'>) {
-  return <GridArrayDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} className={className} />;
 }

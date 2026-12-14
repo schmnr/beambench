@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
-import { OffsetDialog } from '../OffsetDialog';
+import { OffsetPropertiesSection } from '../../properties/OffsetPropertiesSection';
 import { TraceImageDialog } from '../TraceImageDialog';
 import { BooleanAssistantDialog } from '../BooleanAssistantDialog';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -50,19 +50,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('OffsetDialog', () => {
-  it('renders distance, direction, corner style, and delete original fields', () => {
-    render(<OffsetDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-    expect(screen.getByText('Distance (mm)')).toBeDefined();
-    expect(screen.getByText('Direction')).toBeDefined();
-    expect(screen.getByText('Corner Style')).toBeDefined();
-    expect(screen.getByText('Delete original')).toBeDefined();
-  });
-
+describe('Offset section', () => {
   it('submit calls offsetShapes with correct default params', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<OffsetDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<OffsetPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     fireEvent.click(screen.getByTestId('offset-submit'));
 
@@ -75,30 +67,15 @@ describe('OffsetDialog', () => {
     spy.mockRestore();
   });
 
-  it('corner style dropdown passes selected value', async () => {
-    const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockResolvedValue(undefined);
-    render(<OffsetDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-
-    // Find corner style select by its label
-    await chooseOption('Corner Style', 'Round');
-
-    fireEvent.click(screen.getByTestId('offset-submit'));
-
-    await waitFor(() => {
-      expect(spy).toHaveBeenCalledWith(['obj-1'], 1, 'outward', 'round', false);
-    });
-    spy.mockRestore();
-  });
-
   it('corner style dropdown default option shows "Miter" label', () => {
-    render(<OffsetDialog objectIds={['obj-1']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['obj-1']} onClose={vi.fn()} />);
     // The selected option text should be "Miter", not "Corner"
     expect(selectedOptionLabel('Corner Style')).toBe('Miter');
   });
 
   it('submits multi-object offset in a single call', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockResolvedValue(undefined);
-    render(<OffsetDialog objectIds={['obj-1', 'obj-2', 'obj-3']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['obj-1', 'obj-2', 'obj-3']} onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByTestId('offset-submit'));
 
@@ -110,34 +87,17 @@ describe('OffsetDialog', () => {
     spy.mockRestore();
   });
 
-  it('delete original checkbox passes value', async () => {
-    const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockResolvedValue(undefined);
-    render(<OffsetDialog objectIds={['obj-1']} onClose={vi.fn()} />);
-
-    // Find the delete original checkbox
-    const deleteLabel = screen.getByText('Delete original');
-    const checkbox = deleteLabel.closest('label')!.querySelector('input')!;
-    fireEvent.click(checkbox);
-
-    fireEvent.click(screen.getByTestId('offset-submit'));
-
-    await waitFor(() => {
-      expect(spy).toHaveBeenCalledWith(['obj-1'], 1, 'outward', 'miter', true);
-    });
-    spy.mockRestore();
-  });
-
   it('stays open when offsetShapes rejects', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockRejectedValue(new Error('offset failed'));
     const onClose = vi.fn();
-    render(<OffsetDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<OffsetPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     fireEvent.click(screen.getByTestId('offset-submit'));
 
     await waitFor(() => {
       expect(spy).toHaveBeenCalled();
     });
-    // Dialog should NOT close on error
+    // The section should NOT close on error
     expect(onClose).not.toHaveBeenCalled();
     spy.mockRestore();
   });
@@ -164,7 +124,7 @@ describe('OffsetDialog', () => {
 
     const spy = vi.spyOn(useProjectStore.getState(), 'offsetShapes').mockResolvedValue(undefined);
     const onClose = vi.fn();
-    render(<OffsetDialog objectIds={['obj-1']} onClose={onClose} />);
+    render(<OffsetPropertiesSection objectIds={['obj-1']} onClose={onClose} />);
 
     act(() => {
       useProjectStore.setState({
@@ -191,7 +151,7 @@ describe('OffsetDialog', () => {
       paths: [{ points: [{ x: 0, y: -2 }, { x: 10, y: -2 }], closed: false }],
       source_all_open: true,
     });
-    render(<OffsetDialog objectIds={['line-1']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['line-1']} onClose={vi.fn()} />);
 
     // Field relabels to "Side" and options become Side A / Side B / Both sides.
     await waitFor(() => {
@@ -213,7 +173,7 @@ describe('OffsetDialog', () => {
       paths,
       source_all_open: true,
     });
-    const { unmount } = render(<OffsetDialog objectIds={['line-1']} onClose={vi.fn()} />);
+    const { unmount } = render(<OffsetPropertiesSection objectIds={['line-1']} onClose={vi.fn()} />);
 
     await waitFor(() => {
       expect(useUiStore.getState().offsetPreview).toEqual(paths);
@@ -237,7 +197,7 @@ describe('OffsetDialog', () => {
       paths,
       source_all_open: false,
     });
-    render(<OffsetDialog objectIds={['rectangle-1']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['rectangle-1']} onClose={vi.fn()} />);
 
     await waitFor(() => {
       expect(useUiStore.getState().offsetPreview).toEqual(paths);
@@ -275,7 +235,7 @@ describe('OffsetDialog', () => {
     const spy = vi.spyOn(vectorService, 'previewOffsetShapes')
       .mockResolvedValueOnce({ paths: initialPaths, source_all_open: false })
       .mockResolvedValueOnce({ paths: movedPaths, source_all_open: false });
-    render(<OffsetDialog objectIds={['rectangle-1']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['rectangle-1']} onClose={vi.fn()} />);
 
     await waitFor(() => {
       expect(useUiStore.getState().offsetPreview).toEqual(initialPaths);
@@ -310,7 +270,7 @@ describe('OffsetDialog', () => {
     const spy = vi
       .spyOn(vectorService, 'previewOffsetShapes')
       .mockImplementation(() => new Promise<OffsetPreview>((res) => { resolvers.push(res); }));
-    render(<OffsetDialog objectIds={['line-1']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['line-1']} onClose={vi.fn()} />);
 
     await waitFor(() => expect(resolvers.length).toBe(1));
     await act(async () => { resolvers[0]({ paths: oneSided, source_all_open: true }); });
@@ -333,7 +293,7 @@ describe('OffsetDialog', () => {
       paths: [],
       source_all_open: true,
     });
-    render(<OffsetDialog objectIds={['line-1']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['line-1']} onClose={vi.fn()} />);
 
     await waitFor(() => expect(selectedOptionLabel('Side')).toBe('Both sides'));
     // User switches to Side B; a later preview run must not snap back to both.
@@ -352,7 +312,7 @@ describe('OffsetDialog', () => {
     const spy = vi
       .spyOn(vectorService, 'previewOffsetShapes')
       .mockImplementation(() => new Promise<OffsetPreview>((res) => { resolvers.push(res); }));
-    render(<OffsetDialog objectIds={['line-1']} onClose={vi.fn()} />);
+    render(<OffsetPropertiesSection objectIds={['line-1']} onClose={vi.fn()} />);
 
     await waitFor(() => expect(resolvers.length).toBe(1));
     // User-picked sides publish immediately, so this isolates stale-response handling

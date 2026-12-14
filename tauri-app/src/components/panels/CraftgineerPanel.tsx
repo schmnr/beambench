@@ -299,8 +299,7 @@ export function CraftgineerPanel({
           <div className="flex gap-2">
             <div className="flex h-bb-control min-w-0 flex-1 items-center gap-2 rounded-bb-control bg-bb-input px-2 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
               <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
-              <input
-                aria-label={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}
+              <input aria-label={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}
                 placeholder={t(`${prefix}.${packs ? 'pack_search' : 'search'}`)}
                 value={query}
                 onChange={(e) => (packs ? setPackQuery(e.target.value) : setQ(e.target.value))}

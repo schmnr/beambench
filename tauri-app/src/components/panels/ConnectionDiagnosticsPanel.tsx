@@ -9,6 +9,10 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import i18n from '../../i18n';
 import { wrapBackendError } from '../../i18n/errors';
 import { usePanelHost } from '../../panels';
+import { Section } from '../shared/Panel';
+import { Button } from '../shared/Button';
+import { Tooltip } from '../shared/Tooltip';
+import { DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
 
 // Shell syntax is fixed; the surrounding instructions are localized.
 const BRLTTY_COMMANDS = {
@@ -21,14 +25,13 @@ function formatState(state: string): string {
   return state.replace(/_/g, ' ');
 }
 
-function TrafficBlock({ title, hex, ascii }: { title: string; hex: string; ascii: string }) {
+function TrafficBlock({ heading, hex, ascii }: { heading: string; hex: string; ascii: string }) {
   const { t } = useTranslation();
   return (
-    <div className="rounded border border-bb-border bg-bb-bg/50 p-2">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-bb-text-dim">{title}</div>
-      <div className="mt-1 font-mono text-[11px] text-bb-text break-all">{hex || t('panels.diagnostics.none_captured')}</div>
-      <div className="mt-1 font-mono text-[11px] text-bb-text-dim break-all">{ascii || ''}</div>
-    </div>
+    <Section title={heading}>
+      <div className="break-all font-mono text-hint text-bb-text">{hex || t('panels.diagnostics.none_captured')}</div>
+      <div className="break-all font-mono text-hint text-bb-text-dim">{ascii || ''}</div>
+    </Section>
   );
 }
 
@@ -96,136 +99,124 @@ export function ConnectionDiagnosticsPanel() {
 
   return (
     <div className={orientation === 'wide'
-      ? 'bb-bottom-diagnostics text-xs text-bb-text'
-      : 'flex h-full min-h-0 flex-col gap-3 p-3 text-xs text-bb-text'}>
-      <section className="space-y-2" data-diagnostics-region="summary">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className="text-sm font-semibold">{t('panels.registry.connection_diagnostics')}</div>
-          <div className="text-[11px] text-bb-text-dim">
-            {snapshot ? new Date(snapshot.captured_at).toLocaleTimeString() : loading ? t('common.loading') : t('panels.diagnostics.no_snapshot')}
-          </div>
-        </div>
-        <button
-          type="button"
-          className="rounded border border-bb-border px-2 py-1 text-bb-text hover:bg-bb-hover"
-          onClick={() => { void feedbackService.getConnectionDiagnostics().then(setSnapshot); }}
-          aria-label={t('panels.diagnostics.refresh_aria')}
-          title={t('panels.diagnostics.refresh')}
-        >
-          <RefreshCw size={14} />
-        </button>
-      </div>
-
-      <div className="rounded border border-bb-border bg-bb-bg/50 p-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-bb-text-dim">{t('panels.diagnostics.state')}</div>
-        <div className="mt-1 text-sm capitalize">{formatState(snapshot?.machine.session_state ?? t('common.unknown'))}</div>
-        <div className="mt-1 text-[11px] text-bb-text-dim">
-          {snapshot?.machine.handshake_message ?? t('panels.diagnostics.no_connection_attempt')}
-        </div>
-        {snapshot?.machine.firmware_version && (
-          <div className="mt-1 font-mono text-[11px]">{snapshot.machine.firmware_version}</div>
-        )}
-      </div>
-      </section>
-
-      <section className="space-y-2" data-diagnostics-region="ports">
-      <div className="min-h-0 overflow-auto rounded border border-bb-border">
-        <table className="w-full text-left text-[11px]">
-          <thead className="sticky top-0 bg-bb-panel text-bb-text-dim">
-            <tr>
-              <th className="px-2 py-1 font-medium">{t('panels.diagnostics.port')}</th>
-              <th className="px-2 py-1 font-medium">{t('panels.diagnostics.vid')}</th>
-              <th className="px-2 py-1 font-medium">{t('panels.diagnostics.pid')}</th>
-              <th className="px-2 py-1 font-medium">{t('panels.diagnostics.state')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(snapshot?.ports_detected ?? []).map((port) => (
-              <tr key={port.name} className="border-t border-bb-border">
-                <td className="px-2 py-1 font-mono">{port.name}</td>
-                <td className="px-2 py-1 font-mono">{port.vendor_id ?? '-'}</td>
-                <td className="px-2 py-1 font-mono">{port.product_id ?? '-'}</td>
-                <td className="px-2 py-1">{port.in_use_by_beambench ? t('panels.diagnostics.in_use') : t('panels.diagnostics.available')}</td>
-              </tr>
-            ))}
-            {snapshot && snapshot.ports_detected.length === 0 && (
-              <tr>
-                <td className="px-2 py-2 text-bb-text-dim" colSpan={4}>{t('panels.diagnostics.no_ports')}</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {snapshot?.known_issues.map((issue) => (
-        <div key={issue.code} className="rounded border border-bb-warning-border bg-bb-warning-bg p-2 text-[11px] text-bb-warning-fg">
-          {issue.code === 'linux_brltty_possible_conflict' ? (
-            <div className="space-y-2 break-words leading-relaxed">
-              <p>{t('panels.diagnostics.brltty_message')}</p>
-              <details>
-                <summary className="cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-bb-accent">
-                  {t('panels.diagnostics.brltty_help')}
-                </summary>
-                <div className="mt-2 space-y-2">
-                  {snapshot.system?.os_version && <p>{snapshot.system.os_version}</p>}
-                  {snapshot.system?.brltty_version && <p>BRLTTY {snapshot.system.brltty_version}</p>}
-                  <p>{t('panels.diagnostics.brltty_check')}</p>
-                  <code className="block select-text break-words">{BRLTTY_COMMANDS.log}</code>
-                  <p>{t('panels.diagnostics.brltty_stop')}</p>
-                  <code className="block select-text break-words">{BRLTTY_COMMANDS.stop}</code>
-                  <p>{t('panels.diagnostics.brltty_restore')}</p>
-                  <code className="block select-text break-words">{BRLTTY_COMMANDS.restore}</code>
-                  <p>{t('panels.diagnostics.brltty_persistence')}</p>
-                </div>
-              </details>
+      ? 'bb-bottom-diagnostics text-label text-bb-text'
+      : 'flex h-full min-h-0 flex-col overflow-y-auto text-label text-bb-text'}>
+      <section data-diagnostics-region="summary">
+        <div className="flex items-center justify-between gap-2 px-3.5 pt-2.5">
+          <div className="min-w-0">
+            <div className="text-title">{t('panels.registry.connection_diagnostics')}</div>
+            <div className="text-hint text-bb-text-dim">
+              {snapshot ? new Date(snapshot.captured_at).toLocaleTimeString() : loading ? t('common.loading') : t('panels.diagnostics.no_snapshot')}
             </div>
-          ) : issue.message}
+          </div>
+          <Tooltip label={t('panels.diagnostics.refresh')}>
+            <Button
+              tone="quiet"
+              icon={<RefreshCw size={14} />}
+              onClick={() => { void feedbackService.getConnectionDiagnostics().then(setSnapshot); }}
+              aria-label={t('panels.diagnostics.refresh_aria')}
+            />
+          </Tooltip>
         </div>
-      ))}
+
+        <Section title={t('panels.diagnostics.state')}>
+          <div className="text-readout capitalize">{formatState(snapshot?.machine.session_state ?? t('common.unknown'))}</div>
+          <div className="text-hint text-bb-text-dim">
+            {snapshot?.machine.handshake_message ?? t('panels.diagnostics.no_connection_attempt')}
+          </div>
+          {snapshot?.machine.firmware_version && (
+            <div className="font-mono text-hint">{snapshot.machine.firmware_version}</div>
+          )}
+        </Section>
       </section>
 
-      <section className="space-y-2" data-diagnostics-region="traffic">
-      {snapshot && snapshot.connection_events.length > 0 && (
-        <div className="rounded border border-bb-border bg-bb-bg/50 p-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-bb-text-dim">{t('panels.diagnostics.connection_events')}</div>
-          <div className="mt-1 max-h-24 space-y-1 overflow-auto font-mono text-[11px] text-bb-text-dim">
-            {snapshot.connection_events.slice(-6).map((event) => (
-              <div key={`${event.ts}-${event.stage}-${event.message ?? event.error ?? ''}`}>
-                {new Date(event.ts).toLocaleTimeString()} {event.stage}
-                {event.port_name ? ` ${event.port_name}` : ''}
-                {event.baud_rate ? ` @ ${event.baud_rate}` : ''}
-                {event.error ? ` - ${event.error}` : event.message ? ` - ${event.message}` : ''}
-              </div>
-            ))}
-          </div>
+      <section className="space-y-2 px-3.5 py-[9px]" data-diagnostics-region="ports">
+        <div className="min-h-0 overflow-auto rounded-bb-control border border-bb-border">
+          <table className="w-full text-left text-hint">
+            <thead className="sticky top-0 bg-bb-panel text-bb-text-dim">
+              <tr>
+                <th className="px-2 py-1 font-medium">{t('panels.diagnostics.port')}</th>
+                <th className="px-2 py-1 font-medium">{t('panels.diagnostics.vid')}</th>
+                <th className="px-2 py-1 font-medium">{t('panels.diagnostics.pid')}</th>
+                <th className="px-2 py-1 font-medium">{t('panels.diagnostics.state')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(snapshot?.ports_detected ?? []).map((port) => (
+                <tr key={port.name} className="border-t border-bb-border">
+                  <td className="px-2 py-1 font-mono">{port.name}</td>
+                  <td className="px-2 py-1 font-mono">{port.vendor_id ?? '-'}</td>
+                  <td className="px-2 py-1 font-mono">{port.product_id ?? '-'}</td>
+                  <td className="px-2 py-1">{port.in_use_by_beambench ? t('panels.diagnostics.in_use') : t('panels.diagnostics.available')}</td>
+                </tr>
+              ))}
+              {snapshot && snapshot.ports_detected.length === 0 && (
+                <tr>
+                  <td className="px-2 py-2 text-bb-text-dim" colSpan={4}>{t('panels.diagnostics.no_ports')}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
 
-      <div className="grid gap-2">
-        <TrafficBlock title={t('panels.diagnostics.tx')} hex={snapshot?.recent_serial.tx_hex ?? ''} ascii={snapshot?.recent_serial.tx_ascii ?? ''} />
-        <TrafficBlock title={t('panels.diagnostics.rx')} hex={snapshot?.recent_serial.rx_hex ?? ''} ascii={snapshot?.recent_serial.rx_ascii ?? ''} />
-      </div>
+        {snapshot?.known_issues.map((issue) => (
+          <DialogNotice key={issue.code} tone={DIALOG_TONE.warning}>
+            {issue.code === 'linux_brltty_possible_conflict' ? (
+              <div className="space-y-2 break-words leading-relaxed">
+                <p>{t('panels.diagnostics.brltty_message')}</p>
+                <details>
+                  <summary className="cursor-pointer rounded-bb-control font-medium">
+                    {t('panels.diagnostics.brltty_help')}
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    {snapshot.system?.os_version && <p>{snapshot.system.os_version}</p>}
+                    {snapshot.system?.brltty_version && <p>BRLTTY {snapshot.system.brltty_version}</p>}
+                    <p>{t('panels.diagnostics.brltty_check')}</p>
+                    <code className="block select-text break-words">{BRLTTY_COMMANDS.log}</code>
+                    <p>{t('panels.diagnostics.brltty_stop')}</p>
+                    <code className="block select-text break-words">{BRLTTY_COMMANDS.stop}</code>
+                    <p>{t('panels.diagnostics.brltty_restore')}</p>
+                    <code className="block select-text break-words">{BRLTTY_COMMANDS.restore}</code>
+                    <p>{t('panels.diagnostics.brltty_persistence')}</p>
+                  </div>
+                </details>
+              </div>
+            ) : issue.message}
+          </DialogNotice>
+        ))}
+      </section>
+
+      <section data-diagnostics-region="traffic">
+        {snapshot && snapshot.connection_events.length > 0 && (
+          <Section title={t('panels.diagnostics.connection_events')}>
+            <div className="max-h-24 space-y-1 overflow-auto font-mono text-hint text-bb-text-dim">
+              {snapshot.connection_events.slice(-6).map((event) => (
+                <div key={`${event.ts}-${event.stage}-${event.message ?? event.error ?? ''}`}>
+                  {new Date(event.ts).toLocaleTimeString()} {event.stage}
+                  {event.port_name ? ` ${event.port_name}` : ''}
+                  {event.baud_rate ? ` @ ${event.baud_rate}` : ''}
+                  {event.error ? ` - ${event.error}` : event.message ? ` - ${event.message}` : ''}
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
+        <TrafficBlock heading={t('panels.diagnostics.tx')} hex={snapshot?.recent_serial.tx_hex ?? ''} ascii={snapshot?.recent_serial.tx_ascii ?? ''} />
+        <TrafficBlock heading={t('panels.diagnostics.rx')} hex={snapshot?.recent_serial.rx_hex ?? ''} ascii={snapshot?.recent_serial.rx_ascii ?? ''} />
       </section>
 
       <div
-        className={orientation === 'wide' ? 'flex flex-col gap-2' : 'mt-auto flex gap-2 pt-1'}
+        className={orientation === 'wide'
+          ? 'flex flex-col gap-2 px-3.5 py-[9px]'
+          : 'mt-auto flex gap-2 px-3.5 pb-3 pt-1'}
         data-diagnostics-region="actions"
       >
-        <button
-          type="button"
-          className="inline-flex flex-1 items-center justify-center gap-1 rounded bg-bb-panel px-3 py-1.5 text-xs text-bb-text ring-1 ring-bb-border hover:bg-bb-hover"
-          onClick={() => { void saveDiagnostics(); }}
-        >
-          <Save size={14} /> {t('panels.diagnostics.save')}
-        </button>
-        <button
-          type="button"
-          className="inline-flex flex-1 items-center justify-center gap-1 rounded bg-bb-accent px-3 py-1.5 text-xs font-medium text-bb-on-accent hover:bg-bb-accent-hover"
-          onClick={sendDiagnostics}
-        >
-          <Send size={14} /> {t('panels.diagnostics.send')}
-        </button>
+        <Button fill icon={<Save size={14} />} onClick={() => { void saveDiagnostics(); }}>
+          {t('panels.diagnostics.save')}
+        </Button>
+        <Button fill tone="primary" icon={<Send size={14} />} onClick={sendDiagnostics}>
+          {t('panels.diagnostics.send')}
+        </Button>
       </div>
     </div>
   );

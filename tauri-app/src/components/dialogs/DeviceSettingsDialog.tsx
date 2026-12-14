@@ -257,7 +257,7 @@ export function DeviceSettingsDialog({
                   >
                     {t('dialog.device_settings.keep_editing')}
                   </DialogButton>
-                  <DialogButton tone={DIALOG_TONE.danger} onClick={handleDiscardAndClose}>
+                  <DialogButton tone={DIALOG_TONE.secondary} onClick={handleDiscardAndClose}>
                     {t('dialog.device_settings.discard')}
                   </DialogButton>
                   <DialogButton
@@ -799,10 +799,11 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
         <>
           <label className="flex min-h-8 items-center justify-between gap-3 text-label">
             <span className="shrink-0 text-bb-text-muted">{t('controller_choice.network_host')}</span>
-            <input
-              type="text"
+            <TextInput
+              labelHidden
+              label={t('controller_choice.network_host')}
               value={networkHost}
-              onChange={(event) => setNetworkHost(event.target.value)}
+              onChange={setNetworkHost}
               disabled={isConnected || connectionPending}
               placeholder={
                 ruidaSelected
@@ -813,7 +814,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
                       ? xtoolM1Host
                       : xtoolD1Selected ? '192.168.1.100' : GCODE_HOST_PLACEHOLDER
               }
-              className={`${dialogControlClassName} min-w-[12rem]`}
+              inputWidthClassName="min-w-[12rem]"
               data-testid="device-settings-network-host"
             />
           </label>
@@ -1647,8 +1648,7 @@ function GrblTab() {
                 <span className="font-mono text-bb-text-muted">{key}</span>
                 {editKey === key ? (
                   <div className="flex items-center gap-1">
-                    <input
-                      type="text"
+                    <input type="text"
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
                       className={`${dialogControlClassName} w-24 font-mono`}
@@ -2242,7 +2242,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
                 <DialogButton tone={DIALOG_TONE.quiet} onClick={() => setPendingDiscardAction(null)}>
                   {t('dialog.device_settings.keep_editing')}
                 </DialogButton>
-                <DialogButton tone={DIALOG_TONE.danger} onClick={handleConfirmDiscard}>
+                <DialogButton tone={DIALOG_TONE.secondary} onClick={handleConfirmDiscard}>
                   {t('dialog.device_settings.discard')}
                 </DialogButton>
               </>
@@ -2260,10 +2260,9 @@ function ProfilesTab({ onConnect, onOnboard }: {
               const selected = editingProfile?.id === profile.id;
               return (
                 <li key={profile.id}>
-                  <button
+                  <button onClick={() => handleSelectProfile(profile)}
                     type="button"
                     aria-current={selected ? 'true' : undefined}
-                    onClick={() => handleSelectProfile(profile)}
                     className={`w-full rounded-bb-control px-2 py-1.5 text-left text-label transition-colors ${
                       selected
                         ? 'bg-bb-accent/[0.14] font-medium text-bb-accent'
@@ -2393,16 +2392,17 @@ function ProfilesTab({ onConnect, onOnboard }: {
                 value={editingProfile.notes}
                 onChange={(v) => updateField('notes', v)}
               />
-              <div className="pt-3">
+              </div>
+              <DeviceSection testId="machine-preset-section" title={t('panels.machine.preset.title')}>
                 <MachinePresetPanel
+                  inSection
                   onOnboard={onboardFromProfile}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}
                   onApplied={handlePresetApplied}
                 />
-              </div>
-              </div>
+              </DeviceSection>
               <DeviceSection title={t('dialog.device_settings.camera_metadata')}>
                   <TextInput
                     label={t('dialog.device_settings.selected_camera')}

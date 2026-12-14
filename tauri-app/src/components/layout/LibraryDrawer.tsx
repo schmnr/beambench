@@ -10,6 +10,7 @@ import { X } from '../../icons';
 import { useUiStore } from '../../stores/uiStore';
 import { ArtLibraryPanel } from '../panels/ArtLibraryPanel';
 import { MaterialLibrary } from '../machine/MaterialLibrary';
+import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { tabButtonClass } from '../shared/TabBar';
 const providers = ['craftgineer', 'printcutcarve'] as const;
@@ -36,6 +37,10 @@ export function LibraryDrawer() {
     (tab === 'craftgineer' && !craftgineer) ||
     (tab === 'printcutcarve' && !printcutcarve);
   const visibleSelected = tabs.some((value) => value.id === tab);
+  const manageConnections = () => {
+    setConnectionProvider(provider);
+    setTab('connections');
+  };
   return (
     <div
       className="no-select absolute bottom-2 left-[4.75rem] top-2 z-[35] flex w-[26rem] max-w-[calc(100%-5.5rem)] flex-col overflow-hidden rounded-bb-panel bg-bb-surface-elevated shadow-bb-popover"
@@ -72,10 +77,9 @@ export function LibraryDrawer() {
           }}
         >
           {tabs.map((value) => (
-            <button
+            <button data-testid={`library-tab-${value.id}`}
               key={value.id}
               id={`library-tab-${value.id}`}
-              data-testid={`library-tab-${value.id}`}
               className={`${tabButtonClass(tab === value.id)} min-w-0 justify-center text-center`}
               onClick={() => setTab(value.id)}
               role="tab"
@@ -111,8 +115,7 @@ export function LibraryDrawer() {
                   aria-label={t('connected_library.manage')}
                 >
                   {providers.map((value) => (
-                    <button
-                      key={value}
+                    <button key={value}
                       type="button"
                       aria-pressed={provider === value}
                       className={`grid place-items-center whitespace-nowrap rounded-[5px] px-2 text-label transition-colors ${provider === value ? 'bg-bb-raised font-semibold text-bb-text shadow-bb-raised' : 'text-bb-text-muted hover:bg-bb-raised/50 hover:text-bb-text'}`}
@@ -139,16 +142,11 @@ export function LibraryDrawer() {
           </>
         )}
       </div>
-      <button
-        type="button"
-        className="flex h-bb-control shrink-0 items-center px-3.5 text-left text-label text-bb-text-soft shadow-[inset_0_1px_0_rgb(var(--bb-border))] transition-colors hover:bg-bb-hover hover:text-bb-text"
-        onClick={() => {
-          setConnectionProvider(provider);
-          setTab('connections');
-        }}
-      >
-        {t('connected_library.manage')}
-      </button>
+      <div className="flex shrink-0 px-1.5 py-1 shadow-[inset_0_1px_0_rgb(var(--bb-border))]">
+        <Button tone="quiet" onClick={manageConnections}>
+          {t('connected_library.manage')}
+        </Button>
+      </div>
     </div>
   );
 }

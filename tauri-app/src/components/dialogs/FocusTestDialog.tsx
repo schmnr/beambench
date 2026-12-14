@@ -23,7 +23,7 @@ import {
   speedStepForUnit,
   speedUnitLabel,
 } from '../../utils/speedUnits';
-import { QualityTestShell, useQualityTestSettingsPersistence } from './QualityTestShell';
+import { QUALITY_TEST_FIELD_GRID, QualityTestShell, useQualityTestSettingsPersistence } from './QualityTestShell';
 import {
   DEFAULT_FOCUS_TEST_SETTINGS,
   type FocusTestSettings,
@@ -132,7 +132,7 @@ export function FocusTestDialog({ onClose }: FocusTestDialogProps) {
       liveActionsGateReason={liveActionsGateReason}
       onClose={onClose}
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className={QUALITY_TEST_FIELD_GRID}>
         <NumberInput label={labelWithUnit(t('dialog.focus_test.z_min'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(settings.z_min_mm, displayUnit), displayUnit)} onChange={(v) => update('z_min_mm', displayToMm(v, displayUnit))} step={lengthStep(displayUnit, 0.1, 0.005)} inputWidthClassName={FOCUS_CONTROL_WIDTH} />
         <NumberInput label={labelWithUnit(t('dialog.focus_test.z_max'), lengthUnitLabel(displayUnit))} value={roundDisplayLength(mmToDisplay(settings.z_max_mm, displayUnit), displayUnit)} onChange={(v) => update('z_max_mm', displayToMm(v, displayUnit))} step={lengthStep(displayUnit, 0.1, 0.005)} inputWidthClassName={FOCUS_CONTROL_WIDTH} />
         <NumberInput label={labelWithUnit(t('dialog.focus_test.speed'), speedUnitLabel(displayUnit, speedTimeUnit))} value={speedInputValue(settings.speed_mm_min, displayUnit, speedTimeUnit)} onChange={(v) => update('speed_mm_min', Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)))} min={speedInputValue(1, displayUnit, speedTimeUnit)} step={speedStepForUnit(displayUnit, speedTimeUnit)} inputWidthClassName={FOCUS_CONTROL_WIDTH} />
@@ -158,7 +158,7 @@ export function FocusTestDialog({ onClose }: FocusTestDialogProps) {
             step={lengthStep(displayUnit, 0.1, 0.005)}
             inputWidthClassName={FOCUS_CONTROL_WIDTH}
           />
-          <div className="text-[11px] text-bb-text-muted mt-1">
+          <div className="text-hint text-bb-text-muted mt-1">
             {t('dialog.focus_test.material_height_help')}
           </div>
         </div>

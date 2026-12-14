@@ -10,6 +10,7 @@ import { ContextMenu } from '../shared/ContextMenu';
 import type { ContextMenuEntry } from '../shared/ContextMenu';
 import { IconButton } from '../shared/IconButton';
 import { EmptyState } from '../shared/EmptyState';
+import { TextInput } from '../shared/TextInput';
 import { Tooltip } from '../shared/Tooltip';
 import { DialogButton, DialogFooter, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -411,10 +412,9 @@ export function ArtLibraryPanel() {
                     >
                       {/* The file path shows only here, as the row's tooltip. */}
                       <Tooltip label={library.path ?? library.name}>
-                        <button
+                        <button onClick={() => setSelectedLibrary(library.library_id)}
                           type="button"
                           className="min-w-0 flex-1 px-2 py-1 text-left"
-                          onClick={() => setSelectedLibrary(library.library_id)}
                         >
                           <span className="block truncate text-label font-medium">
                             {library.name}
@@ -458,8 +458,7 @@ export function ArtLibraryPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <div className={`flex min-w-[140px] flex-[1_1_180px] items-center gap-2 ${fieldClass}`}>
                 <Search size={16} className="shrink-0 text-bb-text-muted" aria-hidden />
-                <input
-                  type="text"
+                <input type="text"
                   aria-label={t('panels.art_library.search')}
                   className="min-w-0 flex-1 bg-transparent text-label text-bb-text placeholder:text-bb-text-muted"
                   placeholder={t('panels.art_library.search')}
@@ -470,10 +469,9 @@ export function ArtLibraryPanel() {
               </div>
               <div className="flex min-w-[150px] flex-[1_1_220px] items-center justify-end gap-2">
                 <label htmlFor={iconSizeId} className="shrink-0 text-label text-bb-text-soft">{t('panels.art_library.icon_size')}</label>
-                <input
+                <input type="range"
                   id={iconSizeId}
                   data-testid="art-library-icon-size"
-                  type="range"
                   min={MIN_ICON_SIZE}
                   max={MAX_ICON_SIZE}
                   step={8}
@@ -574,8 +572,7 @@ export function ArtLibraryPanel() {
                           placed by dragging the tile, and the context menu key opens its menu.
                         */}
                         <Tooltip label={item.name}>
-                          <button
-                            type="button"
+                          <button type="button"
                             aria-label={item.name}
                             className="flex w-full flex-col items-center gap-2 rounded-bb-control px-1 py-2"
                           >
@@ -659,13 +656,13 @@ export function ArtLibraryPanel() {
             </>
           )}
         >
-          <input
-            ref={renameInputRef}
-            type="text"
-            aria-label={renameDialog.target === 'library' ? t('context_menu.rename_library') : t('panels.art_library.rename_item')}
-            className={`w-full ${fieldClass}`}
+          <TextInput
+            inputRef={renameInputRef}
+            labelHidden
+            label={renameDialog.target === 'library' ? t('context_menu.rename_library') : t('panels.art_library.rename_item')}
+            inputWidthClassName="w-full"
             value={renameDialog.value}
-            onChange={(e) => setRenameDialog({ ...renameDialog, value: e.target.value })}
+            onChange={(value) => setRenameDialog({ ...renameDialog, value })}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleRenameSubmit();
               if (e.key === 'Escape') setRenameDialog(null);

@@ -1,12 +1,14 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from '../../icons';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { wrapBackendError } from '../../i18n/errors';
-import { useOnboardingStore } from '../../stores/onboardingStore';
+import { useOnboardingStore, type OnboardingWizardStep } from '../../stores/onboardingStore';
 import { controllerSetup, type ControllerSetup, type RememberedLaser } from '../../types/onboarding';
 import { resumeMatch, type LaserNews, type StartupNotice } from '../../services/onboardingNews';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { DIALOG_TONE, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
+import { IconButton } from '../shared/IconButton';
 import { DraftStep } from './onboarding/DraftStep';
 import { TryStep } from './onboarding/TryStep';
 import { DossierStep } from './onboarding/DossierStep';
@@ -39,17 +41,26 @@ export function OnboardingHost({ children }: { children: ReactNode }) {
   return (
     <OnboardingContext.Provider value={{ active: !!request, open }}>
       {children}
-      {request && createPortal(
+      {request && (
         <LaserOnboardingDialog
           resumeLaser={request.notice?.laser}
           news={request.notice?.news}
           onSetupKnownController={request.setup}
           onClose={() => setRequest(null)}
-        />,
-        document.body,
+        />
       )}
     </OnboardingContext.Provider>
   );
+}
+
+const TITLE_ID = 'laser-onboarding-heading';
+const STEPS: readonly OnboardingWizardStep[] = ['scan', 'found', 'dossier', 'review', 'sent'];
+/** A Wi-Fi or network laser skips the scan result and goes straight to the details. */
+const NETWORK_STEPS: readonly OnboardingWizardStep[] = STEPS.filter((name) => name !== 'found');
+
+/** The wizard has always opened on its first control (Close). */
+function firstEnabledButton(dialog: HTMLElement): HTMLElement | null {
+  return dialog.querySelector<HTMLElement>('button:not([disabled])');
 }
 
 export interface LaserOnboardingDialogProps {
@@ -73,22 +84,18 @@ export function LaserOnboardingDialog({
   const delivering = useOnboardingStore((s) => s.delivering);
   const error = useOnboardingStore((s) => s.error);
   const reset = useOnboardingStore((s) => s.reset);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, true);
+  const networkOnly = useOnboardingStore((s) => s.networkOnly);
 
+  // While a report is being delivered Escape does nothing, and, as before,
+  // it does not reach anything behind the wizard either.
   useEffect(() => {
+    if (!delivering) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        event.stopPropagation();
-        if (delivering) return;
-        event.preventDefault();
-        reset();
-        onClose();
-      }
+      if (event.key === 'Escape' && !event.defaultPrevented) event.stopPropagation();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose, reset, delivering]);
+  }, [delivering]);
 
   const handleClose = () => {
     reset();
@@ -105,15 +112,20 @@ export function LaserOnboardingDialog({
     onSetupKnownController?.(target);
   };
 
-  const stepHeading = {
-    scan: t('dialog.onboarding.title_scan'),
-    found: t('dialog.onboarding.title_found'),
-    draft: t('dialog.onboarding.draft'),
-    simulate: t('dialog.onboarding.simulate'),
-    dossier: t('dialog.onboarding.title_dossier'),
-    review: t('dialog.onboarding.title_review'),
-    sent: saved ? t('dialog.feedback.report_saved') : t('dialog.onboarding.title_sent'),
-  }[step];
+  const stepName = (name: OnboardingWizardStep) =>
+    name === 'scan'
+      ? t('dialog.onboarding.title_scan')
+      : name === 'found'
+        ? t('dialog.onboarding.title_found')
+        : name === 'draft'
+          ? t('dialog.onboarding.draft')
+          : name === 'simulate'
+            ? t('dialog.onboarding.simulate')
+            : name === 'dossier'
+              ? t('dialog.onboarding.title_dossier')
+              : name === 'review'
+                ? t('dialog.onboarding.title_review')
+                : saved ? t('dialog.feedback.report_saved') : t('dialog.onboarding.title_sent');
 
   // A remembered device may have moved. Reconfirm it before offering any action.
   const next = news?.new_steps[0];
@@ -124,63 +136,90 @@ export function LaserOnboardingDialog({
   const match = resumeLaser && triage ? resumeMatch(resumeLaser, news, triage, probedPort) : undefined;
   const showNext = step === 'scan' || (step === 'found' && match === 'matched');
 
-  return (
-    <div
-      ref={dialogRef}
-      data-bb-dialog-frame
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="laser-onboarding-heading"
-      data-testid="laser-onboarding-dialog"
-      className="fixed inset-0 z-[9750] flex items-center justify-center bg-black/35 px-4"
+  const steps = resumeLaser ? STEPS.slice(0, 2) : networkOnly ? NETWORK_STEPS : STEPS;
+  // Draft and Try branch off What was found, so that step stays marked.
+  const current = steps.indexOf(step === 'draft' || step === 'simulate' ? 'found' : step);
+
+  return createPortal(
+    <MovableResizableDialogFrame
+      title={stepName(step)}
+      titleId={TITLE_ID}
+      testId="laser-onboarding-dialog"
+      initialWidth={580}
+      initialHeight={620}
+      fitContent
+      minWidth={420}
+      minHeight={360}
+      onRequestClose={handleClose}
+      closeOnEscape={!delivering}
+      initialFocus={firstEnabledButton}
+      zIndexClassName="z-[9750]"
+      headerActions={(
+        <IconButton
+          size="header"
+          icon={<X size={14} />}
+          label={t('common.close')}
+          disabled={delivering}
+          onClick={handleClose}
+        />
+      )}
     >
-      <div className="flex max-h-[90vh] w-[580px] max-w-full flex-col rounded-lg border border-bb-border bg-bb-panel shadow-2xl">
-        <div className="flex items-center justify-between border-b border-bb-border px-5 py-3">
-          <h2 id="laser-onboarding-heading" className="text-sm font-semibold text-bb-text">
-            {stepHeading}
-          </h2>
-          <button
-            type="button"
-            aria-label={t('common.close')}
-            disabled={delivering}
-            onClick={handleClose}
-            className="rounded p-1 text-bb-text-dim hover:bg-bb-hover"
-          >
-            <X size={16} />
-          </button>
-        </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3">
+        {error && (
+          <DialogNotice tone={DIALOG_TONE.error} role="alert" testId="onboarding-error">
+            {wrapBackendError(error)}
+          </DialogNotice>
+        )}
 
-        <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
-          {error && (
-            <div
-              role="alert"
-              data-testid="onboarding-error"
-              className="mb-3 rounded border border-bb-error-border bg-bb-error-bg px-3 py-2 text-xs text-bb-error-fg"
-            >
-              {wrapBackendError(error)}
-            </div>
-          )}
+        {step === 'found' && match === 'mismatch' && (
+          <DialogNotice tone={DIALOG_TONE.warning} role="alert">
+            {t('dialog.onboarding.different_laser')}
+          </DialogNotice>
+        )}
 
-          {showNext && resumeLaser && news?.laser_id === resumeLaser.id && nextTitle && (
-            <div className="mb-4 border-b border-bb-border pb-3 text-sm text-bb-text" data-testid="onboarding-next">
-              {resumeLaser.brand_and_model} · {nextTitle}
-              <p className="mt-1 text-xs text-bb-text-muted">
-                {next ? t('dialog.onboarding.check_unavailable') : t('dialog.onboarding.recording_unavailable')}
-              </p>
-            </div>
-          )}
-          {step === 'scan' && <ScanStep resuming={!!resumeLaser} />}
-          {step === 'draft' && <DraftStep onClose={handleClose} />}
-          {step === 'simulate' && <TryStep />}
-          {step === 'found' && (
-            <FoundStep resumeLaser={resumeLaser} match={match}
-              onSetupKnownController={onSetupKnownController && handleSetupKnown} />
-          )}
-          {step === 'dossier' && <DossierStep />}
-          {step === 'review' && <ReviewStep />}
-          {step === 'sent' && <SentStep onDone={handleClose} />}
-        </div>
+        <section className="overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel">
+          <DialogSectionHeader
+            title={t('panels.machine.preset.laser_not_listed')}
+            description={(
+              <ol className="flex flex-wrap gap-x-4 gap-y-1">
+                {steps.map((name, index) => (
+                  <li
+                    key={name}
+                    aria-current={index === current ? 'step' : undefined}
+                    className={index === current ? 'font-semibold text-bb-accent' : 'text-bb-text-muted'}
+                  >
+                    {`${index + 1}. ${stepName(name)}`}
+                  </li>
+                ))}
+              </ol>
+            )}
+          />
+          <div className="space-y-3 p-3">
+            {showNext && resumeLaser && news?.laser_id === resumeLaser.id && nextTitle && (
+              <div className="border-b border-bb-border pb-3 text-label text-bb-text" data-testid="onboarding-next">
+                {resumeLaser.brand_and_model} · {nextTitle}
+                <p className="mt-1 text-hint text-bb-text-muted">
+                  {next ? t('dialog.onboarding.check_unavailable') : t('dialog.onboarding.recording_unavailable')}
+                </p>
+              </div>
+            )}
+            {step === 'scan' && <ScanStep resuming={!!resumeLaser} />}
+            {step === 'draft' && <DraftStep onClose={handleClose} />}
+            {step === 'simulate' && <TryStep />}
+            {step === 'found' && (
+              <FoundStep
+                resumeLaser={resumeLaser}
+                match={match}
+                onSetupKnownController={onSetupKnownController && handleSetupKnown}
+              />
+            )}
+            {step === 'dossier' && <DossierStep />}
+            {step === 'review' && <ReviewStep />}
+            {step === 'sent' && <SentStep onDone={handleClose} />}
+          </div>
+        </section>
       </div>
-    </div>
+    </MovableResizableDialogFrame>,
+    document.body,
   );
 }

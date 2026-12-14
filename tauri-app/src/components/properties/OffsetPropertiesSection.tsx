@@ -11,22 +11,20 @@ import { Toggle } from '../shared/Toggle';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { OffsetCornerStyle, OffsetDirection } from '../../types/vector';
 import { CopySimple } from '../../icons';
-import { ContextualToolPresentation, type ContextualDialogSize } from '../properties/ContextualToolSection';
+import { ContextualToolActions, ContextualToolSection } from './ContextualToolSection';
 import { createOffsetPreviewSourceFrame } from '../../canvas/offsetPreview';
 
 const OFFSET_SUBMIT_TEST_ID = 'offset-submit';
-const PROPERTIES_PRESENTATION = 'properties' as const;
-const OFFSET_DIALOG_SIZE: ContextualDialogSize = { width: 360, height: 330, minWidth: 300, minHeight: 260 };
 
-interface OffsetDialogProps {
+interface OffsetPropertiesSectionProps {
   objectIds: string[];
   onClose: () => void;
-  presentation?: 'dialog' | 'properties';
   /** Section class from the Properties card. */
   className?: string;
 }
 
-export function OffsetDialog({ objectIds, onClose, presentation = 'dialog', className }: OffsetDialogProps) {
+/** The Offset modifier as a Properties section (opened from the Modifiers toolbar, menu and shortcut). */
+export function OffsetPropertiesSection({ objectIds, onClose, className }: OffsetPropertiesSectionProps) {
   const { t } = useTranslation();
   const projectId = useProjectStore((s) => s.project?.metadata.project_id ?? null);
   // Object-array identity changes after a committed move/resize/rotate/shear.
@@ -46,7 +44,7 @@ export function OffsetDialog({ objectIds, onClose, presentation = 'dialog', clas
   // Stale-response guard (mirrors TrimTool/NodeTool request-id pattern).
   const previewReqRef = useRef(0);
   // Skip the debounce for the next preview run: true on mount (labels + ghost
-  // should resolve as soon as the dialog opens) and again when the Both-sides
+  // should resolve as soon as the section opens) and again when the Both-sides
   // default is applied (its rerun replaces a ghost we deliberately withheld).
   const immediateRunRef = useRef(true);
   // Apply the Both-sides default at most once, and never over a user's choice.
@@ -86,8 +84,8 @@ export function OffsetDialog({ objectIds, onClose, presentation = 'dialog', clas
     }
   }, [projectId, onClose]);
 
-  // Clear the canvas ghost when the dialog unmounts (covers every close path:
-  // Apply, Cancel, Escape, backdrop click, project change).
+  // Clear the canvas ghost when the section unmounts (covers every close path:
+  // Apply, Cancel, Escape, selection change, project change).
   useEffect(() => () => setOffsetPreview(null), [setOffsetPreview]);
 
   // Live preview: first run immediate (so labels + ghost resolve together),
@@ -177,20 +175,16 @@ export function OffsetDialog({ objectIds, onClose, presentation = 'dialog', clas
       await useProjectStore.getState().offsetShapes(objectIds, distance, direction, cornerStyle, deleteOriginal);
       onClose();
     } catch {
-      // Store already shows error notification; keep dialog open so user can adjust params
+      // Store already shows error notification; keep the section open so the user can adjust params
     }
   };
 
   return (
-    <ContextualToolPresentation
-      presentation={presentation}
+    <ContextualToolSection
       title={t('dialog.offset.title')}
       icon={<CopySimple size={16} />}
       testId="offset-properties-section"
-      dialogSize={OFFSET_DIALOG_SIZE}
       className={className}
-      onClose={onClose}
-      actions={{ onCancel: onClose, onApply: () => void handleSubmit(), applyTestId: OFFSET_SUBMIT_TEST_ID }}
     >
       <NumberInput
         label={labelWithUnit(t('dialog.offset.distance'), lengthUnitLabel(displayUnit))}
@@ -215,10 +209,7 @@ export function OffsetDialog({ objectIds, onClose, presentation = 'dialog', clas
         onChange={(value) => setCornerStyle(value as OffsetCornerStyle)}
       />
       <Toggle label={t('dialog.offset.delete_original')} checked={deleteOriginal} onChange={setDeleteOriginal} />
-    </ContextualToolPresentation>
+      <ContextualToolActions onCancel={onClose} onApply={() => void handleSubmit()} applyTestId={OFFSET_SUBMIT_TEST_ID} />
+    </ContextualToolSection>
   );
-}
-
-export function OffsetPropertiesSection({ objectIds, onClose, className }: Omit<OffsetDialogProps, 'presentation'>) {
-  return <OffsetDialog objectIds={objectIds} onClose={onClose} presentation={PROPERTIES_PRESENTATION} className={className} />;
 }

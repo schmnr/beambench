@@ -11,8 +11,14 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { NumberInput } from '../shared/NumberInput';
 import { NumberStepper } from '../shared/NumberStepper';
 import { Toggle } from '../shared/Toggle';
+import { Button } from '../shared/Button';
+import { Select } from '../shared/Select';
+import { TextInput } from '../shared/TextInput';
+import { Tooltip } from '../shared/Tooltip';
+import { DIALOG_TONE, DialogNotice, DialogSection } from '../shared/DialogPrimitives';
 import {
   MaterialPresetPicker,
+  QUALITY_TEST_FIELD_GRID,
   QualityTestShell,
   useQualityTestSettingsPersistence,
 } from './QualityTestShell';
@@ -177,32 +183,46 @@ function AxisNumberField({
   choices?: number[];
   clampOnBlur?: boolean;
 }) {
-  return (
-    <label className="min-w-0 space-y-1 text-xs">
-      <span className="block truncate text-bb-text-muted" title={label}>
+  // The label may be cut short in a narrow column; its tooltip shows it whole.
+  const visibleLabel = (
+    <Tooltip label={label}>
+      <span className="block truncate text-bb-text-muted" aria-hidden={choices ? true : undefined}>
         {label}
       </span>
-      {choices ? (
-        <select value={value} onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full rounded border border-bb-border bg-bb-bg px-1 py-0.5">
-          {choices.map((width) => <option key={width} value={width}>{width}</option>)}
-        </select>
-      ) : (
-        <NumberStepper
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          onBlur={() => {
-            if (clampOnBlur && min !== undefined && max !== undefined) {
-              onChange(Math.max(min, Math.min(max, value)));
-            }
-          }}
-          min={min}
-          max={max}
-          step={step}
-          containerClassName="w-full"
-          className="w-full min-w-0 rounded border border-bb-border bg-bb-input px-1.5 py-0.5 text-right text-xs text-bb-text focus:outline-none focus:border-bb-accent"
+    </Tooltip>
+  );
+  if (choices) {
+    return (
+      <div className="min-w-0 space-y-1 text-label">
+        {visibleLabel}
+        <Select
+          label={label}
+          hideLabel
+          value={String(value)}
+          options={choices.map((width) => ({ value: String(width), label: String(width) }))}
+          onChange={(next) => onChange(Number(next))}
+          selectClassName="w-full"
         />
-      )}
+      </div>
+    );
+  }
+  return (
+    <label className="min-w-0 space-y-1 text-label">
+      {visibleLabel}
+      <NumberStepper
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        onBlur={() => {
+          if (clampOnBlur && min !== undefined && max !== undefined) {
+            onChange(Math.max(min, Math.min(max, value)));
+          }
+        }}
+        min={min}
+        max={max}
+        step={step}
+        containerClassName="w-full"
+        className="h-bb-control w-full min-w-0 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors hover:border-bb-text-muted"
+      />
     </label>
   );
 }
@@ -476,74 +496,67 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
             ? 1
             : 5;
     return (
-      <div className="rounded border border-bb-border p-2 space-y-2">
-        <div className="text-xs font-medium text-bb-text">{label}</div>
-        <label className="flex items-center gap-2 text-xs">
-          <span className="w-16 text-bb-text-muted">{t('dialog.material_test.param')}</span>
-          <select
-            data-testid={`qt-material-${axisKey}-param`}
+      <DialogSection title={label}>
+        <div className="space-y-2">
+          <Select
+            label={t('dialog.material_test.param')}
+            testId={`qt-material-${axisKey}-param`}
             value={axis.param}
-            onChange={(e) => {
+            onChange={(value) => {
               setAxisMessage(null);
-              const param = e.target.value as MaterialTestAxisParam;
+              const param = value as MaterialTestAxisParam;
               updateAxis(axisKey, { param, ...axisRangeFor(param, !!galvo, source) });
             }}
-            className="flex-1 rounded border border-bb-border bg-bb-bg px-1 py-0.5 text-bb-text"
-          >
-            {[...axisOptions, ...(galvo ? galvoAxisOptions : [])].map((option) => (
-              <option
-                key={option.value}
-                value={option.value}
-                disabled={
-                  option.value === settings[axisKey === 'x_axis' ? 'y_axis' : 'x_axis'].param ||
-                  (option.value === 'interval' && intervalDisabled) ||
-                  !axisParamAvailable(option.value, source)
-                }
-              >
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="grid grid-cols-3 gap-2">
-          <AxisNumberField
-            label={t('dialog.material_test.count')}
-            value={axis.count}
-            onChange={(v) => updateAxis(axisKey, { count: v })}
-            min={1}
-            max={10}
-            step={1}
+            selectClassName="min-w-0 flex-1"
+            options={[...axisOptions, ...(galvo ? galvoAxisOptions : [])].map((option) => ({
+              value: option.value,
+              label: option.label,
+              disabled:
+                option.value === settings[axisKey === 'x_axis' ? 'y_axis' : 'x_axis'].param ||
+                (option.value === 'interval' && intervalDisabled) ||
+                !axisParamAvailable(option.value, source),
+            }))}
           />
-          <AxisNumberField
-            label={axisValueLabel(t('dialog.material_test.min'), axis, displayUnit, speedLabel)}
-            value={axisDisplayValue(axis, 'min', displayUnit, speedTimeUnit)}
-            onChange={(v) =>
-              updateAxis(axisKey, {
-                min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
-              })
-            }
-            choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
-            clampOnBlur={axis.param === 'frequency'}
-            min={min}
-            max={max}
-            step={step}
-          />
-          <AxisNumberField
-            label={axisValueLabel(t('dialog.material_test.max'), axis, displayUnit, speedLabel)}
-            value={axisDisplayValue(axis, 'max', displayUnit, speedTimeUnit)}
-            onChange={(v) =>
-              updateAxis(axisKey, {
-                max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
-              })
-            }
-            choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
-            clampOnBlur={axis.param === 'frequency'}
-            min={min}
-            max={max}
-            step={step}
-          />
+          <div className="grid grid-cols-3 gap-2">
+            <AxisNumberField
+              label={t('dialog.material_test.count')}
+              value={axis.count}
+              onChange={(v) => updateAxis(axisKey, { count: v })}
+              min={1}
+              max={10}
+              step={1}
+            />
+            <AxisNumberField
+              label={axisValueLabel(t('dialog.material_test.min'), axis, displayUnit, speedLabel)}
+              value={axisDisplayValue(axis, 'min', displayUnit, speedTimeUnit)}
+              onChange={(v) =>
+                updateAxis(axisKey, {
+                  min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
+                })
+              }
+              choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+              clampOnBlur={axis.param === 'frequency'}
+              min={min}
+              max={max}
+              step={step}
+            />
+            <AxisNumberField
+              label={axisValueLabel(t('dialog.material_test.max'), axis, displayUnit, speedLabel)}
+              value={axisDisplayValue(axis, 'max', displayUnit, speedTimeUnit)}
+              onChange={(v) =>
+                updateAxis(axisKey, {
+                  max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
+                })
+              }
+              choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+              clampOnBlur={axis.param === 'frequency'}
+              min={min}
+              max={max}
+              step={step}
+            />
+          </div>
         </div>
-      </div>
+      </DialogSection>
     );
   };
 
@@ -570,89 +583,69 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
     >
       <MaterialPresetPicker seedOperation="fill" onApplied={onPresetApplied} />
 
-      <div className="rounded border border-bb-border p-2 space-y-2">
+      <div className="rounded-bb-control border border-bb-border p-2 space-y-2">
         <div className="flex items-center gap-2">
-          <select
-            data-testid="qt-material-recipe-select"
-            value={selectedRecipeId}
-            onChange={(e) => {
-              setSelectedRecipeId(e.target.value);
-              setRecipeName(recipes.find((r) => r.id === e.target.value)?.name ?? '');
-            }}
-            className="min-w-0 flex-1 rounded border border-bb-border bg-bb-bg px-1 py-0.5 text-xs text-bb-text"
-          >
-            <option value="">{t('dialog.material_test.custom_recipe')}</option>
-            {recipes.map((recipe) => (
-              <option key={recipe.id} value={recipe.id}>
-                {recipe.name}
-              </option>
-            ))}
-          </select>
-          <button
-            data-testid="qt-material-recipe-load"
-            className="rounded bg-bb-bg px-2 py-1 text-xs text-bb-text disabled:opacity-50"
-            disabled={!selectedRecipeId}
-            onClick={loadRecipe}
-          >
+          <div className="min-w-0 flex-1">
+            <Select
+              label={t('file_dialogs.filter_material_test_recipes')}
+              hideLabel
+              truncateLabel
+              testId="qt-material-recipe-select"
+              value={selectedRecipeId}
+              onChange={(value) => {
+                setSelectedRecipeId(value);
+                setRecipeName(recipes.find((r) => r.id === value)?.name ?? '');
+              }}
+              selectClassName="min-w-0 flex-1"
+              options={[
+                { value: '', label: t('dialog.material_test.custom_recipe') },
+                ...recipes.map((recipe) => ({ value: recipe.id, label: recipe.name })),
+              ]}
+            />
+          </div>
+          <Button data-testid="qt-material-recipe-load" disabled={!selectedRecipeId} onClick={loadRecipe}>
             {t('dialog.material_test.load')}
-          </button>
-          <button
-            data-testid="qt-material-recipe-delete"
-            className="rounded bg-bb-bg px-2 py-1 text-xs text-bb-text disabled:opacity-50"
-            disabled={!selectedRecipeId}
-            onClick={() => void deleteRecipe()}
-          >
+          </Button>
+          <Button data-testid="qt-material-recipe-delete" disabled={!selectedRecipeId} onClick={() => void deleteRecipe()}>
             {t('dialog.material_test.delete')}
-          </button>
+          </Button>
         </div>
         <div className="flex items-center gap-2">
-          <input
-            data-testid="qt-material-recipe-name"
-            value={recipeName}
-            onChange={(e) => setRecipeName(e.target.value)}
-            placeholder={t('dialog.material_test.recipe_name')}
-            className="min-w-0 flex-1 rounded border border-bb-border bg-bb-input px-2 py-1 text-xs text-bb-text"
-          />
-          <button
-            data-testid="qt-material-recipe-save"
-            className="rounded bg-bb-bg px-2 py-1 text-xs text-bb-text"
-            onClick={() => void saveRecipe()}
-          >
+          <div className="min-w-0 flex-1">
+            <TextInput
+              label={t('dialog.material_test.recipe_name')}
+              data-testid="qt-material-recipe-name"
+              value={recipeName}
+              onChange={setRecipeName}
+              placeholder={t('dialog.material_test.recipe_name')}
+              inputWidthClassName="min-w-0 flex-1"
+            />
+          </div>
+          <Button data-testid="qt-material-recipe-save" onClick={() => void saveRecipe()}>
             {t('dialog.material_test.save_recipe')}
-          </button>
-          <button
-            data-testid="qt-material-recipe-import"
-            className="rounded bg-bb-bg px-2 py-1 text-xs text-bb-text"
-            onClick={() => void importRecipes()}
-          >
+          </Button>
+          <Button data-testid="qt-material-recipe-import" onClick={() => void importRecipes()}>
             {t('dialog.material_test.import')}
-          </button>
-          <button
-            data-testid="qt-material-recipe-export"
-            className="rounded bg-bb-bg px-2 py-1 text-xs text-bb-text"
-            onClick={() => void exportRecipes()}
-          >
+          </Button>
+          <Button data-testid="qt-material-recipe-export" onClick={() => void exportRecipes()}>
             {t('dialog.material_test.export')}
-          </button>
+          </Button>
         </div>
       </div>
 
       {axisMessage && (
-        <div
-          data-testid="qt-material-axis-message"
-          className="text-[11px] text-bb-warning-fg bg-bb-warning-bg border border-bb-warning-border rounded px-2 py-1"
-        >
+        <DialogNotice tone={DIALOG_TONE.warning} testId="qt-material-axis-message">
           {axisMessage}
-        </div>
+        </DialogNotice>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className={QUALITY_TEST_FIELD_GRID}>
         {renderAxisEditor('x_axis', t('dialog.material_test.x_axis'))}
         {renderAxisEditor('y_axis', t('dialog.material_test.y_axis'))}
       </div>
 
       {galvo && (
-        <div className="rounded border border-bb-border p-2" data-testid="qt-material-galvo">
+        <div className="rounded-bb-control border border-bb-border p-2" data-testid="qt-material-galvo">
           <GalvoEntryControls
             bsl={isBslGalvo}
             profile={galvo}
@@ -662,22 +655,14 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <label className="flex items-center gap-2 text-xs">
-          <span className="text-bb-text-muted shrink-0">{t('dialog.material_test.operation')}</span>
-          <select
-            data-testid="qt-material-operation"
-            value={settings.sample_entry.operation}
-            onChange={(e) => setOperation(e.target.value as OperationType)}
-            className="flex-1 rounded border border-bb-border bg-bb-bg px-1 py-0.5 text-bb-text"
-          >
-            {operationOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className={QUALITY_TEST_FIELD_GRID}>
+        <Select
+          label={t('dialog.material_test.operation')}
+          testId="qt-material-operation"
+          value={settings.sample_entry.operation}
+          onChange={(value) => setOperation(value as OperationType)}
+          options={operationOptions}
+        />
         <NumberInput
           label={t('dialog.material_test.base_speed', { unit: speedLabel })}
           value={speedInputValue(settings.sample_entry.speed_mm_min, displayUnit, speedTimeUnit)}
@@ -759,7 +744,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-bb-border pt-2">
+      <div className={`${QUALITY_TEST_FIELD_GRID} border-t border-bb-border pt-2`}>
         <Toggle
           label={t('dialog.material_test.text_labels')}
           checked={settings.enable_text}
@@ -817,7 +802,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
           onChange={(v) => update('absolute_center_enabled', v)}
         />
         {settings.absolute_center_enabled && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className={QUALITY_TEST_FIELD_GRID}>
             <NumberInput
               label={labelWithUnit(t('dialog.material_test.center_x'), lengthUnitLabel(displayUnit))}
               value={roundDisplayLength(mmToDisplay(settings.x_center_mm, displayUnit), displayUnit)}

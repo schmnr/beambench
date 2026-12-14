@@ -287,9 +287,9 @@ describe('Design parity: status bar readouts (13.10)', () => {
   it('13.10 selection bounds and the zoom buttons', async () => {
     await renderDesign(rectSelected);
     expect(screen.getByTestId('selection-bounds')).toHaveTextContent('1 obj');
-    expect(screen.getByRole('button', { name: '-' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^\d+%$/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '+' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
   });
 
   it('13.10 the measure tool shows the measurement status readout', async () => {

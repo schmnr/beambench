@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
 import { Field } from '../../shared/Field';
+import { TextInput } from '../../shared/TextInput';
+import { TextArea } from '../../shared/TextArea';
+import { dialogControlClassName } from '../../shared/DialogPrimitives';
 import { SegmentedControl } from '../../shared/SegmentedControl';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import type { MotionKind, OnboardingPeripherals } from '../../../types/onboarding';
@@ -66,26 +69,26 @@ export function DossierStep() {
         label={t('dialog.onboarding.field_brand_model')}
         error={modelError ?? undefined}
       >
-        <input
-          type="text"
+        <TextInput
+          label={t('dialog.onboarding.field_brand_model')}
           value={dossier.brand_and_model}
-          onChange={(e) => {
+          onChange={(value) => {
             setModelError(null);
-            updateDossier({ brand_and_model: e.target.value });
+            updateDossier({ brand_and_model: value });
           }}
           placeholder={t('dialog.onboarding.field_brand_model_placeholder')}
-          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          inputWidthClassName="w-64"
           data-testid="onboarding-model-input"
         />
       </Field>
 
       <Field label={t('dialog.onboarding.field_laser_sources')}>
-        <input
-          type="text"
+        <TextInput
+          label={t('dialog.onboarding.field_laser_sources')}
           value={dossier.laser_sources}
-          onChange={(e) => updateDossier({ laser_sources: e.target.value })}
+          onChange={(value) => updateDossier({ laser_sources: value })}
           placeholder={t('dialog.onboarding.field_laser_sources_placeholder')}
-          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          inputWidthClassName="w-64"
           data-testid="onboarding-sources-input"
         />
       </Field>
@@ -101,24 +104,18 @@ export function DossierStep() {
 
       <Field label={t('dialog.onboarding.field_work_area')}>
         <div className="flex items-center gap-1.5">
-          <input
-            type="number"
-            min={1}
-            value={widthText}
+          <input type="number" min={1} value={widthText}
             onChange={(e) => setWidthText(e.target.value)}
             aria-label={t('dialog.onboarding.field_work_width')}
             placeholder={t('dialog.onboarding.field_work_width')}
-            className="h-bb-control w-24 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+            className={`${dialogControlClassName} w-24`}
           />
-          <span className="text-xs text-bb-text-muted" aria-hidden="true">×</span>
-          <input
-            type="number"
-            min={1}
-            value={heightText}
+          <span className="text-label text-bb-text-muted" aria-hidden="true">×</span>
+          <input type="number" min={1} value={heightText}
             onChange={(e) => setHeightText(e.target.value)}
             aria-label={t('dialog.onboarding.field_work_height')}
             placeholder={t('dialog.onboarding.field_work_height')}
-            className="h-bb-control w-24 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+            className={`${dialogControlClassName} w-24`}
           />
         </div>
       </Field>
@@ -131,10 +128,9 @@ export function DossierStep() {
           {PERIPHERAL_KEYS.map((key) => (
             <label
               key={key}
-              className="flex cursor-pointer items-center gap-1.5 text-xs text-bb-text"
+              className="flex cursor-pointer items-center gap-1.5 text-label text-bb-text"
             >
-              <input
-                type="checkbox"
+              <input type="checkbox"
                 checked={dossier.peripherals[key]}
                 onChange={(e) =>
                   updateDossier({
@@ -149,30 +145,31 @@ export function DossierStep() {
       </div>
 
       <Field label={t('dialog.onboarding.field_manual_url')}>
-        <input
+        <TextInput
+          label={t('dialog.onboarding.field_manual_url')}
           type="url"
           value={dossier.manual_url ?? ''}
-          onChange={(e) =>
-            updateDossier({ manual_url: e.target.value.trim() ? e.target.value : null })
+          onChange={(value) =>
+            updateDossier({ manual_url: value.trim() ? value : null })
           }
           placeholder={t('dialog.onboarding.field_manual_url_placeholder')}
-          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          inputWidthClassName="w-64"
         />
       </Field>
 
       <Field label={t('dialog.onboarding.field_optional_email')}>
-        <input
+        <TextInput
+          label={t('dialog.onboarding.field_optional_email')}
           type="email"
           value={replyToEmail}
-          onChange={(e) => setReplyToEmail(e.target.value)}
+          onChange={setReplyToEmail}
           placeholder={t('dialog.onboarding.field_optional_email_placeholder')}
-          className="h-bb-control w-64 rounded-bb-control border border-bb-border bg-bb-bg px-2 text-xs text-bb-text outline-none focus:border-bb-accent"
+          inputWidthClassName="w-64"
         />
       </Field>
 
-      <label className="flex cursor-pointer items-center gap-2 text-xs text-bb-text">
-        <input
-          type="checkbox"
+      <label className="flex cursor-pointer items-center gap-2 text-label text-bb-text">
+        <input type="checkbox"
           checked={dossier.willing_to_test}
           onChange={(e) => updateDossier({ willing_to_test: e.target.checked })}
           data-testid="onboarding-willing-to-test"
@@ -180,16 +177,13 @@ export function DossierStep() {
         <span>{t('dialog.onboarding.field_willing_to_test')}</span>
       </label>
 
-      <label className="grid gap-1 text-xs text-bb-text-soft">
-        <span>{t('dialog.onboarding.field_notes')}</span>
-        <textarea
-          rows={3}
-          value={dossier.notes}
-          onChange={(e) => updateDossier({ notes: e.target.value })}
-          placeholder={t('dialog.onboarding.field_notes_placeholder')}
-          className="resize-none rounded-bb-control border border-bb-border bg-bb-bg px-2 py-1.5 text-xs text-bb-text outline-none focus:border-bb-accent"
-        />
-      </label>
+      <TextArea
+        label={t('dialog.onboarding.field_notes')}
+        rows={3}
+        value={dossier.notes}
+        onChange={(value) => updateDossier({ notes: value })}
+        placeholder={t('dialog.onboarding.field_notes_placeholder')}
+      />
 
       <div className="flex justify-between pt-2">
         <Button

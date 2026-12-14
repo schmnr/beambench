@@ -38,10 +38,15 @@ export function NumberStepper({
   const [empty, setEmpty] = useState(false);
   useEffect(() => { setEmpty(false); }, [value, disabled]);
   const [fieldLabel, setFieldLabel] = useState(explicitLabel ?? 'value');
+  // Read the label text after every render, not once: a label can change while
+  // the field stays mounted (a mm/in unit switch). Same text, no state update.
+  // No dependency list on purpose: the label lives outside this component's props.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const labels = Array.from(inputRef.current?.labels ?? []).map(label => label.textContent?.trim()).filter(Boolean);
-    setFieldLabel(explicitLabel ?? (labels.join(' ') || 'value'));
-  }, [explicitLabel]);
+    const next = explicitLabel ?? (labels.join(' ') || 'value');
+    setFieldLabel((current) => (current === next ? current : next));
+  });
   const inputRef = useRef<HTMLInputElement>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
