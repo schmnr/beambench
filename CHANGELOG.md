@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Right-click menus have the refreshed look and work fully from the keyboard:
+  arrow keys move, Enter or Space chooses, Escape closes, and typing a letter
+  jumps to a matching item. While a menu is open, these keys act on the menu
+  only. Select Similar is greyed out when nothing is selected.
+
 - Panel docks have the refreshed look: each panel tab shows an icon, floating
   panels sit on a raised card with named Dock and Close buttons, the dock edges
   are thin lines that can also be moved with the arrow keys, and the machine
