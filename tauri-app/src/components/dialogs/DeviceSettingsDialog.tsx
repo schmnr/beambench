@@ -41,6 +41,7 @@ import { ManualSerialConnection } from '../machine/ManualSerialConnection';
 import { jczUsbDeviceId, jczUsbDeviceLabel } from '../../utils/jczUsb';
 import { STATE_TONE_DOT_CLASS, useMachineTone } from '../machine/stateColors';
 import { DeviceSection } from '../machine/DeviceSection';
+import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { EmptyState } from '../shared/EmptyState';
 import {
@@ -871,14 +872,13 @@ function ConnectionTab({ active }: { active: boolean }) {
 
       {!isConnected && (
         <div className="border-t border-bb-border pt-2">
-          <button
-            type="button"
-            className="text-xs text-bb-accent underline underline-offset-2 hover:text-bb-accent-hover"
+          <Button
+            tone="quiet"
             onClick={() => openLaserOnboarding()}
             data-testid="connection-tab-laser-not-listed"
           >
             {t('panels.machine.preset.laser_not_listed')}
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -1789,14 +1789,13 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
             : 'dialog.device_settings.no_discovery_candidates')}
           action={
             discoveryState.phase === 'completed' ? (
-              <button
-                type="button"
-                className="mt-1 rounded border border-bb-border px-2.5 py-1 text-xs text-bb-text hover:bg-bb-hover"
+              <Button
+                className="mt-1"
                 onClick={() => openLaserOnboarding()}
                 data-testid="discovery-tab-laser-not-listed"
               >
                 {t('panels.machine.preset.laser_not_listed')}
-              </button>
+              </Button>
             ) : undefined
           }
         />
@@ -1903,14 +1902,12 @@ function DiscoveryTab({ bslProfile = false, onG3Added }: { bslProfile?: boolean;
           {discoveryState.phase === 'completed' &&
             !candidates.some((candidate) => candidate.controller_model !== 'unknown') && (
               <div className="pt-2 text-center">
-                <button
-                  type="button"
-                  className="rounded border border-bb-border px-2.5 py-1 text-xs text-bb-text hover:bg-bb-hover"
+                <Button
                   onClick={() => openLaserOnboarding()}
                   data-testid="discovery-tab-laser-not-listed"
                 >
                   {t('panels.machine.preset.laser_not_listed')}
-                </button>
+                </Button>
               </div>
             )}
         </div>

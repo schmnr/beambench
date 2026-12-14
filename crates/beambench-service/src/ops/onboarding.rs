@@ -1,7 +1,7 @@
 //! Unsupported laser onboarding: read-only hardware snapshots, safe serial
 //! probing, remembered lasers, and compact onboarding report entries.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::net::Ipv4Addr;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -980,6 +980,7 @@ fn ipv4_kind_rank(kind: &str) -> u8 {
 
 #[cfg(unix)]
 fn enumerate_network_interfaces() -> Vec<ObservedNetworkInterface> {
+    use std::collections::HashMap;
     use std::ffi::CStr;
 
     let mut by_name: HashMap<String, (&'static str, bool)> = HashMap::new();
