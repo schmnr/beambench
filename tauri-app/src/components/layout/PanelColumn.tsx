@@ -148,6 +148,7 @@ export function PanelColumn({ side, showMachineProfile = false }: {
   const activeProfile = useMachineStore(
     (state) => (state.profiles ?? []).find((profile) => profile.id === state.activeProfileId) ?? null,
   );
+  const profileName = activeProfile?.name ?? t('panels.machine.laser.no_machine');
   const [showProfiles, setShowProfiles] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const canSplit = activeIndices.length < 3;
@@ -166,7 +167,7 @@ export function PanelColumn({ side, showMachineProfile = false }: {
             type="button"
             className={`${canSplit ? '' : 'mb-2 '}flex max-w-full items-center gap-1.5 self-start rounded-[6px] bg-bb-surface-2 py-[3px] pl-[9px] pr-[7px] text-label font-medium text-bb-text-soft shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))] transition-colors hover:bg-bb-surface-3 hover:text-bb-text`}
             onClick={() => setShowProfiles(true)}
-            aria-label={manageProfilesLabel}
+            aria-label={`${profileName}. ${manageProfilesLabel}`}
             data-testid="machine-profile-chip"
           >
             <span
@@ -174,7 +175,7 @@ export function PanelColumn({ side, showMachineProfile = false }: {
               className={`h-2 w-2 shrink-0 rounded-full ${STATE_TONE_DOT_CLASS[machineTone]}`}
               data-testid="machine-profile-chip-state"
             />
-            <span className="truncate">{activeProfile?.name ?? t('panels.machine.laser.no_machine')}</span>
+            <span className="truncate">{profileName}</span>
           </button>
         </Tooltip>
       )}

@@ -10,6 +10,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { PropertiesPanel } from '../../../properties/PropertiesPanel';
 import { useProjectStore } from '../../../../stores/projectStore';
 import { useUiStore } from '../../../../stores/uiStore';
+import { optionLabels, selectedOptionLabel } from '../../../../test-utils/selectHelpers';
 import {
   circularArraySession,
   inches,
@@ -378,8 +379,12 @@ describe('Design parity: modifier sections (11.17)', () => {
     const section = within(screen.getByTestId('offset-properties-section'));
     expect(section.getByText('Offset Shapes')).toBeInTheDocument();
     expect(section.getByLabelText(/^Distance/)).toBeInTheDocument();
-    expect(section.getByText('Direction')).toBeInTheDocument();
-    expect(section.getByText('Corner Style')).toBeInTheDocument();
+    // Both are already the shared themed Select (combobox + listbox).
+    expect(section.getByRole('combobox', { name: 'Direction' })).toBeInTheDocument();
+    expect(selectedOptionLabel('Direction')).toBe('Outward');
+    expect(optionLabels('Direction')).toEqual(['Outward', 'Inward', 'Both']);
+    expect(section.getByRole('combobox', { name: 'Corner Style' })).toBeInTheDocument();
+    expect(optionLabels('Corner Style')).toEqual(['Miter', 'Round', 'Bevel']);
     expect(section.getByRole('checkbox', { name: 'Delete original' })).toBeInTheDocument();
     expect(section.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     expect(section.getByTestId('offset-submit')).toHaveTextContent('Apply');
@@ -397,9 +402,12 @@ describe('Design parity: modifier sections (11.17)', () => {
     for (const label of [/^Columns/, /^Total Width/, /^Rows/, /^Total Height/, /^H Spacing/, /^V Spacing/, /^X Column Shift/, /^Y Row Shift/]) {
       expect(section.getByLabelText(label), String(label)).toBeInTheDocument();
     }
-    for (const text of ['Mirror Alternate Cols', 'Mirror Alternate Rows', 'Half Shift (Brickwork)', 'Reverse Horizontal', 'Reverse Vertical', 'Random Orientation', 'Group Results', 'Create Virtual Array']) {
-      expect(section.getByText(text), text).toBeInTheDocument();
+    // Task 11 names these toggles; today each is an unlabelled checkbox in its label row.
+    const toggleTexts = ['Mirror Alternate Cols', 'Mirror Alternate Rows', 'Half Shift (Brickwork)', 'Reverse Horizontal', 'Reverse Vertical', 'Random Orientation', 'Group Results', 'Create Virtual Array'];
+    for (const text of toggleTexts) {
+      expect(within(section.getByText(text).parentElement!).getByRole('checkbox'), text).toBeInTheDocument();
     }
+    expect(section.getAllByRole('checkbox')).toHaveLength(toggleTexts.length);
     expect(section.getByText(/Current footprint/)).toBeInTheDocument();
     expect(section.getByTestId('grid-array-submit')).toBeEnabled();
   });
@@ -415,7 +423,12 @@ describe('Design parity: modifier sections (11.17)', () => {
     expect(section.getByLabelText(/^Start Angle/)).toBeInTheDocument();
     expect(section.getByLabelText(/^End Angle/)).toBeInTheDocument();
     expect(section.getByText('Step Angle')).toBeInTheDocument();
-    for (const text of ['Rotate Copies', 'Group Results', 'Create Virtual Array']) expect(section.getByText(text), text).toBeInTheDocument();
+    // Task 11 names these toggles; today each is an unlabelled checkbox in its label row.
+    const toggleTexts = ['Rotate Copies', 'Group Results', 'Create Virtual Array'];
+    for (const text of toggleTexts) {
+      expect(within(section.getByText(text).parentElement!).getByRole('checkbox'), text).toBeInTheDocument();
+    }
+    expect(section.getAllByRole('checkbox')).toHaveLength(toggleTexts.length);
     expect(section.getByTestId('circular-array-submit')).toBeInTheDocument();
     await act(async () => { fireEvent.change(mode, { target: { value: 'chooseObject' } }); });
     expect(section.getByTestId('center-object-select')).toBeInTheDocument();

@@ -61,6 +61,9 @@ describe('Design parity: tool rail (12.1)', () => {
     for (const name of ['Library', 'Select', 'Draw', 'Rectangle', 'Text', 'Node Edit', 'Trim', 'Tabs', 'Warp', 'Measure']) {
       expect(button(name), name).toBeEnabled();
     }
+    // Task 4 marks the active tool with aria-pressed; today IconButton's active classes mark it.
+    expect(button('Select')).toHaveClass('bg-bb-accent/15', 'text-bb-accent');
+    expect(button('Draw')).not.toHaveClass('bg-bb-accent/15');
     expect(screen.queryByRole('button', { name: 'Laser Position' })).toBeNull();
     expect(document.querySelector('[data-icon="library-archive"]')).not.toBeNull();
   });
@@ -71,9 +74,12 @@ describe('Design parity: tool rail (12.1)', () => {
     const trigger = button('Rectangle');
     const arrow = trigger.querySelector('span:last-child') as HTMLElement;
     await act(async () => { fireEvent.pointerDown(arrow); fireEvent.click(arrow); });
-    for (const name of ['Rectangle', 'Ellipse', 'Triangle', 'Pentagon', 'Polygon', 'Octagon', 'Star', 'Dual Star']) {
-      expect(screen.getAllByRole('button', { name: new RegExp(`^${name}`) }).length, name).toBeGreaterThanOrEqual(1);
-    }
+    // The flyout is a portal on document.body with no role or test id yet (Task 4); find it through an item only it has.
+    const flyout = screen.getByRole('button', { name: 'Ellipse' }).parentElement as HTMLElement;
+    expect(flyout).not.toContainElement(trigger);
+    expect(within(flyout).getAllByRole('button').map((b) => b.textContent)).toEqual(
+      ['Rectangle', 'Ellipse', 'Triangle', 'Pentagon', 'Polygon', 'Octagon', 'Star', 'Dual Star'],
+    );
   });
 
   it.todo('Task 4: the shape split button opens with Enter/Space and the flyout is a keyboard menu (role="menu")');
@@ -268,10 +274,10 @@ describe('Design parity: Project Notes (12.8) and Connection Diagnostics (12.9)'
     expect(screen.getByTestId('notes-save')).toBeDisabled();
   });
 
-  it('12.9 stage 4 surface: Connection Diagnostics renders its heading', async () => {
+  it('12.9 stage 4 surface: Connection Diagnostics renders its panel body', async () => {
     await renderDesign(lineLayer);
     await showDesignPanel('connection_diagnostics');
-    expect(screen.getAllByText('Connection Diagnostics').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'Refresh diagnostics' })).toBeInTheDocument();
   });
 
   it('library drawer is absent in Run mode', async () => {

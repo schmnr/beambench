@@ -20,8 +20,6 @@ import { makeTextObjectData } from '../../../../test-utils/projectFixtures';
 import type { ProjectObject } from '../../../../types/project';
 import {
   GROUP_ID,
-  IMAGE_ID,
-  MULTI_IDS,
   RECT_ID,
   TEXT_ID,
   groupSelected,
@@ -105,13 +103,11 @@ describe('Design parity: canvas right-click menu (13.5, 13.6)', () => {
   it('13.6 multi-selection: Group enabled', async () => {
     await openCanvasMenu(multiSelected);
     expect(item('group')).toBeEnabled();
-    expect(MULTI_IDS).toHaveLength(3);
   });
 
   it('13.6 a group: Ungroup enabled', async () => {
     await openCanvasMenu(groupSelected);
     expect(item('ungroup')).toBeEnabled();
-    expect(GROUP_ID).toBe('obj-group');
   });
 
   it('13.6 a locked object: Unlock Selected Shapes', async () => {
@@ -126,13 +122,11 @@ describe('Design parity: canvas right-click menu (13.5, 13.6)', () => {
   it('13.6 a text object: Edit Text', async () => {
     await openCanvasMenu(textSelected);
     expect(item('edit-text')).toHaveTextContent('Edit Text');
-    expect(TEXT_ID).toBe('obj-text');
   });
 
   it('13.6 an image: Trace, Adjust, Export Processed Image, Remove Mask', async () => {
     await openCanvasMenu(imageSelected);
     for (const id of ['trace-image', 'adjust-image', 'save-processed-bitmap', 'remove-image-mask']) expect(item(id), id).toBeInTheDocument();
-    expect(IMAGE_ID).toBe('obj-image');
   });
 
   it('13.6 the node tool adds "Extract Selected Nodes to New Path"', async () => {

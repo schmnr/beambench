@@ -154,7 +154,7 @@ describe('RightPanel', () => {
     renderWithDnd(<PanelColumn side="right" showMachineProfile />);
     const chip = screen.getByTestId('machine-profile-chip');
     expect(chip.textContent).toContain('Diode');
-    expect(chip.getAttribute('aria-label')).toBe('Manage Machine Profiles...');
+    expect(chip.getAttribute('aria-label')).toBe('Diode. Manage Machine Profiles...');
     expect(chip.getAttribute('title')).toBeNull();
     expect(chip.className).not.toMatch(/\bbg-bb-accent\b/);
     expect(chip.className).toContain('bg-bb-surface-2');

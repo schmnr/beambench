@@ -2,7 +2,7 @@
  * Design mode parity, Layers panel and layer settings (parity Part 10): the
  * layer card, colour picker, sub-layer stack, every mode block, galvo fields,
  * 3D Sliced, fill angles, the Cut Settings dialog and the layer tab strip.
- * Layer menus are in menus.test.tsx; the image object panel (10.19) is in
+ * Layer menus are in canvas.test.tsx; the image object panel (10.19) is in
  * properties.test.tsx because it renders in Properties.
  */
 import '@testing-library/jest-dom/vitest';

@@ -35,8 +35,9 @@ describe('Design parity: right column (section 1)', () => {
     await renderDesign(lineLayer);
     const chip = screen.getByTestId('machine-profile-chip');
     expect(chip).toHaveTextContent('Diode');
-    // Task 2 turned the title into a Tooltip; the chip is named by the old title text.
-    expect(chip).toHaveAccessibleName('Manage Machine Profiles...');
+    // Task 2 turned the title into a Tooltip; the name carries the active profile, then the action.
+    expect(chip).toHaveAccessibleName('Diode. Manage Machine Profiles...');
+    expect(chip.getAttribute('aria-label')).toContain('Diode');
     expect(chip).not.toHaveAttribute('title');
     fireEvent.click(chip);
     expect(screen.getByTestId('devices-dialog')).toBeInTheDocument();
@@ -50,6 +51,7 @@ describe('Design parity: right column (section 1)', () => {
   it('1 the chip reads "No Machine" without a profile', async () => {
     await renderDesign(() => { lineLayer(); useMachineStore.setState({ profiles: [], activeProfileId: null }); });
     expect(screen.getByTestId('machine-profile-chip')).toHaveTextContent('No Machine');
+    expect(screen.getByTestId('machine-profile-chip')).toHaveAccessibleName('No Machine. Manage Machine Profiles...');
   });
 
   it('0/1 column wrapper, zone body and the three Design tabs in one strip', async () => {
