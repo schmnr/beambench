@@ -27,6 +27,8 @@ const CONTROL_SELECTOR = [
 ].join(',');
 
 export function shouldCanvasHandleTab(target: EventTarget | null): boolean {
+  // A modal dialog owns Tab, whatever has focus (focus can rest on the body).
+  if (document.querySelector('[data-bb-dialog-frame]')) return false;
   if (!target) return true;
   // The window or document itself: nothing has focus.
   if (typeof (target as Element).closest !== 'function') return true;

@@ -1098,3 +1098,14 @@ describe('Tests on a galvo laser', () => {
     expect(request.speed_mm_min).toBe(60000);
   });
 });
+
+describe('two-column field grid', () => {
+  it('lets cells and their label text shrink so a long label cannot cover the next field', async () => {
+    const { QUALITY_TEST_FIELD_GRID } = await import('../QualityTestShell');
+    const classes = QUALITY_TEST_FIELD_GRID.split(' ');
+    expect(classes).toContain('grid-cols-2');
+    expect(classes).toContain('[&>*]:min-w-0');
+    expect(classes).toContain('[&>*>span:first-child]:min-w-0');
+    expect(classes).toContain('[&>*>span:first-child]:shrink');
+  });
+});

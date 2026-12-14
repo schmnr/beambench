@@ -66,4 +66,10 @@ describe('shouldCanvasHandleTab', () => {
     const host = mount('<div id="t" tabindex="-1"></div>');
     expect(shouldCanvasHandleTab(host.querySelector('#t'))).toBe(true);
   });
+
+  it('never handles Tab while a dialog is open, even with focus on the body', () => {
+    mount('<div data-bb-dialog-frame role="dialog"><button>OK</button></div>');
+    expect(shouldCanvasHandleTab(document.body)).toBe(false);
+    expect(shouldCanvasHandleTab(null)).toBe(false);
+  });
 });

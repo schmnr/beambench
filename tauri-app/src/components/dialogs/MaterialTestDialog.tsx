@@ -18,6 +18,7 @@ import { Tooltip } from '../shared/Tooltip';
 import { DIALOG_TONE, DialogNotice, DialogSection } from '../shared/DialogPrimitives';
 import {
   MaterialPresetPicker,
+  QUALITY_TEST_FIELD_GRID,
   QualityTestShell,
   useQualityTestSettingsPersistence,
 } from './QualityTestShell';
@@ -638,7 +639,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         </DialogNotice>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className={QUALITY_TEST_FIELD_GRID}>
         {renderAxisEditor('x_axis', t('dialog.material_test.x_axis'))}
         {renderAxisEditor('y_axis', t('dialog.material_test.y_axis'))}
       </div>
@@ -654,7 +655,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className={QUALITY_TEST_FIELD_GRID}>
         <Select
           label={t('dialog.material_test.operation')}
           testId="qt-material-operation"
@@ -743,7 +744,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-bb-border pt-2">
+      <div className={`${QUALITY_TEST_FIELD_GRID} border-t border-bb-border pt-2`}>
         <Toggle
           label={t('dialog.material_test.text_labels')}
           checked={settings.enable_text}
@@ -801,7 +802,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
           onChange={(v) => update('absolute_center_enabled', v)}
         />
         {settings.absolute_center_enabled && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className={QUALITY_TEST_FIELD_GRID}>
             <NumberInput
               label={labelWithUnit(t('dialog.material_test.center_x'), lengthUnitLabel(displayUnit))}
               value={roundDisplayLength(mmToDisplay(settings.x_center_mm, displayUnit), displayUnit)}

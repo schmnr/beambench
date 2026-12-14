@@ -940,7 +940,7 @@
     "material_test": {
       "title": "Materialtest",
       "axis_speed": "Geschwindigkeit",
-      "axis_power": "Macht",
+      "axis_power": "Leistung",
       "axis_interval": "Intervall",
       "axis_passes": "Pässe",
       "operation_fill": "Füllen",
@@ -1024,7 +1024,7 @@
       "galvo_frequency": "Frequenz (kHz)",
       "reset_galvo_frequency": "Profilfrequenz verwenden",
       "galvo_pulse_width": "Pulsbreite (ns)",
-      "shade_by_power": "Schatten durch Macht",
+      "shade_by_power": "Nach Leistung schattieren",
       "invert": "Invertieren",
       "generating": "Vorschau wird erstellt...",
       "generation_failed": "Die Erstellung der Vorschau ist fehlgeschlagen",

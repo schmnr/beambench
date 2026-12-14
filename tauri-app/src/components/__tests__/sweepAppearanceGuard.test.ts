@@ -6,6 +6,9 @@ import {
   findAppearanceViolations,
 } from '../../test-utils/appearanceRules';
 /**
+ * Allow-list entries match exact source lines, so reformatting an allowed
+ * file means updating its entries here.
+ *
  * Every component under `components/` keeps to the stage 1 appearance rules
  * plus two more: no raw `<button>` and no raw text or number `<input>`. The
  * guard reads the whole folder, so a new or forgotten file cannot slip past

@@ -8,6 +8,7 @@ import { NumberInput } from '../shared/NumberInput';
 import { NumberStepper } from '../shared/NumberStepper';
 import {
   MaterialPresetPicker,
+  QUALITY_TEST_FIELD_GRID,
   QualityTestShell,
   useQualityTestSettingsPersistence,
 } from './QualityTestShell';
@@ -159,7 +160,7 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
           />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className={QUALITY_TEST_FIELD_GRID}>
         <RasterIntervalInput label={t('dialog.interval_test.min_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_min_mm} onChange={(v) => update('interval_min_mm', v)} />
         <RasterIntervalInput label={t('dialog.interval_test.max_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_max_mm} onChange={(v) => update('interval_max_mm', v)} />
         <NumberInput label={labelWithUnit(t('dialog.interval_test.speed'), speedUnitLabel(displayUnit, speedTimeUnit))} value={speedInputValue(settings.speed_mm_min, displayUnit, speedTimeUnit)} onChange={(v) => update('speed_mm_min', Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)))} min={speedInputValue(1, displayUnit, speedTimeUnit)} step={speedStepForUnit(displayUnit, speedTimeUnit)} />

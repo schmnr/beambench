@@ -28,8 +28,8 @@
   Laser Control starts taller so more of it fits without scrolling. A layout
   you saved keeps its own sizes.
 - Every Discard button now has the same neutral colour. Devices showed it in
-  red, Macros and the material library in amber, and some were faint. A dropdown value or option too long
-  for its box ends in an ellipsis and shows its full text when you point at
+  red, Macros and the material library in amber, and some were faint. A
+  dropdown value or option too long for its box ends in an ellipsis and shows its full text when you point at
   it. In Windows high contrast mode, cards, fields, switches and the selected
   tab have a visible edge. The laser setup step list shows only the steps your
   path takes, so a Wi-Fi or network laser no longer lists What was found. The
@@ -63,10 +63,12 @@
   key chip. Every setting, button and message is where it was, and each window
   closes the same way as before. The Reset Prefs to Defaults button is no
   longer red.
-- Camera Alignment has the refreshed look and can be moved and resized. "Laser a pattern" shows its steps in a header above the step
-  you are on. When and how the laser is used, what is sent to the machine and
-  how points and rings are marked on the photo are unchanged, and each window
-  still closes the same way as before.
+- Camera Alignment has the refreshed look and can be moved and resized.
+  "Laser a pattern" shows its steps in a header above the step you are on.
+  The automatic alignment's Stop button is now a red outline, like the Stop in
+  Laser Control. When and how the laser is used, what is sent to the machine
+  and how points and rings are marked on the photo are unchanged, and each
+  window still closes the same way as before.
 - Machine Profiles, the Preflight Check and the Connection Diagnostics panel
   have the refreshed look. The Preflight Check can now be moved and resized,
   shows a failed check in red, and still closes the same way as before. Its
@@ -77,12 +79,14 @@
   look. Their lists use the app's own drop-downs, the recipe name and the
   saved cell's name and material fields have labels, and notices use the
   standard warning style. The grids they generate are exactly the same as
-  before for the same settings.
+  before for the same settings. In German, a long field name such as
+  "Geschwindigkeit (mm/min)" now wraps inside its column instead of covering
+  the next field.
 - The material library has the refreshed look, in the library drawer and as a
-  panel. Each preset's Apply, Duplicate, Edit and Delete are now icon buttons, the
-  editor fields have labels with their unit,
-  and an empty library or a search with no results now says so. Apply, Add,
-  Edit and Delete work exactly as before. Delete is no longer red.
+  panel. Each preset's Apply, Duplicate, Edit and Delete are now icon buttons,
+  the editor fields have labels with their unit, and an empty library or a
+  search with no results now says so. Apply, Add, Edit and Delete work exactly
+  as before. Delete is no longer red.
 - Fourteen small windows have the refreshed look: Unsaved Changes, Delete
   Duplicates, Dock, Resize Slots, Close Selected Paths, Artwork Outside the
   Workspace, Nest, Copy Along Path, Print, Create Barcode, Personalize Text,

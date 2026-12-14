@@ -73,6 +73,14 @@ function buildStubLayersForPreview(preview: QualityTestPreviewResponse['preview'
   });
 }
 
+/**
+ * Two-column field grid for the quality test dialogs. Cells and their label
+ * text may shrink, so a long label (German "Geschwindigkeit (mm/min)") wraps
+ * inside its own column instead of pushing its field over the next cell.
+ */
+export const QUALITY_TEST_FIELD_GRID =
+  'grid grid-cols-2 gap-2 [&>*]:min-w-0 [&>*>span:first-child]:min-w-0 [&>*>span:first-child]:shrink';
+
 export type QualityToolKind = 'material' | 'focus' | 'interval';
 
 type QualityTestKey = keyof QualityTestSettings;

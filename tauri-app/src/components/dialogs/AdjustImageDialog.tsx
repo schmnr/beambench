@@ -885,6 +885,9 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
                 <div className="min-w-0 flex-1">
                   <TextInput
                     label={t('dialog.adjust_image.preset_name')}
+                    labelHidden
+                    placeholder={t('dialog.adjust_image.preset_name')}
+                    inputWidthClassName="w-full"
                     value={savePresetName}
                     onChange={setSavePresetName}
                     onKeyDown={(event) => {
@@ -965,10 +968,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
               label={t('dialog.adjust_image.image_mode')}
               value={mode}
               options={modeOptions}
-              // Picking the current mode again changes nothing, as with a native select.
-              onChange={(value) => {
-                if (value !== mode) setMode(value as RasterMode);
-              }}
+              onChange={(value) => setMode(value as RasterMode)}
               disabled={busy}
               selectClassName="w-40"
             />
