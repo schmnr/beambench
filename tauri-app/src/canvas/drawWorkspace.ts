@@ -7,9 +7,9 @@ import {
   MAJOR_GRID_INTERVAL,
   MIN_GRID_SCREEN_PX,
   MIN_INCH_GRID_SCREEN_PX,
-  ORIGIN_COLOR,
   ORIGIN_SIZE,
   ORIGIN_LINE_WIDTH,
+  RULER_FONT,
   RULER_SIZE,
 } from './constants';
 
@@ -41,6 +41,22 @@ export function chooseInchInterval(zoom: number): { spacingMm: number; majorEver
   return { spacingMm: last * MM_PER_INCH, majorEvery: 1 };
 }
 
+/** Device pixels per CSS pixel of the current transform (1 when unknown). */
+function canvasPixelScale(ctx: CanvasRenderingContext2D): number {
+  if (typeof ctx.getTransform !== 'function') return 1;
+  const transform = ctx.getTransform();
+  if (!transform) return 1;
+  const scale = Math.hypot(transform.a, transform.b);
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
+
+function resetShadow(ctx: CanvasRenderingContext2D): void {
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 0;
+}
+
 export function drawBed(
   ctx: CanvasRenderingContext2D,
   workspace: Workspace,
@@ -51,8 +67,18 @@ export function drawBed(
   const bedW = worldToScreenDist(workspace.bed_width_mm, vp.zoom);
   const bedH = worldToScreenDist(workspace.bed_height_mm, vp.zoom);
 
+  // Soft drop shadow under the bed fill only. Shadow sizes ignore the canvas
+  // transform, so scale them by the device pixel ratio the surface applies.
+  const pixelScale = canvasPixelScale(ctx);
+  ctx.shadowColor = theme.bedShadowColor;
+  ctx.shadowBlur = theme.bedShadowBlur * pixelScale;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = theme.bedShadowOffsetY * pixelScale;
   ctx.fillStyle = theme.bedFill;
   ctx.fillRect(topLeft.x, topLeft.y, bedW, bedH);
+  // Reset before anything else draws: a lingering shadow would blur every
+  // grid line and object after it.
+  resetShadow(ctx);
 
   ctx.strokeStyle = theme.bedStroke;
   ctx.lineWidth = BED_LINE_WIDTH;
@@ -144,6 +170,7 @@ export function drawOrigin(
   ctx: CanvasRenderingContext2D,
   workspace: Workspace,
   vp: ViewportParams,
+  theme: CanvasTheme,
 ): void {
   const originWorld = workspace.origin === 'bottom_left'
     ? { x: 0, y: workspace.bed_height_mm }
@@ -151,7 +178,7 @@ export function drawOrigin(
   const origin = worldToScreen(originWorld, vp);
   const half = ORIGIN_SIZE;
 
-  ctx.strokeStyle = ORIGIN_COLOR;
+  ctx.strokeStyle = theme.originStroke;
   ctx.lineWidth = ORIGIN_LINE_WIDTH;
 
   // Horizontal line
@@ -267,7 +294,7 @@ export function drawRulers(
   );
   ctx.strokeStyle = theme.rulerTick;
   ctx.fillStyle = theme.rulerText;
-  ctx.font = '9px system-ui, sans-serif';
+  ctx.font = RULER_FONT;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
   ctx.lineWidth = 1;

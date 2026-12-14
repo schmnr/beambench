@@ -7,6 +7,16 @@
   of reports. It distinguishes saved files from sent reports and remembers
   different laser models that use the same USB adapter. Tested with simulated
   devices. Physical laser checks are still pending.
+- The canvas has the refreshed look. The work area sits on a soft shadow, the
+  area around it and the rulers follow the app appearance (light, dark or
+  System, including a live change of the system setting), and "Dark workspace
+  background" still decides whether the work area itself is white or dark.
+  Ruler numbers use the app typeface. Selection outlines, handles, rotate
+  arrows, the selection box and snap guides use the teal accent. The laser
+  position marker is a ring with a centre dot and four ticks, coloured by the
+  machine state (green ready, teal running with a soft glow, amber paused, red
+  alarm, grey disconnected). Sizes, click areas and what each part does are
+  unchanged.
 
 - Added a way to tell us about a laser that is not listed. Beam Bench finds
   what was plugged in and sends its details. Not yet tried on lasers we do not

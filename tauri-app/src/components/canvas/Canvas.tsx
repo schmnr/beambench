@@ -59,7 +59,18 @@ import { hitTestPoint } from '../../canvas/hitTest';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { useArtLibraryStore } from '../../stores/artLibraryStore';
-import { ZOOM_FACTOR, MIN_ZOOM, MAX_ZOOM, DARK_THEME, LIGHT_THEME, RULER_SIZE } from '../../canvas/constants';
+import {
+  ZOOM_FACTOR,
+  MIN_ZOOM,
+  MAX_ZOOM,
+  RULER_SIZE,
+  SELECTION_DASH_CYCLE,
+  selectCanvasTheme,
+  withMachineStateTokens,
+  type CanvasMarkerTone,
+} from '../../canvas/constants';
+import { useResolvedUiThemeStore } from '../../theme';
+import { useMachineTone } from '../machine/stateColors';
 import { ContextMenu } from '../shared/ContextMenu';
 import { useCanvasContextMenu } from './useCanvasContextMenu';
 import { TextEditOverlay } from './TextEditOverlay';
@@ -126,6 +137,12 @@ registerToolInstances(TOOL_INSTANCES as unknown as Record<string, unknown>);
 const INTERACTION_IDLE_MS = 150;
 const POINTER_DRAG_INTERACTION_THRESHOLD_PX = 4;
 const HEAVY_SELECTION_COMMAND_THRESHOLD = 2000;
+/** Read one `--bb-*` colour token from the document root (called once per theme change). */
+function readThemeToken(name: string): string | null {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return null;
+  return getComputedStyle(document.documentElement).getPropertyValue(name) || null;
+}
+
 const RUN_MODE_SELECTION_LOCKS = {
   move_enabled: false,
   size_enabled: false,
@@ -267,7 +284,21 @@ export function Canvas() {
 
   const tool = TOOL_INSTANCES[resolveWorkspaceCanvasTool(workspaceMode, activeTool)];
 
-  const theme = settings?.dark_mode ? DARK_THEME : LIGHT_THEME;
+  // D2: the bed follows "Dark workspace background", the surround and rulers
+  // follow the resolved app theme. Machine-state token values are read once
+  // per theme change (after the DOM theme attribute is applied), never per frame.
+  const resolvedAppTheme = useResolvedUiThemeStore((s) => s.resolved);
+  const darkBed = settings?.dark_mode === true;
+  const theme = useMemo(
+    () => withMachineStateTokens(selectCanvasTheme(resolvedAppTheme, darkBed), readThemeToken),
+    [resolvedAppTheme, darkBed],
+  );
+  const machineTone = useMachineTone();
+  // Only a visible marker needs the machine state, so state changes do not
+  // repaint the base scene while "Show last position" is off.
+  const laserMarkerTone: CanvasMarkerTone | undefined = showLastPosition
+    ? machineTone === 'busy' ? 'neutral' : machineTone
+    : undefined;
   const { useLayerAppearance, filledRendering } = renderOptionsFromArtworkDisplayMode(artworkDisplayMode);
   const antialiasing = smoothEdges;
 
@@ -731,6 +762,7 @@ export function Canvas() {
       selectionIsolationObjectId: selectionIsolationPath[selectionIsolationPath.length - 1] ?? null,
       showLastPosition,
       laserPosition,
+      laserMarkerTone,
       skipObjectId: textEditObjectId,
       displayUnit: (settings?.display_unit === 'inches' ? 'inches' : 'mm') as 'mm' | 'inches',
       transformLocks: workspaceMode === 'run' ? RUN_MODE_SELECTION_LOCKS : selectionTransformLocks,
@@ -759,6 +791,7 @@ export function Canvas() {
     manualRefreshRequired,
     showLastPosition,
     laserPosition,
+    laserMarkerTone,
     textEditObjectId,
     settings?.display_unit,
     flashedLayerId,
@@ -888,6 +921,24 @@ export function Canvas() {
     baseRendererRef.current?.setRenderCallback(requestRender);
   }, [requestRender]);
 
+  // Ruler labels use Geist. If the first paint ran before the face loaded,
+  // repaint the base scene once when fonts are ready.
+  const requestRenderRef = useRef(requestRender);
+  requestRenderRef.current = requestRender;
+  useEffect(() => {
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (!fonts?.ready) return;
+    let cancelled = false;
+    void fonts.ready.then(() => {
+      if (cancelled) return;
+      baseRendererRef.current?.invalidateBaseScene();
+      requestRenderRef.current();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const renderer = baseRendererRef.current;
     if (!renderer || !cameraFrame || !cameraOverlayAssetUrl) return;
@@ -929,7 +980,7 @@ export function Canvas() {
       return;
     }
     const animate = () => {
-      dashOffsetRef.current = (dashOffsetRef.current + 0.3) % 20;
+      dashOffsetRef.current = (dashOffsetRef.current + 0.3) % SELECTION_DASH_CYCLE;
       requestOverlayRender();
       animFrameRef.current = requestAnimationFrame(animate);
     };

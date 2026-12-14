@@ -3,10 +3,11 @@ import type { Workspace, ProjectObject, Layer, Point2D } from '../types/project'
 import { worldToScreen, pxPerMm, type ViewportParams } from './ViewportTransform';
 import type { EditablePath, NodeId, NodeSelectionTarget } from '../types/vector';
 import type { PreviewData } from '../types/preview';
-import type { CanvasTheme } from './constants';
+import type { CanvasMarkerTone, CanvasTheme } from './constants';
 import { DARK_THEME } from './constants';
 import type { PreviewState } from '../stores/previewStore';
 import { drawBed, drawGrid, drawOrigin, drawRulers } from './drawWorkspace';
+import { drawLaserPositionMarker } from './drawLaserMarker';
 import { roundRectPath } from './roundRectPath';
 import {
   applyTransform,
@@ -238,6 +239,8 @@ export interface RenderParams {
   selectionIsolationObjectId?: string | null;
   showLastPosition?: boolean;
   laserPosition?: Point2D | null;
+  /** Machine-state colour of the laser position marker (mockup: ring, dot, ticks, glow while running). */
+  laserMarkerTone?: CanvasMarkerTone;
   /** Object ID to skip rendering (e.g. text being edited inline) */
   skipObjectId?: string | null;
   /** Always-visible tab markers for objects with tabs (filtered to exclude active tool target) */
@@ -299,13 +302,15 @@ function drawRubberBandCandidates(
   overlay: Extract<ToolOverlay, { type: 'rubber-band' }>,
   objects: ProjectObject[],
   vp: ViewportParams,
+  theme: CanvasTheme,
 ): void {
   const ids = overlay.candidateObjectIds ?? [];
   if (ids.length === 0) return;
   const byId = new Map(objects.map((object) => [object.id, object]));
   ctx.save();
-  ctx.strokeStyle = overlay.crossing ? '#34d399' : '#22d3ee';
-  ctx.fillStyle = overlay.crossing ? 'rgba(52, 211, 153, 0.08)' : 'rgba(34, 211, 238, 0.08)';
+  // A window selection uses the canvas accent; a crossing selection keeps its own green.
+  ctx.strokeStyle = overlay.crossing ? '#34d399' : theme.rubberBandStroke;
+  ctx.fillStyle = overlay.crossing ? 'rgba(52, 211, 153, 0.08)' : theme.rubberBandFill;
   ctx.lineWidth = 1.25;
   for (const id of ids) {
     const object = byId.get(id);
@@ -1160,7 +1165,8 @@ export class CanvasRenderer {
       params.showOrigin !== false ? 1 : 0,
       params.centeredCoordinates === true ? 1 : 0,
       params.gridSpacingMm,
-      params.theme?.canvasBg ?? DARK_THEME.canvasBg,
+      params.theme?.id ?? DARK_THEME.id,
+      params.theme?.markerColors.ready ?? '',
       params.antialiasing !== false ? 1 : 0,
       params.filledRendering === true ? 1 : 0,
       params.useLayerAppearance === true ? 1 : 0,
@@ -1176,6 +1182,7 @@ export class CanvasRenderer {
       params.showLastPosition ? 1 : 0,
       params.laserPosition?.x ?? '',
       params.laserPosition?.y ?? '',
+      params.showLastPosition ? params.laserMarkerTone ?? 'neutral' : '',
       params.interactionState?.active ? 1 : 0,
       params.interactionState?.kind ?? 'none',
       isolationSignature,
@@ -1633,7 +1640,7 @@ export class CanvasRenderer {
     }
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);
     this.drawCameraMeasuredArea(ctx, params.cameraMeasuredArea, workspace, vp);
-    if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp);
+    if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp, theme);
 
     const layerMap = new Map(layers.map((l) => [l.id, l]));
     const objectsByLayer = new Map<string, ProjectObject[]>();
@@ -1808,7 +1815,7 @@ export class CanvasRenderer {
     }
 
     if (params.showLastPosition && params.laserPosition) {
-      this.drawLaserPosition(ctx, params.laserPosition, vp);
+      this.drawLaserPosition(ctx, params.laserPosition, vp, theme, params.laserMarkerTone ?? 'neutral');
     }
 
     drawRulers(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
@@ -1873,7 +1880,7 @@ export class CanvasRenderer {
     this.drawCameraMeasuredArea(ctx, params.cameraMeasuredArea, workspace, vp);
 
     // 5. Origin crosshair
-    if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp);
+    if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp, theme);
 
     // 6. Objects (layer stack first, then z-order within each visible layer)
     const layerMap = new Map(layers.map((l) => [l.id, l]));
@@ -2100,8 +2107,8 @@ export class CanvasRenderer {
     // 7. Tool overlay
     switch (toolOverlay.type) {
       case 'rubber-band':
-        drawRubberBand(ctx, toolOverlay.startScreen, toolOverlay.endScreen, toolOverlay.crossing);
-        drawRubberBandCandidates(ctx, toolOverlay, objects, vp);
+        drawRubberBand(ctx, toolOverlay.startScreen, toolOverlay.endScreen, toolOverlay.crossing, theme);
+        drawRubberBandCandidates(ctx, toolOverlay, objects, vp, theme);
         break;
       case 'selection-feedback':
         drawSelectionFeedback(ctx, toolOverlay, objects, vp);
@@ -2156,10 +2163,11 @@ export class CanvasRenderer {
             toolOverlay.selectionRect.startScreen,
             toolOverlay.selectionRect.endScreen,
             toolOverlay.selectionRect.crossing,
+            theme,
           );
         }
         if (toolOverlay.selectionLasso) {
-          drawLasso(ctx, toolOverlay.selectionLasso.points);
+          drawLasso(ctx, toolOverlay.selectionLasso.points, theme);
         }
         drawNodeHandles(
           ctx,
@@ -2171,13 +2179,14 @@ export class CanvasRenderer {
         );
         break;
       case 'snap-guides':
-        this.drawSnapGuides(ctx, toolOverlay.guides, vp);
+        this.drawSnapGuides(ctx, toolOverlay.guides, vp, theme);
         break;
       case 'ruler-guide-preview':
         this.drawSnapGuides(
           ctx,
           [{ axis: toolOverlay.axis === 'vertical' ? 'x' : 'y', value: toolOverlay.value }],
           vp,
+          theme,
         );
         break;
       case 'offset-preview':
@@ -2283,7 +2292,7 @@ export class CanvasRenderer {
 
     // 8. Laser last position marker
     if (params.showLastPosition && params.laserPosition) {
-      this.drawLaserPosition(ctx, params.laserPosition, vp);
+      this.drawLaserPosition(ctx, params.laserPosition, vp, theme, params.laserMarkerTone ?? 'neutral');
     }
 
     // 9. Rulers (on top of everything except badge)
@@ -2409,8 +2418,8 @@ export class CanvasRenderer {
 
       switch (toolOverlay.type) {
       case 'rubber-band':
-        drawRubberBand(ctx, toolOverlay.startScreen, toolOverlay.endScreen, toolOverlay.crossing);
-        drawRubberBandCandidates(ctx, toolOverlay, objects, vp);
+        drawRubberBand(ctx, toolOverlay.startScreen, toolOverlay.endScreen, toolOverlay.crossing, theme);
+        drawRubberBandCandidates(ctx, toolOverlay, objects, vp, theme);
         break;
       case 'selection-feedback':
         drawSelectionFeedback(ctx, toolOverlay, objects, vp);
@@ -2464,10 +2473,11 @@ export class CanvasRenderer {
             toolOverlay.selectionRect.startScreen,
             toolOverlay.selectionRect.endScreen,
             toolOverlay.selectionRect.crossing,
+            theme,
           );
         }
         if (toolOverlay.selectionLasso) {
-          drawLasso(ctx, toolOverlay.selectionLasso.points);
+          drawLasso(ctx, toolOverlay.selectionLasso.points, theme);
         }
         drawNodeHandles(
           ctx,
@@ -2479,13 +2489,14 @@ export class CanvasRenderer {
         );
         break;
       case 'snap-guides':
-        this.drawSnapGuides(ctx, toolOverlay.guides, vp);
+        this.drawSnapGuides(ctx, toolOverlay.guides, vp, theme);
         break;
       case 'ruler-guide-preview':
         this.drawSnapGuides(
           ctx,
           [{ axis: toolOverlay.axis === 'vertical' ? 'x' : 'y', value: toolOverlay.value }],
           vp,
+          theme,
         );
         break;
       case 'offset-preview':
@@ -2712,45 +2723,24 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  private drawLaserPosition(ctx: CanvasRenderingContext2D, pos: Point2D, vp: ViewportParams): void {
-    const screen = worldToScreen(pos, vp);
-    const r = 8;
-    const crossLen = 14;
-
-    ctx.save();
-
-    // Dashed circle
-    ctx.strokeStyle = '#ff3333';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.arc(screen.x, screen.y, r, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Solid crosshair
-    ctx.setLineDash([]);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(screen.x - crossLen, screen.y);
-    ctx.lineTo(screen.x - r - 2, screen.y);
-    ctx.moveTo(screen.x + r + 2, screen.y);
-    ctx.lineTo(screen.x + crossLen, screen.y);
-    ctx.moveTo(screen.x, screen.y - crossLen);
-    ctx.lineTo(screen.x, screen.y - r - 2);
-    ctx.moveTo(screen.x, screen.y + r + 2);
-    ctx.lineTo(screen.x, screen.y + crossLen);
-    ctx.stroke();
-
-    ctx.restore();
+  private drawLaserPosition(
+    ctx: CanvasRenderingContext2D,
+    pos: Point2D,
+    vp: ViewportParams,
+    theme: CanvasTheme,
+    tone: CanvasMarkerTone,
+  ): void {
+    drawLaserPositionMarker(ctx, worldToScreen(pos, vp), theme, tone);
   }
 
   private drawSnapGuides(
     ctx: CanvasRenderingContext2D,
     guides: { axis: 'x' | 'y'; value: number }[],
     vp: ViewportParams,
+    theme: CanvasTheme,
   ): void {
     ctx.save();
-    ctx.strokeStyle = '#ff6b6b';
+    ctx.strokeStyle = theme.accent;
     ctx.lineWidth = 1;
     ctx.setLineDash([4, 4]);
 

@@ -116,7 +116,9 @@ describe('drawOrigin', () => {
     const ctx = createMockCtx();
     const vp = makeVp(100);
 
-    drawOrigin(ctx, { bed_width_mm: 100, bed_height_mm: 100, origin: 'top_left' }, vp);
+    drawOrigin(ctx, { bed_width_mm: 100, bed_height_mm: 100, origin: 'top_left' }, vp, DARK_THEME);
+
+    expect(ctx.strokeStyle).toBe(DARK_THEME.originStroke);
 
     expect((ctx.moveTo as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([388, 300]);
     expect((ctx.lineTo as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([412, 300]);
@@ -128,7 +130,7 @@ describe('drawOrigin', () => {
     const ctx = createMockCtx();
     const vp = makeVp(100);
 
-    drawOrigin(ctx, { bed_width_mm: 100, bed_height_mm: 100, origin: 'bottom_left' }, vp);
+    drawOrigin(ctx, { bed_width_mm: 100, bed_height_mm: 100, origin: 'bottom_left' }, vp, DARK_THEME);
 
     expect((ctx.moveTo as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([388, 500]);
     expect((ctx.lineTo as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([412, 500]);
