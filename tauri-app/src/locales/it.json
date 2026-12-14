@@ -1540,7 +1540,28 @@
       "sent_remembered": "Grazie. Beam Bench ricorderà questo laser. Quando una nuova versione potrà fare di più, lo vedrai qui.",
       "saved_local": "Salvato su questo computer. Non è stato inviato nulla. Quando sei online, controlla e invia il rapporto.",
       "remember_failed": "Beam Bench non ha potuto memorizzare questo laser su questo computer.",
-      "sent_network_only": "Grazie. Abbiamo ricevuto i dettagli del tuo laser e li esamineremo."
+      "sent_network_only": "Grazie. Abbiamo ricevuto i dettagli del tuo laser e li esamineremo.",
+      "draft": "Crea bozza di profilo",
+      "draft_review": "Controlla l’area di lavoro e le impostazioni di potenza prima di usare questo profilo. Il profilo attivo rimane selezionato.",
+      "draft_smaller": "Le dimensioni non coincidono. La bozza usa il limite più basso per ciascun asse ({size} mm).",
+      "simulate": "Simula verifiche",
+      "simulation_note": "È solo una simulazione. Nessun comando viene inviato al laser. I risultati restano qui.",
+      "read_status": "Leggi stato",
+      "wait_job": "Attendi senza muovere la testa",
+      "beam_off_job": "Segui il contorno di un quadrato con il fascio spento",
+      "low_power_mark": "Marca un quadrato e una F",
+      "moved": "La testa si è mossa o il fascio si è acceso?",
+      "idle": "Il controller è tornato in stato di inattività?",
+      "square": "La testa ha seguito il contorno di un quadrato con il fascio spento?",
+      "mark": "Vedi un quadrato con una F diritta nell’angolo in alto a sinistra?",
+      "yes": "Sì",
+      "no": "No",
+      "stopped": "Simulazione interrotta",
+      "complete": "Simulazione completata",
+      "news": "C’è qualcosa di nuovo da provare con il tuo {model}.",
+      "later": "Più tardi",
+      "cold_start_status": "Leggi lo stato dopo l’accensione",
+      "different_laser": "Questo controller non corrisponde al laser memorizzato."
     }
   },
   "toolbars": {
@@ -3804,7 +3825,10 @@
     "onboarding_scan_failed": "Impossibile elencare i dispositivi. Ripeti la scansione.",
     "onboarding_job_active": "Termina o ferma il lavoro in corso prima di scansionare o interrogare.",
     "onboarding_no_baseline": "Esegui prima la scansione con il laser scollegato prima di scansionare di nuovo.",
-    "onboarding_port_not_in_diff": "Questa porta seriale non è stata trovata nei risultati della scansione."
+    "onboarding_port_not_in_diff": "Questa porta seriale non è stata trovata nei risultati della scansione.",
+    "onboarding_draft_model": "Inserisci il nome del modello su una sola riga di massimo 128 caratteri.",
+    "onboarding_draft_workspace": "Inserisci una dimensione compresa tra 20 e 3000 mm per ciascun asse dell’area di lavoro.",
+    "onboarding_draft_power": "Il controller non ha indicato un valore valido per la potenza massima."
   },
   "import": {
     "drop_to_import": "Trascina i file da importare",

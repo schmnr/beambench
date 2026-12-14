@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { AppShell } from './components/layout/AppShell';
 import { ToastContainer } from './components/shared/ToastContainer';
+import { OnboardingNewsNotice } from './components/dialogs/onboarding/OnboardingNewsNotice';
 import { RecoveryDialog } from './components/settings/RecoveryDialog';
 import { ArtworkBoundsDialog } from './components/dialogs/ArtworkBoundsDialog';
 import { PreviewWindow } from './components/dialogs/PreviewWindow';
@@ -1883,6 +1884,7 @@ function App() {
         {layoutReady && <AppShell />}
       </FeedbackErrorBoundary>
       <ToastContainer />
+      {layoutReady && <OnboardingNewsNotice />}
       {updateDialogOpen && <UpdateDialog />}
       {welcomeDialogOpen && <WelcomeDialog />}
       {recoveries.length > 0 && !recoveryDismissed && (

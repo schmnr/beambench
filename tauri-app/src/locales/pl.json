@@ -1540,7 +1540,28 @@
       "sent_remembered": "Dziękujemy. Beam Bench zapamięta ten laser. Gdy nowa wersja będzie mogła zrobić z nim więcej, zobaczysz to tutaj.",
       "saved_local": "Zapisano na tym komputerze. Nic nie wysłano. Po połączeniu z internetem sprawdź i wyślij raport.",
       "remember_failed": "Beam Bench nie mógł zapamiętać tego lasera na tym komputerze.",
-      "sent_network_only": "Dziękujemy. Otrzymaliśmy dane Twojego lasera i je sprawdzimy."
+      "sent_network_only": "Dziękujemy. Otrzymaliśmy dane Twojego lasera i je sprawdzimy.",
+      "draft": "Utwórz wersję roboczą profilu",
+      "draft_review": "Przed użyciem tego profilu sprawdź obszar roboczy i ustawienia mocy. Aktywny profil pozostanie wybrany.",
+      "draft_smaller": "Wymiary się różnią. Wersja robocza używa mniejszej wartości granicznej dla każdej osi ({size} mm).",
+      "simulate": "Symuluj testy",
+      "simulation_note": "To tylko symulacja. Do lasera nie są wysyłane żadne polecenia. Wyniki pozostają tutaj.",
+      "read_status": "Odczytaj stan",
+      "wait_job": "Czekaj bez ruchu",
+      "beam_off_job": "Obrysuj kwadrat przy wyłączonej wiązce",
+      "low_power_mark": "Zaznacz kwadrat i literę F",
+      "moved": "Czy głowica się poruszyła lub wiązka się włączyła?",
+      "idle": "Czy kontroler wrócił do stanu bezczynności?",
+      "square": "Czy głowica obrysowała kwadrat przy wyłączonej wiązce?",
+      "mark": "Czy widzisz kwadrat z prawidłowo ustawioną literą F w lewym górnym rogu?",
+      "yes": "Tak",
+      "no": "Nie",
+      "stopped": "Symulacja zatrzymana",
+      "complete": "Symulacja zakończona",
+      "news": "Możesz wypróbować coś nowego na urządzeniu {model}.",
+      "later": "Później",
+      "cold_start_status": "Odczytaj stan po włączeniu zasilania",
+      "different_laser": "Ten kontroler nie pasuje do zapamiętanego lasera."
     }
   },
   "toolbars": {
@@ -3804,7 +3825,10 @@
     "onboarding_scan_failed": "Nie udało się pobrać listy urządzeń. Ponów skanowanie.",
     "onboarding_job_active": "Zakończ lub zatrzymaj bieżące zadanie przed skanowaniem lub odpytywaniem.",
     "onboarding_no_baseline": "Wykonaj najpierw skanowanie z odłączonym laserem, zanim zeskanujesz ponownie.",
-    "onboarding_port_not_in_diff": "Tego portu szeregowego nie znaleziono w wynikach skanowania."
+    "onboarding_port_not_in_diff": "Tego portu szeregowego nie znaleziono w wynikach skanowania.",
+    "onboarding_draft_model": "Wpisz nazwę modelu w jednym wierszu (maksymalnie 128 znaków).",
+    "onboarding_draft_workspace": "Dla każdej osi podaj wymiar obszaru roboczego od 20 do 3000 mm.",
+    "onboarding_draft_power": "Kontroler nie podał prawidłowej wartości mocy maksymalnej."
   },
   "import": {
     "drop_to_import": "Upuść pliki, aby zaimportować",

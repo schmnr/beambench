@@ -6,6 +6,7 @@ import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 export function ScanStep() {
   const { t } = useTranslation();
   const remoteMode = useRemoteHostStore((s) => s.enabled);
+  const goToStep = useOnboardingStore((s) => s.goToStep);
   const scanPhase = useOnboardingStore((s) => s.scanPhase);
   const busy = useOnboardingStore((s) => s.busy);
   const captureBaseline = useOnboardingStore((s) => s.captureBaseline);
@@ -38,6 +39,13 @@ export function ScanStep() {
               data-testid="onboarding-scan-before-btn"
             >
               {t('dialog.onboarding.scan_button')}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => goToStep('simulate')}
+              data-testid="onboarding-simulate-btn"
+            >
+              {t('dialog.onboarding.simulate')}
             </Button>
           </div>
         </div>

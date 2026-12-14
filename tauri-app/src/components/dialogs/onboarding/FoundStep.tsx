@@ -1,9 +1,12 @@
+import { simulationController } from '../../../services/onboardingSimulation';
+import { canDraft } from './DraftStep';
 import { useState } from 'react';
 import { Select } from '../../shared/Select';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import {
+  controllerSetup,
   cameraDeviceItemKey,
   networkInterfaceItemKey,
   serialPortItemKey,
@@ -12,7 +15,7 @@ import {
 } from '../../../types/onboarding';
 
 interface FoundStepProps {
-  onSetupKnownController: () => void;
+  onSetupKnownController?: () => void;
 }
 
 interface DisplayDiffItem {
@@ -85,6 +88,8 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
   const [selectedPort, setSelectedPort] = useState(probedPort ?? '');
   if (!triage) return null;
 
+  const target = controllerSetup(triage, probedPort);
+  const draft = canDraft(target, triage.parsed_grbl_settings);
   const items = rawDiff ? collectDisplayItems(rawDiff, t) : [];
   const ports = triage.diff.serial_ports;
   const portName = ports.length === 1 ? ports[0].port_name
@@ -162,14 +167,26 @@ export function FoundStep({ onSetupKnownController }: FoundStepProps) {
             {t('dialog.onboarding.found_known')}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button
-              tone="primary"
-              disabled={busy}
-              onClick={onSetupKnownController}
-              data-testid="onboarding-setup-known-btn"
-            >
-              {t('dialog.onboarding.setup_button')}
-            </Button>
+            {draft && (
+              <Button tone="primary" disabled={busy} onClick={() => goToStep('draft')} data-testid="onboarding-draft-btn">
+                {t('dialog.onboarding.draft')}
+              </Button>
+            )}
+            {onSetupKnownController && (
+              <Button
+                tone={draft ? 'default' : 'primary'}
+                disabled={busy}
+                onClick={onSetupKnownController}
+                data-testid="onboarding-setup-known-btn"
+              >
+                {t('dialog.onboarding.setup_button')}
+              </Button>
+            )}
+            {target.kind === 'serial' && simulationController(target.driver) && (
+              <Button disabled={busy} onClick={() => goToStep('simulate')} data-testid="onboarding-simulate-btn">
+                {t('dialog.onboarding.simulate')}
+              </Button>
+            )}
             <Button
               tone="default"
               disabled={busy}

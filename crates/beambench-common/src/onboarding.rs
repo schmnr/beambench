@@ -326,3 +326,55 @@ pub struct RememberedLaser {
     #[serde(default)]
     pub steps_passed: Vec<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordingRequest {
+    pub id: String,
+    pub title_key: String,
+    pub instruction_key: String,
+    pub max_seconds: u32,
+}
+
+/// Declaration order is the safety order, independent of the order in a release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnboardingStepKind {
+    ReadStatus,
+    ColdStartStatus,
+    Stop,
+    WaitJob,
+    BeamOffJob,
+    LowPowerMark,
+}
+
+impl OnboardingStepKind {
+    /// Stable identifiers in RememberedLaser.steps_passed.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReadStatus => "read_status",
+            Self::ColdStartStatus => "cold_start_status",
+            Self::Stop => "stop",
+            Self::WaitJob => "wait_job",
+            Self::BeamOffJob => "beam_off_job",
+            Self::LowPowerMark => "low_power_mark",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProgressEntry {
+    pub fingerprint_key: String,
+    pub reply_signature: Option<String>,
+    pub controller_label: String,
+    pub wave: u8,
+    pub steps: Vec<OnboardingStepKind>,
+    pub recording_requests: Vec<RecordingRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaserNews {
+    pub laser_id: String,
+    pub new_steps: Vec<OnboardingStepKind>,
+    pub new_recording_requests: Vec<RecordingRequest>,
+}

@@ -1,0 +1,305 @@
+//! Release-specific news for remembered lasers. This never scans for devices.
+
+use beambench_common::onboarding::{LaserNews, ProgressEntry, RememberedLaser};
+use beambench_discovery::hardware_snapshot::is_generic_bridge_vid_pid;
+
+use super::onboarding::list_remembered_lasers;
+use crate::context::ServiceContext;
+use crate::error::ServiceResult;
+
+const EMBEDDED_TABLE: &str = include_str!("../../assets/onboarding-progress.json");
+
+pub trait ProgressSource {
+    fn load(&self) -> Vec<ProgressEntry>;
+}
+
+struct EmbeddedProgress;
+
+impl ProgressSource for EmbeddedProgress {
+    fn load(&self) -> Vec<ProgressEntry> {
+        serde_json::from_str(EMBEDDED_TABLE).unwrap_or_else(|error| {
+            tracing::warn!(%error, "Could not read onboarding progress table");
+            Vec::new()
+        })
+    }
+}
+
+pub fn load_progress_table() -> Vec<ProgressEntry> {
+    EmbeddedProgress.load()
+}
+
+pub fn news_for(
+    laser: &RememberedLaser,
+    table: &[ProgressEntry],
+    app_version: &str,
+) -> Option<LaserNews> {
+    if laser.dismissed_notice_version.as_deref() == Some(app_version) {
+        return None;
+    }
+
+    let fp = &laser.fingerprint;
+    // Also check the current list of shared chips for older saved fingerprints.
+    let bridge = fp.generic_bridge
+        || fp
+            .vendor_id
+            .zip(fp.product_id)
+            .is_some_and(|(vid, pid)| is_generic_bridge_vid_pid(vid, pid));
+    let entry = table
+        .iter()
+        .filter(|row| row.fingerprint_key == fp.key)
+        .filter(|row| match &row.reply_signature {
+            Some(signature) => {
+                !signature.trim().is_empty() && fp.reply_signature.as_ref() == Some(signature)
+            }
+            None => !bridge,
+        })
+        .max_by_key(|row| row.reply_signature.is_some())?;
+
+    // A release can add a request to a wave the user has already completed.
+    let mut new_steps: Vec<_> = entry
+        .steps
+        .iter()
+        .copied()
+        .filter(|step| {
+            !laser
+                .steps_passed
+                .iter()
+                .any(|passed| passed == step.as_str())
+        })
+        .collect();
+    new_steps.sort_unstable();
+    new_steps.dedup();
+    let new_recording_requests: Vec<_> = entry
+        .recording_requests
+        .iter()
+        .filter(|request| !laser.recordings_sent.contains(&request.id))
+        .cloned()
+        .collect();
+    if new_steps.is_empty() && new_recording_requests.is_empty() {
+        return None;
+    }
+    Some(LaserNews {
+        laser_id: laser.id.clone(),
+        new_steps,
+        new_recording_requests,
+    })
+}
+
+fn news_for_lasers(
+    lasers: &[RememberedLaser],
+    table: &[ProgressEntry],
+    app_version: &str,
+) -> Vec<LaserNews> {
+    lasers
+        .iter()
+        .filter_map(|laser| news_for(laser, table, app_version))
+        .collect()
+}
+
+pub fn onboarding_news(ctx: &ServiceContext) -> ServiceResult<Vec<LaserNews>> {
+    let table = load_progress_table();
+    if table.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(news_for_lasers(
+        &list_remembered_lasers(ctx)?,
+        &table,
+        beambench_buildinfo::APP_VERSION,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_common::onboarding::{
+        FingerprintTransport, LaserFingerprint, OnboardingStepKind::*, RecordingRequest,
+    };
+    use std::collections::HashSet;
+
+    fn laser() -> RememberedLaser {
+        RememberedLaser {
+            id: "laser-1".into(),
+            fingerprint: LaserFingerprint {
+                key: "usb:1234:5678".into(),
+                transport: FingerprintTransport::RawUsb,
+                vendor_id: Some(0x1234),
+                product_id: Some(0x5678),
+                generic_bridge: false,
+                reply_signature: None,
+            },
+            brand_and_model: "Sample 20W".into(),
+            first_seen: String::new(),
+            last_report_sent: None,
+            dismissed_notice_version: None,
+            wave_done: 1,
+            recordings_sent: vec![],
+            steps_passed: vec![],
+        }
+    }
+
+    fn entry() -> ProgressEntry {
+        ProgressEntry {
+            fingerprint_key: laser().fingerprint.key,
+            reply_signature: None,
+            controller_label: "Sample".into(),
+            wave: 2,
+            steps: vec![ReadStatus],
+            recording_requests: vec![],
+        }
+    }
+
+    #[test]
+    fn a_new_wave_for_a_remembered_laser_is_news() {
+        let news = news_for(&laser(), &[entry()], "1").unwrap();
+        assert_eq!(news.laser_id, "laser-1");
+        assert_eq!(news.new_steps, [ReadStatus]);
+        assert!(news.new_recording_requests.is_empty());
+    }
+
+    #[test]
+    fn steps_already_passed_are_not_news() {
+        let mut laser = laser();
+        laser.steps_passed.push("read_status".into());
+        assert_eq!(news_for(&laser, &[entry()], "1"), None);
+    }
+
+    #[test]
+    fn new_steps_are_unique_and_in_safety_order() {
+        let mut row = entry();
+        row.steps = vec![
+            LowPowerMark,
+            BeamOffJob,
+            Stop,
+            WaitJob,
+            ColdStartStatus,
+            ReadStatus,
+            Stop,
+        ];
+        let news = news_for(&laser(), &[row], "1").unwrap();
+        assert_eq!(
+            news.new_steps,
+            [
+                ReadStatus,
+                ColdStartStatus,
+                Stop,
+                WaitJob,
+                BeamOffJob,
+                LowPowerMark
+            ]
+        );
+        for step in news.new_steps {
+            assert_eq!(serde_json::to_value(step).unwrap(), step.as_str());
+        }
+    }
+
+    #[test]
+    fn only_outstanding_recordings_are_news_even_in_the_same_wave() {
+        let mut row = entry();
+        row.steps.clear();
+        row.recording_requests.push(RecordingRequest {
+            id: "sample".into(),
+            title_key: "title".into(),
+            instruction_key: "instructions".into(),
+            max_seconds: 10,
+        });
+        let mut laser = laser();
+        laser.wave_done = row.wave;
+        let news = news_for(&laser, std::slice::from_ref(&row), "1").unwrap();
+        assert_eq!(news.new_recording_requests, row.recording_requests);
+        laser.recordings_sent.push("sample".into());
+        assert_eq!(news_for(&laser, &[row], "1"), None);
+    }
+
+    #[test]
+    fn dismissal_is_per_laser_and_version() {
+        let mut dismissed = laser();
+        dismissed.dismissed_notice_version = Some("1".into());
+        let mut other = laser();
+        other.id = "other".into();
+        let lasers = [dismissed, other];
+        let news = news_for_lasers(&lasers, &[entry()], "1");
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].laser_id, "other");
+        assert_eq!(news_for_lasers(&lasers, &[entry()], "2").len(), 2);
+    }
+
+    fn bridge() -> (RememberedLaser, ProgressEntry) {
+        let mut laser = laser();
+        laser.fingerprint = LaserFingerprint {
+            key: "serial:1a86:7523".into(),
+            transport: FingerprintTransport::Serial,
+            vendor_id: Some(0x1a86),
+            product_id: Some(0x7523),
+            generic_bridge: true,
+            reply_signature: None,
+        };
+        let mut row = entry();
+        row.fingerprint_key.clone_from(&laser.fingerprint.key);
+        (laser, row)
+    }
+
+    #[test]
+    fn a_bridge_chip_alone_never_matches() {
+        let (mut laser, mut row) = bridge();
+        // The flag also covers bridges identified by their interfaces alone.
+        laser.fingerprint.vendor_id = None;
+        laser.fingerprint.product_id = None;
+        for (device, expected) in [
+            (None, None),
+            (Some(""), Some("")),
+            (Some(" "), Some(" ")),
+            (None, Some("A")),
+            (Some("A"), None),
+            (Some("A"), Some("B")),
+        ] {
+            laser.fingerprint.reply_signature = device.map(String::from);
+            row.reply_signature = expected.map(String::from);
+            assert_eq!(news_for(&laser, std::slice::from_ref(&row), "1"), None);
+        }
+    }
+
+    #[test]
+    fn a_known_bridge_with_an_outdated_flag_still_needs_a_reply() {
+        let (mut laser, row) = bridge();
+        laser.fingerprint.generic_bridge = false;
+        assert_eq!(news_for(&laser, &[row], "1"), None);
+    }
+
+    #[test]
+    fn a_bridge_chip_with_the_same_reply_signature_matches() {
+        let (mut laser, mut row) = bridge();
+        laser.fingerprint.reply_signature = Some("A".into());
+        let mut different = row.clone();
+        different.reply_signature = Some("B".into());
+        different.steps = vec![Stop];
+        row.reply_signature = Some("A".into());
+        let news = news_for(&laser, &[different, row], "1").unwrap();
+        assert_eq!(news.new_steps, [ReadStatus]);
+    }
+
+    #[test]
+    fn a_signature_does_not_override_a_mismatched_fingerprint() {
+        let mut row = entry();
+        row.fingerprint_key = "other".into();
+        row.reply_signature = Some("A".into());
+        let mut laser = laser();
+        laser.fingerprint.reply_signature = Some("A".into());
+        assert_eq!(news_for(&laser, &[row], "1"), None);
+    }
+
+    #[test]
+    fn no_remembered_lasers_means_no_news() {
+        assert!(news_for_lasers(&[], &[entry()], "1").is_empty());
+    }
+
+    #[test]
+    fn the_shipped_table_parses_and_has_unique_keys() {
+        let table: Vec<ProgressEntry> = serde_json::from_str(EMBEDDED_TABLE).unwrap();
+        assert_eq!(load_progress_table(), table);
+        let mut keys = HashSet::new();
+        for row in table {
+            assert!(!row.fingerprint_key.trim().is_empty());
+            assert!(keys.insert((row.fingerprint_key, row.reply_signature)));
+        }
+    }
+}

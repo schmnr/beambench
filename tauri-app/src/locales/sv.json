@@ -1540,7 +1540,28 @@
       "sent_remembered": "Tack. Beam Bench kommer ihåg den här lasern. När en ny version kan göra mer med den ser du det här.",
       "saved_local": "Sparad på den här datorn. Inget skickades. Granska och skicka rapporten när du är online.",
       "remember_failed": "Beam Bench kunde inte komma ihåg lasern på den här datorn.",
-      "sent_network_only": "Tack. Vi har tagit emot uppgifterna om din laser och kommer att granska dem."
+      "sent_network_only": "Tack. Vi har tagit emot uppgifterna om din laser och kommer att granska dem.",
+      "draft": "Skapa profilutkast",
+      "draft_review": "Kontrollera arbetsytan och effektinställningarna innan du använder den här profilen. Din aktiva profil förblir vald.",
+      "draft_smaller": "Måtten skiljer sig åt. Utkastet använder det lägre gränsvärdet för varje axel ({size} mm).",
+      "simulate": "Simulera kontroller",
+      "simulation_note": "Det här är bara en simulering. Inga kommandon skickas till din laser. Resultaten stannar här.",
+      "read_status": "Läs av status",
+      "wait_job": "Vänta utan rörelse",
+      "beam_off_job": "Följ konturen av en kvadrat med strålen avstängd",
+      "low_power_mark": "Märk ut en kvadrat och ett F",
+      "moved": "Rörde sig huvudet eller slogs strålen på?",
+      "idle": "Återgick styrenheten till viloläge?",
+      "square": "Följde huvudet konturen av en kvadrat med strålen avstängd?",
+      "mark": "Ser du en kvadrat med ett rättvänt F i det övre vänstra hörnet?",
+      "yes": "Ja",
+      "no": "Nej",
+      "stopped": "Simuleringen stoppades",
+      "complete": "Simuleringen är klar",
+      "news": "Det finns något nytt att prova med din {model}.",
+      "later": "Senare",
+      "cold_start_status": "Läs av status efter att strömmen slagits på",
+      "different_laser": "Den här styrenheten matchar inte den sparade lasern."
     }
   },
   "toolbars": {
@@ -3804,7 +3825,10 @@
     "onboarding_scan_failed": "Det gick inte att hämta enhetslistan. Sök igen.",
     "onboarding_job_active": "Slutför eller stoppa det pågående jobbet innan du skannar eller frågar.",
     "onboarding_no_baseline": "Kör den första skanningen med lasern urkopplad innan du skannar igen.",
-    "onboarding_port_not_in_diff": "Den seriella porten hittades inte i skanningsresultaten."
+    "onboarding_port_not_in_diff": "Den seriella porten hittades inte i skanningsresultaten.",
+    "onboarding_draft_model": "Ange modellnamnet på en rad med högst 128 tecken.",
+    "onboarding_draft_workspace": "Ange ett mått mellan 20 och 3000 mm för varje axel i arbetsytan.",
+    "onboarding_draft_power": "Styrenheten rapporterade inget användbart värde för maximal effekt."
   },
   "import": {
     "drop_to_import": "Släpp filer för att importera",

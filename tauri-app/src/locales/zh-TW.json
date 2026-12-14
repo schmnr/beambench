@@ -1540,7 +1540,28 @@
       "sent_remembered": "謝謝您。Beam Bench 會記住這台雷射機。當新版本支援更多功能時，您會在這裡看到提示。",
       "saved_local": "已儲存在這台電腦，尚未傳送。連線後，請檢查並傳送報告。",
       "remember_failed": "Beam Bench 無法在這台電腦記住此雷射機。",
-      "sent_network_only": "謝謝您。我們已收到您雷射機的資訊，並將進行檢視。"
+      "sent_network_only": "謝謝您。我們已收到您雷射機的資訊，並將進行檢視。",
+      "draft": "建立設定檔草稿",
+      "draft_review": "使用此設定檔前，請檢查工作區域和功率設定。目前啟用的設定檔會保持選取狀態。",
+      "draft_smaller": "尺寸不一致。草稿會為每個軸採用較小的上限（{size} mm）。",
+      "simulate": "模擬檢查",
+      "simulation_note": "這只是模擬，不會傳送任何指令給雷射機。結果只會保留在這裡。",
+      "read_status": "讀取狀態",
+      "wait_job": "原地等候",
+      "beam_off_job": "在不發射雷射的情況下沿著正方形輪廓移動",
+      "low_power_mark": "標刻一個正方形和字母 F",
+      "moved": "雷射頭是否曾移動或發射雷射？",
+      "idle": "控制器是否已回到閒置狀態？",
+      "square": "雷射頭是否在不發射雷射的情況下沿著正方形輪廓移動了一圈？",
+      "mark": "您是否看到一個正方形，左上角有一個正立的字母 F？",
+      "yes": "是",
+      "no": "否",
+      "stopped": "模擬已停止",
+      "complete": "模擬已完成",
+      "news": "您的 {model} 有新功能可以試用了。",
+      "later": "稍後",
+      "cold_start_status": "讀取通電後的狀態",
+      "different_laser": "此控制器與已記住的雷射機不相符。"
     }
   },
   "toolbars": {
@@ -3804,7 +3825,10 @@
     "onboarding_scan_failed": "無法列出裝置。請重新掃描。",
     "onboarding_job_active": "掃描或查詢之前，請先完成或停止正在執行的工作。",
     "onboarding_no_baseline": "再次掃描之前，請先在拔下雷射機的狀態下執行第一次掃描。",
-    "onboarding_port_not_in_diff": "掃描結果中找不到該序列埠。"
+    "onboarding_port_not_in_diff": "掃描結果中找不到該序列埠。",
+    "onboarding_draft_model": "請在同一行輸入型號名稱，最多 128 個字元。",
+    "onboarding_draft_workspace": "請輸入工作區域各軸的尺寸，範圍為 20 至 3000 mm。",
+    "onboarding_draft_power": "控制器未提供有效的最大功率值。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",

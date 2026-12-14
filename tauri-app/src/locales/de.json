@@ -1540,7 +1540,28 @@
       "sent_remembered": "Vielen Dank. Beam Bench merkt sich diesen Laser. Sobald eine neue Version mehr damit kann, sehen Sie es hier.",
       "saved_local": "Auf diesem Computer gespeichert. Es wurde nichts gesendet. Sobald Sie online sind, können Sie den Bericht prüfen und senden.",
       "remember_failed": "Beam Bench konnte sich diesen Laser auf diesem Computer nicht merken.",
-      "sent_network_only": "Vielen Dank. Wir haben Ihre Laser-Angaben erhalten und prüfen sie."
+      "sent_network_only": "Vielen Dank. Wir haben Ihre Laser-Angaben erhalten und prüfen sie.",
+      "draft": "Profilentwurf erstellen",
+      "draft_review": "Prüfen Sie vor der Verwendung dieses Profils den Arbeitsbereich und die Leistungseinstellungen. Ihr aktives Profil bleibt ausgewählt.",
+      "draft_smaller": "Die Maße weichen voneinander ab. Der Entwurf verwendet für jede Achse den kleineren Grenzwert ({size} mm).",
+      "simulate": "Prüfungen simulieren",
+      "simulation_note": "Dies ist nur eine Simulation. Es werden keine Befehle an Ihren Laser gesendet. Die Ergebnisse bleiben hier.",
+      "read_status": "Status auslesen",
+      "wait_job": "Ohne Bewegung warten",
+      "beam_off_job": "Quadrat bei ausgeschaltetem Strahl abfahren",
+      "low_power_mark": "Quadrat und Buchstaben F markieren",
+      "moved": "Hat sich der Kopf bewegt oder hat sich der Strahl eingeschaltet?",
+      "idle": "Ist die Steuerung wieder im Leerlauf?",
+      "square": "Hat der Kopf bei ausgeschaltetem Strahl ein Quadrat abgefahren?",
+      "mark": "Sehen Sie ein Quadrat mit einem aufrecht stehenden F in der linken oberen Ecke?",
+      "yes": "Ja",
+      "no": "Nein",
+      "stopped": "Simulation gestoppt",
+      "complete": "Simulation abgeschlossen",
+      "news": "Mit Ihrem Modell {model} können Sie etwas Neues ausprobieren.",
+      "later": "Später",
+      "cold_start_status": "Status nach dem Einschalten auslesen",
+      "different_laser": "Diese Steuerung passt nicht zum gespeicherten Laser."
     }
   },
   "toolbars": {
@@ -3804,7 +3825,10 @@
     "onboarding_scan_failed": "Geräteliste nicht verfügbar. Wiederholen Sie den Suchlauf.",
     "onboarding_job_active": "Beenden oder stoppen Sie den laufenden Auftrag, bevor Sie suchen oder abfragen.",
     "onboarding_no_baseline": "Führen Sie zuerst den Suchlauf mit abgestecktem Laser durch, bevor Sie erneut suchen.",
-    "onboarding_port_not_in_diff": "Dieser serielle Anschluss wurde im Suchergebnis nicht gefunden."
+    "onboarding_port_not_in_diff": "Dieser serielle Anschluss wurde im Suchergebnis nicht gefunden.",
+    "onboarding_draft_model": "Geben Sie den Modellnamen in einer Zeile mit höchstens 128 Zeichen ein.",
+    "onboarding_draft_workspace": "Geben Sie für jede Achse eine Größe des Arbeitsbereichs zwischen 20 und 3000 mm ein.",
+    "onboarding_draft_power": "Die Steuerung hat keinen brauchbaren Wert für die maximale Leistung gemeldet."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",

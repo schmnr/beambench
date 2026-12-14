@@ -1540,7 +1540,28 @@
       "sent_remembered": "Teşekkürler. Beam Bench bu lazeri hatırlayacak. Yeni bir sürüm onunla daha fazlasını yapabildiğinde bunu burada göreceksiniz.",
       "saved_local": "Bu bilgisayara kaydedildi. Hiçbir şey gönderilmedi. Çevrimiçi olduğunuzda raporu inceleyip gönderin.",
       "remember_failed": "Beam Bench bu lazeri bu bilgisayarda hatırlayamadı.",
-      "sent_network_only": "Teşekkürler. Lazer bilgilerinizi aldık ve inceleyeceğiz."
+      "sent_network_only": "Teşekkürler. Lazer bilgilerinizi aldık ve inceleyeceğiz.",
+      "draft": "Taslak profil oluştur",
+      "draft_review": "Bu profili kullanmadan önce çalışma alanını ve güç ayarlarını kontrol edin. Etkin profiliniz seçili kalır.",
+      "draft_smaller": "Ölçüler farklı. Taslakta her eksen için daha küçük olan sınır değeri kullanılır ({size} mm).",
+      "simulate": "Kontrolleri simüle et",
+      "simulation_note": "Bu yalnızca bir simülasyondur. Lazerinize komut gönderilmez. Sonuçlar burada kalır.",
+      "read_status": "Durumu oku",
+      "wait_job": "Hareket etmeden bekle",
+      "beam_off_job": "Işın kapalıyken bir karenin kenarlarını takip et",
+      "low_power_mark": "Bir kare ve F harfini işaretle",
+      "moved": "Kafa hareket etti mi veya ışın açıldı mı?",
+      "idle": "Denetleyici boşta durumuna döndü mü?",
+      "square": "Kafa, ışın kapalıyken bir karenin kenarlarını takip etti mi?",
+      "mark": "Sol üst köşesinde dik duran bir F harfi olan bir kare görüyor musunuz?",
+      "yes": "Evet",
+      "no": "Hayır",
+      "stopped": "Simülasyon durduruldu",
+      "complete": "Simülasyon tamamlandı",
+      "news": "{model} modelinizle deneyebileceğiniz yeni bir şey var.",
+      "later": "Daha sonra",
+      "cold_start_status": "Güç açıldıktan sonra durumu oku",
+      "different_laser": "Bu denetleyici kayıtlı lazerle eşleşmiyor."
     }
   },
   "toolbars": {
@@ -3804,7 +3825,10 @@
     "onboarding_scan_failed": "Cihazlar listelenemedi. Tekrar tarayın.",
     "onboarding_job_active": "Tarama veya sorgulama yapmadan önce çalışan işi bitirin veya durdurun.",
     "onboarding_no_baseline": "Tekrar taramadan önce lazer takılı değilken ilk taramayı çalıştırın.",
-    "onboarding_port_not_in_diff": "Bu seri port tarama sonuçlarında bulunamadı."
+    "onboarding_port_not_in_diff": "Bu seri port tarama sonuçlarında bulunamadı.",
+    "onboarding_draft_model": "Model adını tek satırda en fazla 128 karakterle girin.",
+    "onboarding_draft_workspace": "Her eksen için çalışma alanı boyutunu 20 ile 3000 mm arasında girin.",
+    "onboarding_draft_power": "Denetleyici geçerli bir maksimum güç değeri bildirmedi."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",
