@@ -169,7 +169,9 @@ export type ControllerSetup =
   | { kind: 'serial'; port: ObservedSerialPort; baud: number;
       driver: 'grbl' | 'fluid_nc' | 'grbl_hal' | 'marlin' | 'snapmaker' | 'smoothieware' }
   | { kind: 'usb'; driver: 'lihuiyu' | 'jcz_galvo'; device?: ObservedUsbDevice }
-  | { kind: 'discovery' };
+  | { kind: 'discovery' }
+  /** A galvo laser with a BSL board: galvo setup reads its own settings. */
+  | { kind: 'bsl_setup' };
 
 export function isProbedSerialDriver(
   model: string | null | undefined,
@@ -183,6 +185,7 @@ export function controllerSetup(
   probedPort: string | null,
 ): ControllerSetup {
   const model = triage.matched_adapter;
+  if (model === 'bsl') return { kind: 'bsl_setup' };
   if (model === 'lihuiyu_m2_nano' || model === 'jcz_lmc') {
     const jcz = model === 'jcz_lmc';
     const devices = triage.diff.usb_devices.filter((device) =>

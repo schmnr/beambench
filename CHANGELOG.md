@@ -12,6 +12,11 @@
   reported before, a galvo laser whose BSL board does not call itself
   SEA-LASER is no longer refused as a different laser. Bug reports and the
   command-line help describe any BSL galvo board, not only the Gweike G3's.
+- In the laser setup wizard, Set it up for a galvo laser with a BSL board now
+  opens galvo laser setup directly, also for lasers whose board does not call
+  itself SEA-LASER. Galvo setup remembers each laser by what it read from its
+  settings, so two galvo lasers with the same kind of board stay apart.
+
 - On galvo lasers, a Fill sub-layer has a Rotate per round setting. With
   Global passes above 1, the hatch turns that many degrees further every
   round, so repeated rounds cross each other for a more even result. The

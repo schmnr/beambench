@@ -758,7 +758,7 @@ describe('LaserOnboardingDialog', () => {
     expect(screen.getByTestId('onboarding-scan-before-btn')).toBeTruthy();
   });
 
-  it.each(['bsl_sea_laser', 'bsl_unverified'])('offers discovery for a matching %s board with no connection form', (hint) => {
+  it.each(['bsl_sea_laser', 'bsl_unverified'])('opens galvo setup for a galvo laser with a BSL board (%s)', (hint) => {
     const setup = vi.fn();
     const board = { ...unknownUsbTriage.diff.usb_devices[0], known_hint: hint };
     const diff = { ...unknownUsbTriage.diff, usb_devices: [board] };
@@ -769,7 +769,7 @@ describe('LaserOnboardingDialog', () => {
     render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup}
       resumeLaser={remembered} news={notice} />);
     fireEvent.click(screen.getByTestId('onboarding-setup-known-btn'));
-    expect(setup).toHaveBeenCalledExactlyOnceWith({ kind: 'discovery' });
+    expect(setup).toHaveBeenCalledExactlyOnceWith({ kind: 'bsl_setup' });
   });
 
   it('rejects a different known USB controller in the same scan as the remembered laser', () => {

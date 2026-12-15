@@ -146,19 +146,29 @@ function normalizeStringRecord(payload: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, String(value)]));
 }
 
+/** The tab a setup hand-over from the laser setup wizard opens. */
+function setupTab(target?: ControllerSetup): TabId {
+  if (target?.kind === 'discovery') return 'discovery';
+  return target?.kind === 'bsl_setup' ? 'profiles' : 'connection';
+}
+
 export function DeviceSettingsDialog({
   onClose,
   initialSetup,
-  initialTab = initialSetup?.kind === 'discovery' ? 'discovery' : 'connection',
+  initialTab = setupTab(initialSetup),
 }: DeviceSettingsDialogProps) {
   const { t } = useTranslation();
   const showGrbl = useMachineStore(s => activeCapabilities(s).grbl);
   const [selectedTab, setActiveTab] = useState<TabId>(initialTab);
   const onboarding = useOnboardingHost();
   const [setup, setSetup] = useState({ target: initialSetup, revision: 0 });
+  // Each galvo hand-over opens galvo setup once, not again on every visit.
+  const [bslSetupShown, setBslSetupShown] = useState<number>();
+  const bslSetupRequest = setup.target?.kind === 'bsl_setup' && setup.revision !== bslSetupShown
+    ? setup.revision : undefined;
   const connect = (target?: ControllerSetup) => {
     setSetup((previous) => ({ target, revision: previous.revision + 1 }));
-    setActiveTab(target?.kind === 'discovery' ? 'discovery' : 'connection');
+    setActiveTab(setupTab(target));
   };
   const openOnboarding = () => onboarding.open(connect);
   const activeTab = !showGrbl && selectedTab === 'grbl' ? 'machine' : selectedTab;
@@ -298,7 +308,8 @@ export function DeviceSettingsDialog({
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
               {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onBslAdded={connect} />}
-              {activeTab === 'profiles' && <ProfilesTab onConnect={connect} onOnboard={onboarding.open} />}
+              {activeTab === 'profiles' && <ProfilesTab onConnect={connect} onOnboard={onboarding.open}
+                bslSetupRequest={bslSetupRequest} onBslSetupShown={setBslSetupShown} />}
             </div>
           </div>
         </div>
@@ -346,7 +357,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
   // endpoint over it or silently select another device if it disappears.
   const [setup, setSetup] = useState(() =>
     ACTIVE_CONNECTION_STATES.includes(sessionState) || initialSetup?.kind === 'discovery'
-      ? undefined : initialSetup);
+      || initialSetup?.kind === 'bsl_setup' ? undefined : initialSetup);
   const serialSetup = setup?.kind === 'serial' ? setup : undefined;
   const usbSetup = setup?.kind === 'usb' ? setup : undefined;
   const [selectedPort, setSelectedPort] = useState(serialSetup?.port.port_name ?? '');
@@ -1978,8 +1989,11 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
   );
 }
 
-function ProfilesTab({ onConnect, onOnboard }: {
+function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown }: {
   onConnect: (target: ControllerSetup) => void;
+  /** Set by a hand-over of a galvo laser, which opens galvo setup. */
+  bslSetupRequest?: number;
+  onBslSetupShown?: (request: number) => void;
   onOnboard: (setup: (target: ControllerSetup) => void) => void;
 }) {
   const { t } = useTranslation();
@@ -2009,6 +2023,12 @@ function ProfilesTab({ onConnect, onOnboard }: {
     setGalvoPresetName(presetName);
     setBslSetupOpen(true);
   };
+  useEffect(() => {
+    if (bslSetupRequest === undefined) return;
+    setGalvoPresetName(undefined);
+    setBslSetupOpen(true);
+    onBslSetupShown?.(bslSetupRequest);
+  }, [bslSetupRequest, onBslSetupShown]);
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(
     null,
   );

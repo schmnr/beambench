@@ -2115,6 +2115,63 @@ describe('DeviceSettingsDialog', () => {
       expect(inspect).toBeNull();
     }
   });
+  it('opens galvo setup when the wizard hands over a galvo laser', async () => {
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === 'discover_bsl_setup') {
+        return { import_supported: false, board_read_supported: false, parameter_roots: [] };
+      }
+      return cmd === 'get_machine_profiles' ? [] : null;
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} initialSetup={{ kind: 'bsl_setup' }} />);
+    expect(await screen.findByTestId('bsl-setup')).toBeTruthy();
+    expect(screen.getByTestId('tab-profiles').getAttribute('aria-selected')).toBe('true');
+    // Closed setup stays closed when the owner comes back to the tab.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => { fireEvent.click(screen.getByTestId('tab-machine')); });
+    await act(async () => { fireEvent.click(screen.getByTestId('tab-profiles')); });
+    expect(screen.queryByTestId('bsl-setup')).toBeNull();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  });
+
+  it('opens galvo setup again on a second hand-over while the Profiles tab shows', async () => {
+    const board = {
+      vendor_id: 0x04b4, product_id: 0x1004, device_class: 0, device_subclass: 0, device_protocol: 0,
+      manufacturer: null, product: 'ACMER', serial_number: null, bus_id: '1', port_numbers: [1],
+      interfaces: [], known_hint: 'bsl_unverified',
+    };
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === 'discover_bsl_setup') {
+        return { import_supported: false, board_read_supported: false, parameter_roots: [] };
+      }
+      if (cmd === 'onboarding_capture_baseline') return 1;
+      if (cmd === 'onboarding_capture_attached') return {
+        tier: 'known_protocol', summary_code: 'onboarding.triage.known_protocol', matched_adapter: 'bsl',
+        diff: { usb_devices: [board], serial_ports: [], network_interfaces: [], cameras: [] },
+        probe_transcript: [],
+      };
+      return cmd === 'get_machine_profiles' ? [profile] : null;
+    });
+    const profile = makeProfile({ name: 'Shop laser' });
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, loadProfiles: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} initialSetup={{ kind: 'bsl_setup' }} /></OnboardingHost>);
+    await screen.findByTestId('bsl-setup');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByTestId('bsl-setup')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Shop laser/ }));
+    const click = async (id: string) => {
+      const button = await screen.findByTestId(id);
+      await act(async () => { fireEvent.click(button); });
+    };
+    await click('machine-preset-laser-not-listed');
+    await click('onboarding-scan-before-btn');
+    await click('onboarding-scan-after-btn');
+    await click('onboarding-setup-known-btn');
+    expect(await screen.findByTestId('bsl-setup')).toBeTruthy();
+    expect(screen.getByTestId('tab-profiles').getAttribute('aria-selected')).toBe('true');
+  });
+
   it('shows the Connection tab once galvo setup has added the machine', async () => {
     mockInvoke.mockImplementation(async (cmd) => {
       if (cmd === 'discover_bsl_setup') {

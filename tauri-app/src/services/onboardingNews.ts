@@ -63,7 +63,11 @@ export function resumeMatch(
   }
   if (!found || saved.key !== found.key || saved.transport !== found.transport ||
     (found.generic_bridge && !signature?.trim())) return 'mismatch';
-  if (signature && signature !== found.reply_signature) return 'mismatch';
+  // A scan cannot read a galvo laser's settings files, so it has no setup
+  // signature to compare with the one galvo setup remembered.
+  if (signature && triage.matched_adapter !== 'bsl' && signature !== found.reply_signature) {
+    return 'mismatch';
+  }
 
   // In a multi-device scan the first fingerprint need not be the supported board.
   if (triage.tier === 'known_protocol') {
