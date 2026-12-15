@@ -24,9 +24,10 @@ const OTHER_LASER_NAME = 'Galvo laser';
  * `onAdded` runs after the machine is saved, so the caller can show where it went.
  *
  * The board cannot say which laser it is in, and the owner is not asked: every
- * G3 has two laser sources, so settings with one are another laser's. A laser
- * picked from the machine presets (`presetName`) is another laser too. Another
- * laser is saved as Experimental.
+ * G3 has two laser sources, so settings with one are another laser's, and
+ * every G3 board calls itself SEA-LASER over USB, so a board with another name
+ * is too. A laser picked from the machine presets (`presetName`) is another
+ * laser as well. Another laser is saved as Experimental.
  */
 export function G3Setup({ onClose, onAdded, presetName }: {
   onClose: () => void;
@@ -123,7 +124,7 @@ export function G3Setup({ onClose, onAdded, presetName }: {
     try {
       const profile = draft
         ? await machineService.applyG3Import(draft, name, isOtherLaser)
-        : await machineService.addBasicG3(name, !!presetName);
+        : await machineService.addBasicG3(name, isOtherLaser);
       await adoptG3Machine(profile);
       onClose();
       onAdded?.();
@@ -166,10 +167,11 @@ export function G3Setup({ onClose, onAdded, presetName }: {
   const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
   const jobsLater = areaSources.some((source) => source.lens_map == null);
   // Every G3 has two laser sources, so settings with one are another laser's.
+  // So is a laser whose board does not give the G3 board's name.
   const oneSource = draft?.galvo.sources.length === 1;
-  const isOtherLaser = !!presetName || oneSource;
+  const isOtherLaser = !!presetName || oneSource || !!found?.other_board;
   const twoSources = (draft?.galvo.sources.length ?? 0) > 1;
-  const name = typedName ?? presetName ?? (twoSources ? G3_NAME : OTHER_LASER_NAME);
+  const name = typedName ?? presetName ?? (twoSources && !isOtherLaser ? G3_NAME : OTHER_LASER_NAME);
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
   const addLabel = draft ? t('common.save') : t(k('add_status_only'));
 

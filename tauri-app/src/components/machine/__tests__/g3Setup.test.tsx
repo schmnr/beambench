@@ -89,6 +89,27 @@ it('keeps the preset name and saves another laser even when the settings have tw
   expect(machineService.applyG3Import).toHaveBeenCalledExactlyOnceWith(draft, 'ACMER PM', true);
 });
 
+it('saves a laser whose board is not a G3 board as another laser, even with two sources', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockResolvedValue(draft);
+  vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
+  show({ ...nothing, board_read_supported: true, other_board: true });
+  expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
+  expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+  expect(nameValue()).toBe('Galvo laser');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.applyG3Import).toHaveBeenCalledExactlyOnceWith(draft, 'Galvo laser', true);
+});
+
+it('adds a laser whose board is not a G3 board as another laser when it cannot be read', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockRejectedValue('Reading the laser failed.');
+  vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
+  show({ ...nothing, board_read_supported: true, other_board: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Add laser (status only)' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Galvo laser', true);
+});
+
 it('keeps a name the owner typed while the laser was being read', async () => {
   let finish: (value: G3SetupDraft) => void = () => {};
   vi.mocked(machineService.readG3FromBoard).mockReturnValue(new Promise((resolve) => { finish = resolve; }));

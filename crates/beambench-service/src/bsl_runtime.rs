@@ -284,30 +284,40 @@ pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult
 }
 
 /// The files a G3 keeps on its board. Read on the desktop's connection when
-/// it is to a G3, which must then be idle, otherwise from the only G3 plugged in.
+/// it is to a galvo board, which must then be idle, otherwise from the only
+/// galvo board plugged in, without holding up the desktop's connection.
 pub fn read_board_files(
     ctx: &ServiceContext,
+) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>> {
+    read_board_files_with(ctx, |port| {
+        beambench_galvo::bsl::native::read_board_files(port).map_err(ServiceError::machine)
+    })
+}
+
+fn read_board_files_with(
+    ctx: &ServiceContext,
+    read: impl FnOnce(Option<&str>) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>>,
 ) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>> {
     let mut handle = ctx.session.try_lock().map_err(|_| {
         ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
     })?;
-    let port = match handle.as_mut() {
-        Some(MachineSessionHandle::Bsl(session)) => {
-            session.reap_wait();
-            if session.state().0 != SessionState::Ready
-                || session.marking_started
-                || session.wait.is_some()
-            {
-                return Err(ServiceError::invalid_state(
-                    "The G3 must be idle to read its settings.",
-                ));
-            }
-            Some(session.port_path.clone())
-        }
-        _ => None,
+    let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
+        // The connection is not to a galvo board, so the read does not touch
+        // it. Let it go: another laser's job and its Stop must not wait for a
+        // read that can take a minute.
+        drop(handle);
+        return read(None);
     };
+    session.reap_wait();
+    if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "The G3 must be idle to read its settings.",
+        ));
+    }
+    let port = session.port_path.clone();
     // The connection stays locked for the read, so nothing else starts.
-    beambench_galvo::bsl::native::read_board_files(port.as_deref()).map_err(ServiceError::machine)
+    read(Some(&port))
 }
 
 pub fn read_inputs(ctx: &ServiceContext) -> ServiceResult<InputReading> {
@@ -616,6 +626,20 @@ mod tests {
     use super::*;
     use crate::runtime::MachineSessionHandle;
     use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
+
+    #[test]
+    fn reading_a_board_with_no_galvo_connection_leaves_the_connection_free() {
+        // Setup reads a laser by itself when it opens. Another laser's job and
+        // its Stop must not wait for that read.
+        let ctx = crate::ServiceContext::new();
+        let files = read_board_files_with(&ctx, |port| {
+            assert_eq!(port, None);
+            assert!(ctx.session.try_lock().is_ok(), "the connection is held");
+            Ok(Vec::new())
+        })
+        .unwrap();
+        assert!(files.is_empty());
+    }
 
     #[test]
     fn mirror_recovery_never_queues_behind_a_job_or_survives_stop_or_shutdown() {

@@ -14,7 +14,8 @@ const MAX_REPORTED_INTERFACES: usize = 8;
 
 /// What a USB vendor and product ID suggests about the board. A matching ID is
 /// a hint for a person reading a report. It is not positive controller
-/// identity and never selects a driver.
+/// identity and never selects a driver by itself: the BSL ID only lets the
+/// galvo driver open a board the owner chose to connect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GalvoUsbBoardHint {
@@ -23,7 +24,7 @@ pub enum GalvoUsbBoardHint {
     /// JCZ LMC compatible board that waits for the host to load firmware
     /// (`9588:9980`). Beam Bench does not load firmware onto boards.
     JczLmcNeedsFirmware,
-    /// BSL board (`04b4:1004`). Beam Bench has no backend for this family.
+    /// BSL board (`04b4:1004`), as in the Gweike G3, whatever name it gives itself.
     Bsl,
     /// Cypress FX2LP chip with no firmware loaded (`04b4:8613`). Several
     /// unrelated products look like this, so it only suggests a galvo board.

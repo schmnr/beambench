@@ -408,6 +408,8 @@ export interface G3SetupCandidates {
   /** This computer can read a G3's own settings from the laser over USB. */
   board_read_supported: boolean;
   parameter_roots: G3ParameterRoot[];
+  /** The galvo board plugged in does not call itself SEA-LASER, as every G3 board does. */
+  other_board?: boolean;
 }
 
 /** Which sources of the active G3 have a saved focus position. */

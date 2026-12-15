@@ -91,6 +91,10 @@ pub struct G3SetupCandidates {
     /// This computer can read a G3's own settings from the laser over USB.
     pub board_read_supported: bool,
     pub parameter_roots: Vec<G3ParameterRoot>,
+    /// The galvo board plugged in is not a G3's: it does not call itself
+    /// SEA-LASER, as every G3 board has. Such a laser is saved as Experimental.
+    #[serde(default)]
+    pub other_board: bool,
 }
 
 /// The owner's choice among the candidates.
@@ -280,11 +284,28 @@ pub fn discover_g3_setup(_ctx: &ServiceContext) -> ServiceResult<G3SetupCandidat
         Some(reader) => reader.discover()?,
         None => Vec::new(),
     };
+    // A laser that cannot be listed is not known to be another laser.
+    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities().unwrap_or_default();
     Ok(G3SetupCandidates {
         import_supported: reader.is_some(),
         board_read_supported: beambench_galvo::bsl::native::supported(),
         parameter_roots,
+        other_board: other_board_plugged_in(&boards),
     })
+}
+
+/// The name every G3 board gives itself over USB.
+const G3_BOARD_NAME: &str = "SEA-LASER";
+
+/// Every galvo board with the BSL USB identifier that is plugged in has a
+/// name other than the G3's. With a G3 board among them, or none, nothing
+/// shows that the laser is not a G3.
+fn other_board_plugged_in(boards: &[beambench_galvo::usb_identity::GalvoUsbIdentity]) -> bool {
+    let mut bsl = boards
+        .iter()
+        .filter(|board| board.is_bsl_board())
+        .peekable();
+    bsl.peek().is_some() && bsl.all(|board| board.product.as_deref() != Some(G3_BOARD_NAME))
 }
 
 fn check_draft(draft: &G3SetupDraft) -> ServiceResult<()> {
@@ -851,6 +872,39 @@ mod tests {
             x: vec![1000, 60000, 1000, 60000],
             y: vec![60000, 60000, 1000, 1000],
         }
+    }
+
+    #[test]
+    fn a_plugged_in_board_that_does_not_call_itself_sea_laser_is_not_a_g3() {
+        use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
+        let board = |vendor_id, product_id, hint, product: Option<&str>| GalvoUsbIdentity {
+            vendor_id,
+            product_id,
+            usb_version: None,
+            device_version: None,
+            hint,
+            manufacturer: None,
+            product: product.map(str::to_owned),
+            device_class: 0,
+            device_subclass: 0,
+            device_protocol: 0,
+            interfaces: vec![],
+            bus_id: "1".into(),
+            port_numbers: vec![1],
+            driver: None,
+        };
+        let g3 = board(0x04b4, 0x1004, GalvoUsbBoardHint::Bsl, Some("SEA-LASER"));
+        let other = board(0x04b4, 0x1004, GalvoUsbBoardHint::Bsl, Some("OTHER-BSL"));
+        let unnamed = board(0x04b4, 0x1004, GalvoUsbBoardHint::Bsl, None);
+        let jcz = board(0x9588, 0x9899, GalvoUsbBoardHint::JczLmc, Some("USBLMCV4"));
+        assert!(other_board_plugged_in(std::slice::from_ref(&other)));
+        assert!(other_board_plugged_in(std::slice::from_ref(&unnamed)));
+        assert!(other_board_plugged_in(&[jcz.clone(), other.clone()]));
+        // A G3 board, no board, or a G3 beside another: nothing proves it is not a G3.
+        assert!(!other_board_plugged_in(std::slice::from_ref(&g3)));
+        assert!(!other_board_plugged_in(&[]));
+        assert!(!other_board_plugged_in(&[jcz]));
+        assert!(!other_board_plugged_in(&[g3, other]));
     }
 
     #[test]
