@@ -106,9 +106,11 @@ impl GalvoUsbIdentity {
         format!("{} / {}", self.bus_id, ports.join("."))
     }
 
-    pub fn is_sea_laser(&self) -> bool {
+    /// A BSL galvo board, by its USB identifier alone. The G3 names its board
+    /// "SEA-LASER", but other lasers with the same board may name it
+    /// otherwise, so the name is reported, never required.
+    pub fn is_bsl_board(&self) -> bool {
         (self.vendor_id, self.product_id) == (0x04b4, 0x1004)
-            && self.product.as_deref() == Some("SEA-LASER")
     }
 
     /// One bounded line for a diagnostic report. Device strings come from the
@@ -326,6 +328,20 @@ mod tests {
             assert_eq!(classify_usb_id(vendor, product), None);
         }
         assert_eq!(KNOWN_GALVO_USB_IDS.len(), 4);
+    }
+
+    #[test]
+    fn any_board_with_the_bsl_usb_id_is_a_bsl_board_whatever_its_name() {
+        // A laser maker may name its BSL board something other than the G3's
+        // "SEA-LASER", or give it no name at all.
+        for product in [Some("SEA-LASER"), Some("OTHER-BSL"), None] {
+            let mut board = bsl_identity();
+            board.product = product.map(str::to_owned);
+            assert!(board.is_bsl_board(), "{product:?}");
+        }
+        let mut unprogrammed = bsl_identity();
+        unprogrammed.product_id = 0x8613;
+        assert!(!unprogrammed.is_bsl_board());
     }
 
     #[test]

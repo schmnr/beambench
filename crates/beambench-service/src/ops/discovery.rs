@@ -62,7 +62,7 @@ fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<Dis
     if board.hint != GalvoUsbBoardHint::Bsl {
         return None;
     }
-    let can_monitor = can_read && board.is_sea_laser() && !board.port_numbers.is_empty();
+    let can_monitor = can_read && board.is_bsl_board() && !board.port_numbers.is_empty();
     let status = board.summary_line();
     let mut candidate = beambench_discovery::candidate_from_usb(&DiscoveryUsbTarget {
         device_path: board.port_path(),
@@ -82,7 +82,7 @@ fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<Dis
             Some(beambench_common::machine::ControllerProductTier::Experimental);
         candidate.evidence_state =
             Some(beambench_common::machine::ControllerEvidenceState::HardwareObserved);
-        candidate.identity.display_name = "SEA-LASER BSL USB controller".into();
+        candidate.identity.display_name = "BSL galvo laser (USB)".into();
         candidate.unsupported_reason = None;
         candidate.confidence = 1.0;
     } else {
@@ -479,7 +479,7 @@ mod tests {
             port_numbers: vec![3, 2],
             driver: Some("CYUSB3".into()),
         };
-        let observed_usb = vec![bsl_usb_candidate(board.clone()).unwrap()];
+        let observed_usb = vec![bsl_candidate_with_sdk(board.clone(), false).unwrap()];
         let state = completed_scan_state(
             &[],
             &DiscoveryRequest {
@@ -527,6 +527,33 @@ mod tests {
         board.hint = GalvoUsbBoardHint::UnprogrammedFx2;
         board.product_id = 0x8613;
         assert!(bsl_usb_candidate(board).is_none());
+    }
+
+    #[test]
+    fn a_bsl_board_with_another_usb_name_can_be_set_up() {
+        let board = GalvoUsbIdentity {
+            vendor_id: 0x04b4,
+            product_id: 0x1004,
+            usb_version: None,
+            device_version: None,
+            hint: GalvoUsbBoardHint::Bsl,
+            manufacturer: None,
+            product: Some("OTHER-BSL".into()),
+            device_class: 0,
+            device_subclass: 0,
+            device_protocol: 0,
+            interfaces: vec![],
+            bus_id: "test".into(),
+            port_numbers: vec![3, 2],
+            driver: None,
+        };
+        let candidate = bsl_candidate_with_sdk(board, true).unwrap();
+        assert_eq!(candidate.controller_model, ControllerModel::Bsl);
+        assert_eq!(candidate.controller_family, ControllerFamily::Galvo);
+        assert!(candidate.unsupported_reason.is_none());
+        assert_eq!(candidate.identity.display_name, "BSL galvo laser (USB)");
+        // What the board calls itself still reaches a bug report.
+        assert!(candidate.status_text.contains("OTHER-BSL"));
     }
 
     #[test]

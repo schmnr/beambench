@@ -1096,16 +1096,16 @@ mod usb {
             .map_err(|error| format!("USB enumeration failed: {error}"))?
             .filter(|info| {
                 let board = native_identity(info, GalvoUsbBoardHint::Bsl);
-                board.is_sea_laser() && port.is_none_or(|port| board.port_path() == port)
+                board.is_bsl_board() && port.is_none_or(|port| board.port_path() == port)
             })
             .collect();
         let info = match (boards.len(), port) {
-            (0, None) => return Err("No G3 controller is connected over USB.".into()),
-            (0, Some(_)) => return Err("The selected G3 controller is not connected.".into()),
+            (0, None) => return Err("No galvo laser is connected over USB.".into()),
+            (0, Some(_)) => return Err("The selected galvo laser is not connected.".into()),
             (1, _) => boards.remove(0),
             (found, _) => {
                 return Err(format!(
-                    "{found} G3 controllers are connected. Connect only one."
+                    "{found} galvo lasers are connected. Connect only one."
                 ));
             }
         };

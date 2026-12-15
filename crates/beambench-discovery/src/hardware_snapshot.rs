@@ -86,9 +86,8 @@ fn supported_direct_usb_model(device: &ObservedUsbDevice) -> Option<ControllerMo
     match (device.vendor_id, device.product_id) {
         (0x1a86, 0x5512) => Some(ControllerModel::LihuiyuM2Nano),
         (0x9588, 0x9899) => Some(ControllerModel::JczLmc),
-        (0x04b4, 0x1004) if device.product.as_deref() == Some("SEA-LASER") => {
-            Some(ControllerModel::Bsl)
-        }
+        // Any name: other lasers with this board may not call it SEA-LASER.
+        (0x04b4, 0x1004) => Some(ControllerModel::Bsl),
         _ => None,
     }
 }
@@ -585,6 +584,9 @@ mod tests {
             ),
             (0x9588, 0x9899, Some("USBLMCV4"), ControllerModel::JczLmc),
             (0x04b4, 0x1004, Some("SEA-LASER"), ControllerModel::Bsl),
+            // Other lasers with this board may give it another name, or none.
+            (0x04b4, 0x1004, Some("OTHER-BSL"), ControllerModel::Bsl),
+            (0x04b4, 0x1004, None, ControllerModel::Bsl),
         ] {
             let diff = HardwareDiff {
                 usb_devices: vec![usb(vid, pid, 0xff, product, "1", vec![2])],
@@ -597,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_keeps_firmware_waiting_and_non_sea_laser_bsl_out_of_known_protocol() {
+    fn classify_keeps_firmware_waiting_boards_out_of_known_protocol() {
         for (vid, pid, product, expected_tier) in [
             (
                 0x9588,
@@ -611,13 +613,6 @@ mod tests {
                 Some("FX2LP"),
                 OnboardingTier::KnownTransportNeedsReview,
             ),
-            (
-                0x04b4,
-                0x1004,
-                Some("OTHER-BSL"),
-                OnboardingTier::UnknownProtocol,
-            ),
-            (0x04b4, 0x1004, None, OnboardingTier::UnknownProtocol),
         ] {
             let diff = HardwareDiff {
                 usb_devices: vec![usb(vid, pid, 0xff, product, "1", vec![2])],
