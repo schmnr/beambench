@@ -268,11 +268,7 @@ fn apply_galvo_facts(draft: &mut BslSetupDraft, facts: &[GalvoFact]) -> Vec<Stri
                 GalvoFactEffect::Refuse { note } => {
                     // No lens map: the laser is saved, and its jobs do not start.
                     if let Some(area) = draft.area.as_mut() {
-                        let side = match source.kind {
-                            GalvoSourceKind::Diode => area.blue.as_mut(),
-                            _ => area.red.as_mut(),
-                        };
-                        if let Some(side) = side {
+                        for side in [&mut area.blue, &mut area.red].into_iter().flatten() {
                             side.lens_map = None;
                         }
                     }
@@ -490,16 +486,16 @@ fn inspect_with(
 ) -> ServiceResult<BslSetupDraft> {
     let root = Path::new(&selection.parameter_root);
     let read = match reader {
-        Some(reader) => reader.inspect(selection).or_else(|error| {
-            read_natively(&[reader.data_dir(root), root.to_owned()]).map_err(|_| error)
-        }),
-        None => read_natively(&[root.to_owned()]),
+        Some(reader) => reader
+            .inspect(selection)
+            .or_else(|error| read_natively(&[reader.data_dir(root), root.to_owned()], Some(error))),
+        None => read_natively(&[root.to_owned()], None),
     };
     record_read(ctx, read)
 }
 
 /// The first of `dirs` that holds a settings file, read by Beam Bench.
-fn read_natively(dirs: &[PathBuf]) -> ServiceResult<BslSetupDraft> {
+fn read_natively(dirs: &[PathBuf], missing: Option<ServiceError>) -> ServiceResult<BslSetupDraft> {
     let dir = dirs
         .iter()
         .find(|dir| {
@@ -507,7 +503,11 @@ fn read_natively(dirs: &[PathBuf]) -> ServiceResult<BslSetupDraft> {
                 .iter()
                 .any(|file| dir.join("config").join(file).is_file())
         })
-        .ok_or_else(|| factory_values::fail("No settings file was found in this folder."))?;
+        .ok_or_else(|| {
+            missing.unwrap_or_else(|| {
+                factory_values::fail("No settings file was found in this folder.")
+            })
+        })?;
     let mut draft = factory_values::read_folder(dir, &native_reader::NativeReader)?;
     draft
         .findings
@@ -515,18 +515,19 @@ fn read_natively(dirs: &[PathBuf]) -> ServiceResult<BslSetupDraft> {
     Ok(draft)
 }
 
-/// The name of the one galvo board with the BSL USB identifier that is
-/// plugged in, or none when there is not exactly one.
-fn plugged_in_board_name() -> Option<String> {
-    if cfg!(test) {
-        return None;
-    }
-    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities().ok()?;
-    let mut bsl = boards.iter().filter(|board| board.is_bsl_board());
-    let (Some(board), None) = (bsl.next(), bsl.next()) else {
-        return None;
-    };
-    board
+fn selected_board(
+    selected: Option<&str>,
+) -> Option<beambench_galvo::usb_identity::GalvoUsbIdentity> {
+    let boards = super::usb_identity_diagnostics::current_listing().ok()?;
+    let mut matching = boards
+        .into_iter()
+        .filter(|b| b.is_bsl_board() && selected.is_none_or(|p| b.port_path() == p));
+    let board = matching.next()?;
+    matching.next().is_none().then_some(board)
+}
+
+fn board_name(board: Option<&beambench_galvo::usb_identity::GalvoUsbIdentity>) -> Option<String> {
+    board?
         .product
         .as_deref()
         .map(beambench_discovery::hardware_snapshot::sanitize_device_string)
@@ -577,7 +578,7 @@ fn record_read(
     read: ServiceResult<BslSetupDraft>,
 ) -> ServiceResult<BslSetupDraft> {
     let facts = super::laser_catalog::current_catalog().galvo_facts;
-    record_read_with(ctx, read, plugged_in_board_name(), &facts)
+    record_read_with(ctx, read, board_name(selected_board(None).as_ref()), &facts)
 }
 
 fn record_read_with(
@@ -600,6 +601,21 @@ fn record_read_with(
         let applied = apply_galvo_facts(&mut draft, facts);
         draft.findings.extend(applied);
         draft.notices.extend(power_curve_notices(&draft.galvo));
+        for notice in &draft.notices {
+            if let Ok(value) = serde_json::to_value(notice) {
+                draft.findings.push(format!(
+                    "notice: {} {}",
+                    value["kind"],
+                    value["source"].as_str().unwrap_or("")
+                ));
+            }
+        }
+        draft
+            .findings
+            .extend(draft.warnings.iter().map(|v| format!("warning: {v}")));
+        draft
+            .findings
+            .extend(draft.unresolved.iter().map(|v| format!("unresolved: {v}")));
         check_draft(&draft).map_err(|mut error| {
             error.message = findings::attach(
                 &error.message,
@@ -878,6 +894,34 @@ fn unique_name(name: &str, existing: &[MachineProfile]) -> String {
         .expect("an unused number exists")
 }
 
+// A USB ID or a user-editable name cannot identify a machine. Catalog
+// corrections can update a prior import only when its calibration matches.
+fn matches_import(profile: &MachineProfile, files: &FactoryFiles) -> bool {
+    let Some(galvo) = profile.galvo.as_ref().filter(|g| g.g3_import.is_some()) else {
+        return false;
+    };
+    let Ok(dir) = bsl_dir(profile.id) else {
+        return false;
+    };
+    if galvo.g3_area_profile.as_deref().map(Path::new) != Some(dir.join(AREA_FILE).as_path()) {
+        return false;
+    }
+    for (grid, source) in [(RED_GRID, &files.area.red), (BLUE_GRID, &files.area.blue)] {
+        let path = dir.join(grid);
+        match source {
+            Some(s)
+                if file_sha256(&path)
+                    .is_ok_and(|h| h.eq_ignore_ascii_case(&s.profile.grid_sha256)) => {}
+            None if !path.exists() => {}
+            _ => return false,
+        }
+    }
+    files.height_table.is_none_or(|h| {
+        file_sha256(&dir.join(HEIGHT_TABLE))
+            .is_ok_and(|digest| digest.eq_ignore_ascii_case(&h.sha256))
+    })
+}
+
 /// Create the profile, with its lens files when the draft has them, and make
 /// it the active machine. Either everything is saved or nothing is.
 fn install(
@@ -885,6 +929,7 @@ fn install(
     name: &str,
     mut galvo: GalvoProfileSettings,
     files: Option<FactoryFiles>,
+    correction: bool,
     notes: &str,
 ) -> ServiceResult<MachineProfile> {
     galvo.validate().map_err(|e| {
@@ -892,21 +937,47 @@ fn install(
     })?;
 
     let settings_edit = ctx.lock_settings_edits();
-    let (id, name) = {
-        let settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
-        (
-            super::profiles::fresh_profile_id(&settings.machine_profiles),
-            unique_name(name, &settings.machine_profiles),
-        )
+    let existing = ctx
+        .settings
+        .lock()
+        .map_err(|e| lock_err("settings", e))?
+        .machine_profiles
+        .clone();
+    let mut matches = existing
+        .iter()
+        .filter(|p| correction && files.as_ref().is_some_and(|f| matches_import(p, f)));
+    let previous = matches.next();
+    if matches.next().is_some() {
+        return Err(ServiceError::invalid_state(
+            "Multiple profiles use this calibration. Resolve duplicate profiles before applying the setup update.",
+        ));
+    }
+    let (id, name) = match previous {
+        Some(p) => (p.id, p.name.clone()),
+        None => (
+            super::profiles::fresh_profile_id(&existing),
+            unique_name(name, &existing),
+        ),
     };
     let dir = bsl_dir(id)?;
+    let backup = dir.with_extension("previous");
     let field = match files {
         Some(files) => {
             let area = files.area;
             let staging = dir.with_extension("tmp");
             let _ = fs::remove_dir_all(&staging);
             let staged = write_area(&staging, &files).and_then(|()| {
+                if previous.is_some() {
+                    fs::rename(&dir, &backup).map_err(|e| {
+                        ServiceError::persistence(format!(
+                            "Keeping previous lens settings failed: {e}"
+                        ))
+                    })?;
+                }
                 fs::rename(&staging, &dir).map_err(|e| {
+                    if previous.is_some() {
+                        let _ = fs::rename(&backup, &dir);
+                    }
                     ServiceError::persistence(format!("Saving the lens settings failed: {e}"))
                 })
             });
@@ -927,15 +998,19 @@ fn install(
         bed_height_mm: field.1,
         max_speed_mm_min: beambench_core::machine_profile::BSL_MAX_SPEED_MM_MIN,
         firmware_type: "bsl".to_owned(),
-        notes: notes.to_owned(),
+        notes: previous.map_or_else(|| notes.to_owned(), |p| p.notes.clone()),
         galvo: Some(galvo),
-        ..MachineProfile::default()
+        ..previous.cloned().unwrap_or_default()
     };
 
     let published = (|| {
         let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
         let mut candidate = settings.clone();
-        candidate.machine_profiles.push(profile.clone());
+        if let Some(saved) = candidate.machine_profiles.iter_mut().find(|p| p.id == id) {
+            *saved = profile.clone();
+        } else {
+            candidate.machine_profiles.push(profile.clone());
+        }
         candidate.active_profile_id = Some(id);
         // Persist before publishing in memory, so a disk failure leaves the
         // profile list and the active machine as they were.
@@ -948,8 +1023,18 @@ fn install(
     if let Err(error) = published {
         if files.is_some() {
             let _ = fs::remove_dir_all(&dir);
+            if previous.is_some() {
+                fs::rename(&backup, &dir).map_err(|e| {
+                    ServiceError::persistence(format!(
+                        "Restoring previous lens settings failed: {e}"
+                    ))
+                })?;
+            }
         }
         return Err(error);
+    }
+    if previous.is_some() {
+        let _ = fs::remove_dir_all(backup);
     }
     drop(settings_edit);
 
@@ -1003,6 +1088,7 @@ pub fn apply_bsl_import(
             height_table: draft.height_table.as_ref(),
             camera_calibration: draft.camera_calibration.as_ref(),
         }),
+        !facts.is_empty(),
         "Added by galvo setup from this laser's own saved settings.",
     )
     .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name, &facts))
@@ -1047,6 +1133,7 @@ pub fn add_basic_bsl(
             ..basic_galvo()
         },
         None,
+        false,
         "Added by galvo setup with standard values. Jobs need this laser's own settings.",
     )
     .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name, &[]))
@@ -1609,7 +1696,7 @@ mod tests {
         let mut read = one_source_draft(source.path());
         read.findings.clone_from(&found);
         let draft = inspect_with(&ctx, Some(&Answers(Ok(read))), &selection).unwrap();
-        assert_eq!(draft.findings, found);
+        assert!(draft.findings.starts_with(&found));
 
         let notes = setup_notes(&ctx);
         let [(failed_level, failed), (read_level, read)] = notes.as_slice() else {
@@ -1916,15 +2003,21 @@ mod tests {
             "this laser marks at the wrong power.".to_owned(),
         )]);
         let refuse = fact(3, GalvoFactEffect::Refuse { note: note.clone() });
+        let first = apply_bsl_import(&ctx, draft.clone(), "My laser".into(), true).unwrap();
+        let count = ctx.settings.lock().unwrap().machine_profiles.len();
 
         let applied = apply_galvo_facts(&mut draft, &[refuse]);
 
         assert_eq!(applied, ["catalog fact made-up applied"]);
         let area = draft.area.as_ref().unwrap();
         assert!(area.red.as_ref().unwrap().lens_map.is_none());
-        assert!(area.blue.as_ref().unwrap().lens_map.is_some());
+        assert!(area.blue.as_ref().unwrap().lens_map.is_none());
         assert_eq!(draft.notices, [BslSetupNotice::CatalogRefused { note }]);
-        apply_bsl_import(&ctx, draft, "Refused".to_owned(), true).unwrap();
+        let updated = apply_bsl_import(&ctx, draft, "Refused".to_owned(), true).unwrap();
+        assert_eq!(updated.id, first.id);
+        assert_eq!(updated.name, first.name);
+        assert_eq!(ctx.settings.lock().unwrap().machine_profiles.len(), count);
+        assert!(!bsl_dir(first.id).unwrap().join(BLUE_LENS_MAP).exists());
     }
 
     #[test]

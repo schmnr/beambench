@@ -13,6 +13,16 @@ use beambench_service::ops::{onboarding, onboarding_progress};
 use tauri::State;
 
 #[tauri::command]
+pub async fn onboarding_discovery_details(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<serde_json::Value, String> {
+    let svc = Arc::clone(&svc);
+    tokio::task::spawn_blocking(move || onboarding::discovery_details(&svc).map_err(Into::into))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn onboarding_capture_baseline(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<usize, String> {
@@ -223,70 +233,6 @@ pub async fn onboarding_clear_session(svc: State<'_, Arc<ServiceContext>>) -> Re
     })
     .await
     .map_err(|error| error.to_string())
-}
-
-/// Private Windows pilot. Only aggregate counts and mismatch offsets reach the UI.
-#[tauri::command]
-pub fn onboarding_has_pilot() -> bool {
-    cfg!(windows)
-        && std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join("G3/idle/wizard.py").is_file()))
-            .unwrap_or(false)
-}
-
-#[tauri::command]
-pub async fn g3_capture(mode: String, confirmed: bool) -> Result<serde_json::Value, String> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static ACTIVE: AtomicBool = AtomicBool::new(false);
-    if !matches!(
-        mode.as_str(),
-        "idle" | "wait" | "connect" | "review-wait" | "review-connect"
-    ) || (mode == "wait" && !confirmed)
-    {
-        return Err("Select a check and confirm any slot replacement.".into());
-    }
-    tokio::task::spawn_blocking(move || {
-        if ACTIVE.swap(true, Ordering::AcqRel) {
-            return Err("A G3 check is already running.".into());
-        }
-        let result = run_g3_check(&mode);
-        ACTIVE.store(false, Ordering::Release);
-        result
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-fn run_g3_check(mode: &str) -> Result<serde_json::Value, String> {
-    let missing =
-        || "Keep this Windows build beside the G3 folder and check Python and USBPcap.".to_owned();
-    let exe = std::env::current_exe().map_err(|_| missing())?;
-    let root = exe.parent().ok_or_else(missing)?;
-    let python = std::path::PathBuf::from(std::env::var_os("USERPROFILE").ok_or_else(missing)?)
-        .join(".cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe");
-    let script = root.join("G3/idle/wizard.py");
-    if !script.is_file() {
-        return Err(missing());
-    }
-    let mut command = std::process::Command::new(python);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    let out = command
-        .current_dir(root)
-        .args(["-I", "-B"])
-        .arg(script)
-        .arg("--wizard")
-        .arg(mode)
-        .output()
-        .map_err(|_| missing())?;
-    if !out.status.success() {
-        return Err("Check unavailable. Verify the local G3 folder, Python and USBPcap.".into());
-    }
-    serde_json::from_slice(&out.stdout).map_err(|_| "Invalid recorder summary.".to_owned())
 }
 
 #[tauri::command]

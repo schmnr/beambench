@@ -106,6 +106,7 @@ fn onboarding_bundle(
         system: DiagnosticSystem {
             os: std::env::consts::OS.into(),
             arch: std::env::consts::ARCH.into(),
+            os_version: super::system_diagnostics::onboarding_os_version(),
             ..Default::default()
         },
         recent_logs,
@@ -370,6 +371,31 @@ pub fn save_feedback_report(
     input: FeedbackReportInput,
     path: &Path,
 ) -> ServiceResult<SavedReport> {
+    save_report_with_attachment(ctx, input, path, None)
+}
+
+/// Keep approved discovery data separate from the scrubbed feedback report.
+/// The same archive can be shared privately if online delivery fails.
+pub fn save_report_with_attachment(
+    ctx: &ServiceContext,
+    input: FeedbackReportInput,
+    path: &Path,
+    discovery: Option<&str>,
+) -> ServiceResult<SavedReport> {
+    if let Some(data) = discovery
+        && (!is_machine_onboarding_report(&input)
+            || input.include_project_file
+            || data.len() > 64 * 1024 * 1024
+            || !path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+            || !serde_json::from_str::<serde_json::Value>(data)
+                .is_ok_and(|v| v["schema"] == "beam-bench-transfers-v1"))
+    {
+        return Err(ServiceError::invalid_input(
+            "Expected a laser report archive with discovery data",
+        ));
+    }
     let bundle = preview_feedback_report(ctx, input.clone())?;
     let project_bytes = if input.include_project_file {
         Some(project_attachment_bytes(ctx)?)
@@ -386,7 +412,9 @@ pub fn save_feedback_report(
         .map_err(|e| ServiceError::internal(format!("Failed to serialize feedback report: {e}")))?;
 
     if let Some(project_bytes) = project_bytes {
-        write_report_zip(path, &report_bytes, &project_bytes)?;
+        write_report_zip(path, &report_bytes, "project.lzrproj", &project_bytes)?;
+    } else if let Some(data) = discovery {
+        write_report_zip(path, &report_bytes, "laser-transfers.json", data.as_bytes())?;
     } else {
         write_file_atomic(path, &report_bytes)?;
     }
@@ -1592,7 +1620,12 @@ fn known_issues_for(
     issues
 }
 
-fn write_report_zip(path: &Path, report_bytes: &[u8], project_bytes: &[u8]) -> ServiceResult<()> {
+fn write_report_zip(
+    path: &Path,
+    report_bytes: &[u8],
+    name: &str,
+    attachment: &[u8],
+) -> ServiceResult<()> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
     let temp = tempfile::NamedTempFile::new_in(parent)?;
@@ -1603,9 +1636,9 @@ fn write_report_zip(path: &Path, report_bytes: &[u8], project_bytes: &[u8]) -> S
         zip.start_file("report.json", options)
             .map_err(|e| ServiceError::persistence(format!("Failed to create report zip: {e}")))?;
         zip.write_all(report_bytes)?;
-        zip.start_file("project.lzrproj", options)
+        zip.start_file(name, options)
             .map_err(|e| ServiceError::persistence(format!("Failed to create report zip: {e}")))?;
-        zip.write_all(project_bytes)?;
+        zip.write_all(attachment)?;
         zip.finish()
             .map_err(|e| ServiceError::persistence(format!("Failed to finish report zip: {e}")))?;
     }
@@ -3711,6 +3744,29 @@ mod tests {
             transport.bundle.recent_logs.len()
                 <= crate::ops::onboarding::MAX_ONBOARDING_LOG_ENTRIES
         );
+    }
+
+    #[test]
+    fn onboarding_archive_keeps_only_the_approved_attachment_and_the_report() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("report.zip");
+        let data = r#"{"schema":"beam-bench-transfers-v1","recordings":[]}"#;
+        assert!(save_report_with_attachment(&ctx, bug_input(), &path, Some(data)).is_err());
+        assert!(!path.exists());
+        save_report_with_attachment(&ctx, onboarding_input("Details"), &path, Some(data)).unwrap();
+        let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        assert_eq!(archive.len(), 2);
+        assert!(archive.by_name("report.json").is_ok());
+        let mut saved = String::new();
+        archive
+            .by_name("laser-transfers.json")
+            .unwrap()
+            .read_to_string(&mut saved)
+            .unwrap();
+        assert_eq!(saved, data);
     }
 
     #[test]

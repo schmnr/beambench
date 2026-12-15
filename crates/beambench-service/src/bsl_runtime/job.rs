@@ -185,10 +185,6 @@ impl BslStatusSession {
                     Ok(state)
                 })();
                 let ended_well = matches!(run, Ok(JobState::Completed | JobState::Cancelled));
-                // The result first: a paused job that ends never reads as
-                // running in between.
-                let _ = complete.send(run);
-                pause_confirmed.store(false, Ordering::Release);
                 if let Some(per_mm) = lift_pulses_per_mm {
                     // The job is over. A Stop from here on is for the lift.
                     settle_lift(
@@ -205,6 +201,10 @@ impl BslStatusSession {
                         &emit,
                     );
                 }
+                // Publish the lift outcome before completion can arm another part.
+                // Send before clearing pause so a paused job never flashes running.
+                let _ = complete.send(run);
+                pause_confirmed.store(false, Ordering::Release);
                 drop(release);
             })
             .map_err(|error| {

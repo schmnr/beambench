@@ -27,6 +27,7 @@ export function EvidencePanel() {
   const text = (key: string) => t(`dialog.onboarding.evidence.${key}`);
   const triage = useOnboardingStore((s) => s.triage);
   const network = useOnboardingStore((s) => s.networkOnly);
+  const advanced = useOnboardingStore((s) => s.advancedCapture);
   const data = useOnboardingStore((s) => s.evidence);
   const busy = useOnboardingStore((s) => s.busy);
   const update = useOnboardingStore((s) => s.updateEvidence);
@@ -40,6 +41,16 @@ export function EvidencePanel() {
   const target = devices.length === 1 && !remote && (transport === 'usb' || transport === 'serial') ? devices[0] : null;
   const [selector, select] = useState(triage?.diff.serial_ports.length === 1 && transport === 'serial'
     ? triage.diff.serial_ports[0].port_name : '');
+  const [hosts, setHosts] = useState<string[]>();
+  const [searching, setSearching] = useState(false);
+  const discover = async () => {
+    setSearching(true);
+    try {
+      setHosts(await invoke<string[]>('onboarding_network_lasers'));
+    } catch {
+      setHosts([]);
+    } finally { setSearching(false); }
+  };
   const [adapters, setAdapters] = useState<[string, string][]>([]);
   const [adapter, setAdapter] = useState('');
   const [fileError, setFileError] = useState(false);
@@ -134,11 +145,24 @@ export function EvidencePanel() {
     <section className="space-y-3 rounded-bb-panel border border-bb-border p-3 text-label text-bb-text" data-testid="laser-evidence">
       <strong>{t('dialog.onboarding.evidence.title')}</strong>
       <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.privacy')}</p>
-      {!remote && <EvidenceGuide transport={transport} choose={setAction} />}
+
       {data.request && <p>{t('dialog.onboarding.evidence.request', { id: data.request })}</p>}
       <Select label={t('dialog.onboarding.evidence.transport')} options={transports.map(k=>({value:k,label:text(k)}))} disabled={busy}  value={transport}
           onChange={(event) => { select(''); setAction(undefined); setFileError(false); update({ transport: event as Transport, sessions:undefined,projects:undefined,idle: undefined, connect: undefined, settings: '', observed: undefined, outcomes: undefined, trials: undefined, supplements: undefined, configuration: undefined, validation: undefined }); }} />
-      {!remote && <label className="block">
+      <div className="grid grid-cols-2 gap-2">
+        {fields.slice(0, 4).map((field) => (
+          <TextInput stacked key={field} label={text(field)} value={data[field] ?? ''} maxLength={100} disabled={busy}
+            onChange={value => update({ [field]: value })} />
+        ))}
+      </div>
+      <DriverChecks transport={transport} />
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={advanced} disabled={busy || running || watching}
+          onChange={ev => useOnboardingStore.setState({ advancedCapture: ev.target.checked })} />
+        {t('dialog.onboarding.evidence.advancedCapture')}
+      </label>
+      {advanced && !remote && <EvidenceGuide transport={transport} choose={setAction} />}
+      {advanced && !remote && <label className="block">
         <input type="checkbox" disabled={busy || triage?.summary_code === 'onboarding.triage.blind_scan' || !!data.sessions?.length || !!data.projects?.length || !!data.configuration?.length || !!data.connect || !!data.idle || !!data.trials?.length || !!data.supplements?.length}
           checked={!!data.unknown} onChange={(ev) => update({ unknown: ev.target.checked })} />
         {t('dialog.onboarding.evidence.neutralMode')}
@@ -146,6 +170,15 @@ export function EvidencePanel() {
       <p>{text(`guide_${transport}`)}</p>
       {target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
         <DiscoverySetup key={target.vendor_id+'-'+target.product_id} vid={target.vendor_id} pid={target.product_id} />}
+      {mode === 'network' && <div className="flex flex-wrap items-center gap-2">
+        <Button busy={searching} disabled={busy || searching} onClick={() => void discover()}>{t('dialog.onboarding.evidence.findNetwork')}</Button>
+        {hosts?.map(ip => <Button key={ip} disabled={busy} onClick={() => {
+          select(ip + ':');
+          useOnboardingStore.setState({ advancedCapture: true });
+        }}>{ip}</Button>)}
+        {hosts?.length === 0 && <span role="status">{t('dialog.onboarding.evidence.noNetwork')}</span>}
+      </div>}
+      {(advanced || data.request || !!target || !!current) && <>
       <div data-evidence-actions className="flex flex-wrap gap-2 border-t border-bb-border pt-3">
         {actions.filter((key) => transport !== 'file' || key === 'connect').map((key) => <Button key={key} disabled={busy} aria-pressed={key === action}
           tone={key === action ? 'primary' : 'default'} onClick={() => { setInvalid(false); setFileError(false); setAction(key); }}>
@@ -163,7 +196,7 @@ export function EvidencePanel() {
         <Button tone="primary" disabled={busy || watching} onClick={() => void record(true)}>
           {t('dialog.onboarding.evidence.recordBytes')}
         </Button>
-        {action==='connect' && transport==='usb' && <>
+        {advanced && action==='connect' && transport==='usb' && <>
           <p className="text-hint">{t('dialog.onboarding.evidence.matchInfo')}</p>
           {!current && <Button disabled={busy || watching} onClick={matchFirst}>
             {t('dialog.onboarding.evidence.matchApp')}
@@ -187,7 +220,7 @@ export function EvidencePanel() {
           const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void readData(f);
         }} />
       </label>}
-      {mode && (
+      {mode && (advanced || !target) && (
         <div className="space-y-2">
           <TextInput stacked label={t('dialog.onboarding.evidence.local_' + mode)} autoComplete="off" value={selector} disabled={busy || watching} onChange={select} />
           {mode === 'network' && <>
@@ -213,13 +246,13 @@ export function EvidencePanel() {
 
         </div>
       )}
-      {target ? (
+      {advanced && (target ? (
         <>
           <Button disabled={busy || !!current?.trace.frames} onClick={() => void record()}>{t('dialog.onboarding.evidence.capture')}</Button>
 
         </>
-      ) : !mode && <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.alternative')}</p>}
-      {!remote && transport !== 'file' && <details open={!target && (transport === 'serial' || transport === 'bluetooth')}>
+      ) : !mode && <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.alternative')}</p>)}
+      {advanced && !remote && transport !== 'file' && <details open={!target && (transport === 'serial' || transport === 'bluetooth')}>
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.logTitle')}</summary>
         <p>{t('dialog.onboarding.evidence.logFormat')}</p>
         <Button disabled={busy || watching} onClick={startLog}>{t('dialog.onboarding.evidence.tail')}</Button>
@@ -228,7 +261,7 @@ export function EvidencePanel() {
       </details>}
       {watching && <p role="status">{progress}</p>}
       {fileError && <p role="alert">{t('dialog.onboarding.evidence.badBytes')}</p>}
-      <details>
+      {advanced && <details>
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.import')}</summary>
         <p className="my-2">{t('dialog.onboarding.evidence.format')}</p>
         <input type="file" accept=".csv,text/csv" disabled={busy || !!current?.trace.frames} className="max-w-full"
@@ -238,7 +271,7 @@ export function EvidencePanel() {
             if (f) void load(f);
           }} />
         {invalid && <p role="alert">{t('dialog.onboarding.evidence.invalid')}</p>}
-      </details>
+      </details>}
       {current && (
         <div className="space-y-2 rounded-bb-control bg-bb-bg p-2">
           {current.trace.frames && transport !== 'file' && <p>
@@ -253,7 +286,7 @@ export function EvidencePanel() {
           })}</p>
           {current.trace.frames && transport !== 'file' && (!current.trace.inbound || current.trace.inbound === current.trace.count)
             && <p>{t('dialog.onboarding.evidence.oneWay')}</p>}
-          {current.source === 'usbpcap' && <details>
+          {advanced && current.source === 'usbpcap' && !current.trace.frames && <details>
             <summary className="cursor-pointer">{t('dialog.onboarding.evidence.bytes', { count: current.share.length })}</summary>
             <p className="my-2 text-bb-warning-fg">{t('dialog.onboarding.evidence.warning')}</p>
             {current.trace.samples.map((sample, i) => (
@@ -268,7 +301,8 @@ export function EvidencePanel() {
           <Button disabled={busy} onClick={() => update({ [action]: undefined })}>{t('dialog.onboarding.evidence.remove')}</Button>
         </div>
       )}
-      {timeline && <details open className="space-y-2 rounded-bb-control border border-bb-border p-2">
+      </>}
+      {advanced && timeline && <details open className="space-y-2 rounded-bb-control border border-bb-border p-2">
         <summary>{t('dialog.onboarding.evidence.matchSummary',{count:timeline.rows.length,repeated:timeline.repeated})}</summary>
         <p>{timeline.rows.length ? t('dialog.onboarding.evidence.matchLimit') : t('dialog.onboarding.evidence.noActions')}</p>
         {timeline.duplicate && <p>{t('dialog.onboarding.evidence.duplicateTrace')}</p>}
@@ -280,13 +314,12 @@ export function EvidencePanel() {
           })}</p>)}
         </div>
       </details>}
-      {!remote && <SessionPanel usb={!!target} />}
-      {!remote && <ActionExamples usb={!!target} />}
-      <DriverChecks transport={transport} />
-      <details data-evidence-more open={!!data.request}>
+      {advanced && !remote && <SessionPanel usb={!!target} />}
+      {advanced && !remote && <ActionExamples usb={!!target} />}
+      {(advanced || data.request) && <details data-evidence-more open={!!data.request}>
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.moreDetails')}</summary>
       <div className="grid grid-cols-2 gap-2">
-        {fields.map((field) => (
+        {fields.slice(4).map((field) => (
           <TextInput stacked key={field} label={text(field)} value={data[field] ?? ''} maxLength={field === 'previous' ? 72 : 100} disabled={busy}
               onChange={value => update({ [field]: value } as Partial<Evidence>)} />
         ))}
@@ -307,7 +340,7 @@ export function EvidencePanel() {
           }} />
         {data.comparison && <p role="status">{text(data.comparison)}</p>}
       </details>}
-      </details>
+      </details>}
     </section>
   );
 }

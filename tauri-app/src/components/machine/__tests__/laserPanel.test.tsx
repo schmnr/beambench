@@ -1486,6 +1486,7 @@ describe('LaserPanel continue a stopped job', () => {
 });
 
 describe('starting the next part by itself', () => {
+  beforeEach(() => { vi.spyOn(document, 'hasFocus').mockReturnValue(true); });
   /** A connected laser with a counted project, auto-start on, and a countdown due in `secs`. */
   const countingDown = (secs: number, preflightOutcome: 'pass' | 'pass_with_warnings' = 'pass') => {
     setConnectedWithProject();
@@ -1549,19 +1550,68 @@ describe('starting the next part by itself', () => {
     await waitFor(() => expect(useAutoStartStore.getState().enabled).toBe(false));
   });
 
-  it('waits for a laser that is not ready yet instead of starting', async () => {
+  it('gives a fresh full warning when the last running status clears', async () => {
     const { startJob, partDone } = countingDown(0);
-    useMachineStore.setState({ machineStatus: makeMachineStatus({ run_state: 'alarm' }) });
+    useAutoStartStore.setState({delaySecs: 5});
+    useMachineStore.setState({
+      jobProgress: {state:'completed'} as import('../../../types/machine').JobProgress, sessionState:'running',
+      machineStatus: makeMachineStatus({run_state:'run'}),
+    });
     render(<LaserPanel />);
     partDone();
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    act(() => useMachineStore.setState({sessionState:'ready', machineStatus:makeMachineStatus({run_state:'idle'})}));
+    await waitFor(() => expect(useAutoStartStore.getState().countdown!.endsAt).toBeGreaterThan(Date.now() + 3000));
     expect(startJob).not.toHaveBeenCalled();
-    expect(screen.getByTestId('auto-start-countdown').textContent).toBe('Part 2 of 5 starts in 0 s');
-    // Given up after the grace time.
-    act(() => {
-      useAutoStartStore.setState({ countdown: { endsAt: Date.now() - 20_000, number: 2, wanted: 5 } });
+  });
+
+  it('does not run preflight if auto-start was disabled during preview', async () => {
+    const { startJob, runPreflight, partDone } = countingDown(0);
+    let finish!: (ok: boolean) => void;
+    const generatePreview = vi.fn(() => new Promise<boolean>(resolve => { finish = resolve; }));
+    usePreviewStore.setState({state:'stale',generatePreview});
+    render(<LaserPanel />);
+    partDone();
+    expect(generatePreview).toHaveBeenCalledOnce();
+    await act(async () => {
+      useAutoStartStore.getState().setEnabled(false);
+      finish(true);
     });
-    await waitFor(() => expect(useAutoStartStore.getState().enabled).toBe(false));
+    expect(runPreflight).not.toHaveBeenCalled();
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it('cancels on a brief loss of readiness even if the laser recovers before the next tick', () => {
+    const { startJob, partDone } = countingDown(60);
+    render(<LaserPanel />);
+    partDone();
+    expect((screen.getByTestId('stop-button') as HTMLButtonElement).disabled).toBe(false);
+    act(() => {
+      useMachineStore.setState({ machineStatus: makeMachineStatus({ run_state: 'alarm' }) });
+      useMachineStore.setState({ machineStatus: makeMachineStatus({ run_state: 'idle' }) });
+    });
+    expect(useAutoStartStore.getState().enabled).toBe(false);
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it.each(['blur', 'cancel', 'profile', 'project', 'modal'])('blocks a pending preflight after %s', async (reason) => {
+    const { startJob, partDone, runPreflight } = countingDown(0);
+    let finish!: (result: { outcome: string }) => void;
+    const pending = new Promise((resolve) => { finish = resolve; });
+    runPreflight.mockReturnValue(pending);
+    const view = render(<LaserPanel />);
+    partDone();
+    expect(runPreflight).toHaveBeenCalledOnce();
+    await act(async () => {
+      if (reason === 'blur') window.dispatchEvent(new Event('blur'));
+      if (reason === 'cancel') {
+        useAutoStartStore.getState().stop();
+        useAutoStartStore.getState().setEnabled(true);
+      }
+      if (reason === 'profile') useMachineStore.setState({ activeProfileId: 'other' });
+      if (reason === 'project') useProjectStore.setState({ project: { ...useProjectStore.getState().project! } });
+      if (reason === 'modal') view.container.appendChild(document.createElement('dialog')).setAttribute('open', '');
+      finish({ outcome: 'pass' });
+    });
     expect(startJob).not.toHaveBeenCalled();
   });
 

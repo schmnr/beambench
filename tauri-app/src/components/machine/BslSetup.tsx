@@ -34,7 +34,8 @@ const GWEIKE_G3_NAME = 'Gweike G3';
  * is too. A laser picked from the machine presets (`presetName`) is another
  * laser as well. Another laser is saved as Experimental.
  */
-export function BslSetup({ onClose, onAdded, presetName }: {
+export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
+  usbPath?: string;
   onClose: () => void;
   onAdded?: () => void;
   /** The name of the laser chosen from the machine presets, when it was. */
@@ -54,6 +55,8 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   // What the last read found, worked or failed, which can be sent to us.
   const [sendable, setSendable] = useState<GalvoSetupRecord | null>(null);
   const { openReview } = useOnboardingHost();
+  // Changing the suggested name must not start a second concurrent USB read.
+  const initialPreset = useRef(presetName);
   const titleId = useId();
   const card = useRef<HTMLElement>(null);
   // A click must never look like it did nothing: keep the whole card in view,
@@ -72,6 +75,8 @@ export function BslSetup({ onClose, onAdded, presetName }: {
 
   async function read(dir: string) {
     setBusy('read');
+    setDraft(null);
+    setSendable(null);
     setError('');
     setReadFailed(false);
     try {
@@ -87,10 +92,12 @@ export function BslSetup({ onClose, onAdded, presetName }: {
 
   async function readLaser() {
     setBusy('read');
+    setDraft(null);
+    setSendable(null);
     setError('');
     setReadFailed(false);
     try {
-      setDraft(await machineService.readBslFromBoard());
+      setDraft(await machineService.readBslFromBoard(usbPath));
     } catch (e) {
       setError(failure(e));
       setReadFailed(true);
@@ -110,7 +117,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
         setFound(candidates);
         // Saved settings on this computer may be another laser's, such as a
         // Gweike G3's: a laser known not to be a Gweike G3 is read itself.
-        const notBsl = !!presetName || !!candidates.other_board;
+        const notBsl = !!usbPath || !!initialPreset.current || !!candidates.other_board;
         // One set of saved settings needs no choice: read it straight away.
         if (!notBsl && candidates.import_supported && candidates.parameter_roots.length === 1) {
           setBusy('read');
@@ -121,7 +128,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
           // No saved settings to choose from: read the laser itself.
           setBusy('read');
           tried = true;
-          const read = await machineService.readBslFromBoard();
+          const read = await machineService.readBslFromBoard(usbPath);
           if (current) setDraft(read);
         }
       } catch (e) {
@@ -133,7 +140,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
       }
     })();
     return () => { current = false; };
-  }, [presetName]);
+  }, [usbPath]);
 
   async function chooseSettings() {
     setError('');
@@ -146,10 +153,10 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   }
 
   function sendDetails() {
-    if (!sendable) return;
+    if (!sendable || !name.trim()) return;
     openReview({
       ...blankDossier(),
-      brand_and_model: name.trim(),
+      brand_and_model: name.trim() === t(k('default_name')) ? '' : name.trim(),
       motion_kind: 'galvo',
       laser_sources: draft ? draft.galvo.sources.map((source) => source.name).join(', ') : '',
     }, sendable.fingerprint ?? null);
@@ -215,7 +222,9 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   const bslSettings = !!draft && draft.galvo.sources.length > 1 &&
     draft.galvo.cover_input_bit != null && draft.galvo.g3_source_selector != null &&
     draft.galvo.sources.every((source) => source.g3_laser_mode == null || source.g3_laser_mode === 0 || source.g3_laser_mode === 3);
-  const isOtherLaser = !!presetName || (!!draft && !bslSettings) || !!found?.other_board;
+  const boardName = draft?.shape?.board_name;
+  const otherBoard = boardName ? boardName !== 'SEA-LASER' : !!found?.other_board;
+  const isOtherLaser = !!presetName || (!!draft && !bslSettings) || otherBoard;
   const name = typedName ?? presetName ?? (bslSettings && !isOtherLaser ? GWEIKE_G3_NAME : t(k('default_name')));
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
   const addLabel = draft ? t('common.save') : t(k('add_status_only'));
@@ -233,7 +242,6 @@ export function BslSetup({ onClose, onAdded, presetName }: {
       {!found.import_supported && !fromLaser && <p className="text-bb-text-muted">{t(k('status_only'))}</p>}
       {found.import_supported && roots.length === 0 && <>
         {!fromLaser && <p className="text-bb-text-muted">{t(k('none_found'))}</p>}
-        <Button wrap onClick={() => void chooseSettings()}>{t(k('choose_folder'))}</Button>
       </>}
       {/* One set is read without asking. It is listed only if that read failed, to try again. */}
       {found.import_supported && roots.length > 0 && <>
@@ -254,6 +262,8 @@ export function BslSetup({ onClose, onAdded, presetName }: {
       </>}
     </>}
 
+    {found?.import_supported && busy === null &&
+      <Button wrap onClick={() => void chooseSettings()}>{t(k('choose_folder'))}</Button>}
     {draft && <>
       <p className="font-medium">{t(k('found'))}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="bsl-setup-values">
@@ -281,7 +291,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
     </>}
 
     {found && busy !== 'look' && isOtherLaser && <p className="text-bb-text-muted">
-      {t(k('other_laser_note'), { menu: `${t('menus.help.label')} > ${t('dialog.feedback.title_bug')}` })}
+      {t(k('other_laser_note'), { menu: t(k('send_details')) })}
     </p>}
 
     {found && busy !== 'look' && <TextInput label={t(k('name'))} value={name} maxLength={80}
@@ -289,7 +299,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
 
     {error && <p role="alert" className="text-bb-error-fg">{error}</p>}
     <div className="flex flex-wrap justify-end gap-1.5">
-      {sendable && busy === null && <Button className="mr-auto" onClick={sendDetails}>
+      {sendable && busy === null && <Button className="mr-auto" disabled={!name.trim()} onClick={sendDetails}>
         {t('dialog.device_settings.bsl_setup_send_details')}
       </Button>}
       <Button disabled={busy === 'save'} onClick={onClose}>{t('common.cancel')}</Button>

@@ -963,16 +963,17 @@ pub(crate) fn cylinder_warp(
         CylinderCentre::Workspace => (bed, Point2D::new(bed.x.min(field.x), bed.y.min(field.y))),
         CylinderCentre::Field => (field, field),
     };
-    let half_field_mm = match cylinder.axis {
-        beambench_core::galvo::CylinderAxis::X => reach.x / 2.0,
-        beambench_core::galvo::CylinderAxis::Y => reach.y / 2.0,
+    let (along, cross) = match cylinder.axis {
+        beambench_core::galvo::CylinderAxis::X => (reach.x, reach.y),
+        beambench_core::galvo::CylinderAxis::Y => (reach.y, reach.x),
     };
     beambench_planner::CylinderWarp::new(
         &cylinder,
         settings.mirror_distance_or_estimate_mm(),
         Point2D::new(size.x / 2.0, size.y / 2.0),
-        half_field_mm,
+        along / 2.0,
     )
+    .and_then(|warp| warp.with_cross_field(cross / 2.0))
     .map(Some)
     .map_err(|err| ServiceError::invalid_input(err.to_string()))
 }
@@ -2132,6 +2133,29 @@ mod tests {
         // Never entered: 2.4 times the 110 mm field.
         settings.mirror_distance_mm = None;
         assert!((at(&settings) - (55.0 + 23.189 * 264.0 / 272.029)).abs() < 0.001);
+    }
+
+    #[test]
+    fn concave_preview_checks_the_expanded_non_curving_axis() {
+        let (mut project, mut plan, mut settings) = cylinder_job();
+        settings.field_width_mm = 110.0;
+        settings.field_height_mm = 80.0;
+        project.cylinder_correction = Some(beambench_core::galvo::CylinderCorrection {
+            concave: true,
+            ..tumbler()
+        });
+        let warp = cylinder_warp(&project, &settings, CylinderCentre::Workspace)
+            .unwrap()
+            .unwrap();
+        warp.check_plan(&plan).unwrap();
+        if let PlanSegment::Vector { polyline, .. } = &mut plan.segments[0] {
+            // 39.5 mm fits the 40 mm half field until the inside correction.
+            polyline[1] = Point2D::new(80.0, 94.5);
+        }
+        assert!(matches!(
+            warp.check_plan(&plan),
+            Err(beambench_planner::CylinderError::OutOfReach { limit_mm: 40.0, .. })
+        ));
     }
 
     #[test]

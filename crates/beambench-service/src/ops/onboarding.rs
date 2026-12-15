@@ -16,10 +16,10 @@ use beambench_common::feedback::{DiagnosticLogEntry, scrub_string};
 use beambench_common::machine::ControllerModel;
 use beambench_common::onboarding::{
     BslSetupShape, FingerprintTransport, GalvoSetupRecord, HardwareDiff, HardwareSnapshot,
-    LaserFingerprint, LaserRecordingSummary, MAX_ONBOARDING_PROBE_REPLY_BYTES,
-    ObservedCameraDevice, ObservedNetworkInterface, ObservedSerialPort, ObservedUsbDevice,
-    ObservedUsbInterface, OnboardingDossierInput, OnboardingProbeStep, OnboardingTier,
-    OnboardingTriageResult, ParsedGrblSettings, ProbeOutcome, RememberedLaser,
+    LaserFingerprint, MAX_ONBOARDING_PROBE_REPLY_BYTES, ObservedCameraDevice,
+    ObservedNetworkInterface, ObservedSerialPort, ObservedUsbDevice, ObservedUsbInterface,
+    OnboardingDossierInput, OnboardingProbeStep, OnboardingTier, OnboardingTriageResult,
+    ParsedGrblSettings, ProbeOutcome, RememberedLaser,
 };
 use beambench_core::MachineProfile;
 use beambench_discovery::hardware_snapshot::{
@@ -225,8 +225,9 @@ pub struct OnboardingSessionState {
     pub probed_port: Option<String>,
     // Only populated by the probe, never from a supplied fingerprint.
     pub(super) verified_signature: Option<String>,
+    // Bounded numeric settings kept locally for the optional diagnostics preview.
+    pub(super) settings_lines: Vec<String>,
     pub staged_dossier: Option<OnboardingDossierInput>,
-    pub recordings: Vec<LaserRecordingSummary>,
     /// What galvo setup read, for a report sent from galvo setup.
     pub galvo_setup: Option<GalvoSetupRecord>,
 }
@@ -408,6 +409,7 @@ pub fn set_excluded_devices(
             fp.reply_signature.clone_from(&old.reply_signature);
         }
     } else {
+        session.settings_lines.clear();
         session.verified_signature = None;
     }
 
@@ -549,6 +551,7 @@ fn run_safe_probe_with(
     };
 
     let started = Instant::now();
+    let mut settings_lines = Vec::new();
     let mut transcript: Vec<OnboardingProbeStep> = Vec::new();
     let mut matched_adapter: Option<ControllerModel> = None;
     let mut reply_signature: Option<String> = None;
@@ -614,6 +617,7 @@ fn run_safe_probe_with(
                 && let Ok(text) = std::str::from_utf8(&settings_bytes[..end])
             {
                 parsed_grbl_settings = parse_grbl_settings(text);
+                settings_lines = numeric_settings(text);
             }
             transcript.push(classify_probe_reply(baud, "$$", &settings_bytes, |_| {
                 parsed_grbl_settings.is_some()
@@ -716,10 +720,106 @@ fn run_safe_probe_with(
         .ok_or_else(stale_scan)?;
     session.revision = Uuid::new_v4();
     session.probed_port = Some(port_name.to_owned());
+    session.settings_lines = settings_lines;
     session.verified_signature = reply_signature;
     session.triage = Some(triage.clone());
 
     Ok(triage)
+}
+
+fn numeric_settings(text: &str) -> Vec<String> {
+    static SETTING: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"^\$[0-9]{1,5}=-?[0-9]{1,12}(?:\.[0-9]{1,12})?$").unwrap()
+    });
+    text.lines()
+        .filter_map(|s| s.split_whitespace().next())
+        .filter(|s| SETTING.is_match(s))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn scrubbed_reply(step: &OnboardingProbeStep) -> serde_json::Value {
+    static IDENTIFIER: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)\b(?:s/?n|serial(?:[_ ]?(?:no|number))?|ssid|uuid|mac|pwd|password|token|secret|key|user)\s*[:= ]\s*[^\r\n]*|\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b|\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b").unwrap()
+    });
+    let text = scrub_text(&step.reply_printable);
+    let clean = IDENTIFIER.replace_all(&text, "<redacted>");
+    // Never leave a reversible copy of redacted text in the hex field.
+    let hex = if clean == step.reply_printable && !clean.contains("<redacted>") {
+        Some(&step.reply_hex)
+    } else {
+        None
+    };
+    json!({"baud":step.baud,"sent":step.sent,"outcome":step.outcome,"reply_printable":clean,"reply_hex":hex})
+}
+
+/// Local preview only. An explicit request can open the one selected USB
+/// device to read cached descriptors. Never claim an interface or send data.
+pub fn discovery_details(ctx: &ServiceContext) -> ServiceResult<serde_json::Value> {
+    ensure_no_active_job(ctx)?;
+    let (revision, mut details, selected, instances) = {
+        let guard = ctx
+            .onboarding_session
+            .lock()
+            .map_err(|e| lock_err("onboarding_session", e))?;
+        let s = guard.as_ref().ok_or_else(stale_scan)?;
+        let t = s.triage.as_ref().ok_or_else(stale_scan)?;
+        let replies: Vec<_> = t
+            .probe_transcript
+            .iter()
+            .filter(|p| !p.reply_hex.is_empty())
+            .map(scrubbed_reply)
+            .collect();
+        let selected = match t.diff.usb_devices.as_slice() {
+            [d] => Some(d.clone()),
+            _ => None,
+        };
+        (
+            s.revision,
+            json!({"serial":replies,"grbl_settings":s.settings_lines}),
+            selected,
+            s.usb_instances.clone(),
+        )
+    };
+    if let Some(d) = selected {
+        let info = nusb::list_devices()
+            .wait()
+            .map_err(|_| scan_failed())?
+            .find(|info| {
+                info.vendor_id() == d.vendor_id
+                    && info.product_id() == d.product_id
+                    && usb_bus_id(info) == d.bus_id
+                    && usb_port_numbers(info) == d.port_numbers
+                    && instances.contains(&UsbInstance::from_info(info))
+            })
+            .ok_or_else(stale_scan)?;
+        let mut endpoints = Vec::new();
+        if let Ok(device) = info.open().wait()
+            && let Ok(config) = device.active_configuration()
+        {
+            for interface in config.interface_alt_settings() {
+                for ep in interface
+                    .endpoints()
+                    .take(64usize.saturating_sub(endpoints.len()))
+                {
+                    endpoints.push(json!({"interface":interface.interface_number(), "alternate":interface.alternate_setting(),
+                        "address":ep.address(), "direction":format!("{:?}",ep.direction()),
+                        "transfer_type":format!("{:?}",ep.transfer_type()),"wMaxPacketSize":ep.max_packet_size_raw()}));
+                }
+            }
+        }
+        details["usb"] = json!({"vendor_id":d.vendor_id,"product_id":d.product_id,"bcdDevice":info.device_version(),"endpoints":endpoints});
+    }
+    if ctx
+        .onboarding_session
+        .lock()
+        .map_err(|e| lock_err("onboarding_session", e))?
+        .as_ref()
+        .is_none_or(|s| s.revision != revision)
+    {
+        return Err(stale_scan());
+    }
+    Ok(details)
 }
 
 pub fn clear_onboarding_session(ctx: &ServiceContext) {
@@ -1195,7 +1295,10 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
     };
 
     if let Some(triage) = &session.triage {
-        let mut fingerprint = triage.fingerprint.clone();
+        let mut fingerprint = triage
+            .fingerprint
+            .clone()
+            .filter(|_| triage.summary_code != BLIND_SCAN);
         if let Some(fp) = &mut fingerprint
             && (triage.tier != OnboardingTier::KnownProtocol
                 || fp.reply_signature != session.verified_signature)
@@ -1285,7 +1388,9 @@ fn hide_controller_hints(triage: &mut OnboardingTriageResult) {
         triage.tier = OnboardingTier::UnknownProtocol;
     }
     triage.matched_adapter = None;
-    triage.fingerprint = None;
+    // Keep the selected hardware key locally so a neutral report can receive news.
+    triage.fingerprint =
+        beambench_discovery::hardware_snapshot::fingerprint_from_diff(&triage.diff);
     triage.parsed_grbl_settings = None;
     for device in &mut triage.diff.usb_devices {
         device.known_hint = None;
@@ -1302,9 +1407,20 @@ fn galvo_setup_entries(record: &GalvoSetupRecord) -> Vec<serde_json::Value> {
     let mut entries = vec![json!({
         "kind": "galvo_setup",
         "outcome": record.outcome.chars().take(MAX_FINDING_CHARS).collect::<String>(),
-        "fingerprint": record.fingerprint,
-        "shape": record.shape,
     })];
+    if let Some(fp) = &record.fingerprint {
+        entries.push(json!({"kind":"galvo_setup", "fingerprint":fp}));
+    }
+    if let Some(shape) = &record.shape {
+        let whole = json!({"kind":"galvo_setup", "shape":shape});
+        if fits(&whole) {
+            entries.push(whole);
+        } else {
+            for file in &shape.files {
+                entries.push(json!({"kind":"galvo_setup","shape":{"board_name":shape.board_name,"files":[file]}}));
+            }
+        }
+    }
     let mut chunk: Vec<String> = Vec::new();
     for finding in &record.findings {
         let finding: String = finding.chars().take(MAX_FINDING_CHARS).collect();
@@ -1749,11 +1865,49 @@ fn usb_driver(_info: &nusb::DeviceInfo) -> Option<&str> {
     None
 }
 
+fn serial_driver(_path: &str, _vid: Option<u16>, _pid: Option<u16>) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let name = std::path::Path::new(_path).file_name()?;
+        let link = std::fs::read_link(
+            std::path::Path::new("/sys/class/tty")
+                .join(name)
+                .join("device/driver"),
+        )
+        .ok()?;
+        Some(sanitize_device_string(link.file_name()?.to_str()?))
+    }
+    #[cfg(windows)]
+    {
+        let (vid, pid) = (_vid?, _pid?);
+        let mut devices = nusb::list_devices()
+            .wait()
+            .ok()?
+            .filter(|d| d.vendor_id() == vid && d.product_id() == pid);
+        let device = devices.next()?;
+        if devices.next().is_none() {
+            return device.driver().map(sanitize_device_string);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let name = _path.rsplit_once('.')?.1;
+        for family in ["usbserial", "usbmodem", "wchusbserial", "SLAB_USBtoUART"] {
+            if name.starts_with(family) {
+                return Some(family.into());
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
 fn enumerate_serial_ports() -> ServiceResult<Vec<ObservedSerialPort>> {
     let ports = port_metadata().map_err(|_| scan_failed())?;
     let mut observed: Vec<ObservedSerialPort> = ports
         .into_iter()
         .map(|port| ObservedSerialPort {
+            driver: serial_driver(&port.port_name, port.vid, port.pid),
             port_name: port.port_name,
             vid: port.vid,
             pid: port.pid,
@@ -1761,7 +1915,6 @@ fn enumerate_serial_ports() -> ServiceResult<Vec<ObservedSerialPort>> {
                 .then(|| sanitize_device_string(&port.manufacturer)),
             description: (!port.description.trim().is_empty())
                 .then(|| sanitize_device_string(&port.description)),
-            driver: None,
         })
         .collect();
     observed.sort_by(|a, b| a.port_name.cmp(&b.port_name));
@@ -1889,6 +2042,11 @@ fn unix_interface_is_usb_like(name: &str) -> bool {
 #[cfg(all(unix, not(target_os = "linux")))]
 fn unix_interface_is_usb_like(name: &str) -> bool {
     name.to_ascii_lowercase().contains("usb")
+        || (cfg!(target_os = "macos")
+            && name
+                .strip_prefix("en")
+                .and_then(|n| n.parse::<u32>().ok())
+                .is_some_and(|n| n >= 5))
 }
 
 #[cfg(windows)]
@@ -2178,6 +2336,19 @@ mod tests {
     }
 
     #[test]
+    fn optional_preview_drops_hex_when_text_is_sensitive() {
+        let step = classify_probe_reply(115200, "$I", b"[OPT:V,15,128]\nserial=private", |_| true);
+        let preview = scrubbed_reply(&step);
+        assert!(preview["reply_hex"].is_null());
+        assert!(!preview.to_string().contains("private"));
+        assert!(preview.to_string().contains("[OPT:V,15,128]"));
+        assert_eq!(
+            numeric_settings("$0=10\n$1=3.2 (comment)\n$wifi=secret\n$2=bad"),
+            ["$0=10", "$1=3.2"]
+        );
+    }
+
+    #[test]
     fn blind_scan_keeps_the_selection_but_hides_identifiers_after_filtering() {
         let ctx = ServiceContext::with_settings(Default::default());
         let hub = sample_usb(0x1234, 0x1111, 9, "Hub", 1);
@@ -2192,9 +2363,10 @@ mod tests {
         let first = capture_attached_for_discovery(&ctx, &en, true).unwrap();
         let filtered = set_excluded_devices(&ctx, vec![hub.item_key()]).unwrap();
         assert_eq!(filtered.diff.usb_devices.len(), 1);
+        assert_eq!(filtered.fingerprint.as_ref().unwrap().key, "usb:04b4:1004");
         for t in [first, filtered] {
             assert_eq!(t.tier, OnboardingTier::UnknownProtocol);
-            assert!(t.fingerprint.is_none() && t.matched_adapter.is_none());
+            assert!(t.matched_adapter.is_none());
             assert!(t.diff.usb_devices.iter().all(|d| d.known_hint.is_none()));
         }
     }
@@ -3512,7 +3684,11 @@ mod tests {
         assert_eq!(kinds[0]["kind"], "dossier");
         assert_eq!(kinds[1]["kind"], "galvo_setup");
         assert_eq!(kinds[1]["outcome"], "failed: Unsupported laser mode 5.");
-        assert_eq!(kinds[1]["shape"]["board_name"], "ACMER");
+        assert!(
+            kinds
+                .iter()
+                .any(|row| row["shape"]["board_name"] == "ACMER")
+        );
         let all = entries
             .iter()
             .map(|entry| entry.message.as_str())

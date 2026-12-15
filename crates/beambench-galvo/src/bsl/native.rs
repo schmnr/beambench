@@ -1474,12 +1474,12 @@ mod usb {
         };
         let mut controller = wait_lock()?;
         match (controller.as_mut(), port) {
-            (Some(session), Some(port)) if session.port != port => {
-                Err("The connection is closed.".into())
+            (Some(session), requested) if requested.is_none_or(|p| p == session.port) => {
+                session.exchange(read)
             }
-            (Some(session), _) => session.exchange(read),
-            (None, Some(_)) => Err("The connection is closed.".into()),
-            (None, None) => exchange(&mut open(None)?, read),
+            // A different board was explicitly selected in Discovery. Do not
+            // switch or reuse the desktop's connection for this one-shot read.
+            (_, requested) => exchange(&mut open(requested)?, read),
         }
     }
 

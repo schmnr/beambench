@@ -357,6 +357,8 @@ jobs:
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ "/out:$wrapper" (Resolve-Path ./src-tauri/capture-service/BundleSign.cs).Path
           if ($LASTEXITCODE) { throw 'Signing adapter build failed' }
           $sign = @{cmd=$wrapper;args=@('%1')}
+          # The optional WiX pass needs the original, unmarked build.
+          Copy-Item ../target/x86_64-pc-windows-msvc/release/beambench-tauri.exe "$env:RUNNER_TEMP/UnsignedDesktop.exe"
           $env:BB_STAGE_NSIS = '1'
           $env:BB_MARKED_DESKTOP = Join-Path $env:RUNNER_TEMP 'MarkedDesktop.exe'
           # Tauri writes the NSIS bundle marker into the PE on the first pass.
@@ -418,9 +420,42 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          $cargoConfig = (Resolve-Path ../.cargo/windows-release.toml).Path
-          npx tauri bundle --config src-tauri/wizard.conf.json --target x86_64-pc-windows-msvc --bundles msi
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # WiX and NSIS can write different markers. Stage and sign the WiX
+          # image separately and pin its bytes in its own discovery installer.
+          . ./src-tauri/capture-service/Sign.ps1
+          $desktop = (Resolve-Path ../target/x86_64-pc-windows-msvc/release/beambench-tauri.exe).Path
+          $marked = Join-Path $env:RUNNER_TEMP 'MarkedMsiDesktop.exe'
+          $env:BB_MARKED_DESKTOP = $marked
+          $env:BB_STAGE_NSIS = '1'
+          $bundle = '../target/x86_64-pc-windows-msvc/release/bundle/msi'
+          try {
+            Copy-Item "$env:RUNNER_TEMP/UnsignedDesktop.exe" $desktop -Force
+            npx tauri bundle --config src-tauri/prepare-nsis.json --target x86_64-pc-windows-msvc --bundles msi
+            if ($LASTEXITCODE) { throw 'MSI marker preparation failed' }
+            $draft = @(Get-ChildItem -LiteralPath $bundle -File -Filter '*.msi')
+            if ($draft.Count -ne 1) { throw 'Expected one temporary MSI package' }
+            Remove-Item -LiteralPath $draft[0].FullName
+            $env:BB_STAGE_NSIS = '0'
+            $env:BB_MARKED_HASH = (Get-FileHash -LiteralPath $marked).Hash
+            Invoke-BeamSigning $marked
+            $env:BB_DISCOVERY_DESKTOP_HASH = (Get-FileHash -LiteralPath $marked).Hash
+            $capture = Join-Path $env:RUNNER_TEMP 'MsiCapture'
+            New-Item -Path $capture -ItemType Directory | Out-Null
+            Copy-Item src-tauri/wizard-bin/* -Destination $capture
+            Copy-Item $marked "$capture/BeamBench-Discovery.exe"
+            ./src-tauri/capture-service/Build.ps1 -Bundle $capture -Release
+            Copy-Item "$capture/Setup.exe" src-tauri/wizard-bin/BeamBench-Discovery-Setup.exe -Force
+            Copy-Item "$capture/BeamBenchCapture.exe" src-tauri/wizard-bin -Force
+            npx tauri bundle --config src-tauri/wizard.conf.json --target x86_64-pc-windows-msvc --bundles msi
+            if ($LASTEXITCODE) { throw 'MSI packaging failed' }
+            $final = @(Get-ChildItem -LiteralPath $bundle -File -Filter '*.msi')
+            if ($final.Count -ne 1) { throw 'Expected one final MSI package' }
+            Assert-BeamSignature $final[0].FullName
+          } finally {
+            Copy-Item "$env:RUNNER_TEMP/MarkedDesktop.exe" $desktop -Force
+            Copy-Item ../target/release-staging/capture/Setup.exe src-tauri/wizard-bin/BeamBench-Discovery-Setup.exe -Force
+            Copy-Item ../target/release-staging/capture/BeamBenchCapture.exe src-tauri/wizard-bin -Force
+          }
 
       - name: Record optional MSI result
         if: ${{ always() && inputs.include_msi }}
@@ -471,7 +506,7 @@ jobs:
           $bundleArtifacts = @($setupInstaller, (Get-Item $setupSignature))
           $msiArtifacts = @(Get-ChildItem -Path "target\x86_64-pc-windows-msvc\release\bundle\msi" -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -eq ".msi" -or $_.Name.EndsWith(".msi.sig") })
-          $bundleArtifacts += $msiArtifacts
+          if ('${{ steps.msi.outcome }}' -eq 'success') { $bundleArtifacts += $msiArtifacts }
           $cliDir = Join-Path "target\release-staging\cli\$version" "x86_64-pc-windows-msvc"
           $cliArchive = Join-Path $cliDir "Beam.Bench.CLI_${version}_x86_64-pc-windows-msvc.zip"
           $cliChecksum = "$cliArchive.sha256"
@@ -496,9 +531,10 @@ jobs:
 
       - name: Verify Authenticode signatures
         run: |
-          $signedArtifacts = Get-ChildItem -Path target -Recurse -File -Include *.exe,*.msi |
-            Where-Object { $_.FullName -like "*\target\x86_64-pc-windows-msvc\release\bundle\*" } |
-            Sort-Object FullName
+          $signedArtifacts = @(Get-ChildItem -Path "target\x86_64-pc-windows-msvc\release\bundle\nsis" -File -Filter "*-setup.exe")
+          if ('${{ steps.msi.outcome }}' -eq 'success') {
+            $signedArtifacts += @(Get-ChildItem -Path "target\x86_64-pc-windows-msvc\release\bundle\msi" -File -Filter "*.msi")
+          }
 
           if ($signedArtifacts.Count -eq 0) {
             Write-Error "No Windows installers found for signature verification."

@@ -25,11 +25,13 @@ type SetupHandler = (target: ControllerSetup) => void;
 
 const OnboardingContext = createContext<{
   active: boolean;
+  openJcz: (dossier: OnboardingDossierInput) => void;
   open: (setup: SetupHandler, notice?: StartupNotice) => void;
   /** Opens the wizard on Review, to send what galvo laser setup read. */
   openReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => void;
 }>({
   active: false,
+  openJcz: () => { throw new Error('OnboardingHost is missing'); },
   open: () => { throw new Error('OnboardingHost is missing'); },
   openReview: () => { throw new Error('OnboardingHost is missing'); },
 });
@@ -44,6 +46,15 @@ export function OnboardingHost({ children }: { children: ReactNode }) {
   const open = (setup: SetupHandler, notice?: StartupNotice) => {
     setRequest((current) => current ?? { setup, notice });
   };
+  const openJcz = (dossier: OnboardingDossierInput) => {
+    if (request) return;
+    const store = useOnboardingStore.getState();
+    store.reset();
+    store.manualReport();
+    store.updateDossier(dossier);
+    store.updateEvidence({ controller: 'JCZ', transport: 'usb' });
+    setRequest({});
+  };
   const openReview = (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => {
     if (request) return;
     void useOnboardingStore.getState().startReview(dossier, fingerprint);
@@ -51,7 +62,7 @@ export function OnboardingHost({ children }: { children: ReactNode }) {
   };
 
   return (
-    <OnboardingContext.Provider value={{ active: !!request, open, openReview }}>
+    <OnboardingContext.Provider value={{ active: !!request, open, openReview, openJcz }}>
       {children}
       {request && (
         <LaserOnboardingDialog

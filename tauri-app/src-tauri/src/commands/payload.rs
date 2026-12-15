@@ -18,21 +18,48 @@ const EMPTY: &str =
     "No matching data recorded. Check the target and repeat after recording starts.";
 
 fn dumpcap() -> Command {
-    const TOOL: &str = r"C:\Program Files\Wireshark\dumpcap.exe";
+    // Use installed tools only. Never resolve an executable in the project directory.
+    #[cfg(windows)]
+    let tool = std::env::var_os("ProgramFiles")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| r"C:\Program Files".into())
+        .join("Wireshark/dumpcap.exe");
+    #[cfg(not(windows))]
+    let tool = [
+        "/Applications/Wireshark.app/Contents/MacOS/dumpcap",
+        "/opt/homebrew/bin/dumpcap",
+        "/usr/local/bin/dumpcap",
+        "/usr/bin/dumpcap",
+    ]
+    .into_iter()
+    .find(|p| std::path::Path::new(p).is_file())
+    .unwrap_or("/usr/bin/dumpcap");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let mut command = Command::new(TOOL);
+        let mut command = Command::new(tool);
         command.creation_flags(0x08000000);
         command
     }
     #[cfg(not(windows))]
-    Command::new(TOOL)
+    Command::new(tool)
 }
 fn adapters() -> Result<Vec<(String, String)>, String> {
     let output = dumpcap().arg("-D").output().map_err(|_| DRIVER)?;
     let mut list = vec![];
     for line in String::from_utf8_lossy(&output.stdout).lines() {
+        #[cfg(unix)]
+        if let Some((_, rest)) = line.split_once(". ")
+            && let Some(id) = rest.split_whitespace().next()
+            && id.len() <= 32
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && ["en", "eth", "wl", "usb"]
+                .iter()
+                .any(|prefix| id.starts_with(prefix))
+        {
+            list.push((id.to_owned(), rest.to_owned()));
+        }
         if let Some((_, rest)) = line.split_once(". ")
             && let Some((id, label)) = rest.split_once(' ')
             && let Some(guid) = id
@@ -56,6 +83,48 @@ pub async fn onboarding_adapters() -> Result<Vec<(String, String)>, String> {
         .map_err(|_| DRIVER.to_owned())?
 }
 
+/// Ask for local service advertisements only on request. Never contact
+/// advertised URLs, scan address ranges or include discovered hosts in reports.
+#[tauri::command]
+pub async fn onboarding_network_lasers(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<String>, String> {
+    onboarding::ensure_no_active_job(&svc).map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(|| {
+        use std::net::{UdpSocket,SocketAddr};
+        use std::time::{Duration,Instant};
+        let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e|e.to_string())?;
+        socket.set_read_timeout(Some(Duration::from_millis(200))).map_err(|e|e.to_string())?;
+        socket.set_multicast_ttl_v4(1).map_err(|e|e.to_string())?;
+        let ssdp = b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n";
+        let _ = socket.send_to(ssdp,"239.255.255.250:1900");
+        for service in ["_http","_printer","_laser","_grbl"] {
+            let mut query = vec![0,1,0,0,0,1,0,0,0,0,0,0];
+            query.push(service.len() as u8);
+            query.extend(service.as_bytes());
+            query.extend(b"\x04_tcp\x05local\x00\x00\x0c\x00\x01");
+            let _ = socket.send_to(&query,"224.0.0.251:5353");
+        }
+        let mut addresses = std::collections::BTreeSet::new();
+        let until = Instant::now()+Duration::from_millis(1600);
+        let mut buf = [0u8;4096];
+        while Instant::now()<until && addresses.len()<16 {
+            match socket.recv_from(&mut buf) {
+                Ok((n,SocketAddr::V4(addr))) if matches!(addr.port(),1900|5353)
+                    && (addr.ip().is_private() || addr.ip().is_link_local()) => {
+                    let text = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                    if ["laser","grbl","xtool","ruida","galvo","gweike"].iter().any(|id| text.contains(id)) {
+                        addresses.insert(addr.ip().to_string());
+                    }
+                }
+                Err(e) if !matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => return Err(e.to_string()),
+                _ => {}
+            }
+        }
+        Ok(addresses.into_iter().collect())
+    }).await.map_err(|e| e.to_string())?
+}
+
 fn target(text: &str) -> Result<SocketAddrV4, String> {
     text.parse::<SocketAddrV4>()
         .ok()
@@ -66,12 +135,30 @@ fn target(text: &str) -> Result<SocketAddrV4, String> {
         })
         .ok_or_else(|| "Enter the laser’s private IPv4 and service port.".into())
 }
-fn packet(data: &[u8], peer: SocketAddrV4) -> Result<Option<Value>, String> {
+fn targets(text: &str) -> Result<Vec<SocketAddrV4>, String> {
+    let (ip, ports) = text
+        .split_once(':')
+        .ok_or("Enter a private IPv4 address and port.")?;
+    if ports.split(',').count() > 8 {
+        return Err("Select up to eight ports.".into());
+    }
+    ports
+        .split(',')
+        .map(|port| target(&format!("{ip}:{}", port.trim())))
+        .collect()
+}
+
+fn packet(data: &[u8], peers: &[SocketAddrV4]) -> Result<Option<Value>, String> {
     let word = |s: &[u8], i: usize| u16::from_be_bytes([s[i], s[i + 1]]);
-    if data.len() < 34 || word(data, 12) != 0x0800 {
+    if data.len() < 34 {
         return Err(BAD.into());
     }
-    let ip = &data[14..];
+    let offset = match word(data, 12) {
+        0x0800 => 14,
+        0x8100 if data.len() >= 38 && word(data, 16) == 0x0800 => 18,
+        _ => return Err(BAD.into()),
+    };
+    let ip = &data[offset..];
     let h = usize::from(ip[0] & 15) * 4;
     let end = usize::from(word(ip, 2));
     if ip[0] >> 4 != 4 || h < 20 || h + 8 > end || end > ip.len() || word(ip, 6) & 0x3fff != 0 {
@@ -79,8 +166,9 @@ fn packet(data: &[u8], peer: SocketAddrV4) -> Result<Option<Value>, String> {
     }
     let p = &ip[h..end];
     let addr = |i| Ipv4Addr::new(ip[i], ip[i + 1], ip[i + 2], ip[i + 3]);
-    let inbound = addr(12) == *peer.ip() && word(p, 0) == peer.port();
-    let outbound = addr(16) == *peer.ip() && word(p, 2) == peer.port();
+    let remote = |i, j| peers.contains(&SocketAddrV4::new(addr(i), word(p, j)));
+    let inbound = remote(12, 0);
+    let outbound = remote(16, 2);
     if inbound == outbound {
         return Err(BAD.into());
     }
@@ -104,11 +192,11 @@ fn packet(data: &[u8], peer: SocketAddrV4) -> Result<Option<Value>, String> {
     }
     Ok(Some(
         json!({"direction":if inbound{"in"}else{"out"},"protocol":proto,"seq":seq,
-        "stream":word(p,if inbound{2}else{0}),"hex":hex}),
+        "stream":word(p,if inbound{2}else{0}),"servicePort":word(p,if inbound{0}else{2}),"hex":hex}),
     ))
 }
 
-fn parse(mut raw: &[u8], peer: SocketAddrV4) -> Result<Value, String> {
+fn parse(mut raw: &[u8], peers: &[SocketAddrV4]) -> Result<Value, String> {
     let le = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap());
     if raw.len() < 24 || le(raw) != 0xa1b2c3d4 || le(&raw[20..]) != 1 {
         return Err(BAD.into());
@@ -126,11 +214,15 @@ fn parse(mut raw: &[u8], peer: SocketAddrV4) -> Result<Value, String> {
         if len > raw.len() - 16 || len != le(&raw[12..]) as usize {
             return Err(BAD.into());
         }
-        if let Some(mut f) = packet(&raw[16..16 + len], peer)? {
+        if let Some(mut f) = packet(&raw[16..16 + len], peers)? {
             if frames.len() >= 8192 {
                 return Err(BAD.into());
             }
-            let key = (f["protocol"].clone(), f["stream"].clone());
+            let key = (
+                f["protocol"].clone(),
+                f["stream"].clone(),
+                f["servicePort"].clone(),
+            );
             let index = streams.iter().position(|s| *s == key).unwrap_or_else(|| {
                 streams.push(key);
                 streams.len() - 1
@@ -153,7 +245,7 @@ fn network(
     adapter: &str,
     seconds: u64,
 ) -> Result<Value, String> {
-    let peer = target(endpoint)?;
+    let peers = targets(endpoint)?;
     if adapter == "offline" {
         let Some(fp) = window
             .dialog()
@@ -172,15 +264,18 @@ fn network(
         if buf.len() > MAX {
             return Err(BAD.into());
         }
-        return parse(&buf, peer);
+        return parse(&buf, &peers);
     }
     if !adapters()?.iter().any(|(id, _)| id == adapter) {
         return Err(DRIVER.into());
     }
-    let (ip, port) = (peer.ip(), peer.port());
-    let filter = format!(
-        "ip and (tcp or udp) and ((src host {ip} and src port {port}) or (dst host {ip} and dst port {port}))"
-    );
+    let ip = peers[0].ip();
+    let ports = peers
+        .iter()
+        .map(|p| format!("port {}", p.port()))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    let filter = format!("ip and (tcp or udp) and host {ip} and ({ports})");
     let mut child = dumpcap()
         .args([
             "-i",
@@ -220,7 +315,7 @@ fn network(
     if !status.success() {
         return Err(BAD.into());
     }
-    parse(&buf, peer)
+    parse(&buf, &peers)
 }
 
 fn tail(window: &tauri::Window, seconds: u64) -> Result<Value, String> {
@@ -382,17 +477,25 @@ mod tests {
         for incoming in [true, false] {
             for tcp in [true, false] {
                 let raw = fixture(incoming, tcp);
-                let f = &parse(&raw, peer).unwrap()[0];
+                let f = &parse(&raw, &[peer]).unwrap()[0];
                 assert_eq!(f["hex"], "007fff");
                 assert_eq!(f["direction"], if incoming { "in" } else { "out" });
                 assert_eq!(f["protocol"], if tcp { "TCP" } else { "UDP" });
                 if tcp {
                     assert_eq!(f["seq"], 14);
                 }
-                assert!(parse(&raw[..raw.len() - 1], peer).is_err());
-                assert!(parse(&raw, target("192.168.1.22:99").unwrap()).is_err());
+                assert!(parse(&raw[..raw.len() - 1], &[peer]).is_err());
+                assert!(parse(&raw, &targets("192.168.1.22:99").unwrap()).is_err());
             }
         }
+        assert!(
+            parse(
+                &fixture(true, true),
+                &targets("192.168.1.21:88,99").unwrap()
+            )
+            .is_ok()
+        );
+        assert!(targets("192.168.1.21:99,0").is_err());
         assert!(target("8.8.8.8:53").is_err());
         assert!(target("192.168.1.21:0").is_err());
     }

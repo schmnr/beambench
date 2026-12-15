@@ -193,7 +193,7 @@ $all=@(Get-PnpDevice -PresentOnly)
 $g=@($all | Where-Object InstanceId -like 'USB\VID_{:04X}&PID_{:04X}\*')
 if($g.Count -ne 1 -or $g[0].Status -ne 'OK'){{exit 1}}
 $name=$g[0].FriendlyName
-if(!$name -or @($all | Where-Object FriendlyName -eq $name).Count -ne 1){{exit 1}}
+if(!$name){{exit 1}}
 $ids=(Get-PnpDeviceProperty -InstanceId $g[0].InstanceId -KeyName DEVPKEY_Device_CompatibleIds).Data
 if(!($ids -match '^USB\\Class_(02|07|0A|FF)(&|$)')){{exit 1}}
 $name"#,
@@ -286,10 +286,8 @@ fn collect(
                 if data.len() <= 24 && data.len() + chunk.len() > 24 {
                     until = Instant::now() + Duration::from_secs(seconds);
                 }
-                if data.len() + chunk.len() > LIMIT {
-                    break Err("Too much traffic. Leave the machine idle.");
-                }
-                data.extend(chunk);
+                let room = LIMIT - data.len();
+                data.extend(chunk.into_iter().take(room));
                 while data.len() >= pos + 16 {
                     let size =
                         u32::from_le_bytes(data[pos + 8..pos + 12].try_into().unwrap()) as usize;
@@ -299,7 +297,7 @@ fn collect(
                     }
                     let p = &data[begin..begin + size];
                     let header = u16::from_le_bytes([p[0], p[1]]) as usize;
-                    if p[22] == 3 && header < size {
+                    if matches!(p[22], 1..=3) && header < size {
                         if p[21] & 128 == 0 {
                             sent += 1;
                         } else {
@@ -307,6 +305,14 @@ fn collect(
                         }
                     }
                     pos = begin + size;
+                    if sent + received >= 8192 {
+                        break;
+                    }
+                }
+                if data.len() == LIMIT || sent + received >= 8192 {
+                    // A cap can split a packet. Keep only whole records.
+                    data.truncate(pos);
+                    break Ok(());
                 }
                 if reported.is_none_or(|t: Instant| t.elapsed() >= Duration::from_millis(450)) {
                     progress(sent, received, data.len());
@@ -370,11 +376,18 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
         {
             return Err(invalid.into());
         }
-        if p[22] != 3 || size == h {
+        // Accept interrupt and bulk data, and vendor-specific control setup
+        // requests. Standard USB setup can expose device identifiers.
+        let control = p[22] == 2;
+        if control && (h < 28 || p[27] != 0 || size - h < 8 || p[h] & 0x60 != 0x40) {
             continue;
         }
-        let ep = p[21];
-        if p[10..14] != [0; 4] || p[16] != ep >> 7 || ep & 0x0f == 0 || ep & 0x70 != 0 {
+        if !matches!(p[22], 1..=3) || size == h {
+            continue;
+        }
+        let ep = if control { 0 } else { p[21] };
+        if p[10..14] != [0; 4] || p[16] != ep >> 7 || (!control && ep & 0x0f == 0) || ep & 0x70 != 0
+        {
             return Err(invalid.into());
         }
         let ms = stamp
@@ -417,7 +430,7 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
         }
     }
     if count == 0 {
-        return Err("No bulk data observed. Use the manual or import option.".into());
+        return Err("No supported USB data observed. Use the manual or import option.".into());
     }
     let mut result =
         json!({"count":count,"inbound":inbound,"bytes":total,"elapsed":elapsed,"samples":rows});
@@ -546,6 +559,23 @@ mod tests {
         assert_eq!(hex.len(), 96);
         assert!(hex.ends_with("ab"));
     }
+    #[test]
+    fn interrupt_and_vendor_setup_are_retained_but_standard_setup_is_private() {
+        let mut data = fixture();
+        let base = 40;
+        data[base + 22] = 1;
+        for index in [1, 2] {
+            let h = base + index * 91;
+            data[h] = 28;
+            data[h + 22] = 2;
+            data[h + 23] = 47;
+            data[h + 28] = if index == 1 { 0x40 } else { 0 };
+        }
+        let result = decode(&data, 4, 7, true).unwrap();
+        assert_eq!(result["count"], 29);
+        assert_eq!(result["frames"][1]["endpoint"], 0);
+    }
+
     #[test]
     fn rejects_foreign_and_cut_packets() {
         let mut data = fixture();

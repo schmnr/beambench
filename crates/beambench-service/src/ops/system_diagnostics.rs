@@ -2,6 +2,33 @@
 
 use beambench_common::feedback::DiagnosticSystem;
 
+pub(super) fn onboarding_os_version() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let xml =
+            std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").ok()?;
+        let (_, version) = xml.split_once("<key>ProductVersion</key>")?;
+        let value = version
+            .trim_start()
+            .strip_prefix("<string>")?
+            .split_once("</string>")?
+            .0;
+        if value.len() <= 32 && value.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+            return Some(value.to_owned());
+        }
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        let key = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+            .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+            .ok()?;
+        let build: String = key.get_value("CurrentBuildNumber").ok()?;
+        Some(format!("build {}", build.parse::<u32>().ok()?))
+    }
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    collect(None).os_version
+}
+
 pub(super) fn collect(locale: Option<String>) -> DiagnosticSystem {
     #[cfg(target_os = "linux")]
     let mut system = {

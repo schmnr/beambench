@@ -25,6 +25,20 @@ describe('dedicated recordings', () => {
       { direction:'in', endpoint:136, us:44, hex:'fe' },
     ]);
   });
+  it('reads one usbmon interface from pcapng and rejects a second interface', () => {
+    const bytes = new ArrayBuffer(148);
+    const v = new DataView(bytes);
+    const set = (at: number, value: number) => v.setUint32(at, value, true);
+    set(0, 0x0a0d0d0a); set(4, 28); set(8, 0x1a2b3c4d); set(24, 28);
+    set(28, 1); set(32, 20); set(36, 220); set(44, 20);
+    set(48, 6); set(52, 100); set(68, 1 + 64); set(72, 65); set(144, 100);
+    const h = 76;
+    v.setUint8(h + 8, 67); v.setUint8(h + 9, 1); v.setUint8(h + 10, 0x81);
+    set(h + 32, 1); set(h + 36, 1); v.setUint8(h + 64, 0xab);
+    expect(usbFile(bytes).frames).toEqual([{ direction: 'in', endpoint: 129, us: 0, hex: 'ab' }]);
+    set(56, 1);
+    expect(() => usbFile(bytes)).toThrow();
+  });
   it('rejects mixed devices, incomplete data and unrelated captures', () => {
     for (const offset of [68+33,68+39,20,68+26]) {
       const b = example();

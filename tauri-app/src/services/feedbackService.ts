@@ -28,13 +28,14 @@ export const feedbackService = {
     return invoke('preview_onboarding_report', { input });
   },
 
-  async saveReport(input: FeedbackReportInput): Promise<SavedReport> {
-    const extension = input.include_project_file ? 'zip' : 'json';
+  async saveReport(input: FeedbackReportInput, discovery?: string): Promise<SavedReport> {
+    const archive = input.include_project_file || !!discovery;
+    const extension = archive ? 'zip' : 'json';
     const selected = await save({
       title: i18n.t('file_dialogs.save_report_title'),
-      defaultPath: defaultReportFilename(input.kind, input.include_project_file),
+      defaultPath: defaultReportFilename(input.kind, archive),
       filters: [{
-        name: input.include_project_file
+        name: archive
           ? i18n.t('file_dialogs.filter_report_archive')
           : i18n.t('file_dialogs.filter_report_json'),
         extensions: [extension],
@@ -45,7 +46,7 @@ export const feedbackService = {
       throw new Error('Save cancelled');
     }
 
-    return invoke<SavedReport>('save_feedback_report', { input, path: selected });
+    return invoke<SavedReport>('save_feedback_report', { input, path: selected, ...(discovery ? { discovery } : {}) });
   },
 
   submitDiscoveryReport(input: FeedbackReportInput, attachment: string, nonce: string): Promise<SubmitFeedbackResponse> {

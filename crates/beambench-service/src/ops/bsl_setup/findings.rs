@@ -195,6 +195,32 @@ fn details(file: &str, doc: &Value) -> Vec<String> {
     if let Some(pen) = doc.pointer("/penPars/params/0") {
         lines.push(format!("{file}: pen keys: {}", key_names(pen)));
     }
+    // Only numeric and boolean capabilities, never file paths or table data.
+    for (group, keys) in [
+        (
+            "/lmcPars/params/0/lmcExtParam/laserExtPara/laserExtParaMOPA",
+            &["fMinPWMFreq", "fMaxPWMFreq"][..],
+        ),
+        ("/lmcPars/params/0/galvoParam", &["corType", "nResolution"]),
+        (
+            "/lmcPars/params/0/laserParam/co2Par",
+            &["pwmEnable", "daEnable", "preionEnable"],
+        ),
+        (
+            "/extMarkerPar/axisZParExt/setting",
+            &["bRevRot", "pitchPulse", "screwPitch"],
+        ),
+    ] {
+        if let Some(values) = doc.pointer(group) {
+            let fields = keys
+                .iter()
+                .filter_map(|key| values.get(key).map(|v| format!("{key}={}", shown(Some(v)))))
+                .collect::<Vec<_>>();
+            if !fields.is_empty() {
+                lines.push(format!("{file}: {}", fields.join(", ")));
+            }
+        }
+    }
     let changeable = record
         .and_then(|record| {
             record.pointer("/lmcExtParam/laserExtPara/laserExtParaMOPA/bPulseWidthEnable")
@@ -519,10 +545,13 @@ mod tests {
                 "{line}\n{found:#?}"
             );
         }
-        // The ports have a line of their own already, and values never show.
+        // The ports have a line of their own already, and power table values stay private.
         let all = found.join("\n");
         assert!(!all.contains("keys in IOExtPara"), "{all}");
-        assert!(!all.contains("87") && !all.contains("20.0"), "{all}");
+        assert!(
+            !all.contains("87") && all.contains("fMinPWMFreq=20.0"),
+            "{all}"
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { discoveryLines } from '../../../services/laserEvidenceDashboard';
 import { emissionLines } from '../../../services/laserEvidenceEmission';
 import { binaries } from '../../../services/laserEvidenceDiscovery';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { onboardingService } from '../../../services/onboardingService';
 import { invoke } from '../../../services/invoke';
@@ -12,9 +12,8 @@ import { Button } from '../../shared/Button';
 
 const actions: Action[] = ['idle', 'connect'];
 
-export function DriverBundle({ disabled, sending, onSend }: {
-  disabled: boolean; sending: boolean; onSend: (attachment: string) => void;
-}) {
+export function useDriverBundle(disabled: boolean) {
+  const advanced = useOnboardingStore((s) => s.advancedCapture);
   const { t } = useTranslation();
   const evidence = useOnboardingStore((s) => s.evidence);
   const dossier = useOnboardingStore((s) => s.dossier);
@@ -31,7 +30,7 @@ export function DriverBundle({ disabled, sending, onSend }: {
   const [withSessions, selectSessions] = useState(true);
   const [withProjects, selectProjects] = useState(false);
   const sessions = evidence.sessions?.length ?? 0;
-  const projects = evidence.projects ?? [];
+  const projects = useMemo(() => evidence.projects ?? [], [evidence.projects]);
   const [config, setConfig] = useState(true);
   const [includeTrials, setTrials] = useState(true);
   const hasTrials = !!evidence.trials?.length;
@@ -41,13 +40,19 @@ export function DriverBundle({ disabled, sending, onSend }: {
   const available = actions.filter((a) => evidence[a]?.trace.frames?.length);
   const settings = !!evidence.configuration?.length;
   const extra = !!evidence.supplements?.length;
-  if (!sessions && !projects.length && !hasTrials && !available.length && !settings && !extra && !evidence.validation && !evidence.outcomes) return null;
+  const availableData = !!(sessions || projects.length || hasTrials || available.length || settings || extra || evidence.validation || evidence.outcomes);
   const selected = (withSessions && sessions>0) || (withProjects && !!projects.length) || (includeTrials && hasTrials) || (settings && config) || (extra && samples) || available.some((a) => include.includes(a))
     || !!evidence.validation || !!evidence.outcomes;
   const reset = () => { approve(false); setSaved(false); setNotice(''); };
-  const build = () => driverBundle({ ...evidence, trials: includeTrials ? evidence.trials : undefined, configuration: config ? evidence.configuration : undefined,
+  const bundle = useMemo(() => !availableData ? null : driverBundle({ ...evidence,
+    idle: include.includes('idle') ? evidence.idle : undefined,
+    connect: include.includes('connect') ? evidence.connect : undefined,
+    trials: includeTrials ? evidence.trials : undefined, configuration: config ? evidence.configuration : undefined,
     sessions: withSessions ? evidence.sessions : undefined, projects: withProjects ? projects : undefined,
-    supplements: samples ? evidence.supplements : undefined }, dossier, triage, network, include, config ? consents : [], withProjects ? approvedProjects : []);
+    supplements: samples ? evidence.supplements : undefined }, dossier, triage, network, include, config ? consents : [], withProjects ? approvedProjects : []),
+    [availableData, evidence, includeTrials, config, withSessions, withProjects, projects, samples, dossier, triage, network, include, consents, approvedProjects]);
+  if (!bundle) return { controls: null, selected: null, withSessions: false, saving: false, include };
+
   const save = async () => {
     if (!selected || !approved || saving || disabled) return;
     setSaving(true);
@@ -56,7 +61,7 @@ export function DriverBundle({ disabled, sending, onSend }: {
     const store = useOnboardingStore.getState();
     store.setError(null);
     try {
-      const success = await invoke<boolean>('onboarding_save_payload', { trace: build() });
+      const success = await invoke<boolean>('onboarding_save_payload', { trace: bundle });
       setSaved(success);
       if (success && remember && triage?.fingerprint) {
         try {
@@ -67,10 +72,9 @@ export function DriverBundle({ disabled, sending, onSend }: {
     } catch (err) { store.setError(String(err)); }
     finally { setSaving(false); }
   };
-  const bundle = build();
   const study = bundle.development;
   const includeConnection = include.includes('connect');
-  return (
+  const controls = (
     <fieldset disabled={disabled || saving} className="min-w-0 space-y-2 rounded-bb-control border border-bb-border p-3 text-label text-bb-text">
       <strong>{t('dialog.onboarding.evidence.bundle')}</strong>
       <p>{t('dialog.onboarding.evidence.bundleInfo')}</p>
@@ -115,8 +119,9 @@ export function DriverBundle({ disabled, sending, onSend }: {
       </div>}
       {extra && <label className="block"><input type="checkbox" disabled={saving} checked={samples}
         onChange={(ev) => { setSamples(ev.target.checked); reset(); }} />{t('dialog.onboarding.evidence.includeSamples')}</label>}
-      {triage?.fingerprint && <label className="block"><input type="checkbox" disabled={saving} checked={remember}
+      {advanced && triage?.fingerprint && <label className="block"><input type="checkbox" disabled={saving} checked={remember}
         onChange={(ev) => { setRemember(ev.target.checked); reset(); }} />{t('dialog.onboarding.evidence.offerNotice')}</label>}
+      {advanced && <>
       {selected && <details className="space-y-2">
         <summary>{t('dialog.onboarding.evidence.dashboardTitle')}</summary>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -147,6 +152,7 @@ export function DriverBundle({ disabled, sending, onSend }: {
         {study.tests?.map(r=>!r.duplicate && <p key={r.capture}>{t('dialog.onboarding.evidence.prediction',{
           n:r.capture+1,exact:r.exact,total:r.pairs,known:r.recognized,ambiguous:r.uncertain,sequenceHits:r.contextExact,unpaired:r.unpaired})}</p>)}
       </details>
+      </>}
       <div>
         <p>{t('dialog.onboarding.evidence.scanWarning',{count:study.privateFiles})}</p>
         {study.risks.map(r=><p className="text-bb-warning-fg" key={r}>{t('dialog.onboarding.evidence.risk_'+r)}</p>)}
@@ -155,13 +161,7 @@ export function DriverBundle({ disabled, sending, onSend }: {
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.inspect')}</summary>
         {preview && <pre className="max-h-60 overflow-auto bg-bb-bg p-2 font-mono text-hint">{JSON.stringify(bundle, null, 2)}</pre>}
       </details>
-      <div className="space-y-2 border-y border-bb-border py-3">
-        <p>{t('dialog.onboarding.evidence.fullReady')}</p>
-        <Button type="button" tone="primary" busy={sending} disabled={disabled || saving || !selected}
-          data-testid="onboarding-send-bundle" onClick={() => onSend(JSON.stringify(bundle))}>
-          {t('dialog.onboarding.evidence.sendBundle')}
-        </Button>
-      </div>
+      {advanced && <>
       <label className="block">
         <input type="checkbox" checked={approved} disabled={saving} onChange={(ev) => approve(ev.target.checked)} />
         {available.length ? t('dialog.onboarding.evidence.permission') : t('dialog.onboarding.evidence.evidenceSaved')}
@@ -170,6 +170,8 @@ export function DriverBundle({ disabled, sending, onSend }: {
         onClick={() => void save()}>{t('dialog.onboarding.evidence.saveBundle')}</Button>
       {notice && <p role="status">{notice}</p>}
       {saved && <p role="status">{t('dialog.onboarding.evidence.savedBundle')}</p>}
+      </>}
     </fieldset>
   );
+  return { controls, selected: selected ? bundle : null, withSessions, saving, include };
 }

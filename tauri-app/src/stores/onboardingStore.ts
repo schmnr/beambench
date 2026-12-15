@@ -72,6 +72,7 @@ interface OnboardingStoreState {
   savedReportPath: string | null;
   remembered: boolean;
   /** A report started from galvo laser setup: no scan, its own read instead. */
+  advancedCapture: boolean;
   galvoReview: boolean;
   /** The galvo review's details and setup read are staged and can be sent. */
   galvoStaged: boolean;
@@ -165,6 +166,7 @@ function initialState() {
     submittedReportId: null,
     savedReportPath: null,
     remembered: false,
+    advancedCapture: false,
     galvoReview: false,
     galvoStaged: false,
     fingerprintOverride: null,
@@ -328,9 +330,10 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     startReview: async (dossier, fingerprint) => {
       // Straight to Review: the scan step is never shown on the way.
       set({
-        step: 'review', dossier, triage: null, networkOnly: false, submittedReportId: null,
-        savedReportPath: null, delivering: false, galvoReview: true, galvoStaged: false,
-        fingerprintOverride: fingerprint, busy: true, error: null,
+        ...initialState(),
+        session: get().session + 1,
+        step: 'review', dossier, galvoReview: true,
+        fingerprintOverride: fingerprint, busy: true,
       });
       const { session } = get();
       try {

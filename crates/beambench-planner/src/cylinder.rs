@@ -66,6 +66,7 @@ pub struct CylinderWarp {
     centre: Point2D,
     /// Largest angle from the centre line that may be marked, in radians.
     widest_rad: f64,
+    half_cross_field_mm: Option<f64>,
 }
 
 impl CylinderWarp {
@@ -93,6 +94,7 @@ impl CylinderWarp {
             mirror_distance_mm,
             centre,
             widest_rad: 0.0,
+            half_cross_field_mm: None,
         };
         let mut widest = WIDEST_ANGLE_DEG.to_radians();
         if settings.concave {
@@ -273,15 +275,40 @@ impl CylinderWarp {
         Ok(())
     }
 
+    /// Bound the non-curving axis in a preview of a rectangular lens field.
+    pub fn with_cross_field(mut self, half_mm: f64) -> Result<Self, CylinderError> {
+        if !half_mm.is_finite() || half_mm <= 0.0 {
+            return Err(CylinderError::InvalidCoordinate);
+        }
+        self.half_cross_field_mm = Some(half_mm);
+        Ok(self)
+    }
+
     /// Check a plan's reach without lowering it, for the preview.
     pub fn check_plan(&self, plan: &ExecutionPlan) -> Result<(), CylinderError> {
         let mut reach: f64 = 0.0;
+        let mut cross: f64 = 0.0;
+        // On an inside surface the correction expands the other axis too.
+        // On each straight segment |t| is piecewise linear and D-h is
+        // positive and concave within reach, so the endpoints bound |t'|.
+        let mut include = |points: &[Point2D]| {
+            reach = wider(reach, self.reach_of(points));
+            if self.concave && self.half_cross_field_mm.is_some() {
+                for point in points {
+                    let t = match self.axis {
+                        CylinderAxis::X => point.y - self.centre.y,
+                        CylinderAxis::Y => point.x - self.centre.x,
+                    };
+                    cross = wider(cross, t.abs() * self.scale(self.arc_of(*point)));
+                }
+            }
+        };
         for segment in &plan.segments {
             match segment {
                 PlanSegment::Vector { polyline, .. } => {
-                    reach = wider(reach, self.reach_of(polyline));
+                    include(polyline);
                 }
-                PlanSegment::Frame { path, .. } => reach = wider(reach, self.reach_of(path)),
+                PlanSegment::Frame { path, .. } => include(path),
                 PlanSegment::Raster {
                     scanlines,
                     scan_axis,
@@ -299,14 +326,26 @@ impl CylinderWarp {
                                     *scan_origin,
                                 )
                             });
-                            reach = wider(reach, self.reach_of(&ends));
+                            include(&ends);
                         }
                     }
                 }
                 PlanSegment::Travel { .. } | PlanSegment::OffsetFill { .. } => {}
             }
         }
-        self.check_reach(reach)
+        self.check_reach(reach)?;
+        if !cross.is_finite() {
+            return Err(CylinderError::InvalidCoordinate);
+        }
+        if let Some(limit_mm) = self.half_cross_field_mm
+            && cross > limit_mm + REACH_SLACK_MM
+        {
+            return Err(CylinderError::OutOfReach {
+                reach_mm: cross,
+                limit_mm,
+            });
+        }
+        Ok(())
     }
 }
 

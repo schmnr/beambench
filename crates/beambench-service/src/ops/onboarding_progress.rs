@@ -122,9 +122,20 @@ fn progress_news(
         .collect();
     new_steps.sort_unstable();
     new_steps.dedup();
+    // The shared USB ID alone cannot distinguish other lasers from a G3.
+    let known_g3 = laser.galvo_shape.as_ref().is_some_and(|shape| {
+        shape.board_name.as_deref() == Some("SEA-LASER")
+            && shape.files.len() == 2
+            && [0, 3]
+                .iter()
+                .all(|mode| shape.files.iter().any(|f| f.laser_type == Some(*mode)))
+    });
     let new_recording_requests: Vec<_> = entry
         .recording_requests
         .iter()
+        .filter(|request| {
+            !(known_g3 && entry.reply_signature.is_none() && request.id == "bsl-passive-status-v1")
+        })
         .filter(|request| !laser.recordings_sent.contains(&request.id))
         .cloned()
         .collect();
@@ -257,6 +268,20 @@ mod tests {
         let news = news_for(&sample, &table, "dev").unwrap();
         assert!(news.new_steps.is_empty());
         assert_eq!(news.new_recording_requests[0].id, "bsl-passive-status-v1");
+        sample.galvo_shape = Some(BslSetupShape {
+            board_name: Some("SEA-LASER".into()),
+            files: [0, 3]
+                .into_iter()
+                .map(|mode| BslShapeFile {
+                    laser_type: Some(mode),
+                    ..Default::default()
+                })
+                .collect(),
+        });
+        assert!(news_for(&sample, &table, "dev").is_none());
+        sample.galvo_shape.as_mut().unwrap().board_name = Some("Other".into());
+        assert!(news_for(&sample, &table, "dev").is_some());
+        sample.galvo_shape = None;
         sample.fingerprint.generic_bridge = true;
         assert!(news_for(&sample, &table, "dev").is_none());
         sample.fingerprint.generic_bridge = false;

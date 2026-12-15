@@ -51,8 +51,10 @@ pub fn save_feedback_report(
     svc: State<'_, Arc<ServiceContext>>,
     input: FeedbackReportInput,
     path: String,
+    discovery: Option<String>,
 ) -> Result<SavedReport, String> {
-    feedback::save_feedback_report(&svc, input, &PathBuf::from(path)).map_err(Into::into)
+    feedback::save_report_with_attachment(&svc, input, &PathBuf::from(path), discovery.as_deref())
+        .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -177,26 +179,44 @@ pub async fn submit_discovery_report(
     })
     .await
     .map_err(|_| UNCONFIRMED)??;
-    // Never forward recordings to a custom feedback URL or through a redirect.
+    // Use the configured feedback server, but never follow redirects with recordings.
+    let endpoint = std::env::var("BEAMBENCH_FEEDBACK_ENDPOINT")
+        .unwrap_or_else(|_| "https://beambench.com/api/feedback/report".to_owned());
+    let mut url =
+        reqwest::Url::parse(&endpoint).map_err(|e| format!("Invalid feedback endpoint: {e}"))?;
+    url.path_segments_mut()
+        .map_err(|_| "Expected a feedback server URL")?
+        .pop_if_empty()
+        .push("discovery");
     let response = reqwest::Client::builder()
-        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(90))
         .build()
-        .map_err(|_| UNCONFIRMED)?
-        .post("https://beambench.com/api/feedback/report/discovery")
+        .map_err(|e| format!("Failed to initialize feedback client: {e}"))?
+        .post(url)
         .header(reqwest::header::CONTENT_TYPE, "application/gzip")
         .body(bytes)
         .send()
         .await
-        .map_err(|_| UNCONFIRMED)?;
+        .map_err(|e| format!("{UNCONFIRMED} {}", e.without_url()))?;
     if response.status() == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
         return Err(TOO_LARGE.into());
     }
-    if !response.status().is_success() {
-        return Err(UNCONFIRMED.into());
+    let status = response.status();
+    if !status.is_success() {
+        let text = response.text().await.unwrap_or_default();
+        return Err(format!(
+            "{status}: {}",
+            feedback_error_message(status, &text)
+        ));
     }
-    let result = verify_discovery(response.json().await.map_err(|_| UNCONFIRMED)?, &digest)?;
+    let result = verify_discovery(
+        response
+            .json()
+            .await
+            .map_err(|e| format!("{UNCONFIRMED} Invalid receipt: {}", e.without_url()))?,
+        &digest,
+    )?;
     if feedback::record_feedback_submission(&input, result.report_id.clone()).is_err() {
         tracing::warn!("Could not record submitted report in local history");
     }

@@ -110,10 +110,6 @@ sealed class Capture : ServiceBase {
                 name=(string)row["Name"];found++;
             }
             Require(found==1&&!String.IsNullOrEmpty(name)&&name.IndexOfAny("{}\r\n".ToCharArray())<0);
-            int same=0;
-            foreach(ManagementObject row in list)
-                if(String.Equals((string)row["Name"],name,StringComparison.OrdinalIgnoreCase))same++;
-            Require(same==1);
         }
         return name;
     }
@@ -148,10 +144,11 @@ sealed class Capture : ServiceBase {
             int h=BitConverter.ToUInt16(buf,p);
             Require(h>=27&&h<=size&&BitConverter.ToUInt16(buf,p+17)==bus&&
                 BitConverter.ToUInt16(buf,p+19)==addr&&BitConverter.ToInt32(buf,p+23)==size-h);
-            if(buf[p+22]==3&&h<size){
+            if(buf[p+22]>=1&&buf[p+22]<=3&&h<size){
                 if(buf[p+21]>=128)received++;else sent++;
             }
             pos=p+size;
+            if(sent+received>=8192)break;
         }
         return pos;
     }
@@ -167,7 +164,7 @@ sealed class Capture : ServiceBase {
                 var clock=Stopwatch.StartNew();
                 long next=0;
                 while(clock.ElapsedMilliseconds<seconds*1000L&&!stopping){
-                    Require(used<Limit);
+                    if(used==Limit||sent+received>=8192)break;
                     var read=stream.ReadAsync(bytes,used,Math.Min(16384,Limit-used));
                     while(!read.IsCompleted&&!finish.IsCompleted&&clock.ElapsedMilliseconds<seconds*1000L&&!stopping){
                         if(clock.ElapsedMilliseconds>=next){

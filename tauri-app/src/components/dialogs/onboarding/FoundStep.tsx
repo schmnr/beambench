@@ -79,6 +79,7 @@ function collectDisplayItems(
 
 export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundStepProps) {
   const { t } = useTranslation();
+  const advanced = useOnboardingStore((s) => s.advancedCapture);
   const rawDiff = useOnboardingStore((s) => s.rawDiff);
   const triage = useOnboardingStore((s) => s.triage);
   const excludedItemKeys = useOnboardingStore((s) => s.excludedItemKeys);
@@ -139,6 +140,15 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundS
         </div>
       )}
 
+      {match !== 'mismatch' && ((target.kind === 'serial' && simulationController(target.driver)) ||
+        (match === 'matched' && triage.tier !== 'known_protocol')) && (
+        <label className="flex items-center gap-2 text-label">
+          <input type="checkbox" checked={advanced} disabled={busy}
+            onChange={ev => useOnboardingStore.setState({advancedCapture:ev.target.checked})} />
+          {t('dialog.onboarding.evidence.advancedCapture')}
+        </label>
+      )}
+
       {triage.driver_warning_code && (
         <DialogNotice tone={DIALOG_TONE.warning} role="alert">
           {t(`dialog.onboarding.warnings.${triage.driver_warning_code.replace(/^onboarding\.driver\./, '')}`, {
@@ -196,7 +206,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundS
                 {t('dialog.onboarding.setup_button')}
               </Button>
             )}
-            {target.kind === 'serial' && simulationController(target.driver) && (
+            {advanced && target.kind === 'serial' && simulationController(target.driver) && (
               <Button disabled={busy} onClick={() => goToStep('simulate')} data-testid="onboarding-simulate-btn">
                 {t('dialog.onboarding.simulate')}
               </Button>
@@ -262,7 +272,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundS
         </div>
       )}
 
-      {match === 'matched' && triage.tier !== 'known_protocol' && (
+      {advanced && match === 'matched' && triage.tier !== 'known_protocol' && (
         <div className="space-y-3">
           <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.simulation_note')}</p>
           <Button disabled={busy} onClick={() => goToStep('simulate')} data-testid="onboarding-simulate-btn">

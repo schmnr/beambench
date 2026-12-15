@@ -181,6 +181,7 @@ describe('LaserOnboardingDialog', () => {
       recordings_sent: [],
       steps_passed: [],
     });
+    vi.mocked(feedbackService.submitDiscoveryReport).mockResolvedValue({ report_id: 'RPT-1234' });
     vi.mocked(feedbackService.submitReport).mockResolvedValue({ report_id: 'RPT-1234' });
   });
 
@@ -633,6 +634,7 @@ describe('LaserOnboardingDialog', () => {
   it('allows stopping the simulation and never treats simulated results as real checks', () => {
     knownController();
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Advanced protocol capture'));
     fireEvent.click(screen.getByTestId('onboarding-simulate-btn'));
     fireEvent.click(screen.getByTestId('simulation-run'));
     fireEvent.click(screen.getByTestId('simulation-stop'));
@@ -671,6 +673,8 @@ describe('LaserOnboardingDialog', () => {
     vi.useFakeTimers();
     try {
       render(<LaserOnboardingDialog onClose={vi.fn()} />);
+      expect(screen.queryByTestId('onboarding-simulate-btn')).toBeNull();
+      fireEvent.click(screen.getByLabelText('Advanced protocol capture'));
       fireEvent.click(screen.getByTestId('onboarding-simulate-btn'));
       for (const answer of ['no', 'yes', 'no', 'yes', 'yes']) {
         fireEvent.click(screen.getByTestId('simulation-run'));
@@ -714,6 +718,7 @@ describe('LaserOnboardingDialog', () => {
     const list = within(screen.getByText('1. Find your laser').closest('ol')!);
     expect(list.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByTestId('onboarding-continue-dossier-btn')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Advanced protocol capture'));
     fireEvent.click(screen.getByTestId('onboarding-simulate-btn'));
     expect(screen.getByText('Read status')).toBeTruthy();
     expect(screen.getByText(/Simulation only/)).toBeTruthy();
@@ -850,15 +855,32 @@ describe('LaserOnboardingDialog', () => {
     expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
   });
 
-  it('separates the connected recorder from the unplug instructions', async () => {
-    vi.mocked(invoke).mockResolvedValueOnce(true);
+  it('hides advanced capture until requested', () => {
+    useOnboardingStore.setState({step:'dossier', manual:true});
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'G3 recorder' }));
-    expect(screen.queryByTestId('onboarding-scan-before-btn')).toBeNull();
-    screen.getByRole('button', { name: 'Record G3 idle' });
-    fireEvent.click(screen.getByRole('button', { name: 'Back to scan' }));
-    screen.getByTestId('onboarding-scan-before-btn');
+    expect(screen.queryByText(/Compare a known action/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Advanced protocol capture'));
+    expect(screen.getByText(/Compare a known action/)).toBeTruthy();
   });
+
+  it('previews optional diagnostics locally before separate consent', async () => {
+    useOnboardingStore.setState({step:'review', triage:{ ...unknownUsbTriage, diff: {
+      ...unknownUsbTriage.diff, usb_devices:unknownUsbTriage.diff.usb_devices.slice(0, 1),
+    }}});
+    vi.mocked(invoke).mockResolvedValueOnce({usb:{bcdDevice:42}});
+    vi.mocked(feedbackService.submitDiscoveryReport).mockResolvedValue({report_id:'r-test'});
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Preview optional device diagnostics'));
+    await screen.findByText(/bcdDevice/);
+    const opt = screen.getByLabelText(/Include these device diagnostics/) as HTMLInputElement;
+    expect(opt.checked).toBe(false);
+    expect(feedbackService.submitDiscoveryReport).not.toHaveBeenCalled();
+    fireEvent.click(opt);
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await screen.findByTestId('onboarding-sent-step');
+    expect(JSON.parse(vi.mocked(feedbackService.submitDiscoveryReport).mock.calls[0][1]).diagnostics.usb.bcdDevice).toBe(42);
+  });
+
   it('keeps manual reports available when a laser has no USB identity', async () => {
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Report a laser without a scan' }));
@@ -872,7 +894,7 @@ describe('LaserOnboardingDialog', () => {
     expect(JSON.parse(input.description!)).toMatchObject({ firmware: 'V2', scan: 'manual', verifiedSupport: false });
   });
 
-  it('sends a candidate result with decoder counts and keeps the raw evidence local', async () => {
+  it('sends a candidate result and selected data together after approval', async () => {
     const request = 'bsl-passive-status-v1';
     const message = 'feff00148000aa05' + '00'.repeat(11) + 'af';
     const response = 'feff00288001aa05' + '00'.repeat(31) + 'af';
@@ -889,7 +911,7 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
     await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(
       unknownUsbTriage.fingerprint, expect.anything(), true, request));
-    const report = vi.mocked(feedbackService.submitReport).mock.calls[0][0].description!;
+    const report = vi.mocked(feedbackService.submitDiscoveryReport).mock.calls[0][0].description!;
     expect(report).toContain('statusMatches');
     expect(report).toContain('offlineCheck');
     expect(report).not.toContain('widthMm');
@@ -897,7 +919,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it('uses generic settings and requires a second choice to include opaque bytes', async () => {
-    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: { transport: 'file' } });
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', manual: true, evidence: { transport: 'file' } });
     vi.mocked(invoke).mockResolvedValueOnce([{ kind: 'settings', fields: { binaryCandidates: [
       { format:'cfg', sha256:'1234567890', bytes:4, privateBase64:'AQIDBA==' },
     ] }, unresolved: [] }]);
@@ -916,7 +938,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it('includes settings only in an approved private bundle and revokes consent on removal', async () => {
-    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: { transport: 'file' } });
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', manual: true, evidence: { transport: 'file' } });
     vi.mocked(invoke).mockResolvedValueOnce([{ kind: 'settings', fields: { widthMm: 275 }, unresolved: [] }]);
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose folder and find settings' }));
@@ -938,7 +960,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it('keeps configuration discovery local to the current wizard session', async () => {
-    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: {} });
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', manual: true, evidence: {} });
     let finish!: (records: unknown[]) => void;
     vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const pending = useOnboardingStore.getState().readSettings(false);
@@ -951,7 +973,7 @@ describe('LaserOnboardingDialog', () => {
 
   it('collects four separate passive observations without replacing idle or connection captures', async () => {
     const triage = { ...unknownUsbTriage, diff: { ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1) } };
-    useOnboardingStore.setState({ step: 'dossier', triage, evidence: {} });
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', triage, evidence: {} });
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByText(/Compare a known action/));
     for (let i = 0; i < 4; i++) {
@@ -970,7 +992,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it('compares two manufacturer log captures and can detach the comparison', async () => {
-    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', triage: { ...unknownUsbTriage, diff: {
       ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
     } }, evidence: {} });
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
@@ -990,7 +1012,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it('scopes follow-up requests to this device and never initiates recording',async()=>{
-    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', triage: { ...unknownUsbTriage, diff: {
       ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
     } }, evidence: {} });
     act(()=>useOnboardingStore.getState().updateDossier({brand_and_model:'Unit test'}));
@@ -1007,7 +1029,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it('guides collection and finishes only the two-minute passive reader',async()=>{
-    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', triage: { ...unknownUsbTriage, diff: {
       ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
     } }, evidence: {} });
     let done!:()=>void;
@@ -1029,7 +1051,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it('adds an independent passive session with optional app matching', async () => {
-    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', triage: { ...unknownUsbTriage, diff: {
       ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
     } }, evidence: {} });
     vi.mocked(invoke).mockResolvedValueOnce({count:2,inbound:1,bytes:2,elapsed:1,samples:[],markers:[],
@@ -1046,11 +1068,12 @@ describe('LaserOnboardingDialog', () => {
     expect(sessions.checked).toBe(true);
     expect(feedbackService.submitDiscoveryReport).not.toHaveBeenCalled();
     fireEvent.click(sessions);
-    expect((screen.getByTestId('onboarding-send-bundle') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('onboarding-send-bundle')).toBeNull();
+    expect(screen.queryByRole('checkbox', {name:/reviewed the recording/})).toBeNull();
   });
 
   it('records an unknown USB device and saves full data only to a separate approved bundle', async () => {
-    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', triage: { ...unknownUsbTriage, diff: {
       ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
     } }, evidence: {} });
     const hex = '00ff'.repeat(32);
@@ -1087,7 +1110,9 @@ describe('LaserOnboardingDialog', () => {
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
     expect(submit).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByRole('checkbox')[0]);
-    const button = screen.getByTestId('onboarding-send-bundle');
+    const button = screen.getByTestId('onboarding-submit-btn');
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox',{ name:/reviewed the recording/ }));
     fireEvent.click(button);
     await waitFor(() => expect(useOnboardingStore.getState().error).toContain('unconfirmed'));
     expect(useOnboardingStore.getState().step).toBe('review');
@@ -1108,7 +1133,7 @@ describe('LaserOnboardingDialog', () => {
   });
 
   it.each(['file', 'serial', 'network', 'bluetooth'] as const)('records local %s metadata without retaining the selector', async (mode) => {
-    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: { transport: mode } });
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', manual: true, evidence: { transport: mode } });
     vi.mocked(invoke).mockResolvedValueOnce({ count: 1, bytes: 0, elapsed: 12000, inbound: 0,
       samples: [{ ms: 12, length: 0, endpoint: 1 }] });
     render(<LaserOnboardingDialog onClose={vi.fn()} />);

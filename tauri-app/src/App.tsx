@@ -1237,7 +1237,9 @@ function App() {
       const { state, below_start_mm: below } = event.payload as { state?: string; below_start_mm?: number };
       if (state === 'returning') {
         useNotificationStore.getState().push(i18n.t('notifications.focus_lift_returning'), 'info');
-      } else if (state === 'left' && typeof below === 'number') {
+      } else if (state === 'left') {
+        useAutoStartStore.getState().stop(true);
+        if (typeof below !== 'number') return;
         const unit = useAppStore.getState().settings?.display_unit ?? 'mm';
         // The next job would start out of focus: keep the note until it is seen.
         useNotificationStore.getState().push(

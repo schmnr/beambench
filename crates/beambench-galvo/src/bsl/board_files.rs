@@ -276,7 +276,10 @@ impl Board<'_> {
     fn read_file(&mut self) -> Result<Vec<u8>, String> {
         let header = self.read(FILE_HEADER as u16)?;
         if header[..4] != *b"JWK0" {
-            return Err("not a file the laser's software wrote".into());
+            return Err(format!(
+                "not a file the laser's software wrote (header {:02X?})",
+                &header[..4]
+            ));
         }
         let size = u32::from_le_bytes(header[8..12].try_into().expect("4 bytes")) as usize;
         if size > MAX_FILE_BYTES {

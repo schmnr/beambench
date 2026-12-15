@@ -394,7 +394,8 @@ function LocalLaserPanel() {
   const bslControls = bslSession && capabilities?.can_run_job === true;
   const bslStatusOnly = bslSession && !bslControls;
   const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
-  const canStop = isJobActive || bslCanStop;
+  const autoStartPart = useAutoStartStore((s) => s.countdown);
+  const canStop = isJobActive || bslCanStop || !!autoStartPart;
   // Red text and edge, not a solid fill: the top bar's emergency Stop is the one solid red control.
   const stopButton = (
     <Button
@@ -403,7 +404,7 @@ function LocalLaserPanel() {
       fill
       icon={<Square size={16} weight="fill" aria-hidden />}
       disabled={!canStop}
-      onClick={() => void emergencyStop()}
+      onClick={() => { useAutoStartStore.getState().stop(); void emergencyStop(); }}
     >
       {t('panels.machine.laser.stop')}
     </Button>
@@ -429,6 +430,7 @@ function LocalLaserPanel() {
   };
 
   const handleFrameClick = (shiftKey: boolean) => {
+    useAutoStartStore.getState().stop(true);
     const armed = !laserOffFrameOnly && (profileLaserOnFraming || laserFrameRequested || shiftKey || frameShiftArmed);
     if (frameConfirm) {
       void handleFrame(frameLaserOnConfirm || armed);
@@ -451,7 +453,7 @@ function LocalLaserPanel() {
   };
 
   /** Resolves true when the job was started. */
-  const handleStart = async (): Promise<boolean> => {
+  const handleStart = async (automatic?: () => boolean): Promise<boolean> => {
     if (startInFlightRef.current) return false;
 
     setPreflightOnly(false);
@@ -459,20 +461,28 @@ function LocalLaserPanel() {
     setStartInFlight(true);
     const stopGeneration = useMachineStore.getState().emergencyStopGeneration;
 
+    const stillValid = () => useMachineStore.getState().emergencyStopGeneration === stopGeneration
+      && useProjectStore.getState().project === project
+      && useMachineStore.getState().activeProfileId === activeProfileId
+      && (!automatic || automatic());
+
     try {
       let previewReady = previewState === 'current';
       if (!previewReady) {
         previewReady = await generatePreview();
       }
-      if (!previewReady || useMachineStore.getState().emergencyStopGeneration !== stopGeneration) {
+      if (!previewReady || !stillValid()) {
         return false;
       }
 
       const report = await runPreflight();
-      if (!report || useMachineStore.getState().emergencyStopGeneration !== stopGeneration) return false;
+      if (!report || !stillValid()) return false;
       if (report.outcome === 'pass') {
+        if (automatic) useAutoStartStore.getState().clearCountdown();
         await startJob();
-        return useMachineStore.getState().error === null;
+        const started = useMachineStore.getState().error === null;
+        if (!started && automatic) useAutoStartStore.getState().stop(true);
+        return started;
       }
       openPreflightDialog();
       return false;
@@ -484,12 +494,7 @@ function LocalLaserPanel() {
 
   // The next part of a counted run can start by itself after a countdown.
   // The hook lives here so that it goes through this same Start.
-  const handleStartRef = useRef(handleStart);
-  useEffect(() => {
-    handleStartRef.current = handleStart;
-  });
-  const autoStartSeconds = useAutoStart(canStart, () => handleStartRef.current());
-  const autoStartPart = useAutoStartStore((s) => s.countdown);
+  const autoStartSeconds = useAutoStart(canStart && !frameConfirm, handleStart);
 
   const checkBslJob = async () => {
     setPreflightOnly(true);

@@ -1965,7 +1965,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
               )}
               {/* Opens on the row that was clicked, so it cannot land out of view. */}
               {isBsl && bslSetupFor === boardKey(candidate) && <div className="pt-1">
-                <BslSetup onClose={() => setBslSetupFor(null)} onAdded={onBslAdded} />
+                <BslSetup key={boardKey(candidate)} usbPath={candidate.identity.usb_path || undefined} onClose={() => setBslSetupFor(null)} onAdded={onBslAdded} />
               </div>}
             </div>
             );
@@ -2017,6 +2017,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown }:
     // An open card keeps going: a new one would find the laser busy while the
     // first still reads it. Bring the open card into view instead.
     if (bslSetupOpen) {
+      if (presetName) setGalvoPresetName(presetName);
       bslSetupCard.current?.scrollIntoView?.({ block: 'nearest' });
       return;
     }

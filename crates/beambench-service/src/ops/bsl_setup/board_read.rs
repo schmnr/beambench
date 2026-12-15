@@ -9,15 +9,21 @@ const STAGING: &str = "bsl-board-read";
 
 /// Read the connected laser's own settings into a draft. Nothing is saved to a
 /// machine until the owner applies the draft.
-pub fn read_bsl_from_board(ctx: &ServiceContext) -> ServiceResult<BslSetupDraft> {
+pub fn read_bsl_from_board(
+    ctx: &ServiceContext,
+    selected: Option<&str>,
+) -> ServiceResult<BslSetupDraft> {
     let data = crate::persist::data_dir()
         .ok_or_else(|| ServiceError::persistence("Could not determine the app data folder"))?;
-    read_with(ctx, &data, || crate::bsl_runtime::read_board_files(ctx))
+    read_with(ctx, &data, selected, || {
+        crate::bsl_runtime::read_board_files(ctx, selected)
+    })
 }
 
 pub(super) fn read_with(
     ctx: &ServiceContext,
     data: &Path,
+    selected: Option<&str>,
     read: impl FnOnce() -> ServiceResult<Vec<BoardFile>>,
 ) -> ServiceResult<BslSetupDraft> {
     let draft = match read() {
@@ -46,7 +52,23 @@ pub(super) fn read_with(
                 .map_err(|error| with_findings(error, &listed))
         }
     };
-    record_read(ctx, draft)
+    let board = selected_board(selected);
+    let mut draft = draft;
+    if let Some(mut identity) = board.clone() {
+        // The device revision belongs in the optional USB details.
+        identity.device_version = None;
+        let identity = [identity.summary_line()];
+        match &mut draft {
+            Ok(d) => d.findings.extend(identity),
+            Err(e) => *e = with_findings(e.clone(), &identity),
+        }
+    }
+    record_read_with(
+        ctx,
+        draft,
+        board_name(board.as_ref()),
+        &super::super::laser_catalog::current_catalog().galvo_facts,
+    )
 }
 
 /// The board keeps each lens table under a fixed name. Settings that name
@@ -201,7 +223,7 @@ mod tests {
         // settings call it.
         files[4] = file("config/lcsparam.cfg", settings_file(0, "made-up-lens.cor"));
 
-        let draft = read_with(&ctx(), data.path(), || Ok(files)).unwrap();
+        let draft = read_with(&ctx(), data.path(), None, || Ok(files)).unwrap();
 
         let blue = draft.area.unwrap().blue.unwrap();
         assert_eq!(
@@ -266,7 +288,7 @@ mod tests {
     fn board_files_become_a_draft() {
         let data = tempfile::tempdir().unwrap();
 
-        let draft = read_with(&ctx(), data.path(), || Ok(board())).unwrap();
+        let draft = read_with(&ctx(), data.path(), None, || Ok(board())).unwrap();
 
         let ids: Vec<_> = draft.galvo.sources.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["fiber", "diode"]);
@@ -303,9 +325,9 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let mut first = board();
         first.push(file("config/uiparam.cfg", "left from the last read"));
-        read_with(&ctx(), data.path(), || Ok(first)).unwrap();
+        read_with(&ctx(), data.path(), None, || Ok(first)).unwrap();
 
-        read_with(&ctx(), data.path(), || Ok(board())).unwrap();
+        read_with(&ctx(), data.path(), None, || Ok(board())).unwrap();
 
         assert!(
             !data
@@ -322,8 +344,8 @@ mod tests {
         let mut files = board();
         files.insert(2, file("../outside.cfg", "x"));
 
-        read_with(&ctx(), data.path(), || Ok(files)).unwrap_err();
-        read_with(&ctx(), data.path(), || {
+        read_with(&ctx(), data.path(), None, || Ok(files)).unwrap_err();
+        read_with(&ctx(), data.path(), None, || {
             Err(ServiceError::machine("timed out"))
         })
         .unwrap_err();
@@ -336,13 +358,13 @@ mod tests {
     fn a_failed_read_is_recorded_for_bug_reports() {
         let data = tempfile::tempdir().unwrap();
         let ctx = ctx();
-        read_with(&ctx, data.path(), || {
+        read_with(&ctx, data.path(), None, || {
             Err(ServiceError::machine("timed out"))
         })
         .unwrap_err();
         let mut files = board();
         files[4] = file("config/lcsparam.cfg", "private words, not settings");
-        read_with(&ctx, data.path(), || Ok(files)).unwrap_err();
+        read_with(&ctx, data.path(), None, || Ok(files)).unwrap_err();
 
         let notes = setup_notes(&ctx);
         assert_eq!(notes.len(), 2);
@@ -369,7 +391,7 @@ mod tests {
         ] {
             let mut files = board();
             files.push(file(path, "x"));
-            read_with(&ctx(), &inside, || Ok(files)).unwrap_err();
+            read_with(&ctx(), &inside, None, || Ok(files)).unwrap_err();
         }
         assert!(!data.path().join("outside.cfg").exists());
         assert!(!Path::new("/outside.cfg").exists());
@@ -380,7 +402,7 @@ mod tests {
         let _guard = crate::test_support::PersistTestGuard::new();
         let data = tempfile::tempdir().unwrap();
         let ctx = ctx();
-        read_with(&ctx, data.path(), || {
+        read_with(&ctx, data.path(), None, || {
             Err(ServiceError::machine("timed out"))
         })
         .unwrap_err();
@@ -393,7 +415,7 @@ mod tests {
         // Files that were read are remembered, even when setup then fails.
         let mut files = board();
         files[4] = file("config/lcsparam.cfg", "private words, not settings");
-        read_with(&ctx, data.path(), || Ok(files)).unwrap_err();
+        read_with(&ctx, data.path(), None, || Ok(files)).unwrap_err();
         let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
         assert_eq!(remembered.len(), 1);
         let shape = remembered[0].galvo_shape.clone().unwrap();

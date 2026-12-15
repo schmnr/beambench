@@ -13,7 +13,7 @@ import { detected, type Action, type Evidence, type Trace } from './laserEvidenc
 
 export type Frame = {
   direction: 'in' | 'out'; us: number; hex: string; endpoint?: number;
-  protocol?: 'TCP' | 'UDP'; seq?: number | null; stream?: number; channel?: string;
+  protocol?: 'TCP' | 'UDP'; servicePort?: number; seq?: number | null; stream?: number; channel?: string;
 };
 export const maxBytes = 2 * 1024 * 1024;
 
@@ -72,40 +72,90 @@ export function hexLog(content: string): Trace {
   }));
 }
 
-// Import only payload-bearing bulk transfers from one USBPcap device.
-// Never copy host identifiers, unrelated packet headers or arbitrary log fields.
+// Read one little-endian interface. Never attach host metadata or options.
 export function usbFile(buffer: ArrayBuffer): Trace {
   const v = new DataView(buffer);
   const u32 = (i: number) => v.getUint32(i, true);
-  if (buffer.byteLength > maxBytes || buffer.byteLength < 24 || u32(0) !== 0xa1b2c3d4 || u32(20) !== 249) throw new Error('format');
+  const u16 = (i: number) => v.getUint16(i, true);
+  const byte = (i: number) => v.getUint8(i);
+  if (buffer.byteLength > maxBytes || buffer.byteLength < 24) throw new Error('size');
   const frames: Frame[] = [];
   let device: number | undefined;
   let start: number | undefined;
-  for (let i = 24; i < buffer.byteLength;) {
-    const h = i + 16;
-    const n = u32(i + 8);
-    const end = h + n;
-    if (n < 27 || end > buffer.byteLength || n !== u32(i + 12) || u32(i + 4) >= 1000000) throw new Error('packet');
-    const header = v.getUint16(h, true);
-    if (header < 27 || header > n) throw new Error('header');
-    device ??= u32(h + 17);
-    if (device !== u32(h + 17)) throw new Error('device');
-    if (v.getUint8(h + 22) === 3 && n > header) {
-      if (frames.length >= 8192 || n - header !== u32(h + 23) || u32(h + 10) !== 0) throw new Error('transfer');
-      const endpoint = v.getUint8(h + 21);
-      const time = u32(i) * 1000000 + u32(i + 4);
-      start ??= time;
-      frames.push({ us: time - start, direction: endpoint & 128 ? 'in' : 'out', endpoint,
-        hex: encodeHex(buffer.slice(h + header,end)) });
+  let link = 0;
+  function packet(h: number, n: number, time: number) {
+    let header: number, endpoint: number, type: number, id: number;
+    if (link === 249) {
+      if (n < 27 || u16(h) < 27 || u16(h) > n) throw new Error('header');
+      header = u16(h);
+      id = u32(h + 17);
+      type = byte(h + 22);
+      endpoint = byte(h + 21);
+      if (n - header !== u32(h + 23) || u32(h + 10) !== 0) throw new Error('transfer');
+    } else if (link === 189 || link === 220) {
+      header = link === 189 ? 48 : 64;
+      if (n < header || u32(h + 36) !== n - header) throw new Error('usbmon');
+      id = u16(h + 12) * 256 + byte(h + 11);
+      type = byte(h + 9);
+      endpoint = byte(h + 10);
+      // usbmon records both submission and completion. Only one carries data.
+      if (n > header && (byte(h + 15) !== 0 || byte(h + 8) !== (endpoint & 128 ? 67 : 83)
+        || n - header !== u32(h + 32))) throw new Error('incomplete');
+    } else throw new Error('link');
+    device ??= id;
+    if (id !== device) throw new Error('device');
+    if (n === header) return;
+    if (type === 2 && link === 249 && header >= 28 && byte(h + 27) === 0 &&
+      n - header >= 8 && (byte(h + header) & 0x60) === 0x40) endpoint = 0;
+    else if (![1, 3].includes(type)) return;
+    if (frames.length >= 8192 || !Number.isSafeInteger(time)) throw new Error('transfer');
+    start ??= time;
+    frames.push({ us: time - start, direction: endpoint & 128 ? 'in' : 'out', endpoint,
+      hex: encodeHex(buffer.slice(h + header, h + n)) });
+  }
+  if (u32(0) === 0x0a0d0d0a) {
+    let units = 1_000_000;
+    for (let i = 0; i < v.byteLength;) {
+      const kind = u32(i), length = u32(i + 4), end = i + length;
+      if (length < 12 || length % 4 || end > v.byteLength || u32(end - 4) !== length) throw new Error('block');
+      if (kind === 0x0a0d0d0a) {
+        if (i !== 0 || length < 28 || u32(i + 8) !== 0x1a2b3c4d) throw new Error('section');
+      } else if (kind === 1) {
+        if (link || length < 20) throw new Error('interface');
+        link = u16(i + 8);
+        for (let j = i + 16; j < end - 4;) {
+          const option = u16(j), size = u16(j + 2);
+          if (j + 4 + size > end - 4) throw new Error('option');
+          if (option === 9) {
+            if (size !== 1 || ![6, 9].includes(byte(j + 4))) throw new Error('resolution');
+            units = 10 ** byte(j + 4);
+          }
+          j += 4 + Math.ceil(size / 4) * 4;
+        }
+      } else if (kind === 6) {
+        const n = u32(i + 20);
+        if (length < 32 || u32(i + 8) !== 0 || n !== u32(i + 24) || n > length - 32) throw new Error('packet');
+        const stamp = (BigInt(u32(i + 12)) << 32n) + BigInt(u32(i + 16));
+        packet(i + 28, n, Number(stamp / BigInt(units / 1_000_000)));
+      } else if (kind === 2 || kind === 3) throw new Error('unsupported packet');
+      i = end;
     }
-    i = end;
+  } else {
+    if (u32(0) !== 0xa1b2c3d4) throw new Error('format');
+    link = u32(20);
+    for (let i = 24; i < v.byteLength;) {
+      const n = u32(i + 8);
+      if (i + 16 + n > v.byteLength || n !== u32(i + 12) || u32(i + 4) >= 1000000) throw new Error('packet');
+      packet(i + 16, n, u32(i) * 1000000 + u32(i + 4));
+      i += 16 + n;
+    }
   }
   return fromFrames(frames);
 }
 
 export async function readRecording(file: File) {
   if (file.size > maxBytes) throw new Error('size');
-  return /\.(pcap|cap)$/i.test(file.name) ? usbFile(await file.arrayBuffer()) : hexLog(await file.text());
+  return /\.(pcap|pcapng|cap)$/i.test(file.name) ? usbFile(await file.arrayBuffer()) : hexLog(await file.text());
 }
 
 function encodeHex(buffer: ArrayBuffer) {
@@ -139,8 +189,8 @@ export function driverBundle(e: Evidence, d: OnboardingDossierInput, triage: Onb
     return { action: index ? 'connect-repeat' : transport === 'file' ? 'export' : action, source: item.source,
       markers:trace.markers,markersLimited:trace.markersLimited,
       inbound, outbound: frames.length - inbound, bytes, spanMs: elapsed, loss: 'unknown',
-      distinctTransfers: variety(frames), frames: frames.map(({ direction, us, hex, endpoint, protocol, stream, seq, channel }) =>
-        ({ direction, us, hex, endpoint, protocol, stream, seq, channel })) };
+      distinctTransfers: variety(frames), frames: frames.map(({ direction, us, hex, endpoint, protocol, servicePort, stream, seq, channel }) =>
+        ({ direction, us, hex, endpoint, protocol, servicePort, stream, seq, channel })) };
     });
   });
   const captures=[...recordings,...(e.sessions??[]).map((s,i)=>({action:'session-'+(i+1),source:s.source,frames:s.trace.frames??[],markers:s.trace.markers,markersLimited:s.trace.markersLimited,readings:s.readings,project:linkedProject(s,e)?.sha256,setting:s.setting}))];
@@ -161,7 +211,7 @@ export function driverBundle(e: Evidence, d: OnboardingDossierInput, triage: Onb
       const {trace,source,observed}=s;
       const project=linkedProject(s,e)?.sha256;
       return {project,readings:s.readings,setting:project&&Number.isFinite(s.setting?.value)?s.setting:undefined,
-      source,observed,frames:trace.frames,markers:trace.markers,markersLimited:trace.markersLimited,
+      source,observed,offlineCheck:trace.offlineCheck,frames:trace.frames,markers:trace.markers,markersLimited:trace.markersLimited,
       analysis:inspectSession(trace,include.includes('idle') ? e.idle?.trace.frames : undefined),
     };}),
     labeledTrials: e.trials, configuration: privateSettings(e.configuration,binaryConsent), additionalEvidence: e.supplements,
@@ -173,7 +223,7 @@ export function driverBundle(e: Evidence, d: OnboardingDossierInput, triage: Onb
       subclass: device.device_subclass, protocol: device.device_protocol,
       interfaces: device.interfaces.map(({ number, class: cls, subclass, protocol }) =>
         ({ number, class: cls, subclass, protocol })) } : undefined,
-    serial: transport === 'serial' ? triage?.probe_transcript.map(({ baud, outcome }) => ({ baud, outcome })) : undefined,
+    serial: transport === 'serial' ? triage?.probe_transcript.map(({ baud, sent, outcome }) => ({ baud, sent, outcome })) : undefined,
     recordings,
   };
 }

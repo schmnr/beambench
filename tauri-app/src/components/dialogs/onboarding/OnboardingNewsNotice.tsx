@@ -75,7 +75,7 @@ export function OnboardingNewsNotice({ onSetupKnownController }: {
           ? t('dialog.onboarding.news_galvo_setup_changed', {
             laser: laser.brand_and_model.trim() || t('dialog.onboarding.news_galvo_laser_fallback'),
           })
-          : t('dialog.onboarding.news', { model: laser.brand_and_model })}
+          : t('dialog.onboarding.news', { model: laser.brand_and_model.trim() || laser.fingerprint.key })}
       </span>
       <Button tone="tint" onClick={open}>
         {t('toolbars.main.open')}

@@ -954,9 +954,13 @@ pub async fn inspect_bsl_import(
 /// is saved.
 #[tauri::command]
 pub async fn read_bsl_from_board(
+    usb_path: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bsl_setup::BslSetupDraft, String> {
-    let read = bsl_setup_task(&svc, bsl_setup::read_bsl_from_board).await;
+    let read = bsl_setup_task(&svc, move |ctx| {
+        bsl_setup::read_bsl_from_board(ctx, usb_path.as_deref())
+    })
+    .await;
     match &read {
         Ok(draft) => tracing::info!(
             sources = draft.galvo.sources.len(),

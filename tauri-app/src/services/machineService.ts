@@ -166,8 +166,8 @@ export const machineService = {
   },
 
   /** Read the connected laser's own settings from the laser into a draft. Nothing is saved. */
-  async readBslFromBoard(): Promise<BslSetupDraft> {
-    return invoke<BslSetupDraft>('read_bsl_from_board');
+  async readBslFromBoard(usbPath?: string): Promise<BslSetupDraft> {
+    return invoke<BslSetupDraft>('read_bsl_from_board', { usbPath });
   },
 
   /**

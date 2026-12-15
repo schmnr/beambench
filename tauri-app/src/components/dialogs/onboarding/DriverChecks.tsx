@@ -19,6 +19,7 @@ export function DriverChecks({ transport }: { transport: Transport }) {
   const triage = useOnboardingStore((s) => s.triage);
   const busy = useOnboardingStore((s) => s.busy);
   const update = useOnboardingStore((s) => s.updateEvidence);
+  const advanced = useOnboardingStore((s) => s.advancedCapture);
   const scan = useOnboardingStore((s) => s.readSettings);
   const remote = useRemoteHostStore((s) => s.enabled);
   const [feature, choose] = useState<Feature>('jobFormat');
@@ -75,7 +76,7 @@ export function DriverChecks({ transport }: { transport: Transport }) {
       const items: Supplement[] = [];
       for (const f of files) {
         if (!f.size || f.size > maxBytes) throw new Error('size');
-        const log = /\.(pcap|cap|csv|jsonl|log|txt)$/i.test(f.name);
+        const log = /\.(pcap|pcapng|cap|csv|jsonl|log|txt)$/i.test(f.name);
         const trace = log ? await readRecording(f) : exportData(await f.arrayBuffer());
         items.push({ feature: sampleFeature(f.name), format: log ? 'log' : 'export', frames: trace.frames! });
       }
@@ -113,6 +114,7 @@ export function DriverChecks({ transport }: { transport: Transport }) {
           <Button disabled={busy} onClick={() => update({ configuration: undefined })}>{t('dialog.onboarding.evidence.removeConfig')}</Button>
         </>}
       </>}
+      {advanced && <>
       {!remote && data.unknown && <div className="space-y-2">
         <label className="block">{t('dialog.onboarding.evidence.batch')}
           <input type="file" multiple className="block max-w-full" disabled={busy || reading} onChange={(ev) => {
@@ -180,6 +182,7 @@ export function DriverChecks({ transport }: { transport: Transport }) {
         {data.baseline && <p role="status">{t('dialog.onboarding.evidence.result_' + data.baseline.baseline)}
           {t('dialog.onboarding.evidence.matchedCount', { count: data.baseline.matched, total: data.baseline.compared })}</p>}
       </details>}
+      </>}
       {error && <p role="alert">{t('dialog.onboarding.evidence.badSupplement')}</p>}
     </div>
   );

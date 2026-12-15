@@ -87,7 +87,7 @@ export function DossierStep() {
         />
       </Field>
 
-      <EvidencePanel />
+      {!galvoReview && <EvidencePanel />}
       {hasEvidence && <div className="flex items-center justify-between gap-2">
         <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.shortPath')}</p>
         <Button tone="primary" disabled={busy} onClick={() => void handleReview()}>
@@ -95,6 +95,8 @@ export function DossierStep() {
         </Button>
       </div>}
 
+      <details className="space-y-3">
+        <summary className="cursor-pointer">{t('dialog.onboarding.evidence.moreDetails')}</summary>
       <Field label={t('dialog.onboarding.field_laser_sources')}>
         <TextInput
           label={t('dialog.onboarding.field_laser_sources')}
@@ -172,6 +174,7 @@ export function DossierStep() {
 
 
 
+      </details>
       <Field label={t('dialog.onboarding.field_optional_email')}>
         <TextInput
           label={t('dialog.onboarding.field_optional_email')}

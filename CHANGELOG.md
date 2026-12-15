@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- Auto-start cancels when the focus lift stays down, a countdown loses
+  readiness, framing starts, a dialog opens or the window loses focus.
+  Stop also works during the countdown. Beam Bench checks the project,
+  laser and auto-start setting again before starting the next part.
+- **Send laser details** now sends the recordings and settings you approve
+  with the report. Saving locally keeps approved attachments in a ZIP file.
+  You can preview and separately include controller replies,
+  GRBL settings and USB details. Advanced capture tools are tucked away by
+  default. Reports respect the configured upload address and system proxy.
+- Network discovery can find lasers advertised on the local network.
+  Network recording accepts several ports. USB recording handles the size
+  limit cleanly on Windows, and import accepts single-interface pcapng and
+  Linux usbmon captures.
+- Galvo setup reads the selected BSL board and keeps the settings folder
+  picker available. Reports include setup warnings and failed reads. You can
+  edit the model and notes before sending, and report a JCZ laser from setup.
+  Recognized G3 setups skip the general BSL status recording request.
+- Running setup again after a laser update reuses a matching calibration
+  profile. When an update disables jobs, it covers both laser sources.
+- Cylinder previews catch artwork that expands beyond the lens field on
+  the inside of a curved object.
+- Fixed signing for the optional Windows MSI installer and updated
+  translations for laser setup and discovery.
+
 - Galvo laser setup fixes. With two BSL boards plugged in, **Set up this
   laser** on the Discovery tab opens setup only under the board you clicked,
   and setup stays with that board after a new scan. Clicking **Set up this

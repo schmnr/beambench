@@ -52,6 +52,18 @@ function show(candidates: BslSetupCandidates, presetName?: string) {
 
 const nameValue = () => (screen.getByLabelText('Name') as HTMLInputElement).value;
 
+it('reads the selected USB board even with one local settings folder and keeps the folder picker', async () => {
+  vi.mocked(machineService.discoverBslSetup).mockResolvedValue({
+    import_supported:true, board_read_supported:true, parameter_roots:[{dir:'saved', sources:[]}],
+  });
+  vi.mocked(machineService.readBslFromBoard).mockResolvedValue(draft);
+  render(<BslSetup onClose={onClose} usbPath="test / 3.2" />);
+  await screen.findByTestId('bsl-setup-values');
+  expect(machineService.readBslFromBoard).toHaveBeenCalledExactlyOnceWith('test / 3.2');
+  expect(machineService.inspectBslImport).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', {name:'Choose folder...'})).toBeTruthy();
+});
+
 it('adds a named status-only laser where this computer cannot import or run jobs', async () => {
   vi.mocked(machineService.addBasicBsl).mockResolvedValue(saved);
   show(nothing);
@@ -88,7 +100,7 @@ it('names a laser it cannot identify in the app language', async () => {
 it('saves a laser chosen from the presets as another laser, under that name', async () => {
   vi.mocked(machineService.addBasicBsl).mockResolvedValue(saved);
   show(nothing, 'ACMER PM');
-  expect(await screen.findByText(/has been run on a Gweike G3 only.*use Help > Report a Bug\./)).toBeTruthy();
+  expect(await screen.findByText(/has been run on a Gweike G3 only.*use Send laser details\./)).toBeTruthy();
   expect(nameValue()).toBe('ACMER PM');
   fireEvent.click(screen.getByRole('button', { name: 'Add laser (status only)' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));

@@ -289,19 +289,19 @@ pub fn set_work_light(ctx: &ServiceContext, level: BslWorkLight) -> ServiceResul
     work_light::set_bsl_work_light_at(&session.port_path, level).map_err(ServiceError::machine)
 }
 
-/// The files a galvo laser keeps on its board. Read on the desktop's connection when
-/// it is to a galvo board, which must then be idle, otherwise from the only
-/// galvo board plugged in, without holding up the desktop's connection.
+/// Read the selected board, or default to the idle connection or only board.
 pub fn read_board_files(
     ctx: &ServiceContext,
+    selected: Option<&str>,
 ) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>> {
-    read_board_files_with(ctx, |port| {
+    read_board_files_with(ctx, selected, |port| {
         beambench_galvo::bsl::native::read_board_files(port).map_err(ServiceError::machine)
     })
 }
 
 fn read_board_files_with(
     ctx: &ServiceContext,
+    selected: Option<&str>,
     read: impl FnOnce(Option<&str>) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>>,
 ) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>> {
     let mut handle = ctx.session.try_lock().map_err(|_| {
@@ -312,7 +312,7 @@ fn read_board_files_with(
         // it. Let it go: another laser's job and its Stop must not wait for a
         // read that can take a minute.
         drop(handle);
-        return read(None);
+        return read(selected);
     };
     session.reap_wait();
     if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
@@ -323,7 +323,7 @@ fn read_board_files_with(
     }
     let port = session.port_path.clone();
     // The connection stays locked for the read, so nothing else starts.
-    read(Some(&port))
+    read(selected.or(Some(&port)))
 }
 
 pub fn read_inputs(ctx: &ServiceContext) -> ServiceResult<InputReading> {
@@ -643,7 +643,12 @@ mod tests {
         // Setup reads a laser by itself when it opens. Another laser's job and
         // its Stop must not wait for that read.
         let ctx = crate::ServiceContext::new();
-        let files = read_board_files_with(&ctx, |port| {
+        read_board_files_with(&ctx, Some("usb / 2"), |port| {
+            assert_eq!(port, Some("usb / 2"));
+            Ok(Vec::new())
+        })
+        .unwrap();
+        let files = read_board_files_with(&ctx, None, |port| {
             assert_eq!(port, None);
             assert!(ctx.session.try_lock().is_ok(), "the connection is held");
             Ok(Vec::new())

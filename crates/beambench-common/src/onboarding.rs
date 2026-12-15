@@ -298,17 +298,6 @@ pub struct OnboardingDossierInput {
     pub notes: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LaserRecordingSummary {
-    pub request_id: String,
-    pub seconds: f32,
-    pub transfer_count: u32,
-    pub bytes: usize,
-    pub dropped_transfers: u64,
-    #[serde(default)]
-    pub truncated_transfers: u64,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RememberedLaser {
     pub id: String,

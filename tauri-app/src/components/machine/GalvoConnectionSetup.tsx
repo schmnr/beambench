@@ -1,5 +1,7 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
+import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
+import { blankDossier } from '../../stores/onboardingStore';
 import { useAppStore } from '../../stores/appStore';
 import type { GalvoConnectionOptions, GalvoSourceKind } from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
@@ -44,7 +46,15 @@ export function GalvoConnectionSetup({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
+  const { openJcz } = useOnboardingHost();
   const displayUnit = useAppStore((state) => state.settings?.display_unit ?? 'mm');
+
+  const reportLaser = () => openJcz({
+    ...blankDossier(),
+    motion_kind: 'galvo',
+    laser_sources: options.source_kind ?? '',
+    workspace_mm: fieldWidthMm > 0 && fieldHeightMm > 0 ? [fieldWidthMm, fieldHeightMm] : null,
+  });
 
   const chooseCorrectionFile = async () => {
     const path = await open({
@@ -72,6 +82,7 @@ export function GalvoConnectionSetup({
       >
         {t('controller_choice.galvo_untested_notice')}
       </p>
+      <DialogButton disabled={disabled} onClick={reportLaser}>{t('dialog.device_settings.bsl_setup_send_details')}</DialogButton>
       {needsFirmware && (
         <p
           role="alert"
