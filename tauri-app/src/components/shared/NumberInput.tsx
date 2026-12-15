@@ -20,6 +20,8 @@ interface NumberInputProps {
   commit?: 'change' | 'blur';
   /** Test id for the number field. */
   testId?: string;
+  /** Let a long label wrap onto a second line instead of pushing the field out of a narrow column. */
+  wrapLabel?: boolean;
 }
 
 export function NumberInput({
@@ -34,6 +36,7 @@ export function NumberInput({
   onKeyDown,
   commit = 'change',
   testId,
+  wrapLabel = false,
 }: NumberInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [value, disabled]);
@@ -50,7 +53,7 @@ export function NumberInput({
 
   return (
     <label className="flex min-h-8 items-center justify-between gap-3 text-xs">
-      <span className="text-bb-text-muted shrink-0">{label}</span>
+      <span className={wrapLabel ? 'min-w-0 [overflow-wrap:anywhere] text-bb-text-muted' : 'text-bb-text-muted shrink-0'}>{label}</span>
       <NumberStepper
         value={draft ?? value}
         onChange={(e) => {
@@ -76,6 +79,7 @@ export function NumberInput({
           }
           onKeyDown?.(event);
         }}
+        containerClassName={wrapLabel ? 'w-fit shrink-0' : undefined}
         className={`${inputWidthClassName} h-bb-control rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors hover:border-bb-text-muted disabled:cursor-not-allowed disabled:opacity-50`}
       />
     </label>

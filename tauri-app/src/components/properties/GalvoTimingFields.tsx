@@ -66,7 +66,7 @@ export function GalvoTimingFields({
   };
 
   const delay = (key: DelayKey, label: string, step: number, min = 0) => (
-    <NumberInput commit="blur"
+    <NumberInput commit="blur" wrapLabel
       label={labelWithUnit(label, MICROSECONDS)}
       value={shown[key]}
       min={min} max={DELAY_US_MAX} step={step}
@@ -101,7 +101,7 @@ export function GalvoTimingFields({
         />
       ) : undefined}
     >
-      <NumberInput commit="blur"
+      <NumberInput commit="blur" wrapLabel
         label={labelWithUnit(t('panels.sub_layer_stack.galvo_timing_jump_speed'), speedUnitLabel(displayUnit, speedTimeUnit))}
         value={speedInputValue(shown.jump_speed_mm_min, displayUnit, speedTimeUnit)}
         min={minJumpSpeed} max={maxJumpSpeed}
@@ -116,7 +116,7 @@ export function GalvoTimingFields({
         }} />
       {jumpDelay}
       {longJumpDelay}
-      <NumberInput commit="blur"
+      <NumberInput commit="blur" wrapLabel
         label={labelWithUnit(t('panels.sub_layer_stack.galvo_timing_long_jump_distance'), lengthUnitLabel(displayUnit))}
         value={roundDisplayLength(mmToDisplay(shown.jump_delay_long_distance_mm, displayUnit), displayUnit)}
         min={0} max={mmToDisplay(LONG_JUMP_MM_MAX, displayUnit)}
