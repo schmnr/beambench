@@ -3000,6 +3000,9 @@
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "400 x 400 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada."
           },
+          "acmer_pm": {
+            "description": "Experimental. Laser galvo de fibra com placa BSL. A configuração lê as configurações do próprio laser por USB. Ainda não executado neste laser."
+          },
           "atomstack_swift_7w": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "USB: 460800 baud. 300 x 300 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada."

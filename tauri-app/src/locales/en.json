@@ -3152,6 +3152,9 @@
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "400 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup."
           },
+          "acmer_pm": {
+            "description": "Experimental. Fiber galvo laser with a BSL board. Setup reads the laser's own settings over USB. Not yet run on this laser."
+          },
           "atomstack_swift_7w": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "USB: 460800 baud. 300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup."

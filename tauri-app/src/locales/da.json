@@ -3000,6 +3000,9 @@
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "400 x 400 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."
           },
+          "acmer_pm": {
+            "description": "Experimental. Fiber-galvolaser med et BSL-kort. Opsætningen læser laserens egne indstillinger via USB. Endnu ikke kørt på denne laser."
+          },
           "atomstack_swift_7w": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "USB: 460800 baud. 300 x 300 mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Anden firmware og udvidelser kræver separat opsætning."

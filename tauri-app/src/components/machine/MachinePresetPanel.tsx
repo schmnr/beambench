@@ -7,7 +7,7 @@ import { useMachineStore } from '../../stores/machineStore';
 import { openFeedbackReport } from '../../feedbackEvents';
 import type { MachineProfile, MachineProfilePreset, ProfileFieldDiff } from '../../types/machine';
 import { Select } from '../shared/Select';
-import { DialogButton } from '../shared/DialogPrimitives';
+import { DIALOG_TONE, DialogButton } from '../shared/DialogPrimitives';
 
 interface MachinePresetPanelProps {
   onOnboard?: () => void;
@@ -21,7 +21,18 @@ interface MachinePresetPanelProps {
    * show it again, and the panel drops its own top rule.
    */
   inSection?: boolean;
+  /**
+   * Opens the galvo laser setup with a machine's name filled in. Where it is
+   * given, the list also offers the galvo lasers that setup adds.
+   */
+  onGalvoSetup?: (name: string) => void;
 }
+
+/**
+ * Galvo lasers added by reading the laser's own settings, never by applying
+ * preset values. Each is listed after the other machines of its make.
+ */
+const GALVO_SETUP_PRESETS = [{ id: 'acmer_pm', name: 'ACMER PM', after: 'acmer_' }] as const;
 
 function formatValue(value: unknown, t: (key: string) => string): string {
   if (value === null || value === undefined) return t('panels.machine.preset.none');
@@ -36,6 +47,7 @@ export function MachinePresetPanel({
   onApplied,
   onOnboard,
   inSection = false,
+  onGalvoSetup,
 }: MachinePresetPanelProps) {
   const { t } = useTranslation();
   const pushNotification = useNotificationStore((s) => s.push);
@@ -74,6 +86,19 @@ export function MachinePresetPanel({
     () => presets.find((preset) => preset.id === selectedPresetId) ?? null,
     [presets, selectedPresetId],
   );
+
+  const offersGalvo = !!onGalvoSetup;
+  const selectedGalvo = offersGalvo
+    ? GALVO_SETUP_PRESETS.find((preset) => preset.id === selectedPresetId) ?? null
+    : null;
+  const options = useMemo(() => {
+    const list = presets.map((preset) => ({ value: preset.id, label: preset.name }));
+    for (const galvo of offersGalvo ? GALVO_SETUP_PRESETS : []) {
+      const lastOfMake = list.reduce((last, option, index) => (option.value.startsWith(galvo.after) ? index : last), -1);
+      list.splice(lastOfMake + 1, 0, { value: galvo.id, label: galvo.name });
+    }
+    return list;
+  }, [presets, offersGalvo]);
 
   const disabledReason = !profileExists
     ? t('panels.machine.preset.save_profile_before_applying')
@@ -131,7 +156,7 @@ export function MachinePresetPanel({
         label={t('panels.machine.preset.title')}
         hideLabel={inSection}
         value={selectedPresetId}
-        options={presets.map((preset) => ({ value: preset.id, label: preset.name }))}
+        options={options}
         onChange={setSelectedPresetId}
         disabled={presets.length === 0 || loading}
         selectClassName="min-w-[12rem]"
@@ -144,7 +169,18 @@ export function MachinePresetPanel({
         </div>
       )}
       <div className="space-y-2">
-        <div className="flex flex-wrap justify-end gap-1.5">
+        {/* A galvo laser is added by its own setup, which reads the laser. */}
+        {selectedGalvo && onGalvoSetup && <>
+          <div className="flex flex-wrap justify-end gap-1.5">
+            <DialogButton tone={DIALOG_TONE.primary} onClick={() => onGalvoSetup(selectedGalvo.name)}>
+              {t('dialog.device_settings.g3_setup_this_laser')}
+            </DialogButton>
+          </div>
+          <div className="text-hint text-bb-text-muted">
+            {t(`panels.machine.preset.catalog.${selectedGalvo.id}.description`)}
+          </div>
+        </>}
+        {!selectedGalvo && <div className="flex flex-wrap justify-end gap-1.5">
           <DialogButton
             disabled={!selectedPresetId || loading || Boolean(disabledReason)}
             onClick={() => void loadDiff()}
@@ -160,7 +196,7 @@ export function MachinePresetPanel({
           >
             {t('common.apply')}
           </DialogButton>
-        </div>
+        </div>}
         {selectedPreset && (
           <div className="text-hint text-bb-text-muted">
             {t(`panels.machine.preset.catalog.${selectedPreset.id}.description`, {
@@ -175,7 +211,7 @@ export function MachinePresetPanel({
             })}
           </div>
         )}
-        {disabledReason && <div className="text-hint text-bb-warning-fg">{disabledReason}</div>}
+        {disabledReason && !selectedGalvo && <div className="text-hint text-bb-warning-fg">{disabledReason}</div>}
         <div className="space-y-1 border-t border-bb-border pt-2">
           <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.community_help')}</p>
           <div className="flex flex-wrap gap-1.5">

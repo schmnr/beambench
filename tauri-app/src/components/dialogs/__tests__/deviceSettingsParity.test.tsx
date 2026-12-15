@@ -656,6 +656,24 @@ describe('Devices dialog parity: Profiles tab', () => {
     expect(button('Discard')).toBeInTheDocument();
   });
 
+  it('opens the galvo laser setup, named, from the ACMER PM preset', async () => {
+    setStore(makeProfile());
+    await renderDialog('profiles');
+    await act(async () => { fireEvent.click(screen.getByText('Test Machine')); });
+    const picker = screen.getByTestId('machine-preset-select');
+    await waitFor(() => expect(picker).not.toBeDisabled());
+    fireEvent.click(picker);
+    fireEvent.click(screen.getByRole('option', { name: 'ACMER PM' }));
+    await act(async () => { fireEvent.click(within(screen.getByTestId('machine-preset-panel')).getByRole('button', { name: 'Set up this laser' })); });
+    const setup = await screen.findByTestId('g3-setup');
+    expect(await within(setup).findByRole('textbox', { name: 'Name' })).toHaveValue('ACMER PM');
+    expect(within(setup).getByText(/has been run on a Gweike G3 only/)).toBeInTheDocument();
+    // Opened again from the profile list, it is a plain setup with no preset name.
+    fireEvent.click(within(setup).getByRole('button', { name: 'Cancel' }));
+    await act(async () => { fireEvent.click(button('Set up galvo laser')); });
+    expect(await within(await screen.findByTestId('g3-setup')).findByRole('textbox', { name: 'Name' })).toHaveValue('Galvo laser');
+  });
+
   it('keeps the G3 setup card', async () => {
     setStore(makeProfile());
     await renderDialog('profiles');

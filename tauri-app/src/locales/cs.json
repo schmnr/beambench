@@ -3000,6 +3000,9 @@
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "400 x 400 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."
           },
+          "acmer_pm": {
+            "description": "Experimental. Vláknový galvo laser s deskou BSL. Nastavení načte vlastní nastavení laseru přes USB. Na tomto laseru zatím nebylo spuštěno."
+          },
           "atomstack_swift_7w": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "USB: 460800 baudů. 300 x 300 mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. Jiný firmware a rozšíření vyžadují samostatné nastavení."

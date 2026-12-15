@@ -1990,6 +1990,8 @@ function ProfilesTab({ onConnect, onOnboard }: {
   const profileFeatures = machineCapabilities(editingProfile);
   const [isDirty, setIsDirty] = useState(false);
   const [g3SetupOpen, setG3SetupOpen] = useState(false);
+  // The machine chosen from the presets that setup was opened for, if any.
+  const [galvoPresetName, setGalvoPresetName] = useState<string | undefined>();
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(
     null,
   );
@@ -2232,7 +2234,9 @@ function ProfilesTab({ onConnect, onOnboard }: {
 
   return (
     <div className="px-3" data-testid="profiles-tab">
-      {g3SetupOpen && <div className="pb-3"><G3Setup onClose={() => setG3SetupOpen(false)} /></div>}
+      {g3SetupOpen && <div className="pb-3">
+        <G3Setup key={galvoPresetName ?? ''} presetName={galvoPresetName} onClose={() => setG3SetupOpen(false)} />
+      </div>}
       {pendingDiscardAction && (
         <div className="pb-3">
           <DialogNotice
@@ -2281,7 +2285,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
           <DialogButton tone={DIALOG_TONE.primary} onClick={handleNewProfile}>
             {t('dialog.device_settings.new')}
           </DialogButton>
-          <DialogButton onClick={() => setG3SetupOpen(true)} disabled={g3SetupOpen}>
+          <DialogButton onClick={() => { setGalvoPresetName(undefined); setG3SetupOpen(true); }} disabled={g3SetupOpen}>
             {t('dialog.device_settings.g3_setup')}
           </DialogButton>
           <div className="flex gap-1">
@@ -2401,6 +2405,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}
                   onApplied={handlePresetApplied}
+                  onGalvoSetup={(name) => { setGalvoPresetName(name); setG3SetupOpen(true); }}
                 />
               </DeviceSection>
               <DeviceSection title={t('dialog.device_settings.camera_metadata')}>

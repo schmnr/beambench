@@ -3000,6 +3000,9 @@
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "400 x 400 mm, origen delantero izquierdo, S1000. Verifica $30 y el modo láser $32=1. El retorno al origen y la asistencia de aire automática están desactivados. Otro firmware y las extensiones requieren una configuración aparte."
           },
+          "acmer_pm": {
+            "description": "Experimental. Láser galvo de fibra con placa BSL. La configuración lee los ajustes propios del láser por USB. Aún no se ha probado en este láser."
+          },
           "atomstack_swift_7w": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "USB: 460800 baudios. 300 x 300 mm, origen delantero izquierdo, S1000. Verifica $30 y el modo láser $32=1. El retorno al origen y la asistencia de aire automática están desactivados. Otro firmware y las extensiones requieren una configuración aparte."

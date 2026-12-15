@@ -3000,6 +3000,9 @@
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "400 x 400 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."
           },
+          "acmer_pm": {
+            "description": "Experimental. Laser galvo a fibra con scheda BSL. La configurazione legge le impostazioni del laser tramite USB. Non ancora provato su questo laser."
+          },
           "atomstack_swift_7w": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "USB: 460800 baud. 300 x 300 mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Altri firmware ed estensioni richiedono una configurazione separata."

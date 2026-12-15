@@ -3000,6 +3000,9 @@
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "400 x 400 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett."
           },
+          "acmer_pm": {
+            "description": "Experimental. Fiber-galvolaser med BSL-kort. Oppsettet leser laserens egne innstillinger over USB. Ennå ikke kjørt på denne laseren."
+          },
           "atomstack_swift_7w": {
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "USB: 460800 baud. 300 x 300 mm, origo foran til venstre, S1000. Kontroller $30 og lasermodus $32=1. Referansekjøring og automatisk luftassistanse er slått av. Annen fastvare og utvidelser krever eget oppsett."
