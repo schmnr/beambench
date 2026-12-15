@@ -50,23 +50,36 @@ pub fn validate_marking_job(
             if group.source.mode() != 3 || group.source.output() != first.output() {
                 return Err("The fiber job requires the saved MOPA mode.".into());
             }
-            group.validate_parameters(true)
+            group.validate_parameters(SourceOutputKind::MopaFiber)
         });
     }
-    groups
-        .iter()
-        .try_for_each(CalibratedList::validate_diode_marking)
+    // Without the oscillator's start time a MOPA fiber never runs.
+    groups.iter().try_for_each(|group| {
+        let kind = if group.source.is_standard_fiber() {
+            SourceOutputKind::StandardFiber
+        } else if group.source.mode() == 0 {
+            SourceOutputKind::Diode
+        } else {
+            return Err("The diode marking backend requires a PWM diode group.".into());
+        };
+        group.validate_parameters(kind)
+    })
+}
+
+/// The signal a group drives its source with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SourceOutputKind {
+    /// Power, frequency and pulse width, after the oscillator starts.
+    MopaFiber,
+    /// Power and frequency.
+    StandardFiber,
+    /// A PWM pulse width.
+    Diode,
 }
 
 impl<'a> CalibratedList<'a> {
-    pub fn validate_diode_marking(&self) -> Result<(), String> {
-        if self.source.mode() != 0 {
-            return Err("The diode marking backend requires a PWM diode group.".into());
-        }
-        self.validate_parameters(false)
-    }
-
-    fn validate_parameters(&self, fiber: bool) -> Result<(), String> {
+    fn validate_parameters(&self, kind: SourceOutputKind) -> Result<(), String> {
+        let fiber = kind != SourceOutputKind::Diode;
         let (mut pulses, mut speed, mut power) = (false, false, false);
         for call in self.calls {
             match *call {
@@ -78,7 +91,7 @@ impl<'a> CalibratedList<'a> {
                     if !(super::pulses::MIN_PULSE_US..=super::pulses::MAX_PULSE_US)
                         .contains(&period_us)
                         || !(super::pulses::MIN_PULSE_US..=period_us).contains(&pulse_length_us)
-                        || (fiber && mopa_width_ns == 0)
+                        || (kind == SourceOutputKind::MopaFiber && mopa_width_ns == 0)
                     {
                         return Err("Invalid source pulse timing.".into());
                     }
@@ -167,5 +180,86 @@ impl<'a> CalibratedList<'a> {
     pub fn with_lift(mut self, pulses: i32) -> Self {
         self.lift_pulses = pulses;
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bsl::{calibration::GridCorrection, source::BslSourceOutput};
+    use beambench_core::galvo::GalvoSourceKind;
+
+    fn fiber(mode: u32) -> SourceSetup {
+        SourceSetup::new(
+            GalvoSourceKind::Fiber,
+            Some(mode),
+            Some(BslSourceOutput::unswitched()),
+        )
+        .unwrap()
+    }
+
+    fn calls(mopa_width_ns: u16, power: bool) -> Vec<ListCall> {
+        let mut calls = vec![
+            ListCall::NSetStartList { slot: MIRROR_SLOT },
+            ListCall::NSetMarkSpeed {
+                mm_per_second: 200.0,
+            },
+            ListCall::NSetLaserPulses {
+                period_us: 33.0,
+                pulse_length_us: 16.0,
+                mopa_width_ns,
+            },
+        ];
+        if power {
+            calls.push(ListCall::NSetLaserPower { percent: 50 });
+        }
+        calls.extend([
+            ListCall::NJumpAbs {
+                x_mm: 0.0,
+                y_mm: 0.0,
+            },
+            ListCall::NMarkAbs {
+                x_mm: 1.0,
+                y_mm: 0.0,
+            },
+            ListCall::NSetEndOfList,
+        ]);
+        calls
+    }
+
+    fn check(source: SourceSetup, calls: &[ListCall], start: Option<u16>) -> Result<(), String> {
+        let grid = GridCorrection::for_test(None, 40.0);
+        let group = CalibratedList {
+            source,
+            grid: &grid,
+            delay: BslDelayMode::default(),
+            calls,
+            lift_pulses: 0,
+        };
+        validate_marking_job(&[group], start)
+    }
+
+    #[test]
+    fn a_standard_fiber_needs_power_but_no_mopa_width() {
+        assert!(fiber(5).is_standard_fiber());
+        assert!(!fiber(3).is_standard_fiber());
+        check(fiber(5), &calls(0, true), None).unwrap();
+        let error = check(fiber(5), &calls(0, false), None).unwrap_err();
+        assert!(
+            error.contains("missing explicit source settings"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_mopa_fiber_still_needs_its_width() {
+        check(fiber(3), &calls(100, true), Some(500)).unwrap();
+        let error = check(fiber(3), &calls(0, true), Some(500)).unwrap_err();
+        assert_eq!(error, "Invalid source pulse timing.");
+    }
+
+    #[test]
+    fn a_mopa_fiber_without_its_oscillator_is_still_refused() {
+        assert!(check(fiber(3), &calls(100, true), None).is_err());
     }
 }

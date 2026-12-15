@@ -465,8 +465,15 @@ impl GalvoProfileSettings {
             if source.pulse_widths_ns.contains(&0) {
                 return Err(invalid("a pulse width of zero is not valid"));
             }
+            // A standard fiber (saved with a type other than MOPA 3 or PWM 0)
+            // has no MOPA width, so its pens may save none.
+            let standard_fiber = source.kind == GalvoSourceKind::Fiber
+                && source
+                    .g3_laser_mode
+                    .is_some_and(|mode| mode != 0 && mode != 3);
             if let Some(pen) = source.g3_pen_pulses
-                && (!(0.021..=1365.0).contains(&pen.pulse_width_us) || pen.mopa_width_ns == 0)
+                && (!(0.021..=1365.0).contains(&pen.pulse_width_us)
+                    || (pen.mopa_width_ns == 0 && !standard_fiber))
             {
                 return Err(invalid(
                     "the saved pen pulse widths are outside the SDK ranges",
@@ -735,6 +742,26 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    fn with_zero_pen_width(mode: u32) -> GalvoProfileSettings {
+        let mut settings = two_source_profile();
+        settings.sources[0].g3_laser_mode = Some(mode);
+        settings.sources[0].g3_pen_pulses = Some(BslPenPulseDefaults {
+            pulse_width_us: 10.0,
+            mopa_width_ns: 0,
+        });
+        settings
+    }
+
+    #[test]
+    fn a_standard_fiber_may_save_a_zero_mopa_width() {
+        with_zero_pen_width(5).validate().unwrap();
+    }
+
+    #[test]
+    fn a_mopa_fiber_may_not() {
+        assert!(with_zero_pen_width(3).validate().is_err());
     }
 
     fn mopa() -> GalvoSource {

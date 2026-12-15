@@ -141,11 +141,15 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 // Finish the preceding stroke with its own settings and delay.
                 self.release_mark(true)?;
                 let mut pulses = vec![0x02, 0x18, 30, 0];
-                if self.setup.mode == 3 {
+                if self.setup.mode != 0 {
+                    // A fiber: its repetition rate, then for a MOPA fiber its
+                    // pulse width. A standard fiber has none to set.
                     (self.emit)(fiber_repetition_rate(period_us)?);
-                    let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
-                    width.extend(mopa_width_ns.to_be_bytes());
-                    (self.emit)(width);
+                    if self.setup.mode == 3 {
+                        let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
+                        width.extend(mopa_width_ns.to_be_bytes());
+                        (self.emit)(width);
+                    }
                     pulses.resize(30, 0);
                 } else {
                     let counts = |us: f64| {
@@ -306,7 +310,8 @@ pub(super) fn encode_into(
     {
         return Err("Beam Bench cannot send this delay mode from this computer yet.".into());
     }
-    if !matches!(setup.mode, 0 | 3) {
+    // Only the MOPA fiber has an oscillator to start.
+    if setup.oscillator_start_us.is_some() && setup.mode != 3 {
         return Err("Unsupported source mode.".into());
     }
     let mut encoder = Encoder {
@@ -409,6 +414,31 @@ mod tests {
     /// A jump or mark record as hex.
     fn step(kind: &str, microseconds: u16, delay: u16, x: u32, y: u32) -> String {
         format!("{kind}1200{microseconds:04x}{delay:04x}{x:06x}{y:06x}00000000")
+    }
+
+    #[test]
+    fn a_standard_fiber_list_sets_rate_and_power_without_a_mopa_width() {
+        let records = encode_with(
+            5,
+            None,
+            &[
+                ListCall::NSetLaserPulses {
+                    period_us: 10.0,
+                    pulse_length_us: 5.0,
+                    mopa_width_ns: 0,
+                },
+                ListCall::NSetLaserPower { percent: 50 },
+            ],
+        );
+        let kind = |prefix: &str| records.iter().any(|record| record.starts_with(prefix));
+        assert!(kind("0213"), "{records:?}");
+        assert!(
+            records.contains(&format!("02181e00{}", "00".repeat(26))),
+            "{records:?}"
+        );
+        assert!(kind("0214"), "{records:?}");
+        assert!(!kind("0216"), "{records:?}");
+        assert!(!kind("0210"), "{records:?}");
     }
 
     #[test]
@@ -754,9 +784,15 @@ mod tests {
             encode(&list(&[]), &setup(0, variable)).unwrap_err(),
             "Beam Bench cannot send this delay mode from this computer yet."
         );
+        // Only a MOPA fiber has an oscillator to start.
+        let oscillator = |mode| ListSetup {
+            oscillator_start_us: Some(500),
+            ..setup(mode, BslDelayMode::default())
+        };
         assert_eq!(
-            encode(&list(&[]), &setup(1, BslDelayMode::default())).unwrap_err(),
+            encode(&list(&[]), &oscillator(1)).unwrap_err(),
             "Unsupported source mode."
         );
+        assert!(encode(&list(&[]), &oscillator(3)).is_ok());
     }
 }

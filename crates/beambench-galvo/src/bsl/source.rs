@@ -43,6 +43,7 @@ impl BslSourceOutput {
 /// A validated source change for ordinary marking with the output gate disabled.
 #[derive(Debug, Copy, Clone)]
 pub struct SourceSetup {
+    kind: GalvoSourceKind,
     mode: u32,
     output: BslSourceOutput,
 }
@@ -54,10 +55,12 @@ impl SourceSetup {
         output: Option<BslSourceOutput>,
     ) -> Result<Self, String> {
         let mode = saved_mode.ok_or("The machine profile is missing the saved controller mode.")?;
-        // factory stores MOPA (3) for the fiber source and PWM (0) for its diode.
+        // factory stores MOPA (3) for the fiber source and PWM (0) for its
+        // diode. A fiber saved with any other type is a standard fiber, which
+        // takes power and frequency. Type 0 is the PWM signal, never a fiber's.
         if !matches!(
             (kind, mode),
-            (GalvoSourceKind::Fiber, 3) | (GalvoSourceKind::Diode, 0)
+            (GalvoSourceKind::Fiber, 1..) | (GalvoSourceKind::Diode, 0)
         ) {
             return Err(format!(
                 "Unsupported saved controller mode {mode} for the {kind:?} source."
@@ -75,7 +78,12 @@ impl SourceSetup {
                 "The selector requires a single output bit and matching masked value.".into(),
             );
         }
-        Ok(Self { mode, output })
+        Ok(Self { kind, mode, output })
+    }
+
+    /// A fiber without a MOPA oscillator: power and frequency, no pulse width.
+    pub fn is_standard_fiber(&self) -> bool {
+        self.kind == GalvoSourceKind::Fiber && self.mode != 3
     }
 
     pub fn mode(&self) -> u32 {
@@ -99,6 +107,18 @@ mod tests {
         );
     }
     use super::*;
+
+    #[test]
+    fn a_diode_with_an_unknown_mode_is_still_refused() {
+        let one = Some(BslSourceOutput::unswitched());
+        assert!(SourceSetup::new(GalvoSourceKind::Diode, Some(0), one).is_ok());
+        for mode in [1, 3, 5] {
+            assert!(SourceSetup::new(GalvoSourceKind::Diode, Some(mode), one).is_err());
+        }
+        // Mode 0 is the PWM signal, never a fiber's.
+        assert!(SourceSetup::new(GalvoSourceKind::Fiber, Some(0), one).is_err());
+        assert!(SourceSetup::new(GalvoSourceKind::Fiber, Some(1), one).is_ok());
+    }
 
     #[test]
     fn a_laser_with_one_source_switches_no_output() {
