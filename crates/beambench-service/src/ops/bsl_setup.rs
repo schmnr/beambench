@@ -220,6 +220,9 @@ pub struct BslSetupDraft {
     /// at the first job.
     #[serde(default)]
     pub notices: Vec<BslSetupNotice>,
+    /// The catalog facts that matched the files that were read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub catalog_facts: Vec<String>,
 }
 
 /// Something setup says about a laser before its first job.
@@ -230,8 +233,11 @@ pub enum BslSetupNotice {
     PowerCurveNotPlain { source: String },
     /// This fiber's settings hold no power curve.
     PowerCurveMissing { source: String },
-    /// A laser update turned jobs off for this laser.
-    CatalogRefused { note: String },
+    /// A laser update turned jobs off for this laser. The note is by
+    /// language code, with English always present.
+    CatalogRefused {
+        note: std::collections::BTreeMap<String, String>,
+    },
 }
 
 /// Apply the laser catalog's galvo facts to what setup read. A fact is about
@@ -246,6 +252,11 @@ fn apply_galvo_facts(draft: &mut BslSetupDraft, facts: &[GalvoFact]) -> Vec<Stri
     let mut applied = Vec::new();
     for fact in facts {
         let mut used = false;
+        if files.iter().any(|file| fact_matches_file(fact, file))
+            && !draft.catalog_facts.contains(&fact.id)
+        {
+            draft.catalog_facts.push(fact.id.clone());
+        }
         for file in files.iter().filter(|file| fact_matches_file(fact, file)) {
             let Some(source) = draft.galvo.sources.iter_mut().find(|source| {
                 source.g3_laser_mode.is_some() && source.g3_laser_mode == file.laser_type
@@ -565,13 +576,15 @@ fn record_read(
     ctx: &ServiceContext,
     read: ServiceResult<BslSetupDraft>,
 ) -> ServiceResult<BslSetupDraft> {
-    record_read_with(ctx, read, plugged_in_board_name())
+    let facts = super::laser_catalog::current_catalog().galvo_facts;
+    record_read_with(ctx, read, plugged_in_board_name(), &facts)
 }
 
 fn record_read_with(
     ctx: &ServiceContext,
     read: ServiceResult<BslSetupDraft>,
     board_name: Option<String>,
+    facts: &[GalvoFact],
 ) -> ServiceResult<BslSetupDraft> {
     let mut fingerprint = None;
     let mut named = false;
@@ -584,8 +597,7 @@ fn record_read_with(
         named = true;
         fingerprint = remember_shape(ctx, draft.shape.as_ref());
         // Corrections published since this release, before anything is checked.
-        let facts = super::laser_catalog::current_catalog().galvo_facts;
-        let applied = apply_galvo_facts(&mut draft, &facts);
+        let applied = apply_galvo_facts(&mut draft, facts);
         draft.findings.extend(applied);
         draft.notices.extend(power_curve_notices(&draft.galvo));
         check_draft(&draft).map_err(|mut error| {
@@ -962,6 +974,7 @@ pub fn apply_bsl_import(
 ) -> ServiceResult<MachineProfile> {
     check_draft(&draft)?;
     let shape = draft.shape.clone();
+    let facts = draft.catalog_facts.clone();
     let mut galvo = draft.galvo;
     // Every Gweike G3 has two sources, a door input and a switch between the
     // sources, so a laser without one of them is another laser. So is one
@@ -992,7 +1005,7 @@ pub fn apply_bsl_import(
         }),
         "Added by galvo setup from this laser's own saved settings.",
     )
-    .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name))
+    .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name, &facts))
 }
 
 /// The standard two-source galvo laser with none of the machine's own values.
@@ -1036,12 +1049,17 @@ pub fn add_basic_bsl(
         None,
         "Added by galvo setup with standard values. Jobs need this laser's own settings.",
     )
-    .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name))
+    .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name, &[]))
 }
 
-/// Give the remembered laser setup read the name it was saved with.
-/// Setup ran with every current catalog fact: its news waits for a newer one.
-fn name_remembered(ctx: &ServiceContext, shape: Option<&BslSetupShape>, name: &str) {
+/// Give the remembered laser setup read the name it was saved with, and note
+/// the catalog facts its setup ran with.
+fn name_remembered(
+    ctx: &ServiceContext,
+    shape: Option<&BslSetupShape>,
+    name: &str,
+    facts: &[String],
+) {
     let Some(shape) = shape else {
         return;
     };
@@ -1049,7 +1067,7 @@ fn name_remembered(ctx: &ServiceContext, shape: Option<&BslSetupShape>, name: &s
     if let Err(error) = crate::ops::onboarding::name_galvo_laser(ctx, &signature, name) {
         tracing::warn!(%error, "Could not name the remembered galvo laser");
     }
-    if let Err(error) = crate::ops::onboarding::galvo_setup_ran(&signature) {
+    if let Err(error) = crate::ops::onboarding::galvo_setup_ran(&signature, facts) {
         tracing::warn!(%error, "Could not note that galvo setup ran");
     }
 }
@@ -1136,6 +1154,7 @@ mod tests {
             findings: Vec::new(),
             shape: None,
             notices: Vec::new(),
+            catalog_facts: Vec::new(),
         }
     }
 
@@ -1828,13 +1847,12 @@ mod tests {
     }
 
     #[test]
-    fn saving_setup_clears_galvo_news_until_the_catalog_changes() {
-        use crate::ops::onboarding_progress::{news_from, notice_key};
+    fn saving_setup_marks_the_facts_it_read_with_as_seen() {
+        use crate::ops::onboarding_progress::news_from;
         use beambench_common::laser_catalog::LaserCatalog;
         let _guard = PersistTestGuard::new();
         let source = tempfile::tempdir().unwrap();
         let ctx = ServiceContext::with_settings(AppSettings::default());
-        let read = record_read_with(&ctx, Ok(typed_draft(source.path())), None).unwrap();
         let range = fact(
             3,
             GalvoFactEffect::FrequencyRange {
@@ -1842,25 +1860,49 @@ mod tests {
                 max_khz: 80.0,
             },
         );
+        let read = record_read_with(
+            &ctx,
+            Ok(typed_draft(source.path())),
+            None,
+            std::slice::from_ref(&range),
+        )
+        .unwrap();
+        assert_eq!(read.catalog_facts, ["made-up"]);
         let serial = crate::ops::laser_catalog::current_catalog().serial;
-        let with_fact = |serial| LaserCatalog {
+        let with_facts = |serial, facts: Vec<GalvoFact>| LaserCatalog {
             serial,
-            galvo_facts: vec![range.clone()],
+            galvo_facts: facts,
             ..crate::ops::laser_catalog::current_catalog()
         };
         let app = beambench_buildinfo::APP_VERSION;
         let lasers = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
-        assert_eq!(news_from(&lasers, &with_fact(serial), app).len(), 1);
+        assert_eq!(
+            news_from(&lasers, &with_facts(serial, vec![range.clone()]), app).len(),
+            1
+        );
 
         apply_bsl_import(&ctx, read, "My galvo".to_owned(), true).unwrap();
 
         let lasers = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
-        assert_eq!(
-            lasers[0].dismissed_notice_version.as_deref(),
-            Some(notice_key(app, serial).as_str())
+        assert_eq!(lasers[0].galvo_facts_seen, ["made-up"]);
+        // Saving setup is not Later: other news for this laser still shows.
+        assert_eq!(lasers[0].dismissed_notice_version, None);
+        // A later catalog with the same fact has nothing new for this laser.
+        let later = with_facts(serial + 1, vec![range.clone()]);
+        assert!(
+            news_from(&lasers, &later, app)
+                .iter()
+                .all(|news| news.galvo_facts.is_empty()),
+            "{:?}",
+            news_from(&lasers, &later, app)
         );
-        assert!(news_from(&lasers, &with_fact(serial), app).is_empty());
-        assert_eq!(news_from(&lasers, &with_fact(serial + 1), app).len(), 1);
+        // A fact it has not run setup with is news.
+        let newer = GalvoFact {
+            id: "newer".into(),
+            ..range.clone()
+        };
+        let news = news_from(&lasers, &with_facts(serial + 2, vec![range, newer]), app);
+        assert_eq!(news[0].galvo_facts, ["newer"]);
     }
 
     #[test]
@@ -1869,7 +1911,10 @@ mod tests {
         let source = tempfile::tempdir().unwrap();
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let mut draft = typed_draft(source.path());
-        let note = "this laser marks at the wrong power.".to_owned();
+        let note = std::collections::BTreeMap::from([(
+            "en".to_owned(),
+            "this laser marks at the wrong power.".to_owned(),
+        )]);
         let refuse = fact(3, GalvoFactEffect::Refuse { note: note.clone() });
 
         let applied = apply_galvo_facts(&mut draft, &[refuse]);
@@ -1917,7 +1962,12 @@ mod tests {
         let source = tempfile::tempdir().unwrap();
         let mut draft = typed_draft(source.path());
         let before = draft.clone();
-        let refuse = fact(5, GalvoFactEffect::Refuse { note: "no".into() });
+        let refuse = fact(
+            5,
+            GalvoFactEffect::Refuse {
+                note: [("en".to_owned(), "no".to_owned())].into(),
+            },
+        );
         assert!(apply_galvo_facts(&mut draft, &[refuse]).is_empty());
         assert_eq!(draft, before);
     }
@@ -1927,7 +1977,12 @@ mod tests {
         let source = tempfile::tempdir().unwrap();
         let mut draft = typed_draft(source.path());
         let before = draft.clone();
-        let mut refuse = fact(3, GalvoFactEffect::Refuse { note: "no".into() });
+        let mut refuse = fact(
+            3,
+            GalvoFactEffect::Refuse {
+                note: [("en".to_owned(), "no".to_owned())].into(),
+            },
+        );
         refuse
             .matches
             .groups_include
@@ -1941,7 +1996,12 @@ mod tests {
         let source = tempfile::tempdir().unwrap();
         let mut draft = typed_draft(source.path());
         let before = draft.clone();
-        let mut refuse = fact(3, GalvoFactEffect::Refuse { note: "no".into() });
+        let mut refuse = fact(
+            3,
+            GalvoFactEffect::Refuse {
+                note: [("en".to_owned(), "no".to_owned())].into(),
+            },
+        );
         refuse.matches.serializer_info = Some("23.1".to_owned());
         assert!(apply_galvo_facts(&mut draft, &[refuse.clone()]).is_empty());
         assert_eq!(draft, before);
@@ -1957,7 +2017,7 @@ mod tests {
         let mut read = draft(source.path());
         read.galvo.sources[0].fiber_power_map_percent = fiber;
         read.galvo.sources[1].pwm_duty_map_percent = diode;
-        record_read_with(&ctx, Ok(read), None).unwrap()
+        record_read_with(&ctx, Ok(read), None, &[]).unwrap()
     }
 
     const PLAIN: [f64; 11] = [0., 10., 20., 30., 40., 50., 60., 70., 80., 90., 100.];
@@ -2006,7 +2066,7 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let mut read = draft(source.path());
         read.shape = Some(acmer_shape());
-        let read = record_read_with(&ctx, Ok(read), Some("ACMER".into())).unwrap();
+        let read = record_read_with(&ctx, Ok(read), Some("ACMER".into()), &[]).unwrap();
         assert_eq!(
             read.shape.as_ref().unwrap().board_name.as_deref(),
             Some("ACMER")
@@ -2041,6 +2101,7 @@ mod tests {
             &ctx,
             Err(ServiceError::invalid_input(sent)),
             Some("ACMER".into()),
+            &[],
         )
         .unwrap_err();
 
@@ -2064,7 +2125,7 @@ mod tests {
         let mut read = draft(source.path());
         read.shape = Some(acmer_shape());
         read.findings = vec!["lcsparam.cfg: laser type 3".into()];
-        let read = record_read_with(&ctx, Ok(read), Some("ACMER".into())).unwrap();
+        let read = record_read_with(&ctx, Ok(read), Some("ACMER".into()), &[]).unwrap();
         assert_eq!(read.findings[0], "board name: ACMER");
 
         crate::ops::onboarding::clear_onboarding_session(&ctx);
@@ -2092,6 +2153,7 @@ mod tests {
                 &notes,
             ))),
             None,
+            &[],
         )
         .unwrap_err();
         let record = ctx.last_galvo_setup.lock().unwrap().clone().unwrap();
@@ -2115,6 +2177,7 @@ mod tests {
                 &notes,
             ))),
             Some("ACMER".into()),
+            &[],
         )
         .unwrap_err();
 

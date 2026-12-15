@@ -231,6 +231,7 @@ export function LaserOnboardingDialog({
                   limit: Math.max(1, Math.min(12, request?.max_seconds ?? 12)),
                 });
                 store.updateDossier({ brand_and_model: resumeLaser.brand_and_model });
+                useOnboardingStore.setState({ fingerprintOverride: resumeLaser.fingerprint });
                 store.goToStep('dossier');
               }}>{t('dialog.onboarding.evidence.respond')}</Button>
             )}

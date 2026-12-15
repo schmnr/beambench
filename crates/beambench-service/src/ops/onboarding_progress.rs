@@ -34,13 +34,6 @@ pub fn notice_key(app_version: &str, catalog_serial: u64) -> String {
     format!("{app_version}+{catalog_serial}")
 }
 
-/// The notice key for this app and the catalog in use, with that catalog's rows.
-fn current_news_table() -> (Vec<ProgressEntry>, String) {
-    let catalog = current_catalog();
-    let key = notice_key(beambench_buildinfo::APP_VERSION, catalog.serial);
-    (catalog.progress, key)
-}
-
 pub fn news_for(
     laser: &RememberedLaser,
     table: &[ProgressEntry],
@@ -50,8 +43,8 @@ pub fn news_for(
 }
 
 /// What is new for a remembered laser: progress rows for its board, and
-/// catalog facts that change its galvo setup. Later hides it until the app
-/// or the catalog changes.
+/// catalog facts that change its galvo setup and that its last setup did not
+/// run with. Later hides it until the app or the catalog changes.
 pub(crate) fn laser_news(
     laser: &RememberedLaser,
     table: &[ProgressEntry],
@@ -68,6 +61,7 @@ pub(crate) fn laser_news(
         .map(|shape| {
             facts
                 .iter()
+                .filter(|fact| !laser.galvo_facts_seen.contains(&fact.id))
                 .filter(|fact| shape.files.iter().any(|file| fact_matches_file(fact, file)))
                 .map(|fact| fact.id.clone())
                 .collect()
@@ -178,12 +172,12 @@ pub fn record_sent_sample(laser_id: &str, request_id: &str) -> ServiceResult<Rem
         .iter_mut()
         .find(|item| item.id == laser_id)
         .ok_or_else(|| crate::error::ServiceError::not_found("Unknown laser"))?;
-    let (table, notice) = current_news_table();
-    let requested = news_for(laser, &table, &notice).is_some_and(|news| {
-        news.new_recording_requests
-            .iter()
-            .any(|r| r.id == request_id)
-    });
+    // Later only hides the notice: a recording sent anyway still counts.
+    let table = current_catalog().progress;
+    let requested = progress_news(laser, &table)
+        .1
+        .iter()
+        .any(|request| request.id == request_id);
     if requested {
         laser.recordings_sent.push(request_id.to_owned());
     }
@@ -222,6 +216,7 @@ mod tests {
             recordings_sent: vec![],
             steps_passed: vec![],
             galvo_shape: None,
+            galvo_facts_seen: Vec::new(),
         }
     }
 
@@ -257,6 +252,7 @@ mod tests {
             recordings_sent: vec![],
             steps_passed: vec![],
             galvo_shape: None,
+            galvo_facts_seen: Vec::new(),
         };
         let news = news_for(&sample, &table, "dev").unwrap();
         assert!(news.new_steps.is_empty());
@@ -353,6 +349,32 @@ mod tests {
             news_from(&lasers, &catalog(5, vec![galvo_fact(3)]), "0.2.53").len(),
             1
         );
+    }
+
+    #[test]
+    fn a_fact_setup_ran_with_is_not_news_again() {
+        let mut laser = galvo_laser();
+        laser.galvo_facts_seen = vec!["fiber-range".into()];
+        assert!(news_from(&[laser], &catalog(9, vec![galvo_fact(3)]), "0.2.53").is_empty());
+    }
+
+    #[test]
+    fn a_recording_sent_after_later_still_closes_the_request() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let request = "bsl-passive-status-v1";
+        let mut laser = laser();
+        laser.fingerprint.key = "usb:04b4:1004".into();
+        laser.fingerprint.vendor_id = Some(0x04b4);
+        laser.fingerprint.product_id = Some(0x1004);
+        laser.dismissed_notice_version = Some(notice_key(
+            beambench_buildinfo::APP_VERSION,
+            current_catalog().serial,
+        ));
+        crate::persist::save_onboarding_lasers(std::slice::from_ref(&laser)).unwrap();
+
+        let saved = record_sent_sample(&laser.id, request).unwrap();
+
+        assert_eq!(saved.recordings_sent, [request]);
     }
 
     #[test]

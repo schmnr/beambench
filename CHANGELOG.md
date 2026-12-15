@@ -13,9 +13,10 @@
   SEA-LASER is no longer refused as a different laser. Bug reports and the
   command-line help describe any BSL galvo board, not only the Gweike G3's.
 - When a laser update changes galvo laser setup for your laser, a notice
-  offers to run setup again. Saving setup hides it until the next update.
+  offers to run setup again. Once setup has run with that change, the notice
+  stays away until another change for your laser.
 - Laser updates can correct galvo laser setup for a kind of laser, or turn
-  its jobs off with a note, without a new release.
+  its jobs off with a note in your language, without a new release.
 - Galvo laser setup now says before the first job when a laser's power curve
   keeps jobs from starting.
 - Galvo laser setup accepts a fiber laser whose laser type Beam Bench does

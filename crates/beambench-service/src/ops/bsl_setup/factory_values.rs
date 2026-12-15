@@ -179,41 +179,47 @@ fn standard_fiber_values(
     s.g3_mo_timing = None;
     // It has no MOPA pulse width to look for.
     unresolved.retain(|field| field != "sources.fiber.pulse_widths_ns (hardware range)");
-    if let Some(map) = p.pointer("/laserParam/mopaPar/powerMap") {
-        s.fiber_power_map_percent = Some(value(map, "")?);
+    // A curve this app cannot read is left out: setup then says jobs will
+    // not start, instead of failing to read the laser at all.
+    if let Some(Ok(map)) = p
+        .pointer("/laserParam/mopaPar/powerMap")
+        .map(|map| value(map, ""))
+    {
+        s.fiber_power_map_percent = Some(map);
         copied.push((
             "fiber_power_map_percent",
             "laserParam.mopaPar.powerMap".to_owned(),
             Some("%"),
         ));
     }
-    match p.pointer("/lmcExtParam/laserExtPara/laserExtParaMOPA") {
-        Some(limits) => {
-            s.frequency_khz_min = value(limits, "/fMinPWMFreq")?;
-            s.frequency_khz_max = value(limits, "/fMaxPWMFreq")?;
-            if s.frequency_khz_min.is_finite()
-                && s.frequency_khz_max.is_finite()
-                && s.frequency_khz_min <= s.frequency_khz_max
-            {
-                s.default_frequency_khz = s
-                    .default_frequency_khz
-                    .clamp(s.frequency_khz_min, s.frequency_khz_max);
-            }
-            for (field, key) in [
-                ("frequency_khz_min", "fMinPWMFreq"),
-                ("frequency_khz_max", "fMaxPWMFreq"),
-            ] {
-                copied.push((
-                    field,
-                    format!("lmcExtParam.laserExtPara.laserExtParaMOPA.{key}"),
-                    Some("kHz"),
-                ));
-            }
+    let limits = p.pointer("/lmcExtParam/laserExtPara/laserExtParaMOPA");
+    let limit = |key: &str| limits.and_then(|limits| value::<f64>(limits, key).ok());
+    for (field, key) in [
+        ("frequency_khz_min", "fMinPWMFreq"),
+        ("frequency_khz_max", "fMaxPWMFreq"),
+    ] {
+        let Some(khz) = limit(&format!("/{key}")) else {
+            unresolved.push(format!("sources.fiber.{field}"));
+            continue;
+        };
+        if field == "frequency_khz_min" {
+            s.frequency_khz_min = khz;
+        } else {
+            s.frequency_khz_max = khz;
         }
-        None => unresolved.extend([
-            "sources.fiber.frequency_khz_min".to_owned(),
-            "sources.fiber.frequency_khz_max".to_owned(),
-        ]),
+        copied.push((
+            field,
+            format!("lmcExtParam.laserExtPara.laserExtParaMOPA.{key}"),
+            Some("kHz"),
+        ));
+    }
+    if s.frequency_khz_min.is_finite()
+        && s.frequency_khz_max.is_finite()
+        && s.frequency_khz_min <= s.frequency_khz_max
+    {
+        s.default_frequency_khz = s
+            .default_frequency_khz
+            .clamp(s.frequency_khz_min, s.frequency_khz_max);
     }
     Ok(copied)
 }
@@ -233,6 +239,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         findings: Vec::new(),
         shape: None,
         notices: Vec::new(),
+        catalog_facts: Vec::new(),
         unresolved: vec![
             "sources.fiber.pulse_widths_ns (hardware range)".into(),
             "sources.diode.frequency_khz_min".into(),
@@ -944,6 +951,44 @@ pub(super) mod tests {
         // With its power curve, the curve is kept.
         let draft = read(&[("lcsparam.cfg", one(5, false, false))]).unwrap();
         assert!(draft.galvo.sources[0].fiber_power_map_percent.is_some());
+    }
+
+    #[test]
+    fn a_standard_fiber_with_one_frequency_limit_still_reads() {
+        let mut doc = one(1, false, false);
+        let limits =
+            &mut doc["lmcPars"]["params"][0]["lmcExtParam"]["laserExtPara"]["laserExtParaMOPA"];
+        let max = limits["fMaxPWMFreq"].clone();
+        limits.as_object_mut().unwrap().remove("fMinPWMFreq");
+        let draft = read(&[("lcsparam.cfg", doc)]).unwrap();
+
+        let source = &draft.galvo.sources[0];
+        assert_eq!(serde_json::json!(source.frequency_khz_max), max);
+        assert!(
+            draft
+                .unresolved
+                .iter()
+                .any(|f| f == "sources.fiber.frequency_khz_min"),
+            "{:?}",
+            draft.unresolved
+        );
+        assert!(
+            !draft
+                .unresolved
+                .iter()
+                .any(|f| f == "sources.fiber.frequency_khz_max"),
+            "{:?}",
+            draft.unresolved
+        );
+    }
+
+    #[test]
+    fn a_standard_fiber_with_a_power_curve_it_cannot_read_still_reads() {
+        let mut doc = one(1, false, false);
+        doc["lmcPars"]["params"][0]["laserParam"]["mopaPar"]["powerMap"] =
+            serde_json::json!(vec![0.0; 21]);
+        let draft = read(&[("lcsparam.cfg", doc)]).unwrap();
+        assert_eq!(draft.galvo.sources[0].fiber_power_map_percent, None);
     }
 
     #[test]

@@ -46,6 +46,25 @@ export function matchesLaserPort(laser: RememberedLaser, port: ObservedSerialPor
 
 export type ResumeMatch = 'pending' | 'matched' | 'mismatch';
 
+/** A board name as galvo setup writes it into a signature. */
+function signatureBoardName(name: string) {
+  return Array.from(name, (c) => (/^[A-Za-z0-9 ._-]$/.test(c) ? c : '_')).join('');
+}
+
+/**
+ * Whether the plugged-in BSL board can be the one galvo setup remembered.
+ * The board name tells two lasers with this board apart when both are known.
+ */
+function sameGalvoBoard(signature: string | null | undefined, triage: OnboardingTriageResult) {
+  const remembered = signature?.match(/^bsl1;board=([^;]*);/)?.[1];
+  if (!remembered || remembered === '-') return true;
+  const names = triage.diff.usb_devices
+    .filter((board) => board.known_hint === 'bsl_sea_laser' || board.known_hint === 'bsl_unverified')
+    .map((board) => board.product?.trim())
+    .filter((name): name is string => !!name);
+  return names.length !== 1 || signatureBoardName(names[0]) === remembered;
+}
+
 export function resumeMatch(
   laser: RememberedLaser,
   news: LaserNews | undefined,
@@ -70,6 +89,7 @@ export function resumeMatch(
   if (signature && triage.matched_adapter !== 'bsl' && signature !== found.reply_signature) {
     return 'mismatch';
   }
+  if (triage.matched_adapter === 'bsl' && !sameGalvoBoard(signature, triage)) return 'mismatch';
 
   // In a multi-device scan the first fingerprint need not be the supported board.
   if (triage.tier === 'known_protocol') {

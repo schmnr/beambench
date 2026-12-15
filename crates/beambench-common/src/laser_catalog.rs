@@ -58,8 +58,9 @@ pub struct GalvoShapeMatch {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GalvoFactEffect {
-    /// Galvo setup must not set up this laser, and says why.
-    Refuse { note: String },
+    /// Galvo setup saves this laser with its jobs off, and says why. The
+    /// note is by language code; English is required.
+    Refuse { note: BTreeMap<String, String> },
     /// The pulse frequency range this laser's source accepts.
     FrequencyRange { min_khz: f64, max_khz: f64 },
 }
@@ -187,7 +188,10 @@ pub fn fact_matches_file(fact: &GalvoFact, file: &BslShapeFile) -> bool {
 fn check_fact(fact: &GalvoFact) -> Result<(), String> {
     named("id", &fact.id)?;
     match &fact.effect {
-        GalvoFactEffect::Refuse { note } => named("note", note),
+        GalvoFactEffect::Refuse { note } => match note.get("en") {
+            Some(text) if !text.trim().is_empty() => Ok(()),
+            _ => Err("an English note is required".into()),
+        },
         GalvoFactEffect::FrequencyRange { min_khz, max_khz } => {
             if !min_khz.is_finite() || !max_khz.is_finite() || *min_khz <= 0.0 || min_khz > max_khz
             {
@@ -238,7 +242,7 @@ mod tests {
 
     #[test]
     fn an_entry_with_an_unknown_field_is_skipped_and_the_rest_kept() {
-        let mut odd = fact("odd", json!({ "kind": "refuse", "note": "No." }));
+        let mut odd = fact("odd", json!({ "kind": "refuse", "note": { "en": "No." } }));
         odd["extra"] = json!(1);
         let read = parse(catalog(json!({ "galvo_facts": [
             odd,
@@ -305,11 +309,27 @@ mod tests {
     }
 
     #[test]
+    fn a_refuse_note_is_in_every_language_with_english_required() {
+        let read = parse(catalog(json!({ "galvo_facts": [
+            fact("german-only", json!({ "kind": "refuse", "note": { "de": "Nein." } })),
+            fact("both", json!({ "kind": "refuse", "note": { "en": "No.", "de": "Nein." } })),
+        ] })))
+        .unwrap();
+        assert_eq!(read.galvo_facts.len(), 1, "{:?}", read.skipped);
+        assert_eq!(read.galvo_facts[0].id, "both");
+        assert!(
+            read.skipped[0].starts_with("galvo_facts[0]: "),
+            "{:?}",
+            read.skipped
+        );
+    }
+
+    #[test]
     fn empty_names_are_skipped() {
         let read = parse(catalog(json!({
             "galvo_facts": [
-                fact("", json!({ "kind": "refuse", "note": "No." })),
-                fact("quiet", json!({ "kind": "refuse", "note": " " })),
+                fact("", json!({ "kind": "refuse", "note": { "en": "No." } })),
+                fact("quiet", json!({ "kind": "refuse", "note": { "en": " " } })),
             ],
             "presets": [
                 preset("", "ACMER PM", json!({ "en": "A galvo laser." })),

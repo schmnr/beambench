@@ -11,6 +11,7 @@ import type { MachineProfile, MachineProfilePreset, ProfileFieldDiff } from '../
 import type { CatalogPreset } from '../../types/onboarding';
 import { Select } from '../shared/Select';
 import { DIALOG_TONE, DialogButton } from '../shared/DialogPrimitives';
+import { catalogText } from '../../utils/catalogText';
 
 interface MachinePresetPanelProps {
   onOnboard?: () => void;
@@ -43,11 +44,6 @@ interface GalvoOption {
   after?: string | null;
   /** Set for a preset from the laser catalog, which brings its own text. */
   description?: Record<string, string>;
-}
-
-/** The catalog text in this language, else its base language, else English. */
-function catalogText(text: Record<string, string>, language: string): string {
-  return text[language] ?? text[language.split('-')[0]] ?? text.en ?? '';
 }
 
 /**

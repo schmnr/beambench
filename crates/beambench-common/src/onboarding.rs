@@ -329,6 +329,10 @@ pub struct RememberedLaser {
     /// many lasers share.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub galvo_shape: Option<BslSetupShape>,
+    /// The catalog facts this laser's last galvo setup ran with, so a later
+    /// catalog that carries the same facts is not news for it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub galvo_facts_seen: Vec<String>,
 }
 
 /// One settings file of a galvo laser with a BSL board, by its names only.

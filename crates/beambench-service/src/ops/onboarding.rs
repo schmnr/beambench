@@ -896,32 +896,69 @@ pub fn name_galvo_laser(_ctx: &ServiceContext, signature: &str, name: &str) -> S
         return Ok(());
     }
     let mut lasers = persist::load_onboarding_lasers();
-    let Some(laser) = lasers.iter_mut().find(|laser| {
-        laser.fingerprint.key == BSL_BOARD_KEY
-            && laser.fingerprint.reply_signature.as_deref() == Some(signature)
-    }) else {
+    let Some(laser) = galvo_laser_at(&lasers, signature).map(|index| &mut lasers[index]) else {
         return Ok(());
     };
     name.clone_into(&mut laser.brand_and_model);
     persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
 }
 
-/// Galvo setup has just run with every current catalog fact, so news about
-/// this laser's setup waits for a newer catalog.
-pub fn galvo_setup_ran(signature: &str) -> ServiceResult<()> {
+/// Galvo setup has just run with these catalog facts, so a later catalog
+/// that carries them again is not news for this laser.
+pub fn galvo_setup_ran(signature: &str, facts: &[String]) -> ServiceResult<()> {
     let mut lasers = persist::load_onboarding_lasers();
-    let Some(laser) = lasers.iter_mut().find(|laser| {
-        laser.fingerprint.key == BSL_BOARD_KEY
-            && laser.fingerprint.reply_signature.as_deref() == Some(signature)
-    }) else {
+    let Some(laser) = galvo_laser_at(&lasers, signature).map(|index| &mut lasers[index]) else {
         return Ok(());
     };
-    let serial = super::laser_catalog::current_catalog().serial;
-    laser.dismissed_notice_version = Some(super::onboarding_progress::notice_key(
-        beambench_buildinfo::APP_VERSION,
-        serial,
-    ));
+    laser.galvo_facts_seen = facts.to_vec();
     persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
+}
+
+/// The remembered galvo laser a setup read with `signature` is.
+fn galvo_laser_at(lasers: &[RememberedLaser], signature: &str) -> Option<usize> {
+    let galvo = lasers
+        .iter()
+        .enumerate()
+        .filter(|(_, laser)| laser.fingerprint.key == BSL_BOARD_KEY);
+    let signed = |laser: &RememberedLaser| laser.fingerprint.reply_signature.clone();
+    galvo
+        .clone()
+        .find(|(_, laser)| signed(laser).as_deref() == Some(signature))
+        .or_else(|| {
+            only_one(galvo.filter(|(_, laser)| {
+                signed(laser).is_some_and(|old| signatures_agree(&old, signature))
+            }))
+        })
+        .map(|(index, _)| index)
+}
+
+fn only_one<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
+    match (items.next(), items.next()) {
+        (Some(item), None) => Some(item),
+        _ => None,
+    }
+}
+
+/// The board name and the rest of a galvo setup signature.
+fn split_board(signature: &str) -> Option<(&str, &str)> {
+    signature.strip_prefix("bsl1;board=")?.split_once(';')
+}
+
+/// Whether a galvo setup signature was read without the board's name.
+fn board_unknown(signature: &str) -> bool {
+    split_board(signature).is_some_and(|(board, _)| board == "-")
+}
+
+/// Two setup reads of one galvo laser: the same files, and the same board
+/// name unless one read could not get it.
+fn signatures_agree(old: &str, new: &str) -> bool {
+    old == new
+        || match (split_board(old), split_board(new)) {
+            (Some((old_board, old_files)), Some((new_board, new_files))) => {
+                old_files == new_files && (old_board == "-" || new_board == "-")
+            }
+            _ => false,
+        }
 }
 
 fn signature_of(fp: &LaserFingerprint) -> Option<&str> {
@@ -944,6 +981,15 @@ fn same_shared_board(lasers: &[RememberedLaser], new: &LaserFingerprint) -> Opti
     let unsigned = |laser: &RememberedLaser| signature_of(&laser.fingerprint).is_none();
     match signature_of(new) {
         Some(signature) => position(&|laser| signature_of(&laser.fingerprint) == Some(signature))
+            .or_else(|| {
+                // The same laser read once without the board's name.
+                only_one(lasers.iter().enumerate().filter(|(_, laser)| {
+                    same_key(laser)
+                        && signature_of(&laser.fingerprint)
+                            .is_some_and(|old| signatures_agree(old, signature))
+                }))
+                .map(|(index, _)| index)
+            })
             .or_else(|| position(&unsigned)),
         None => position(&unsigned).or_else(|| {
             let mut found = lasers
@@ -1008,10 +1054,24 @@ fn remember(
     };
     let updated = if let Some(existing) = index.map(|index| &mut lasers[index]) {
         let mut fingerprint = fingerprint;
-        if fingerprint.reply_signature.is_none() {
+        let mut galvo_shape = galvo_shape;
+        // A read without the board's name keeps the name an earlier read found.
+        let board_was_known = match (
+            fingerprint.reply_signature.as_deref(),
+            existing.fingerprint.reply_signature.as_deref(),
+        ) {
+            (Some(new), Some(old)) => board_unknown(new) && !board_unknown(old),
+            _ => false,
+        };
+        if fingerprint.reply_signature.is_none() || board_was_known {
             fingerprint
                 .reply_signature
                 .clone_from(&existing.fingerprint.reply_signature);
+        }
+        if board_was_known
+            && let (Some(shape), Some(old)) = (galvo_shape.as_mut(), existing.galvo_shape.as_ref())
+        {
+            shape.board_name.clone_from(&old.board_name);
         }
         existing.fingerprint = fingerprint;
         if !brand_and_model.is_empty() {
@@ -1036,6 +1096,7 @@ fn remember(
             recordings_sent: Vec::new(),
             steps_passed: Vec::new(),
             galvo_shape,
+            galvo_facts_seen: Vec::new(),
         };
         lasers.push(entry.clone());
         entry
@@ -3323,6 +3384,57 @@ mod tests {
         assert_eq!(again.id, first.id);
         assert_eq!(again.fingerprint.reply_signature, Some(shape.signature()));
         assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_read_without_the_board_name_is_the_same_galvo_laser() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let named = remember_galvo_laser(&ctx, &galvo_shape(Some("ACMER"))).unwrap();
+        let unnamed = remember_galvo_laser(&ctx, &galvo_shape(None)).unwrap();
+        assert_eq!(unnamed.id, named.id);
+        // The board name stays once it is known.
+        assert_eq!(
+            unnamed.fingerprint.reply_signature,
+            named.fingerprint.reply_signature
+        );
+        assert_eq!(
+            unnamed.galvo_shape.unwrap().board_name.as_deref(),
+            Some("ACMER")
+        );
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 1);
+        // Saving setup after a read without the name names the same laser.
+        let unknown_board = galvo_shape(None).signature();
+        name_galvo_laser(&ctx, &unknown_board, "My PM").unwrap();
+        galvo_setup_ran(&unknown_board, &["fact".to_owned()]).unwrap();
+        let lasers = list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(lasers[0].brand_and_model, "My PM");
+        assert_eq!(lasers[0].galvo_facts_seen, ["fact"]);
+    }
+
+    #[test]
+    fn a_board_name_read_later_fills_in_the_galvo_laser() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let unnamed = remember_galvo_laser(&ctx, &galvo_shape(None)).unwrap();
+        let named = remember_galvo_laser(&ctx, &galvo_shape(Some("ACMER"))).unwrap();
+        assert_eq!(named.id, unnamed.id);
+        assert_eq!(
+            named.fingerprint.reply_signature,
+            Some(galvo_shape(Some("ACMER")).signature())
+        );
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_read_without_the_board_name_never_picks_between_two_lasers() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let first = remember_galvo_laser(&ctx, &galvo_shape(Some("ACMER"))).unwrap();
+        let second = remember_galvo_laser(&ctx, &galvo_shape(Some("OTHER"))).unwrap();
+        let unnamed = remember_galvo_laser(&ctx, &galvo_shape(None)).unwrap();
+        assert_ne!(unnamed.id, first.id);
+        assert_ne!(unnamed.id, second.id);
     }
 
     #[test]

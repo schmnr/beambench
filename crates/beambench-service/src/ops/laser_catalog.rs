@@ -68,8 +68,8 @@ impl CatalogFetcher for HttpsFetcher {
     }
 }
 
-/// One refresh or read at a time, so a kept copy is never read half written
-/// and two refreshes never race.
+/// One write or read of the kept copy at a time, so it is never read half
+/// written and two refreshes never both write. Downloads run outside it.
 static CATALOG_LOCK: Mutex<()> = Mutex::new(());
 
 fn catalog_lock() -> MutexGuard<'static, ()> {
@@ -144,8 +144,6 @@ fn refresh_at(
     let Some(path) = path else {
         return kept("no settings folder to keep a catalog in".into());
     };
-    let _lock = catalog_lock();
-    let in_use = current_at(Some(path), key, app_version).serial;
     let bytes = match fetcher.get(CATALOG_URL, CATALOG_LIMIT) {
         Ok(bytes) => bytes,
         Err(error) => return kept(format!("download failed: {error}")),
@@ -167,6 +165,10 @@ fn refresh_at(
         Ok(catalog) => catalog,
         Err(error) => return kept(error),
     };
+    // Only the compare and the write hold the lock, so a slow server never
+    // holds up a read of the catalog in use.
+    let _lock = catalog_lock();
+    let in_use = current_at(Some(path), key, app_version).serial;
     if catalog.serial <= in_use {
         return CatalogRefresh::Unchanged;
     }
@@ -198,8 +200,12 @@ pub fn current_catalog() -> LaserCatalog {
 }
 
 pub(crate) fn current_catalog_with(key: &str, app_version: &str) -> LaserCatalog {
+    current_locked(laser_catalog_cache_path().as_deref(), key, app_version)
+}
+
+fn current_locked(path: Option<&Path>, key: &str, app_version: &str) -> LaserCatalog {
     let _lock = catalog_lock();
-    current_at(laser_catalog_cache_path().as_deref(), key, app_version)
+    current_at(path, key, app_version)
 }
 
 /// The caller holds the catalog lock. The kept copy is checked again on
@@ -426,6 +432,54 @@ mod tests {
         );
         assert!(results.contains(&CatalogRefresh::Unchanged), "{results:?}");
         assert_eq!(current_at(Some(&path), TEST_KEY, APP).serial, 2);
+    }
+
+    /// Holds each download until told to go on.
+    struct Slow {
+        entered: std::sync::mpsc::Sender<()>,
+        go: Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl CatalogFetcher for Slow {
+        fn get(&self, url: &str, limit: usize) -> Result<Vec<u8>, String> {
+            let _ = self.entered.send(());
+            let _ = self
+                .go
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10));
+            Fake::signed().get(url, limit)
+        }
+    }
+
+    #[test]
+    fn reading_the_catalog_does_not_wait_for_a_slow_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("laser-catalog-cache.json");
+        let path = &path;
+        let (entered_tx, entered) = std::sync::mpsc::channel();
+        let (go, go_rx) = std::sync::mpsc::channel();
+        let slow = Slow {
+            entered: entered_tx,
+            go: Mutex::new(go_rx),
+        };
+        let slow = &slow;
+        std::thread::scope(|scope| {
+            let refresh = scope.spawn(move || refresh_at(Some(path), slow, TEST_KEY, APP));
+            entered.recv_timeout(Duration::from_secs(10)).unwrap();
+            let (read_tx, read_rx) = std::sync::mpsc::channel();
+            scope.spawn(move || {
+                let _ = read_tx.send(current_locked(Some(path), TEST_KEY, APP).serial);
+            });
+            let read = read_rx.recv_timeout(Duration::from_secs(2));
+            go.send(()).unwrap();
+            go.send(()).unwrap();
+            assert_eq!(read, Ok(1), "a read waited for the download");
+            assert_eq!(
+                refresh.join().unwrap(),
+                CatalogRefresh::Updated { serial: 2 }
+            );
+        });
     }
 
     #[test]

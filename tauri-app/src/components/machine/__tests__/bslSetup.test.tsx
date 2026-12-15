@@ -387,7 +387,7 @@ it('shows a power curve notice', async () => {
 it('hides jobs later when a laser update turned jobs off', async () => {
   vi.mocked(machineService.readBslFromBoard).mockResolvedValue({
     ...draft,
-    notices: [{ kind: 'catalog_refused', note: 'this board marks at the wrong power.' }],
+    notices: [{ kind: 'catalog_refused', note: { en: 'this board marks at the wrong power.', xx: 'not this one.' } }],
   });
   show({ ...nothing, board_read_supported: true });
   expect(await screen.findByText('Jobs are off for this laser for now: this board marks at the wrong power.')).toBeTruthy();

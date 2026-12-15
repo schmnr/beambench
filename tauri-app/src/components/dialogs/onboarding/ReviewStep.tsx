@@ -106,8 +106,9 @@ export function ReviewStep() {
       if (!isCurrent()) return;
       // A subsequent local write failure must never invite a second submission.
       markSent({ ...receipt, remembered: false });
-      // A galvo review is about the laser galvo setup remembered.
-      const fingerprint = triage?.fingerprint ?? fingerprintOverride;
+      // A galvo review, or a resumed request, is about a laser already
+      // remembered: a scan alone cannot tell lasers with one board apart.
+      const fingerprint = fingerprintOverride ?? triage?.fingerprint;
       if (fingerprint) {
         try {
           if (action === 'submit' && hasTrace && completed && evidence.recordingId) {

@@ -75,7 +75,7 @@ interface OnboardingStoreState {
   galvoReview: boolean;
   /** The galvo review's details and setup read are staged and can be sent. */
   galvoStaged: boolean;
-  /** The laser a galvo review is about, as galvo setup remembered it. */
+  /** The remembered laser a review is about: the one galvo setup remembered, or the one a request is for. */
   fingerprintOverride: LaserFingerprint | null;
 
   reset: () => void;

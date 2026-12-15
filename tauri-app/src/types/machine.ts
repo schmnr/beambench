@@ -456,13 +456,16 @@ export interface BslSetupDraft {
   shape?: BslSetupShape | null;
   /** What keeps jobs from starting on this laser, said at setup. */
   notices?: BslSetupNotice[];
+  /** The catalog facts that matched the files that were read. */
+  catalog_facts?: string[];
 }
 
 /** Something galvo laser setup says about a laser before its first job. */
 export type BslSetupNotice =
   | { kind: 'power_curve_not_plain'; source: string }
   | { kind: 'power_curve_missing'; source: string }
-  | { kind: 'catalog_refused'; note: string };
+  /** The note by language code; English is always present. */
+  | { kind: 'catalog_refused'; note: Record<string, string> };
 
 /** One settings file of a galvo laser with a BSL board, by its names only. */
 export interface BslShapeFile {

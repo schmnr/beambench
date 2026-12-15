@@ -16,6 +16,7 @@ import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/le
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { Button } from '../shared/Button';
 import { TextInput } from '../shared/TextInput';
+import { catalogText } from '../../utils/catalogText';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 const GWEIKE_G3_NAME = 'Gweike G3';
@@ -271,7 +272,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
       {draft.warnings.map((warning, index) => <p key={index} className="text-bb-warning-fg">{warning}</p>)}
       {notices.map((notice, index) => <p key={index} className="text-bb-warning-fg">
         {notice.kind === 'catalog_refused'
-          ? t('dialog.device_settings.bsl_setup_notice_catalog_refused', { note: notice.note })
+          ? t('dialog.device_settings.bsl_setup_notice_catalog_refused', { note: catalogText(notice.note, i18n.language) })
           : notice.kind === 'power_curve_missing'
             ? t('dialog.device_settings.bsl_setup_notice_power_curve_missing', { source: notice.source })
             : t('dialog.device_settings.bsl_setup_notice_power_curve_not_plain', { source: notice.source })}

@@ -736,6 +736,42 @@ describe('LaserOnboardingDialog', () => {
     expect(screen.queryByText('instructions')).toBeNull();
   });
 
+  it('keeps a resumed galvo recording with the remembered laser it was for', () => {
+    const fingerprint = {
+      key: 'usb:04b4:1004', transport: 'raw_usb' as const, vendor_id: 0x04b4, product_id: 0x1004,
+      generic_bridge: false, reply_signature: 'bsl1;board=ACMER;lcsparam.cfg=5:mopaPar;',
+    };
+    const board = {
+      vendor_id: 0x04b4, product_id: 0x1004, device_class: 0, device_subclass: 0, device_protocol: 0,
+      manufacturer: null, product: 'ACMER', serial_number: null, bus_id: '1', port_numbers: [1],
+      interfaces: [], known_hint: 'bsl_unverified',
+    };
+    const diff = { ...unknownUsbTriage.diff, usb_devices: [board], serial_ports: [] };
+    useOnboardingStore.setState({
+      step: 'found', rawDiff: diff,
+      triage: {
+        ...unknownUsbTriage, diff, tier: 'known_protocol', matched_adapter: 'bsl',
+        fingerprint: { ...fingerprint, reply_signature: null },
+      },
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={{ ...remembered, fingerprint }} news={{
+      ...notice, new_steps: [], new_recording_requests: [{
+        id: 'request', title_key: 'dialog.onboarding.read_status', instruction_key: 'instructions', max_seconds: 10,
+      }],
+    }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Respond to request' }));
+    expect(useOnboardingStore.getState().fingerprintOverride).toEqual(fingerprint);
+  });
+
+  it('remembers a review with the laser it is about before the scan fingerprint', async () => {
+    const fingerprint = { ...unknownUsbTriage.fingerprint!, reply_signature: 'bsl1;board=ACMER;a=5:b;' };
+    useOnboardingStore.setState({ step: 'review', triage: unknownUsbTriage, fingerprintOverride: fingerprint });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(
+      fingerprint, expect.anything(), true));
+  });
+
   it('finds a remembered serial port behind another adapter and still requires a matching probe', async () => {
     const port = serialDiffTriage.diff.serial_ports[0];
     const diff = { ...serialDiffTriage.diff, serial_ports: [{ ...port, port_name: 'COM4', pid: 1 }, port] };
