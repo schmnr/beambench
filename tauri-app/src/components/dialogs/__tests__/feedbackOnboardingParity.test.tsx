@@ -424,7 +424,10 @@ describe('Feedback report dialog parity', () => {
       await renderFeedback({ title: 'Head stops', description: 'The head stops halfway.' });
       fireEvent.click(screen.getByRole('button', { name: action }));
       expect(await screen.findByRole('dialog', { name: title })).toBeInTheDocument();
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }));
+      // The window takes focus in an effect after it appears, which a slow
+      // machine can run after the dialog is found.
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' })));
     });
 
     it('keeps the form and shows the error when sending fails', async () => {
