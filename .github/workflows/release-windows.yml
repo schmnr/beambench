@@ -353,6 +353,14 @@ jobs:
           Copy-Item tools/offline-lab/dist/BeamBench-Offline-Lab.html -Destination $stage
           npx tauri build --no-bundle --target x86_64-pc-windows-msvc -- --locked --config $cargoConfig
           if ($LASTEXITCODE) { throw 'Desktop build failed' }
+          # Tauri writes the NSIS bundle marker into the PE on the first pass.
+          # Apply it before signing and pinning. Discard the staging installer.
+          @{bundle=@{createUpdaterArtifacts=$false;windows=@{signCommand=$null}}} | ConvertTo-Json -Depth 6 | Set-Content src-tauri/prepare-nsis.json -Encoding utf8
+          npx tauri bundle --config src-tauri/prepare-nsis.json --target x86_64-pc-windows-msvc --bundles nsis
+          if ($LASTEXITCODE) { throw 'NSIS marker preparation failed' }
+          $draft = @(Get-ChildItem -LiteralPath '../target/x86_64-pc-windows-msvc/release/bundle/nsis' -File -Filter '*-setup.exe')
+          if ($draft.Count -ne 1) { throw 'Expected one temporary NSIS package' }
+          Remove-Item -LiteralPath $draft[0].FullName
           . ./src-tauri/capture-service/Sign.ps1
           $desktop = (Resolve-Path ../target/x86_64-pc-windows-msvc/release/beambench-tauri.exe).Path
           Invoke-BeamSigning $desktop
@@ -376,6 +384,8 @@ jobs:
           @{bundle=@{resources=$files;windows=@{signCommand=$sign}}} | ConvertTo-Json -Depth 8 | Set-Content src-tauri/wizard.conf.json -Encoding utf8
           npx tauri bundle --config src-tauri/wizard.conf.json --target x86_64-pc-windows-msvc --bundles nsis
           if ($LASTEXITCODE) { throw 'NSIS packaging failed' }
+          Assert-BeamSignature $desktop
+          if ((Get-FileHash -LiteralPath $desktop).Hash -ne $env:BB_DISCOVERY_DESKTOP_HASH) { throw 'NSIS changed the signed desktop' }
 
       - name: Upload optional capture service for review
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
