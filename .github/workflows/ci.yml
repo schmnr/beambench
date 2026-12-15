@@ -136,7 +136,7 @@ jobs:
   windows-source-tests:
     name: Windows source tests
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -166,7 +166,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-source-${{ hashFiles('**/Cargo.lock') }}
+            !target/debug/incremental
+            !target/debug/**/*.pdb
+          key: ${{ runner.os }}-cargo-source-v2-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Reproduce and recover Windows serial discovery and CH340 failures
         run: ./scripts/test-windows-ch340-recovery.ps1
