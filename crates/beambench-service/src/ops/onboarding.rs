@@ -15,11 +15,11 @@ use std::time::{Duration, Instant};
 use beambench_common::feedback::{DiagnosticLogEntry, scrub_string};
 use beambench_common::machine::ControllerModel;
 use beambench_common::onboarding::{
-    BslSetupShape, FingerprintTransport, HardwareDiff, HardwareSnapshot, LaserFingerprint,
-    LaserRecordingSummary, MAX_ONBOARDING_PROBE_REPLY_BYTES, ObservedCameraDevice,
-    ObservedNetworkInterface, ObservedSerialPort, ObservedUsbDevice, ObservedUsbInterface,
-    OnboardingDossierInput, OnboardingProbeStep, OnboardingTier, OnboardingTriageResult,
-    ParsedGrblSettings, ProbeOutcome, RememberedLaser,
+    BslSetupShape, FingerprintTransport, GalvoSetupRecord, HardwareDiff, HardwareSnapshot,
+    LaserFingerprint, LaserRecordingSummary, MAX_ONBOARDING_PROBE_REPLY_BYTES,
+    ObservedCameraDevice, ObservedNetworkInterface, ObservedSerialPort, ObservedUsbDevice,
+    ObservedUsbInterface, OnboardingDossierInput, OnboardingProbeStep, OnboardingTier,
+    OnboardingTriageResult, ParsedGrblSettings, ProbeOutcome, RememberedLaser,
 };
 use beambench_core::MachineProfile;
 use beambench_discovery::hardware_snapshot::{
@@ -227,6 +227,8 @@ pub struct OnboardingSessionState {
     pub(super) verified_signature: Option<String>,
     pub staged_dossier: Option<OnboardingDossierInput>,
     pub recordings: Vec<LaserRecordingSummary>,
+    /// What galvo setup read, for a report sent from galvo setup.
+    pub galvo_setup: Option<GalvoSetupRecord>,
 }
 
 fn lock_err(name: &str, err: impl std::fmt::Display) -> ServiceError {
@@ -1084,6 +1086,11 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
             "notes": bounded_notes,
         }));
     }
+    if let Some(record) = &session.galvo_setup {
+        for entry in galvo_setup_entries(record) {
+            push_json(entry);
+        }
+    }
     if let Some(triage) = &session.triage {
         for dev in &triage.diff.usb_devices {
             push_json(json!({
@@ -1140,6 +1147,37 @@ fn hide_controller_hints(triage: &mut OnboardingTriageResult) {
     for device in &mut triage.diff.usb_devices {
         device.known_hint = None;
     }
+}
+
+/// What galvo setup read, as report entries: the outcome first, then the
+/// findings, as many to an entry as fit its size.
+fn galvo_setup_entries(record: &GalvoSetupRecord) -> Vec<serde_json::Value> {
+    const MAX_FINDING_CHARS: usize = 600;
+    let fits = |value: &serde_json::Value| {
+        value.to_string().chars().count() <= MAX_ONBOARDING_LOG_MESSAGE_CHARS
+    };
+    let mut entries = vec![json!({
+        "kind": "galvo_setup",
+        "outcome": record.outcome.chars().take(MAX_FINDING_CHARS).collect::<String>(),
+        "fingerprint": record.fingerprint,
+        "shape": record.shape,
+    })];
+    let mut chunk: Vec<String> = Vec::new();
+    for finding in &record.findings {
+        let finding: String = finding.chars().take(MAX_FINDING_CHARS).collect();
+        let mut next = chunk.clone();
+        next.push(finding.clone());
+        if !chunk.is_empty() && !fits(&json!({"kind": "galvo_setup", "findings": next})) {
+            entries.push(json!({"kind": "galvo_setup", "findings": chunk}));
+            chunk = vec![finding];
+        } else {
+            chunk = next;
+        }
+    }
+    if !chunk.is_empty() {
+        entries.push(json!({"kind": "galvo_setup", "findings": chunk}));
+    }
+    entries
 }
 
 fn classify_selection(filtered: &HardwareDiff, raw: &HardwareDiff) -> OnboardingTriageResult {
@@ -3235,5 +3273,73 @@ mod tests {
             list_remembered_lasers(&ctx).unwrap()[0].brand_and_model,
             "ACMER PM"
         );
+    }
+
+    fn galvo_record(findings: Vec<String>) -> beambench_common::onboarding::GalvoSetupRecord {
+        beambench_common::onboarding::GalvoSetupRecord {
+            fingerprint: None,
+            shape: Some(galvo_shape(Some("ACMER"))),
+            findings,
+            outcome: "failed: Unsupported laser mode 5.".into(),
+        }
+    }
+
+    #[test]
+    fn a_report_carries_galvo_setup_entries_after_the_dossier() {
+        let session = OnboardingSessionState {
+            staged_dossier: Some(sample_dossier("ACMER PM")),
+            galvo_setup: Some(galvo_record(vec!["lcsparam.cfg: laser type 5".into()])),
+            ..OnboardingSessionState::default()
+        };
+        let entries = format_log_entries(&session, "ts");
+        let kinds: Vec<serde_json::Value> = entries
+            .iter()
+            .map(|entry| serde_json::from_str::<serde_json::Value>(&entry.message).unwrap())
+            .collect();
+        assert_eq!(kinds[0]["kind"], "dossier");
+        assert_eq!(kinds[1]["kind"], "galvo_setup");
+        assert_eq!(kinds[1]["outcome"], "failed: Unsupported laser mode 5.");
+        assert_eq!(kinds[1]["shape"]["board_name"], "ACMER");
+        let all = entries
+            .iter()
+            .map(|entry| entry.message.as_str())
+            .collect::<String>();
+        assert!(all.contains("lcsparam.cfg: laser type 5"), "{all}");
+    }
+
+    #[test]
+    fn galvo_findings_are_split_to_fit_the_entry_limit() {
+        let findings: Vec<String> = (0..40)
+            .map(|index| format!("{index:02} {}", "x".repeat(497)))
+            .collect();
+        let session = OnboardingSessionState {
+            staged_dossier: Some(sample_dossier("ACMER PM")),
+            galvo_setup: Some(galvo_record(findings.clone())),
+            ..OnboardingSessionState::default()
+        };
+        let entries = format_log_entries(&session, "ts");
+        assert!(entries.len() <= MAX_ONBOARDING_LOG_ENTRIES);
+        let galvo: Vec<serde_json::Value> = entries
+            .iter()
+            .map(|entry| {
+                assert!(
+                    entry.message.chars().count() <= MAX_ONBOARDING_LOG_MESSAGE_CHARS,
+                    "{}",
+                    entry.message
+                );
+                serde_json::from_str::<serde_json::Value>(&entry.message).unwrap()
+            })
+            .filter(|value| value["kind"] == "galvo_setup")
+            .collect();
+        assert!(galvo.len() > 2, "{galvo:#?}");
+        assert!(galvo.iter().all(|value| value["truncated"].is_null()));
+        let sent: Vec<String> = galvo
+            .iter()
+            .filter_map(|value| value["findings"].as_array())
+            .flatten()
+            .map(|finding| finding.as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(sent, findings[..sent.len()]);
+        assert!(sent.len() >= 30, "{}", sent.len());
     }
 }

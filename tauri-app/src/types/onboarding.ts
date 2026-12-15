@@ -136,6 +136,15 @@ export interface RememberedLaser {
   galvo_shape?: BslSetupShape | null;
 }
 
+/** The last time galvo setup read a laser, worked or failed. */
+export interface GalvoSetupRecord {
+  fingerprint: LaserFingerprint | null;
+  shape: BslSetupShape | null;
+  findings: string[];
+  /** `read`, or `failed: ` and what went wrong. */
+  outcome: string;
+}
+
 export function usbDeviceItemKey(dev: ObservedUsbDevice): string {
   const ports = dev.port_numbers.join('.');
   const vid = dev.vendor_id.toString(16).padStart(4, '0');

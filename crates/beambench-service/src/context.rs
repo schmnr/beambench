@@ -286,6 +286,9 @@ pub struct ServiceContext {
     pub agent_selection: Mutex<Option<AgentSelectionSnapshot>>,
     /// Active unsupported-laser onboarding session (in-memory only).
     pub onboarding_session: Mutex<Option<crate::ops::onboarding::OnboardingSessionState>>,
+    /// The last galvo setup read, kept outside the onboarding session so that
+    /// closing the wizard cannot lose it before it is sent.
+    pub last_galvo_setup: Mutex<Option<beambench_common::onboarding::GalvoSetupRecord>>,
 }
 
 impl ServiceContext {
@@ -372,6 +375,7 @@ impl ServiceContext {
             design_transaction_lock: Mutex::new(()),
             agent_selection: Mutex::new(None),
             onboarding_session: Mutex::new(None),
+            last_galvo_setup: Mutex::new(None),
         }
     }
 
@@ -448,6 +452,7 @@ impl ServiceContext {
             design_transaction_lock: Mutex::new(()),
             agent_selection: Mutex::new(None),
             onboarding_session: Mutex::new(None),
+            last_galvo_setup: Mutex::new(None),
         }
     }
 

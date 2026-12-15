@@ -14,7 +14,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use beambench_common::onboarding::BslSetupShape;
+use beambench_common::onboarding::{BslSetupShape, GalvoSetupRecord};
 use beambench_core::galvo::{
     BslFieldProvenance, BslImportRecord, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
 };
@@ -425,14 +425,40 @@ fn plugged_in_board_name() -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
-/// Remember the laser the files that were read came from. Setup goes on
-/// whether or not that works.
-fn remember_shape(ctx: &ServiceContext, shape: Option<&BslSetupShape>) {
-    let Some(shape) = shape.filter(|shape| !shape.files.is_empty()) else {
-        return;
-    };
-    if let Err(error) = crate::ops::onboarding::remember_galvo_laser(ctx, shape) {
-        tracing::warn!(%error, "Could not remember the galvo laser setup read");
+/// Remember the laser the files that were read came from, and give its
+/// fingerprint. Setup goes on whether or not that works.
+fn remember_shape(
+    ctx: &ServiceContext,
+    shape: Option<&BslSetupShape>,
+) -> Option<beambench_common::onboarding::LaserFingerprint> {
+    let shape = shape.filter(|shape| !shape.files.is_empty())?;
+    match crate::ops::onboarding::remember_galvo_laser(ctx, shape) {
+        Ok(laser) => Some(laser.fingerprint),
+        Err(error) => {
+            tracing::warn!(%error, "Could not remember the galvo laser setup read");
+            None
+        }
+    }
+}
+
+/// The board's name in front of what setup found, and the shape named too.
+fn name_board(
+    board_name: Option<&String>,
+    findings: &mut Vec<String>,
+    shape: Option<&mut BslSetupShape>,
+) {
+    if let Some(name) = board_name {
+        findings.insert(0, format!("board name: {name}"));
+    }
+    if let Some(shape) = shape {
+        shape.board_name = board_name.cloned();
+    }
+}
+
+/// Keep the last read for Send laser details, outside the wizard's session.
+fn keep_record(ctx: &ServiceContext, record: GalvoSetupRecord) {
+    if let Ok(mut last) = ctx.last_galvo_setup.lock() {
+        *last = Some(record);
     }
 }
 
@@ -450,17 +476,22 @@ fn record_read_with(
     read: ServiceResult<BslSetupDraft>,
     board_name: Option<String>,
 ) -> ServiceResult<BslSetupDraft> {
+    let mut fingerprint = None;
+    let mut named = false;
     let read = read.and_then(|mut draft| {
-        if let Some(shape) = &mut draft.shape {
-            shape.board_name.clone_from(&board_name);
-        }
-        remember_shape(ctx, draft.shape.as_ref());
+        name_board(
+            board_name.as_ref(),
+            &mut draft.findings,
+            draft.shape.as_mut(),
+        );
+        named = true;
+        fingerprint = remember_shape(ctx, draft.shape.as_ref());
         check_draft(&draft).map_err(|mut error| {
             error.message = findings::attach(
                 &error.message,
                 &findings::Notes {
                     findings: draft.findings.clone(),
-                    shape: None,
+                    shape: draft.shape.clone(),
                 },
             );
             error
@@ -485,19 +516,42 @@ fn record_read_with(
                     "warnings": draft.warnings,
                 }),
             );
+            keep_record(
+                ctx,
+                GalvoSetupRecord {
+                    fingerprint,
+                    shape: draft.shape.clone(),
+                    findings: draft.findings.clone(),
+                    outcome: "read".to_owned(),
+                },
+            );
             Ok(draft)
         }
         Err(mut error) => {
             let (message, mut notes) = findings::detach(&error.message);
-            if let Some(shape) = &mut notes.shape {
-                shape.board_name.clone_from(&board_name);
+            // A draft that was read but not usable was named and remembered above.
+            if !named {
+                name_board(
+                    board_name.as_ref(),
+                    &mut notes.findings,
+                    notes.shape.as_mut(),
+                );
+                fingerprint = remember_shape(ctx, notes.shape.as_ref());
             }
-            remember_shape(ctx, notes.shape.as_ref());
             error.message = message;
             ctx.record_support_diagnostic(
                 SETUP_LOG,
                 "failed",
                 json!({ "found": notes.findings, "error": error.message }),
+            );
+            keep_record(
+                ctx,
+                GalvoSetupRecord {
+                    fingerprint,
+                    shape: notes.shape,
+                    findings: notes.findings,
+                    outcome: format!("failed: {}", error.message),
+                },
             );
             Err(error)
         }
@@ -830,14 +884,7 @@ pub fn apply_bsl_import(
         }),
         "Added by galvo setup from this laser's own saved settings.",
     )
-    .inspect(|profile| {
-        if let Some(shape) = &shape
-            && let Err(error) =
-                crate::ops::onboarding::name_galvo_laser(ctx, &shape.signature(), &profile.name)
-        {
-            tracing::warn!(%error, "Could not name the remembered galvo laser");
-        }
-    })
+    .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name))
 }
 
 /// The standard two-source galvo laser with none of the machine's own values.
@@ -866,6 +913,11 @@ pub fn add_basic_bsl(
     name: String,
     other_machine: bool,
 ) -> ServiceResult<MachineProfile> {
+    let shape = ctx
+        .last_galvo_setup
+        .lock()
+        .ok()
+        .and_then(|last| last.as_ref().and_then(|record| record.shape.clone()));
     install(
         ctx,
         &name,
@@ -876,6 +928,16 @@ pub fn add_basic_bsl(
         None,
         "Added by galvo setup with standard values. Jobs need this laser's own settings.",
     )
+    .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name))
+}
+
+/// Give the remembered laser setup read the name it was saved with.
+fn name_remembered(ctx: &ServiceContext, shape: Option<&BslSetupShape>, name: &str) {
+    if let Some(shape) = shape
+        && let Err(error) = crate::ops::onboarding::name_galvo_laser(ctx, &shape.signature(), name)
+    {
+        tracing::warn!(%error, "Could not name the remembered galvo laser");
+    }
 }
 
 /// Remove the lens files setup saved for a profile that no longer exists.
@@ -1637,5 +1699,74 @@ mod tests {
             remembered[0].fingerprint.reply_signature,
             Some(shape.signature())
         );
+    }
+
+    #[test]
+    fn clearing_the_wizard_session_keeps_the_last_galvo_setup() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut read = draft(source.path());
+        read.shape = Some(acmer_shape());
+        read.findings = vec!["lcsparam.cfg: laser type 3".into()];
+        let read = record_read_with(&ctx, Ok(read), Some("ACMER".into())).unwrap();
+        assert_eq!(read.findings[0], "board name: ACMER");
+
+        crate::ops::onboarding::clear_onboarding_session(&ctx);
+
+        let record = ctx.last_galvo_setup.lock().unwrap().clone().unwrap();
+        assert_eq!(record.outcome, "read");
+        assert_eq!(record.findings, read.findings);
+        assert_eq!(record.shape, read.shape);
+        let fingerprint = record.fingerprint.unwrap();
+        assert_eq!(fingerprint.key, "usb:04b4:1004");
+        assert_eq!(
+            fingerprint.reply_signature,
+            Some(read.shape.unwrap().signature())
+        );
+
+        // A failed read replaces it, with what went wrong.
+        let notes = findings::Notes {
+            findings: vec!["lcsparam.cfg: laser type 5".into()],
+            shape: None,
+        };
+        record_read_with(
+            &ctx,
+            Err(ServiceError::invalid_input(findings::attach(
+                "Unsupported laser mode 5.",
+                &notes,
+            ))),
+            None,
+        )
+        .unwrap_err();
+        let record = ctx.last_galvo_setup.lock().unwrap().clone().unwrap();
+        assert_eq!(record.outcome, "failed: Unsupported laser mode 5.");
+        assert_eq!(record.findings, notes.findings);
+        assert_eq!(record.fingerprint, None);
+    }
+
+    #[test]
+    fn a_basic_galvo_laser_names_the_remembered_laser() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let notes = findings::Notes {
+            findings: Vec::new(),
+            shape: Some(acmer_shape()),
+        };
+        record_read_with(
+            &ctx,
+            Err(ServiceError::invalid_input(findings::attach(
+                "Unsupported laser mode 5.",
+                &notes,
+            ))),
+            Some("ACMER".into()),
+        )
+        .unwrap_err();
+
+        let profile = add_basic_bsl(&ctx, "My ACMER".into(), true).unwrap();
+
+        let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(remembered.len(), 1);
+        assert_eq!(remembered[0].brand_and_model, profile.name);
     }
 }

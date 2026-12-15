@@ -715,7 +715,16 @@ pub(super) mod tests {
         let area = draft.area.unwrap();
         assert_eq!(area.red.unwrap().profile.work_area_mm, 120.0);
         assert_eq!(area.blue.unwrap().profile.work_area_mm, 110.0);
-        assert_eq!(draft.findings.len(), 3);
+        // The folder, then each file with what its groups hold.
+        assert!(draft.findings[0].starts_with("settings files in the folder"));
+        assert_eq!(
+            draft
+                .findings
+                .iter()
+                .filter(|line| line.contains("source record(s)"))
+                .count(),
+            2
+        );
     }
 
     fn one(kind: u32, door: bool, selector: bool) -> Value {
@@ -845,8 +854,7 @@ pub(super) mod tests {
             message,
             "Reading the saved galvo setup: Both source records are required."
         );
-        assert_eq!(found.len(), 3);
-        assert!(found[2].ends_with("not there"), "{found:?}");
+        assert_eq!(found.last().unwrap(), "lcsparam_red.cfg: not there");
         // A kind of source Beam Bench does not know is named in the notes.
         let (message, found) = notes(read(&[("lcsparam.cfg", one(1, false, false))]).unwrap_err());
         assert_eq!(

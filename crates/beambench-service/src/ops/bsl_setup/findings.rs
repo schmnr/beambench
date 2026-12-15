@@ -145,6 +145,99 @@ fn describe(doc: &Value) -> String {
     parts.join(", ")
 }
 
+/// The names of the keys in `group`, and one level further in, sorted.
+fn key_names(group: &Value) -> String {
+    let Some(entries) = group.as_object() else {
+        return "none".to_owned();
+    };
+    let mut names = Vec::new();
+    for (name, value) in entries {
+        match value.as_object() {
+            Some(inner) if !inner.is_empty() => names.extend(
+                inner
+                    .keys()
+                    .map(|inner| format!("{}.{}", plain(name), plain(inner))),
+            ),
+            _ => names.push(plain(name)),
+        }
+    }
+    names.truncate(MAX_NAMES * 2);
+    if names.is_empty() {
+        "none".to_owned()
+    } else {
+        names.join(", ")
+    }
+}
+
+/// Lines a catalog entry for a kind of laser can be written from: what each
+/// settings group holds, by name, and a few flags. Never a value that is
+/// this one laser's own.
+fn details(file: &str, doc: &Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    let record = doc.pointer("/lmcPars/params/0");
+    for parent in ["laserParam", "lmcExtParam"] {
+        let groups = record
+            .and_then(|record| record.get(parent))
+            .and_then(Value::as_object);
+        // The ports have a line of their own.
+        for (name, group) in groups
+            .into_iter()
+            .flatten()
+            .filter(|(name, group)| group.is_object() && name.as_str() != "IOExtPara")
+        {
+            lines.push(format!(
+                "{file}: keys in {}: {}",
+                plain(name),
+                key_names(group)
+            ));
+        }
+    }
+    if let Some(pen) = doc.pointer("/penPars/params/0") {
+        lines.push(format!("{file}: pen keys: {}", key_names(pen)));
+    }
+    let changeable = record
+        .and_then(|record| {
+            record.pointer("/lmcExtParam/laserExtPara/laserExtParaMOPA/bPulseWidthEnable")
+        })
+        .and_then(Value::as_bool);
+    lines.push(format!(
+        "{file}: pulse width changeable: {}",
+        match changeable {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => "missing",
+        }
+    ));
+    if let Some(leak) = record.and_then(|record| record.pointer("/laserParam/mopaPar/leakType")) {
+        lines.push(format!("{file}: leak type: {}", shown(Some(leak))));
+    }
+    if let Some(info) = serializer_info(doc) {
+        lines.push(format!("{file}: software: {info}"));
+    }
+    lines.into_iter().map(|line| clip(&line)).collect()
+}
+
+/// What the laser's software says about the version that wrote a file.
+fn serializer_info(doc: &Value) -> Option<String> {
+    doc.get("__SERIALIZE__INFORMATION__").map(|info| {
+        info.to_string()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(MAX_SERIALIZER_INFO)
+            .collect()
+    })
+}
+
+/// The top-level key names of the laser software's own settings file, which
+/// may say what kind of laser this is.
+fn uiparam_keys(config: &Path) -> Option<String> {
+    let bytes = std::fs::read(config.join("uiparam.cfg")).ok()?;
+    let doc = beambench_galvo::bsl::settings_file::decode_settings(&bytes).ok()?;
+    let mut names: Vec<String> = doc.as_object()?.keys().map(|name| plain(name)).collect();
+    names.truncate(MAX_NAMES * 2);
+    Some(clip(&format!("uiparam.cfg keys: {}", names.join(", "))))
+}
+
 /// The settings groups of a source, by the software's own names, sorted.
 fn groups(doc: &Value) -> Vec<String> {
     let mut groups: Vec<String> = doc
@@ -173,13 +266,7 @@ pub(super) fn shape(docs: &[Doc]) -> Option<BslSetupShape> {
                     .and_then(Value::as_u64)
                     .and_then(|kind| u32::try_from(kind).ok()),
                 groups: groups(doc),
-                serializer_info: doc.get("__SERIALIZE__INFORMATION__").map(|info| {
-                    info.to_string()
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .take(MAX_SERIALIZER_INFO)
-                        .collect()
-                }),
+                serializer_info: serializer_info(doc),
             }),
             _ => None,
         })
@@ -226,7 +313,11 @@ pub(super) fn survey(root: &Path, docs: &[Doc]) -> Vec<String> {
             Some(Err(error)) => format!("could not be read: {}", error.message),
         };
         found.push(clip(&format!("{file}: {note}")));
+        if let Some(Ok(doc)) = doc {
+            found.extend(details(file, doc));
+        }
     }
+    found.extend(uiparam_keys(&config));
     found
 }
 
@@ -325,6 +416,10 @@ mod tests {
                  correction file used: true, correction file type: cor, \
                  ports: redLightGpo index 2 level true, \
                  Z axis on: false, id 0, rotary: missing",
+                "lcsparam.cfg: keys in co2Par: none",
+                "lcsparam.cfg: keys in fiberPar: powerMap",
+                "lcsparam.cfg: pen keys: none",
+                "lcsparam.cfg: pulse width changeable: missing",
                 "lcsparam_red.cfg: could not be read: made-up failuresecond line",
             ]
         );
@@ -377,5 +472,89 @@ mod tests {
         // A line that only looks like notes is left where it is.
         let odd = "Message\n#found not json";
         assert_eq!(detach(odd), (odd.to_owned(), Notes::default()));
+    }
+
+    fn mopa_doc(pulse_width_changeable: bool) -> Value {
+        json!({
+            "__SERIALIZE__INFORMATION__": {"version": "2.4.1"},
+            "lmcPars": {"params": [{
+                "laserParam": {
+                    "laserType": 3,
+                    "mopaPar": {"powerMap": [0, 87], "leakType": 1},
+                    "co2Par": {},
+                },
+                "lmcExtParam": {
+                    "laserExtPara": {"laserExtParaMOPA": {
+                        "fMinPWMFreq": 20.0,
+                        "bPulseWidthEnable": pulse_width_changeable,
+                    }},
+                    "IOExtPara": {"doorGpi": {"bEnable": true, "index": 7, "bLevel": false}},
+                },
+            }]},
+            "penPars": {"params": [{"pulseWidth": 25.0, "mopaPulse": 100}]},
+        })
+    }
+
+    fn survey_of(doc: Value) -> Vec<String> {
+        survey(
+            Path::new("/made-up/missing"),
+            &[("lcsparam_red.cfg", Some(Ok(doc)))],
+        )
+    }
+
+    #[test]
+    fn findings_list_key_names_inside_each_group() {
+        let found = survey_of(mopa_doc(true));
+        for line in [
+            "lcsparam_red.cfg: keys in co2Par: none",
+            "lcsparam_red.cfg: keys in mopaPar: leakType, powerMap",
+            "lcsparam_red.cfg: keys in laserExtPara: \
+             laserExtParaMOPA.bPulseWidthEnable, laserExtParaMOPA.fMinPWMFreq",
+            "lcsparam_red.cfg: pen keys: mopaPulse, pulseWidth",
+            "lcsparam_red.cfg: leak type: 1",
+            r#"lcsparam_red.cfg: software: {"version":"2.4.1"}"#,
+        ] {
+            assert!(
+                found.iter().any(|found| found == line),
+                "{line}\n{found:#?}"
+            );
+        }
+        // The ports have a line of their own already, and values never show.
+        let all = found.join("\n");
+        assert!(!all.contains("keys in IOExtPara"), "{all}");
+        assert!(!all.contains("87") && !all.contains("20.0"), "{all}");
+    }
+
+    #[test]
+    fn findings_say_whether_pulse_width_can_change() {
+        assert!(
+            survey_of(mopa_doc(true))
+                .contains(&"lcsparam_red.cfg: pulse width changeable: yes".to_owned())
+        );
+        assert!(
+            survey_of(mopa_doc(false))
+                .contains(&"lcsparam_red.cfg: pulse width changeable: no".to_owned())
+        );
+    }
+
+    #[test]
+    fn findings_list_uiparam_key_names_only() {
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(
+            config.join("uiparam.cfg"),
+            beambench_galvo::bsl::settings_file::encode_settings(
+                &json!({"fBestFocalDistance": 92.04, "szOwner": "private words"}),
+            ),
+        )
+        .unwrap();
+        let found = survey(root.path(), &[("lcsparam.cfg", None)]);
+        assert_eq!(
+            found.last().unwrap(),
+            "uiparam.cfg keys: fBestFocalDistance, szOwner"
+        );
+        let all = found.join("\n");
+        assert!(!all.contains("92.04") && !all.contains("private"), "{all}");
     }
 }

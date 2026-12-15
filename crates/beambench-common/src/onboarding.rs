@@ -355,6 +355,18 @@ pub struct BslSetupShape {
     pub files: Vec<BslShapeFile>,
 }
 
+/// The last time galvo setup read a laser, worked or failed, for the report
+/// its owner may send.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GalvoSetupRecord {
+    /// The remembered laser, when the read got far enough to tell which.
+    pub fingerprint: Option<LaserFingerprint>,
+    pub shape: Option<BslSetupShape>,
+    pub findings: Vec<String>,
+    /// `read`, or `failed: ` and what went wrong.
+    pub outcome: String,
+}
+
 impl BslSetupShape {
     /// Tells lasers with the same board apart. The software version is left
     /// out, so updating the laser's software does not make a new laser.
