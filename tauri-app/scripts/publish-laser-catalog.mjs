@@ -104,13 +104,20 @@ async function liveSerial(initial) {
   return serial;
 }
 
+/** Ask, and take input that ends before an answer as no. */
 async function confirm(question) {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  const closed = new Promise((resolve) => prompt.once('close', () => resolve('')));
   try {
-    return /^y(es)?$/i.test((await prompt.question(question)).trim());
+    return /^y(es)?$/i.test((await Promise.race([prompt.question(question), closed])).trim());
   } finally {
     prompt.close();
   }
+}
+
+/** Run a command that shows its output but never reads the answer meant for confirm(). */
+function run(command, args, options = {}) {
+  execFileSync(command, args, { ...options, stdio: ['ignore', 'inherit', 'inherit'] });
 }
 
 async function main() {
@@ -130,31 +137,31 @@ async function main() {
     const signerEnv = { ...process.env, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '' };
     delete signerEnv.TAURI_SIGNING_PRIVATE_KEY;
     delete signerEnv.TAURI_SIGNING_PRIVATE_KEY_PATH;
-    execFileSync('npx', ['tauri', 'signer', 'sign', '-f', key, staged], { cwd: APP_DIR, stdio: 'inherit', env: signerEnv });
+    run('npx', ['tauri', 'signer', 'sign', '-f', key, staged], { cwd: APP_DIR, env: signerEnv });
     // The key in this release must accept the signature, or no app will.
     cli(['laser-catalog', 'verify', staged, `${staged}.sig`]);
 
     const remote = args.remoteDir.replace(/\/+$/, '');
-    execFileSync('ssh', [args.host, `mkdir -p ${shellQuote(`${remote}/backups`)}`], { stdio: 'inherit' });
-    execFileSync('scp', ['-O', '-p', staged, `${args.host}:${remote}/catalog.json.new`], { stdio: 'inherit' });
-    execFileSync('scp', ['-O', '-p', `${staged}.sig`, `${args.host}:${remote}/catalog.json.sig.new`], { stdio: 'inherit' });
+    run('ssh', [args.host, `mkdir -p ${shellQuote(`${remote}/backups`)}`]);
+    run('scp', ['-O', '-p', staged, `${args.host}:${remote}/catalog.json.new`]);
+    run('scp', ['-O', '-p', `${staged}.sig`, `${args.host}:${remote}/catalog.json.sig.new`]);
 
     const dir = shellQuote(remote);
     if (!(await confirm(`Publish serial ${serial} (live: ${live})? [y/N] `))) {
-      execFileSync('ssh', [args.host, `rm -f ${dir}/catalog.json.new ${dir}/catalog.json.sig.new`], { stdio: 'inherit' });
+      run('ssh', [args.host, `rm -f ${dir}/catalog.json.new ${dir}/catalog.json.sig.new`]);
       console.log('Nothing was published.');
       return;
     }
     // Keep the live pair, then put the new one in place, in one call.
     const stamp = `catalog-${live}-$(date -u +%Y%m%dT%H%M%SZ)`;
-    execFileSync('ssh', [args.host, [
+    run('ssh', [args.host, [
       'set -e',
       `cd ${dir}`,
       `if [ -f catalog.json ]; then cp -p catalog.json "backups/${stamp}.json"; fi`,
       `if [ -f catalog.json.sig ]; then cp -p catalog.json.sig "backups/${stamp}.json.sig"; fi`,
       'mv catalog.json.new catalog.json',
       'mv catalog.json.sig.new catalog.json.sig',
-    ].join(' && ')], { stdio: 'inherit' });
+    ].join(' && ')]);
 
     // Check what the public address now serves, as the app will see it.
     const fetched = join(work, 'fetched');
