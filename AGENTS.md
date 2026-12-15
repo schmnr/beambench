@@ -31,9 +31,10 @@ checkout on `main`, committed and pushed to `origin/main`.
 This repository is public. Keep it minimal: commit only what users and
 contributors need.
 
-- Do not name other laser software. Name a machine or controller only where
-  users need it to identify their own hardware, such as presets and
-  compatibility tables.
+- Do not name competing general-purpose laser software (multi-brand apps meant
+  to drive many lasers). Naming a machine, controller, or its bundled
+  manufacturer/controller software is fine where users need it to identify
+  hardware or import factory settings.
 - Keep working material out of the repository: research notes, investigation
   tools, review reports, raw test logs, probe scripts and dated notes. Use the
   gitignored `docs/superpowers/` folder.

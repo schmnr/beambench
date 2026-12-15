@@ -6,8 +6,6 @@ fn recognized(name: &str) -> bool {
     let name = lower.strip_suffix(".exe").unwrap_or(&lower);
     [
         "glaser",
-        "lightburn",
-        "lasergrbl",
         "ezcad",
         "xcs",
         "xtool creative space",
@@ -19,14 +17,9 @@ fn recognized(name: &str) -> bool {
         "seacad",
         "lasercad",
         "luban",
-        "meerk40t",
-        "k40 whisperer",
-        "k40_whisperer",
         "xtool studio",
         "laserworks",
         "rdcam",
-        "benbox",
-        "laserweb",
         "laserdrw",
         "lasercut",
         "snapmaker luban",
@@ -202,7 +195,7 @@ mod tests {
             std::fs::create_dir(p.join(dir)).unwrap();
             std::fs::write(p.join(dir).join("SECRET.lbrn2"), "secret").unwrap();
         }
-        std::fs::write(p.join("LaserWeb.exe"), "").unwrap();
+        std::fs::write(p.join("RDWorks.exe"), "").unwrap();
         let result = super::inventory(p).unwrap();
         assert_eq!(result["recognizedApp"], true);
         assert_eq!(result["areas"].as_array().unwrap().len(), 1);
